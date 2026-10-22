@@ -69,13 +69,16 @@ fn bench_graph_step(c: &mut Criterion) {
     let mut group = c.benchmark_group("graph_step");
 
     for size in [1000usize, 5000, 25_000] {
-        let graph = synthetic_graph(size, 3);
-        let layout = LayoutGraph::from_note_graph(&graph);
+        let note_graph = synthetic_graph(size, 3);
+        group.throughput(Throughput::Elements(size as u64));
+        group.bench_with_input(BenchmarkId::new("layout", size), &note_graph, |b, graph| {
+            b.iter(|| black_box(LayoutGraph::from_note_graph(black_box(graph))))
+        });
+        let layout = LayoutGraph::from_note_graph(&note_graph);
         let mut graph = ForceGraph::new(&layout, Default::default());
         for _ in 0..20 {
             graph.step();
         }
-        group.throughput(Throughput::Elements(size as u64));
         group.bench_with_input(BenchmarkId::new("step", size), &size, |b, _| {
             b.iter(|| {
                 graph.step();

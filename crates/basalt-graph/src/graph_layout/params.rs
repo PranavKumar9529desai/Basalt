@@ -30,7 +30,7 @@ impl Default for GraphParams {
             spring_strength: 1.0,
             gravity: 0.26,
             damping: 0.54,
-            theta: 0.9,
+            theta: 2.0,
             max_velocity: 15.0,
             dt: 1.0,
             center: [0.0, 0.0],

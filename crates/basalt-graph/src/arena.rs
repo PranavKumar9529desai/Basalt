@@ -1,5 +1,6 @@
+use hashbrown::{DefaultHashBuilder, HashTable};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::hash::BuildHasher;
 
 /// Index of an interned string in a [`StringArena`].
 ///
@@ -36,7 +37,9 @@ impl std::fmt::Display for NodeId {
 pub struct StringArena {
     id_to_string: Vec<String>,
     #[serde(skip)]
-    string_to_id: HashMap<String, NodeId>,
+    string_to_id: HashTable<u32>,
+    #[serde(skip)]
+    hasher: DefaultHashBuilder,
 }
 
 impl<'de> Deserialize<'de> for StringArena {
@@ -47,40 +50,53 @@ impl<'de> Deserialize<'de> for StringArena {
             id_to_string: Vec<String>,
         }
         let raw = Raw::deserialize(deserializer)?;
-        let string_to_id = raw
-            .id_to_string
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.clone(), NodeId::new(i as u32)))
-            .collect();
+        let mut string_to_id = HashTable::with_capacity(raw.id_to_string.len());
+        let hasher = DefaultHashBuilder::default();
+        for (i, s) in raw.id_to_string.iter().enumerate() {
+            let id = i as u32;
+            let hash = hasher.hash_one(s);
+            string_to_id.insert_unique(hash, id, |&existing| {
+                hasher.hash_one(&raw.id_to_string[existing as usize])
+            });
+        }
         Ok(StringArena {
             id_to_string: raw.id_to_string,
             string_to_id,
+            hasher,
         })
     }
 }
 
 impl StringArena {
     pub fn new() -> Self {
-        Self {
-            id_to_string: Vec::new(),
-            string_to_id: HashMap::new(),
-        }
+        Self::default()
     }
 
     pub fn get_or_insert(&mut self, s: &str) -> NodeId {
-        if let Some(&id) = self.string_to_id.get(s) {
-            return id;
+        let hash = self.hasher.hash_one(s);
+        if let Some(&id) = self
+            .string_to_id
+            .find(hash, |&id| self.id_to_string[id as usize] == s)
+        {
+            return NodeId::new(id);
         }
-        let new_id = NodeId::new(self.id_to_string.len() as u32);
-        let owned = s.to_string();
-        self.id_to_string.push(owned);
-        self.string_to_id.insert(s.to_string(), new_id);
-        new_id
+
+        let id = self.id_to_string.len() as u32;
+        self.id_to_string.push(s.to_owned());
+        let id_to_string = &self.id_to_string;
+        let hasher = &self.hasher;
+        self.string_to_id.insert_unique(hash, id, |&existing| {
+            hasher.hash_one(&id_to_string[existing as usize])
+        });
+        NodeId::new(id)
     }
 
     pub fn get_id(&self, s: &str) -> Option<NodeId> {
-        self.string_to_id.get(s).copied()
+        let hash = self.hasher.hash_one(s);
+        self.string_to_id
+            .find(hash, |&id| self.id_to_string[id as usize] == s)
+            .copied()
+            .map(NodeId::new)
     }
 
     pub fn get_string(&self, id: NodeId) -> Option<&String> {
@@ -98,5 +114,26 @@ impl StringArena {
     /// Returns all interned strings in insertion order.
     pub fn all_strings(&self) -> impl Iterator<Item = &String> {
         self.id_to_string.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NodeId, StringArena};
+
+    #[test]
+    fn serde_round_trip_rebuilds_lookup_without_changing_wire_shape() {
+        let mut arena = StringArena::new();
+        assert_eq!(arena.get_or_insert("notes/a.md"), NodeId::new(0));
+        assert_eq!(arena.get_or_insert("notes/a.md"), NodeId::new(0));
+        assert_eq!(
+            serde_json::to_string(&arena).unwrap(),
+            r#"{"id_to_string":["notes/a.md"]}"#
+        );
+
+        let mut restored: StringArena =
+            serde_json::from_str(r#"{"id_to_string":["notes/a.md"]}"#).unwrap();
+        assert_eq!(restored.get_id("notes/a.md"), Some(NodeId::new(0)));
+        assert_eq!(restored.get_or_insert("notes/b.md"), NodeId::new(1));
     }
 }

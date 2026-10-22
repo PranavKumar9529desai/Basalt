@@ -17,7 +17,21 @@ fn insert_sorted(vec: &mut SmallVec<[NodeId; 8]>, id: NodeId) {
 }
 
 #[inline]
+fn insert_sorted_vec(vec: &mut Vec<NodeId>, id: NodeId) {
+    if let Err(pos) = vec.binary_search(&id) {
+        vec.insert(pos, id);
+    }
+}
+
+#[inline]
 fn remove_sorted(vec: &mut SmallVec<[NodeId; 8]>, id: NodeId) {
+    if let Ok(pos) = vec.binary_search(&id) {
+        vec.remove(pos);
+    }
+}
+
+#[inline]
+fn remove_sorted_vec(vec: &mut Vec<NodeId>, id: NodeId) {
     if let Ok(pos) = vec.binary_search(&id) {
         vec.remove(pos);
     }
@@ -27,8 +41,8 @@ fn remove_sorted(vec: &mut SmallVec<[NodeId; 8]>, id: NodeId) {
 pub struct NoteGraph {
     /// Note → sorted link/embed/tag targets.
     forward_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
-    /// Target → sorted sources (inverse of `forward_links`).
-    back_links: HashMap<NodeId, SmallVec<[NodeId; 8]>>,
+    /// Target → sorted sources.
+    back_links: HashMap<NodeId, Vec<NodeId>>,
     /// Every tag node currently present in the graph (parent and leaf nodes of
     /// the tag tree). Used to type nodes and to anchor pruning.
     #[serde(default)]
@@ -53,7 +67,7 @@ impl NoteGraph {
         let had_old_links = if let Some(old_links) = self.forward_links.get(&doc_id) {
             for &link_id in old_links {
                 if let Some(back_links) = self.back_links.get_mut(&link_id) {
-                    remove_sorted(back_links, doc_id);
+                    remove_sorted_vec(back_links, doc_id);
                 }
             }
             true
@@ -64,52 +78,47 @@ impl NoteGraph {
         let mut new_links: SmallVec<[NodeId; 8]> = SmallVec::new();
         for link in &metadata.links {
             let link_id = arena.get_or_insert(link);
-            insert_sorted(&mut new_links, link_id);
-
-            // Add to back_links of the target
-            insert_sorted(self.back_links.entry(link_id).or_default(), doc_id);
+            new_links.push(link_id);
+            insert_sorted_vec(self.back_links.entry(link_id).or_default(), doc_id);
         }
 
         // Embeds (`![[image.png]]`) create directed note→asset edges in the
         // graph so the graph view can show which notes reference which assets.
         for embed in &metadata.embeds {
             let embed_id = arena.get_or_insert(embed);
-            insert_sorted(&mut new_links, embed_id);
-            insert_sorted(self.back_links.entry(embed_id).or_default(), doc_id);
+            new_links.push(embed_id);
+            insert_sorted_vec(self.back_links.entry(embed_id).or_default(), doc_id);
         }
 
-        // Tags become first-class nodes, connected to this note. Nested tags
-        // also get parent->child chain edges so the graph forms a tag *tree*
-        // (not a flat set of disconnected nodes).
-        let mut seen = HashSet::new();
-        for tag in &metadata.tags {
-            if !seen.insert(tag.clone()) {
-                continue; // dedupe per document
+        // Tag nodes form a parent→child chain; keep the scratch key reusable.
+        let mut key = String::new();
+        let mut chain: SmallVec<[NodeId; 8]> = SmallVec::new();
+        for (tag_index, tag) in metadata.tags.iter().enumerate() {
+            if metadata.tags[..tag_index].iter().any(|seen| seen == tag) {
+                continue;
             }
-            // Build the root->leaf chain of ancestor tag nodes.
-            let mut prefix = String::new();
-            let mut chain: Vec<NodeId> = Vec::new();
+            chain.clear();
+            key.clear();
+            key.push_str(TAG_PREFIX);
             for part in tag.split('/') {
-                prefix = if prefix.is_empty() {
-                    part.to_string()
+                if key.len() == TAG_PREFIX.len() {
+                    key.push_str(part);
                 } else {
-                    format!("{prefix}/{part}")
-                };
-                let key = format!("{TAG_PREFIX}{prefix}");
+                    key.push('/');
+                    key.push_str(part);
+                }
                 let tag_id = arena.get_or_insert(&key);
                 self.tag_nodes.insert(tag_id);
                 chain.push(tag_id);
             }
-            // Note links to its exact (leaf) tag node only.
             if let Some(&leaf) = chain.last() {
-                insert_sorted(&mut new_links, leaf);
-                insert_sorted(self.back_links.entry(leaf).or_default(), doc_id);
+                new_links.push(leaf);
+                insert_sorted_vec(self.back_links.entry(leaf).or_default(), doc_id);
             }
-            // Parent -> child chain edges.
             for w in chain.windows(2) {
                 let (parent, child) = (w[0], w[1]);
                 insert_sorted(self.forward_links.entry(parent).or_default(), child);
-                insert_sorted(self.back_links.entry(child).or_default(), parent);
+                insert_sorted_vec(self.back_links.entry(child).or_default(), parent);
             }
         }
 
@@ -127,16 +136,16 @@ impl NoteGraph {
 
     pub fn remove_note(&mut self, id: &str, arena: &mut StringArena) {
         if let Some(doc_id) = arena.get_id(id) {
-            // 2. Remove forward links: cleanup targets' back_links to us
+            // Remove forward links and clean each target's backlinks.
             if let Some(links) = self.forward_links.remove(&doc_id) {
                 for link_id in links {
                     if let Some(back_links) = self.back_links.get_mut(&link_id) {
-                        remove_sorted(back_links, doc_id);
+                        remove_sorted_vec(back_links, doc_id);
                     }
                 }
             }
 
-            // 3. Remove incoming links: cleanup sources' forward_links to us
+            // Remove incoming links and clean each source's forward links.
             if let Some(incoming_links) = self.back_links.remove(&doc_id) {
                 for source_id in incoming_links {
                     if let Some(forward_links) = self.forward_links.get_mut(&source_id) {
@@ -193,7 +202,7 @@ impl NoteGraph {
             if let Some(targets) = self.forward_links.remove(&t) {
                 for child in targets {
                     if let Some(bl) = self.back_links.get_mut(&child) {
-                        remove_sorted(bl, t);
+                        remove_sorted_vec(bl, t);
                     }
                 }
             }

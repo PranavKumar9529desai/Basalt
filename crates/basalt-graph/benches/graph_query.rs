@@ -34,7 +34,7 @@ fn populate(size: usize) -> (NoteGraph, StringArena, Vec<NodeId>) {
 fn bench_graph_query(c: &mut Criterion) {
     let mut group = c.benchmark_group("graph_query");
 
-    for size in [1000usize, 5000] {
+    for size in [1000usize, 5000, 25_000] {
         let (graph, _arena, ids) = populate(size);
 
         group.throughput(Throughput::Elements(size as u64));
