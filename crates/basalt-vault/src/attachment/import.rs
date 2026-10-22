@@ -13,17 +13,20 @@ use serde_json::{Map, Value};
 /// Path of the plugin config inside a vault.
 pub const PLUGIN_DATA_PATH: &str = ".obsidian/plugins/attachment-management/data.json";
 
-/// Translate a plugin `data.json` into native settings pairs. `None` when the
-/// config carries no usable placement or naming rule.
-pub fn translate(raw: &Value) -> Option<Vec<(String, Value)>> {
-    let attach = raw.get("attachPath")?.as_object()?;
+/// Translate a plugin `data.json` into native settings pairs plus anything
+/// skipped. `None` pairs when the config carries no usable placement or
+/// naming rule; skips are informational (the caller logs them).
+pub fn translate(raw: &Value) -> (Option<Vec<(String, Value)>>, Vec<ImportSkip>) {
+    let Some(attach) = raw.get("attachPath").and_then(Value::as_object) else {
+        return (None, Vec::new());
+    };
     let global_prefix = prefix_for(attach.get("saveAttE"), attach.get("attachmentRoot"));
 
     let path_template = non_empty_str(attach.get("attachmentPath"))
         .map(|path| format!("{global_prefix}{path}"));
     let name_template = non_empty_str(attach.get("attachFormat"));
     if path_template.is_none() && name_template.is_none() {
-        return None;
+        return (None, Vec::new());
     }
 
     let mut pairs: Vec<(String, Value)> = Vec::new();
@@ -50,14 +53,19 @@ pub fn translate(raw: &Value) -> Option<Vec<(String, Value)>> {
     if let Some(auto_rename) = raw.get("autoRenameAttachment").and_then(Value::as_bool) {
         pairs.push(("renameAttachmentsWithNote".into(), Value::Bool(auto_rename)));
     }
-    if let Some(extensions) = excluded_extension_pattern(raw.get("excludeExtensionPattern")) {
-        pairs.push((
-            "attachmentExcludeExtensions".into(),
-            Value::Array(extensions.into_iter().map(Value::String).collect()),
-        ));
+    let mut skips = Vec::new();
+    match excluded_extension_pattern(raw.get("excludeExtensionPattern")) {
+        Ok(Some(extensions)) => {
+            pairs.push((
+                "attachmentExcludeExtensions".into(),
+                Value::Array(extensions.into_iter().map(Value::String).collect()),
+            ));
+        }
+        Ok(None) => {}
+        Err(skip) => skips.push(skip),
     }
 
-    Some(pairs)
+    (Some(pairs), skips)
 }
 
 /// The `saveAttE` location maps onto the prefix the plugin prepends to its own
@@ -136,10 +144,11 @@ fn excluded_paths(raw: &Value) -> Vec<String> {
 }
 
 /// The plugin stores one regex-ish string (`^(png|jpg)$`). Import it only when
-/// it is a plain alternation of extensions; anything richer is skipped out loud
-/// rather than silently approximated.
-fn excluded_extension_pattern(value: Option<&Value>) -> Option<Vec<String>> {
-    let raw = non_empty_str(value)?;
+/// it is a plain alternation of extensions.
+fn excluded_extension_pattern(value: Option<&Value>) -> Result<Option<Vec<String>>, ImportSkip> {
+    let Some(raw) = non_empty_str(value) else {
+        return Ok(None);
+    };
     let mut inner = raw.as_str();
     if let Some(rest) = inner.strip_prefix('^') {
         inner = rest;
@@ -154,11 +163,24 @@ fn excluded_extension_pattern(value: Option<&Value>) -> Option<Vec<String>> {
         && inner
             .split('|')
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()));
+    // A real regex is skipped out loud rather than silently approximated: the
+    // caller logs the raw value, this mapper only reports that it skipped.
     if !is_plain_alternation {
-        eprintln!("[attachments] excludeExtensionPattern not imported: {raw}");
-        return None;
+        return Err(ImportSkip::ExcludeExtensionPattern { raw });
     }
-    Some(inner.split('|').map(str::to_string).collect())
+    Ok(Some(inner.split('|').map(str::to_string).collect()))
+}
+
+/// What `translate` skipped, and the raw value it skipped, so the caller can
+/// log it instead of this pure mapper printing to stderr.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ImportSkip {
+    /// A non-trivial `excludeExtensionPattern` regex that cannot be expressed
+    /// as a plain extension list.
+    ExcludeExtensionPattern {
+        /// The raw pattern, for the caller's log line.
+        raw: String,
+    },
 }
 
 fn non_empty_str(value: Option<&Value>) -> Option<String> {
@@ -199,7 +221,9 @@ mod tests {
             "disableNotification": false
         });
 
-        let pairs = translate(&raw).expect("defaults translate");
+        let (pairs, skips) = translate(&raw);
+        let pairs = pairs.expect("defaults translate");
+        assert!(skips.is_empty());
         assert_eq!(
             find(&pairs, "attachmentPathTemplate"),
             Some(&json!("${attachmentfolder}/${notepath}/${notename}"))
@@ -241,7 +265,9 @@ mod tests {
             }
         });
 
-        let pairs = translate(&raw).expect("config translates");
+        let (pairs, skips) = translate(&raw);
+        let pairs = pairs.expect("config translates");
+        assert!(skips.is_empty());
         assert_eq!(
             find(&pairs, "attachmentPathTemplate"),
             Some(&json!("media/${notename}"))
@@ -273,8 +299,8 @@ mod tests {
 
     #[test]
     fn empty_attach_path_translates_to_nothing() {
-        assert!(translate(&json!({ "attachPath": {} })).is_none());
-        assert!(translate(&json!({})).is_none());
+        assert!(translate(&json!({ "attachPath": {} })).0.is_none());
+        assert!(translate(&json!({})).0.is_none());
     }
 
     #[test]
@@ -283,15 +309,24 @@ mod tests {
             "attachPath": { "saveAttE": "obsFolder", "attachmentPath": "x", "attachFormat": "y" },
             "excludeExtensionPattern": "^(png|jpg)$"
         });
-        let pairs = translate(&raw).unwrap();
+        let (pairs, skips) = translate(&raw);
+        let pairs = pairs.unwrap();
+        assert!(skips.is_empty());
         assert_eq!(
             find(&pairs, "attachmentExcludeExtensions"),
             Some(&json!(["png", "jpg"]))
         );
 
-        // A real regex is skipped rather than approximated.
+        // A real regex is reported as a skip rather than approximated.
         raw["excludeExtensionPattern"] = json!("^(png|jpe?g)$");
-        let pairs = translate(&raw).unwrap();
+        let (pairs, skips) = translate(&raw);
+        let pairs = pairs.unwrap();
         assert!(find(&pairs, "attachmentExcludeExtensions").is_none());
+        assert_eq!(
+            skips,
+            vec![ImportSkip::ExcludeExtensionPattern {
+                raw: "^(png|jpe?g)$".to_string()
+            }]
+        );
     }
 }

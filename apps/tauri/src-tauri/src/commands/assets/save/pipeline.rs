@@ -55,8 +55,7 @@ pub(crate) fn save_attachment_impl(
             md5: &content_hash,
         },
         chrono::Local::now(),
-    )
-    .map_err(|e| AppError::Validation(e.to_string()))?;
+    )?;
 
     if let Ok(session) = state.session() {
         let vault = session.vault.read();

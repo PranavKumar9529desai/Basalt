@@ -35,7 +35,11 @@ pub(crate) fn import_attachment_management(
     let Ok(raw) = serde_json::from_str::<serde_json::Value>(&text) else {
         return;
     };
-    let Some(pairs) = translate(&raw) else {
+    let (pairs, skips) = translate(&raw);
+    for skip in &skips {
+        eprintln!("[attachments] import skipped {skip:?}");
+    }
+    let Some(pairs) = pairs else {
         return;
     };
 

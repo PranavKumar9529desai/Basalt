@@ -12,7 +12,7 @@ use super::common::register_self_writes;
 mod infer;
 pub(crate) mod obsidian_import;
 mod reorganize;
-pub mod save;
+pub(crate) mod save;
 pub use reorganize::reorganize_assets;
 pub use save::{copy_attachment_from_path, save_attachment};
 

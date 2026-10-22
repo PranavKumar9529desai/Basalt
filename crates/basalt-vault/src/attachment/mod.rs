@@ -9,6 +9,6 @@ mod import;
 mod naming;
 mod settings;
 
-pub use import::{translate, PLUGIN_DATA_PATH};
+pub use import::{translate, ImportSkip, PLUGIN_DATA_PATH};
 pub use naming::{extension_of, vault_relative_path};
 pub use settings::{resolve, resolve_at, Placement, PlacementError, Request, Settings};

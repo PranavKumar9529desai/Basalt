@@ -1,9 +1,8 @@
-//! Typed attachment rules: what a pasted, dropped, or renamed file is called
-//! and where it lands. One module owns every placement decision; callers pass
-//! a [`Request`] to [`resolve`] and get a [`Placement`] back.
+//! Typed attachment rules: the policy part of [`crate::attachment`]. Placement
+//! knowledge lives here; see the module docs for the caller contract.
 //!
-//! Pure: no clock, no IO, no config reads. The caller supplies `now`; tests use
-//! [`resolve_at`] with a fixed timestamp.
+//! Pure: no clock, no IO, no config reads. The caller supplies `now` through
+//! [`resolve_at`]; [`resolve`] uses the current clock.
 
 use std::collections::HashMap;
 

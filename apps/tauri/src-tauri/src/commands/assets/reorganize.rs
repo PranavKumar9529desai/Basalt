@@ -69,8 +69,7 @@ fn reorganize_assets_impl(
             extension: ext,
             md5: &asset.content_hash,
         };
-        let mut target: Placement = resolve_at(&settings, &req, now)
-            .map_err(|e| AppError::Validation(e.to_string()))?;
+        let mut target: Placement = resolve_at(&settings, &req, now)?;
         // Keep an already-correct name, including a `-N` collision suffix, so
         // repeated runs do not renumber filed attachments.
         let current_stem = file_stem(&asset.file_name);
