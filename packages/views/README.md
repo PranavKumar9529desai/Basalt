@@ -154,7 +154,7 @@ const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument({
 
 `useViewServices` is tolerated as absent (isolated unit tests) — the hook
 works without a provider. See
-[ADR-028](../../../docs/adr/spatial-views/028-infinite-canvas.md).
+[ADR-028](../../docs/adr/spatial-views/028-infinite-canvas.md).
 
 ## Adding a new panel or leaf
 
@@ -175,7 +175,7 @@ Types: `ViewDescriptor`, `ViewSide`, `ViewPlacement`, `ViewIconType`,
 `ViewServices`, `PreviewDescriptor`, `PreviewRenderProps`, `RenameResult`,
 `PastedImageData`, `UseDebouncedDocumentOptions`, `UseDocumentModelOptions`.
 
-Related ADRs: [011](../../../docs/adr/foundations/011-registry-driven-workbench.md),
-[025](../../../docs/adr/ui-layout/025-split-pane-layout-tree.md),
-[043](../../../docs/adr/ui-layout/043-obsidian-style-side-dock.md),
-[044](../../../docs/adr/foundations/044-leaf-kind-resolution.md).
+Related ADRs: [011](../../docs/adr/foundations/011-registry-driven-workbench.md),
+[025](../../docs/adr/ui-layout/025-split-pane-layout-tree.md),
+[043](../../docs/adr/ui-layout/043-obsidian-style-side-dock.md),
+[044](../../docs/adr/foundations/044-leaf-kind-resolution.md).

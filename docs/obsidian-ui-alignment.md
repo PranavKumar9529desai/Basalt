@@ -79,7 +79,7 @@ Obsidian uses CodeMirror 6 (CM6) for its editor under the selector `.markdown-so
 
 ## 4. Translating Obsidian Variables to Basalt `--sat-*` Tokens
 
-Obsidian defines CSS custom properties like `--text-normal`, `--background-primary`, and `--interactive-accent`. In Basalt, **all colors MUST use `--sat-*` tokens** per [ADR-002](adr/002-sat-css-theme-tokens.md). Never copy raw hex colors or Obsidian variable names into Basalt.
+Obsidian defines CSS custom properties like `--text-normal`, `--background-primary`, and `--interactive-accent`. In Basalt, **all colors MUST use `--sat-*` tokens** per [ADR-001](adr/ui-layout/001-sat-css-theme-tokens.md). Never copy raw hex colors or Obsidian variable names into Basalt.
 
 ### Translation Matrix
 
