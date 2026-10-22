@@ -1,13 +1,14 @@
 #![cfg(not(target_arch = "wasm32"))]
 
-use crate::asset_index::{infer_file_type, infer_mime_type, AssetInfo};
+use crate::asset_index::{infer_file_type, infer_mime_type};
 use crate::vault::Vault;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_parser::{extract_metadata, parse_frontmatter_yaml};
 use basalt_types::{
     encode_frontmatter_value, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
-    is_pdf_path, is_searchable_path, mtime_secs, stem_of, FileMetadata, DocumentKind, VaultPath,
+    is_pdf_path, is_searchable_path, mtime_secs, stem_of, AssetInfo, DocumentKind, FileMetadata,
+    VaultPath,
 };
 use ignore::WalkBuilder;
 use rayon::prelude::*;

@@ -35,7 +35,8 @@ pub(crate) fn save_attachment_impl(
     vault_root: &Path,
     state: &AppState,
 ) -> AppResult<SaveAttachmentResult> {
-    use basalt_vault::asset_index::{compute_md5, infer_file_type, infer_mime_type, AssetInfo};
+    use basalt_types::AssetInfo;
+    use basalt_vault::asset_index::{compute_md5, infer_file_type, infer_mime_type};
 
     // Determine extension. Magic bytes are authoritative: a file whose
     // *content* says PNG/JPEG/etc. is written with the content-derived ext,

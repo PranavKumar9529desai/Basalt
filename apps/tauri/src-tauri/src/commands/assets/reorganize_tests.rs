@@ -3,7 +3,7 @@ use crate::commands::common::tests::temp_vault;
 
 #[test]
 fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
@@ -20,7 +20,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
     state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
         path: rel.clone(),
         file_name: "logo.png".into(),
-        file_type: basalt_vault::asset_index::FileType::Image,
+        file_type: basalt_types::FileType::Image,
         mime_type: "image/png".into(),
         size_bytes: 4,
         content_hash: "hash123".into(),
@@ -99,7 +99,7 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
 /// Reorganize with no-op settings: already-organized asset stays put.
 #[test]
 fn reorganize_noop_when_already_correct() {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
@@ -113,7 +113,7 @@ fn reorganize_noop_when_already_correct() {
     state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
         path: "_attachments/logo.png".into(),
         file_name: "logo.png".into(),
-        file_type: basalt_vault::asset_index::FileType::Image,
+        file_type: basalt_types::FileType::Image,
         mime_type: "image/png".into(),
         size_bytes: 1,
         content_hash: "".into(),
@@ -165,7 +165,7 @@ fn rewrite_asset_embeds_boundary() {
 /// the note stem, `-N` is a collision counter, not the original stem.
 #[test]
 fn reorganize_note_name_counter_parity() {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
@@ -178,7 +178,7 @@ fn reorganize_note_name_counter_parity() {
         state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
             path: format!("_attachments/{name}"),
             file_name: name.into(),
-            file_type: basalt_vault::asset_index::FileType::Image,
+            file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 1,
             content_hash: "hash123".into(),
@@ -216,7 +216,7 @@ fn reorganize_note_name_counter_parity() {
 /// `notes/report.md` files into `notes/_attachments/report.png`.
 #[test]
 fn reorganize_follows_path_and_name_templates() {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
@@ -244,7 +244,7 @@ fn reorganize_follows_path_and_name_templates() {
         .upsert(AssetInfo {
             path: "_attachments/logo.png".into(),
             file_name: "logo.png".into(),
-            file_type: basalt_vault::asset_index::FileType::Image,
+            file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 1,
             content_hash: "hash-template".into(),

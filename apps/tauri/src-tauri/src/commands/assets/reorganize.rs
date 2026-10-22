@@ -34,7 +34,7 @@ fn reorganize_assets_impl(
     state: &AppState,
     settings: &std::collections::HashMap<String, serde_json::Value>,
 ) -> AppResult<ReorganizeResult> {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
 
     let settings = Settings::from_map(settings);
     let session = state.session()?;
@@ -127,7 +127,7 @@ fn reorganize_assets_impl(
     // update the asset index in one short write.
     struct ExecutedMove {
         old_path: String,
-        updated: basalt_vault::asset_index::AssetInfo,
+        updated: basalt_types::AssetInfo,
     }
 
     let mut files_moved: u32 = 0;

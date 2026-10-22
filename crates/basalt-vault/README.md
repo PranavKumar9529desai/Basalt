@@ -32,7 +32,7 @@ crate.
 | `snapshot`     | `build_graph_snapshot`, `encode_graph_snapshot_binary`, `GraphSnapshot`, `GraphNodeMeta`, `GraphSnapshotError` |
 | `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries for wikilinks and Markdown note links |
 | `leaf`         | `classify_document` — single document-surface classification authority (ADR-044) |
-| `asset_index`  | `AssetIndex`, `AssetInfo`, `AssetAuditReport`, `FileType` — asset tracking |
+| `asset_index`  | `AssetIndex`, `AssetAuditReport`, `infer_file_type`/`infer_mime_type`/`compute_md5` — asset tracking. The `AssetInfo`/`FileType` *shape* lives in `basalt-types::asset` |
 
 ## Public API
 

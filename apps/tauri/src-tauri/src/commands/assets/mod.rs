@@ -41,7 +41,7 @@ pub struct SaveAttachmentResult {
 
 /// Return all non-markdown assets tracked in the vault.
 #[tauri::command]
-pub fn get_assets(state: State<AppState>) -> AppResult<Vec<basalt_vault::AssetInfo>> {
+pub fn get_assets(state: State<AppState>) -> AppResult<Vec<basalt_types::AssetInfo>> {
     let session = state.session()?;
     let all = session.vault.read().asset_index.all();
     Ok(all)
@@ -90,7 +90,7 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
         let all_assets = vault.asset_index.all();
 
         // Group by content hash; membership in a >1 group flags duplicates.
-        let mut hash_groups: std::collections::HashMap<String, Vec<&basalt_vault::AssetInfo>> =
+        let mut hash_groups: std::collections::HashMap<String, Vec<&basalt_types::AssetInfo>> =
             std::collections::HashMap::new();
         for asset in &all_assets {
             if !asset.content_hash.is_empty() {
@@ -171,7 +171,7 @@ mod tests {
     /// duplicate), and must keep one copy per unreferenced duplicate group.
     #[test]
     fn cleanup_preserves_referenced_duplicates_and_keeps_one_copy() {
-        use basalt_vault::asset_index::AssetInfo;
+        use basalt_types::AssetInfo;
 
         let (root, state) = temp_vault();
         let b_str = "b.md".to_string();
@@ -181,7 +181,7 @@ mod tests {
             state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
                 path: name.into(),
                 file_name: name.into(),
-                file_type: basalt_vault::asset_index::FileType::Image,
+                file_type: basalt_types::FileType::Image,
                 mime_type: "image/png".into(),
                 size_bytes: 1,
                 content_hash: hash.into(),

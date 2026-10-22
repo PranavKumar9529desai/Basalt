@@ -2,15 +2,15 @@ mod file_type;
 mod hash;
 mod info;
 
-pub use file_type::{infer_file_type, infer_file_type_by_ext, infer_mime_type, FileType};
+pub use file_type::{infer_file_type, infer_file_type_by_ext, infer_mime_type};
 pub use hash::compute_md5;
-pub use info::{AssetAuditReport, AssetInfo};
+pub use info::AssetAuditReport;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-use basalt_types::{stem_lower, CompactString};
+use basalt_types::{stem_lower, AssetInfo, CompactString};
 
 /// In-memory index of every non-markdown file in the vault.
 ///

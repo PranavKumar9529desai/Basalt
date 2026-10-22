@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use crate::asset_index::infer_file_type_by_ext;
+use basalt_types::FileType;
 #[cfg(test)]
 use super::Request;
 
@@ -187,7 +188,15 @@ fn push_date_token(out: &mut String, now: DateTime<Local>, token: &str) {
 /// `by_type` folder for an extension, using the one classifier the asset index
 /// already stores on every asset.
 pub(super) fn type_dir(extension: &str) -> &'static str {
-    infer_file_type_by_ext(extension).dir_name()
+    // Placement policy lives with the attachment rules, not on the shared
+    // `FileType` enum — `basalt-types` stays a data-model crate.
+    match infer_file_type_by_ext(extension) {
+        FileType::Image => "images",
+        FileType::Video => "video",
+        FileType::Audio => "audio",
+        FileType::Document => "documents",
+        FileType::Other => "other",
+    }
 }
 
 

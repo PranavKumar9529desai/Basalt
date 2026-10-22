@@ -1,4 +1,5 @@
 use super::*;
+use basalt_types::FileType;
 
 fn sample_asset(rel: &str) -> AssetInfo {
     let path = Path::new(rel);

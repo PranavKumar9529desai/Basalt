@@ -1,31 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::file_type::FileType;
-
-/// Metadata for a single non-markdown file in the vault.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct AssetInfo {
-    /// Canonical vault-relative path, e.g. `"assets/image.png"`.
-    pub path: String,
-    /// Filename component, e.g. `"image.png"`.
-    pub file_name: String,
-    /// Classification by extension.
-    pub file_type: FileType,
-    /// MIME type derived from extension.
-    pub mime_type: String,
-    /// File size in bytes.
-    pub size_bytes: u64,
-    /// MD5 content hash for duplicate detection.
-    pub content_hash: String,
-    /// Image/video width in pixels (None until lazily computed).
-    pub width: Option<u32>,
-    /// Image/video height in pixels (None until lazily computed).
-    pub height: Option<u32>,
-    /// Vault-relative paths of notes that `![[...]]` this asset.
-    pub embeds_by: Vec<String>,
-    /// Vault-relative paths of notes that `[[...]]` this asset (via wikilink, not embed).
-    pub linked_by: Vec<String>,
-}
+pub use basalt_types::AssetInfo;
 
 /// Result of a vault asset consistency audit.
 #[derive(Serialize, Deserialize, Debug, Clone)]

@@ -2,7 +2,8 @@
 
 The foundational typed data model for Basalt's Rust crates: note metadata,
 typed frontmatter, the unified `TypedValue`, task data, leaf-kind
-classification, search result shapes, and shared path/wikilink utilities.
+classification, the asset model, search result shapes, and shared
+path/wikilink utilities.
 
 This is a **data-model crate only** — no scanning, no parsing, no AST. The
 DQL query AST (`FieldRef`, `QueryField`, `Expr`, `QueryPlan`) lives in
@@ -22,6 +23,7 @@ crate — it depends on no other `crates/` crate, and is consumed by
 
 | Module       | Provides                                                                                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------- |
+| `asset`      | `AssetInfo` + `FileType` — the non-document asset model (path, name, type, mime, size, hash, dimensions, `embeds_by`/`linked_by`) and its serialized classification |
 | `metadata`   | `FileMetadata` + `Span` — tags/links/embeds/aliases, UTF-16 `Span`s (headings, tags, links, block IDs), extracted `tasks`, and the `leaf_kind` wire field |
 | `frontmatter`| `PropertyType`, `FrontmatterEntry`, `FrontmatterDiagnostic`, `FrontmatterDiagnosticKind`, `FrontmatterModel`; `FrontmatterValue` is a type alias for `TypedValue` (ADR-023) |
 | `leaf_kind`  | `DocumentKind` — closed document-surface set: `Markdown` / `Drawing` / `Canvas` / `Kanban` / `Calendar` (ADR-044, extended by ADR-051). `ContentKind`, `EntryFacts`, `sniff_content` answer the content-level facts for one path |
@@ -50,6 +52,12 @@ crate — it depends on no other `crates/` crate, and is consumed by
   `as_str()`); the frontend consumes it and never derives it.
 - **`TaskData`** — parsed by `basalt-parser::task_scan` during the ADR-034
   metadata scan; stored in `FileMetadata.tasks`.
+- **`AssetInfo` / `FileType`** — the asset *shape* only. Classification
+  (`infer_file_type`, `infer_mime_type`), `by_type` placement folders, and MD5
+  content hashing stay in `basalt-vault::asset_index` / `basalt-vault::attachment`,
+  because they encode engine policy rather than data (§12.9). The app, the
+  vault index, and the plugin host all name the type from here — never from a
+  vault-internal module path.
 - **Search result types** — snippets/highlights; see `basalt-tables` for
   `QueryResult`.
 

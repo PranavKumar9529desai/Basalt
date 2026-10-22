@@ -4,7 +4,8 @@
 use std::hint::black_box;
 use std::path::Path;
 
-use basalt_vault::asset_index::{AssetIndex, AssetInfo, FileType};
+use basalt_types::{AssetInfo, FileType};
+use basalt_vault::asset_index::AssetIndex;
 use criterion::{criterion_group, criterion_main, Criterion};
 
 const ASSET_COUNT: usize = 25_000;

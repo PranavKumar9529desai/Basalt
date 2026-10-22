@@ -22,7 +22,7 @@ pub(super) fn rename_attachments_for_note(
     old_note_abs: &Path,
     new_note_abs: &Path,
 ) -> AppResult<()> {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
 
     let empty = HashMap::new();
     let raw = settings.unwrap_or(&empty);

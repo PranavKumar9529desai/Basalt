@@ -10,7 +10,7 @@ pub mod snapshot;
 pub mod tree;
 pub mod vault;
 pub mod watcher;
-pub use asset_index::{AssetAuditReport, AssetIndex, AssetInfo, FileType};
+pub use asset_index::{AssetAuditReport, AssetIndex};
 pub use db::{LocalGraph, VaultDb, VaultDbError, DB_VERSION};
 pub use indexer::{
     apply_incremental_updates, assets_in_sync, build_asset_info, incremental_reindex,

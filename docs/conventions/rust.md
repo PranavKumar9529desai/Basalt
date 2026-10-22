@@ -220,6 +220,10 @@ Canonical locations for known shared utilities:
 | Frontmatter fence bounds            | `basalt-parser::frontmatter` | One detector, consumed by all     |
 | Wikilink `[[…]]` scanner            | `basalt-parser`              | One grammar, all consumers import |
 | TypedValue comparison               | `basalt-types::value`        | Type owns its operations (§12.9)  |
+| `AssetInfo`, `FileType` (the model) | `basalt-types::asset`        | Asset shape is a wire contract (vault, app, plugin host) |
+| `infer_file_type`/`infer_mime_type` | `basalt-vault::asset_index`  | Classification is engine policy; one consumer (§12.9.1) |
+| `by_type` placement folders         | `basalt-vault::attachment`   | Obsidian placement policy, not a property of the enum |
+| `compute_md5`                       | `basalt-vault::asset_index`  | Content hashing is I/O-adjacent engine work |
 
 **Rule:** if a utility appears in 2+ crates, it belongs in `basalt-types`
 (or `basalt-parser` for parsing-specific utilities). Create it there first.
@@ -244,6 +248,46 @@ comparison), the dependency goes where the type is — not where the first
 caller happens to be.
 
 **Derive `Default` on multi-field data structs:** Types with many fields (e.g. `TaskData`) MUST derive `Default` (providing `#[default]` on inner status/priority enums), allowing production and test construction to use `..Default::default()` rather than repeating 15+ unchanged fields at every construction site.
+
+### 12.9.1 Data in the leaf crate, derivation in the engine
+
+A type moves to `basalt-types` when **all three** hold:
+
+1. **Two or more crates need it and neither should depend on the other.** If crate
+   A already depends on crate B, moving the type buys nothing.
+2. **It is a wire or persistence contract** — webview IPC, `redb`, plugin WIT —
+   so its shape needs exactly one version gate.
+3. **It is inert** — data and enums only. If moving it forces `basalt-types` to
+   depend on anything, it does not move.
+
+It stays local when it is the **pair of a parser or engine in that crate**.
+Splitting a schema from its parser means every schema tweak touches two crates.
+
+**Split shape from derivation.** The shape goes to `basalt-types`; the functions
+that *produce* it stay in the engine that owns the rules:
+
+```
+// ✅ CORRECT — shape in the leaf crate, policy next to the engine
+// basalt-types/src/asset.rs
+pub struct AssetInfo { pub path: String, pub file_type: FileType, … }
+pub enum FileType { Image, Video, Audio, Document, Other }
+impl FileType { pub fn as_str(&self) -> &'static str { … } }   // formatting = the type's job
+
+// basalt-vault/src/asset_index/file_type.rs
+pub fn infer_file_type(name: &str) -> FileType { … }           // classification = engine rules
+// basalt-vault/src/attachment/naming.rs
+fn type_dir(ext: &str) -> &'static str { … }                   // placement = attachment policy
+```
+
+Do **not** put enforcement/policy helpers on the shared type just because they
+read nicely as methods (`FileType::dir_name()` moved *out* for this reason —
+`by_type` folders are Obsidian attachment policy, not a property of the enum).
+
+**Corollary — no deep-path imports of contract types.** A type that crosses a
+crate or IPC boundary is reachable from its crate root, and callers use that
+root (`basalt_types::AssetInfo`), never an internal module path
+(`basalt_vault::asset_index::AssetInfo`). If a contract type is only reachable
+by deep path, the barrel is wrong — fix the barrel, do not teach the path.
 
 ### 12.10 Error Display conventions
 
@@ -301,6 +345,9 @@ Before writing new utility code in any `crates/` crate:
    pattern) rather than writing a copy.
 3. **If no → put it in the leaf crate** both callers depend on (`basalt-types`
    for path/collection utilities, `basalt-parser` for parsing utilities).
-4. **After writing:** run `cargo clippy --workspace --all-targets -- -D warnings
+4. **Crosses a crate or IPC boundary?** Put the *shape* in `basalt-types` and
+   keep the derivation in the owning engine (§12.9.1). Never expose a contract
+   type only through an internal module path.
+5. **After writing:** run `cargo clippy --workspace --all-targets -- -D warnings
 && cargo test --workspace` before committing.
-5. **Error messages:** lowercase, no double-prefix, no trailing period (§12.10).
+6. **Error messages:** lowercase, no double-prefix, no trailing period (§12.10).

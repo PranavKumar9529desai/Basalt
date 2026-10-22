@@ -117,7 +117,7 @@ fn rename_rejects_invalid_names() {
 
 #[test]
 fn rename_with_note_moves_attachments_and_rewrites_embeds() {
-    use basalt_vault::asset_index::AssetInfo;
+    use basalt_types::AssetInfo;
     use std::collections::HashMap;
 
     let (root, state) = temp_vault();
@@ -134,7 +134,7 @@ fn rename_with_note_moves_attachments_and_rewrites_embeds() {
     state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
         path: attach_rel.clone(),
         file_name: "logo.png".into(),
-        file_type: basalt_vault::asset_index::FileType::Image,
+        file_type: basalt_types::FileType::Image,
         mime_type: "image/png".into(),
         size_bytes: 4,
         content_hash: "test123".into(),

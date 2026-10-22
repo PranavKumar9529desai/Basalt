@@ -1,39 +1,6 @@
-use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Classification of non-markdown file types by extension.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
-pub enum FileType {
-    Image,
-    Video,
-    Audio,
-    Document,
-    Other,
-}
-
-impl FileType {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Image => "image",
-            Self::Video => "video",
-            Self::Audio => "audio",
-            Self::Document => "document",
-            Self::Other => "other",
-        }
-    }
-
-    /// Folder name used by `by_type` attachment placement.
-    pub fn dir_name(&self) -> &'static str {
-        match self {
-            Self::Image => "images",
-            Self::Video => "video",
-            Self::Audio => "audio",
-            Self::Document => "documents",
-            Self::Other => "other",
-        }
-    }
-}
+pub use basalt_types::FileType;
 
 /// Classify a bare extension (no dot, any case).
 pub fn infer_file_type_by_ext(ext: &str) -> FileType {

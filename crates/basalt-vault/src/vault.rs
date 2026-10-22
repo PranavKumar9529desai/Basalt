@@ -342,10 +342,10 @@ mod tests {
         assert_ne!(after_note.note_revision, initial.note_revision);
         assert_ne!(after_note.asset_revision, initial.asset_revision);
 
-        vault.asset_index.upsert(crate::asset_index::AssetInfo {
+        vault.asset_index.upsert(basalt_types::AssetInfo {
             path: "image.png".into(),
             file_name: "image.png".into(),
-            file_type: crate::asset_index::FileType::Image,
+            file_type: basalt_types::FileType::Image,
             mime_type: "image/png".into(),
             size_bytes: 0,
             content_hash: String::new(),
