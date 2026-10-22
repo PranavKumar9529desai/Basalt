@@ -159,6 +159,12 @@ mixes raw images with the theme filter (#8365) — out of scope for this module.
   repaints only occur on theme change in the remaining leaf, and all leaves
   share one app theme, so the window is empty in practice (see module
   header in `darkCanvasColors.ts`).
+- The interception is prototype-wide, so while a dark drawing leaf is
+  mounted a **detached** 2D canvas anywhere in the app (no `.excalidraw`
+  ancestor) also has `filter` pinned to `none` and its colors mapped. No
+  other Basalt surface sets `ctx.filter` on a 2D context today; if one ever
+  needs an offscreen filter, scope the interception to Excalidraw's canvases
+  instead of widening this exception.
 - Floating chrome (toolbars, dialogs, the library panel) is toned by the
   `drawing-chrome.css` bridge: Excalidraw's `--color-primary*`/accent vars
   map to `--sat-excalidraw-*` theme tokens (orange on dark themes, blue on
