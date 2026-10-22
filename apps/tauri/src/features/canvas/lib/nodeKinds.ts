@@ -316,9 +316,12 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
       return [makeFileNode(centeredAt(ctx, FILE_SIZE.image), path, "image")];
     }
     if (content.kind === "uri") {
+      const results = await Promise.allSettled(
+        content.uris.map((uri) => copyUri(uri, ctx.tab.path)),
+      );
       const nodes: CanvasXYNode[] = [];
-      for (const uri of content.uris) {
-        const res = await copyUri(uri, ctx.tab.path);
+      for (const result of results) {
+        const res = result.status === "fulfilled" ? result.value : null;
         if (res?.path) {
           const fileType = classifyFileType(res.path);
           nodes.push(

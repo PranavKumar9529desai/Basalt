@@ -166,14 +166,13 @@ pub fn normalize_target(target: &str) -> String {
 
 pub struct WikilinkSpec {
     /// Byte offsets of the *target* portion inside `[[...]]` (before any
-    /// `|` alias or `#` anchor), including the path prefix and trailing
-    /// whitespace trimmed at the tail.
+    /// `|` alias or `#` anchor), with surrounding whitespace trimmed.
     pub target_from: usize,
     pub target_to: usize,
 }
 
 /// Scan `text` for every `[[...]]` occurrence and return the byte range of
-/// each one's target (content before the first `|` or `#`, tail-trimmed).
+/// each one's target (content before the first `|` or `#`, trimmed).
 pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
@@ -195,9 +194,18 @@ pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
                         break;
                     }
                 }
-                // Trim trailing whitespace off the target range.
+                // Trim whitespace off both ends of the target range.
+                let mut t_from = 0;
+                while t_from < t {
+                    let c = content.as_bytes()[t_from];
+                    if c == b' ' || c == b'\t' {
+                        t_from += 1;
+                    } else {
+                        break;
+                    }
+                }
                 let mut t_to = t;
-                while t_to > 0 {
+                while t_to > t_from {
                     let c = content.as_bytes()[t_to - 1];
                     if c == b' ' || c == b'\t' {
                         t_to -= 1;
@@ -206,7 +214,7 @@ pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
                     }
                 }
                 out.push(WikilinkSpec {
-                    target_from: content_from,
+                    target_from: content_from + t_from,
                     target_to: content_from + t_to,
                 });
                 i = j + 2;

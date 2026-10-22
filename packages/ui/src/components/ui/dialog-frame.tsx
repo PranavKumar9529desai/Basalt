@@ -13,9 +13,9 @@ export interface DialogFrameProps {
 }
 
 /**
- * Shared dialog chrome for the app's prompt-style dialogs (input/confirm).
+ * Shared dialog chrome for the app's prompt-style dialogs.
  * Provides the themed surface, header, title and optional description that
- * both InputDialog and ConfirmDialog would otherwise duplicate.
+ * ConfirmDialog and other prompt dialogs would otherwise duplicate.
  */
 export function DialogFrame({
   title,

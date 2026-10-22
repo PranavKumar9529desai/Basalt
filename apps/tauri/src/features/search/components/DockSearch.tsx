@@ -39,24 +39,22 @@ export function DockSearch({
   onOpenNote,
   onBookmarkSearch,
 }: DockSearchProps) {
-  const {
-    dockSearchQuery,
-    dockSearchResults,
-    dockSearchTotalHits,
-    isDockSearchLoading,
-    dockSearchError,
-    dockSortOrder,
-    dockCollapseAll,
-    dockShowMoreContext,
-    setDockSearchQuery,
-    runDockSearch,
-    setDockSortOrder,
-    toggleDockCollapseAll,
-    toggleDockShowMoreContext,
-    clearDockSearch,
-    searchOptions,
-    toggleSearchOption,
-  } = useSearchStore();
+  const dockSearchQuery = useSearchStore((s) => s.dockSearchQuery);
+  const dockSearchResults = useSearchStore((s) => s.dockSearchResults);
+  const dockSearchTotalHits = useSearchStore((s) => s.dockSearchTotalHits);
+  const isDockSearchLoading = useSearchStore((s) => s.isDockSearchLoading);
+  const dockSearchError = useSearchStore((s) => s.dockSearchError);
+  const dockSortOrder = useSearchStore((s) => s.dockSortOrder);
+  const dockCollapseAll = useSearchStore((s) => s.dockCollapseAll);
+  const dockShowMoreContext = useSearchStore((s) => s.dockShowMoreContext);
+  const setDockSearchQuery = useSearchStore((s) => s.setDockSearchQuery);
+  const runDockSearch = useSearchStore((s) => s.runDockSearch);
+  const setDockSortOrder = useSearchStore((s) => s.setDockSortOrder);
+  const toggleDockCollapseAll = useSearchStore((s) => s.toggleDockCollapseAll);
+  const toggleDockShowMoreContext = useSearchStore((s) => s.toggleDockShowMoreContext);
+  const clearDockSearch = useSearchStore((s) => s.clearDockSearch);
+  const searchOptions = useSearchStore((s) => s.searchOptions);
+  const toggleSearchOption = useSearchStore((s) => s.toggleSearchOption);
 
   const [copied, setCopied] = useState(false);
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>(

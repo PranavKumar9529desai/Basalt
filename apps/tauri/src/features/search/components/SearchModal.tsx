@@ -52,23 +52,21 @@ interface SearchModalProps {
 }
 
 export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
-  const {
-    isSearchOpen,
-    closeSearch,
-    runSearch,
-    searchResults,
-    searchTotalHits,
-    isSearchLoading,
-    searchError,
-    searchSelectedIndex,
-    searchSelectNext,
-    searchSelectPrev,
-    loadPreview,
-    previewPath,
-    previewText,
-    isPreviewLoading,
-    previewError,
-  } = useSearchStore();
+  const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
+  const closeSearch = useSearchStore((s) => s.closeSearch);
+  const runSearch = useSearchStore((s) => s.runSearch);
+  const searchResults = useSearchStore((s) => s.searchResults);
+  const searchTotalHits = useSearchStore((s) => s.searchTotalHits);
+  const isSearchLoading = useSearchStore((s) => s.isSearchLoading);
+  const searchError = useSearchStore((s) => s.searchError);
+  const searchSelectedIndex = useSearchStore((s) => s.searchSelectedIndex);
+  const searchSelectNext = useSearchStore((s) => s.searchSelectNext);
+  const searchSelectPrev = useSearchStore((s) => s.searchSelectPrev);
+  const loadPreview = useSearchStore((s) => s.loadPreview);
+  const previewPath = useSearchStore((s) => s.previewPath);
+  const previewText = useSearchStore((s) => s.previewText);
+  const isPreviewLoading = useSearchStore((s) => s.isPreviewLoading);
+  const previewError = useSearchStore((s) => s.previewError);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);

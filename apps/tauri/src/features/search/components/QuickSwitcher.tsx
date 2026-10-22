@@ -173,20 +173,18 @@ export function QuickSwitcher({
   recentPaths,
   getRecentPaths,
 }: QuickSwitcherProps) {
-  const {
-    isSwitcherOpen,
-    closeSwitcher,
-    switcherQuery,
-    setSwitcherQuery,
-    runSwitcher,
-    switcherResults,
-    switcherSelectedIndex,
-    switcherSelectNext,
-    switcherSelectPrev,
-    isSwitcherLoading,
-    switcherError,
-    switcherCanCreate,
-  } = useSearchStore();
+  const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
+  const closeSwitcher = useSearchStore((s) => s.closeSwitcher);
+  const switcherQuery = useSearchStore((s) => s.switcherQuery);
+  const setSwitcherQuery = useSearchStore((s) => s.setSwitcherQuery);
+  const runSwitcher = useSearchStore((s) => s.runSwitcher);
+  const switcherResults = useSearchStore((s) => s.switcherResults);
+  const switcherSelectedIndex = useSearchStore((s) => s.switcherSelectedIndex);
+  const switcherSelectNext = useSearchStore((s) => s.switcherSelectNext);
+  const switcherSelectPrev = useSearchStore((s) => s.switcherSelectPrev);
+  const isSwitcherLoading = useSearchStore((s) => s.isSwitcherLoading);
+  const switcherError = useSearchStore((s) => s.switcherError);
+  const switcherCanCreate = useSearchStore((s) => s.switcherCanCreate);
   const deferredQuery = useDeferredValue(switcherQuery);
   const parentRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);

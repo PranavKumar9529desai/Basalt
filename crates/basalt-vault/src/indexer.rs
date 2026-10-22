@@ -138,12 +138,12 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> Vec<PreparedNo
                 let mut meta = extract_metadata(&content);
                 let kind = classify_document(path_ref, Some(&content));
                 meta.leaf_kind = kind;
+                let tags = meta.tags.join(" ");
                 let indexed_content = if kind == Some(DocumentKind::Drawing) {
                     parse_drawing_content(&content).text_elements.join("\n")
                 } else {
-                    content.clone()
+                    content
                 };
-                let tags = meta.tags.join(" ");
                 Some(PreparedNote {
                     path: path.clone(),
                     meta: Some(meta),

@@ -387,16 +387,6 @@ impl SearchState {
         self.content_search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
     }
 
-    /// Backward-compatible alias for file search sequence.
-    pub fn next_search_seq(&self) -> SearchSeq {
-        self.next_file_search_seq()
-    }
-
-    /// Backward-compatible alias for file search preemption check.
-    pub fn is_superseded(&self, seq: SearchSeq) -> bool {
-        self.is_file_search_superseded(seq)
-    }
-
     /// BM25 full-text search. Builds line-level matches for the preview pane from
     /// the stored `body` field (no filesystem reads). Results retain canonical
     /// vault-relative paths, plus `total_hits` — the total number of matching documents,
@@ -884,15 +874,15 @@ mod tests {
         let state =
             SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
 
-        let seq1 = state.next_search_seq();
+        let seq1 = state.next_file_search_seq();
         assert_eq!(seq1, 1);
-        assert!(!state.is_superseded(seq1));
+        assert!(!state.is_file_search_superseded(seq1));
 
-        let seq2 = state.next_search_seq();
+        let seq2 = state.next_file_search_seq();
         assert_eq!(seq2, 2);
         // seq1 is now superseded by seq2
-        assert!(state.is_superseded(seq1));
-        assert!(!state.is_superseded(seq2));
+        assert!(state.is_file_search_superseded(seq1));
+        assert!(!state.is_file_search_superseded(seq2));
 
         // Obsolete query aborts early
         let results = state.search_files_with_seq("anything", 10, seq1);
