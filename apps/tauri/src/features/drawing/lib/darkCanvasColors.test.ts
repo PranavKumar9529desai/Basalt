@@ -186,3 +186,70 @@ describe("installDarkCanvasColors", () => {
     expect(() => installDarkCanvasColors()).not.toThrow();
   });
 });
+
+/**
+ * Excalidraw 0.18.1 inverts image elements in JS (`ctx.filter =
+ * IMAGE_INVERT_FILTER` inside `generateElementCanvas`), baked into the
+ * detached per-element cache canvas. These make sure the interception pins
+ * `filter` to `none` while our mapping owns the surface, and that exports
+ * (mapping suspended) still get Excalidraw's own filter.
+ */
+describe("ctx.filter interception (image dark-mode invert)", () => {
+  /** Verbatim from @excalidraw/excalidraw 0.18.1 element package. */
+  const IMAGE_INVERT_FILTER =
+    "invert(100%) hue-rotate(180deg) saturate(1.25)";
+
+  /** Detached cache canvas: no `.excalidraw` ancestor to gate on. */
+  class FakeContext2D {
+    canvas = { closest: () => null };
+    #filter = "none";
+    #strokeStyle = "#000000";
+    get filter() {
+      return this.#filter;
+    }
+    set filter(value: string) {
+      this.#filter = value;
+    }
+    get strokeStyle() {
+      return this.#strokeStyle;
+    }
+    set strokeStyle(value: string) {
+      this.#strokeStyle = value;
+    }
+  }
+
+  installDarkCanvasColors(FakeContext2D);
+
+  afterEach(() => {
+    setDarkCanvasMapping(false);
+  });
+
+  it("forces filter to none on a dark surface", () => {
+    setDarkCanvasMapping(true);
+    const ctx = new FakeContext2D();
+    ctx.filter = IMAGE_INVERT_FILTER;
+    expect(ctx.filter).toBe("none");
+  });
+
+  it("leaves filter untouched on a light surface", () => {
+    const ctx = new FakeContext2D();
+    ctx.filter = IMAGE_INVERT_FILTER;
+    expect(ctx.filter).toBe(IMAGE_INVERT_FILTER);
+  });
+
+  it("leaves Excalidraw's export filter alone while mapping is suspended", () => {
+    setDarkCanvasMapping(true);
+    const ctx = new FakeContext2D();
+    withDarkCanvasMappingSuspended(() => {
+      ctx.filter = "invert(93%) hue-rotate(180deg)";
+      expect(ctx.filter).toBe("invert(93%) hue-rotate(180deg)");
+    });
+  });
+
+  it("still maps element colors on the same surface", () => {
+    setDarkCanvasMapping(true);
+    const ctx = new FakeContext2D();
+    ctx.strokeStyle = "#ffffff";
+    expect(ctx.strokeStyle).toBe("#121212");
+  });
+});

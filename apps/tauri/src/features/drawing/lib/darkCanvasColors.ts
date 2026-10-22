@@ -25,6 +25,15 @@
  *   paints). Cache canvases regenerate whenever the theme flips, so the flag
  *   is toggle-safe.
  *
+ * Images are inverted a second way, in JS: in dark theme
+ * `generateElementCanvas` sets `ctx.filter = IMAGE_INVERT_FILTER`
+ * (`invert(100%) hue-rotate(180deg) saturate(1.25)`) right before drawing an
+ * image element, so the pixels are inverted while the detached cache canvas
+ * is built and the live canvas blits them afterwards. No CSS rule can undo
+ * that, so the same install also intercepts the `filter` setter and pins it
+ * to `none` whenever the mapping owns the surface — pasted and dropped
+ * images then render exactly as stored.
+ *
  * Exports are the exception: Excalidraw's own export engine darkens its
  * canvases via `ctx.filter` in bootstrapCanvas, so mapped colors there would
  * double-invert. `withDarkCanvasMappingSuspended` brackets every export and
@@ -218,7 +227,8 @@ interface ContextScope {
 }
 
 const scopeCache = new WeakMap<CanvasRenderingContext2D, ContextScope>();
-let installed = false;
+/** One install per prototype; tests install into a fake one. */
+const installedPrototypes = new WeakSet<object>();
 
 function scopeFor(ctx: CanvasRenderingContext2D): ContextScope | null {
   let scope = scopeCache.get(ctx);
@@ -244,44 +254,87 @@ function mappingActive(ctx: CanvasRenderingContext2D): boolean {
   return mappingDecision(true, false);
 }
 
-type StyleProp = "strokeStyle" | "fillStyle";
+type ContextConstructor = { prototype: object };
+
+interface ContextAccessor {
+  enumerable: boolean;
+  get: () => unknown;
+  set: (value: unknown) => void;
+}
+
+/** Live get/set pair for a 2D-context property, or null when it has none. */
+function accessorFor(proto: object, prop: string): ContextAccessor | null {
+  const descriptor = Object.getOwnPropertyDescriptor(proto, prop);
+  if (!descriptor?.get || !descriptor.set) return null;
+  // Unbound refs — invoked with .call(this, …) so the native accessor keeps
+  // the real context as receiver (binding here would pin `this` to the
+  // prototype and corrupt every set).
+  return {
+    enumerable: descriptor.enumerable ?? true,
+    get: descriptor.get,
+    set: descriptor.set,
+  };
+}
+
+/** The prototype the eager install below targets (absent on jsdom). */
+const globalContextConstructor: ContextConstructor | undefined =
+  typeof CanvasRenderingContext2D === "undefined"
+    ? undefined
+    : CanvasRenderingContext2D;
 
 /**
- * Install the setter interception once. Safe to import repeatedly; safe
- * without DOM (vitest/jsdom included — installer no-ops when the 2D
- * prototype is absent).
+ * Install the setter interception once per context prototype. Safe to import
+ * repeatedly; safe without DOM (vitest/jsdom included — the installer no-ops
+ * when the 2D prototype is absent). The constructor parameter exists for
+ * tests, which exercise the interceptors against a fake prototype.
  */
-export function installDarkCanvasColors(): void {
-  if (installed) return;
-  installed = true;
-  if (typeof CanvasRenderingContext2D === "undefined") return;
-  const proto = CanvasRenderingContext2D.prototype as unknown as Record<
-    StyleProp,
-    unknown
-  >;
+export function installDarkCanvasColors(
+  ctor: ContextConstructor | undefined = globalContextConstructor,
+): void {
+  if (!ctor || installedPrototypes.has(ctor.prototype)) return;
+  installedPrototypes.add(ctor.prototype);
+  const proto = ctor.prototype;
+
   for (const prop of ["strokeStyle", "fillStyle"] as const) {
-    const descriptor = Object.getOwnPropertyDescriptor(proto, prop);
-    // Unbound refs — invoked with .call(this, …) so the native accessor
-    // keeps the real context as receiver (binding here would pin `this`
-    // to the prototype and corrupt every set).
-    const nativeSet = descriptor?.set;
-    const nativeGet = descriptor?.get;
-    if (!nativeSet || !nativeGet) continue;
+    const accessor = accessorFor(proto, prop);
+    if (!accessor) continue;
     Object.defineProperty(proto, prop, {
       configurable: true,
-      enumerable: descriptor.enumerable,
+      enumerable: accessor.enumerable,
       get(this: CanvasRenderingContext2D) {
-        return nativeGet.call(this);
+        return accessor.get.call(this);
       },
       set(this: CanvasRenderingContext2D, value: unknown) {
         if (mappingActive(this)) {
           const mapped = mapColorForDarkCanvas(value);
           if (mapped !== null) {
-            nativeSet.call(this, mapped);
+            accessor.set.call(this, mapped);
             return;
           }
         }
-        nativeSet.call(this, value);
+        accessor.set.call(this, value);
+      },
+    });
+  }
+
+  // Excalidraw 0.18.1 inverts image elements a second way, in JS: in dark
+  // theme `generateElementCanvas` sets `ctx.filter = IMAGE_INVERT_FILTER`
+  // ("invert(100%) hue-rotate(180deg) saturate(1.25)") before drawing the
+  // image, so the invert is baked into the per-element cache canvas the live
+  // canvas later blits — no CSS rule can undo those pixels. While our mapping
+  // owns a surface, pixels must stay raw. Exports are exempt automatically:
+  // mappingActive() is false inside withDarkCanvasMappingSuspended, leaving
+  // Excalidraw's own export filter intact.
+  const filterAccessor = accessorFor(proto, "filter");
+  if (filterAccessor) {
+    Object.defineProperty(proto, "filter", {
+      configurable: true,
+      enumerable: filterAccessor.enumerable,
+      get(this: CanvasRenderingContext2D) {
+        return filterAccessor.get.call(this);
+      },
+      set(this: CanvasRenderingContext2D, value: unknown) {
+        filterAccessor.set.call(this, mappingActive(this) ? "none" : value);
       },
     });
   }

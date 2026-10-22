@@ -96,6 +96,18 @@ counter-intuitive ones: `#ffffff` → `#121212`, `#ff0000` → `#ff9090` — are
 pinned in our test suite). Stored scene data stays untouched
 (Obsidian-compatible).
 
+**0.18.1 has a second, JS-side dark filter: image elements.**
+`generateElementCanvas` sets `ctx.filter = "invert(100%) hue-rotate(180deg)
+saturate(1.25)"` in dark theme (`IMAGE_INVERT_FILTER`, gated on
+`appState.theme === DARK` and a non-SVG image) immediately before drawing the
+image, so the invert is baked into the per-element cache canvas the live
+canvas blits later. Killing the CSS filter cannot undo those pixels — which is
+why pasted and dropped images showed up inverted (dark screenshot turned
+white) while shapes looked correct. `lib/darkCanvasColors.ts` therefore also
+intercepts the **`filter` setter** and pins it to `none` whenever the mapping
+owns the surface; `withDarkCanvasMappingSuspended` keeps exports on
+Excalidraw's own filter.
+
 **Two Excalidraw canvas classes must map, and both do:**
 
 - The attached live surface — gated on its `.excalidraw.theme--dark`
@@ -121,10 +133,16 @@ the same math we implement; master only — NOT in the 0.18.1 stable we pin,
 and no release has shipped it as of 2026-09).
 
 **What to watch for (future):** a stable `@excalidraw/excalidraw` release
-containing filter-free interactive dark mode.
+containing filter-free interactive dark mode. The `next` snapshots already
+have it (verified 2026-10: no `IMAGE_INVERT_FILTER`, `applyDarkModeFilter` /
+`removeDarkModeFilter` in the JS), but no stable release does — `latest`
+remains 0.18.1.
 **Removal criteria:** on that upgrade, delete `lib/darkCanvasColors.ts` (+ its
 test) and the `filter: none` rule — then verify dark strokes, images, and
-SVG/PNG export.
+SVG/PNG export. That upgrade also replaces `scrollToContent` with
+`setViewport`, `exportToSvg`/`exportToBlob` with `exportScene`, and renames
+the `excalidrawAPI` prop to `onExcalidrawAPI`, so `DrawingView.tsx`,
+`ExcalidrawWrapper.tsx`, and `lib/export.ts` migrate with it.
 
 Known leaves on WebKit: dark-mode **export** (PNG via `exportToBlob`) still
 mixes raw images with the theme filter (#8365) — out of scope for this module.
