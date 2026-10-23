@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use serde::Deserialize;
 
@@ -46,14 +47,15 @@ struct EdgeProbe<'a> {
 pub struct CanvasTextAnchor {
     pub line: String,
     /// Owning node. `None` for edge labels, which have no card to reveal.
-    pub node_id: Option<String>,
+    /// Shared so a card with many lines allocates its id once, not per line.
+    pub node_id: Option<Arc<str>>,
 }
 
 fn push_line(
     out: &mut Vec<CanvasTextAnchor>,
     seen: &mut HashSet<String>,
     raw: &str,
-    node_id: Option<&str>,
+    node_id: &Option<Arc<str>>,
 ) {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -65,7 +67,7 @@ fn push_line(
     }
     out.push(CanvasTextAnchor {
         line: trimmed.to_string(),
-        node_id: node_id.map(str::to_string),
+        node_id: node_id.clone(),
     });
 }
 
@@ -87,24 +89,24 @@ pub fn extract_text_with_anchors(data_json: &str) -> Vec<CanvasTextAnchor> {
             if node.is_deleted {
                 continue;
             }
-            let id = node.id.as_deref();
+            let id: Option<Arc<str>> = node.id.as_deref().map(Arc::from);
 
             if let Some(text) = node.text {
                 for line in text.lines() {
-                    push_line(&mut out, &mut seen, line, id);
+                    push_line(&mut out, &mut seen, line, &id);
                 }
             }
             if let Some(label) = node.label {
-                push_line(&mut out, &mut seen, &label, id);
+                push_line(&mut out, &mut seen, &label, &id);
             }
             if let Some(file) = node.file {
-                push_line(&mut out, &mut seen, &file, id);
+                push_line(&mut out, &mut seen, &file, &id);
             }
             if let Some(subpath) = node.subpath {
-                push_line(&mut out, &mut seen, &subpath, id);
+                push_line(&mut out, &mut seen, &subpath, &id);
             }
             if let Some(url) = node.url {
-                push_line(&mut out, &mut seen, &url, id);
+                push_line(&mut out, &mut seen, &url, &id);
             }
         }
     }
@@ -112,7 +114,7 @@ pub fn extract_text_with_anchors(data_json: &str) -> Vec<CanvasTextAnchor> {
     if let Some(edges) = probe.edges {
         for edge in edges {
             if let Some(label) = edge.label {
-                push_line(&mut out, &mut seen, &label, None);
+                push_line(&mut out, &mut seen, &label, &None);
             }
         }
     }

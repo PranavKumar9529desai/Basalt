@@ -1,16 +1,14 @@
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { IconCalendarMonth, IconCalendarOff } from "@tabler/icons-react";
+import { pickFocus, useParsedPreview } from "@workspace/views";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
-import type { CalendarEvent, CalendarModel } from "../types";
+import type { CalendarEvent } from "../types";
 import { isDone } from "../lib/events";
-import {
-  WEEKDAY_LABELS,
-  dayKey,
-  monthGridForIso,
-  type GridDay,
-} from "../lib/month-grid";
+import { cleanCalendarHit, eventFocusFields } from "../lib/event-match";
+import { dayKey, monthGridForIso } from "../lib/month-grid";
+import { parseCalendarPreview } from "../lib/parse-preview";
+import { MonthGrid } from "./MonthGrid";
 
 export interface CalendarPreviewProps {
   query?: string;
@@ -19,7 +17,7 @@ export interface CalendarPreviewProps {
   rawContent?: string | null;
 }
 
-/** Events per day, keyed by `YYYY-MM-DD`. */
+/** Events per day, keyed by `YYYY-MM-DD`, each bucket in start order. */
 function groupByDay(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
   const days = new Map<string, CalendarEvent[]>();
   for (const event of events) {
@@ -27,9 +25,6 @@ function groupByDay(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
     const bucket = days.get(key);
     if (bucket) bucket.push(event);
     else days.set(key, [event]);
-  }
-  for (const bucket of days.values()) {
-    bucket.sort((a, b) => a.start.localeCompare(b.start));
   }
   return days;
 }
@@ -47,29 +42,11 @@ export function CalendarPreview({
   matchText,
   rawContent,
 }: CalendarPreviewProps) {
-  const [model, setModel] = useState<CalendarModel | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (rawContent === undefined) return;
-    if (rawContent === null || rawContent.trim() === "") {
-      setError("Empty calendar note.");
-      return;
-    }
-    let cancelled = false;
-    invoke<CalendarModel>("parse_calendar_content", { content: rawContent })
-      .then((parsed) => {
-        if (cancelled) return;
-        setModel(parsed);
-        setError(null);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Failed to read calendar events.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [rawContent]);
+  const { value: model, error } = useParsedPreview(
+    rawContent,
+    parseCalendarPreview,
+    "Failed to read calendar events.",
+  );
 
   const events = useMemo(
     () =>
@@ -77,35 +54,35 @@ export function CalendarPreview({
     [model],
   );
   const byDay = useMemo(() => groupByDay(events), [events]);
+  const dayCounts = useMemo(
+    () => new Map([...byDay].map(([day, list]) => [day, list.length])),
+    [byDay],
+  );
 
+  // The index stores the raw note, so a hit arrives as an ICS line; strip it
+  // before matching (see lib/event-match).
   const focusEvent = useMemo(() => {
-    const target = (matchText || "").trim().toLowerCase();
-    const q = query.trim().toLowerCase();
-    const hit = (event: CalendarEvent) => {
-      const title = event.title.toLowerCase();
-      const description = (event.description ?? "").toLowerCase();
-      return (
-        (target.length > 0 &&
-          (title.includes(target) || description.includes(target))) ||
-        (q.length > 0 && (title.includes(q) || description.includes(q)))
-      );
-    };
-    if (!target && !q) return events[0] ?? null;
-    return events.find(hit) ?? events[0] ?? null;
+    if (events.length === 0) return null;
+    const focusId = pickFocus(
+      events.map((event) => ({ id: event.uid, fields: eventFocusFields(event) })),
+      { matchText: cleanCalendarHit(matchText), query },
+    );
+    return events.find((event) => event.uid === focusId) ?? null;
   }, [events, matchText, query]);
 
   const grid = useMemo(
-    () => (focusEvent ? monthGridForIso(focusEvent.start) : monthGridForIso("")),
+    () => monthGridForIso(focusEvent?.start ?? null),
     [focusEvent],
   );
   const focusDay = focusEvent ? dayKey(focusEvent.start) : null;
-  const dayEvents = focusDay ? (byDay.get(focusDay) ?? []) : events.slice(0, 4);
+  const dayEvents = focusDay ? (byDay.get(focusDay) ?? []) : [];
 
-  if (error) {
+  const empty = rawContent != null && rawContent.trim() === "";
+  if (error || empty) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconCalendarOff className="size-8 opacity-40" />
-        <span className="text-xs">{error}</span>
+        <span className="text-xs">{error ?? "Empty calendar note."}</span>
       </div>
     );
   }
@@ -142,29 +119,12 @@ export function CalendarPreview({
           )}
         </div>
 
-        <div className="grid grid-cols-7 gap-px text-[9px] text-[var(--sat-text-muted)]">
-          {WEEKDAY_LABELS.map((label) => (
-            <span key={label} className="px-1 py-0.5 text-center">
-              {label}
-            </span>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-px">
-          {grid.weeks.flat().map((cell) => (
-            <DayCell
-              key={cell.iso}
-              cell={cell}
-              count={byDay.get(cell.iso)?.length ?? 0}
-              focused={cell.iso === focusDay}
-            />
-          ))}
-        </div>
+        <MonthGrid grid={grid} counts={dayCounts} focusedDay={focusDay} />
 
         <div className="mt-2 flex flex-col gap-1">
           {dayEvents.length === 0 ? (
             <span className="text-[11px] italic text-[var(--sat-text-muted)]">
-              No events on this day.
+              {focusDay ? "No events on this day." : "No dated events."}
             </span>
           ) : (
             dayEvents.map((event) => (
@@ -195,37 +155,4 @@ export function CalendarPreview({
 
 function timeOf(iso: string): string {
   return iso.length > 10 ? iso.slice(11, 16) : "—";
-}
-
-interface DayCellProps {
-  cell: GridDay;
-  count: number;
-  focused: boolean;
-}
-
-function DayCell({ cell, count, focused }: DayCellProps) {
-  return (
-    <div
-      className={cn(
-        "flex h-7 flex-col items-center justify-center rounded-sm text-[10px] tabular-nums",
-        cell.inMonth
-          ? "text-[var(--sat-text-secondary)]"
-          : "text-[var(--sat-text-muted)]/40",
-        count > 0 && cell.inMonth && "bg-[var(--sat-surface-2)]",
-        focused &&
-          "ring-1 ring-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10 text-[var(--sat-text-primary)]",
-      )}
-    >
-      <span>{cell.day}</span>
-      <span className="flex h-1 items-center gap-px">
-        {Array.from({ length: Math.min(count, 3) }).map((_, index) => (
-          <span
-            // Dots are a density read-out, not entities: index keys are stable here.
-            key={index}
-            className="size-1 rounded-full bg-[var(--sat-accent-primary)]"
-          />
-        ))}
-      </span>
-    </div>
-  );
 }

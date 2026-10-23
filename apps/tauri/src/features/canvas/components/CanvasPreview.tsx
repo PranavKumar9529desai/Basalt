@@ -11,8 +11,10 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
-import { buildCanvasPreviewMap } from "../lib/preview-map";
-import type { CanvasDocument, CanvasNode } from "../types";
+import { pickFocus } from "@workspace/views";
+import { buildCanvasPreviewMap, canvasNodeLabel } from "../lib/preview-map";
+import type { CanvasDocument } from "../types";
+import { CanvasPreviewMap } from "./CanvasPreviewMap";
 
 /**
  * Nominal pane box used to fit the map and to normalise stroke widths. The SVG
@@ -26,23 +28,6 @@ export interface CanvasPreviewProps {
   matchText?: string;
   /** Raw `.canvas` JSON, loaded once by the shell (search store). */
   rawContent?: string | null;
-}
-
-function getNodeLabel(node: CanvasNode): string {
-  switch (node.type) {
-    case "text": {
-      const firstLine = node.text.trim().split("\n")[0] || "Empty card";
-      return firstLine.slice(0, 36);
-    }
-    case "file":
-      return node.file.split("/").pop() || node.file;
-    case "link":
-      return node.url;
-    case "group":
-      return node.label || "Group";
-    default:
-      return "Card";
-  }
 }
 
 /**
@@ -77,44 +62,26 @@ export function CanvasPreview({
 
 
 
-  // Identify which node carried the search match. Prefer an exact line match —
-  // the index flattens card text one line at a time — and fall back to a
-  // substring scan before selecting the first card.
-  const matchedNodeId = useMemo(() => {
-    const nodes = doc?.nodes ?? [];
-    if (nodes.length === 0) return null;
-    const target = (matchText || "").trim().toLowerCase();
-    const q = (query || "").trim().toLowerCase();
-    if (!target && !q) return nodes[0]?.id ?? null;
-
-    const fields = (node: CanvasNode): string[] => {
-      const raw =
-        node.type === "text"
-          ? node.text.split("\n")
-          : node.type === "file"
-            ? [node.file, node.subpath ?? ""]
-            : node.type === "link"
-              ? [node.url]
-              : [node.label ?? ""];
-      return raw.map((s) => s.trim().toLowerCase()).filter(Boolean);
-    };
-    const nodeExact = nodes.find((node) =>
-      fields(node).some(
-        (line) =>
-          (target.length > 0 && line === target) || (q.length > 0 && line === q),
+  // Which card carried the hit. The index stores one flattened line per node
+  // text/label/file/subpath/url, so every form is a candidate field.
+  const matchedNodeId = useMemo(
+    () =>
+      pickFocus(
+        (doc?.nodes ?? []).map((node) => ({
+          id: node.id,
+          fields:
+            node.type === "text"
+              ? node.text.split("\n")
+              : node.type === "file"
+                ? [node.file, node.subpath ?? ""]
+                : node.type === "link"
+                  ? [node.url]
+                  : [node.label ?? ""],
+        })),
+        { matchText, query },
       ),
-    );
-    if (nodeExact) return nodeExact.id;
-
-    const nodeLoose = nodes.find((node) =>
-      fields(node).some(
-        (line) =>
-          (target.length > 0 && line.includes(target)) ||
-          (q.length > 0 && line.includes(q)),
-      ),
-    );
-    return nodeLoose?.id ?? nodes[0]?.id ?? null;
-  }, [doc, matchText, query]);
+    [doc, matchText, query],
+  );
 
   useEffect(() => {
     if (matchedNodeId) {
@@ -166,107 +133,19 @@ export function CanvasPreview({
           <span>Canvas Document</span>
         </div>
         <span className="text-[10px] opacity-75">
-          {nodes.length} {nodes.length === 1 ? "card" : "cards"} ·{" "}
-          {edges.length} connections
+          {map?.cards ?? 0} {map?.cards === 1 ? "card" : "cards"} ·{" "}
+          {map?.connections ?? 0} connections
         </span>
       </div>
 
-      {/* Document map: the file's own rectangles, groups, colours and routed
-          edges at fit scale. Labels appear only where they stay legible. */}
-      {map && (
-        <div className="shrink-0 border-b border-[var(--sat-layout-border)] p-2">
-          <div className="h-56 w-full overflow-hidden rounded bg-[var(--sat-surface-1)]">
-            <svg
-              viewBox={`${map.viewBox.x} ${map.viewBox.y} ${map.viewBox.width} ${map.viewBox.height}`}
-              preserveAspectRatio="xMidYMid meet"
-              className="h-full w-full"
-            >
-              <title>{`Canvas map: ${map.cards} cards, ${map.connections} connections`}</title>
-              <defs>
-                {map.markers.map((marker) => (
-                  <marker
-                    key={marker.id}
-                    id={marker.id}
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="4"
-                    markerHeight="4"
-                    markerUnits="strokeWidth"
-                    orient="auto"
-                  >
-                    <path
-                      d="M0,0 L10,5 L0,10 z"
-                      style={{ fill: marker.color }}
-                    />
-                  </marker>
-                ))}
-              </defs>
-              {map.rects.map((rect) => (
-                <rect
-                  key={rect.key}
-                  x={rect.x}
-                  y={rect.y}
-                  width={rect.width}
-                  height={rect.height}
-                  rx={rect.rx}
-                  style={{
-                    fill: rect.fill,
-                    fillOpacity: rect.fillOpacity,
-                    stroke: rect.stroke,
-                    strokeWidth: rect.strokeWidth,
-                    strokeDasharray: rect.dash,
-                  }}
-                />
-              ))}
-              {map.paths.map((path) => (
-                <path
-                  key={path.key}
-                  d={path.d}
-                  markerEnd={`url(#${path.markerId})`}
-                  style={{
-                    fill: "none",
-                    stroke: path.stroke,
-                    strokeWidth: 2 / map.scale,
-                  }}
-                />
-              ))}
-              {map.labels.map((label) => (
-                <text
-                  key={label.key}
-                  x={label.x}
-                  y={label.y}
-                  fontSize={label.fontSize}
-                  style={{ fill: label.fill }}
-                >
-                  {label.text}
-                </text>
-              ))}
-              {map.focusRect && (
-                <rect
-                  x={map.focusRect.x}
-                  y={map.focusRect.y}
-                  width={map.focusRect.width}
-                  height={map.focusRect.height}
-                  rx={map.focusRect.rx}
-                  style={{
-                    fill: "none",
-                    stroke: map.focusRect.stroke,
-                    strokeWidth: map.focusRect.strokeWidth,
-                  }}
-                />
-              )}
-            </svg>
-          </div>
-        </div>
-      )}
+      {map && <CanvasPreviewMap map={map} />}
 
       {/* Node switcher pills */}
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-1.5 no-scrollbar">
         {nodes.map((n) => {
           const isSelected = n.id === currentNode.id;
           const isMatch = n.id === matchedNodeId;
-          const label = getNodeLabel(n);
+          const label = canvasNodeLabel(n, 36);
 
           return (
             <Button
@@ -402,7 +281,7 @@ export function CanvasPreview({
                   </span>
                   {incomingEdges.map((e) => {
                     const fromN = nodes.find((n) => n.id === e.fromNode);
-                    const label = fromN ? getNodeLabel(fromN) : e.fromNode;
+                    const label = fromN ? canvasNodeLabel(fromN, 36) : e.fromNode;
                     return (
                       <Button
                         key={e.id}
@@ -426,7 +305,7 @@ export function CanvasPreview({
                   </span>
                   {outgoingEdges.map((e) => {
                     const toN = nodes.find((n) => n.id === e.toNode);
-                    const label = toN ? getNodeLabel(toN) : e.toNode;
+                    const label = toN ? canvasNodeLabel(toN, 36) : e.toNode;
                     return (
                       <Button
                         key={e.id}

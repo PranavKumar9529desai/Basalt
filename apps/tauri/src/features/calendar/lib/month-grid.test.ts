@@ -42,6 +42,11 @@ describe("monthGridForIso", () => {
     expect(monthGridForIso("2026-09-26T10:00:00").month).toBe(8);
   });
 
+  it("falls back to the current month when there is no date", () => {
+    const now = new Date();
+    expect(monthGridForIso(null).month).toBe(now.getUTCMonth());
+  });
+
   it("picks the month of a bare date", () => {
     expect(monthGridForIso("2026-01-05").month).toBe(0);
   });

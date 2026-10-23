@@ -48,6 +48,8 @@ describe("buildCanvasPreviewMap", () => {
     expect(map.markers).toHaveLength(1);
     // parity with the leaf: an uncoloured edge uses the accent token, not the border
     expect(map.paths[0]!.stroke).toContain("--sat-accent-primary");
+    // 2 screen px in document units, like the leaf's edge stroke
+    expect(map.paths[0]!.strokeWidth * map.scale).toBeCloseTo(2, 1);
   });
 
   it("emits groups before cards so containers paint behind", () => {
@@ -96,14 +98,41 @@ describe("buildCanvasPreviewMap", () => {
     expect(map.focusRect!.strokeWidth).toBeCloseTo(2 / map.scale, 2);
   });
 
-  it("draws 1px borders at every scale by dividing by the fitted scale", () => {
+  it("keeps card borders at 2 screen px and group borders at 1", () => {
     const doc: CanvasDocument = {
-      nodes: [textNode("a", 0, 0, 100, 50), textNode("b", 4000, 0, 100, 50)],
+      nodes: [
+        textNode("a", 0, 0, 100, 50),
+        { id: "group", type: "group", x: 0, y: 0, width: 400, height: 300 },
+      ],
     };
     const map = buildCanvasPreviewMap(doc, BOX)!;
-    for (const rect of map.rects) {
-      expect(rect.strokeWidth * map.scale).toBeCloseTo(1, 1);
-    }
+    const card = map.rects.find((rect) => rect.key === "a")!;
+    const group = map.rects.find((rect) => rect.key === "group")!;
+    expect(card.strokeWidth * map.scale).toBeCloseTo(2, 1);
+    expect(group.strokeWidth * map.scale).toBeCloseTo(1, 1);
+  });
+
+  it("draws an arrowhead only where the file asks for one", () => {
+    const doc: CanvasDocument = {
+      nodes: [textNode("a", 0, 0, 100, 50), textNode("b", 300, 0, 100, 50)],
+      edges: [
+        { id: "arrow", fromNode: "a", toNode: "b" },
+        { id: "none", fromNode: "a", toNode: "b", toEnd: "none" },
+      ],
+    };
+    const map = buildCanvasPreviewMap(doc, BOX)!;
+    expect(map.paths.find((p) => p.key === "arrow")!.markerId).not.toBeNull();
+    expect(map.paths.find((p) => p.key === "none")!.markerId).toBeNull();
+    expect(map.markers).toHaveLength(1);
+  });
+
+  it("paints cards like the leaf: surface-1 fill, 2px colour border", () => {
+    const doc: CanvasDocument = {
+      nodes: [{ ...textNode("a", 0, 0, 100, 50), color: "2" }],
+    };
+    const [card] = buildCanvasPreviewMap(doc, BOX)!.rects;
+    expect(card!.fill).toContain("--sat-surface-1");
+    expect(card!.strokeWidth * buildCanvasPreviewMap(doc, BOX)!.scale).toBeCloseTo(2, 1);
   });
 
   it("is deterministic", () => {

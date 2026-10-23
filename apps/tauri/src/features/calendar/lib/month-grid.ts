@@ -1,8 +1,4 @@
-// Month grid for calendar surfaces that cannot mount the leaf's scheduler
-// (search preview). Pure date math: no DOM, no IPC, no locale-dependent parsing
-// of event strings — a day is the first ten characters of an ISO `start`.
-//
-// Weekday order is Monday-first, matching the calendar leaves.
+/* Pure month-grid math for read-only calendar surfaces (search preview). */
 
 export interface GridDay {
   /** `YYYY-MM-DD` in UTC. */
@@ -67,9 +63,9 @@ export function buildMonthGrid(year: number, month: number): MonthGrid {
   return { year, month, weeks, label };
 }
 
-/** Grid for the month an ISO timestamp/date falls in. */
-export function monthGridForIso(iso: string): MonthGrid {
-  const [year, month] = dayKey(iso).split("-").map(Number);
+/** Grid for the month an ISO timestamp/date falls in; `null` means this month. */
+export function monthGridForIso(iso: string | null | undefined): MonthGrid {
+  const [year, month] = iso ? dayKey(iso).split("-").map(Number) : [];
   if (!year || month === undefined) {
     const now = new Date();
     return buildMonthGrid(now.getUTCFullYear(), now.getUTCMonth());

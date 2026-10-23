@@ -1,10 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { IconLayoutKanban, IconTableOff } from "@tabler/icons-react";
+import { pickFocus, useParsedPreview } from "@workspace/views";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
-import type { Card, KanbanBoard, Lane } from "../types";
+import type { Card, Lane } from "../types";
 import { displayTitle } from "../lib/board";
+import { parseKanbanPreview } from "../lib/parse-preview";
 import { CardPreview } from "./CardPreview";
 
 export interface KanbanPreviewProps {
@@ -32,57 +33,51 @@ export function KanbanPreview({
   matchText,
   rawContent,
 }: KanbanPreviewProps) {
-  const [board, setBoard] = useState<KanbanBoard | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    value: board,
+    error,
+  } = useParsedPreview(
+    rawContent,
+    parseKanbanPreview,
+    "Failed to read kanban board.",
+  );
 
-  useEffect(() => {
-    if (rawContent === undefined) return;
-    if (rawContent === null || rawContent.trim() === "") {
-      setError("Empty board.");
-      return;
-    }
-    let cancelled = false;
-    invoke<KanbanBoard>("parse_kanban_content", { content: rawContent })
-      .then((parsed) => {
-        if (cancelled) return;
-        setBoard(parsed);
-        setError(null);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Failed to read kanban board.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [rawContent]);
-
+  // The index stores lane titles, card titles and every continuation line, so
+  // each of those is a candidate field. A lane hit focuses the lane; a card hit
+  // focuses the card.
   const focus = useMemo(() => {
     if (!board) return null;
-    const target = (matchText || "").trim().toLowerCase();
-    const q = query.trim().toLowerCase();
-    const cards = board.lanes.flatMap((lane) =>
-      laneCards(lane).map((card) => ({ lane, card })),
+    const focusId = pickFocus(
+      board.lanes.flatMap((lane, laneIndex) => [
+        { id: `lane:${laneIndex}`, fields: [lane.title] },
+        ...laneCards(lane).map((card) => ({
+          id: `card:${card.block_id ?? card.title_raw}`,
+          fields: [card.title_raw, displayTitle(card), ...card.lines],
+        })),
+      ]),
+      { matchText, query },
     );
-    if (!target && !q) return cards[0] ?? null;
-    const label = (card: Card) => displayTitle(card).toLowerCase();
-    return (
-      cards.find(({ card }) => {
-        const text = label(card);
-        return (
-          (target.length > 0 && (text === target || text.includes(target))) ||
-          (q.length > 0 && (text === q || text.includes(q)))
-        );
-      }) ??
-      cards[0] ??
-      null
+    if (!focusId) return null;
+    const laneIndex = board.lanes.findIndex((lane, index) =>
+      focusId === `lane:${index}`
+        ? true
+        : laneCards(lane).some(
+            (card) => focusId === `card:${card.block_id ?? card.title_raw}`,
+          ),
     );
+    return {
+      laneIndex,
+      cardId: focusId.startsWith("card:") ? focusId : null,
+    };
   }, [board, matchText, query]);
 
-  if (error) {
+  const empty = rawContent != null && rawContent.trim() === "";
+
+  if (error || empty) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconTableOff className="size-8 opacity-40" />
-        <span className="text-xs">{error}</span>
+        <span className="text-xs">{error ?? "Empty board."}</span>
       </div>
     );
   }
@@ -119,9 +114,9 @@ export function KanbanPreview({
 
       <div className="flex-1 overflow-x-auto overflow-y-hidden p-3 min-h-0">
         <div className="flex h-full items-start gap-3">
-          {board.lanes.map((lane) => {
+          {board.lanes.map((lane, laneIndex) => {
             const cards = laneCards(lane);
-            const hasFocus = focus?.lane === lane;
+            const hasFocus = focus?.laneIndex === laneIndex;
             return (
               <section
                 key={lane.title + lane.heading}
@@ -155,7 +150,8 @@ export function KanbanPreview({
                       key={card.block_id ?? card.title_raw}
                       className={cn(
                         "rounded-lg",
-                        focus?.card === card &&
+                        focus?.cardId ===
+                          `card:${card.block_id ?? card.title_raw}` &&
                           "ring-1 ring-[var(--sat-accent-primary)]",
                       )}
                     >

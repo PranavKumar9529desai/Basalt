@@ -138,8 +138,9 @@ export function useCanvasScene({
         // (`canvas_anchor` shares the index's extractor). Fly to it after the
         // board is on screen, so opening never waits on the extra IPC.
         if (tab.line === undefined) return;
+        // Same text we just loaded — the anchor resolver never re-reads the file.
         const anchorId = await invoke<string | null>("canvas_anchor", {
-          path: tab.path,
+          content: json,
           line: tab.line,
         }).catch(() => null);
         if (cancelled || !anchorId) return;

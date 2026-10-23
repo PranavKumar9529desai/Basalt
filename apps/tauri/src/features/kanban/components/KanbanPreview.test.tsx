@@ -57,13 +57,42 @@ describe("KanbanPreview", () => {
     );
 
     expect(await screen.findByText(/2 lanes · 1 card/)).toBeTruthy();
-    expect(invoke).toHaveBeenCalledWith("parse_kanban_content", {
-      content: "ignored",
-    });
-    expect(container.querySelectorAll("section")).toHaveLength(2);
     expect(screen.getByText("Signup")).toBeTruthy();
     expect(screen.getByText("Empty lane")).toBeTruthy();
     // The matched card is ringed, not the whole lane.
+    expect(container.querySelector(".ring-1")).toBeTruthy();
+  });
+
+  it("focuses the lane when the hit is a lane heading, ringing no card", async () => {
+    invoke.mockResolvedValue(BOARD);
+    const { container } = render(
+      <KanbanPreview rawContent="ignored" matchText="Done" />,
+    );
+    expect(await screen.findByText(/2 lanes · 1 card/)).toBeTruthy();
+    expect(container.querySelector(".ring-1")).toBeNull();
+  });
+
+  it("focuses the card when the hit is a continuation line", async () => {
+    const board: KanbanBoard = {
+      ...BOARD,
+      lanes: BOARD.lanes.map((lane, index) =>
+        index === 0
+          ? {
+              ...lane,
+              entries: lane.entries.map((entry) =>
+                typeof entry === "string"
+                  ? entry
+                  : { ...entry, lines: ["see the design notes\n"] },
+              ),
+            }
+          : lane,
+      ),
+    };
+    invoke.mockResolvedValue(board);
+    const { container } = render(
+      <KanbanPreview rawContent="ignored" matchText="see the design notes" />,
+    );
+    expect(await screen.findByText(/2 lanes · 1 card/)).toBeTruthy();
     expect(container.querySelector(".ring-1")).toBeTruthy();
   });
 

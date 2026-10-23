@@ -1,29 +1,13 @@
-// Canvas view → reduced-geometry projection. This is the ONE geometry
-// derivation for surfaces that cannot mount React Flow (search preview, future
-// thumbnails): it consumes the same document the interactive leaf consumes and
-// reuses the leaf's own edge routing (`createCanvasBezier`), so a reduced
-// surface cannot invent geometry the file does not have.
-//
-// Invariants:
-// - No DOM, no React, no IPC. Pure `CanvasDocument → map` (golden-tested).
-// - Stroke widths and label sizes are divided by `scale`, because the map is
-//   drawn in document units: a 1px border must stay 1px at every fit scale.
-// - Labels are a *selection* decision (render only when legible), never a
-//   text-layout engine: one line, width-estimated truncation.
-// - Colors are `--sat-*` tokens, never hex, so the map is theme-independent.
-
+import { basename } from "@workspace/ui/lib/paths";
 import { createCanvasBezier } from "./bezier";
 import { resolveCanvasColor } from "./colors";
 import type { CanvasDocument, CanvasNode, Side } from "../types";
 
-/**
- * Half the 14px (`w-3.5`) handle in `nodes/CardHandles.tsx`. React Flow derives
- * edge anchors from the handle's *transformed* bounding rect
- * (`getHandleBounds`, @xyflow/system index.js:939-955) and then takes the outer
- * edge (`getHandlePosition`, :1489-1506), so every anchor sits exactly half a
- * handle outside the card border. Keep in sync with the handle size.
- */
-export const CANVAS_EDGE_ANCHOR_OFFSET = 7;
+/** Handle diameter in `nodes/CardHandles.tsx` (`w-3.5`). */
+export const CANVAS_HANDLE_SIZE_PX = 14;
+
+/** Half a handle: React Flow anchors edges at the handle's outer edge. */
+export const CANVAS_EDGE_ANCHOR_OFFSET = CANVAS_HANDLE_SIZE_PX / 2;
 
 /** Card label size in document units (matches the leaf's `text-xs`). */
 const LABEL_FONT_SIZE = 12;
@@ -36,7 +20,6 @@ const NODE_RADIUS = 6;
 const GROUP_FILL_OPACITY = 0.1;
 
 const SURFACE_1 = "var(--sat-surface-1, #1b1b1f)";
-const SURFACE_2 = "var(--sat-surface-2, #232329)";
 const BORDER = "var(--sat-layout-border, #3a3a44)";
 const TEXT_PRIMARY = "var(--sat-text-primary, #e6e6ea)";
 const ACCENT = "var(--sat-accent-primary, #7c6cf0)";
@@ -59,7 +42,10 @@ export interface PreviewPath {
   key: string;
   d: string;
   stroke: string;
-  markerId: string;
+  /** Document units that paint as 2 screen px, like the leaf's edge. */
+  strokeWidth: number;
+  /** Arrow marker id, or `null` when the edge draws no arrowhead. */
+  markerId: string | null;
 }
 
 export interface PreviewLabel {
@@ -132,17 +118,18 @@ function firstLine(text: string, maxChars: number): string {
   return `${line.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
 }
 
-function nodeLabel(node: CanvasNode): string {
-  switch (node.type) {
-    case "text":
-      return node.text.trim();
-    case "file":
-      return node.file.split("/").pop() || node.file;
-    case "link":
-      return node.url;
-    case "group":
-      return node.label ?? "";
-  }
+/** Display label for a card, shared by the map, the pills and the chips. */
+export function canvasNodeLabel(node: CanvasNode, maxChars?: number): string {
+  const label =
+    node.type === "text"
+      ? node.text.trim()
+      : node.type === "file"
+        ? basename(node.file) || node.file
+        : node.type === "link"
+          ? node.url
+          : (node.label ?? "");
+  if (maxChars === undefined || label.length <= maxChars) return label;
+  return `${label.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
 /**
@@ -204,10 +191,12 @@ export function buildCanvasPreviewMap(
       width: round(nodeWidth(node)),
       height: round(nodeHeight(node)),
       rx: isGroup ? NODE_RADIUS * 2 : NODE_RADIUS,
-      fill: isGroup ? (color ?? ACCENT) : color ? SURFACE_1 : SURFACE_2,
+      // Parity with the node components: cards are always surface-1 with the
+      // colour on a 2px border; groups are a tinted 1px container.
+      fill: isGroup ? (color ?? ACCENT) : SURFACE_1,
       fillOpacity: isGroup ? GROUP_FILL_OPACITY : 1,
       stroke: color ?? BORDER,
-      strokeWidth: units(1),
+      strokeWidth: units(isGroup ? 1 : 2),
       ...(isGroup ? { dash: `${units(6)} ${units(4)}` } : {}),
     };
   });
@@ -229,6 +218,8 @@ export function buildCanvasPreviewMap(
     // Parity with the leaf: `CanvasEdgeInner` falls back to the accent token
     // (its `defaultEdgeOptions` stroke) when an edge carries no colour.
     const stroke = resolveCanvasColor(edge.color, ACCENT);
+    // Parity with `mapper.ts`: an arrow only when `toEnd` is (default) "arrow".
+    const wantsArrow = (edge.toEnd ?? "arrow") === "arrow";
     const { path } = createCanvasBezier(
       { id: from.id, point: anchor(from, fromSide), side: fromSide },
       { id: to.id, point: anchor(to, toSide), side: toSide },
@@ -239,7 +230,8 @@ export function buildCanvasPreviewMap(
         key: edge.id,
         d: path,
         stroke,
-        markerId: markerFor(stroke),
+        strokeWidth: units(2),
+        markerId: wantsArrow ? markerFor(stroke) : null,
       },
     ];
   });
@@ -252,7 +244,7 @@ export function buildCanvasPreviewMap(
   // keeps one label so the pane can connect the ring to the inspector below.
   const labels: PreviewLabel[] = [];
   for (const node of ordered) {
-    const text = nodeLabel(node);
+    const text = canvasNodeLabel(node);
     if (!text) continue;
     const screenFont = LABEL_FONT_SIZE * scale;
     if (screenFont < MIN_LABEL_SCREEN_PX && focused?.id !== node.id) continue;

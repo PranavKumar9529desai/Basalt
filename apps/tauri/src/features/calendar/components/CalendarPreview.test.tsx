@@ -34,9 +34,10 @@ describe("CalendarPreview", () => {
     invoke.mockReset();
   });
 
-  it("renders the month of the matched event with that day's events", async () => {
+  it("focuses the event a raw ICS hit line names", async () => {
     invoke.mockResolvedValue(MODEL);
-    render(<CalendarPreview rawContent="ignored" matchText="Release" />);
+    // Calendar notes index their raw text, so a hit arrives as an ICS line.
+    render(<CalendarPreview rawContent="ignored" matchText="SUMMARY:Release" />);
 
     expect(await screen.findByText(/2 events/)).toBeTruthy();
     expect(screen.getByText("2026-10-21")).toBeTruthy();

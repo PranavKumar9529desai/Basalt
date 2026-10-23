@@ -26,9 +26,10 @@ describe("CanvasPreview", () => {
     );
 
     expect(screen.getByText(/2 cards · 1 connections/)).toBeTruthy();
-    // Two cards plus the focus ring, and one routed edge path.
+    // The matched card is ringed, and its label is the only one legible here.
     expect(container.querySelectorAll("svg rect").length).toBe(3);
-    expect(container.querySelectorAll("svg path[marker-end]").length).toBe(1);
+    expect(container.querySelector("svg text")?.textContent).toBe("Signup");
+    // The preview never reaches for IPC: the shell already loaded the text.
     expect(invoke).not.toHaveBeenCalled();
   });
 
