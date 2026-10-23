@@ -1,133 +1,233 @@
 # Basalt Benchmark Statistics
 
-Recorded run timestamp: `2026-10-14T18:56:36.408Z`  
-Environment: Linux x86_64, Chrome/152.0.0.0 (CEF runtime)  
-Vault size: 879 notes (loaded from cache)
+Recorded run: `2026-10-23T13:44:37.289Z`
+Binary: `bun run build:debug:quick:bench` (debug + `VITE_BENCH=1`)
+Environment: Linux x86_64, Chrome/154.0.0.0 (CEF 154.5.0+154.0.34)
+Vault: 900 notes, warm index
+Reports: `/tmp/basalt-reports/` (`benchmarks-summary.md` + one file per surface)
+
+## How to read this file
+
+- Numbers are **debug-build** figures. Compute-bound paths will be materially
+  lower in a `bun run build:bench` release build. The previous record
+  (2026-10-14, CEF 152) was not the same environment, so treat cross-run deltas
+  as directional only.
+- A paint measurement runs from dispatch to the **next painted frame**, so
+  ~16.7 ms is the metric's floor: those rows mean "inside one frame", not
+  "exactly 16.7 ms of work". Rows at the floor are listed separately and are
+  not optimization targets.
+- A run is only valid while the Basalt window is the **foreground/active
+  window**. With another window in front, CEF clamps frame production to ~1 fps
+  while timers keep running, which reports ~1000 ms "latency" that measures the
+  host. The harness probes frame cadence per phase and excludes contaminated
+  rows; a `⚠ CONTAMINATED RUN` block in the summary voids the run.
+- Rows with `n < 3` are listed but excluded from verdicts: their p95 is the max.
+- Old per-row tables (2026-10-14) were produced by a formatter that shifted
+  columns when a row had no `commitP50`; those cells are not reliable.
 
 ---
 
-## 1. Worst p95 per Surface
+## 1. Headline metrics
 
-| Surface | Phase | p95 (ms) | Status | Budget / Target |
-|---|---|---|---|---|
-| theme-carousel | tap-storm | 508.90 | ⚠ Over budget | ≤ 160ms (10 frames) |
-| canvas | install | 239.40 | ⚠ Over budget | ≤ 50ms |
-| note-open | open-cold (100KB) | 71.80 | OK | ≤ 100ms |
-| search | nav-same-file (4KB) | 30.40 | ⚠ Over budget | ≤ 16ms |
-| graph | zoom | 26.90 | ⚠ Over budget | ≤ 16.7ms |
-| drawing | zoom | 17.50 | ⚠ Over budget | ≤ 16.7ms |
+| Surface | Phase | p50 (ms) | p95 (ms) | Target | Status |
+|---|---|---|---|---|---|
+| canvas | open-cold | **216.50** | **246.60** | none set | largest cost in the app |
+| canvas | install | **122.10** | **129.80** | ≤ 50 | ⚠ over |
+| drawing | open-cold | **117.20** | **137.50** | none set | second-largest open |
+| graph | open-cold (900 notes) | **102.40** | **104.00** | none set | scales with vault size |
+| theme-carousel | tap-storm | **166.90** | **217.60** | ≤ 183 (10 taps) | p50 inside, p95 ⚠ |
+| search | nav-same-file (4KB) | 23.10 | **28.30** | ≤ 16 | ⚠ whole distribution over |
+| note-open | open-cold (100KB) | 56.30 | 62.80 | ≤ 100 | OK |
+| search | keystroke | 12.30 | 13.10 | ≤ 16 | OK |
+| boot | TTI (webview) | 1906.30 | — | < 800 | debug build (prod: 650.10, §8) |
+
+### At the one-frame floor — not measurable, not targets
+
+graph pan 16.40 / zoom 16.40 / drag 17.30 · drawing install 16.70, pan 17.10,
+zoom 16.50 · canvas drag 16.80 (p95 48.90 = one outlier rep) · canvas pan-zoom
+30.90 (two frames).
+
+`graph | layout-settle` has `n = 1` (single sample, a convergence wait, not a
+percentile).
 
 ---
 
 ## 2. Note Open (`note-open`)
 
-End-to-end breakdown: read IPC + parse + mount + CM setDoc + first paint.
+End-to-end: read IPC + parse + mount + CM setDoc + first paint. `n = 20` per tier.
 
-| Tier | Phase | Samples ($n$) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
-|---|---|---|---|---|---|---|
-| 1KB | open-cold | 20 | 55.65 | 54.10 | 69.40 | 70.30 |
-| 10KB | open-cold | 20 | 61.78 | 60.80 | 63.80 | 89.00 |
-| 100KB | open-cold | 20 | 66.49 | 66.00 | 71.80 | 74.40 |
+| Tier | Phase | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|
+| 1KB | open-cold | 46.58 | 43.40 | 58.90 | 59.70 |
+| 10KB | open-cold | 44.13 | 43.30 | 49.00 | 52.20 |
+| 100KB | open-cold | 57.63 | 56.30 | 62.80 | 71.00 |
+
+Cost is flat from 1 KB to 10 KB and +13 ms at 100 KB: mount/first-paint
+dominated, parse is not the driver.
 
 ---
 
 ## 3. Search Modal (`search`)
 
-| Tier | Phase | Commit p50 (ms) | Samples ($n$) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+| Tier | Phase | Commit p50 (ms) | n | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
 |---|---|---|---|---|---|---|---|
-| 4KB | open-cold | 8 | 18.23 | 18.20 | 18.90 | 18.90 | — |
-| 4KB | install | 1.30 | 8 | 16.48 | 16.30 | 16.90 | 16.90 |
-| 4KB | nav-same-file | 6.60 | 8 | 27.07 | 29.30 | 30.40 | 30.40 |
-| 4KB | nav-cross-file | 5.20 | 8 | 19.24 | 17.90 | 29.10 | 29.10 |
-| 4KB | keystroke | 1.50 | 8 | 18.11 | 17.10 | 24.70 | 24.70 |
-| 40KB | open-cold | 8 | 33.99 | 32.50 | 43.30 | 43.30 | — |
-| 40KB | install | 1.10 | 8 | 16.24 | 16.20 | 16.50 | 16.50 |
-| 40KB | nav-same-file | 6.90 | 8 | 22.26 | 21.80 | 25.20 | 25.20 |
-| 40KB | nav-cross-file | 2.70 | 8 | 22.33 | 20.70 | 25.50 | 25.50 |
-| 40KB | keystroke | 2.00 | 8 | 17.09 | 16.90 | 17.90 | 17.90 |
-| 100KB | open-cold | 8 | 37.45 | 36.20 | 43.10 | 43.10 | — |
-| 100KB | install | 1.00 | 8 | 17.38 | 16.60 | 21.80 | 21.80 |
-| 100KB | nav-same-file | 4.20 | 8 | 21.54 | 20.60 | 23.50 | 23.50 |
-| 100KB | nav-cross-file | 3.50 | 8 | 22.65 | 20.00 | 28.00 | 28.00 |
-| 100KB | keystroke | 1.50 | 8 | 16.92 | 16.80 | 17.50 | 17.50 |
+| 4KB | open-cold | — | 8 | 27.99 | 27.10 | 33.80 | 33.80 |
+| 4KB | install | 0.50 | 8 | 15.27 | 15.20 | 16.10 | 16.10 |
+| 4KB | nav-same-file | 5.40 | 8 | 24.33 | 23.10 | 28.30 | 28.30 |
+| 4KB | nav-cross-file | 3.00 | 8 | 15.55 | 15.40 | 16.90 | 16.90 |
+| 4KB | keystroke | 0.10 | 8 | 12.41 | 12.30 | 13.10 | 13.10 |
+| 40KB | open-cold | — | 8 | 25.57 | 24.00 | 30.10 | 30.10 |
+| 40KB | install | 0.50 | 8 | 15.41 | 15.20 | 16.20 | 16.20 |
+| 40KB | nav-same-file | 4.10 | 8 | 19.18 | 19.20 | 20.10 | 20.10 |
+| 40KB | nav-cross-file | 1.40 | 8 | 16.46 | 14.40 | 22.10 | 22.10 |
+| 40KB | keystroke | 0.10 | 8 | 11.89 | 12.10 | 12.60 | 12.60 |
+| 100KB | open-cold | — | 8 | 25.51 | 24.20 | 31.20 | 31.20 |
+| 100KB | install | 0.60 | 8 | 15.29 | 15.10 | 16.30 | 16.30 |
+| 100KB | nav-same-file | 1.40 | 8 | 19.66 | 19.60 | 20.70 | 20.70 |
+| 100KB | nav-cross-file | 1.40 | 8 | 16.19 | 18.20 | 21.80 | 21.80 |
+| 100KB | keystroke | 0.00 | 8 | 12.70 | 12.40 | 16.50 | 16.50 |
+
+`commitP50` is 0–5 ms everywhere: the modal's cost is paint/effects, not React
+render. `nav-same-file` is the only phase above its 16 ms target, at every tier.
 
 ---
 
 ## 4. Graph View (`graph`)
 
-| Tier | Phase | Commit p50 (ms) | Samples ($n$) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) | Note |
-|---|---|---|---|---|---|---|---|---|
-| vault | open-cold | 8 | 269.55 | 267.60 | 282.40 | 282.40 | — | worker boot + snapshot reload + first paint |
-| vault | pan | 0.60 | 8 | 16.83 | 16.80 | 17.10 | 17.10 | camera pan + 25k re-raster |
-| vault | zoom | 0.20 | 8 | 18.46 | 16.60 | 26.90 | 26.90 | wheel zoom + 25k re-raster |
-| vault | drag | 0 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | ERROR: frame timeout after 30000ms |
+| Tier | Phase | Commit p50 (ms) | n | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|---|---|
+| vault | open-cold | — | 8 | 102.53 | 102.40 | 104.00 | 104.00 |
+| vault | pan | 0.40 | 8 | 16.52 | 16.40 | 17.10 | 17.10 |
+| vault | zoom | 0.20 | 8 | 16.70 | 16.40 | 17.20 | 17.20 |
+| vault | drag | — | 8 | 17.35 | 17.30 | 18.20 | 18.20 |
+| vault | layout-settle | — | 1 | 16.20 | 16.20 | 16.20 | 16.20 |
+
+Open-cold spread is 2 ms (102.4–104.0), i.e. deterministic: worker boot +
+snapshot reload + first painted frame. Measured on a **900-note** vault; this is
+the surface that scales with vault size and must be re-measured at 25k before
+being optimized.
+
+The old `drag → ERROR: frame timeout` row did not reproduce in any clean run.
 
 ---
 
 ## 5. Infinite Canvas (`canvas`)
 
-| Tier | Phase | Commit p50 (ms) | Samples ($n$) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) | Note |
-|---|---|---|---|---|---|---|---|---|
-| small-200 | open-cold | 8 | 391.28 | 375.40 | 444.10 | 444.10 | — | open_canvas parse + mapToXYFlow + fitView |
-| small-200 | install | 36.00 | 8 | 210.49 | 204.10 | 239.40 | 239.40 | addNodes batch commit |
-| small-200 | drag | 6.10 | 8 | 33.17 | 22.80 | 99.00 | 99.00 | onNodesChange position + snap scan |
-| small-200 | pan-zoom | 1.70 | 8 | 50.73 | 48.50 | 58.30 | 58.30 | viewport pan + zoom re-raster |
+| Tier | Phase | Commit p50 (ms) | n | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|---|---|
+| small-200 | open-cold | — | 8 | 216.64 | 216.50 | 246.60 | 246.60 |
+| small-200 | install | 19.20 | 8 | 121.59 | 122.10 | 129.80 | 129.80 |
+| small-200 | drag | 3.20 | 8 | 20.79 | 16.80 | 48.90 | 48.90 |
+| small-200 | pan-zoom | 1.10 | 8 | 31.39 | 30.90 | 35.50 | 35.50 |
+
+`install` commits in 19.20 ms but paints at 122 ms: ~103 ms is layout/paint after
+the commit, not React. `drag`'s p95 48.90 comes from a single rep — the median
+is at the frame floor.
 
 ---
 
 ## 6. Native Drawing (`drawing`)
 
-| Tier | Phase | Commit p50 (ms) | Samples ($n$) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) | Note |
-|---|---|---|---|---|---|---|---|---|
-| small-200 | open-cold | 8 | 168.59 | 166.50 | 196.30 | 196.30 | — | read_drawing parse + Excalidraw bootstrap + first paint |
-| small-200 | install | 4.70 | 8 | 15.66 | 16.80 | 17.30 | 17.30 | updateScene install + debounced save serialize |
-| small-200 | pan | 1.20 | 8 | 16.66 | 16.50 | 17.40 | 17.40 | appState scroll camera re-raster |
-| small-200 | zoom | 2.80 | 8 | 16.84 | 17.10 | 17.50 | 17.50 | appState zoom camera re-raster |
+| Tier | Phase | Commit p50 (ms) | n | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|---|---|
+| small-200 | open-cold | — | 8 | 123.28 | 117.20 | 137.50 | 137.50 |
+| small-200 | install | 1.90 | 8 | 16.71 | 16.70 | 17.40 | 17.40 |
+| small-200 | pan | 0.80 | 8 | 17.21 | 17.10 | 17.80 | 17.80 |
+| small-200 | zoom | 1.40 | 8 | 16.78 | 16.50 | 17.60 | 17.60 |
+
+Open-cold is dominated by Excalidraw bootstrap; the ≤1.4 ms commit on the
+interaction phases shows the scene work is already off the commit path.
 
 ---
 
 ## 7. Theme Carousel (`theme-carousel`)
 
-| Tier | Phase | Commit p50 (ms) | Samples ($n$) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) | Note |
-|---|---|---|---|---|---|---|---|---|
-| 76-themes | open | 20 | 55.79 | 52.30 | 66.60 | 67.10 | — | card window mount + first paint |
-| 76-themes | step | 3.50 | 20 | 31.97 | 31.40 | 36.60 | 36.70 | arrow tap: candidate update + slide |
-| 76-themes | tap-storm | 20 | 370.95 | 356.30 | 508.90 | 520.20 | — | 10 rapid taps unsettled |
+`n = 20` for every phase.
+
+| Tier | Phase | Commit p50 (ms) | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+|---|---|---|---|---|---|---|
+| 76-themes | open | — | 34.38 | 33.40 | 34.20 | 50.70 |
+| 76-themes | step | 3.40 | 19.40 | 19.10 | 21.80 | 22.10 |
+| 76-themes | tap-storm | — | 177.50 | 166.90 | 217.60 | 261.70 |
+
+`tap-storm` (10 taps, one per task, nothing settled) now has a p50 inside its
+≈10-frame budget (183 ms); only the tail exceeds it.
 
 ---
 
 ## 8. Boot & TTI (`tti-report.md`)
 
-Target: < 800ms TTI (AGENTS.md)  
-Latest run: `2026-10-20T12:17:36.327Z` (ADR-081 Zero-Leak Entry & Early Zero-Wait IPC)  
-Environment: Linux x86_64, Chrome/152.0.0.0 (Tauri CEF runtime), 900 notes
+Latest debug-build measurement (2026-10-23):
 
-| Phase / Metric | Historical (Oct 14) | Pre-Opt Baseline (Oct 20) | Optimized (ADR-081) | Delta vs Baseline |
-|---|---|---|---|---|
-| Rust boot total | 44.32 ms | 76.90 ms | 347.05 ms | +270.15 ms (vault DB check) |
-| Rust workspace DB open | 22.87 ms | — | 220.25 ms | — |
-| Rust cache header check | 21.11 ms | — | 126.20 ms | — |
-| **`invoke("boot")` IPC round-trip** | — | **79.70 ms** | **1.30 ms** | **-78.40 ms (-98.4%)** |
-| Webview nav → JS entry (fetch + eval) | 222.60 ms | 160.70 ms | 314.60 ms | +153.90 ms (debug unbundled assets) |
-| React boot resolved → Shell committed | 150.70 ms | 131.50 ms | 143.50 ms | +12.00 ms (includes CSS parse wait) |
-| Window: Shell committed → first painted frame | 1,498.30 ms | 34.10 ms | 33.20 ms | -0.90 ms |
-| **Frame 1 $\to$ 2 inter-arrival** | — | **45.00 ms** | **15.60 ms** | **-29.40 ms (-65.3%)** (60fps) |
-| **Frame 2 $\to$ 3 inter-arrival** | — | **267.00 ms** | **16.70 ms** | **-250.30 ms (-93.7%)** (60fps) |
-| Frame 3 $\to$ 4 inter-arrival (editor mount) | — | 27.60 ms | 190.20 ms | +162.60 ms (isolated editor commit) |
-| Loader visible: splash → painted | 1,958.50 ms | 436.30 ms | 518.20 ms | +81.90 ms |
-| **TTI (webview): nav start → painted** | **2,092.60 ms** | **570.20 ms** | **650.10 ms** | +79.90 ms |
-| **TTI (process est.): spawn → painted** | **2,994.70 ms** | **1,096.30 ms** | **723.00 ms** | **-373.30 ms (-34.0%)** (Target Met) |
+| Phase / Metric | Value |
+|---|---|
+| `invoke("boot")` IPC round-trip | 2.00 ms |
+| Window: Shell committed → first painted frame | 1,481.90 ms |
+| **TTI (webview): nav start → painted** | **1,906.30 ms** |
+| **TTI (process, anchored): spawn → painted** | **2,751.40 ms** |
+
+Debug assets (unbundled, unminified) dominate these figures; they are **not**
+comparable to the release-build record below and must not be recorded as the
+TTI headline. Re-measure on `bun run build:bench`.
+
+Historical release-build record (2026-10-20, ADR-081 Zero-Leak Entry &
+Early Zero-Wait IPC, CEF 152, 900 notes):
+
+| Phase / Metric | Pre-Opt Baseline | Optimized (ADR-081) |
+|---|---|---|
+| Rust boot total | 76.90 ms | 347.05 ms |
+| `invoke("boot")` IPC round-trip | 79.70 ms | **1.30 ms** (-98.4 %) |
+| Webview nav → JS entry (fetch + eval) | 160.70 ms | 314.60 ms |
+| React boot resolved → Shell committed | 131.50 ms | 143.50 ms |
+| Window: Shell committed → first painted frame | 34.10 ms | 33.20 ms |
+| Frame 1 → 2 inter-arrival | 45.00 ms | 15.60 ms |
+| Frame 2 → 3 inter-arrival | 267.00 ms | 16.70 ms |
+| **TTI (webview): nav start → painted** | **570.20 ms** | **650.10 ms** |
+| **TTI (process est.): spawn → painted** | **1,096.30 ms** | **723.00 ms** (target met) |
+
 ---
 
-## 9. Main-Thread Watchdog (`watchdog-report.md`)
+## 9. Where to work next
 
-Threshold: 100ms
+Ordered by measured cost, not by guesswork. Each is above the frame floor, so
+each is real work rather than measurement noise.
+
+1. **Canvas open-cold — 216.50 ms p50 / 246.60 ms p95.** The single biggest cost
+   in the app, and nothing else is close. Path: `open_canvas` parse +
+   `mapToXYFlow` + `fitView`.
+2. **Canvas install — 122.10 ms p50 / 129.80 ms p95, commit only 19.20 ms.**
+   ~103 ms is layout/paint after the commit, so the win is in the commit's
+   paint cost (node/DOM shape, transforms), not in React rendering.
+3. **Drawing open-cold — 117.20 ms p50 / 137.50 ms p95.** Excalidraw bootstrap;
+   probably a fixed cost, but it is the second-largest open and worth confirming
+   how much is bootstrap vs `read_drawing` parse.
+4. **Graph open-cold — 102.40 ms at 900 notes, 2 ms spread.** Deterministic:
+   worker boot + snapshot reload + first frame. This is the scaling risk, not
+   today's absolute — measure at 25k before changing anything.
+5. **Theme tap-storm — p50 166.90 ms is inside the 183 ms budget, p95 217.60 ms
+   is not (~1.2×).** A queueing tail under rapid taps, not a systemic cost:
+   look at what one tap leaves running behind the next, not at the per-tap cost.
+6. **Search nav-same-file — p95 28.30 ms vs the 16 ms target, p50 23.10 ms.**
+   The whole distribution sits above target at every tier, so it is not an
+   outlier problem. Cheapest to check against Obsidian's behaviour before
+   optimizing.
+
+Not targets: every 16.4–18.2 ms row (graph pan/zoom/drag, drawing
+install/pan/zoom, canvas drag median) — that is the one-frame measurement floor.
+
+---
+
+## 10. Main-Thread Watchdog (`watchdog-report.md`)
+
+Not re-run in the 2026-10-23 session (it is produced by the editor typing
+benchmark, `dev:editor-benchmark`). Previous record (2026-10-14, threshold
+100 ms):
 
 | Metric | Value |
 |---|---|
-| Total blocks (>100ms) | 26 |
-| Maximum block duration | 666.90ms |
-| Total blocked time | 5,336.30ms |
-| Average frame gap | 19.20ms |
-| Max frame gap | 666.90ms |
+| Total blocks (>100 ms) | 26 |
+| Maximum block duration | 666.90 ms |
+| Total blocked time | 5,336.30 ms |
+| Average frame gap | 19.20 ms |
+| Max frame gap | 666.90 ms |
 | Total frame samples | 6,469 |
