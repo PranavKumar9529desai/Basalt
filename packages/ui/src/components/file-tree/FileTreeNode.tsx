@@ -1,5 +1,5 @@
 import { cn } from "@workspace/ui/lib/utils";
-import { type FC, memo } from "react";
+import { type FC, memo, useMemo } from "react";
 import {
   isCalendarPath,
   isCanvasPath,
@@ -39,8 +39,10 @@ interface FileTreeNodeProps<T extends FileNode = FileNode> {
   /** Called on primary pointerdown over a file row (not folders). The caller
    *  decides whether the press becomes a drag (threshold) or stays a click. */
   onDragStart?: (node: T, e: React.PointerEvent) => void;
-  /** Passed from the virtualizer so the row sits at the correct scroll offset. */
-  style: React.CSSProperties;
+  /** Absolute offset from the virtualizer. A number, not a style object: a
+   *  fresh object per render defeats `memo` for every row, so a folder expand
+   *  re-rendered all ~40 visible rows twice instead of just the shifted ones. */
+  start: number;
 }
 
 export const FileTreeNode: FC<FileTreeNodeProps> = memo(
@@ -55,8 +57,19 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     onCommitEdit,
     onCancelEdit,
     onDragStart,
-    style,
+    start,
   }) => {
+    const rowStyle = useMemo<React.CSSProperties>(
+      () => ({
+        position: "absolute",
+        top: 0,
+        left: 0,
+        width: "100%",
+        height: TREE_ROW_HEIGHT,
+        transform: `translateY(${start}px)`,
+      }),
+      [start],
+    );
     const isFolder = node.isFolder ?? node.kind === "folder";
     const isCut = isCutProp ?? node.isCut ?? false;
     const isEditing = node.isEditing ?? false;
@@ -120,7 +133,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     };
 
     return (
-      <div style={{ ...style, height: TREE_ROW_HEIGHT }} className="px-2">
+      <div style={rowStyle} className="px-2">
         <div
           className={cn(
             "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-hidden",
@@ -167,12 +180,14 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
             ))}
           </div>
 
-          {/* Chevron — only for folders, takes fixed width so files align */}
+          {/* Chevron — only for folders, takes fixed width so files align.
+              Obsidian's exact rule: `.collapse-icon svg { transition: transform
+              100ms ease-in-out }`, rotating to 90deg when expanded. */}
           <span className="w-4 flex items-center justify-center shrink-0">
             {isFolder && (
               <ChevronRight
                 className={cn(
-                  "text-[var(--sat-text-muted)] transition-transform duration-150",
+                  "text-[var(--sat-text-muted)] transition-transform duration-100 ease-[ease-in-out]",
                   isOpen ? "rotate-90" : "",
                 )}
               />

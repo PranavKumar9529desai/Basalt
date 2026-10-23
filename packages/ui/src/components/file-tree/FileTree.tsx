@@ -62,16 +62,22 @@ export function FileTree<T extends FileNode = FileNode>({
     paddingEnd: 8,
   });
 
-  const selectedIndex =
-    selectedIds?.size === 1
-      ? nodes.findIndex((node) => selectedIds.has(node.id ?? node.path ?? ""))
-      : -1;
+  // Gate on the selected *id*, not its index. An expand shifts every later
+  // row's index, which used to re-run `scrollToIndex` — a forced layout read
+  // of the scroll element on the same frame as the insert. The row cannot
+  // leave the viewport by shifting (align: "auto" handles the rest).
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const selectedId =
+    selectedIds?.size === 1 ? (selectedIds.values().next().value ?? null) : null;
 
   useEffect(() => {
-    if (selectedIndex >= 0) {
-      virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
-    }
-  }, [selectedIndex, virtualizer]);
+    if (selectedId === null) return;
+    const index = nodesRef.current.findIndex(
+      (node) => (node.id ?? node.path ?? "") === selectedId,
+    );
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: "auto" });
+  }, [selectedId, virtualizer]);
 
   return (
     <ScrollArea
@@ -124,13 +130,7 @@ export function FileTree<T extends FileNode = FileNode>({
                 onCommitEdit={onCommitEdit as ((node: FileNode, newName: string) => void) | undefined}
                 onCancelEdit={onCancelEdit as ((node: FileNode) => void) | undefined}
                 onDragStart={onDragStart as ((node: FileNode, e: React.PointerEvent) => void) | undefined}
-                style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  width: "100%",
-                  transform: `translateY(${vItem.start}px)`,
-                }}
+                start={vItem.start}
               />
             );
           })}

@@ -13,7 +13,7 @@ describe("FileTreeNode", () => {
     isSelected: false,
     onFileClick: vi.fn(),
     onFolderToggle: vi.fn(),
-    style: {},
+    start: 0,
   };
 
   it("renders a folder with folder icon and full name", () => {
@@ -134,5 +134,21 @@ describe("FileTreeNode", () => {
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("calendar");
     expect(screen.getByText("Team Schedule")).toBeDefined();
+  });
+
+  it("rotates the folder chevron with Obsidian's 100ms ease-in-out", () => {
+    const node: FileNode = {
+      id: "folder-2",
+      name: "Expanded",
+      isFolder: true,
+      depth: 0,
+    };
+
+    const { container } = render(
+      <FileTreeNode {...defaultProps} node={node} isOpen />,
+    );
+    const chevron = container.querySelector("svg");
+    expect(chevron?.getAttribute("class")).toContain("rotate-90");
+    expect(chevron?.getAttribute("class")).toContain("duration-100");
   });
 });
