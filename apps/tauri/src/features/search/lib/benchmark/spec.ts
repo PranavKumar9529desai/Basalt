@@ -96,6 +96,8 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // already mounted — no preview reload).
     {
       id: "nav-same-file",
+      // Product target from docs/benchmark-stats.md: ≤ 16ms.
+      budgetMs: 16.67,
       settleMs: 50,
       run: (ctx) => {
         const gi = ctx.i % 2 === 0 ? 3 : ctx.fixture.files.length - 5;
@@ -107,6 +109,8 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // reload of the new result).
     {
       id: "nav-cross-file",
+      // Product target from docs/benchmark-stats.md: ≤ 16ms.
+      budgetMs: 16.67,
       // Cross-file nav reloads the preview via real IPC — a rep gap above
       // the preview load lets each sample start from a settled modal.
       settleMs: 250,
@@ -124,6 +128,8 @@ export const searchBenchSpec: SurfaceSpec<unknown, SearchFixture> = {
     // keystroke cost through the real input handler.
     {
       id: "keystroke",
+      // Product target from docs/benchmark-stats.md: ≤ 16ms.
+      budgetMs: 16.67,
       // Human typing cadence: >= the modal's 200ms debounce so each rep is
       // a discrete keystroke into a settled modal, not a machine-gun burst.
       // (runSearch itself is intentionally bypassed — synthetic results —

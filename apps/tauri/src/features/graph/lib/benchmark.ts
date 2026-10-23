@@ -219,7 +219,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
           ),
         );
       },
-      note: "camera pan + 25k re-raster",
+      note: "camera pan + vault-wide re-raster",
     },
 
     // Wheel zoom about the canvas center. Main-thread only.
@@ -253,7 +253,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
           ),
         );
       },
-      note: "wheel zoom + 25k re-raster",
+      note: "wheel zoom + vault-wide re-raster",
     },
 
     // Node drag: GPU-pick node at its projected position, move +60px

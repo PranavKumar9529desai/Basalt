@@ -34,6 +34,16 @@ export interface StatRow {
    *  flag interaction phases against the frame budget; mounts have their own
    *  targets (note-open <150ms) and must never be flagged as over budget. */
   kind?: "mount" | "interaction";
+  /** Override for the verdict's yardstick, in ms (e.g. a 10-tap storm's ≈10
+   *  frames). Defaults to the 16.67ms frame budget for interactions. */
+  budgetMs?: number;
+  /** The phase errored/timed out: this row carries no measurement and MUST be
+   *  surfaced as a failure, never averaged or silently dropped. */
+  failed?: boolean;
+  /** Frame cadence was unhealthy while this phase ran, so its paint figures
+   *  measure the host (CEF clamps a non-foreground window to ~1 fps), not the
+   *  app. Reported, never used for a verdict. */
+  contaminated?: boolean;
 }
 
 export interface StepResult {
@@ -75,6 +85,10 @@ export async function step(fn: () => void): Promise<StepResult> {
 }
 
 function percentile(sorted: number[], p: number): number {
+  // Empty sample set: report 0, never `undefined` — an undefined percentile
+  // silently drops the column in the report (see format.ts) and poisons
+  // downstream comparisons.
+  if (sorted.length === 0) return 0;
   const idx = Math.min(
     sorted.length - 1,
     Math.max(0, Math.ceil(p * sorted.length) - 1),

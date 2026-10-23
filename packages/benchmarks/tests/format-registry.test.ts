@@ -45,7 +45,20 @@ describe("formatBenchmarkReport", () => {
 });
 
 describe("formatBenchmarkSummary", () => {
-  it("flags the worst interaction p95 when it exceeds the 16.67ms frame budget", () => {
+  it("flags the worst interaction p95 when it exceeds the budget", () => {
+    const md = formatBenchmarkSummary([
+      {
+        id: "graph",
+        name: "Graph",
+        rows: [row({ phase: "pan", p95Ms: 40, kind: "interaction" })],
+      },
+    ]);
+    expect(md).toContain("| graph | pan → 40.00ms ⚠ over budget (33ms) |");
+  });
+
+  it("does not flag a p95 that only sits at the one-frame measurement floor", () => {
+    // paint = dispatch → next painted frame, so ~16.7ms means "inside one
+    // frame"; the default yardstick is two frames.
     const md = formatBenchmarkSummary([
       {
         id: "graph",
@@ -53,7 +66,8 @@ describe("formatBenchmarkSummary", () => {
         rows: [row({ phase: "pan", p95Ms: 24.1, kind: "interaction" })],
       },
     ]);
-    expect(md).toContain("| graph | pan → 24.10ms ⚠ over budget |");
+    expect(md).toContain("| graph | pan → 24.10ms |");
+    expect(md).not.toContain("⚠");
   });
 
   it("does NOT flag cold-open mounts against the interaction frame budget", () => {
@@ -75,6 +89,83 @@ describe("formatBenchmarkSummary", () => {
     ]);
     expect(md).toContain("| search | keystroke → 3.10ms |");
     expect(md).not.toContain("⚠");
+  });
+
+  it("rows without commitP50 keep their cells aligned under the shared header", () => {
+    // Regression: an async row dropped its commit cell while the header kept
+    // the column, so `n` printed under commitP50 in every graph/canvas table.
+    const md = formatBenchmarkReport("Graph", [
+      row({ phase: "pan", kind: "interaction", commitP50Ms: 0.4, p95Ms: 17.1 }),
+      row({ phase: "drag", kind: "interaction", p95Ms: 24.6 }),
+    ]);
+    expect(md).toContain(
+      "| tier | phase | commitP50 | n | mean | p50 | p95 | max |",
+    );
+    expect(md).toContain("| 25k | pan | 0.40 | 20 |");
+    // Empty commitP50 cell, then n=20 — not n shifted into the commit column.
+    expect(md).toContain("| 25k | drag |  | 20 |");
+  });
+
+  it("marks failed phases in the verdict and lists them separately", () => {
+    const md = formatBenchmarkSummary([
+      {
+        id: "graph",
+        name: "Graph",
+        rows: [
+          row({ phase: "pan", kind: "interaction", p95Ms: 17.1 }),
+          row({
+            phase: "drag",
+            kind: "interaction",
+            failed: true,
+            n: 0,
+            meanMs: 0,
+            p50Ms: 0,
+            p95Ms: 0,
+            maxMs: 0,
+            note: "ERROR: frame timeout after 30000ms",
+          }),
+        ],
+      },
+    ]);
+    expect(md).toContain("| graph | ⛔ FAILED: drag |");
+    expect(md).toContain("## ⛔ Failed phases");
+    expect(md).toContain("frame timeout after 30000ms");
+  });
+
+  it("judges a phase against its own budget, not one frame", () => {
+    const md = formatBenchmarkSummary([
+      {
+        id: "theme-carousel",
+        name: "Theme carousel",
+        // 10 taps legitimately span ~10 frames: 120ms is inside its budget.
+        rows: [
+          row({
+            phase: "tap-storm",
+            kind: "interaction",
+            p95Ms: 120,
+            budgetMs: 183,
+          }),
+        ],
+      },
+    ]);
+    expect(md).toContain("| theme-carousel | tap-storm → 120.00ms |");
+  });
+
+  it("surfaces a contaminated run instead of publishing throttled numbers", () => {
+    const md = formatBenchmarkSummary([
+      {
+        id: "search",
+        name: "Search",
+        rows: [
+          row({ phase: "nav-same-file", kind: "interaction", p95Ms: 1006 }),
+        ],
+        notes: [
+          "CONTAMINATED: frame cadence 1002ms (> 40ms) — numbers measure the host",
+        ],
+      },
+    ]);
+    expect(md).toContain("## ⚠ CONTAMINATED RUN");
+    expect(md).toContain("| search | 1002ms");
   });
 });
 

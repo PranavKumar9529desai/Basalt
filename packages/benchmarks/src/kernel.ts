@@ -19,6 +19,7 @@
  * throwing phase cannot strand a fixture tab or a vault file.
  */
 import { collectStats, frame, settle, step, type StatRow } from "./harness";
+import { CONTAMINATED_PREFIX } from "./format";
 import {
   isMountPhase,
   type BenchServices,
@@ -172,6 +173,26 @@ async function runSurfaceSpec(
   let failure: string | undefined;
   let leaf: unknown;
 
+  // Precondition is checked per PHASE, not once per surface: CEF clamps a
+  // window that loses foreground to ~1 fps mid-run, so a healthy start says
+  // nothing about the phases after it.
+  const cadenceOf = async (): Promise<number | null> => {
+    try {
+      return await measureFrameCadence(3);
+    } catch {
+      return null;
+    }
+  };
+  const surfaceCadence = await cadenceOf();
+  if (surfaceCadence === null) {
+    notes.push("frame cadence probe failed; contamination checks skipped");
+  } else if (surfaceCadence > UNHEALTHY_FRAME_MS) {
+    notes.push(
+      `${CONTAMINATED_PREFIX}${surfaceCadence.toFixed(0)}ms (> ${UNHEALTHY_FRAME_MS}ms) — ` +
+        "numbers measure the host, not the app; keep the window focused and on top",
+    );
+  }
+
   for (const tier of spec.tiers) {
     emit({ event: "tier-start", tier: tier.id });
     let fixture: unknown;
@@ -227,6 +248,10 @@ async function runSurfaceSpec(
         emit({ event: "phase-start", tier: tier.id, phase: phase.id });
         try {
           const phaseReps = phase.reps ?? reps;
+          // Cadence right before the phase: the row it produces is only a
+          // measurement if frames were flowing while it ran.
+          const phaseCadence = await cadenceOf();
+          let row: StatRow;
           if (isMountPhase(phase)) {
             const outcome = await runMountPhase(
               spec,
@@ -243,24 +268,29 @@ async function runSurfaceSpec(
               timeoutMs,
             );
             leaf = outcome.leaf;
-            rows.push(outcome.row);
+            row = outcome.row;
           } else {
-            rows.push(
-              await runInteractionPhase(
-                phase,
-                tier,
-                ctx,
-                warmup,
-                phaseReps,
-                emit,
-                timeoutMs,
-              ),
+            row = await runInteractionPhase(
+              phase,
+              tier,
+              ctx,
+              warmup,
+              phaseReps,
+              emit,
+              timeoutMs,
             );
           }
+          if (phaseCadence !== null && phaseCadence > UNHEALTHY_FRAME_MS) {
+            row.contaminated = true;
+            row.note = `${
+              row.note ? `${row.note} — ` : ""
+            }CONTAMINATED: frame cadence ${phaseCadence.toFixed(0)}ms`;
+          }
+          rows.push(row);
         } catch (err) {
           failed = true;
           failure = message(err);
-          rows.push(errorRow(tier.id, phase.id, message(err)));
+          rows.push(errorRow(tier.id, phase.id, message(err), phase.budgetMs));
           break; // fail-fast: remaining phases AND tiers skipped
         }
       }
@@ -324,7 +354,7 @@ interface MountOutcome {
 
 async function runMountPhase(
   spec: SurfaceSpec<unknown, unknown>,
-  phase: { id: string; note?: string; reps?: number },
+  phase: { id: string; note?: string; reps?: number; budgetMs?: number },
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
   hook: MountHook,
@@ -410,6 +440,7 @@ async function runMountPhase(
     maxMs: stats.maxMs,
     kind: "mount",
     note: phase.note,
+    ...(phase.budgetMs !== undefined ? { budgetMs: phase.budgetMs } : {}),
   };
   progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
   return { leaf, row };
@@ -423,6 +454,7 @@ async function runInteractionPhase(
     run(ctx: PhaseCtx<unknown, unknown>): void | Promise<void>;
     note?: string;
     reps?: number;
+    budgetMs?: number;
   },
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
@@ -506,13 +538,17 @@ async function runInteractionPhase(
     tier: tier.id,
     phase: phase.id,
     n: reps,
-    commitP50Ms: stats.commitP50Ms,
+    // Async phases have no render/commit decomposition (the work is off the
+    // main thread), so the field stays absent rather than being reported as a
+    // measured 0.00ms. The formatter emits an empty cell for it.
+    ...(commits.length > 0 ? { commitP50Ms: stats.commitP50Ms } : {}),
     meanMs: stats.meanMs,
     p50Ms: stats.p50Ms,
     p95Ms: stats.p95Ms,
     maxMs: stats.maxMs,
     note: phase.note,
     kind: "interaction",
+    ...(phase.budgetMs !== undefined ? { budgetMs: phase.budgetMs } : {}),
   };
   progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });
   return row;
@@ -531,7 +567,12 @@ export async function stepAsync(
   return { commit: 0, paint: performance.now() - t0 };
 }
 
-function errorRow(tier: string, phase: string, msg: string): StatRow {
+function errorRow(
+  tier: string,
+  phase: string,
+  msg: string,
+  budgetMs?: number,
+): StatRow {
   return {
     tier,
     phase,
@@ -541,8 +582,34 @@ function errorRow(tier: string, phase: string, msg: string): StatRow {
     p95Ms: 0,
     maxMs: 0,
     note: `ERROR: ${msg}`,
+    // Failed rows are interaction-shaped so the summary CANNOT skip them: it
+    // filters `kind === "interaction"` when picking the worst row, and a
+    // failure without that tag used to vanish from the verdict entirely.
+    kind: "interaction",
+    failed: true,
+    ...(budgetMs !== undefined ? { budgetMs } : {}),
   };
 }
+
+/** Median frame interval over a few rAF hops — the run's own precondition.
+ *
+ *  CEF throttles a backgrounded/occluded window to ~1 frame per second, and a
+ *  contended host stretches frames far past 16.7ms. Either way the numbers
+ *  that follow measure the environment, so a surface records the fact instead
+ *  of publishing fiction as latency. */
+export async function measureFrameCadence(samples = 5): Promise<number> {
+  const gaps: number[] = [];
+  for (let i = 0; i < samples; i += 1) {
+    const t0 = performance.now();
+    await frame();
+    gaps.push(performance.now() - t0);
+  }
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+/** Above this, the frame cadence itself invalidates a paint measurement. */
+const UNHEALTHY_FRAME_MS = 40;
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

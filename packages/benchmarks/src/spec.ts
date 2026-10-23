@@ -89,6 +89,11 @@ export interface InteractionPhase<Leaf, Fixture> {
   /** Real-world gap BETWEEN reps (human keystroke cadence, debounce
    *  windows, async preview loads). NOT timed. */
   settleMs?: number;
+  /** Verdict yardstick for this phase in ms (default: the 16.67ms frame
+   *  budget). Set it when one interaction legitimately spans several frames
+   *  — e.g. a 10-tap storm's ≈10 frames — so the summary judges it against
+   *  its own budget instead of one frame. */
+  budgetMs?: number;
 }
 
 /** Cold-open phase: the kernel remounts per rep (unmount → settle → timed
@@ -100,6 +105,9 @@ export interface MountPhase {
   kind: "mount";
   note?: string;
   reps?: number;
+  /** Cold-open target in ms. Mounts are never flagged as "over budget"; the
+   *  figure documents the phase's own target in the row. */
+  budgetMs?: number;
 }
 
 export type PhaseDef<Leaf, Fixture> =

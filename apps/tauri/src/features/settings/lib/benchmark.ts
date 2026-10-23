@@ -101,6 +101,9 @@ export const themeCarouselBenchSpec: SurfaceSpec<
     {
       id: "tap-storm",
       note: `${STEP_COUNT} taps, one per task, nothing settled — budget ≈ ${STEP_COUNT} frames + gate overhead`,
+      // Ten taps cannot finish inside one frame: judge it against its own
+      // ≈10-frame budget (plus a little gate overhead), not 16.67ms.
+      budgetMs: STEP_COUNT * 16.67 + 16.67,
       run: async () => {
         for (let i = 0; i < STEP_COUNT; i += 1) {
           tapNext();
