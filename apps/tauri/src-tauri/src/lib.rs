@@ -230,12 +230,11 @@ pub fn run() {
     if let Some(scale) = scale_arg {
         runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
     }
-    #[cfg(debug_assertions)]
-    {
-        // CDP for chrome://inspect and scripted profiling. Loopback-only and
-        // unauthenticated: any local process can read and rewrite every page this app
-        // shows. Debug builds only — release keeps `RemoteDebugging::Disabled`, which
-        // also pins `devtools.remote_debugging.allowed` off.
+    // CDP for chrome://inspect and scripted profiling. Loopback-only and
+    // unauthenticated: any local process can read and rewrite every page this app
+    // shows. Debug builds expose it unconditionally; a release build exposes it only
+    // when `BASALT_CDP=1` is set, so a shipped binary never opens the port by default.
+    if cfg!(debug_assertions) || std::env::var_os("BASALT_CDP").is_some() {
         runtime = runtime.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
             port: 9222,
             allowed_origins: Vec::new(),
