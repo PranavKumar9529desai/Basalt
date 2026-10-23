@@ -3521,25 +3521,34 @@ impl<T: UserEvent> CefRuntime<T> {
     {
       use crate::external_message_pump::WorkSourceRemoval;
 
+      // Diagnostic kill switch (and documentation of what the patch touches): set
+      // BASALT_DISABLE_WORK_SOURCE_PATCH=1 to keep Chromium's GLib work source attached.
+      // Used to A/B whether removing it affects frame scheduling on a given CEF build.
+      let patch_enabled = std::env::var_os("BASALT_DISABLE_WORK_SOURCE_PATCH").is_none();
+      if !patch_enabled {
+        log::warn!("BASALT_DISABLE_WORK_SOURCE_PATCH set; Chromium's GLib work source kept");
+      }
+
       // See `destroy_chromium_work_source`: without this, the main thread spins at 100% of
       // a core on Linux. `NotFound` is the expected outcome once upstream stops attaching
       // the source, so it is a warning, not an error.
-      match crate::external_message_pump::destroy_chromium_work_source() {
-        WorkSourceRemoval::Destroyed(n) => {
+      match patch_enabled.then(crate::external_message_pump::destroy_chromium_work_source) {
+        Some(WorkSourceRemoval::Destroyed(n)) => {
           log::debug!("destroyed {n} orphaned Chromium GLib work source(s)");
         }
-        WorkSourceRemoval::NotFound => {
+        Some(WorkSourceRemoval::NotFound) => {
           log::warn!(
             "Chromium's GLib work source not found; either it is no longer attached or the \
              identification changed, and the event loop may not block"
           );
         }
-        WorkSourceRemoval::NoLibcef => {
+        Some(WorkSourceRemoval::NoLibcef) => {
           log::error!(
             "cef_initialize did not resolve to libcef; cannot remove Chromium's GLib work \
              source and the event loop may not block"
           );
         }
+        None => {}
       }
     }
 
