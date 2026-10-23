@@ -167,7 +167,11 @@ export function createFencedBlocksExtension(
       // Consume body lines to the closing fence (or EOF) — same loop as the
       // base FencedCode parser, minus the CodeMark/CodeText collection (the
       // widget replaces the whole block; raw mode shows the plain doc text).
-      for (cx.nextLine(); fl.depth >= cx.depth; cx.nextLine()) {
+      // `nextLine()` is the loop CONDITION, exactly as in the base parser: it
+      // returns false at EOF without advancing, so an unclosed fence must end
+      // the walk here. Using it only as the update expression (the old shape)
+      // spun forever on a fence that runs to the end of the document.
+      while (cx.nextLine() && fl.depth >= cx.depth) {
         let i = fl.pos;
         if (fl.indent - fl.baseIndent < 4) {
           while (i < fl.text.length && fl.text.charCodeAt(i) === ch) i++;

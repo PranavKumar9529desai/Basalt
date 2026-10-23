@@ -70,6 +70,20 @@ describe("syntax registry — coverage contract", () => {
     expect(nodeNames(embedTree).has("EmbedMark")).toBe(true);
     expect(nodeNames(embedTree).has("WikiLink")).toBe(true);
   });
+
+  it("terminates on a tagged fence that is never closed (EOF)", () => {
+    // Regression: the tagged-fence body loop used `cx.nextLine()` only as the
+    // update expression, discarding its `false` at EOF. An unclosed ```dql /
+    // ```tasks block therefore spun forever inside the Lezer parser — on the
+    // main thread, so the search preview froze the whole app (a windowed
+    // preview slice routinely cuts a fence in half).
+    const dql = parseMarkdown("```dql\nTABLE file.name\n");
+    expect(nodeNames(dql.tree).has("DqlQuery")).toBe(true);
+    const tasks = parseMarkdown("```tasks\nnot done\n");
+    expect(nodeNames(tasks.tree).has("TasksQuery")).toBe(true);
+    const mermaid = parseMarkdown("```mermaid\ngraph TD\n");
+    expect(nodeNames(mermaid.tree).has("Mermaid")).toBe(true);
+  });
 });
 
 describe("createBasaltGrammar", () => {
