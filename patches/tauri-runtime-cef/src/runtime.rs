@@ -3354,8 +3354,29 @@ impl<T: UserEvent> CefRuntime<T> {
       target_os = "openbsd",
       target_os = "netbsd"
     ))]
-    if crate::external_message_pump::destroy_chromium_work_source() == 0 {
-      log::warn!("Chromium's GLib work source was not found; the event loop may not block");
+    {
+      use crate::external_message_pump::WorkSourceRemoval;
+
+      // See `destroy_chromium_work_source`: without this, the main thread spins at 100% of
+      // a core on Linux. `NotFound` is the expected outcome once upstream stops attaching
+      // the source, so it is a warning, not an error.
+      match crate::external_message_pump::destroy_chromium_work_source() {
+        WorkSourceRemoval::Destroyed(n) => {
+          log::debug!("destroyed {n} orphaned Chromium GLib work source(s)");
+        }
+        WorkSourceRemoval::NotFound => {
+          log::warn!(
+            "Chromium's GLib work source not found; either it is no longer attached or the \
+             identification changed, and the event loop may not block"
+          );
+        }
+        WorkSourceRemoval::NoLibcef => {
+          log::error!(
+            "cef_initialize did not resolve to libcef; cannot remove Chromium's GLib work \
+             source and the event loop may not block"
+          );
+        }
+      }
     }
 
     #[cfg(any(

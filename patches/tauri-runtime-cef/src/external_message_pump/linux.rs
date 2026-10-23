@@ -293,8 +293,26 @@ static mut WORK_SOURCE_FUNCS: ffi::GSourceFuncs = ffi::GSourceFuncs {
   closure_marshal: None,
 };
 
+/// What [`destroy_chromium_work_source`] found, kept distinct so a missing source can be
+/// diagnosed instead of looking like a fix that silently stopped working.
+pub(crate) enum WorkSourceRemoval {
+  /// Found and destroyed; carries how many matched.
+  Destroyed(usize),
+  /// libcef resolved but no source matched. Either upstream already stopped attaching it,
+  /// or the identification criteria below no longer describe it.
+  NotFound,
+  /// `cef_initialize`'s address did not resolve to a loaded module, so no source could be
+  /// compared against it. The `dladdr` assumption broke; nothing was inspected.
+  NoLibcef,
+}
+
+/// Upper bound for the id scan when a probe source cannot be attached (an unusable
+/// context returns id 0). Sources attached before the main loop runs are few and their
+/// ids small, so this is generous.
+const SOURCE_SCAN_CEILING: c_uint = 4096;
+
 /// Destroys the work source Chromium's `base::MessagePumpGlib` left attached to the
-/// default GLib context, returning how many sources were destroyed.
+/// default GLib context.
 ///
 /// Ported from <https://github.com/tauri-apps/tauri/issues/16189>. With
 /// `external_message_pump` set, CEF runs the UI thread on `MessagePumpExternal`, a
@@ -315,26 +333,51 @@ static mut WORK_SOURCE_FUNCS: ffi::GSourceFuncs = ffi::GSourceFuncs {
 /// `G_PRIORITY_DEFAULT_IDLE` (`kPriorityWork`), and a single pollfd that is a FIFO (its
 /// wakeup pipe; Chromium's X11 event source polls a socket instead).
 ///
+/// Two assumptions are load-bearing and silent if broken: taking `cef_initialize`'s
+/// address resolves to libcef itself (not a PLT stub in our executable), and GLib hands
+/// out source ids sequentially from 1 in this context. Both are reported rather than
+/// assumed — see [`WorkSourceRemoval`].
+///
 /// RETIRE THIS once the vendored `tauri-runtime-cef` ships its own fix: upstream landing
-/// it makes this function find nothing (returns 0, warns) rather than conflict.
+/// it makes this report `NotFound`, which is expected and harmless rather than a
+/// conflict.
 ///
 /// Must run on the thread that owns the default context, after `cef::initialize`.
-pub(crate) fn destroy_chromium_work_source() -> usize {
+pub(crate) fn destroy_chromium_work_source() -> WorkSourceRemoval {
   let Some(cef_base) = module_base(cef::sys::cef_initialize as *const libc::c_void) else {
-    return 0;
+    return WorkSourceRemoval::NoLibcef;
   };
 
   let mut destroyed = 0;
+
+  // SAFETY: this runs on the thread that owns the default context, before the main loop
+  // starts, so no source can be dispatched or freed underneath the walk. Within it:
+  // - `g_main_context_default` is GLib's singleton; it is never freed and this borrows it.
+  // - the probe source is owned by us, attached, then destroyed and unref'd here.
+  // - `g_main_context_find_source_by_id` returns a borrowed pointer that stays valid while
+  //   the source remains attached; we never unref or free a source we looked up, and the
+  //   only source we destroy is the one matched below.
+  // - `source_funcs`, when non-null, points at a static function table in a loaded DSO, so
+  //   reading `prepare` through it is valid for the process lifetime.
+  // - a source with exactly one pollfd got it from `g_source_add_poll`, whose `data` is the
+  //   caller's `GPollFD`; that is the only case the walk dereferences.
+  // - the fd is open for as long as its source is attached, so `fstat` is valid here.
   unsafe {
     let context = ffi::g_main_context_default();
 
-    // Source ids are allocated sequentially; a fresh attach yields the next one, which
+    // Source ids are allocated sequentially, so a fresh attach yields the next one and
     // bounds the scan without walking a context we cannot enumerate directly. Ids of
-    // already-destroyed sources come back null and must not end the scan.
+    // already-destroyed sources come back null and must not end the scan. An attach that
+    // fails (id 0) falls back to a fixed ceiling rather than scanning nothing.
     let probe = ffi::g_idle_source_new();
-    let upper = ffi::g_source_attach(probe, context);
+    let attached = ffi::g_source_attach(probe, context);
     ffi::g_source_destroy(probe);
     ffi::g_source_unref(probe);
+    let upper = if attached == 0 {
+      SOURCE_SCAN_CEILING
+    } else {
+      attached
+    };
 
     for id in 1..upper {
       let source = ffi::g_main_context_find_source_by_id(context, id);
@@ -363,10 +406,18 @@ pub(crate) fn destroy_chromium_work_source() -> usize {
     }
   }
 
-  destroyed
+  if destroyed == 0 {
+    WorkSourceRemoval::NotFound
+  } else {
+    WorkSourceRemoval::Destroyed(destroyed)
+  }
 }
 
 fn module_base(address: *const libc::c_void) -> Option<*mut libc::c_void> {
+  // SAFETY: `Dl_info` is plain old data, so an all-zero value is valid; `dladdr` fills it
+  // for a code address and leaves it untouched on failure, which is why the result is
+  // checked before the base is read. `address` is a code pointer from a loaded module (or
+  // its PLT stub — see the caller's note on resolution).
   let mut info: libc::Dl_info = unsafe { mem::zeroed() };
   (unsafe { libc::dladdr(address, &mut info) } != 0).then_some(info.dli_fbase)
 }

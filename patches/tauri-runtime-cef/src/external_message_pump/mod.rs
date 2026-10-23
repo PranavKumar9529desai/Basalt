@@ -61,7 +61,7 @@ use linux::PlatformPump;
   target_os = "netbsd",
   target_os = "openbsd"
 ))]
-pub(crate) use linux::destroy_chromium_work_source;
+pub(crate) use linux::{WorkSourceRemoval, destroy_chromium_work_source};
 #[cfg(target_os = "macos")]
 use macos::PlatformPump;
 #[cfg(windows)]
