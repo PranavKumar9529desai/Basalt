@@ -143,6 +143,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
           fitView
           minZoom={0.1}
           maxZoom={4}
+          proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} />
           <GuidelineLines
