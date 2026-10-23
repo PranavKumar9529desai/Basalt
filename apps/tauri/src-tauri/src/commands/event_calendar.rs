@@ -17,6 +17,15 @@ use basalt_calendar::{
     is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar, CalendarModel,
 };
 use basalt_types::VaultPath;
+/// Parse calendar text into the structured model without touching disk.
+///
+/// Used by surfaces that already hold the file text (search preview) so events
+/// come from the same parser as the leaf, with no second file read.
+#[tauri::command]
+pub fn parse_calendar_content(content: String) -> AppResult<CalendarModel> {
+    parse_calendar(&content).map_err(|e| AppError::Validation(e.to_string()))
+}
+
 #[derive(Serialize)]
 pub struct CreateCalendarResult {
     pub path: String,

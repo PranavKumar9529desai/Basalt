@@ -153,6 +153,11 @@ const CanvasPreview = lazy(() =>
     default: m.CanvasPreview,
   })),
 );
+const CalendarPreview = lazy(() =>
+  import("../features/calendar/components/CalendarPreview").then((m) => ({
+    default: m.CalendarPreview,
+  })),
+);
 
 /**
  * Boot-time view registrations.
@@ -301,10 +306,9 @@ viewRegistry.register({
   dataMode: "text",
   component: CalendarUnified,
 });
-// Rich previews for the search modal. Calendar notes are deliberately absent:
-// no CalendarPreview component exists yet, so they fall back to the markdown
-// PreviewView. That is a known gap, not an oversight — add a `calendar`
-// entry here once the card is built.
+// Rich previews for the search modal. Every document kind declares one: a
+// missing entry silently degrades to raw markdown, which is how calendar notes
+// used to render.
 previewRegistry.register({
   type: "drawing",
   component: DrawingPreview,
@@ -316,4 +320,8 @@ previewRegistry.register({
 previewRegistry.register({
   type: "canvas",
   component: CanvasPreview,
+});
+previewRegistry.register({
+  type: "calendar",
+  component: CalendarPreview,
 });

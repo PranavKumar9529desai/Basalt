@@ -35,6 +35,16 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
     Ok(())
 }
 
+/// Parse board text into the structured model without touching disk.
+///
+/// Used by surfaces that already hold the file text (search preview) so the
+/// board is derived by the same parser as the leaf, with no second file read
+/// and no second parser.
+#[tauri::command]
+pub fn parse_kanban_content(content: String) -> AppResult<KanbanBoard> {
+    parse_kanban(&content).map_err(|e| AppError::Validation(e.to_string()))
+}
+
 #[derive(Serialize)]
 pub struct CreateKanbanResult {
     /// Vault-relative path of the newly created file.
