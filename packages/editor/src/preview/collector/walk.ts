@@ -9,7 +9,7 @@
  * pipeline tail (frontmatter fallback, heading-7 line classes, range sort).
  * Node-type category dispatch lives in `./dispatch`; pipeline invariants (ADR-012) in live-preview.ts.
  */
-import { ensureSyntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import { editorBenchmarkState } from "../../perf/benchmarkState";
@@ -37,6 +37,7 @@ import {
   PARSE_BUDGET_MS,
 } from "./constants";
 import { makeCollector } from "./range-collector";
+import { rebuildStats } from "../../perf/rebuild-stats";
 import type { PreviewState } from "./preview-state";
 import { dispatchNodeCategory, type FrontmatterFlags } from "./dispatch";
 
@@ -47,12 +48,59 @@ import { dispatchNodeCategory, type FrontmatterFlags } from "./dispatch";
 export function buildPreviewState(
   state: EditorState,
   hasFocus: boolean,
+  /** Test seam: force a parse budget so the partial-tree path is reachable
+   *  deterministically. Omit in production — the budget is doc-size adaptive. */
+  budgetOverrideMs?: number,
 ): PreviewState {
+  rebuildStats.builds += 1;
   const t0 = performance.now();
   noteOpenTrace.mark("preview-walk start");
-  const { collector, finish, finishAtomic } = makeCollector();
   const headPos = state.selection.main.head;
   const doc = state.doc;
+
+  // Full-document coverage is required for StateField-provided line/replace
+  // decorations. Budgeted so first paint on huge notes is never blocked; once
+  // parsed, subsequent calls short-circuit. Small docs get a generous budget —
+  // they re-walk synchronously per keystroke and must finish in one pass. Huge
+  // docs cap each forced parse to ~1 frame: the keystroke path is lazy there,
+  // and `previewScheduler` + CM's background parse worker grow the tree to full
+  // coverage on idle between interactions.
+  const budget =
+    budgetOverrideMs ??
+    (doc.length <= LAZY_DOC_THRESHOLD ? FULL_PARSE_BUDGET_MS : PARSE_BUDGET_MS);
+  const completeTree = ensureSyntaxTree(state, doc.length, budget);
+  // Budget hit on a large note: decorate the parsed prefix instead of
+  // discarding everything. A partial tree used to mean `Decoration.none`, so a
+  // 500KB+ note rendered as raw markdown and the idle scheduler re-attempted
+  // the full parse every tick (measured: 0 block widgets, 24-138ms frame
+  // spikes). The walk now covers what the parser has actually produced and
+  // reports `complete: false`, so the scheduler keeps growing coverage — and
+  // the visible part of the document is decorated from the first pass.
+  const tree = completeTree ?? syntaxTree(state);
+  const complete = completeTree !== null;
+  if (tree.length === 0) {
+    if (import.meta.env.DEV && editorBenchmarkState.debug) {
+      console.log(
+        `[live-preview] no parse yet — no decorations docLen=${doc.length}`,
+      );
+    }
+    return {
+      decorations: Decoration.none,
+      atomicRanges: Decoration.none,
+      codeBlockRanges: [],
+      widgetModels: {},
+      focused: hasFocus,
+      complete: false,
+    };
+  }
+  /**
+   * End of parsed input. On a partial tree every range at or past this offset
+   * may belong to a truncated construct, so the collector drops it and the
+   * next idle pass covers it once the parser moves on.
+   */
+  const frontier = complete ? Number.POSITIVE_INFINITY : tree.length;
+  const { collector, finish, finishAtomic } = makeCollector(frontier);
+
   // Reading mode never reveals raw syntax, regardless of caret/focus — force
   // activeLine to null so mark-hiding, heading-7, and other reveal logic always
   // render the rich presentation (see render-mode.ts).
@@ -65,32 +113,6 @@ export function buildPreviewState(
     fullyRendered,
     pointerHold,
   );
-
-  // Full-document coverage is required for StateField-provided line/replace
-  // decorations. Budgeted so first paint on huge notes is never blocked; once
-  // parsed, subsequent calls short-circuit. Small docs get a generous budget —
-  // they re-walk synchronously per keystroke and must finish in one pass. Huge
-  // docs cap each forced parse to ~1 frame: the keystroke path is lazy there,
-  // and `previewScheduler` + CM's background parse worker grow the tree to full
-  // coverage on idle between interactions.
-  const budget =
-    doc.length <= LAZY_DOC_THRESHOLD ? FULL_PARSE_BUDGET_MS : PARSE_BUDGET_MS;
-  const tree = ensureSyntaxTree(state, doc.length, budget);
-  if (!tree) {
-    if (import.meta.env.DEV && editorBenchmarkState.debug) {
-      console.log(
-        `[live-preview] incomplete tree — no decorations (budget hit) docLen=${doc.length}`,
-      );
-    }
-    return {
-      decorations: Decoration.none,
-      atomicRanges: Decoration.none,
-      codeBlockRanges: [],
-      widgetModels: {},
-      focused: hasFocus,
-      complete: false,
-    };
-  }
 
   // Block-widget specs are read once per rebuild (ADR-012 rule 2 — dispatch
   // happens inside this single walk). New widget types contribute here; they
@@ -106,6 +128,7 @@ export function buildPreviewState(
   tree.iterate({
     enter(node) {
       const name = node.type.name;
+
 
       // 1. O(1) Fast-skip leaf & container nodes that never contribute decorations
       if (name === "Text" || name === "CodeText") {
@@ -226,6 +249,6 @@ export function buildPreviewState(
     codeBlockRanges: ctx.codeBlockRanges,
     widgetModels: models,
     focused: hasFocus,
-    complete: true,
+    complete,
   };
 }

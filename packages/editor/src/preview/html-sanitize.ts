@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { createBoundedCache } from "../block-widgets/cache";
 
 // The one XSS boundary: DOMPurify in the browser's own HTML5 parser closes the
 // parser-differential/mXSS class server-side sanitizers can't (OWASP AppSec USA
@@ -68,6 +69,18 @@ export const HTML_SANITIZE_CONFIG = {
   ALLOW_DATA_ATTR: false,
 };
 
+/**
+ * Sanitized output is a pure function of the source HTML, so it survives
+ * rebuilds. Without this memo every live-preview walk re-ran DOMPurify over
+ * every HTML block — measured as ~11k of 53k profile samples during typing
+ * (DOMParser.parseFromString + sanitize internals). Content-keyed, bounded.
+ */
+const sanitizeCache = createBoundedCache<string>(256, { contentKeyed: true });
+
 export function sanitizeHtml(raw: string): string {
-  return DOMPurify.sanitize(raw, HTML_SANITIZE_CONFIG);
+  const hit = sanitizeCache.get(raw);
+  if (hit !== undefined) return hit;
+  const clean = DOMPurify.sanitize(raw, HTML_SANITIZE_CONFIG);
+  sanitizeCache.set(raw, clean);
+  return clean;
 }

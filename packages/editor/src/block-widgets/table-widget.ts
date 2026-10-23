@@ -9,6 +9,7 @@ import { insertRowBelow, updateCellText } from "../tables/rows";
 import { insertColumnRight } from "../tables/columns";
 import { evaluateTableFormulas } from "../tables/formula";
 import { parseMarkdownTable, type TableBlockModel } from "../tables/model";
+import { createBoundedCache } from "./cache";
 import type { ResolveAssetFn } from "./table-html";
 import { TABLE_BLOCK_THEME } from "./table-theme";
 import { buildTableElement, type TableRenderCallbacks } from "./table-render";
@@ -267,12 +268,23 @@ export class TableBlockWidget extends WidgetType {
 
 const matches = (node: SyntaxNodeRef): boolean => node.type.name === "Table";
 
+const tableParseCache = createBoundedCache<
+  ReturnType<typeof parseMarkdownTable>
+>(256, { contentKeyed: true });
+
 const parse = (
   state: EditorState,
   node: SyntaxNodeRef,
 ): TableBlockModel | null => {
   const raw = state.doc.sliceString(node.from, node.to);
-  const { headers, body, alignments } = parseMarkdownTable(raw);
+  // Table parsing is pure in the source text and dominates per-keystroke walk
+  // cost on table-heavy notes; memoise it by content (bounded, FIFO).
+  let parsed = tableParseCache.get(raw);
+  if (!parsed) {
+    parsed = parseMarkdownTable(raw);
+    tableParseCache.set(raw, parsed);
+  }
+  const { headers, body, alignments } = parsed;
   if (headers.length === 0) return null;
 
   const isLive = state.facet(renderModeFacet) === "live";

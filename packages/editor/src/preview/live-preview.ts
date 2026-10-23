@@ -118,10 +118,28 @@ export const livePreviewField = StateField.define<PreviewState>({
       ? LAZY_DOC_THRESHOLD - LAZY_DOC_HYSTERESIS
       : LAZY_DOC_THRESHOLD;
 
+    // A typing keystroke reports a selection change, but it is the cursor
+    // moving *with* the edit — it does not change block structure. Treating it
+    // as a reveal event forced a full-document walk on every keystroke for any
+    // note over the lazy threshold (measured: ~80% of typing CPU in
+    // iterate/enter; 100KB note ≈ 470ms keystroke→frame). Map the decorations
+    // instead and let `previewScheduler` rebuild structure on idle; the
+    // changed line's reveal follows on that tick.
+    const typingEdit =
+      tr.docChanged &&
+      (tr.isUserEvent("input.type") ||
+        tr.isUserEvent("input.delete") ||
+        tr.isUserEvent("input"));
+    const cursorOnlyTyping =
+      typingEdit &&
+      tr.selection !== undefined &&
+      tr.selection.ranges.length === 1 &&
+      tr.selection.main.empty;
     const lazy =
       !forced &&
       !focusChanged &&
-      (isRepeat || (tr.state.doc.length > threshold && !tr.selection));
+      (isRepeat ||
+        (tr.state.doc.length > threshold && (!tr.selection || cursorOnlyTyping)));
 
     const path = lazy ? (tr.docChanged ? "lazy-map" : "no-op") : "full-rebuild";
     if (path !== "no-op" && import.meta.env.DEV && editorBenchmarkState.debug) {

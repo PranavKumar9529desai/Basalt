@@ -8,7 +8,10 @@
  *    changes.
  * 2. Docs above the threshold take the lazy mapping path for no-selection
  *    changes (widget models preserved by reference; nothing re-walked) and full
- *    rebuild when the transaction carries a selection.
+ *    rebuild when the transaction carries a selection it must reveal, while a
+ *    typing transaction (collapsed cursor travelling with the edit) maps and
+ *    defers to the idle scheduler — otherwise every keystroke in a >4KB note
+ *    paid a full-document walk (`live-preview.ts` lazy guard).
  * 3. The idle `PreviewScheduler` converges huge docs toward complete coverage
  *    (jsdom lacks requestIdleCallback, so the scheduler's setTimeout fallback
  *    is what this drives).
@@ -165,20 +168,36 @@ describe("live-preview field update paths", () => {
     expect(f1.widgetModels).toBe(wm0);
   });
 
-  it("full-rebuilds a huge doc when the transaction carries a selection", async () => {
+  it("keeps the lazy path for a typing transaction (cursor travels with the edit)", async () => {
     const view = mount(bigDoc(72));
     await untilComplete(view); // converge before capturing the reference
     const wm0 = view.state.field(livePreviewField).widgetModels;
 
-    // Keystroke-shaped transaction: change + explicit selection.
+    // Real keystroke shape: change + collapsed cursor + input user event.
     view.dispatch({
       changes: { from: 0, insert: "p" },
       selection: EditorSelection.cursor(1),
       userEvent: "input.type",
     });
-    // A full rebuild ran (fresh models object) even before idle catch-up.
+    // Typing must not walk the whole document on the keystroke path.
+    expect(view.state.field(livePreviewField).widgetModels).toBe(wm0);
+    // The scheduler still converges structure (and cursor reveal) afterwards.
+    await untilRebuilt(view, wm0);
+    await untilComplete(view);
+  });
+
+  it("full-rebuilds when a selection arrives without a typing event", async () => {
+    const view = mount(bigDoc(72));
+    await untilComplete(view);
+    const wm0 = view.state.field(livePreviewField).widgetModels;
+
+    // Programmatic/selection-driven change: reveal must be synchronous.
+    view.dispatch({
+      changes: { from: 0, insert: "p" },
+      selection: EditorSelection.cursor(1),
+    });
     expect(view.state.field(livePreviewField).widgetModels).not.toBe(wm0);
-    await untilComplete(view); // converges the post-edit re-parse
+    await untilComplete(view);
   });
 
   it("idle scheduler pokes a forced rebuild after a lazy no-selection change", async () => {
