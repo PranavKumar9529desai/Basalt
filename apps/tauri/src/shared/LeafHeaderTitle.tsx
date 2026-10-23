@@ -179,21 +179,21 @@ export function LeafHeaderTitle({
       ) : (
         <div className="flex max-w-full items-center justify-center gap-1 overflow-hidden">
           {breadcrumbs && breadcrumbs.length > 0 && (
-            <div className="flex shrink-0 items-center gap-0.5 overflow-hidden">
+            <div className="flex min-w-0 shrink items-center gap-0.5">
               {breadcrumbs.map((crumb) => (
-                <span key={crumb.path} className="flex items-center gap-0.5">
+                <span key={crumb.path} className="flex min-w-0 items-center gap-0.5">
                   <Button
                     type="button"
                     variant="ghost"
                     onClick={() => onRevealFolder?.(crumb.path)}
                     title={`Reveal "${crumb.name}" in file explorer`}
                     aria-label={`Folder ${crumb.name}`}
-                    className="h-auto max-w-[140px] cursor-pointer truncate border-none bg-transparent px-1 py-0.5 text-[13px] font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                    className="h-auto min-w-0 shrink max-w-[140px] cursor-pointer border-none bg-transparent px-1 py-0.5 text-[13px] font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
                   >
-                    {crumb.name}
+                    <span className="min-w-0 truncate">{crumb.name}</span>
                   </Button>
                   <span
-                    className="text-[11px] text-[var(--sat-text-faint)] select-none"
+                    className="shrink-0 text-[11px] text-[var(--sat-text-faint)] select-none"
                     aria-hidden="true"
                   >
                     /
@@ -210,18 +210,18 @@ export function LeafHeaderTitle({
               title="Click to rename"
               aria-label={`Rename ${displayTitle}`}
               className={cn(
-                "h-auto max-w-full cursor-text truncate border-none bg-transparent px-1.5 py-0.5 text-[13px] font-normal hover:bg-[var(--sat-surface-2)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+                "h-auto min-w-0 shrink max-w-full cursor-text border-none bg-transparent px-1.5 py-0.5 text-[13px] font-normal hover:bg-[var(--sat-surface-2)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
                 isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
               )}
             >
-              <span className="truncate">{nameStem}</span>
+              <span className="min-w-0 truncate">{nameStem}</span>
             </Button>
           ) : (
             <span
               className={cn(
-                "truncate text-[13px] font-normal px-1 py-0.5",
+                "min-w-0 truncate text-[13px] font-normal px-1 py-0.5",
                 isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)]",
