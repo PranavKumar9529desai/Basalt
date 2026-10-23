@@ -30,6 +30,20 @@ pub enum CalendarError {
     MalformedVcalendar,
 }
 
+impl std::fmt::Display for CalendarError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingFrontmatter => write!(f, "missing frontmatter"),
+            Self::UnterminatedFrontmatter => write!(f, "unterminated frontmatter"),
+            Self::MissingMarker => write!(f, "missing calendar marker"),
+            Self::MissingIcsBlock => write!(f, "missing ics block"),
+            Self::MalformedVcalendar => write!(f, "malformed vcalendar shell"),
+        }
+    }
+}
+
+impl std::error::Error for CalendarError {}
+
 pub type CalendarResult<T> = Result<T, CalendarError>;
 
 /// Parse calendar markdown into the typed model. Never fails on weird event
