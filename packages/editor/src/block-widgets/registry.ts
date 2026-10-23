@@ -2,6 +2,7 @@ import { Facet, type Extension, type EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { WidgetType } from "@codemirror/view";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 /**
  * Generic block-widget kernel (ADR-015 rule 14).
@@ -121,6 +122,7 @@ export function handleBlockWidgetsNode(
     if (!model) continue;
     const widget = spec.render?.(model, ctx.state);
     if (!widget) continue;
+    rebuildStats.widgets += 1;
     const span =
       spec.span?.(model, ctx.state) ??
       ({ from: node.from, to: ctx.state.doc.lineAt(node.to).to } as {

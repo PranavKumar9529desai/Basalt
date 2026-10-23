@@ -32,6 +32,12 @@ import {
   type BenchmarkReportRow,
 } from "@workspace/editor/editor-benchmark";
 import {
+  formatLayoutReport,
+  getMeasureCount,
+  runLayoutProbe,
+  type LayoutProbeOptions,
+} from "@workspace/editor/layout-probe";
+import {
   formatWatchdogReport,
   getWatchdogStats,
   startWatchdog,
@@ -76,6 +82,31 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     } catch (err) {
       console.error("[editorCommands] benchmark failed:", err);
     }
+  });
+
+  commandService.registerCommand("dev:editor-benchmark-layout", () => {
+    const view = getActiveView();
+    if (!view) return;
+    void (async () => {
+      try {
+        // Optional overrides so a scenario can be re-run from CDP without a
+        // rebuild: `window.__probeOpts = { sizes: [...], shapes: [...] }`.
+        const opts = (
+          window as unknown as { __probeOpts?: LayoutProbeOptions }
+        ).__probeOpts;
+        const rows = await runLayoutProbe(view, opts);
+        const md = formatLayoutReport(
+          "Editor layout probe — dispatch vs frame, by content shape",
+          rows,
+        );
+        const path = await writeReport("editor-benchmark-layout.md", md);
+        resolveActiveController()?.io.setStatus(
+          `Layout probe written to ${path} (measures=${getMeasureCount()})`,
+        );
+      } catch (err) {
+        console.error("[editorCommands] layout probe failed:", err);
+      }
+    })();
   });
 
   commandService.registerCommand("dev:editor-benchmark-isolation", () => {

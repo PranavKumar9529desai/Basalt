@@ -198,6 +198,12 @@
     "icon": "IconGauge"
   },
   {
+    "id": "dev:editor-benchmark-layout",
+    "name": "Run Editor Layout Probe (measure/layout per keystroke)",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
     "id": "dev:editor-benchmark-isolation",
     "name": "Run Editor Typing Benchmark (Extension Isolation)",
     "category": "App",
