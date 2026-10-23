@@ -292,3 +292,81 @@ static mut WORK_SOURCE_FUNCS: ffi::GSourceFuncs = ffi::GSourceFuncs {
   closure_callback: None,
   closure_marshal: None,
 };
+
+/// Destroys the work source Chromium's `base::MessagePumpGlib` left attached to the
+/// default GLib context, returning how many sources were destroyed.
+///
+/// Ported from <https://github.com/tauri-apps/tauri/issues/16189>. With
+/// `external_message_pump` set, CEF runs the UI thread on `MessagePumpExternal`, a
+/// `MessagePumpForUI` (i.e. `MessagePumpGlib` on Linux) whose `Run` never executes.
+/// The base-class constructor still attaches `work_source_` to
+/// `g_main_context_default()`, and `MessagePumpGlib::HandlePrepare` short-circuits to a
+/// zero timeout while `state_` is null — which it is for the whole life of an
+/// external-pump process, since only `Run` sets it. Its `check` consequently never
+/// succeeds, so every blocking `g_main_context_iteration(TRUE)` the host makes returns
+/// immediately and the main thread spins at 100% of a core, focused or not.
+///
+/// Scheduling reaches this runtime's own pump through `OnScheduleMessagePumpWork`, so
+/// that source has nothing left to do. Destroying it early is safe: `MessagePumpGlib`'s
+/// destructor calls `g_source_destroy` again later, which GLib treats as a no-op for an
+/// already-destroyed source.
+///
+/// Identified structurally rather than by symbol: `prepare` living in libcef,
+/// `G_PRIORITY_DEFAULT_IDLE` (`kPriorityWork`), and a single pollfd that is a FIFO (its
+/// wakeup pipe; Chromium's X11 event source polls a socket instead).
+///
+/// RETIRE THIS once the vendored `tauri-runtime-cef` ships its own fix: upstream landing
+/// it makes this function find nothing (returns 0, warns) rather than conflict.
+///
+/// Must run on the thread that owns the default context, after `cef::initialize`.
+pub(crate) fn destroy_chromium_work_source() -> usize {
+  let Some(cef_base) = module_base(cef::sys::cef_initialize as *const libc::c_void) else {
+    return 0;
+  };
+
+  let mut destroyed = 0;
+  unsafe {
+    let context = ffi::g_main_context_default();
+
+    // Source ids are allocated sequentially; a fresh attach yields the next one, which
+    // bounds the scan without walking a context we cannot enumerate directly. Ids of
+    // already-destroyed sources come back null and must not end the scan.
+    let probe = ffi::g_idle_source_new();
+    let upper = ffi::g_source_attach(probe, context);
+    ffi::g_source_destroy(probe);
+    ffi::g_source_unref(probe);
+
+    for id in 1..upper {
+      let source = ffi::g_main_context_find_source_by_id(context, id);
+      if source.is_null() || (*source).source_funcs.is_null() {
+        continue;
+      }
+      let Some(prepare) = (*(*source).source_funcs).prepare else {
+        continue;
+      };
+      if module_base(prepare as *const libc::c_void) != Some(cef_base)
+        || ffi::g_source_get_priority(source) != ffi::G_PRIORITY_DEFAULT_IDLE
+      {
+        continue;
+      }
+      let poll_fds = (*source).poll_fds;
+      if poll_fds.is_null() || !(*poll_fds).next.is_null() {
+        continue;
+      }
+      let fd = (*((*poll_fds).data as *const ffi::GPollFD)).fd;
+      let mut stat: libc::stat = mem::zeroed();
+      if libc::fstat(fd, &mut stat) != 0 || (stat.st_mode & libc::S_IFMT) != libc::S_IFIFO {
+        continue;
+      }
+      ffi::g_source_destroy(source);
+      destroyed += 1;
+    }
+  }
+
+  destroyed
+}
+
+fn module_base(address: *const libc::c_void) -> Option<*mut libc::c_void> {
+  let mut info: libc::Dl_info = unsafe { mem::zeroed() };
+  (unsafe { libc::dladdr(address, &mut info) } != 0).then_some(info.dli_fbase)
+}
