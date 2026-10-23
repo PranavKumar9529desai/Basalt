@@ -1,5 +1,3 @@
-import { useCachedPreview } from "@workspace/views";
-import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   IconArrowLeft,
@@ -13,99 +11,82 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
-import type { CanvasDocument, CanvasNode } from "../types";
+import { pickFocus } from "@workspace/views";
+import { buildCanvasPreviewMap, canvasNodeLabel } from "../lib/preview-map";
+import type { CanvasDocument } from "../types";
+import { CanvasPreviewMap } from "./CanvasPreviewMap";
+
+/**
+ * Nominal pane box used to fit the map and to normalise stroke widths. The SVG
+ * scales itself (`preserveAspectRatio`), so a few px of drift only changes
+ * stroke weight by the same ratio.
+ */
+const MAP_BOX = { width: 480, height: 240 };
 
 export interface CanvasPreviewProps {
-  path: string;
   query?: string;
   matchText?: string;
-}
-
-const canvasCache = new Map<string, CanvasDocument>();
-
-function getNodeLabel(node: CanvasNode): string {
-  switch (node.type) {
-    case "text": {
-      const firstLine = node.text.trim().split("\n")[0] || "Empty card";
-      return firstLine.slice(0, 36);
-    }
-    case "file":
-      return node.file.split("/").pop() || node.file;
-    case "link":
-      return node.url;
-    case "group":
-      return node.label || "Group";
-    default:
-      return "Card";
-  }
+  /** Raw `.canvas` JSON, loaded once by the shell (search store). */
+  rawContent?: string | null;
 }
 
 /**
- * Rich Card & Topology preview for JSON Canvas (.canvas) files rendered inside
- * the search modal preview pane. Focuses on the card containing the match, displays
- * incoming/outgoing connections, and renders a compact topological radar.
+ * Canvas preview for `.canvas` files in the search pane. Renders the document's
+ * own geometry through `buildCanvasPreviewMap` — the same edge routing the leaf
+ * — instead of a second, hand-drawn topology. No IPC: the shell already loaded
+ * the file text (`rawContent`), so this parse is synchronous and free.
  */
 export function CanvasPreview({
-  path,
   query = "",
   matchText,
+  rawContent,
 }: CanvasPreviewProps) {
-  const {
-    value: doc,
-    loading,
-    error,
-  } = useCachedPreview<CanvasDocument>(path, {
-    cache: canvasCache,
-    debounceMs: 50,
-    label: "[CanvasPreview] Failed to open canvas",
-    errorMessage: "Failed to load canvas.",
-    load: async () => JSON.parse(await invoke<string>("open_canvas", { path })),
-  });
+  const { doc, error } = useMemo(() => {
+    if (rawContent === undefined) {
+      return {
+        doc: null as CanvasDocument | null,
+        error: null as string | null,
+      };
+    }
+    if (rawContent === null || rawContent.trim() === "") {
+      return { doc: null, error: "Empty canvas board." };
+    }
+    try {
+      return { doc: JSON.parse(rawContent) as CanvasDocument, error: null };
+    } catch {
+      return { doc: null, error: "Failed to read canvas document." };
+    }
+  }, [rawContent]);
+  const loading = rawContent === undefined;
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
 
 
-  // Identify which node matched the search query or matchText
-  const matchedNodeId = useMemo(() => {
-    if (!doc || !doc.nodes || doc.nodes.length === 0) return null;
-    const target = (matchText || "").trim().toLowerCase();
-    const q = (query || "").trim().toLowerCase();
-    if (!target && !q) return doc.nodes[0]?.id ?? null;
+  // Which card carried the hit. The index stores one flattened line per node
+  // text/label/file/subpath/url, so every form is a candidate field.
+  const matchedNodeId = useMemo(
+    () =>
+      pickFocus(
+        (doc?.nodes ?? []).map((node) => ({
+          id: node.id,
+          fields:
+            node.type === "text"
+              ? node.text.split("\n")
+              : node.type === "file"
+                ? [node.file, node.subpath ?? ""]
+                : node.type === "link"
+                  ? [node.url]
+                  : [node.label ?? ""],
+        })),
+        { matchText, query },
+      ),
+    [doc, matchText, query],
+  );
 
-    const matches = (s?: string) => {
-      if (!s) return false;
-      const lower = s.toLowerCase();
-      return (
-        (target ? lower.includes(target) : false) ||
-        (q ? lower.includes(q) : false)
-      );
-    };
-
-    for (const node of doc.nodes) {
-      if (node.type === "text" && matches(node.text)) {
-        return node.id;
-      }
-      if (
-        node.type === "file" &&
-        (matches(node.file) || matches(node.subpath))
-      ) {
-        return node.id;
-      }
-      if (node.type === "link" && matches(node.url)) {
-        return node.id;
-      }
-      if (node.type === "group" && matches(node.label)) {
-        return node.id;
-      }
-    }
-    return doc.nodes[0]?.id ?? null;
-  }, [doc, matchText, query]);
-
+  // A pill click overrides the hit for the inspector only; a new hit clears it.
   useEffect(() => {
-    if (matchedNodeId) {
-      setSelectedNodeId(matchedNodeId);
-    }
-  }, [matchedNodeId]);
+    setSelectedNodeId(null);
+  }, [matchText, query]);
 
   if (loading) {
     return (
@@ -128,17 +109,28 @@ export function CanvasPreview({
     );
   }
 
-  const currentNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
-  const incomingEdges = edges.filter((e) => e.toNode === currentNode.id);
-  const outgoingEdges = edges.filter((e) => e.fromNode === currentNode.id);
+  // The inspected card: an explicit pill choice, else the matched card. With a
+  // hit that resolved to nothing there is no inspected card — never silently
+  // fall back to the first one (that was the old radar's lie).
+  const hasTarget = (matchText ?? "").trim().length > 0 || query.trim().length > 0;
+  const inspectedId =
+    selectedNodeId ?? matchedNodeId ?? (hasTarget ? null : (nodes[0]?.id ?? null));
+  const currentNode = inspectedId
+    ? nodes.find((n) => n.id === inspectedId)
+    : undefined;
+  const incomingEdges = currentNode
+    ? edges.filter((e) => e.toNode === currentNode.id)
+    : [];
+  const outgoingEdges = currentNode
+    ? edges.filter((e) => e.fromNode === currentNode.id)
+    : [];
 
-  // Compute mini radar bounds
-  const minX = Math.min(...nodes.map((n) => n.x));
-  const minY = Math.min(...nodes.map((n) => n.y));
-  const maxX = Math.max(...nodes.map((n) => n.x + n.width));
-  const maxY = Math.max(...nodes.map((n) => n.y + n.height));
-  const radarW = Math.max(100, maxX - minX);
-  const radarH = Math.max(70, maxY - minY);
+  // One derivation for every non-interactive surface: the document's geometry,
+  // routed by the leaf's own edge math (`lib/preview-map` → `lib/bezier`).
+  const map = buildCanvasPreviewMap(doc, {
+    ...MAP_BOX,
+    focusId: currentNode?.id ?? null,
+  });
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
@@ -152,17 +144,19 @@ export function CanvasPreview({
           <span>Canvas Document</span>
         </div>
         <span className="text-[10px] opacity-75">
-          {nodes.length} {nodes.length === 1 ? "card" : "cards"} ·{" "}
-          {edges.length} connections
+          {map?.cards ?? 0} {map?.cards === 1 ? "card" : "cards"} ·{" "}
+          {map?.connections ?? 0} connections
         </span>
       </div>
+
+      {map && <CanvasPreviewMap map={map} />}
 
       {/* Node switcher pills */}
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-1.5 no-scrollbar">
         {nodes.map((n) => {
-          const isSelected = n.id === currentNode.id;
+          const isSelected = n.id === currentNode?.id;
           const isMatch = n.id === matchedNodeId;
-          const label = getNodeLabel(n);
+          const label = canvasNodeLabel(n, 36);
 
           return (
             <Button
@@ -202,6 +196,13 @@ export function CanvasPreview({
       {/* Main card preview area */}
       <div className="flex-1 overflow-y-auto p-4 min-h-0 relative">
         <div className="mx-auto max-w-lg flex flex-col gap-3">
+          {!currentNode && (
+            <span className="text-xs italic text-[var(--sat-text-muted)]">
+              No card matches this hit.
+            </span>
+          )}
+          {currentNode && (
+            <>
           {/* Card container */}
           <div
             className={cn(
@@ -298,7 +299,7 @@ export function CanvasPreview({
                   </span>
                   {incomingEdges.map((e) => {
                     const fromN = nodes.find((n) => n.id === e.fromNode);
-                    const label = fromN ? getNodeLabel(fromN) : e.fromNode;
+                    const label = fromN ? canvasNodeLabel(fromN, 36) : e.fromNode;
                     return (
                       <Button
                         key={e.id}
@@ -322,7 +323,7 @@ export function CanvasPreview({
                   </span>
                   {outgoingEdges.map((e) => {
                     const toN = nodes.find((n) => n.id === e.toNode);
-                    const label = toN ? getNodeLabel(toN) : e.toNode;
+                    const label = toN ? canvasNodeLabel(toN, 36) : e.toNode;
                     return (
                       <Button
                         key={e.id}
@@ -340,66 +341,8 @@ export function CanvasPreview({
               )}
             </div>
           )}
-
-          {/* Mini radar / topological overview */}
-          <div className="rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-2.5 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-[10px] text-[var(--sat-text-muted)]">
-              <span>Topology Radar</span>
-              <span className="italic">Click a card above to inspect</span>
-            </div>
-            <div className="h-20 w-full overflow-hidden rounded bg-[var(--sat-surface-2)]/60 relative flex items-center justify-center">
-              <svg
-                viewBox={`${minX - 20} ${minY - 20} ${radarW + 40} ${radarH + 40}`}
-                className="h-full w-full"
-                preserveAspectRatio="xMidYMid meet"
-              >
-                {/* Edges */}
-                {edges.map((e) => {
-                  const f = nodes.find((n) => n.id === e.fromNode);
-                  const t = nodes.find((n) => n.id === e.toNode);
-                  if (!f || !t) return null;
-                  return (
-                    <line
-                      key={e.id}
-                      x1={f.x + f.width / 2}
-                      y1={f.y + f.height / 2}
-                      x2={t.x + t.width / 2}
-                      y2={t.y + t.height / 2}
-                      stroke="var(--sat-layout-border)"
-                      strokeWidth={1.5}
-                      strokeDasharray="2 2"
-                    />
-                  );
-                })}
-                {/* Nodes */}
-                {nodes.map((n) => {
-                  const isCurrent = n.id === currentNode.id;
-                  return (
-                    <rect
-                      key={n.id}
-                      x={n.x}
-                      y={n.y}
-                      width={n.width}
-                      height={n.height}
-                      rx={6}
-                      fill={
-                        isCurrent
-                          ? "var(--sat-accent-primary)"
-                          : "var(--sat-surface-3, #333)"
-                      }
-                      opacity={isCurrent ? 0.9 : 0.4}
-                      stroke={
-                        isCurrent
-                          ? "var(--sat-accent-primary)"
-                          : "var(--sat-layout-border)"
-                      }
-                      strokeWidth={isCurrent ? 2 : 1}
-                    />
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </div>
     </div>

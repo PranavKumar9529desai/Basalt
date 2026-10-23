@@ -15,7 +15,7 @@ mod text;
 mod types;
 
 pub use ser::{parse, serialize, validate, CanvasError};
-pub use text::extract_text_from_json;
+pub use text::{extract_text_from_json, extract_text_with_anchors, CanvasTextAnchor};
 pub use types::{
     BackgroundStyle, CanvasColor, CanvasDocument, CanvasEdge, CanvasNode, EndShape, FileNode,
     GroupNode, LinkNode, NodeBase, Side, TextNode,

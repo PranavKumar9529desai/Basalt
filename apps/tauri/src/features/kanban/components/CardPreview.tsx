@@ -1,7 +1,8 @@
 /**
- * DragOverlay preview for a card being dragged — the exact card chrome
- * (checkbox dot, title, continuation count, classic chips) lifted above
- * the board while the original stays dimmed in the layout.
+ * The card's own chrome (checkbox dot, title, continuation count, classic
+ * chips) without editing or drag behaviour. Used by the board's DragOverlay
+ * (`elevated`) and by read-only surfaces such as the search preview, so a
+ * static card is never a second implementation of a card.
  */
 
 import { cn } from "@workspace/ui/lib/utils";
@@ -12,16 +13,28 @@ export interface CardPreviewProps {
   card: CardModel;
   hideDates?: boolean;
   hideTags?: boolean;
+  /** Lift + shadow for the drag overlay; flat when reused as a static card. */
+  elevated?: boolean;
 }
 
-export function CardPreview({ card, hideDates, hideTags }: CardPreviewProps) {
+export function CardPreview({
+  card,
+  hideDates,
+  hideTags,
+  elevated = true,
+}: CardPreviewProps) {
   const done = card.check_char !== " ";
   const cardTitle = displayTitle(card);
   const showChips = !hideDates && (card.metadata.date || card.metadata.time);
   const showTags = !hideTags && card.metadata.tags.length > 0;
 
   return (
-    <div className="w-64 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-2 shadow-xl">
+    <div
+      className={cn(
+        "w-64 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-2",
+        elevated && "shadow-xl",
+      )}
+    >
       <div className="flex items-start gap-2">
         <span
           aria-hidden="true"

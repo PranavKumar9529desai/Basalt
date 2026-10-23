@@ -10,3 +10,8 @@ export {
   type CachedPreviewOptions,
   type CachedPreviewResult,
 } from "./useCachedPreview";
+
+export {
+  useParsedPreview,
+  type ParsedPreviewState,
+} from "./useParsedPreview";

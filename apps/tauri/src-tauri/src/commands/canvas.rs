@@ -39,6 +39,21 @@ pub fn open_canvas(path: String, state: State<AppState>) -> AppResult<String> {
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }
 
+/// Resolve which canvas card owns a flattened search line.
+///
+/// The search index stores `extract_text_with_anchors`'s lines in order, and a
+/// hit's 1-based `lineNumber` (same convention as `tab.line`) indexes that list,
+/// so this maps a hit to the card a surface must reveal. Takes the document text
+/// the caller already read — no second disk read. `None` for edge labels (no
+/// card), out-of-range lines, and a zero line.
+#[tauri::command]
+pub fn canvas_anchor(content: String, line: usize) -> Option<String> {
+    let index = line.checked_sub(1)?;
+    basalt_canvas::extract_text_with_anchors(&content)
+        .get(index)
+        .and_then(|anchor| anchor.node_id.as_deref().map(str::to_string))
+}
+
 /// Write validated canvas JSON to disk.
 #[tauri::command]
 pub fn save_canvas(path: String, content: String, state: State<AppState>) -> AppResult<()> {

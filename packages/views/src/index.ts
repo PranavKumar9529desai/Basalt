@@ -48,8 +48,16 @@ export {
   useCachedPreview,
   useDebouncedDocument,
   useDocumentModel,
+  useParsedPreview,
+  type ParsedPreviewState,
   type CachedPreviewOptions,
   type CachedPreviewResult,
   type UseDebouncedDocumentOptions,
   type UseDocumentModelOptions,
 } from "./hooks/index";
+
+export {
+  pickFocus,
+  type FocusCandidate,
+  type FocusTarget,
+} from "./lib/preview-focus";
