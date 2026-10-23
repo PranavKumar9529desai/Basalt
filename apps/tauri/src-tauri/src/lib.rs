@@ -476,6 +476,7 @@ pub fn run() {
             dev_console,
             run_query,
             open_canvas,
+            canvas_anchor,
             save_canvas,
             create_untitled_canvas,
             classify_entry,

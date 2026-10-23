@@ -14,6 +14,8 @@ struct CanvasProbe<'a> {
 #[derive(Deserialize)]
 struct NodeProbe<'a> {
     #[serde(borrow)]
+    id: Option<Cow<'a, str>>,
+    #[serde(borrow)]
     text: Option<Cow<'a, str>>,
     #[serde(borrow)]
     label: Option<Cow<'a, str>>,
@@ -34,97 +36,99 @@ struct EdgeProbe<'a> {
     label: Option<Cow<'a, str>>,
 }
 
-/// Extract non-empty text from active nodes and edges in a JSON Canvas v1.0 payload.
+/// One flattened body line and the entity that produced it.
 ///
-/// Collects:
-/// - `TextNode.text` — the main text content of text cards
-/// - `GroupNode.label` — optional label for group/frame nodes
-/// - `CanvasEdge.label` — optional label on edges
+/// The search index stores the flattened body; `line` is the position a search
+/// hit reports, and `node_id` is what a surface needs to reveal that hit. Both
+/// sides share this one derivation, so a hit's line number addresses the same
+/// node everywhere.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CanvasTextAnchor {
+    pub line: String,
+    /// Owning node. `None` for edge labels, which have no card to reveal.
+    pub node_id: Option<String>,
+}
+
+fn push_line(
+    out: &mut Vec<CanvasTextAnchor>,
+    seen: &mut HashSet<String>,
+    raw: &str,
+    node_id: Option<&str>,
+) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    // First occurrence wins: a duplicate keeps the node that introduced it.
+    if !seen.insert(trimmed.to_string()) {
+        return;
+    }
+    out.push(CanvasTextAnchor {
+        line: trimmed.to_string(),
+        node_id: node_id.map(str::to_string),
+    });
+}
+
+/// Extract active node/edge text together with the node each line belongs to.
 ///
-/// Deleted nodes are skipped (future-proofing for potential spec extension).
-/// Deduplicates identical lines while preserving order of first appearance.
-pub fn extract_text_from_json(data_json: &str) -> Vec<String> {
+/// Collects `TextNode.text`, `GroupNode.label`, `FileNode.file`/`subpath`,
+/// `LinkNode.url`, and `CanvasEdge.label`, in that order per node. Deleted nodes
+/// are skipped. Deduplicates identical lines, keeping the first occurrence.
+pub fn extract_text_with_anchors(data_json: &str) -> Vec<CanvasTextAnchor> {
     let Ok(probe) = serde_json::from_str::<CanvasProbe>(data_json) else {
         return Vec::new();
     };
 
-    let mut result = Vec::new();
+    let mut out = Vec::new();
     let mut seen = HashSet::new();
 
-    // Extract from nodes
     if let Some(nodes) = probe.nodes {
         for node in nodes {
             if node.is_deleted {
                 continue;
             }
+            let id = node.id.as_deref();
 
-            // TextNode.text
             if let Some(text) = node.text {
                 for line in text.lines() {
-                    let trimmed = line.trim();
-                    if !trimmed.is_empty() && !seen.contains(trimmed) {
-                        let s = trimmed.to_string();
-                        seen.insert(s.clone());
-                        result.push(s);
-                    }
+                    push_line(&mut out, &mut seen, line, id);
                 }
             }
-
-            // GroupNode.label
             if let Some(label) = node.label {
-                let trimmed = label.trim();
-                if !trimmed.is_empty() && !seen.contains(trimmed) {
-                    let s = trimmed.to_string();
-                    seen.insert(s.clone());
-                    result.push(s);
-                }
+                push_line(&mut out, &mut seen, &label, id);
             }
-
-            // FileNode.file and optional subpath
             if let Some(file) = node.file {
-                let trimmed = file.trim();
-                if !trimmed.is_empty() && !seen.contains(trimmed) {
-                    let s = trimmed.to_string();
-                    seen.insert(s.clone());
-                    result.push(s);
-                }
+                push_line(&mut out, &mut seen, &file, id);
             }
             if let Some(subpath) = node.subpath {
-                let trimmed = subpath.trim();
-                if !trimmed.is_empty() && !seen.contains(trimmed) {
-                    let s = trimmed.to_string();
-                    seen.insert(s.clone());
-                    result.push(s);
-                }
+                push_line(&mut out, &mut seen, &subpath, id);
             }
-
-            // LinkNode.url
             if let Some(url) = node.url {
-                let trimmed = url.trim();
-                if !trimmed.is_empty() && !seen.contains(trimmed) {
-                    let s = trimmed.to_string();
-                    seen.insert(s.clone());
-                    result.push(s);
-                }
+                push_line(&mut out, &mut seen, &url, id);
             }
         }
     }
 
-    // Extract from edges
     if let Some(edges) = probe.edges {
         for edge in edges {
             if let Some(label) = edge.label {
-                let trimmed = label.trim();
-                if !trimmed.is_empty() && !seen.contains(trimmed) {
-                    let s = trimmed.to_string();
-                    seen.insert(s.clone());
-                    result.push(s);
-                }
+                push_line(&mut out, &mut seen, &label, None);
             }
         }
     }
 
-    result
+    out
+}
+
+/// Extract non-empty text from active nodes and edges in a JSON Canvas v1.0 payload.
+///
+/// The flattened body the search index stores. See [`extract_text_with_anchors`]
+/// for the same list paired with the node each line came from.
+pub fn extract_text_from_json(data_json: &str) -> Vec<String> {
+    extract_text_with_anchors(data_json)
+        .into_iter()
+        .map(|anchor| anchor.line)
+        .collect()
 }
 
 #[cfg(test)]
@@ -210,6 +214,45 @@ mod tests {
         }"#;
         let texts = extract_text_from_json(json);
         assert_eq!(texts, vec!["Same"]);
+    }
+
+    #[test]
+    fn anchors_each_line_to_its_node() {
+        let json = r#"{
+            "nodes": [
+                {"id": "n1", "type": "text", "x": 0, "y": 0, "width": 100, "height": 100, "text": "Signup\nLog in"},
+                {"id": "n2", "type": "file", "x": 200, "y": 0, "width": 100, "height": 100, "file": "Notes/Roadmap.md"}
+            ],
+            "edges": [
+                {"id": "e1", "fromNode": "n1", "toNode": "n2", "label": "leads to"}
+            ]
+        }"#;
+        let anchors = extract_text_with_anchors(json);
+        assert_eq!(
+            anchors,
+            vec![
+                CanvasTextAnchor { line: "Signup".into(), node_id: Some("n1".into()) },
+                CanvasTextAnchor { line: "Log in".into(), node_id: Some("n1".into()) },
+                CanvasTextAnchor { line: "Notes/Roadmap.md".into(), node_id: Some("n2".into()) },
+                CanvasTextAnchor { line: "leads to".into(), node_id: None },
+            ]
+        );
+    }
+
+    #[test]
+    fn duplicate_lines_anchor_to_the_first_node() {
+        let json = r#"{
+            "nodes": [
+                {"id": "a", "type": "text", "x": 0, "y": 0, "width": 10, "height": 10, "text": "Same"},
+                {"id": "b", "type": "text", "x": 0, "y": 0, "width": 10, "height": 10, "text": "Same"}
+            ],
+            "edges": []
+        }"#;
+        let anchors = extract_text_with_anchors(json);
+        assert_eq!(anchors.len(), 1);
+        assert_eq!(anchors[0].node_id.as_deref(), Some("a"));
+        // The body the index stores stays identical to the anchor list's lines.
+        assert_eq!(extract_text_from_json(json), vec!["Same".to_string()]);
     }
 
     #[test]

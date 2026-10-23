@@ -54,7 +54,7 @@ pub use assets::{
     save_attachment,
 };
 pub use calendar::calendar_activity;
-pub use canvas::{create_untitled_canvas, open_canvas, save_canvas};
+pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};
 pub use dailies::open_daily_note;
 pub use entry::{classify_entry, open_in_system};
 pub use drawing::{

@@ -39,6 +39,29 @@ pub fn open_canvas(path: String, state: State<AppState>) -> AppResult<String> {
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }
 
+/// Resolve which canvas card owns a flattened search line.
+///
+/// The search index stores `extract_text_with_anchors`'s lines in order, and a
+/// hit's 1-based `lineNumber` (same convention as `tab.line`) indexes that list,
+/// so this maps a hit to the card a surface must reveal. `None` for edge labels
+/// (no card), out-of-range lines, and a zero line.
+#[tauri::command]
+pub fn canvas_anchor(
+    path: String,
+    line: usize,
+    state: State<AppState>,
+) -> AppResult<Option<String>> {
+    let abs = resolve_canvas_path(&path, &state)?;
+    let json = std::fs::read_to_string(abs)
+        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+    let Some(index) = line.checked_sub(1) else {
+        return Ok(None);
+    };
+    Ok(basalt_canvas::extract_text_with_anchors(&json)
+        .get(index)
+        .and_then(|anchor| anchor.node_id.clone()))
+}
+
 /// Write validated canvas JSON to disk.
 #[tauri::command]
 pub fn save_canvas(path: String, content: String, state: State<AppState>) -> AppResult<()> {

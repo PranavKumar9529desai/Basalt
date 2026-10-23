@@ -134,6 +134,21 @@ export function useCanvasScene({
             reactFlowInstance.fitView({ padding: 0.2, duration: 200 }),
           );
         }
+        // A search hit addresses a card by its flattened body line, not by id
+        // (`canvas_anchor` shares the index's extractor). Fly to it after the
+        // board is on screen, so opening never waits on the extra IPC.
+        if (tab.line === undefined) return;
+        const anchorId = await invoke<string | null>("canvas_anchor", {
+          path: tab.path,
+          line: tab.line,
+        }).catch(() => null);
+        if (cancelled || !anchorId) return;
+        if (!mapped.nodes.some((node) => node.id === anchorId)) return;
+        reactFlowInstance.fitView({
+          nodes: [{ id: anchorId }],
+          padding: 1.5,
+          duration: 300,
+        });
       } catch (e) {
         console.error("Failed to load canvas", e);
       }
@@ -141,7 +156,7 @@ export function useCanvasScene({
     return () => {
       cancelled = true;
     };
-  }, [tab.path, reactFlowInstance, markLoaded]);
+  }, [tab.path, tab.line, reactFlowInstance, markLoaded]);
 
   // read verbs
   const selectionCount = useCallback(
