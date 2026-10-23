@@ -19,7 +19,10 @@ tauri-build = { version = "3.0.0-alpha", features = [] }
 
 [dependencies]
 tauri = { version = "3.0.0-alpha", features = ["protocol-asset"] }
-tauri-runtime-cef = { version = "3.0.0-alpha", features = ["devtools"] }
+# Must name the exact prerelease our vendored copy in `patches/tauri-runtime-cef`
+# provides: a prerelease requirement matches prerelease identifiers exactly, so
+# "3.0.0-alpha" would silently drop the patch (and every fix in it) on a minor bump.
+tauri-runtime-cef = { version = "3.0.0-alpha.6", features = ["devtools"] }
 # Matched at startup to tell a failed CEF init from every other runtime error;
 # a transitive dep promoted to direct use.
 tauri-runtime = "3.0.0-alpha"
