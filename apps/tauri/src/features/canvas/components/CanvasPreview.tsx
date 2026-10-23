@@ -1,5 +1,3 @@
-import { useCachedPreview } from "@workspace/views";
-import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import {
   IconArrowLeft,
@@ -13,15 +11,22 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
+import { buildCanvasPreviewMap } from "../lib/preview-map";
 import type { CanvasDocument, CanvasNode } from "../types";
 
+/**
+ * Nominal pane box used to fit the map and to normalise stroke widths. The SVG
+ * scales itself (`preserveAspectRatio`), so a few px of drift only changes
+ * stroke weight by the same ratio.
+ */
+const SCENE_BOX = { width: 480, height: 240 };
+
 export interface CanvasPreviewProps {
-  path: string;
   query?: string;
   matchText?: string;
+  /** Raw `.canvas` JSON, loaded once by the shell (search store). */
+  rawContent?: string | null;
 }
-
-const canvasCache = new Map<string, CanvasDocument>();
 
 function getNodeLabel(node: CanvasNode): string {
   switch (node.type) {
@@ -41,64 +46,74 @@ function getNodeLabel(node: CanvasNode): string {
 }
 
 /**
- * Rich Card & Topology preview for JSON Canvas (.canvas) files rendered inside
- * the search modal preview pane. Focuses on the card containing the match, displays
- * incoming/outgoing connections, and renders a compact topological radar.
+ * Canvas preview for `.canvas` files in the search pane. Renders the document's
+ * own geometry through `buildCanvasScene` — the same edge routing the leaf uses
+ * — instead of a second, hand-drawn topology. No IPC: the shell already loaded
+ * the file text (`rawContent`), so this parse is synchronous and free.
  */
 export function CanvasPreview({
-  path,
   query = "",
   matchText,
+  rawContent,
 }: CanvasPreviewProps) {
-  const {
-    value: doc,
-    loading,
-    error,
-  } = useCachedPreview<CanvasDocument>(path, {
-    cache: canvasCache,
-    debounceMs: 50,
-    label: "[CanvasPreview] Failed to open canvas",
-    errorMessage: "Failed to load canvas.",
-    load: async () => JSON.parse(await invoke<string>("open_canvas", { path })),
-  });
+  const { doc, error } = useMemo(() => {
+    if (rawContent === undefined) {
+      return {
+        doc: null as CanvasDocument | null,
+        error: null as string | null,
+      };
+    }
+    if (rawContent === null || rawContent.trim() === "") {
+      return { doc: null, error: "Empty canvas board." };
+    }
+    try {
+      return { doc: JSON.parse(rawContent) as CanvasDocument, error: null };
+    } catch {
+      return { doc: null, error: "Failed to read canvas document." };
+    }
+  }, [rawContent]);
+  const loading = rawContent === undefined;
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
 
 
-  // Identify which node matched the search query or matchText
+  // Identify which node carried the search match. Prefer an exact line match —
+  // the index flattens card text one line at a time — and fall back to a
+  // substring scan before selecting the first card.
   const matchedNodeId = useMemo(() => {
-    if (!doc || !doc.nodes || doc.nodes.length === 0) return null;
+    const nodes = doc?.nodes ?? [];
+    if (nodes.length === 0) return null;
     const target = (matchText || "").trim().toLowerCase();
     const q = (query || "").trim().toLowerCase();
-    if (!target && !q) return doc.nodes[0]?.id ?? null;
+    if (!target && !q) return nodes[0]?.id ?? null;
 
-    const matches = (s?: string) => {
-      if (!s) return false;
-      const lower = s.toLowerCase();
-      return (
-        (target ? lower.includes(target) : false) ||
-        (q ? lower.includes(q) : false)
-      );
+    const fields = (node: CanvasNode): string[] => {
+      const raw =
+        node.type === "text"
+          ? node.text.split("\n")
+          : node.type === "file"
+            ? [node.file, node.subpath ?? ""]
+            : node.type === "link"
+              ? [node.url]
+              : [node.label ?? ""];
+      return raw.map((s) => s.trim().toLowerCase()).filter(Boolean);
     };
+    const nodeExact = nodes.find((node) =>
+      fields(node).some(
+        (line) =>
+          (target.length > 0 && line === target) || (q.length > 0 && line === q),
+      ),
+    );
+    if (nodeExact) return nodeExact.id;
 
-    for (const node of doc.nodes) {
-      if (node.type === "text" && matches(node.text)) {
-        return node.id;
-      }
-      if (
-        node.type === "file" &&
-        (matches(node.file) || matches(node.subpath))
-      ) {
-        return node.id;
-      }
-      if (node.type === "link" && matches(node.url)) {
-        return node.id;
-      }
-      if (node.type === "group" && matches(node.label)) {
-        return node.id;
-      }
-    }
-    return doc.nodes[0]?.id ?? null;
+    const nodeLoose = nodes.find((node) =>
+      fields(node).some(
+        (line) =>
+          (target.length > 0 && line.includes(target)) ||
+          (q.length > 0 && line.includes(q)),
+      ),
+    );
+    return nodeLoose?.id ?? nodes[0]?.id ?? null;
   }, [doc, matchText, query]);
 
   useEffect(() => {
@@ -132,13 +147,12 @@ export function CanvasPreview({
   const incomingEdges = edges.filter((e) => e.toNode === currentNode.id);
   const outgoingEdges = edges.filter((e) => e.fromNode === currentNode.id);
 
-  // Compute mini radar bounds
-  const minX = Math.min(...nodes.map((n) => n.x));
-  const minY = Math.min(...nodes.map((n) => n.y));
-  const maxX = Math.max(...nodes.map((n) => n.x + n.width));
-  const maxY = Math.max(...nodes.map((n) => n.y + n.height));
-  const radarW = Math.max(100, maxX - minX);
-  const radarH = Math.max(70, maxY - minY);
+  // One derivation for every non-interactive surface: the document's geometry,
+  // routed by the leaf's own edge math (`lib/preview-map` → `lib/bezier`).
+  const map = buildCanvasPreviewMap(doc, {
+    ...SCENE_BOX,
+    focusId: currentNode.id,
+  });
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
@@ -156,6 +170,96 @@ export function CanvasPreview({
           {edges.length} connections
         </span>
       </div>
+
+      {/* Document map: the file's own rectangles, groups, colours and routed
+          edges at fit scale. Labels appear only where they stay legible. */}
+      {map && (
+        <div className="shrink-0 border-b border-[var(--sat-layout-border)] p-2">
+          <div className="h-56 w-full overflow-hidden rounded bg-[var(--sat-surface-1)]">
+            <svg
+              viewBox={`${map.viewBox.x} ${map.viewBox.y} ${map.viewBox.width} ${map.viewBox.height}`}
+              preserveAspectRatio="xMidYMid meet"
+              className="h-full w-full"
+            >
+              <title>{`Canvas map: ${map.cards} cards, ${map.connections} connections`}</title>
+              <defs>
+                {map.markers.map((marker) => (
+                  <marker
+                    key={marker.id}
+                    id={marker.id}
+                    viewBox="0 0 10 10"
+                    refX="9"
+                    refY="5"
+                    markerWidth="4"
+                    markerHeight="4"
+                    markerUnits="strokeWidth"
+                    orient="auto"
+                  >
+                    <path
+                      d="M0,0 L10,5 L0,10 z"
+                      style={{ fill: marker.color }}
+                    />
+                  </marker>
+                ))}
+              </defs>
+              {map.rects.map((rect) => (
+                <rect
+                  key={rect.key}
+                  x={rect.x}
+                  y={rect.y}
+                  width={rect.width}
+                  height={rect.height}
+                  rx={rect.rx}
+                  style={{
+                    fill: rect.fill,
+                    fillOpacity: rect.fillOpacity,
+                    stroke: rect.stroke,
+                    strokeWidth: rect.strokeWidth,
+                    strokeDasharray: rect.dash,
+                  }}
+                />
+              ))}
+              {map.paths.map((path) => (
+                <path
+                  key={path.key}
+                  d={path.d}
+                  markerEnd={`url(#${path.markerId})`}
+                  style={{
+                    fill: "none",
+                    stroke: path.stroke,
+                    strokeWidth: 2 / map.scale,
+                  }}
+                />
+              ))}
+              {map.labels.map((label) => (
+                <text
+                  key={label.key}
+                  x={label.x}
+                  y={label.y}
+                  fontSize={label.fontSize}
+                  style={{ fill: label.fill }}
+                >
+                  {label.text}
+                </text>
+              ))}
+              {map.focusRect && (
+                <rect
+                  x={map.focusRect.x}
+                  y={map.focusRect.y}
+                  width={map.focusRect.width}
+                  height={map.focusRect.height}
+                  rx={map.focusRect.rx}
+                  style={{
+                    fill: "none",
+                    stroke: map.focusRect.stroke,
+                    strokeWidth: map.focusRect.strokeWidth,
+                  }}
+                />
+              )}
+            </svg>
+          </div>
+        </div>
+      )}
 
       {/* Node switcher pills */}
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-1.5 no-scrollbar">
@@ -340,66 +444,6 @@ export function CanvasPreview({
               )}
             </div>
           )}
-
-          {/* Mini radar / topological overview */}
-          <div className="rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-2.5 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-[10px] text-[var(--sat-text-muted)]">
-              <span>Topology Radar</span>
-              <span className="italic">Click a card above to inspect</span>
-            </div>
-            <div className="h-20 w-full overflow-hidden rounded bg-[var(--sat-surface-2)]/60 relative flex items-center justify-center">
-              <svg
-                viewBox={`${minX - 20} ${minY - 20} ${radarW + 40} ${radarH + 40}`}
-                className="h-full w-full"
-                preserveAspectRatio="xMidYMid meet"
-              >
-                {/* Edges */}
-                {edges.map((e) => {
-                  const f = nodes.find((n) => n.id === e.fromNode);
-                  const t = nodes.find((n) => n.id === e.toNode);
-                  if (!f || !t) return null;
-                  return (
-                    <line
-                      key={e.id}
-                      x1={f.x + f.width / 2}
-                      y1={f.y + f.height / 2}
-                      x2={t.x + t.width / 2}
-                      y2={t.y + t.height / 2}
-                      stroke="var(--sat-layout-border)"
-                      strokeWidth={1.5}
-                      strokeDasharray="2 2"
-                    />
-                  );
-                })}
-                {/* Nodes */}
-                {nodes.map((n) => {
-                  const isCurrent = n.id === currentNode.id;
-                  return (
-                    <rect
-                      key={n.id}
-                      x={n.x}
-                      y={n.y}
-                      width={n.width}
-                      height={n.height}
-                      rx={6}
-                      fill={
-                        isCurrent
-                          ? "var(--sat-accent-primary)"
-                          : "var(--sat-surface-3, #333)"
-                      }
-                      opacity={isCurrent ? 0.9 : 0.4}
-                      stroke={
-                        isCurrent
-                          ? "var(--sat-accent-primary)"
-                          : "var(--sat-layout-border)"
-                      }
-                      strokeWidth={isCurrent ? 2 : 1}
-                    />
-                  );
-                })}
-              </svg>
-            </div>
-          </div>
         </div>
       </div>
     </div>
