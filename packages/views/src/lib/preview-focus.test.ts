@@ -31,6 +31,17 @@ describe("pickFocus", () => {
     expect(pickFocus(candidates, {})).toBe("a");
   });
 
+  it("matches a clamped snippet that the index truncated", () => {
+    const long: FocusCandidate[] = [
+      { id: "long", fields: ["Sign up flow and then something much longer"] },
+    ];
+    // The index clamps the preview line and appends an ellipsis.
+    expect(
+      pickFocus(long, { matchText: "Sign up flow and then som..." }),
+    ).toBe("long");
+    expect(pickFocus(candidates, { matchText: "Signup..." })).toBe("a");
+  });
+
   it("returns null instead of guessing when a hit matches nothing", () => {
     expect(pickFocus(candidates, { matchText: "unrelated line" })).toBeNull();
   });

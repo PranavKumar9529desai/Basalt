@@ -50,6 +50,6 @@ describe("eventFocusFields", () => {
         start: "2026-10-21",
         allDay: true,
       }),
-    ).toEqual(["Release", "2026-10-21", "2026-10-21"]);
+    ).toEqual(["Release", "2026-10-21"]);
   });
 });

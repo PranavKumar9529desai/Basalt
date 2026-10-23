@@ -6,8 +6,8 @@ export interface CanvasPreviewMapProps {
 
 /**
  * The fitted render of a canvas document's own geometry. Presentational only:
- * every coordinate, colour role and stroke weight arrives from
- * `buildCanvasPreviewMap`, so this can never drift from the file.
+ * it performs no arithmetic on positions — every coordinate, colour role and
+ * stroke weight arrives pre-computed from `buildCanvasPreviewMap`.
  */
 export function CanvasPreviewMap({ map }: CanvasPreviewMapProps) {
   return (

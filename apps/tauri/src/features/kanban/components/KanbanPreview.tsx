@@ -119,7 +119,7 @@ export function KanbanPreview({
             const hasFocus = focus?.laneIndex === laneIndex;
             return (
               <section
-                key={lane.title + lane.heading}
+                key={`${laneIndex}:${lane.heading}`}
                 className="flex h-full w-64 shrink-0 flex-col gap-1.5"
               >
                 <header

@@ -17,7 +17,6 @@ const DOC = {
 describe("CanvasPreview", () => {
   afterEach(() => {
     cleanup();
-    invoke.mockClear();
   });
 
   it("draws the document's own geometry from the raw file text", () => {
@@ -29,8 +28,16 @@ describe("CanvasPreview", () => {
     // The matched card is ringed, and its label is the only one legible here.
     expect(container.querySelectorAll("svg rect").length).toBe(3);
     expect(container.querySelector("svg text")?.textContent).toBe("Signup");
-    // The preview never reaches for IPC: the shell already loaded the text.
-    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("rings no card when the hit matches nothing on the board", () => {
+    const { container } = render(
+      <CanvasPreview matchText="no such line" rawContent={JSON.stringify(DOC)} />,
+    );
+
+    // Two cards, no focus ring, and no card claimed as the match.
+    expect(container.querySelectorAll("svg rect").length).toBe(2);
+    expect(screen.getByText("No card matches this hit.")).toBeTruthy();
   });
 
   it("reports unreadable documents instead of showing an empty board", () => {

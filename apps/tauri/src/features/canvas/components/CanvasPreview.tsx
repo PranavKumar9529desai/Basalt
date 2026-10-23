@@ -21,7 +21,7 @@ import { CanvasPreviewMap } from "./CanvasPreviewMap";
  * scales itself (`preserveAspectRatio`), so a few px of drift only changes
  * stroke weight by the same ratio.
  */
-const SCENE_BOX = { width: 480, height: 240 };
+const MAP_BOX = { width: 480, height: 240 };
 
 export interface CanvasPreviewProps {
   query?: string;
@@ -32,7 +32,7 @@ export interface CanvasPreviewProps {
 
 /**
  * Canvas preview for `.canvas` files in the search pane. Renders the document's
- * own geometry through `buildCanvasScene` — the same edge routing the leaf uses
+ * own geometry through `buildCanvasPreviewMap` — the same edge routing the leaf
  * — instead of a second, hand-drawn topology. No IPC: the shell already loaded
  * the file text (`rawContent`), so this parse is synchronous and free.
  */
@@ -83,11 +83,10 @@ export function CanvasPreview({
     [doc, matchText, query],
   );
 
+  // A pill click overrides the hit for the inspector only; a new hit clears it.
   useEffect(() => {
-    if (matchedNodeId) {
-      setSelectedNodeId(matchedNodeId);
-    }
-  }, [matchedNodeId]);
+    setSelectedNodeId(null);
+  }, [matchText, query]);
 
   if (loading) {
     return (
@@ -110,15 +109,27 @@ export function CanvasPreview({
     );
   }
 
-  const currentNode = nodes.find((n) => n.id === selectedNodeId) ?? nodes[0];
-  const incomingEdges = edges.filter((e) => e.toNode === currentNode.id);
-  const outgoingEdges = edges.filter((e) => e.fromNode === currentNode.id);
+  // The inspected card: an explicit pill choice, else the matched card. With a
+  // hit that resolved to nothing there is no inspected card — never silently
+  // fall back to the first one (that was the old radar's lie).
+  const hasTarget = (matchText ?? "").trim().length > 0 || query.trim().length > 0;
+  const inspectedId =
+    selectedNodeId ?? matchedNodeId ?? (hasTarget ? null : (nodes[0]?.id ?? null));
+  const currentNode = inspectedId
+    ? nodes.find((n) => n.id === inspectedId)
+    : undefined;
+  const incomingEdges = currentNode
+    ? edges.filter((e) => e.toNode === currentNode.id)
+    : [];
+  const outgoingEdges = currentNode
+    ? edges.filter((e) => e.fromNode === currentNode.id)
+    : [];
 
   // One derivation for every non-interactive surface: the document's geometry,
   // routed by the leaf's own edge math (`lib/preview-map` → `lib/bezier`).
   const map = buildCanvasPreviewMap(doc, {
-    ...SCENE_BOX,
-    focusId: currentNode.id,
+    ...MAP_BOX,
+    focusId: currentNode?.id ?? null,
   });
 
   return (
@@ -143,7 +154,7 @@ export function CanvasPreview({
       {/* Node switcher pills */}
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-1.5 no-scrollbar">
         {nodes.map((n) => {
-          const isSelected = n.id === currentNode.id;
+          const isSelected = n.id === currentNode?.id;
           const isMatch = n.id === matchedNodeId;
           const label = canvasNodeLabel(n, 36);
 
@@ -185,6 +196,13 @@ export function CanvasPreview({
       {/* Main card preview area */}
       <div className="flex-1 overflow-y-auto p-4 min-h-0 relative">
         <div className="mx-auto max-w-lg flex flex-col gap-3">
+          {!currentNode && (
+            <span className="text-xs italic text-[var(--sat-text-muted)]">
+              No card matches this hit.
+            </span>
+          )}
+          {currentNode && (
+            <>
           {/* Card container */}
           <div
             className={cn(
@@ -322,6 +340,8 @@ export function CanvasPreview({
                 </div>
               )}
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

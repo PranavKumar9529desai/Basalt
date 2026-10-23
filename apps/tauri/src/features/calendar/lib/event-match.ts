@@ -27,12 +27,13 @@ export function cleanCalendarHit(line: string | null | undefined): string {
   return unescaped;
 }
 
-/** Every text form the index may report for one event. */
+/** Every text form the index may report for one event, without duplicates. */
 export function eventFocusFields(event: CalendarEvent): string[] {
   return [
-    event.title,
-    event.description ?? "",
-    dayKey(event.start),
-    event.start,
-  ].filter((field) => field.length > 0);
+    ...new Set(
+      [event.title, event.description ?? "", dayKey(event.start), event.start].filter(
+        (field) => field.length > 0,
+      ),
+    ),
+  ];
 }

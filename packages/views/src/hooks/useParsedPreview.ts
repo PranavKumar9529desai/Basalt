@@ -26,11 +26,15 @@ export function useParsedPreview<T>(
   });
 
   useEffect(() => {
-    if (rawContent === undefined) return;
-    if (rawContent === null || rawContent.trim() === "") {
-      setState({ value: null, error: null });
-      return;
-    }
+    // Reset first: a previous document's model or error must never describe the
+    // one being parsed (stale cards flash, stale errors hide a good parse).
+    setState((prev) =>
+      prev.value === null && prev.error === null
+        ? prev
+        : { value: null, error: null },
+    );
+    if (rawContent === undefined || rawContent === null) return;
+    if (rawContent.trim() === "") return;
     let cancelled = false;
     parse(rawContent)
       .then((value) => {

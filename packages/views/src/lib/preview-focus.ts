@@ -26,7 +26,14 @@ export interface FocusTarget {
 }
 
 function normalize(value: string | null | undefined): string {
-  return (value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  return (value ?? "")
+    .trim()
+    // Search clamps long preview lines and appends an ellipsis
+    // (`snippets.rs`), which would otherwise never match the entity's text.
+    .replace(/(\.\.\.|…)$/, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
 }
 
 export function pickFocus(
