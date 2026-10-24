@@ -467,6 +467,13 @@ export class EditorController {
     if (effects.length > 0) this.view.dispatch({ effects });
   }
 
+  /** Re-read settings and apply them now (defensive path for commands that
+   *  mutate a setting outside the subscription, e.g. the palette toggles). */
+  syncEditorSettings(): void {
+    const settings = this.services.getEditorSettings?.();
+    if (settings) this.applyEditorSettings(settings);
+  }
+
   /** True when the active tab is in raw-source mode. */
   isSourceMode(): boolean {
     return this.currentTab
