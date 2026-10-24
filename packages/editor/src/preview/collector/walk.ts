@@ -38,7 +38,11 @@ import {
   handleBlockWidgetsNode,
   type BlockWidgetEnv,
 } from "../../block-widgets/registry";
-import { FULL_PARSE_BUDGET_MS, PARSE_BUDGET_MS } from "./constants";
+import {
+  FULL_PARSE_BUDGET_MS,
+  PARSE_BUDGET_MS,
+  PARSE_LOOKAHEAD_CHARS,
+} from "./constants";
 import { makeCollector } from "./range-collector";
 import { iterateWindow, clampWindow, type PreviewWindow } from "./window";
 import { rebuildStats } from "../../perf/rebuild-stats";
@@ -48,6 +52,7 @@ import { frontmatterParserFacet } from "../../block-widgets/frontmatter-block";
 import { drawingSvgFacet } from "../../facets";
 import { isTableInRawMode } from "../../block-widgets/table-state";
 import { isEmbedInRawMode } from "../../input/embed-state";
+import { unparsedPlaceholder } from "../unparsed-placeholder";
 
 export interface PreviewBuildOptions {
   hasFocus?: boolean;
@@ -80,6 +85,22 @@ export function buildPreviewWindow(
   const w = clampWindow(doc.length, window);
   const documentMode = opts.mode === "document";
   const headPos = state.selection.main.head;
+  const renderMode = state.facet(renderModeFacet);
+
+  // Source mode: raw markdown, syntax highlighting only. The preview engine
+  // contributes no decorations at all; CM's highlighter keeps the colors.
+  if (renderMode === "source") {
+    return {
+      decorations: Decoration.none,
+      atomicRanges: Decoration.none,
+      codeBlockRanges: [],
+      widgetModels: {},
+      window: w,
+      hasFocus: opts.hasFocus ?? false,
+      mode: documentMode ? "document" : "window",
+      complete: true,
+    };
+  }
 
   // Parse only as far as the window needs. Large notes are budgeted to ~1
   // frame; when the budget is hit we decorate the parsed prefix (frontier
@@ -88,7 +109,11 @@ export function buildPreviewWindow(
   const budget =
     opts.budgetMs ??
     (documentMode ? FULL_PARSE_BUDGET_MS : PARSE_BUDGET_MS);
-  const parseTo = documentMode ? doc.length : w.to;
+  // Lookahead gives scroll headroom (Obsidian uses viewport.to + 2000): the
+  // parse often finishes this frame, so the next screenful is already built.
+  const parseTo = documentMode
+    ? doc.length
+    : Math.min(doc.length, w.to + PARSE_LOOKAHEAD_CHARS);
   const completeTree = ensureSyntaxTree(state, Math.max(parseTo, 1), budget);
   const tree = completeTree ?? syntaxTree(state);
   const complete = completeTree !== null;
@@ -117,7 +142,7 @@ export function buildPreviewWindow(
   // Reading mode never reveals raw syntax, regardless of caret/focus — force
   // activeLine to null so mark-hiding, heading-7, and other reveal logic always
   // render the rich presentation (see render-mode.ts).
-  const fullyRendered = state.facet(renderModeFacet) === "reading";
+  const fullyRendered = renderMode === "reading";
   const pointerHold = state.field(pointerHoldField, false) ?? false;
   const ctx = makeDecorationContext(
     state,
@@ -182,6 +207,12 @@ export function buildPreviewWindow(
         if (sample.startsWith("#######") || sample.startsWith(" #######")) {
           (heading7Candidates ??= []).push(doc.lineAt(node.from).number);
         }
+      }
+      // Footnote definitions share the Paragraph node; the line class is the
+      // whole presentation (no auto-numbered list yet).
+      const lineText = doc.lineAt(node.from).text;
+      if (/^\[\^[^\]]+\]:/.test(lineText)) {
+        collector.addLineClass(doc.lineAt(node.from).from, "cm-footnote-def");
       }
       return;
     }
@@ -259,6 +290,23 @@ export function buildPreviewWindow(
       return false;
     }
   });
+
+  // Reading mode can safely reserve space for a window the parser has not
+  // reached yet: replace the unparsed tail with a fixed-height placeholder so
+  // layout does not jump when the tree grows. Editing surfaces never do this —
+  // hiding editable text would be worse than a brief raw-markdown view.
+  if (!complete && tree.length < w.to && fullyRendered && w.to > tree.length) {
+    const frontierLine = doc.lineAt(tree.length);
+    const endLine = doc.lineAt(w.to);
+    const lines = Math.max(1, endLine.number - frontierLine.number + 1);
+    collector.addReplaceUnclamped?.(
+      frontierLine.from,
+      w.to,
+      unparsedPlaceholder(lines),
+      true,
+      false,
+    );
+  }
 
   // Regex fallback for a frontmatter block the parser hasn't produced a node
   // for yet — only when a frontmatter widget is in play, the window includes

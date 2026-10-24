@@ -3,9 +3,11 @@ import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { openLinkFacet } from "../block-widgets/query-facets";
 import {
-  normalizeWikiLinkTarget,
-  targetFromWikiLinkNode,
+  parseWikiLinkTarget,
+  wikiLinkTargetFromNode,
+  type WikiLinkTarget,
 } from "../syntax/wiki-links";
+import { findSubpathOffset } from "./subpath";
 import { openTagFacet, openExternalLinkFacet } from "../facets";
 /**
  * ViewPlugin that intercepts clicks on wikilinks, markdown links, and
@@ -53,10 +55,9 @@ export function readingLinkHandler(): Extension {
       // a WikiLink syntax node and slice the brackets via its syntax offsets.
       const wikiSpan = target.closest?.(".cm-live-wikilink");
       if (wikiSpan) {
-        const text = wikiLinkTargetAt(view, event) ?? "";
-        if (text) {
-          const onOpenLink = view.state.facet(openLinkFacet);
-          onOpenLink?.(text, { split: event.ctrlKey || event.metaKey });
+        const wikiTarget = wikiLinkTargetAt(view, event);
+        if (wikiTarget) {
+          openWikiTarget(view, wikiTarget, event.ctrlKey || event.metaKey);
           return true;
         }
       }
@@ -92,7 +93,10 @@ export function readingLinkHandler(): Extension {
  * node. Fallback (coordinate-less environments / widget boundaries): strip the
  * brackets from the mark's own text content and normalize the same way.
  */
-function wikiLinkTargetAt(view: EditorView, event: MouseEvent): string | null {
+function wikiLinkTargetAt(
+  view: EditorView,
+  event: MouseEvent,
+): WikiLinkTarget | null {
   const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
   if (pos !== null) {
     const tree = syntaxTree(view.state);
@@ -100,11 +104,32 @@ function wikiLinkTargetAt(view: EditorView, event: MouseEvent): string | null {
     if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
       node = node.parent;
     }
-    const viaSyntax = targetFromWikiLinkNode(view.state, node);
+    const viaSyntax = wikiLinkTargetFromNode(view.state, node);
     if (viaSyntax) return viaSyntax;
   }
   const text = (event.target as HTMLElement | null)?.textContent ?? "";
-  return normalizeWikiLinkTarget(
-    text.replace(/^\[\[/, "").replace(/\]\]$/, ""),
-  );
+  return parseWikiLinkTarget(text.replace(/^\[\[/, "").replace(/\]\]$/, ""));
+}
+
+/** Navigate a wikilink target. A same-note `[[#Heading]]` link scrolls
+ *  locally; any other path goes through the open-note dispatch with its
+ *  subpath. */
+function openWikiTarget(
+  view: EditorView,
+  target: WikiLinkTarget,
+  split: boolean,
+): void {
+  if (!target.path) {
+    const offset = findSubpathOffset(view.state, target.subpath ?? "");
+    if (offset !== null) {
+      view.dispatch({
+        selection: { anchor: offset },
+        effects: EditorView.scrollIntoView(offset, { y: "start" }),
+      });
+    }
+    return;
+  }
+  view.state
+    .facet(openLinkFacet)
+    ?.(target.path, { split, subpath: target.subpath });
 }

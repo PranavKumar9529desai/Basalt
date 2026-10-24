@@ -1,6 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import {
   DEFAULT_EDITOR_SETTINGS,
+  renderModeFacet,
   type EditorSettings,
 } from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
@@ -179,6 +180,21 @@ describe("EditorController", () => {
     controller.setCurrentTab(tabA);
     await controller.showTab(tabA);
     expect(lastState.current.tabSize).toBe(4);
+  });
+
+  it("toggles source mode through the mode compartment", async () => {
+    const { controller } = makeController(tabA);
+    const { view, lastState } = makeFakeView();
+
+    controller.setView(view);
+    await tick();
+    expect(lastState.current.facet(renderModeFacet)).toBe("live");
+
+    controller.toggleSourceMode();
+    expect(lastState.current.facet(renderModeFacet)).toBe("source");
+
+    controller.toggleSourceMode();
+    expect(lastState.current.facet(renderModeFacet)).toBe("live");
   });
 
   it("shows the active tab by reading disk into a fresh EditorState", async () => {

@@ -13,15 +13,22 @@ import {
   type EditorExtensionGroups,
   type EditorSettings,
   buildPluginExtensions,
+  captureFoldInfo,
+  collectNoteOutline,
+  findSubpathOffset,
+  foldEffectsFor,
+  renderModeFacet,
   contextMenuExtension,
   createEditorExtensionGroups,
   parsePluginExtension,
+  readingExtensions,
   readingModeExtras,
   requestPreviewRebuild,
 } from "@workspace/editor";
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import type { FoldInfo } from "@workspace/editor";
 import { pruneClosedTabCaches, evictLruStates } from "../../lib/pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../../lib/frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../../lib/saveManager";
@@ -97,6 +104,11 @@ export class EditorController {
   private pluginUnsubscribe?: () => void;
   private settingsUnsubscribe?: () => void;
   private editorSettings: EditorSettings;
+  /** Per-tab raw-source mode (command-only; never a topbar view mode). */
+  private sourceModeRef = new Map<string, boolean>();
+  /** Folded line ranges per tab, in memory only (Obsidian persists per file;
+   *  this is the per-open-tab version). */
+  private foldRef = new Map<string, FoldInfo>();
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
 
@@ -228,6 +240,21 @@ export class EditorController {
       settings: this.editorSettings,
       onFetchLinks: this.io.onFetchLinks,
       onFetchTags: this.io.onFetchTags,
+      onRenderPreview: (target, container) =>
+        this.renderLinkPreview(target, container),
+      onFetchNoteOutline: async (target) => {
+        const text = target
+          ? await (async () => {
+              const resolved = this.services.findLinkTarget(target);
+              return resolved?.type === "note" && resolved.path
+                ? this.io.readFile(resolved.path)
+                : null;
+            })()
+          : (this.view?.state.doc.toString() ?? null);
+        return text
+          ? collectNoteOutline(text)
+          : { headings: [], blocks: [] };
+      },
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
       onPasteImage: this.io.onPasteImage,
@@ -263,7 +290,10 @@ export class EditorController {
     });
   }
 
-  handleOpenLink = (linkName: string, options?: { split?: boolean }) => {
+  handleOpenLink = (
+    linkName: string,
+    options?: { split?: boolean; subpath?: string },
+  ) => {
     openLinkedNote(
       linkName,
       this.services,
@@ -331,19 +361,133 @@ export class EditorController {
       requestPreviewRebuild(view);
     } else {
       // Revert to edit mode — rebuild edit extensions from the groups.
-      const groups = this.editGroups();
       view.dispatch({
         effects: [
-          this.modeCompartment.reconfigure([
-            ...groups.input,
-            ...groups.suggestions,
-            ...groups.links,
-            ...groups.blockWidgets,
-          ]),
+          this.modeCompartment.reconfigure(this.editModeExtensions()),
         ],
       });
       requestPreviewRebuild(view);
     }
+  }
+
+  /**
+   * Render a note preview into a hover tooltip body using the real reading
+   * engine (ADR-022), mounted in a disposable EditorView. The tooltip's
+   * destroy hook tears it down; a MutationObserver covers CM removing the
+   * tooltip before the async load finishes.
+   */
+  private renderLinkPreview(
+    target: string,
+    container: HTMLElement,
+  ): () => void {
+    let disposed = false;
+    let view: EditorView | null = null;
+    let observer: MutationObserver | null = null;
+
+    const dispose = () => {
+      disposed = true;
+      observer?.disconnect();
+      observer = null;
+      view?.destroy();
+      view = null;
+    };
+
+    void (async () => {
+      const resolved = this.services.findLinkTarget(target);
+      if (!resolved || resolved.type !== "note") {
+        container.textContent = "Note not found";
+        return;
+      }
+      const text = await this.io.readFile(resolved.path);
+      if (disposed || !container.isConnected) return;
+      const state = EditorState.create({
+        doc: text,
+        extensions: [
+          readingExtensions({
+            runQuery: this.io.runQuery,
+            runTasksQuery: this.io.runTasksQuery,
+            onOpenLink: this.handleOpenLink,
+            onOpenTag: this.handleOpenTag,
+            openExternalLink: this.openExternalLink,
+            resolveAsset: this.services.resolveAsset,
+            getDrawingSvg: this.services.getDrawingSvg,
+            parseFrontmatter: this.io.parseFrontmatter,
+          }),
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+        ],
+      });
+      view = new EditorView({ state, parent: container });
+      observer = new MutationObserver(() => {
+        if (!container.isConnected) dispose();
+      });
+      if (typeof document !== "undefined") {
+        observer.observe(document.body, { childList: true, subtree: true });
+      }
+    })();
+
+    return dispose;
+  }
+
+  /** Scroll to and select a wiki-link subpath (`#Heading` / `#^block`). */
+  private revealSubpath(subpath: string): void {
+    if (!this.view) return;
+    const offset = findSubpathOffset(this.view.state, subpath);
+    if (offset === null) return;
+    this.view.dispatch({
+      selection: { anchor: offset },
+      effects: EditorView.scrollIntoView(offset, { y: "start" }),
+    });
+  }
+
+  /** Reapply a tab's captured fold ranges after its state is shown again. */
+  private restoreFolds(tabId: string): void {
+    const info = this.foldRef.get(tabId);
+    if (!info || !this.view) return;
+    const effects = foldEffectsFor(this.view.state, info);
+    if (effects.length > 0) this.view.dispatch({ effects });
+  }
+
+  /** True when the active tab is in raw-source mode. */
+  isSourceMode(): boolean {
+    return this.currentTab
+      ? (this.sourceModeRef.get(this.currentTab.id) ?? false)
+      : false;
+  }
+
+  /** Toggle raw source for the active tab. Reading mode always wins: source
+   *  is a property of the editing surface, applied by reconfiguring the edit
+   *  compartment (Obsidian's `editorLivePreviewField` toggle). */
+  setSourceMode(enabled: boolean): void {
+    const tab = this.currentTab;
+    if (!tab) return;
+    this.sourceModeRef.set(tab.id, enabled);
+
+    const effects = this.modeCompartment.reconfigure(this.editModeExtensions());
+    const cached = this.statesRef.get(tab.id);
+    if (cached) {
+      this.statesRef.set(tab.id, cached.update({ effects }).state);
+    }
+    if (this.currentMode === "edit" && this.view) {
+      this.view.dispatch({ effects });
+      requestPreviewRebuild(this.view);
+    }
+  }
+
+  toggleSourceMode(): void {
+    this.setSourceMode(!this.isSourceMode());
+  }
+
+  /** Edit-mode extensions, including the source-mode facet for this tab. */
+  private editModeExtensions(): Extension[] {
+    const groups = this.editGroups();
+    return [
+      ...groups.input,
+      ...groups.suggestions,
+      ...groups.links,
+      ...groups.blockWidgets,
+      ...(this.isSourceMode() ? [renderModeFacet.of("source")] : []),
+    ];
   }
 
   /** Apply the opening tab's view mode. Skips the reconfigure + forced preview
@@ -422,6 +566,7 @@ export class EditorController {
   setCurrentTab(tab: ViewTabInfo | null) {
     if (this.currentTab?.id !== tab?.id && this.currentTab && this.view) {
       this.statesRef.set(this.currentTab.id, this.view.state);
+      this.foldRef.set(this.currentTab.id, captureFoldInfo(this.view.state));
     }
     this.currentTab = tab;
   }
@@ -642,6 +787,7 @@ export class EditorController {
         view.setState(cached);
         this.applyPendingMentionLinks(t.path);
         this.setTabMode(t.viewMode ?? "edit");
+        this.restoreFolds(t.id);
         this.queueDocStats(cached.doc.toString());
         this.applySelectionStats(cached);
         view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
@@ -652,6 +798,7 @@ export class EditorController {
           title: t.title,
         });
         if (t.line) this.revealLine(t.line);
+        if (t.subpath) this.revealSubpath(t.subpath);
         if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
         return;
       }
@@ -692,6 +839,7 @@ export class EditorController {
       this.applyPendingMentionLinks(t.path);
       noteOpenTrace.mark("view.setState done");
       this.setTabMode(t.viewMode ?? "edit");
+      this.restoreFolds(t.id);
       this.queueDocStats(text);
       this.applySelectionStats(state);
       // Reset scroll asynchronously on the next animation frame so CodeMirror's
@@ -709,6 +857,7 @@ export class EditorController {
         title: t.title,
       });
       if (t.line) this.revealLine(t.line);
+      if (t.subpath) this.revealSubpath(t.subpath);
     } catch (err) {
       const pending = this.pendingMentionLinks.get(t.path);
       this.pendingMentionLinks.delete(t.path);

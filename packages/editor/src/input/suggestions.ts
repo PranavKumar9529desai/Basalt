@@ -57,10 +57,12 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
 });
 
 import type { FetchLinksFn, FetchTagsFn } from "../types";
+import type { NoteOutline } from "../preview/outline";
 
 export function createSuggestionsPlugin(
   onFetchLinks?: FetchLinksFn,
   onFetchTags?: FetchTagsFn,
+  onFetchNoteOutline?: (target: string) => Promise<NoteOutline>,
 ) {
   return autocompletion({
     activateOnTypingDelay: 100,
@@ -69,6 +71,37 @@ export function createSuggestionsPlugin(
       async (context: CompletionContext): Promise<CompletionResult | null> => {
         // Link Completion [[...
         const linkMatch = context.matchBefore(/\[\[([^\]]*)/);
+        if (linkMatch && linkMatch.text.includes("#") && onFetchNoteOutline) {
+          const linkText = linkMatch.text.slice(2);
+          const hash = linkText.indexOf("#");
+          const target = linkText.slice(0, hash);
+          const query = linkText.slice(hash + 1).toLowerCase();
+          const outline = await onFetchNoteOutline(target);
+          const matches = (value: string) =>
+            value.toLowerCase().includes(query);
+          const options: Completion[] = [
+            ...outline.headings
+              .filter(matches)
+              .map((heading) => ({
+                label: `#${heading}`,
+                detail: "Heading",
+                apply: `${target}#${heading}`,
+              })),
+            ...outline.blocks
+              .filter(matches)
+              .map((block) => ({
+                label: `#^${block}`,
+                detail: "Block",
+                apply: `${target}#^${block}`,
+              })),
+          ];
+          return {
+            from: linkMatch.from + 2,
+            options,
+            filter: false,
+          };
+        }
+
         if (linkMatch && onFetchLinks) {
           const query = linkMatch.text.slice(2);
           const results = await onFetchLinks(query);

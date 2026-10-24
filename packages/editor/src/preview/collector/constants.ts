@@ -13,3 +13,6 @@ export const PARSE_BUDGET_MS = 16;
 /** Whole-document parse budget for the PDF/print snapshot, off the keystroke
  *  path. */
 export const FULL_PARSE_BUDGET_MS = 300;
+
+/** Parse headroom past the window end, in characters (Obsidian uses 2000). */
+export const PARSE_LOOKAHEAD_CHARS = 2048;

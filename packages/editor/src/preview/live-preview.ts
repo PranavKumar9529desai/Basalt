@@ -47,6 +47,7 @@ import { buildPreviewWindow, HR_THEME } from "./collector";
 import type { PreviewBuild } from "./collector";
 import type { PreviewWindow } from "./collector";
 import { pointerHoldExtension, pointerHoldField } from "./pointer-hold";
+import { compositionExtension, compositionField } from "./composition";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -83,7 +84,7 @@ export const setPreviewWindow = StateEffect.define<{
   mode: PreviewBuildMode;
 }>();
 
-const setPreviewFocus = StateEffect.define<boolean>();
+export const setPreviewFocus = StateEffect.define<boolean>();
 
 /** Lines rendered beyond the viewport on each side, so a small scroll or a
  *  one-line edit does not rebuild the world. */
@@ -168,6 +169,16 @@ export const livePreviewField = StateField.define<PreviewBuild>({
       tr.startState.field(pointerHoldField, false) !==
       tr.state.field(pointerHoldField, false);
 
+    // IME composition and an active pointer hold must not rebuild: mutating
+    // the DOM under the IME/caret causes lost compositions and moving click
+    // targets. Keep every range position-valid by mapping instead.
+    const composing = tr.state.field(compositionField, false) ?? false;
+    const pointerHeld = tr.state.field(pointerHoldField, false) ?? false;
+    if (composing || pointerHeld) {
+      if (!tr.docChanged) return value;
+      return mapPreviewBuild(value, tr.changes);
+    }
+
     if (
       !tr.docChanged &&
       tr.selection === undefined &&
@@ -197,6 +208,26 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     ),
   ],
 });
+
+/** Map every range in a build through a change set (composing/pointer hold). */
+function mapPreviewBuild(
+  value: PreviewBuild,
+  changes: import("@codemirror/state").ChangeDesc,
+): PreviewBuild {
+  return {
+    ...value,
+    decorations: value.decorations.map(changes),
+    atomicRanges: value.atomicRanges.map(changes),
+    codeBlockRanges: value.codeBlockRanges.map((range) => ({
+      from: changes.mapPos(range.from, -1),
+      to: changes.mapPos(range.to, 1),
+    })),
+    window: {
+      from: changes.mapPos(value.window.from, -1),
+      to: changes.mapPos(value.window.to, 1),
+    },
+  };
+}
 
 function sameWindow(a: PreviewWindow, b: PreviewWindow): boolean {
   return a.from === b.from && a.to === b.to;
@@ -267,6 +298,7 @@ export const livePreviewPlugin = [
   windowSync,
   focusTracking,
   ...pointerHoldExtension,
+  ...compositionExtension,
 ];
 
 /** Force a synchronous window rebuild — the one sanctioned catch-up for the

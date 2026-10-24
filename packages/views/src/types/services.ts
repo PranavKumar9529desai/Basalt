@@ -21,6 +21,8 @@ export interface ViewLinkTarget {
 /** Options accepted by `openNote`; `mode` picks a preview (default) or pinned tab. */
 export interface OpenNoteOptions {
   line?: number;
+  /** `#Heading` or `#^block-id` part of a wiki link, without the `#`. */
+  subpath?: string;
   split?: boolean;
   mode?: "preview" | "pinned";
   /** Transient: enter the title-rename flow on open (note creation). */

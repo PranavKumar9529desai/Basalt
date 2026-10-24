@@ -1,4 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
+import { findSubpathOffset } from "../preview/subpath";
 import type { EditorState } from "@codemirror/state";
 import { EditorView, hoverTooltip } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
@@ -94,9 +95,24 @@ export const wikiLinkExtension: MarkdownConfig = {
  * then trims. Mirrors `embedTargetFromWikiLink` so clicking a link and
  * resolving an embed yield the same target. Returns null when empty.
  */
+export interface WikiLinkTarget {
+  /** Note path/name; empty for a same-note `[[#Heading]]` link. */
+  path: string;
+  /** `#Heading` or `#^block-id` part, without the leading `#`. */
+  subpath?: string;
+}
+
+export function parseWikiLinkTarget(inner: string): WikiLinkTarget | null {
+  const noAlias = inner.split("|")[0];
+  const hash = noAlias.indexOf("#");
+  const path = (hash >= 0 ? noAlias.slice(0, hash) : noAlias).trim();
+  const subpath = hash >= 0 ? noAlias.slice(hash + 1).trim() : "";
+  if (!path && !subpath) return null;
+  return { path, ...(subpath ? { subpath } : {}) };
+}
+
 export function normalizeWikiLinkTarget(inner: string): string | null {
-  const target = inner.split("|")[0].split("#")[0].trim();
-  return target || null;
+  return parseWikiLinkTarget(inner)?.path || null;
 }
 
 /**
@@ -105,6 +121,16 @@ export function normalizeWikiLinkTarget(inner: string): string | null {
  * touching the document (reading-mode clicks must not pass the brackets to
  * `onOpenLink`). Null for non-WikiLink or malformed nodes.
  */
+export function wikiLinkTargetFromNode(
+  state: EditorState,
+  node: SyntaxNodeRef,
+): WikiLinkTarget | null {
+  if (node.name !== "WikiLink" && node.type.name !== "WikiLink") return null;
+  return parseWikiLinkTarget(
+    state.doc.sliceString(node.from + 2, node.to - 2),
+  );
+}
+
 export function targetFromWikiLinkNode(
   state: EditorState,
   node: SyntaxNodeRef,
@@ -121,7 +147,10 @@ export function targetFromWikiLinkNode(
  * When a user clicks a WikiLink, it extracts the note name and calls `onOpenLink`.
  */
 export function clickableLinksPlugin(
-  onOpenLink?: (link: string, options?: { split?: boolean }) => void,
+  onOpenLink?: (
+    link: string,
+    options?: { split?: boolean; subpath?: string },
+  ) => void,
 ) {
   return EditorView.domEventHandlers({
     click(event, view) {
@@ -160,16 +189,29 @@ export function clickableLinksPlugin(
         }
 
         // Slice the `[[`/`]]` off via the syntax span
-        let text = targetFromWikiLinkNode(view.state, node);
-        if (!text) {
+        let parsed = wikiLinkTargetFromNode(view.state, node);
+        if (!parsed) {
           const raw = target.textContent ?? "";
-          text = normalizeWikiLinkTarget(
+          parsed = parseWikiLinkTarget(
             raw.replace(/^\[\[/, "").replace(/\]\]$/, ""),
           );
         }
-        if (!text) return false;
+        if (!parsed) return false;
 
-        onOpenLink(text, { split: isModifier });
+        if (!parsed.path) {
+          // Same-note `[[#Heading]]` / `[[#^block]]`: scroll locally.
+          const offset = findSubpathOffset(view.state, parsed.subpath ?? "");
+          if (offset === null) return false;
+          view.dispatch({
+            selection: { anchor: offset },
+            effects: EditorView.scrollIntoView(offset, { y: "start" }),
+          });
+        } else {
+          onOpenLink(parsed.path, {
+            split: isModifier,
+            subpath: parsed.subpath,
+          });
+        }
         // Prevent default cursor movement if we are actually navigating
         event.preventDefault();
         return true;
@@ -185,6 +227,10 @@ export function clickableLinksPlugin(
  */
 export function wikilinkHoverTooltip(
   fetchPreviewText?: (target: string) => Promise<string | null>,
+  renderPreview?: (
+    target: string,
+    container: HTMLElement,
+  ) => void | (() => void),
 ) {
   return hoverTooltip((view, pos) => {
     const tree = syntaxTree(view.state);
@@ -212,7 +258,11 @@ export function wikilinkHoverTooltip(
         body.textContent = "Loading preview…";
         dom.replaceChildren(header, body);
 
-        if (fetchPreviewText) {
+        let cleanup: (() => void) | undefined;
+        if (renderPreview) {
+          body.textContent = "";
+          cleanup = renderPreview(target, body) ?? undefined;
+        } else if (fetchPreviewText) {
           void fetchPreviewText(target).then((text) => {
             const bodyEl = dom.querySelector(".cm-wikilink-preview-body");
             if (bodyEl) {
@@ -229,7 +279,7 @@ export function wikilinkHoverTooltip(
           if (bodyEl) bodyEl.textContent = target;
         }
 
-        return { dom };
+        return { dom, destroy: () => cleanup?.() };
       },
     };
   });

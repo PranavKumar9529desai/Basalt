@@ -161,6 +161,11 @@ export function dispatchNodeCategory(
       }
       return false;
 
+    case "FootnoteRef":
+    case "BlockId":
+      handleInlineNode(node, collector);
+      return false;
+
     case "InlineCode":
     case "Highlight":
     case "Strikethrough":

@@ -155,6 +155,17 @@ export interface EditorConfig {
   onOpenLink?: OpenLinkFn;
   /** Fetch preview text for a note when hovering over a [[WikiLink]]. */
   onFetchPreview?: (target: string) => Promise<string | null>;
+  /** Render a note preview into the hover tooltip body (app mounts a
+   *  read-only EditorView here). Returns a cleanup fn for the tooltip. */
+  onRenderPreview?: (
+    target: string,
+    container: HTMLElement,
+  ) => void | (() => void);
+  /** Headings/blocks of a note, for `[[Note#…]]` completion. Empty target =
+   *  the current note. */
+  onFetchNoteOutline?: (target: string) => Promise<
+    import("./preview/outline").NoteOutline
+  >;
   /** Called when a `#tag` pill is clicked — the feature layer opens search
    *  prefilled with `tag:<tag>`. */
   onOpenTag?: (tag: string) => void;

@@ -16,6 +16,8 @@ export interface OpenableTabInput {
   title?: string;
   /** Optional 1-based line to reveal when the tab opens (search jump-to-line). */
   line?: number;
+  /** Optional `#Heading` / `#^block-id` subpath to reveal on open. */
+  subpath?: string;
   /** Transient: focus the note body once when the tab opens. */
   focusOnOpen?: boolean;
   /** Optional explicit view type. Defaults to registry extension matching. */
@@ -55,6 +57,8 @@ export interface TabModel {
   historyIndex?: number;
   /** Transient: line to reveal once on open. Not persisted. */
   line?: number;
+  /** Transient: subpath to reveal once on open. Not persisted. */
+  subpath?: string;
   /** Transient: focus the note body once when the tab opens. Not persisted. */
   focusOnOpen?: boolean;
   /** Transient: rename title once on first show. Not persisted. */

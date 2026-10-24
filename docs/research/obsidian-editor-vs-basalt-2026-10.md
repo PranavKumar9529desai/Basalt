@@ -460,7 +460,25 @@ document mode unreachable from editing surfaces) rather than an absolute time.
 
 ### Phases
 
-Status: P0 merged (`35a2cb26`); P1 implemented (uncommitted); P2+ planned.
+Status: P0 merged (`35a2cb26`); P1 committed (`7875d00d`); P2–P11 implemented
+and committed together in the follow-up commit. Deliberate limits of that
+pass:
+
+- P4 placeholder is **reading-mode only** (replacing editable text would be
+  worse than raw markdown); editing surfaces rely on the 2 KB lookahead.
+- P6 folds persist **in memory per tab**, not across app restart, and
+  `foldHeading` remains unwired pending the folding decision.
+- P8 is footnote **syntax + styling** (refs hide brackets, definitions get a
+  line class); no auto-numbered footnote list/backlinks yet.
+- P9 block ids are parsed/styled and resolve for `[[note#^id]]` navigation;
+  no Rust metadata/backlink extraction yet.
+- P10 completes headings/blocks of the target note through the host's
+  `onFetchNoteOutline` (controller reads the target note text); aliases reuse
+  the existing link results.
+- P11 hover previews render with a disposable read-only `readingExtensions`
+  view mounted in the tooltip; text fallback remains.
+- P2 guards cover preview/properties/title/search focus; not every Obsidian
+  flag (`autoPairMarkdown`, smart indent) exists in Basalt.
 
 | # | Phase | Scope / seam | Gate |
 |---|---|---|---|

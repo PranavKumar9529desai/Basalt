@@ -21,7 +21,11 @@ import {
   livePreviewPlugin,
   previewBuildModeFacet,
   setPreviewWindow,
+  setPreviewFocus,
 } from "../../src/preview/live-preview";
+import { setComposing } from "../../src/preview/composition";
+import { setPointerHold } from "../../src/preview/pointer-hold";
+import { renderModeFacet } from "../../src/preview/render-mode";
 import { commonBlockWidgetExtensions } from "../../src/editor-groups";
 import { rebuildStats, resetRebuildStats } from "../../src/perf/rebuild-stats";
 
@@ -178,5 +182,97 @@ describe("livePreviewField window bridge", () => {
     const field = state.field(livePreviewField);
     expect(field.mode).toBe("document");
     expect(field.window).toEqual({ from: 0, to: doc.length });
+  });
+});
+
+describe("interaction gates", () => {
+  it("maps instead of rebuilding while an IME composition is active", () => {
+    const doc = generateShapedDoc(20 * 1024, "blocks");
+    let state = stateFor(doc);
+    const before = state.field(livePreviewField).decorations.size;
+    state = state.update({ effects: setComposing.of(true) }).state;
+
+    resetRebuildStats();
+    state = state.update({
+      changes: { from: 10, insert: "x" },
+    }).state;
+    expect(rebuildStats.builds).toBe(0);
+    expect(state.field(livePreviewField).decorations.size).toBe(before);
+
+    state = state.update({ effects: setComposing.of(false) }).state;
+    expect(state.field(livePreviewField).decorations).toBeDefined();
+    expect(rebuildStats.builds).toBe(1);
+  });
+
+  it("maps instead of rebuilding while the pointer is held", () => {
+    let state = stateFor(generateShapedDoc(10 * 1024, "mixed"));
+    state = state.update({ effects: setPointerHold.of(true) }).state;
+
+    resetRebuildStats();
+    state = state.update({
+      changes: { from: 5, insert: "y" },
+      selection: { anchor: 6 },
+    }).state;
+    expect(rebuildStats.builds).toBe(0);
+
+    state = state.update({ effects: setPointerHold.of(false) }).state;
+    expect(state.field(livePreviewField).decorations).toBeDefined();
+    expect(rebuildStats.builds).toBe(1);
+  });
+
+  it("rebuilds on an explicit focus change", () => {
+    resetRebuildStats();
+    stateFor("plain text").update({
+      effects: setPreviewFocus.of(true),
+    });
+    expect(rebuildStats.builds).toBe(1);
+  });
+});
+
+describe("source mode", () => {
+  it("emits no preview decorations; syntax highlighting is untouched", () => {
+    const doc = generateShapedDoc(10 * 1024, "blocks");
+    const state = createEditorState(doc, {
+      extensions: [renderModeFacet.of("source"), livePreviewPlugin, ...widgets],
+    });
+    const build = buildPreviewWindow(
+      state,
+      { from: 0, to: Math.min(doc.length, 4000) },
+      { hasFocus: false, budgetMs: 0 },
+    );
+    expect(build.decorations.size).toBe(0);
+    expect(build.atomicRanges.size).toBe(0);
+    expect(build.window.to).toBeLessThanOrEqual(doc.length);
+  });
+});
+
+describe("unparsed window placeholder", () => {
+  const doc = generateShapedDoc(64 * 1024, "blocks");
+
+  function hasPlaceholder(state: EditorState, from: number, to: number) {
+    const build = buildPreviewWindow(state, { from, to }, {
+      hasFocus: false,
+      budgetMs: 0,
+    });
+    let found = false;
+    build.decorations.between(from, to, (_f, _t, deco) => {
+      const widget = (deco.spec as { widget?: { constructor: { name: string } } })
+        .widget;
+      if (widget?.constructor.name === "UnparsedPlaceholderWidget") {
+        found = true;
+      }
+    });
+    return found;
+  }
+
+  it("reserves space for an unparsed window in reading mode only", () => {
+    const reading = createEditorState(doc, {
+      extensions: [renderModeFacet.of("reading"), livePreviewPlugin, ...widgets],
+    });
+    const live = createEditorState(doc, {
+      extensions: [livePreviewPlugin, ...widgets],
+    });
+    expect(hasPlaceholder(reading, 0, doc.length)).toBe(true);
+    expect(hasPlaceholder(live, 0, doc.length)).toBe(false);
   });
 });

@@ -4,6 +4,8 @@ import { yamlFrontmatterExtension } from "./frontmatter";
 import { highlightExtension } from "./highlight";
 import { EMBED_MARK, wikiLinkExtension } from "./wiki-links";
 import { taskStatusExtension } from "./task-status";
+import { footnoteExtension } from "./footnotes";
+import { blockIdExtension } from "./block-ids";
 import {
   allFencedBlockTags,
   createFencedBlocksExtension,
@@ -74,6 +76,23 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "![[attachments/photo.png]]",
       "![[sound.mp3|100x50]]",
     ],
+  },
+  {
+    id: "footnotes",
+    description:
+      "Inline footnote references `[^id]`; definitions are line-classed in the preview walk.",
+    nodeNames: ["FootnoteRef", "FootnoteMark"],
+    grammar: [footnoteExtension],
+    hiddenMarks: ["FootnoteMark"],
+    fixtures: ["A claim.[^1]\n\n[^1]: The source."],
+  },
+  {
+    id: "block-id",
+    description:
+      "Trailing `^id` block identifiers used by `[[note#^id]]` links.",
+    nodeNames: ["BlockId"],
+    grammar: [blockIdExtension],
+    fixtures: ["A referenced paragraph. ^block-1"],
   },
   {
     id: "frontmatter",

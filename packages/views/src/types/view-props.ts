@@ -11,6 +11,8 @@ export interface ViewTabInfo {
   viewMode?: "edit" | "reading";
   /** Transient: line to reveal once on open (search jump-to-line). Not persisted. */
   line?: number;
+  /** Transient: `#Heading` / `#^block-id` target to reveal on open. */
+  subpath?: string;
   /**
    * Position in the tab's navigation history (Obsidian parity).
    */

@@ -56,6 +56,20 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-em": {
     fontStyle: "italic",
   },
+  ".cm-footnote-ref": {
+    color: "var(--sat-editor-accent, var(--sat-accent-primary))",
+    fontSize: "0.75em",
+    verticalAlign: "super",
+    lineHeight: "0",
+    cursor: "pointer",
+  },
+  ".cm-footnote-def": {
+    color: "var(--sat-text-secondary, var(--sat-text-primary))",
+  },
+  ".cm-block-id": {
+    color: "var(--sat-text-muted)",
+    fontSize: "0.85em",
+  },
   ".cm-live-html-tag": {
     color: "var(--sat-editor-accent, var(--sat-accent-primary))",
     opacity: "0.85",
@@ -71,6 +85,16 @@ export function handleInlineNode(
   collector: DecorationCollector,
 ): boolean {
   const name = node.type.name;
+
+  if (name === "FootnoteRef") {
+    collector.addMark(node.from, node.to, "cm-footnote-ref");
+    return false; // descend so FootnoteMark brackets get hidden
+  }
+
+  if (name === "BlockId") {
+    collector.addMark(node.from, node.to, "cm-block-id");
+    return true;
+  }
 
   if (name === "InlineCode") {
     collector.addMark(node.from, node.to, "cm-live-inline-code");

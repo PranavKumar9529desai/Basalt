@@ -21,6 +21,15 @@ export interface DecorationContext {
 
 /** Collected decoration ranges from all handlers, sorted later via Decoration.set(..., true) */
 export interface DecorationCollector {
+  /** Replace a range that may extend past the parsed frontier (the reading-mode
+   *  unparsed placeholder). Skipped by the frontier clamp. */
+  addReplaceUnclamped?(
+    from: number,
+    to: number,
+    widget: WidgetType,
+    block?: boolean,
+    atomic?: boolean,
+  ): void;
   addLineClass(pos: number, className: string): void;
   addMark(from: number, to: number, className: string): void;
   addReplace(

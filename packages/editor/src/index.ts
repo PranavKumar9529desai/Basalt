@@ -45,6 +45,14 @@ export {
   editorSettingsExtensions,
 } from "./editor-settings";
 export type { EditorSettings } from "./editor-settings";
+export { findSubpathOffset } from "./preview/subpath";
+export { collectNoteOutline } from "./preview/outline";
+export type { NoteOutline } from "./preview/outline";
+export {
+  captureFoldInfo,
+  foldEffectsFor,
+} from "./preview/fold-state";
+export type { FoldInfo } from "./preview/fold-state";
 
 
 export { findActiveMarkdownEditor, activeNoteTitle } from "./lib/active-editor";
@@ -56,7 +64,7 @@ export { sanitizeHtml } from "./preview/html-sanitize";
 
 export { handleTagsInLine } from "./preview/inline-marks";
 
-export { renderModeReading } from "./preview/render-mode";
+export { renderModeFacet, renderModeReading } from "./preview/render-mode";
 
 export { targetFromWikiLinkNode } from "./syntax/wiki-links";
 

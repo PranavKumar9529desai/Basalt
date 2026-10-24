@@ -82,7 +82,7 @@ function useWorkspaceState(
     ): Promise<string | null> => {
       const opts: OpenNoteOptions =
         typeof lineOrOptions === "number" ? { line: lineOrOptions } : (lineOrOptions ?? {});
-      const { line, split = false, mode = "preview" } = opts;
+      const { line, subpath, split = false, mode = "preview" } = opts;
       const route = await routeEntry(path, treeNodes);
       if (route.kind === "system") {
         await openInSystem(path);
@@ -94,6 +94,7 @@ function useWorkspaceState(
         path,
         title,
         line,
+        subpath,
         focusOnOpen: true,
         viewType: route.type,
         renameOnOpen:

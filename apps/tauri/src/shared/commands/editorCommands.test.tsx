@@ -118,6 +118,41 @@ describe("editor:find / editor:replace", () => {
     expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
   });
 
+  it("hides guarded commands from the palette in reading mode", () => {
+    useTabsStore.setState({
+      tabs: {
+        "tab-1": {
+          id: "tab-1",
+          path: "notes/a.md",
+          title: "A",
+          viewType: "markdown",
+          viewMode: "reading",
+          isPinned: false,
+          isPreview: false,
+          isDirty: false,
+          createdAt: Date.now(),
+          lastAccessedAt: Date.now(),
+        },
+      },
+      root: {
+        id: "search-test-pane",
+        type: "leaf",
+        tabGroup: {
+          id: "g1",
+          tabIds: ["tab-1"],
+          activeTabId: "tab-1",
+          previewTabId: null,
+        },
+      },
+      activePaneId: "search-test-pane",
+    });
+
+    const ids = commandService.getCommands().map((c) => c.id);
+    expect(ids).not.toContain("editor:bold");
+    expect(ids).toContain("editor:find");
+    expect(ids).toContain("editor:copy");
+  });
+
   it("blocks editor commands when focus is in an input outside CodeMirror", () => {
     const titleInput = document.createElement("input");
     titleInput.setAttribute("data-note-title", "true");

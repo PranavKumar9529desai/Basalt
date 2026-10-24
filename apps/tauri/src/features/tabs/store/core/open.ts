@@ -99,6 +99,9 @@ function reconcileIncoming(
     if (typeof note.line === "number" && existing.line !== note.line) {
       updated = { ...updated, line: note.line };
     }
+    if (note.subpath && existing.subpath !== note.subpath) {
+      updated = { ...updated, subpath: note.subpath };
+    }
     if (note.focusOnOpen && !existing.focusOnOpen) {
       updated = { ...updated, focusOnOpen: true };
     }
@@ -225,6 +228,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         history,
         historyIndex,
         line: note.line,
+        subpath: note.subpath,
         focusOnOpen: note.focusOnOpen,
         renameOnOpen: note.renameOnOpen,
       };
@@ -284,6 +288,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         history: [initialEntry],
         historyIndex: 0,
         line: note.line,
+        subpath: note.subpath,
         focusOnOpen: note.focusOnOpen,
         renameOnOpen: note.renameOnOpen,
       };

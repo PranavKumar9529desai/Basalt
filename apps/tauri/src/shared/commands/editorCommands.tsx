@@ -18,7 +18,12 @@
 import { selectAll } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import {
+  ensureSyntaxTree,
+  foldAll,
+  syntaxTree,
+  unfoldAll,
+} from "@codemirror/language";
 import { targetFromWikiLinkNode } from "@workspace/editor";
 import {
   IconBold,
@@ -137,32 +142,54 @@ keybindingService.registerAction("renameActiveNote", () => {
   if (tab) useRenameSignalStore.getState().request(tab.id);
 });
 
-function isEditorEditable(): boolean {
+interface CommandGuardOptions {
+  /** Available in reading (preview) mode. */
+  allowPreview?: boolean;
+  /** Available while the properties panel / frontmatter widget has focus. */
+  allowProperties?: boolean;
+  /** Available while the note title has focus. */
+  allowTitle?: boolean;
+}
+
+/**
+ * The one editor-command guard (Obsidian's `checkCallback` focus chain).
+ * `CommandService.getCommands()`/`execute()` already filter on it, so a
+ * guarded command disappears from the palette instead of no-opping.
+ */
+function isEditorCommandAvailable(options: CommandGuardOptions = {}): boolean {
   const view = getActiveView();
   if (!view) return false;
 
   const tab = resolveActiveTab();
-  if (tab?.viewMode === "reading") return false;
+  if (!options.allowPreview && tab?.viewMode === "reading") return false;
 
   const activeEl =
     typeof document !== "undefined" ? document.activeElement : null;
   if (!activeEl) return true;
 
+  // Search inputs are never an editor target.
+  if (activeEl.closest?.(".cm-search")) return false;
+  if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
+    return false;
+  }
+  if (!options.allowTitle && activeEl.closest?.("[data-note-title]")) {
+    return false;
+  }
   if (
-    activeEl.tagName === "INPUT" ||
-    activeEl.tagName === "TEXTAREA" ||
-    Boolean(
-      activeEl.closest?.(
-        "[data-note-title], .metadata-container, .cm-search, .cm-frontmatter-widget",
-      ),
-    )
+    !options.allowProperties &&
+    activeEl.closest?.(".metadata-container, .cm-frontmatter-widget")
   ) {
     return false;
   }
-
-
   return true;
 }
+
+function isEditorEditable(): boolean {
+  return isEditorCommandAvailable();
+}
+
+/** A row in the editor command table; guard flags ride along. */
+type EditorCommand = (typeof editorCommands)[number] & CommandGuardOptions;
 
 function wrapSelection(view: EditorView, prefix: string, suffix = prefix) {
   if (!isEditorEditable()) return;
@@ -226,7 +253,6 @@ function applyToLineStart(view: EditorView, prefix: string) {
   view.focus();
 }
 
-const hasActiveEditor = () => isEditorEditable();
 
 const editorCommands = [
   {
@@ -281,6 +307,7 @@ const editorCommands = [
   },
   {
     id: "editor:follow-link",
+    allowPreview: true,
     name: "Follow link under cursor",
     category: "Editor",
     icon: <IconLink size={16} />,
@@ -329,6 +356,7 @@ const editorCommands = [
   },
   {
     id: "editor:find",
+    allowPreview: true,
     name: "Find…",
     category: "Editor",
     icon: <IconSearch size={16} />,
@@ -339,6 +367,7 @@ const editorCommands = [
   },
   {
     id: "editor:replace",
+    allowPreview: true,
     name: "Replace…",
     category: "Editor",
     icon: <IconReplace size={16} />,
@@ -355,7 +384,34 @@ const editorCommands = [
     },
   },
   {
+    id: "editor:fold-all",
+    name: "Fold all",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view) foldAll(view);
+    },
+  },
+  {
+    id: "editor:unfold-all",
+    name: "Unfold all",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view) unfoldAll(view);
+    },
+  },
+  {
+    id: "editor:toggle-source-mode",
+    name: "Toggle source mode",
+    category: "Editor",
+    callback: () => {
+      resolveActiveController()?.toggleSourceMode();
+    },
+  },
+  {
     id: "editor:select-all",
+    allowPreview: true,
     name: "Select All",
     category: "Editor",
     icon: <IconSelect size={16} />,
@@ -373,6 +429,7 @@ const editorCommands = [
   },
   {
     id: "editor:copy",
+    allowPreview: true,
     name: "Copy",
     category: "Editor",
     icon: <IconCopy size={16} />,
@@ -398,9 +455,14 @@ const editorCommands = [
   },
 ];
 
-const commands = editorCommands.map((cmd) => ({
+const commands = (editorCommands as EditorCommand[]).map((cmd) => ({
   ...cmd,
-  checkCallback: hasActiveEditor,
+  checkCallback: () =>
+    isEditorCommandAvailable({
+      allowPreview: cmd.allowPreview,
+      allowProperties: cmd.allowProperties,
+      allowTitle: cmd.allowTitle,
+    }),
 }));
 
 commands.forEach((cmd) => commandService.register(cmd));

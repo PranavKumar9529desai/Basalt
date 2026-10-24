@@ -55,6 +55,13 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
       widgets.push(range);
       if (atomic) replaces.push(range);
     },
+    addReplaceUnclamped(from, to, widget, block = false, atomic = false) {
+      if (from >= to) return;
+      const deco = Decoration.replace({ widget, block });
+      const range = deco.range(from, to);
+      widgets.push(range);
+      if (atomic) replaces.push(range);
+    },
     addPoint(pos, widget) {
       widgets.push(Decoration.widget({ widget, side: 1 }).range(pos, pos));
     },

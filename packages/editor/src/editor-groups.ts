@@ -310,12 +310,19 @@ export function createEditorExtensionGroups(
     ],
     suggestions: [
       SUGGESTIONS_THEME,
-      createSuggestionsPlugin(onFetchLinks, onFetchTags),
+      createSuggestionsPlugin(
+        onFetchLinks,
+        onFetchTags,
+        config.onFetchNoteOutline,
+      ),
     ],
     links: [
       clickableLinksPlugin(onOpenLink),
       clickableTagsPlugin(config.onOpenTag),
-      wikilinkHoverTooltip(config.onFetchPreview),
+      wikilinkHoverTooltip(
+          config.onFetchPreview,
+          config.onRenderPreview,
+        ),
     ],
     blockWidgets: [
       ...frontmatterBlockWidgetGroup({

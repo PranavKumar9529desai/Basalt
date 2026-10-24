@@ -56,6 +56,7 @@ describe("HIDE_MARKS", () => {
       "CodeMark",
       "EmbedMark",
       "EmphasisMark",
+      "FootnoteMark",
       "HeaderMark",
       "HighlightMark",
       "InlineMathMark",
