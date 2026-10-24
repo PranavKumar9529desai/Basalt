@@ -10,6 +10,24 @@ import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
 import { frontmatterValuesEqual, isNullValue } from "./utils";
 
+/** Render `text`, tinting the first query match like the editor completion. */
+function appendMatchedSuggestion(
+  el: HTMLElement,
+  text: string,
+  query: string,
+): void {
+  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  if (at < 0) {
+    el.textContent = text;
+    return;
+  }
+  if (at > 0) el.append(document.createTextNode(text.slice(0, at)));
+  const match = document.createElement("span");
+  match.className = "cm-fm-suggestion-match";
+  match.textContent = text.slice(at, at + query.length);
+  el.append(match, document.createTextNode(text.slice(at + query.length)));
+}
+
 /**
  * Inline live frontmatter editor. Replaces the YAML frontmatter block in the
  * editor canvas (a CodeMirror replacement decoration) without altering the
@@ -269,6 +287,7 @@ export class FrontmatterWidget extends WidgetType {
         const opts: string[] =
           key === "tags" ? (tags ?? []) : (links ?? []).map((l) => l.name);
         const present = new Set(items.map(displayValue));
+        const query = add.value.trim().replace(/^#/, "");
         suggestions.replaceChildren(
           ...opts
             .filter((o) => !present.has(o))
@@ -276,7 +295,7 @@ export class FrontmatterWidget extends WidgetType {
               const option = document.createElement("button");
               option.type = "button";
               option.className = "cm-fm-suggestion";
-              option.textContent = o;
+              appendMatchedSuggestion(option, o, query);
               option.addEventListener("mousedown", (event) =>
                 event.preventDefault(),
               );

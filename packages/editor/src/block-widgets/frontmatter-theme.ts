@@ -178,6 +178,9 @@ export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
     cursor: "pointer",
     whiteSpace: "nowrap",
   },
+  ".cm-fm-suggestion-match": {
+    color: "var(--sat-editor-accent, #a78bfa)",
+  },
   ".cm-fm-suggestion:hover, .cm-fm-suggestion:focus-visible": {
     background: "var(--sat-editor-popover-active-bg, var(--sat-surface-3))",
     color: "var(--sat-editor-popover-active-text, var(--sat-text-primary))",
