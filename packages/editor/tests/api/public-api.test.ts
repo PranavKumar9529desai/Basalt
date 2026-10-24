@@ -21,6 +21,7 @@ import * as editor from "../../src/index";
 import type { FrontmatterModel as TypesFrontmatter } from "@workspace/editor/types";
 import type { PasteRichChoice as PasteChoiceType } from "@workspace/editor/paste-extension";
 const EXPECTED_VALUE_EXPORTS = [
+  "DEFAULT_EDITOR_SETTINGS",
   "activeNoteTitle",
   "attachScrollHeader",
   "buildPluginExtensions",
@@ -30,6 +31,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "contextMenuExtension",
   "createEditorExtensionGroups",
   "createEditorExtensions",
+  "editorSettingsCompartment",
+  "editorSettingsExtensions",
   "findActiveMarkdownEditor",
   "handleTagsInLine",
   "parsePluginExtension",

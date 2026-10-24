@@ -13,7 +13,7 @@ import { isInAppAsset, stemOf } from "@workspace/ui";
 import { usePluginsStore, pluginEventBus } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
 import { useSearchStore } from "../features/search";
-import { getSetting } from "../features/settings";
+import { getSetting, useSettingsStore } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
 import { appEventBridge } from "./events";
@@ -195,6 +195,21 @@ export function useViewServices(ws: AppContextValue): ViewServices {
         defaultPasteMode: getSetting("defaultPasteMode"),
         pastedUrlMode: getSetting("pastedUrlMode"),
       }),
+      getEditorSettings: () => ({
+        tabSize: getSetting("tabSize"),
+        autoPairBrackets: getSetting("autoPairBrackets"),
+        showLineNumbers: getSetting("showLineNumbers"),
+        readableLineLength: getSetting("readableLineLength"),
+      }),
+      onEditorSettingsChanged: (cb) =>
+        useSettingsStore.subscribe((state) => {
+          cb({
+            tabSize: state.values.tabSize as "2" | "4" | "tab",
+            autoPairBrackets: state.values.autoPairBrackets as boolean,
+            showLineNumbers: state.values.showLineNumbers as boolean,
+            readableLineLength: state.values.readableLineLength as boolean,
+          });
+        }),
       renameNote: ws.renameNote,
       resolveAsset: ws.vaultPath
         ? (target: string) => {

@@ -13,6 +13,7 @@ export { useSettingsModalStore } from "./store";
 export { useLiveThemePreviewStore } from "./lib/useLiveThemePreview";
 export {
   getSetting,
+  useSettingsStore,
   initSettings,
   mergeSettings,
   resetSettings,

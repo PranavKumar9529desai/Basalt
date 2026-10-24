@@ -4,7 +4,7 @@
  * is one concern so the harness can run subsets (isolation mode) and
  * attribute per-keystroke cost precisely.
  */
-import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
+import { closeBracketsKeymap } from "@codemirror/autocomplete";
 import {
   defaultKeymap,
   history,
@@ -50,6 +50,12 @@ import {
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
+import {
+  DEFAULT_EDITOR_SETTINGS,
+  editorSettingsCompartment,
+  editorSettingsExtensions,
+  type EditorSettings,
+} from "./editor-settings";
 import { BASE_EDITOR_THEME } from "./styling/base";
 import { SEARCH_PANEL_THEME } from "./styling/search-panel";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
@@ -205,6 +211,10 @@ export function createEditorExtensionGroups(
     themeExtensions,
     includeDefaultTheme = true,
   } = config;
+  const settings: EditorSettings = {
+    ...DEFAULT_EDITOR_SETTINGS,
+    ...config.settings,
+  };
   // Inject HTML typography CSS (.sat-html + .cm-content) once per editor creation.
   // Covers both block widgets and inline HTML elements rendered by the browser.
   ensureTypographyStyle();
@@ -250,7 +260,7 @@ export function createEditorExtensionGroups(
       taskListPlugin,
       keyRepeatCoalescingExtension,
       ...floatingToolbarExtension,
-      closeBrackets(),
+      editorSettingsCompartment.of(editorSettingsExtensions(settings)),
       bracketMatching(),
       indentOnInput(),
       rectangularSelection(),

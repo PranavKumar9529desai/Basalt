@@ -7,7 +7,11 @@ import {
 } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
+  DEFAULT_EDITOR_SETTINGS,
+  editorSettingsCompartment,
+  editorSettingsExtensions,
   type EditorExtensionGroups,
+  type EditorSettings,
   buildPluginExtensions,
   contextMenuExtension,
   createEditorExtensionGroups,
@@ -91,6 +95,8 @@ export class EditorController {
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
   private pluginUnsubscribe?: () => void;
+  private settingsUnsubscribe?: () => void;
+  private editorSettings: EditorSettings;
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
 
@@ -101,6 +107,8 @@ export class EditorController {
     this.keybindingService = options.keybindingService;
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
+    this.editorSettings =
+      options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
 
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
@@ -191,6 +199,12 @@ export class EditorController {
       updateListener,
     ];
 
+    if (this.services.onEditorSettingsChanged) {
+      this.settingsUnsubscribe = this.services.onEditorSettingsChanged(
+        (settings) => this.applyEditorSettings(settings),
+      );
+    }
+
     if (this.services.subscribePluginExtensions) {
       this.pluginUnsubscribe = this.services.subscribePluginExtensions(() => {
         this.updatePluginExtensions();
@@ -211,6 +225,7 @@ export class EditorController {
     onTableCursorChange?: EditorControllerOptions["onTableCursorChange"],
   ): EditorExtensionGroups {
     return createEditorExtensionGroups({
+      settings: this.editorSettings,
       onFetchLinks: this.io.onFetchLinks,
       onFetchTags: this.io.onFetchTags,
       onOpenLink: this.handleOpenLink,
@@ -1015,6 +1030,34 @@ export class EditorController {
     );
   }
 
+  /**
+   * Apply editor settings to every state this controller owns — the live view
+   * and each cached tab state. Reconfiguring only the live view would leave
+   * every other open tab on the old tab size / line-number setting until it is
+   * recreated.
+   */
+  private applyEditorSettings(settings: EditorSettings) {
+    const prev = this.editorSettings;
+    if (
+      prev.tabSize === settings.tabSize &&
+      prev.autoPairBrackets === settings.autoPairBrackets &&
+      prev.showLineNumbers === settings.showLineNumbers &&
+      prev.readableLineLength === settings.readableLineLength
+    ) {
+      return;
+    }
+    this.editorSettings = settings;
+    const effects = editorSettingsCompartment.reconfigure(
+      editorSettingsExtensions(settings),
+    );
+    if (this.view && this.currentMode === "edit") {
+      this.view.dispatch({ effects });
+    }
+    for (const [tabId, state] of this.statesRef) {
+      this.statesRef.set(tabId, state.update({ effects }).state);
+    }
+  }
+
   /** Release the view and timers (unmount). */
   destroy() {
     for (const queued of this.pendingMentionLinks.values()) {
@@ -1022,6 +1065,7 @@ export class EditorController {
     }
     this.pendingMentionLinks.clear();
     this.pluginUnsubscribe?.();
+    this.settingsUnsubscribe?.();
     this.cancelScheduledSave();
     clearTimeout(this.statsTimer);
     this.statsTimer = undefined;

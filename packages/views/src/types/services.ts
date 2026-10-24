@@ -1,4 +1,4 @@
-import type { TaskRowActionFn } from "@workspace/editor";
+import type { EditorSettings, TaskRowActionFn } from "@workspace/editor";
 import type { PastedImageData, RenameResult } from "./view-props";
 export interface FileChangeItem {
   path: string;
@@ -79,6 +79,12 @@ export interface ViewServices {
     defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
     pastedUrlMode: "smart" | "always" | "never";
   };
+  /** Current editor settings (tab size, auto-pair, line numbers, width). */
+  getEditorSettings?: () => EditorSettings;
+  /** Fires when an editor setting changes; returns an unsubscribe fn. */
+  onEditorSettingsChanged?: (
+    cb: (settings: EditorSettings) => void,
+  ) => () => void;
   /** Toggle a ```tasks``` row's checkbox at (path, line). */
   onToggleTask?: TaskRowActionFn;
   /** Open the task-edit modal for a ```tasks``` row at (path, line). */

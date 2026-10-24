@@ -186,6 +186,10 @@ export interface EditorConfig {
   ) => void;
   themeExtensions?: Extension[];
   includeDefaultTheme?: boolean;
+  /** Host-provided editor settings (tab size, auto-pair, line numbers,
+   *  readable width). Injected through `ViewServices`; never imported from
+   *  the settings feature. */
+  settings?: Partial<import("./editor-settings").EditorSettings>;
   /**
    * Parse a document's YAML frontmatter into a typed, span-annotated model.
    * Injected (not imported) so `packages/editor` stays pure. The feature

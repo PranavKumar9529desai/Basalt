@@ -1,4 +1,8 @@
 import { EditorState } from "@codemirror/state";
+import {
+  DEFAULT_EDITOR_SETTINGS,
+  type EditorSettings,
+} from "@workspace/editor";
 import { EditorView } from "@codemirror/view";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
@@ -60,7 +64,16 @@ function makeFakeView(doc = ""): {
       lastState.current = newState;
       fake.state = newState;
     },
-    dispatch(spec?: { selection?: { anchor: number } }) {
+    dispatch(spec?: {
+      selection?: { anchor: number };
+      effects?: unknown;
+    }) {
+      if (spec?.effects) {
+        fake.state = fake.state.update({
+          effects: spec.effects as never,
+        }).state;
+        lastState.current = fake.state;
+      }
       void spec?.selection?.anchor;
     },
   };
@@ -137,6 +150,37 @@ const tabB: ViewTabInfo = { id: "tab-b", path: "/v/b.md", title: "b" };
 const tick = () => new Promise((r) => setTimeout(r, 1));
 
 describe("EditorController", () => {
+  it("reconfigures every cached tab state when editor settings change", async () => {
+    let push: ((settings: EditorSettings) => void) | undefined;
+    const { controller } = makeController(tabA, {}, {
+      getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
+      onEditorSettingsChanged: (cb) => {
+        push = cb;
+        return () => {};
+      },
+    });
+    const { view, lastState } = makeFakeView();
+
+    controller.setView(view);
+    await tick();
+    expect(lastState.current.tabSize).toBe(2);
+
+    controller.setCurrentTab(tabB);
+    await controller.showTab(tabB);
+    controller.setCurrentTab(tabA);
+    await controller.showTab(tabA);
+
+    push?.({ ...DEFAULT_EDITOR_SETTINGS, tabSize: "4" });
+
+    // Cached states are updated in place, so switching away and back must
+    // surface the new tab size without recreating the state.
+    controller.setCurrentTab(tabB);
+    await controller.showTab(tabB);
+    controller.setCurrentTab(tabA);
+    await controller.showTab(tabA);
+    expect(lastState.current.tabSize).toBe(4);
+  });
+
   it("shows the active tab by reading disk into a fresh EditorState", async () => {
     const { controller, io } = makeController(tabA);
     const { view, lastState } = makeFakeView();

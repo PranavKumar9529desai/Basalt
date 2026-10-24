@@ -39,6 +39,12 @@ export type {
 } from "./block-widgets/task-query-widget";
 
 export { requestPreviewRebuild } from "./preview/live-preview";
+export {
+  DEFAULT_EDITOR_SETTINGS,
+  editorSettingsCompartment,
+  editorSettingsExtensions,
+} from "./editor-settings";
+export type { EditorSettings } from "./editor-settings";
 
 
 export { findActiveMarkdownEditor, activeNoteTitle } from "./lib/active-editor";
