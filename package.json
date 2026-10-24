@@ -46,6 +46,8 @@
   },
   "catalogs": {
     "default": {
+      "@codemirror/view": "6.39.15",
+      "@types/bun": "1.4.3",
       "react": "^19.1.0",
       "react-dom": "^19.1.0",
       "@types/react": "19.1.8",

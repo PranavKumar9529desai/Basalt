@@ -43,7 +43,7 @@
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "catalog:default",
     "@types/react": "catalog:default",
     "@types/react-dom": "catalog:default",
     "tailwindcss": "catalog:default",

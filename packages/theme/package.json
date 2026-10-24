@@ -11,7 +11,7 @@
     "import:base16": "bun run scripts/import-base16.ts"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "catalog:default",
     "typescript": "^5.0.0"
   }
 }
