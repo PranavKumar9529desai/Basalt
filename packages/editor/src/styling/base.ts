@@ -66,7 +66,6 @@ const baseTheme = EditorView.theme({
     height: "100%",
     display: "inline-flex",
     alignItems: "center",
-    // Obsidian gets this from CM's 6px line padding, which we zero.
     paddingInlineEnd: "11px",
     lineHeight: "1",
     transform: "rotate(90deg)",
