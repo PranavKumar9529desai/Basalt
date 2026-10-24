@@ -161,28 +161,9 @@
   text-decoration: none;
 }
 
-/* Folded placeholder pill (Obsidian-matched) */
-.cm-foldPlaceholder {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--sat-surface-2);
-  border: 1px solid var(--sat-layout-border);
-  color: var(--sat-text-muted);
-  border-radius: var(--sat-radius-sm, 4px);
-  padding: 0 6px;
-  margin: 0 4px;
-  font-size: 0.75em;
-  font-family: var(--sat-font-sans);
-  cursor: pointer;
-  user-select: none;
-  vertical-align: middle;
-}
-
-.cm-foldPlaceholder:hover {
-  background-color: var(--sat-surface-3);
-  color: var(--sat-text-primary);
-}
+/* Fold placeholder styling lives in the editor theme
+ * (packages/editor/src/styling/base.ts) so it wins over CM's injected
+ * `.cm-foldPlaceholder { background:#eee }` default. */
 
 /*
  * These classes are emitted by the codeSyntaxHighlighting extension.

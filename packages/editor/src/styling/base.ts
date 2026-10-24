@@ -163,7 +163,31 @@ const baseTheme = EditorView.theme({
   },
 });
 
+/**
+ * Folded-section placeholder. CM ships `.cm-foldPlaceholder` with a light
+ * `#eee` pill in `EditorView.baseTheme`; keep ours at normal theme precedence
+ * (not `baseTheme`) so it wins regardless of extension order.
+ */
+const foldPlaceholderTheme = EditorView.theme({
+  // Obsidian's folded-section placeholder is faint text, not a pill. Keep
+  // this in the editor theme: CM injects its own `.cm-foldPlaceholder`
+  // (#eee) after global CSS, so a plain stylesheet rule loses the cascade.
+  ".cm-foldPlaceholder": {
+    color: "var(--sat-text-muted)",
+    backgroundColor: "transparent",
+    border: "none",
+    marginInlineStart: "8px",
+    padding: "0",
+    cursor: "pointer",
+    userSelect: "none",
+  },
+  ".cm-foldPlaceholder:hover": {
+    color: "var(--sat-text-primary)",
+  },
+});
+
 export const BASE_EDITOR_THEME = [
   baseTheme,
+  foldPlaceholderTheme,
   syntaxHighlighting(defaultHighlightStyleOverride),
 ];
