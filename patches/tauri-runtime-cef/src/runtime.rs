@@ -3290,18 +3290,20 @@ impl<T: UserEvent> CefRuntime<T> {
       browser_command_line_args.push(("--ssl-key-log-file".to_string(), Some(String::new())));
     }
 
-    // Pinned off whenever no transport was actually configured, including the rejected
-    // port above: `RemoteDebuggingServer` consults this before it starts a server for
-    // either transport, so it also refuses a switch that reaches Chromium another way.
-    if !remote_debugging_enabled {
-      global_preferences.insert(
-        0,
-        (
-          crate::cef_impl::preferences::REMOTE_DEBUGGING_ALLOWED.to_string(),
-          serde_json::Value::Bool(false),
-        ),
-      );
-    }
+    // TODO(product-release): remove this debug preference write before the
+    // real product release; it exists only to repair stale dev profiles.
+    //
+    // Write the actual state both ways. Chromium persists
+    // `devtools.remote_debugging.allowed` in `Local State`, so a profile an
+    // earlier disabled run wrote `false` into keeps refusing the server even
+    // when the application configures a port.
+    global_preferences.insert(
+      0,
+      (
+        crate::cef_impl::preferences::REMOTE_DEBUGGING_ALLOWED.to_string(),
+        serde_json::Value::Bool(remote_debugging_enabled),
+      ),
+    );
 
     let cache_path = cache_path_override.unwrap_or_else(|| {
       let cache_base = dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
