@@ -295,17 +295,21 @@ export function buildPreviewWindow(
   // reached yet: replace the unparsed tail with a fixed-height placeholder so
   // layout does not jump when the tree grows. Editing surfaces never do this —
   // hiding editable text would be worse than a brief raw-markdown view.
-  if (!complete && tree.length < w.to && fullyRendered && w.to > tree.length) {
-    const frontierLine = doc.lineAt(tree.length);
-    const endLine = doc.lineAt(w.to);
-    const lines = Math.max(1, endLine.number - frontierLine.number + 1);
-    collector.addReplaceUnclamped?.(
-      frontierLine.from,
-      w.to,
-      unparsedPlaceholder(lines),
-      true,
-      false,
-    );
+  if (!complete && tree.length < w.to && fullyRendered) {
+    const frontierLine = doc.lineAt(Math.max(tree.length, w.from));
+    const from = Math.max(w.from, frontierLine.from);
+    const to = doc.lineAt(w.to).to;
+    if (to > from) {
+      const endLine = doc.lineAt(to);
+      const lines = Math.max(1, endLine.number - frontierLine.number + 1);
+      collector.addReplaceUnclamped?.(
+        from,
+        to,
+        unparsedPlaceholder(lines),
+        true,
+        false,
+      );
+    }
   }
 
   // Regex fallback for a frontmatter block the parser hasn't produced a node

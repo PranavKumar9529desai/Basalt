@@ -43,6 +43,8 @@ describe("syntax registry — coverage contract", () => {
     expect(ids).toContain("dql");
     expect(ids).toContain("tasks");
     expect(ids).toContain("mermaid");
+    expect(ids).toContain("footnotes");
+    expect(ids).toContain("block-id");
   });
 
   it("every declared node is produced by at least one fixture (fixtures may exercise subsets)", () => {

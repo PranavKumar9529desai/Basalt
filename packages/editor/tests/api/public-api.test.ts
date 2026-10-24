@@ -38,6 +38,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "findActiveMarkdownEditor",
   "findSubpathOffset",
   "foldEffectsFor",
+  "foldVisible",
+  "unfoldVisible",
   "handleTagsInLine",
   "parsePluginExtension",
   "pluginBlockWidgetSpec",
@@ -81,6 +83,9 @@ describe("@workspace/editor barrel — consumer contract", () => {
     // apps/tauri imports these types from the barrel — a rename or drop
     // here fails this check at build time, not at runtime.
     expectTypeOf<editor.EditorConfig>().toBeObject();
+    expectTypeOf<editor.EditorSettings>().toBeObject();
+    expectTypeOf<editor.FoldInfo>().toBeObject();
+    expectTypeOf<editor.NoteOutline>().toBeObject();
     expectTypeOf<editor.EditorExtensionGroups>().toBeObject();
     expectTypeOf<editor.ContextMenuState>().toBeObject();
     expectTypeOf<editor.TaskQuery>().toBeObject();

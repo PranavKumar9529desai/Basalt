@@ -59,6 +59,22 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
 import type { FetchLinksFn, FetchTagsFn } from "../types";
 import type { NoteOutline } from "../preview/outline";
 
+/** Insert a wikilink target, adding `]]` unless closeBrackets already did. */
+function applyLinkTarget(
+  view: EditorView,
+  text: string,
+  from: number,
+  to: number,
+): void {
+  const after = view.state.doc.sliceString(to, to + 2);
+  const hasClosing = after === "]]";
+  const insert = hasClosing ? text : `${text}]]`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length + (hasClosing ? 2 : 0) },
+  });
+}
+
 export function createSuggestionsPlugin(
   onFetchLinks?: FetchLinksFn,
   onFetchTags?: FetchTagsFn,
@@ -75,7 +91,10 @@ export function createSuggestionsPlugin(
           const linkText = linkMatch.text.slice(2);
           const hash = linkText.indexOf("#");
           const target = linkText.slice(0, hash);
-          const query = linkText.slice(hash + 1).toLowerCase();
+          const rawQuery = linkText.slice(hash + 1);
+          // The user may type `#^` to reach block ids; the ids themselves are
+          // stored without the caret.
+          const query = rawQuery.replace(/^\^/, "").toLowerCase();
           const outline = await onFetchNoteOutline(target);
           const matches = (value: string) =>
             value.toLowerCase().includes(query);
@@ -85,14 +104,24 @@ export function createSuggestionsPlugin(
               .map((heading) => ({
                 label: `#${heading}`,
                 detail: "Heading",
-                apply: `${target}#${heading}`,
+                apply: (
+                  view: EditorView,
+                  _completion: Completion,
+                  from: number,
+                  to: number,
+                ) => applyLinkTarget(view, `${target}#${heading}`, from, to),
               })),
             ...outline.blocks
               .filter(matches)
               .map((block) => ({
                 label: `#^${block}`,
                 detail: "Block",
-                apply: `${target}#^${block}`,
+                apply: (
+                  view: EditorView,
+                  _completion: Completion,
+                  from: number,
+                  to: number,
+                ) => applyLinkTarget(view, `${target}#^${block}`, from, to),
               })),
           ];
           return {

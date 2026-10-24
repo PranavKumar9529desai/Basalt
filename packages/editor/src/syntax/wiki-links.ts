@@ -1,5 +1,4 @@
 import { syntaxTree } from "@codemirror/language";
-import { findSubpathOffset } from "../preview/subpath";
 import type { EditorState } from "@codemirror/state";
 import { EditorView, hoverTooltip } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
@@ -95,25 +94,17 @@ export const wikiLinkExtension: MarkdownConfig = {
  * then trims. Mirrors `embedTargetFromWikiLink` so clicking a link and
  * resolving an embed yield the same target. Returns null when empty.
  */
-export interface WikiLinkTarget {
-  /** Note path/name; empty for a same-note `[[#Heading]]` link. */
-  path: string;
-  /** `#Heading` or `#^block-id` part, without the leading `#`. */
-  subpath?: string;
-}
-
-export function parseWikiLinkTarget(inner: string): WikiLinkTarget | null {
-  const noAlias = inner.split("|")[0];
-  const hash = noAlias.indexOf("#");
-  const path = (hash >= 0 ? noAlias.slice(0, hash) : noAlias).trim();
-  const subpath = hash >= 0 ? noAlias.slice(hash + 1).trim() : "";
-  if (!path && !subpath) return null;
-  return { path, ...(subpath ? { subpath } : {}) };
-}
-
-export function normalizeWikiLinkTarget(inner: string): string | null {
-  return parseWikiLinkTarget(inner)?.path || null;
-}
+export {
+  normalizeWikiLinkTarget,
+  parseWikiLinkTarget,
+  type WikiLinkTarget,
+} from "./wiki-target";
+import {
+  normalizeWikiLinkTarget,
+  parseWikiLinkTarget,
+  type WikiLinkTarget,
+} from "./wiki-target";
+import { navigateWikiTarget } from "../preview/wiki-navigation";
 
 /**
  * Lookup target of a `WikiLink` node from its syntax span — the canonical
@@ -198,19 +189,16 @@ export function clickableLinksPlugin(
         }
         if (!parsed) return false;
 
-        if (!parsed.path) {
-          // Same-note `[[#Heading]]` / `[[#^block]]`: scroll locally.
-          const offset = findSubpathOffset(view.state, parsed.subpath ?? "");
-          if (offset === null) return false;
-          view.dispatch({
-            selection: { anchor: offset },
-            effects: EditorView.scrollIntoView(offset, { y: "start" }),
-          });
-        } else {
+        if (!parsed.path && !parsed.subpath) return false;
+        if (parsed.path) {
+          // Keep the injected opener in charge of note opens; the shared
+          // navigator handles same-note subpath jumps.
           onOpenLink(parsed.path, {
             split: isModifier,
             subpath: parsed.subpath,
           });
+        } else {
+          navigateWikiTarget(view, parsed, isModifier);
         }
         // Prevent default cursor movement if we are actually navigating
         event.preventDefault();

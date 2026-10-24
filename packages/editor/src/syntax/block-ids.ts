@@ -25,7 +25,7 @@ export const blockIdExtension: MarkdownConfig = {
         }
         if (i === pos + 1) return -1;
         const id = cx.slice(pos + 1, i);
-        if (!/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(id)) return -1;
+        if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(id)) return -1;
         // A block id is a line suffix: only whitespace may follow it.
         for (let j = i; j < cx.end; j++) {
           const ch = cx.char(j);

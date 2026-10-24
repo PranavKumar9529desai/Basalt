@@ -106,6 +106,9 @@ export class EditorController {
   private editorSettings: EditorSettings;
   /** Per-tab raw-source mode (command-only; never a topbar view mode). */
   private sourceModeRef = new Map<string, boolean>();
+  private consumedSubpathRef = new Map<string, string>();
+  private readonly setContextMenuState: EditorControllerOptions["setContextMenuState"];
+  private readonly onTableCursorChange?: EditorControllerOptions["onTableCursorChange"];
   /** Folded line ranges per tab, in memory only (Obsidian persists per file;
    *  this is the per-open-tab version). */
   private foldRef = new Map<string, FoldInfo>();
@@ -119,6 +122,8 @@ export class EditorController {
     this.keybindingService = options.keybindingService;
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
+    this.setContextMenuState = options.setContextMenuState;
+    this.onTableCursorChange = options.onTableCursorChange;
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
 
@@ -226,7 +231,7 @@ export class EditorController {
     this.initialState = EditorState.create({
       doc: "",
       extensions: this.extensions,
-    });
+    }).update({ effects: this.settingsEffects() }).state;
   }
 
   /** Edit-mode extension groups. The constructor wires two callback-only
@@ -337,6 +342,9 @@ export class EditorController {
    * Scroll position and undo history survive the switch (CM6 reuses the state). */
   setMode(mode: "edit" | "reading", force = false) {
     if (!force && mode === this.currentMode) return;
+    if (this.currentTab && this.view) {
+      this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
+    }
     this.currentMode = mode;
     const view = this.view;
     if (!view) return;
@@ -382,12 +390,12 @@ export class EditorController {
   ): () => void {
     let disposed = false;
     let view: EditorView | null = null;
-    let observer: MutationObserver | null = null;
 
+    // CodeMirror calls the tooltip view's destroy() when the tooltip is
+    // removed, so the tooltip itself is the lifecycle owner — no global DOM
+    // observer needed.
     const dispose = () => {
       disposed = true;
-      observer?.disconnect();
-      observer = null;
       view?.destroy();
       view = null;
     };
@@ -398,7 +406,13 @@ export class EditorController {
         container.textContent = "Note not found";
         return;
       }
-      const text = await this.io.readFile(resolved.path);
+      let text: string;
+      try {
+        text = await this.io.readFile(resolved.path);
+      } catch {
+        if (!disposed) container.textContent = "Preview unavailable";
+        return;
+      }
       if (disposed || !container.isConnected) return;
       const state = EditorState.create({
         doc: text,
@@ -418,15 +432,18 @@ export class EditorController {
         ],
       });
       view = new EditorView({ state, parent: container });
-      observer = new MutationObserver(() => {
-        if (!container.isConnected) dispose();
-      });
-      if (typeof document !== "undefined") {
-        observer.observe(document.body, { childList: true, subtree: true });
-      }
     })();
 
     return dispose;
+  }
+
+  /** Reveal a tab's subpath once; a later link to the same tab with a new
+   *  subpath still reveals (the stored value differs). */
+  private revealSubpathOnce(tab: ViewTabInfo): void {
+    if (!tab.subpath) return;
+    if (this.consumedSubpathRef.get(tab.id) === tab.subpath) return;
+    this.consumedSubpathRef.set(tab.id, tab.subpath);
+    this.revealSubpath(tab.subpath);
   }
 
   /** Scroll to and select a wiki-link subpath (`#Heading` / `#^block`). */
@@ -441,8 +458,8 @@ export class EditorController {
   }
 
   /** Reapply a tab's captured fold ranges after its state is shown again. */
-  private restoreFolds(tabId: string): void {
-    const info = this.foldRef.get(tabId);
+  private restoreFolds(path: string): void {
+    const info = this.foldRef.get(path);
     if (!info || !this.view) return;
     const effects = foldEffectsFor(this.view.state, info);
     if (effects.length > 0) this.view.dispatch({ effects });
@@ -480,14 +497,25 @@ export class EditorController {
 
   /** Edit-mode extensions, including the source-mode facet for this tab. */
   private editModeExtensions(): Extension[] {
-    const groups = this.editGroups();
+    const groups = this.editGroups(this.onTableCursorChange);
     return [
       ...groups.input,
       ...groups.suggestions,
       ...groups.links,
       ...groups.blockWidgets,
+      // Constructor-only in the initial list, but a source/mode reconfigure
+      // rebuilds this array — dropping it would silently disable the context
+      // menu until remount.
+      contextMenuExtension(this.setContextMenuState),
       ...(this.isSourceMode() ? [renderModeFacet.of("source")] : []),
     ];
+  }
+
+  /** Settings reconfigure effect for this controller's current values. */
+  private settingsEffects() {
+    return editorSettingsCompartment.reconfigure(
+      editorSettingsExtensions(this.editorSettings),
+    );
   }
 
   /** Apply the opening tab's view mode. Skips the reconfigure + forced preview
@@ -498,8 +526,23 @@ export class EditorController {
    * opens still reconfigure unconditionally — their states are created with
    * the edit facets and need the reading restyle. */
   private setTabMode(mode: "edit" | "reading") {
-    if (mode === "edit" && this.currentMode === "edit") return;
+    if (mode === "edit" && this.currentMode === "edit") {
+      this.syncSourceMode();
+      return;
+    }
     this.setMode(mode, true);
+  }
+
+  /** Ensure the live edit compartment matches the active tab's source flag. */
+  private syncSourceMode(): void {
+    if (!this.view || this.currentMode !== "edit") return;
+    const wanted = this.isSourceMode();
+    const active = this.view.state.facet(renderModeFacet) === "source";
+    if (wanted === active) return;
+    this.view.dispatch({
+      effects: this.modeCompartment.reconfigure(this.editModeExtensions()),
+    });
+    requestPreviewRebuild(this.view);
   }
 
   /** Update the status-bar doc stats off the open critical path — the count
@@ -566,7 +609,7 @@ export class EditorController {
   setCurrentTab(tab: ViewTabInfo | null) {
     if (this.currentTab?.id !== tab?.id && this.currentTab && this.view) {
       this.statesRef.set(this.currentTab.id, this.view.state);
-      this.foldRef.set(this.currentTab.id, captureFoldInfo(this.view.state));
+      this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
     }
     this.currentTab = tab;
   }
@@ -787,7 +830,7 @@ export class EditorController {
         view.setState(cached);
         this.applyPendingMentionLinks(t.path);
         this.setTabMode(t.viewMode ?? "edit");
-        this.restoreFolds(t.id);
+        this.restoreFolds(t.path);
         this.queueDocStats(cached.doc.toString());
         this.applySelectionStats(cached);
         view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
@@ -798,7 +841,7 @@ export class EditorController {
           title: t.title,
         });
         if (t.line) this.revealLine(t.line);
-        if (t.subpath) this.revealSubpath(t.subpath);
+        this.revealSubpathOnce(t);
         if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
         return;
       }
@@ -829,7 +872,7 @@ export class EditorController {
       const state = EditorState.create({
         doc: text,
         extensions: this.extensions,
-      });
+      }).update({ effects: this.settingsEffects() }).state;
       noteOpenTrace.mark("EditorState.create done");
       this.statesRef.set(t.id, state);
       if (isLiveDirty) {
@@ -839,7 +882,7 @@ export class EditorController {
       this.applyPendingMentionLinks(t.path);
       noteOpenTrace.mark("view.setState done");
       this.setTabMode(t.viewMode ?? "edit");
-      this.restoreFolds(t.id);
+      this.restoreFolds(t.path);
       this.queueDocStats(text);
       this.applySelectionStats(state);
       // Reset scroll asynchronously on the next animation frame so CodeMirror's
@@ -857,7 +900,7 @@ export class EditorController {
         title: t.title,
       });
       if (t.line) this.revealLine(t.line);
-      if (t.subpath) this.revealSubpath(t.subpath);
+      this.revealSubpathOnce(t);
     } catch (err) {
       const pending = this.pendingMentionLinks.get(t.path);
       this.pendingMentionLinks.delete(t.path);
@@ -1132,7 +1175,7 @@ export class EditorController {
       const state = EditorState.create({
         doc: text,
         extensions: this.extensions,
-      });
+      }).update({ effects: this.settingsEffects() }).state;
       this.statesRef.set(t.id, state);
       view.setState(state);
       this.applyPendingMentionLinks(t.path);
@@ -1203,6 +1246,12 @@ export class EditorController {
       this.view.dispatch({ effects });
     }
     for (const [tabId, state] of this.statesRef) {
+      // The active tab's cache is a snapshot from its last save/show; the live
+      // view is the source of truth after the dispatch above.
+      if (tabId === this.currentTab?.id && this.view) {
+        this.statesRef.set(tabId, this.view.state);
+        continue;
+      }
       this.statesRef.set(tabId, state.update({ effects }).state);
     }
   }

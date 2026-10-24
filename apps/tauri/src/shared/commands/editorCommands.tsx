@@ -18,12 +18,8 @@
 import { selectAll } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
-import {
-  ensureSyntaxTree,
-  foldAll,
-  syntaxTree,
-  unfoldAll,
-} from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { foldVisible, unfoldVisible } from "@workspace/editor";
 import { targetFromWikiLinkNode } from "@workspace/editor";
 import {
   IconBold,
@@ -167,6 +163,10 @@ function isEditorCommandAvailable(options: CommandGuardOptions = {}): boolean {
     typeof document !== "undefined" ? document.activeElement : null;
   if (!activeEl) return true;
 
+  // The command palette's own input is where commands are chosen from;
+  // treating it as "not the editor" would filter out every editor command
+  // from the palette and make selection fail its guard.
+  if (activeEl.closest?.('[role="combobox"]')) return true;
   // Search inputs are never an editor target.
   if (activeEl.closest?.(".cm-search")) return false;
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
@@ -317,6 +317,7 @@ const editorCommands = [
   },
   {
     id: "editor:open-link-in-new-split",
+    allowPreview: true,
     name: "Open link under cursor in new split",
     category: "Editor",
     icon: <IconExternalLink size={16} />,
@@ -367,7 +368,6 @@ const editorCommands = [
   },
   {
     id: "editor:replace",
-    allowPreview: true,
     name: "Replace…",
     category: "Editor",
     icon: <IconReplace size={16} />,
@@ -389,7 +389,7 @@ const editorCommands = [
     category: "Editor",
     callback: () => {
       const view = getActiveView();
-      if (view) foldAll(view);
+      if (view) foldVisible(view);
     },
   },
   {
@@ -398,7 +398,7 @@ const editorCommands = [
     category: "Editor",
     callback: () => {
       const view = getActiveView();
-      if (view) unfoldAll(view);
+      if (view) unfoldVisible(view);
     },
   },
   {

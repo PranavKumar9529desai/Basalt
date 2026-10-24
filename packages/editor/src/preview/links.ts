@@ -7,7 +7,7 @@ import {
   wikiLinkTargetFromNode,
   type WikiLinkTarget,
 } from "../syntax/wiki-links";
-import { findSubpathOffset } from "./subpath";
+import { navigateWikiTarget } from "./wiki-navigation";
 import { openTagFacet, openExternalLinkFacet } from "../facets";
 /**
  * ViewPlugin that intercepts clicks on wikilinks, markdown links, and
@@ -119,17 +119,5 @@ function openWikiTarget(
   target: WikiLinkTarget,
   split: boolean,
 ): void {
-  if (!target.path) {
-    const offset = findSubpathOffset(view.state, target.subpath ?? "");
-    if (offset !== null) {
-      view.dispatch({
-        selection: { anchor: offset },
-        effects: EditorView.scrollIntoView(offset, { y: "start" }),
-      });
-    }
-    return;
-  }
-  view.state
-    .facet(openLinkFacet)
-    ?.(target.path, { split, subpath: target.subpath });
+  navigateWikiTarget(view, target, split);
 }

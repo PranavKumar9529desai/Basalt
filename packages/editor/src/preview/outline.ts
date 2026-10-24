@@ -27,7 +27,7 @@ export function collectNoteOutline(text: string): NoteOutline {
     ) {
       headings.push(line.trim());
     }
-    const block = /(?:^|\s)\^([A-Za-z0-9][A-Za-z0-9-]*)\s*$/.exec(line);
+    const block = /(?:^|\s)\^([A-Za-z][A-Za-z0-9-]*)\s*$/.exec(line);
     if (block) blocks.push(block[1]);
   }
   return { headings, blocks };

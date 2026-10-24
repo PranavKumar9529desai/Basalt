@@ -14,7 +14,7 @@ class UnparsedPlaceholderWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const el = document.createElement("div");
-    el.className = "cm-unparsed-placeholder";
+    el.className = "cm-unparsed-placeholder is-loading";
     el.setAttribute("aria-hidden", "true");
     // ~1.6em per line: close enough to reserve scroll height until the parse
     // catches up; exact text metrics are not available before layout.

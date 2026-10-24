@@ -348,6 +348,21 @@
     "icon": "IconH3"
   },
   {
+    "id": "editor:fold-all",
+    "name": "Fold all",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:unfold-all",
+    "name": "Unfold all",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:toggle-source-mode",
+    "name": "Toggle source mode",
+    "category": "Editor"
+  },
+  {
     "id": "editor:find",
     "name": "Find…",
     "category": "Editor",

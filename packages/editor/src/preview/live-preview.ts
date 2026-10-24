@@ -175,8 +175,20 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     const composing = tr.state.field(compositionField, false) ?? false;
     const pointerHeld = tr.state.field(pointerHoldField, false) ?? false;
     if (composing || pointerHeld) {
-      if (!tr.docChanged) return value;
-      return mapPreviewBuild(value, tr.changes);
+      const mapped = tr.docChanged
+        ? mapPreviewBuild(value, tr.changes)
+        : value;
+      // Effects that arrived during the gate are not lost: the window/focus
+      // are recorded so the rebuild on release uses the latest viewport.
+      if (
+        mapped.window.from === window.from &&
+        mapped.window.to === window.to &&
+        mapped.hasFocus === hasFocus &&
+        mapped.mode === mode
+      ) {
+        return mapped;
+      }
+      return { ...mapped, window, hasFocus, mode };
     }
 
     if (
