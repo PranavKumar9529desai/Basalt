@@ -185,6 +185,17 @@ export class FrontmatterWidget extends WidgetType {
       );
       return cb;
     }
+    if (
+      (entry.key === "tags" || entry.key === "aliases") &&
+      hasType(v, "text")
+    ) {
+      const items = v.value
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .map(inferValue);
+      return this.renderList(entry.key, items);
+    }
     if (hasType(v, "list")) {
       return this.renderList(entry.key, v.items);
     }
