@@ -9,12 +9,12 @@ architecture, fresh Obsidian-Properties research, the WASM keystroke path, and
 the generic **block-widget kernel** (rule 14, below) that generalizes the
 frontmatter widget to any presentational/replacive block feature.
 
-Implementation status: **rules 1–4, 6–11, and 14 are shipped** (synchronous
+Implementation status: **rules 1–4, 6–11, 14, and 15 are shipped** (synchronous
 WASM keystroke parse, `FrontmatterModel` with UTF-16 spans, span-scoped
-`surgicalEdit`, the block-widget kernel, inline Properties widget, and the
-frontmatter link/tag extraction fix). Rules 5 (vault-wide type registry +
-per-note-type schemas), 12 (per-type field registry), and 13 (auto-date
-maintenance) remain deferred.
+`surgicalEdit`, the block-widget kernel, inline Properties widget, scalar/list
+tag suggestions, and the frontmatter link/tag extraction fix). Rules 5
+(vault-wide type registry + per-note-type schemas), 12 (per-type field
+registry), and 13 (auto-date maintenance) remain deferred.
 
 ## Context
 
@@ -284,6 +284,15 @@ safe, and extensible to future property types:
     frontmatter spec lives in `block-widgets/frontmatter.ts` and is registered by
     the `blockWidgets` extension group; read-only previews register the same spec
     under the `frontmatterDimMode` facet to keep the tinted-YAML presentation.
+15. **Tags/aliases use the list field for both scalar and list YAML (added
+    2026-10-24).** A comma-separated scalar `tags`/`aliases` value renders
+    through the same chips + add-field UI as a YAML list: the widget splits on
+    commas and passes the items to `renderList`, which owns debounced
+    `onFetchTags`/`onFetchLinks`, generation guards, and the suggestion
+    dropdown. Editing the field normalizes it to a YAML list. Suggestion rows
+    tint the first query match with the editor accent token, matching the
+    in-content completion style. Invariant: the scalar branch never builds a
+    plain text input for these two keys.
 
 ### Layer map
 

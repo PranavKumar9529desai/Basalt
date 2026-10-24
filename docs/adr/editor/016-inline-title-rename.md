@@ -10,15 +10,15 @@
 
 ADR-008 shipped instant note creation but left naming as a hole: a note is
 created as `Untitled`, `Untitled 1`, … and the only way to rename it was a
-(disabled) tree context-menu item. Obsidian's answer is the **inline title** —
+(disabled) tree context-menu item. The **inline title** is the answer —
 a UI element above the editor showing the filename, editable in place, that
 renames the file on commit and updates when the file is renamed elsewhere.
 
 Three interacting requirements shaped the design:
 
-1. **Rename must be a single, atomic, recorded action.** Obsidian rewrites
-   `[[wikilinks]]` in _other_ notes when you rename (its backup-misrename bug
-   made this table-stakes). A rename is one user intent and must mutate the
+1. **Rename must be a single, atomic, recorded action.** A rename rewrites
+   `[[wikilinks]]` in _other_ notes; a backup-misrename failure made this
+   table-stakes. A rename is one user intent and must mutate the
    filesystem, the graph, the index, and the UI consistently.
 2. **The title must never touch the typing hot path.** The editor's
    <16ms-typing model (ADR-013/ADR-012) requires a React-free CodeMirror
@@ -52,13 +52,17 @@ The title is a React component mounted via `createRoot` into a slot element
 in the **`.cm-sizer`**, above `.cm-contentContainer`, so it scrolls with the
 document. The editor gains a `data-basalt-title`
 attribute that selects the scroller-title layout. `attachScrollHeader`
-mirrors Obsidian: `.cm-sizer > [title, .cm-contentContainer > [.cm-gutters,
+uses the tree: `.cm-sizer > [title, .cm-contentContainer > [.cm-gutters,
 .cm-content]]`. Reparenting content requires a patched `@codemirror/view`
 gutter insertion (it inserts relative to `contentDOM.parentNode` instead of
 `scrollDOM`); without it, `setState` throws and the gutter plugin dies.
 Selection and cursor layers are absolutely positioned and direction-agnostic,
 so CM6 stays the sole scroll owner with virtualization and the controller's
-`scrollDOM` logic untouched. The `packages/editor` helper `attachScrollHeader(view, slot)`
+`scrollDOM` logic untouched. The patch is version-keyed to
+`@codemirror/view` 6.39.15 and covers all four gutter attachment sites
+(constructor, after-gutter creation, and both viewport-sync reinserts); the
+`gutter-reparent` integration test pins the patch to the DOM tree. Upgrading
+CodeMirror requires refreshing the patch and rerunning that test. The `packages/editor` helper `attachScrollHeader(view, slot)`
 owns insertion/cleanup + the layout flag; the leaf owns the React root's
 lifecycle and re-renders it per tab (`key={tab.id}`).
 
@@ -76,8 +80,7 @@ Rejected alternatives, and why:
   outer container, losing CM's virtualized-dom rendering (whole documents
   emitted into the DOM) — a direct violation of the 25k-note goal.
 - **Content-prefixed `# heading`**. The implicit-h1 approach pollutes the
-  document and breaks the "title ∉ markdown content" rule Obsidian itself
-  follows (ADR-008).
+  document and breaks the "title ∉ markdown content" rule (ADR-008).
 
 ### One-shot parse-free "rename on open"
 
@@ -102,7 +105,7 @@ mirroring the existing transient `line` flag:
 Display mode shows the note's live title (read through `getTabInfo`, so a
 rename elsewhere updates it immediately). Clicking swaps to an edit input
 with the name selected. **Enter** commits, **Esc** cancels, **blur** commits
-if the name changed (Obsidian semantics). An interrupted edit is committed
+if the name changed (commit-on-blur semantics). An interrupted edit is committed
 fire-and-forget on unmount so tab switches never silently drop a rename.
 Backend errors (e.g. "a note named 'X' already exists") render inline and keep
 the input in edit mode with the name re-selected. Commit is idempotent and

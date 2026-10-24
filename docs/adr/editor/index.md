@@ -15,3 +15,4 @@
 | [047](047-paste-cleaning-format-paste.md) |  |
 | [066](066-multi-pane-document-synchronization.md) |  |
 | [085](085-window-scoped-editor-presentation.md) | Window-scoped editor presentation (supersedes ADR-012 rule 3 / ADR-033 lazy rows) |
+| [086](086-inline-fold-indicators.md) | Inline fold indicators, atomic folded ranges, document-wide fold commands |
