@@ -29,7 +29,6 @@ const baseTheme = EditorView.theme({
     backgroundColor: "transparent !important",
     color: "var(--sat-text-muted)",
     border: "none",
-    borderRight: "1px solid var(--sat-layout-divider)",
   },
   ".cm-lineNumbers .cm-gutterElement": {
     padding: "0 12px 0 0",
@@ -51,17 +50,25 @@ const baseTheme = EditorView.theme({
     scrollbarGutter: "stable",
     fontFamily: "var(--sat-font-prose, var(--sat-font-sans))",
   },
-  // Scroller-injected inline title (ADR-016): the scroller is a flex row by
-  // default; column direction stacks the title slot above the content so it
-  // scrolls with the document.
+  // Scroller-injected inline title (ADR-016). The scroller MUST keep CM's
+  // row layout: gutters and content are siblings. Turning it into a column
+  // makes the gutter a full-height block between the title and the content —
+  // exactly the gap that appeared once line numbers were enabled.
+  // Instead, wrap the title onto its own full-width flex line; the gutter and
+  // content stay side-by-side on the next line, centered as a group.
   "&[data-basalt-title] .cm-scroller": {
-    flexDirection: "column",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignContent: "flex-start",
+    justifyContent: "center",
   },
-  "&[data-basalt-title] .cm-scroller > .cm-content": {
-    width: "100%",
-    maxWidth: "var(--sat-editor-readable-width, 700px)",
-    marginInline: "auto",
+  "&[data-basalt-title] .cm-content": {
+    marginInline: "0",
     flex: "0 0 auto",
+  },
+  "&[data-basalt-title] .cm-gutters": {
+    height: "auto",
+    alignSelf: "stretch",
   },
   ".cm-scroller-title": {
     flex: "0 0 auto",
@@ -70,6 +77,16 @@ const baseTheme = EditorView.theme({
     marginInline: "auto",
     boxSizing: "border-box",
     marginBottom: "var(--sat-editor-property-title-gap, 0.5em)",
+  },
+  // Title row on its own line. The asymmetric padding keeps the title's left
+  // edge aligned with the content column once the gutter sits to its left.
+  "&[data-basalt-title] .cm-scroller > .cm-scroller-title": {
+    flex: "0 0 100%",
+    width: "100%",
+    maxWidth: "none",
+    margin: "0",
+    paddingInline:
+      "max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 + 16px)) max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 - 16px))",
   },
   ".cm-content": {
     fontFamily: "inherit",
