@@ -159,6 +159,14 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       refreshBlockWidgets();
       if (viewRef.current) requestPreviewRebuild(viewRef.current);
 
+      // Every externally written document invalidates this pane's cached copy,
+      // so activating its tab re-reads instead of serving bytes that no longer
+      // match the file. Dirty copies are kept — the conflict path below owns
+      // that decision, and discarding them would lose edits.
+      for (const changedPath of batch.paths) {
+        controller.invalidateDocumentPath(changedPath);
+      }
+
       const active = tabRef.current;
       if (!active || !batch.paths.has(active.path)) return;
 

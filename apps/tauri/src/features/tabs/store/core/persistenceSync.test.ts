@@ -111,4 +111,24 @@ describe("persistenceSync slice", () => {
       expect(root.children[1].size).toBeCloseTo(0.3, 5);
     }
   });
+  it("updateTabPaths rewrites history entries so back-nav never targets a dead path", () => {
+    const id = store.getState().openPinned({ path: "docs/a.md", title: "a" });
+    store.getState().pushTabHistory(id, {
+      path: "docs/b.md",
+      title: "b",
+      viewType: "markdown",
+    });
+
+    store.getState().updateTabPaths([{ from: "docs/a.md", to: "notes/a.md" }]);
+
+    const tab = store.getState().tabs[id];
+    expect(tab.path).toBe("docs/b.md");
+    // The history entry a back-nav would replay must follow the move; a stale
+    // path there opens a file that no longer exists.
+    const moved = store.getState().tabs[id];
+    expect(moved.history?.map((entry) => entry.path)).toEqual([
+      "notes/a.md",
+      "docs/b.md",
+    ]);
+  });
 });

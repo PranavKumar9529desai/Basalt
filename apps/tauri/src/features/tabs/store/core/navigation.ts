@@ -1,10 +1,24 @@
 import type { StateCreator } from "zustand";
-import type { TabId, NavigationHistoryEntry } from "../../types";
+import type { TabId, NavigationHistoryEntry, TabModel } from "../../types";
 import type { TabsState } from "../types";
 import { findLeaf } from "../../lib/layoutTree";
 
 function nowMs() {
   return Date.now();
+}
+
+/**
+ * Mint the next document epoch for a tab whose path is being rewritten.
+ *
+ * Minted ONLY when the path actually changes: a same-path history move (line
+ * jump, block target) keeps the epoch, so the editor's cached state for the
+ * current document stays valid and a dirty buffer is not discarded. Rename and
+ * move deliberately do NOT mint (an in-place path repoint of the same
+ * document, handled by `updateTabPaths`).
+ */
+function docEpochFor(tab: TabModel, nextPath: string): number {
+  const current = tab.docEpoch ?? 0;
+  return nextPath === tab.path ? current : current + 1;
 }
 
 function resolveActiveTabId(
@@ -52,6 +66,7 @@ export const createNavigationSlice: StateCreator<
             viewMode: targetEntry.viewMode ?? tab.viewMode,
             line: targetEntry.line,
             historyIndex: nextIndex,
+            docEpoch: docEpochFor(tab, targetEntry.path),
             lastAccessedAt: nowMs(),
           },
         },
@@ -87,6 +102,7 @@ export const createNavigationSlice: StateCreator<
             viewMode: targetEntry.viewMode ?? tab.viewMode,
             line: targetEntry.line,
             historyIndex: nextIndex,
+            docEpoch: docEpochFor(tab, targetEntry.path),
             lastAccessedAt: nowMs(),
           },
         },
@@ -116,6 +132,7 @@ export const createNavigationSlice: StateCreator<
             viewMode: targetEntry.viewMode ?? tab.viewMode,
             line: targetEntry.line,
             historyIndex: index,
+            docEpoch: docEpochFor(tab, targetEntry.path),
             lastAccessedAt: nowMs(),
           },
         },
@@ -164,6 +181,7 @@ export const createNavigationSlice: StateCreator<
             line: entry.line,
             history: truncated,
             historyIndex: newIndex,
+            docEpoch: docEpochFor(tab, entry.path),
             lastAccessedAt: nowMs(),
           },
         },

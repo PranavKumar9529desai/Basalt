@@ -21,6 +21,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
+import { editorControllerRegistry } from "../features/editor";
 import type { FlatTreeNode, OptimisticTreeAction } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import type { UseVaultMutationsReturn } from "../features/vault";
@@ -152,7 +153,10 @@ export function useWorkspace({
           to: `${destinationPath}${suffix}`.replace(/^\/+/, ""),
         });
       }
-      if (moves.length > 0) state.updateTabPaths(moves);
+      if (moves.length > 0) {
+        state.updateTabPaths(moves);
+        for (const { from, to } of moves) editorControllerRegistry.rekeyPath(from, to);
+      }
     },
     [],
   );
@@ -167,6 +171,10 @@ export function useWorkspace({
       invokeRename: () => Promise<RenameNodeResult>,
     ): Promise<RenameResult> => {
       try {
+        // Flush the document BEFORE the move lands: afterwards the old path no
+        // longer resolves, so a pending autosave would fail against a dead path
+        // (or be captured against the wrong one) and strand the edits.
+        await editorControllerRegistry.flushPathIfDirty(oldPath);
         const result = await invokeRename();
         await refreshTree();
         const state = useTabsStore.getState();
@@ -176,7 +184,14 @@ export function useWorkspace({
         if (result.moved) {
           moves.push(...result.moved.map(([from, to]) => ({ from, to })));
         }
-        if (moves.length > 0) state.updateTabPaths(moves);
+        if (moves.length > 0) {
+          state.updateTabPaths(moves);
+          // Move the pending save bookkeeping with the document, or the
+          // debounced save keeps firing at the dead path.
+          for (const { from, to } of moves) {
+            editorControllerRegistry.rekeyPath(from, to);
+          }
+        }
         return { ok: true, path: result.path };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

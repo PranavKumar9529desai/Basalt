@@ -108,6 +108,26 @@ class EditorControllerRegistry {
   }
 
   /**
+   * Move pending save bookkeeping when a document's path changes (rename or
+   * move). Without this a debounced save keeps firing for the dead path while
+   * the live path has no timer at all — the edit then waits for blur or close.
+   *
+   * The timer's callback captured the OLD path, so the entry cannot simply be
+   * re-keyed: it is cancelled and re-armed under the new path.
+   */
+  rekeyPath(from: string, to: string): void {
+    if (this.saveTimers.has(from)) {
+      this.cancelScheduledSave(from);
+      this.scheduleSave(to);
+    }
+    const inFlight = this.inFlightSaves.get(from);
+    if (inFlight) {
+      this.inFlightSaves.delete(from);
+      this.inFlightSaves.set(to, inFlight);
+    }
+  }
+
+  /**
    * Execute a single in-flight disk save for `path`. Coalesces simultaneous
    * requests and queues a follow-up save if edits arrive mid-flight.
    */
@@ -118,13 +138,12 @@ class EditorControllerRegistry {
       return inFlight;
     }
     let targetController: EditorController | undefined;
+    const docPathOf = (controller: EditorController) =>
+      controller.getAppliedDocPath?.() ?? controller.activeTab?.()?.path;
 
     // 1. Prefer focused active view displaying this path
     for (const controller of this.controllers.values()) {
-      if (
-        controller.activeTab?.()?.path === path &&
-        controller.getView?.()?.hasFocus
-      ) {
+      if (docPathOf(controller) === path && controller.getView?.()?.hasFocus) {
         targetController = controller;
         break;
       }
@@ -133,7 +152,7 @@ class EditorControllerRegistry {
     // 2. Prefer source pane if it is actively displaying this path
     if (!targetController && sourcePaneId) {
       const source = this.controllers.get(sourcePaneId);
-      if (source && source.activeTab?.()?.path === path) {
+      if (source && docPathOf(source) === path) {
         targetController = source;
       }
     }
@@ -141,7 +160,7 @@ class EditorControllerRegistry {
     // 3. Fall back to any active view displaying this path
     if (!targetController) {
       for (const controller of this.controllers.values()) {
-        if (controller.activeTab?.()?.path === path) {
+        if (docPathOf(controller) === path) {
           targetController = controller;
           break;
         }

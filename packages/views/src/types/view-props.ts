@@ -17,6 +17,16 @@ export interface ViewTabInfo {
    * Position in the tab's navigation history (Obsidian parity).
    */
   historyIndex?: number;
+  /**
+   * Which document this tab currently names (session-scoped, never persisted).
+   * Minted in the same store transition that repoints `path`; views compare it
+   * for equality to decide whether a cached document is still valid. A tab id
+   * cannot serve that purpose — history navigation keeps the id and swaps the
+   * document. Rename/move keeps the epoch (same document).
+   *
+   * Per tab, per pane. Never compare across panes; never persist.
+   */
+  docEpoch?: number;
   /** Transient: focus the note body once after opening. Not persisted. */
   focusOnOpen?: boolean;
   /**

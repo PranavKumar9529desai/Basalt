@@ -87,7 +87,7 @@ describe("useDebouncedDocument", () => {
       { wrapper: wrapper(services) },
     );
 
-    act(() => result.current.markLoaded());
+    act(() => result.current.markLoaded(TAB.path));
     act(() => {
       result.current.triggerSave();
       result.current.triggerSave();
@@ -121,7 +121,7 @@ describe("useDebouncedDocument", () => {
       { wrapper: wrapper(services) },
     );
 
-    act(() => result.current.markLoaded());
+    act(() => result.current.markLoaded(TAB.path));
     act(() => result.current.triggerSave());
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -144,7 +144,7 @@ describe("useDebouncedDocument", () => {
     );
 
     // Clean loaded tab closes without touching the disk.
-    act(() => result.current.markLoaded());
+    act(() => result.current.markLoaded(TAB.path));
     act(() => unmount());
     expect(persist).not.toHaveBeenCalled();
 
@@ -158,7 +158,7 @@ describe("useDebouncedDocument", () => {
         }),
       { wrapper: wrapper(services) },
     );
-    act(() => dirty.current.markLoaded());
+    act(() => dirty.current.markLoaded(TAB.path));
     act(() => dirty.current.triggerSave());
     act(() => unmountDirty());
 
@@ -201,12 +201,50 @@ describe("useDebouncedDocument", () => {
       { wrapper: wrapper(services) },
     );
 
-    act(() => result.current.markLoaded());
+    act(() => result.current.markLoaded(TAB.path));
     act(() => result.current.triggerSave());
     // Unmount before the debounce fires — flush must still persist.
     act(() => unmount());
 
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist).toHaveBeenCalledWith({ board: ["pending"] });
+  });
+
+  it("repoint flushes the outgoing document to ITS path, never the incoming one", async () => {
+    // History back/forward and renames repoint the tab in place. The cleanup
+    // closure sees the NEW path in its refs but still holds the OLD payload —
+    // persisting through the incoming path's closure writes one document's
+    // bytes over another document's file.
+    const services = makeServices();
+    const writes: Array<{ path: string; doc: { doc: string } }> = [];
+    const { result, rerender, unmount } = renderHook(
+      ({ tab }: { tab: typeof TAB }) =>
+        useDebouncedDocument({
+          tab,
+          debounceMs: 400,
+          serialize: () => ({ doc: tab.path }),
+          persist: async (doc) => {
+            writes.push({ path: tab.path, doc: doc as { doc: string } });
+          },
+        }),
+      { wrapper: wrapper(services), initialProps: { tab: TAB } },
+    );
+
+    act(() => result.current.markLoaded(TAB.path));
+    act(() => result.current.triggerSave());
+
+    // Repoint before the autosave window elapses.
+    act(() => {
+      rerender({ tab: { ...TAB, path: "notes/other.md" } });
+    });
+
+    expect(writes).toEqual([
+      { path: TAB.path, doc: { doc: "notes/n.md" } },
+    ]);
+
+    // The incoming document loads and, once clean, unmount writes nothing.
+    act(() => result.current.markLoaded("notes/other.md"));
+    act(() => unmount());
+    expect(writes).toHaveLength(1);
   });
 });

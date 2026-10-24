@@ -128,7 +128,7 @@ export function useCanvasScene({
         setNodes(mapped.nodes);
         setEdges(mapped.edges);
         loadedRef.current = true;
-        markLoaded();
+        markLoaded(tab.path);
         if (mapped.nodes.length > 0) {
           requestAnimationFrame(() =>
             reactFlowInstance.fitView({ padding: 0.2, duration: 200 }),

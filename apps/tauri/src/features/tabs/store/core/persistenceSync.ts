@@ -36,12 +36,28 @@ export const createPersistenceSyncSlice: StateCreator<
       const nextTabs: Record<TabId, TabModel> = {};
       for (const [id, tab] of Object.entries(state.tabs)) {
         const to = byFrom.get(tab.path);
-        if (!to) {
+        // History entries are path snapshots too, and they belong to tabs whose
+        // OWN path may not have moved — a tab sitting on B can still hold A in
+        // its stack. A stale entry opens a path that no longer exists.
+        const history = tab.history?.map((entry) => {
+          const movedTo = byFrom.get(entry.path);
+          return movedTo
+            ? { ...entry, path: movedTo, title: label(movedTo) }
+            : entry;
+        });
+        const historyChanged =
+          history !== undefined &&
+          history.some((entry, index) => entry !== tab.history?.[index]);
+        if (!to && !historyChanged) {
           nextTabs[id] = tab;
           continue;
         }
         changed = true;
-        nextTabs[id] = { ...tab, path: to, title: label(to) };
+        nextTabs[id] = {
+          ...tab,
+          ...(to ? { path: to, title: label(to) } : {}),
+          ...(history && historyChanged ? { history } : {}),
+        };
       }
       if (!changed) return state;
       return {

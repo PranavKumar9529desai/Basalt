@@ -11,6 +11,7 @@ import { EditorController } from "./controller";
 import { openLinkedNote } from "./linkFetch";
 import type { EditorControllerOptions, NoteIO } from "./types";
 import { useActiveNoteStore } from "../../store/activeNote";
+import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 
 // showTab awaits the frontmatter WASM loader, which can't resolve in vitest's
 // SSR build (the `?init` import is a Vite-only URL). Stub it to resolve
@@ -454,24 +455,58 @@ describe("EditorController", () => {
     expect(io.setSaveStatus).not.toHaveBeenCalledWith("saving");
     expect(io.setSaveStatus).toHaveBeenCalledTimes(0);
   });
-  it("history back/forward (in-place repoint) cold-reads the entry's doc instead of the id-keyed cache", async () => {
-    // A tab navigated A → B with a stable id; back to A arrives as the same
-    // tab id with path + historyIndex reverted. Regression: the cached
-    // EditorState was served by id, leaving the header on A while the body
-    // still showed B's document.
+  it("history back renders the entry's document, never the tab's previous one", async () => {
+    // A tab navigated A → B with a stable id; back to A arrives as the same id
+    // with a minted docEpoch. The cache is keyed by DOCUMENT, so the repoint is
+    // a lookup that either hits A or misses and re-reads — it can never serve
+    // B's text under A's title (the reported desync).
     const { controller, io } = makeController(tabA);
     const { view, lastState } = makeFakeView();
     controller.setView(view);
-    await tick(); // A ("disk content") cached under tab-a
+    await tick(); // A ("disk content") cached
 
-    const atB = { ...tabA, path: "/v/b.md", title: "b", historyIndex: 1 };
+    const atB = {
+      ...tabA,
+      path: "/v/b.md",
+      title: "b",
+      historyIndex: 1,
+      docEpoch: 1,
+    };
     io.readFile = vi.fn().mockResolvedValue("b content");
     controller.setCurrentTab(atB);
     await controller.showTab(atB);
     expect(lastState.current.doc.toString()).toBe("b content");
 
-    const backAtA = { ...tabA, historyIndex: 0 };
+    const backAtA = { ...tabA, historyIndex: 0, docEpoch: 2 };
     io.readFile = vi.fn().mockResolvedValue("disk content");
+    controller.setCurrentTab(backAtA);
+    await controller.showTab(backAtA);
+
+    expect(lastState.current.doc.toString()).toBe("disk content");
+    // A was still cached: the hit is the CORRECT document.
+    expect(io.readFile).not.toHaveBeenCalled();
+  });
+
+  it("history back re-reads when the target document was evicted", async () => {
+    const { controller, io } = makeController(tabA);
+    const { view, lastState } = makeFakeView();
+    controller.setView(view);
+    await tick();
+
+    const atB = {
+      ...tabA,
+      path: "/v/b.md",
+      title: "b",
+      historyIndex: 1,
+      docEpoch: 1,
+    };
+    io.readFile = vi.fn().mockResolvedValue("b content");
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB);
+
+    controller.discardDocument("/v/a.md");
+    io.readFile = vi.fn().mockResolvedValue("disk content");
+    const backAtA = { ...tabA, historyIndex: 0, docEpoch: 2 };
     controller.setCurrentTab(backAtA);
     await controller.showTab(backAtA);
 
@@ -479,9 +514,204 @@ describe("EditorController", () => {
     expect(lastState.current.doc.toString()).toBe("disk content");
   });
 
-  it("rename repoint (path change, same historyIndex) keeps the cached doc hot", async () => {
-    // updateTabPaths repoints a renamed note's path in place WITHOUT touching
-    // historyIndex — the cache must survive so undo/scroll/dirty persist.
+  it("history back survives a prune running between the repoint and the show", async () => {
+    // The store bumps `persistVersion` on navigateBack; onTabStructureChanged
+    // fires synchronously from that bump and prunes BEFORE React re-renders.
+    // Prune is keyed by document and can only drop what no tab names, so it
+    // cannot invalidate or resurrect a cached document.
+    const live = new Map<string, ViewTabInfo>();
+    const { controller, io } = makeController(tabA, {}, {
+      getOpenTabIds: () => new Set(live.keys()),
+      getOpenTabPaths: () => new Set([...live.values()].map((t) => t.path)),
+      getTabInfo: (id) => live.get(id) ?? null,
+    });
+    const { view, lastState } = makeFakeView();
+    controller.setView(view);
+    await tick();
+    expect(lastState.current.doc.toString()).toBe("disk content");
+
+    const atB = {
+      ...tabA,
+      path: "/v/b.md",
+      title: "b",
+      historyIndex: 1,
+      docEpoch: 1,
+    };
+    live.set(atB.id, atB);
+    io.readFile = vi.fn().mockResolvedValue("b content");
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB);
+    expect(lastState.current.doc.toString()).toBe("b content");
+
+    const backAtA = { ...tabA, historyIndex: 0, docEpoch: 2 };
+    live.set(backAtA.id, backAtA);
+    controller.prune();
+
+    io.readFile = vi.fn().mockResolvedValue("stale disk content");
+    controller.setCurrentTab(backAtA);
+    await controller.showTab(backAtA);
+
+    expect(lastState.current.doc.toString()).toBe("disk content");
+  });
+
+  it("a late read for the previous document cannot clobber the current one", async () => {
+    let resolveB: (text: string) => void = () => {};
+    const { controller, io } = makeController(tabA);
+    io.readFile = vi.fn((path: string) =>
+      path === "/v/b.md"
+        ? new Promise<string>((resolve) => {
+            resolveB = resolve;
+          })
+        : Promise.resolve("disk content"),
+    );
+    const { view, lastState } = makeFakeView();
+    controller.setView(view);
+    await tick();
+
+    const atB = {
+      ...tabA,
+      path: "/v/b.md",
+      title: "b",
+      docEpoch: 1,
+    };
+    controller.setCurrentTab(atB);
+    const pendingB = controller.showTab(atB); // B's read stays in flight
+
+    const backAtA = { ...tabA, docEpoch: 2 };
+    controller.setCurrentTab(backAtA);
+    await controller.showTab(backAtA);
+    expect(lastState.current.doc.toString()).toBe("disk content");
+
+    resolveB("b content");
+    await pendingB;
+
+    expect(lastState.current.doc.toString()).toBe("disk content");
+  });
+
+  it("a save for the incoming document never reads the outgoing document's view state", async () => {
+    // Between the repoint and the async swap the store already names B while
+    // the view still renders A. Reading `view.state` for B would write A's
+    // text over B's file.
+    const { controller, io } = makeController(tabA);
+    const { view } = makeFakeView();
+    controller.setView(view);
+    await tick();
+    io.saveFile = vi.fn().mockResolvedValue(undefined);
+
+    let resolveB: (text: string) => void = () => {};
+    io.readFile = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveB = resolve;
+        }),
+    );
+    const atB = { ...tabA, path: "/v/b.md", title: "b", docEpoch: 1 };
+    controller.setCurrentTab(atB);
+    const pendingShow = controller.showTab(atB); // B's read stays in flight
+
+    await controller.executeSave(atB.path);
+    // Nothing may be written: B has no cached content yet and the live view is
+    // still A's document.
+    expect(io.saveFile).not.toHaveBeenCalled();
+
+    resolveB("b content");
+    await pendingShow;
+
+    await controller.executeSave(atB.path);
+    expect(io.saveFile).toHaveBeenCalledWith(atB.path, "b content");
+  });
+
+  it("a pending autosave cannot outlive the repoint and re-save the incoming doc", async () => {
+    vi.useFakeTimers();
+    const { controller, io } = makeController(tabA);
+    const { view } = makeFakeView();
+    controller.setView(view);
+    await vi.advanceTimersByTimeAsync(1);
+    io.saveFile = vi.fn().mockResolvedValue(undefined);
+    controller.markPathDirty(tabA.path);
+
+    const atB = { ...tabA, path: "/v/b.md", title: "b", docEpoch: 1 };
+    io.readFile = vi.fn().mockResolvedValue("b content");
+    controller.scheduleSave();
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB); // repoint completes; A was flushed on the way
+
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+
+    // A was written once, on the swap; the dead timer must not write again —
+    // and above all never at B's path.
+    expect(io.saveFile).toHaveBeenCalledTimes(1);
+    expect(io.saveFile).toHaveBeenCalledWith(tabA.path, "disk content");
+    vi.useRealTimers();
+  });
+
+  it("two tabs on one document share the cached document, so neither goes stale", async () => {
+    // A split + moveTabToPane clone gives one pane two tabs naming one file
+    // (`tab:x.md#clone-1`). Per-tab caches kept two divergent states: editing
+    // in one left the other showing the pre-edit text on activation.
+    const { controller, io } = makeController(tabA);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    view.dispatch({ changes: { from: 0, insert: "EDIT " } });
+
+    const clone = { ...tabA, id: "tab:a.md#clone-1" };
+    io.readFile = vi.fn().mockResolvedValue("disk content");
+    controller.setCurrentTab(clone);
+    await controller.showTab(clone);
+
+    expect(io.readFile).not.toHaveBeenCalled();
+    expect(view.state.doc.toString()).toBe("EDIT disk content");
+
+    controller.destroy();
+    parent.remove();
+  });
+
+  it("an external write invalidates the cached copy, but never a dirty one", async () => {
+    const { controller, io } = makeController(tabA);
+    const { view, lastState } = makeFakeView();
+    controller.setView(view);
+    await tick();
+
+    const atB = {
+      ...tabA,
+      id: "tab-b",
+      path: "/v/b.md",
+      title: "b",
+    };
+    io.readFile = vi.fn().mockResolvedValue("b content");
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB);
+    controller.setCurrentTab(tabA);
+    await controller.showTab(tabA);
+
+    // Clean cached copy: dropped, so activation re-reads the file.
+    controller.invalidateDocumentPath("/v/b.md");
+    io.readFile = vi.fn().mockResolvedValue("b v2");
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB);
+    expect(io.readFile).toHaveBeenCalledWith("/v/b.md");
+    expect(lastState.current.doc.toString()).toBe("b v2");
+
+    // Dirty copy: kept — the conflict banner owns that decision, and silently
+    // dropping it would lose the user's edits.
+    controller.setCurrentTab(tabA);
+    await controller.showTab(tabA);
+    controller.markPathDirty("/v/b.md");
+    controller.invalidateDocumentPath("/v/b.md");
+    io.readFile = vi.fn().mockResolvedValue("b v3");
+    controller.setCurrentTab(atB);
+    await controller.showTab(atB);
+    expect(io.readFile).not.toHaveBeenCalled();
+    expect(lastState.current.doc.toString()).toBe("b v2");
+  });
+
+  it("rename repoint (path change, same docEpoch) keeps the cached doc hot", async () => {
+    // updateTabPaths repoints a renamed note's path in place WITHOUT minting a
+    // new docEpoch — the cache must survive so undo/scroll/dirty persist.
     const { controller, io } = makeController(tabA);
     const { view, lastState } = makeFakeView();
     controller.setView(view);

@@ -51,7 +51,7 @@ describe("useDebouncedDocument", () => {
     );
 
     act(() => {
-      result.current.markLoaded();
+      result.current.markLoaded("/test.md");
     });
 
     expect(result.current.isLoaded).toBe(true);

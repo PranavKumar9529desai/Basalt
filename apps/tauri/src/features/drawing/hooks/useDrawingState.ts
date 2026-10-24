@@ -121,14 +121,14 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
         };
         setInitialData(sceneDataRef.current);
         setRawMarkdownState(payload.raw_markdown);
-        markLoaded();
+        markLoaded(tab.path);
       } catch (err) {
         console.error("Failed to load drawing:", err);
         if (isCancelled) return;
         fallback();
         setInitialData(sceneDataRef.current);
         setRawMarkdownState("");
-        markLoaded();
+        markLoaded(tab.path);
       }
     }
 

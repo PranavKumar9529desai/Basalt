@@ -55,6 +55,21 @@ export interface TabModel {
   history?: NavigationHistoryEntry[];
   /** Current index in the history stack. */
   historyIndex?: number;
+  /**
+   * Which DOCUMENT this tab currently names, as a monotonically minted number
+   * (session-scoped, never persisted).
+   *
+   * A tab id is a path snapshot taken at creation (`tab:${path}`) and history
+   * navigation repoints the same id to a different document, so the id can
+   * NOT answer "is the cached EditorState still mine?". This is the token that
+   * can: it is minted in the exact `set()` that rewrites `path`, and compared
+   * for equality — never diffed, never refreshed by another subsystem.
+   *
+   * Scope: per tab, in-memory only. It is NOT a cross-pane or durable document
+   * id (each pane caches its own copy, other layers key by path). Rename/move
+   * keeps it (same document, new path) so undo/dirty survive.
+   */
+  docEpoch?: number;
   /** Transient: line to reveal once on open. Not persisted. */
   line?: number;
   /** Transient: subpath to reveal once on open. Not persisted. */

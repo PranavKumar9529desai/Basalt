@@ -227,6 +227,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         lastAccessedAt: timestamp,
         history,
         historyIndex,
+        docEpoch: 0,
         line: note.line,
         subpath: note.subpath,
         focusOnOpen: note.focusOnOpen,
@@ -287,6 +288,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         lastAccessedAt: timestamp,
         history: [initialEntry],
         historyIndex: 0,
+        docEpoch: 0,
         line: note.line,
         subpath: note.subpath,
         focusOnOpen: note.focusOnOpen,
@@ -357,6 +359,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         lastAccessedAt: timestamp,
         history: [initialEntry],
         historyIndex: 0,
+        docEpoch: 0,
       };
 
       const paneId =

@@ -1,109 +1,56 @@
 import type { EditorState } from "@codemirror/state";
 
 /**
- * Per-tab editor caches owned by EditorView. Extracted from the
- * component so the prune-on-close logic is unit-testable without a
- * CodeMirror render.
+ * Cache bookkeeping for the editor's per-pane document store.
  *
- * Why prune at all: dropping a closed tab's `states` entry (a full
- * EditorState — document text plus undo history) frees it instead of
- * letting every note you've ever opened linger for the session.
- *
- * - `states` holds the live EditorState per tab (undo/cursor/scroll survive tab
- *   switches)
- * - `scroll` caches the scroll offset per tab
- * - `dirty` tracks tabs with unsaved edits
- * - `tabMeta` caches {path, name} so a background tab saves to the right file
- *   even after a move repoints the tab's path in place (stable id)
+ * Keyed by DOCUMENT (its path), never by tab id. A tab id is a path snapshot
+ * taken at creation and history navigation repoints it to a different
+ * document, so anything keyed by id has to reconstruct "which document is
+ * this?" from remembered fields — the exact inference that let a stale
+ * document render under a new title. Keyed by document, the answer IS the key.
  */
-export interface TabCaches<T = EditorState> {
-  states: Map<string, T>;
-  scroll: Map<string, number>;
+export interface DocCaches<T = EditorState> {
+  docs: Map<string, T>;
   dirty: Set<string>;
-  tabMeta: Map<string, { path: string; name: string; historyIndex?: number }>;
-}
-
-/** Read-only view of the tab structure EditorView asks the workspace for. */
-export interface TabStructureSource {
-  getOpenTabIds(): Set<string>;
-  getOpenTabPaths(): Set<string>;
-  getTabInfo(id: string): { path: string; title: string } | null;
 }
 
 /**
- * Drop caches for tabs that are no longer open. A tab counts as "open" if its
- * id is present OR (for move/repaint safety) its cached path is still an open
- * path.
+ * Drop cached documents that no open tab in any pane names, flushing the dirty
+ * ones first so a forced close never loses edits.
  *
- * Dirty closed tabs are flush-saved (fire-and-forget) before their state is
- * dropped, so a forced close never loses edits. Cached metadata is refreshed
- * from live tab info first, because a move repoints a tab's path in place
- * (stable id) and the stale cached path would otherwise cause a wrong-save or
- * an over-eager prune.
+ * `saveDoc` receives the document key: saves are keyed by document too, so the
+ * flush lands on the file the cached text came from.
  */
-export function pruneClosedTabCaches<T>(
-  caches: TabCaches<T>,
-  source: TabStructureSource,
-  saveTab: (id: string) => void | Promise<void>,
+export function pruneClosedDocs<T>(
+  caches: DocCaches<T>,
+  openPaths: Set<string>,
+  saveDoc: (docKey: string) => void,
 ): void {
-  const openIds = source.getOpenTabIds();
-  const openPaths = source.getOpenTabPaths();
-
-  // Refresh metadata first: a move repoints a tab's path in place (stable id),
-  // so cached {path} snapshots can be stale for background tabs that are about
-  // to be flush-saved or pruned below.
-  for (const id of caches.states.keys()) {
-    const info = source.getTabInfo(id);
-    if (!info) continue;
-    const meta = caches.tabMeta.get(id);
-    if (!meta || meta.path !== info.path || meta.name !== info.title) {
-      // Keep historyIndex across the refresh — showTab reads it to tell a
-      // history back/forward doc swap from a same-doc rename repoint.
-      caches.tabMeta.set(id, {
-        path: info.path,
-        name: info.title,
-        historyIndex: meta?.historyIndex,
-      });
-    }
-  }
-
-  for (const id of caches.states.keys()) {
-    // Match on path as well as id: if a future rename/move feature rekeys tabs
-    // (id derives from path), the old id disappears while the note itself is
-    // still open - pruning it would drop live state.
-    const meta = caches.tabMeta.get(id);
-    if (openIds.has(id) || (meta && openPaths.has(meta.path))) continue;
-    if (caches.dirty.has(id)) void saveTab(id);
-    caches.states.delete(id);
-    caches.scroll.delete(id);
-    caches.dirty.delete(id);
-  }
-
-  for (const [id, meta] of caches.tabMeta) {
-    if (!openIds.has(id) && !openPaths.has(meta.path)) {
-      caches.tabMeta.delete(id);
-    }
+  // Deleting the current entry while iterating a Map is safe (its iterator
+  // advances past removed keys), so no snapshot copy is needed.
+  for (const docKey of caches.docs.keys()) {
+    if (openPaths.has(docKey)) continue;
+    if (caches.dirty.has(docKey)) saveDoc(docKey);
+    caches.docs.delete(docKey);
+    caches.dirty.delete(docKey);
   }
 }
 
 /**
- * Evict oldest clean EditorStates when cached states exceed `maxStates` (LRU).
- *
- * Prevents memory leaks and unbound heap growth when users open dozens of notes.
- * - Dirty tabs with unsaved edits are NEVER evicted.
- * - The currently active tab is NEVER evicted.
- * - Evicted tabs are seamlessly re-loaded from disk on demand when switched to.
+ * Bound the cache in LRU order (Map insertion order; `showTab` re-inserts a hit
+ * to keep the active document newest). The rendered document and dirty
+ * documents are never evicted — evicting a dirty one would strand its edits
+ * behind a cold read.
  */
-export function evictLruStates<T>(
-  caches: TabCaches<T>,
-  activeTabId: string | undefined,
-  maxStates = 10,
+export function evictLruDocs<T>(
+  caches: DocCaches<T>,
+  activeKey: string | null,
+  maxDocs = 10,
 ): void {
-  if (caches.states.size <= maxStates) return;
-
-  for (const id of caches.states.keys()) {
-    if (caches.states.size <= maxStates) break;
-    if (id === activeTabId || caches.dirty.has(id)) continue;
-    caches.states.delete(id);
+  if (caches.docs.size <= maxDocs) return;
+  for (const docKey of caches.docs.keys()) {
+    if (caches.docs.size <= maxDocs) return;
+    if (docKey === activeKey || caches.dirty.has(docKey)) continue;
+    caches.docs.delete(docKey);
   }
 }

@@ -34,6 +34,33 @@ export function useDebouncedDocument<T>({
   const persistRef = useRef(persist);
   persistRef.current = persist;
 
+  /** Path this view currently names (updated every render). */
+  const pathRef = useRef(tab.path);
+  pathRef.current = tab.path;
+  /** Path of the document the loaded payload belongs to. A repoint must flush
+   *  THIS document through ITS OWN persist closure — flushing the outgoing
+   *  payload through the incoming path's closure writes one document's bytes
+   *  over another's file. */
+  const docPathRef = useRef<string | null>(null);
+  /** Per-document persist/serialize pair, captured at the render where the
+   *  view named that document. */
+  const flushersRef = useRef(
+    new Map<string, { persist: (doc: T) => Promise<void>; serialize: () => T }>(),
+  );
+  flushersRef.current.set(tab.path, { persist, serialize });
+
+  // Read through getters: a cleanup must see the document that was loaded at
+  // flush time, which by definition is only known then (not at effect setup).
+  const getDocPath = useCallback(() => docPathRef.current, []);
+  const getFlusher = useCallback(
+    (docPath: string) => flushersRef.current.get(docPath),
+    [],
+  );
+  const forgetFlusher = useCallback(
+    (docPath: string) => flushersRef.current.delete(docPath),
+    [],
+  );
+
   const saveTimeoutRef = useRef<TimerHandle | null>(null);
   const isLoadedRef = useRef(false);
   const isDirtyRef = useRef(false);
@@ -45,14 +72,17 @@ export function useDebouncedDocument<T>({
       clearTimeout(saveTimeoutRef.current);
       saveTimeoutRef.current = null;
     }
+    const docPath = getDocPath();
+    const flusher = docPath ? getFlusher(docPath) : undefined;
     try {
-      await persistRef.current(serializeRef.current());
+      if (flusher) await flusher.persist(flusher.serialize());
+      else await persistRef.current(serializeRef.current());
       isDirtyRef.current = false;
       servicesRef.current?.markTabDirty(tab.id, false);
     } catch (e) {
       console.error("Failed to save document", e);
     }
-  }, [tab.id]);
+  }, [tab.id, getDocPath, getFlusher]);
 
   const triggerSave = useCallback(() => {
     if (!isLoadedRef.current) return;
@@ -68,12 +98,19 @@ export function useDebouncedDocument<T>({
     }, debounceMs);
   }, [saveNow, tab.id, debounceMs]);
 
-  const markLoaded = useCallback(() => {
-    isLoadedRef.current = true;
-    isDirtyRef.current = false;
-    setIsLoaded(true);
-    servicesRef.current?.markTabDirty(tab.id, false);
-  }, [tab.id]);
+  /** `loadedPath` is the document the payload was read from — never the path
+   *  the view names now (a read can outlive the repoint that superseded it). */
+  const markLoaded = useCallback(
+    (loadedPath: string) => {
+      if (loadedPath !== pathRef.current) return;
+      docPathRef.current = loadedPath;
+      isLoadedRef.current = true;
+      isDirtyRef.current = false;
+      setIsLoaded(true);
+      servicesRef.current?.markTabDirty(tab.id, false);
+    },
+    [tab.id],
+  );
 
   useEffect(() => {
     isLoadedRef.current = false;
@@ -82,17 +119,24 @@ export function useDebouncedDocument<T>({
   }, [tab.path]);
 
   useEffect(() => {
+    const tabId = tab.id;
     return () => {
       if (saveTimeoutRef.current !== null) {
         clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = null;
       }
-      if (isLoadedRef.current && isDirtyRef.current) {
-        persistRef.current(serializeRef.current()).catch(console.error);
-        servicesRef.current?.markTabDirty(tab.id, false);
+      const docPath = getDocPath();
+      const flusher = docPath ? getFlusher(docPath) : undefined;
+      if (isLoadedRef.current && isDirtyRef.current && flusher) {
+        flusher.persist(flusher.serialize()).catch(console.error);
+        servicesRef.current?.markTabDirty(tabId, false);
       }
+      if (docPath) forgetFlusher(docPath);
+      docPathRef.current = null;
+      isLoadedRef.current = false;
+      isDirtyRef.current = false;
     };
-  }, [tab.id, tab.path]);
+  }, [tab.id, tab.path, getDocPath, getFlusher, forgetFlusher]);
 
   return { isLoaded, markLoaded, saveNow, triggerSave };
 }
@@ -146,7 +190,7 @@ export function useDocumentModel<T>({
       } catch (e) {
         console.error(`Failed to load ${label}`, e);
       }
-      markLoaded();
+      markLoaded(tab.path);
     })();
   }, [tab.path, markLoaded, label]);
 

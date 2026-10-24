@@ -29,7 +29,7 @@ import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import type { FoldInfo } from "@workspace/editor";
-import { pruneClosedTabCaches, evictLruStates } from "../../lib/pruneCache";
+import { pruneClosedDocs, evictLruDocs } from "../../lib/pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../../lib/frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../../lib/saveManager";
 import { openExternalUrl, openLinkedNote } from "./linkFetch";
@@ -59,13 +59,16 @@ installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
  * Single owner of the EditorView and the per-tab caching layer.
  *
  * Why caches, and why a class:
- * - Tabs must survive switches with undo history, cursor, and scroll intact.
- *   That state is deliberately kept OUT of React — the document lives in CM
- *   and typing must never re-render the leaf (the 16ms latency budget).
- * - The per-tab `EditorState` cache is a Map keyed by tab id. Dropping closed
- *   tabs' entries prevents closed documents (full text + undo history) from
- *   lingering until a remount; dirty ones are flush-saved first so a forced
- *   close never loses edits.
+ * - Documents must survive switches with undo history, cursor, and scroll
+ *   intact. That state is deliberately kept OUT of React — the document lives
+ *   in CM and typing must never re-render the leaf (the 16ms latency budget).
+ * - The `EditorState` cache is a Map keyed by DOCUMENT (its path), because a
+ *   tab id is only a path snapshot: history navigation repoints it to another
+ *   document while the id stays put. Keyed by document, "is this cache entry
+ *   still the one I want?" is a lookup, never a diff of remembered fields.
+ *   Tab-scoped state (mode, source, scroll, subpath) stays keyed by tab id.
+ * - Prune drops documents no open tab names, flushing dirty ones first so a
+ *   forced close never loses edits.
  * - Saves always read the cache's current state, never a stale snapshot, so
  *   a save can't "succeed" while persisting pre-edit content.
  *
@@ -87,15 +90,37 @@ export class EditorController {
 
   private view: EditorView | null = null;
   private currentTab: ViewTabInfo | null;
-  private statesRef: Map<string, EditorState> = new Map();
-  private tabMetaRef = new Map<
-    string,
-    { path: string; name: string; historyIndex?: number }
-  >();
+  /**
+   * Cached documents, keyed by DOCUMENT (the canonical path).
+   *
+   * The key IS the identity: "is this state still the document the tab names?"
+   * is a lookup in this map, never a comparison of remembered snapshots. Two
+   * tabs on one note share an entry; a repoint simply looks up the new key and
+   * misses (cold read) instead of reusing the old document.
+   *
+   * Scope: per pane (one controller per pane). Cross-pane sharing stays
+   * path-mirrored through the registry — two panes hold two independent
+   * EditorStates for the same document by design (CM6 states are not shareable).
+   */
+  private docs = new Map<string, EditorState>();
+  /** tabId -> the document it currently names + its epoch. Display metadata
+   *  lives in the store; this only maps id → docKey. */
+  private tabMetaRef = new Map<string, { docKey: string; docEpoch?: number }>();
   private scrollRef = new Map<string, number>();
-  private dirtyRef = new Set<string>();
+  /** Unsaved edits, keyed by DOCUMENT: a doc is dirty regardless of which tab
+   *  is showing it. */
+  private dirtyDocs = new Set<string>();
+  /**
+   * The document currently handed to the EditorView. Saves MUST read
+   * `view.state` only when this matches the document being written: between a
+   * tab repoint and the async swap, `currentTab` already names the incoming
+   * document while the view still renders the outgoing one.
+   */
+  private appliedDoc: { tabId: string; docKey: string } | null = null;
   private pendingMentionLinks = new Map<string, PendingMentionLink[]>();
   private saveTimer: number | NodeJS.Timeout | undefined;
+  /** The document the debounced autosave was armed for (see `scheduleSave`). */
+  private pendingSave: { tabId: string; docKey: string } | null = null;
   private statsTimer: number | NodeJS.Timeout | undefined;
   private selectionTimer: number | NodeJS.Timeout | undefined;
   private selectionStatsTimer: NodeJS.Timeout | undefined;
@@ -109,8 +134,8 @@ export class EditorController {
   private consumedSubpathRef = new Map<string, string>();
   private readonly setContextMenuState: EditorControllerOptions["setContextMenuState"];
   private readonly onTableCursorChange?: EditorControllerOptions["onTableCursorChange"];
-  /** Folded line ranges per tab, in memory only (Obsidian persists per file;
-   *  this is the per-open-tab version). */
+  /** Folded line ranges per DOCUMENT, in memory only (folds are a property of
+   *  the text, so they survive tab switches and renames via `rekeyDoc`). */
   private foldRef = new Map<string, FoldInfo>();
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
@@ -130,33 +155,35 @@ export class EditorController {
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
       onEdit: (tabId, state, isRemote, changes) => {
-        // Sync the per-tab cache with the edited state. Saves read from the
-        // cache — without this they'd write against the pre-edit doc (save
-        // "succeeds" but persists stale content).
-        this.statesRef.set(tabId, state);
-        const wasDirty = this.dirtyRef.has(tabId);
+        // Mirror the edited state into the document cache. Saves read from the
+        // cache — without this they'd persist the pre-edit document.
+        const docKey = this.docKeyForTab(tabId);
+        if (docKey) this.docs.set(docKey, state);
+        const wasDirty = docKey ? this.dirtyDocs.has(docKey) : false;
         if (!wasDirty) {
-          this.dirtyRef.add(tabId);
+          if (docKey) this.dirtyDocs.add(docKey);
           this.services.markTabDirty(tabId, true);
           this.io.setSaveStatus("unsaved");
         }
 
-        const activePath = this.currentTab?.path;
-        if (!isRemote && activePath) {
-          // Direct transaction forwarding to sibling views viewing the same note (ADR-066)
+        // Broadcast by the DOCUMENT that actually changed, not by whatever the
+        // store's active tab happens to name: during a repoint swap those
+        // differ, and forwarding B's offsets into A (or vice versa) corrupts
+        // the sibling pane.
+        if (!isRemote && docKey) {
           editorControllerRegistry.broadcastChanges(
-            activePath,
+            docKey,
             changes,
             this.paneId,
           );
           if (!wasDirty) {
-            editorControllerRegistry.notifyDirty(activePath, this.paneId);
+            editorControllerRegistry.notifyDirty(docKey, this.paneId);
           }
           if (
             this.paneId &&
             editorControllerRegistry.has(this.paneId)
           ) {
-            editorControllerRegistry.scheduleSave(activePath, this.paneId);
+            editorControllerRegistry.scheduleSave(docKey, this.paneId);
           } else {
             this.scheduleSave();
           }
@@ -490,13 +517,15 @@ export class EditorController {
     this.sourceModeRef.set(tab.id, enabled);
 
     const effects = this.modeCompartment.reconfigure(this.editModeExtensions());
-    const cached = this.statesRef.get(tab.id);
-    if (cached) {
-      this.statesRef.set(tab.id, cached.update({ effects }).state);
-    }
     if (this.currentMode === "edit" && this.view) {
       this.view.dispatch({ effects });
       requestPreviewRebuild(this.view);
+      // Source mode lives inside the state's compartment, so the cached copy
+      // must follow the live one; the flag itself stays per tab and is
+      // re-applied on activation by `applyTabViewState`.
+      if (this.appliedDoc) {
+        this.docs.set(this.appliedDoc.docKey, this.view.state);
+      }
     }
   }
 
@@ -616,39 +645,83 @@ export class EditorController {
 
   /** Current active tab (normally passed by the component on changes). */
   setCurrentTab(tab: ViewTabInfo | null) {
-    if (this.currentTab?.id !== tab?.id && this.currentTab && this.view) {
-      this.statesRef.set(this.currentTab.id, this.view.state);
+    if (this.currentTab && this.view) {
+      // Capture tab-scoped view state for the outgoing tab, and refresh its
+      // document's cache entry from the live view (the freshest copy: cursor
+      // and selection only live here).
+      this.scrollRef.set(this.currentTab.id, this.view.scrollDOM.scrollTop);
       this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
+      if (this.appliedDoc) {
+        this.docs.set(this.appliedDoc.docKey, this.view.state);
+      }
     }
     this.currentTab = tab;
+  }
+
+  /** Document key a tab currently names (null before it has ever been shown). */
+  private docKeyForTab(tabId: string): string | null {
+    if (this.appliedDoc?.tabId === tabId) return this.appliedDoc.docKey;
+    if (this.currentTab?.id === tabId) return this.currentTab.path;
+    return this.tabMetaRef.get(tabId)?.docKey ?? null;
+  }
+
+  /** Tab ids currently naming `docKey` — the store's dirty flag is per tab. */
+  private tabsForDoc(docKey: string): string[] {
+    const ids: string[] = [];
+    for (const [id, meta] of this.tabMetaRef) {
+      if (meta.docKey === docKey) ids.push(id);
+    }
+    return ids;
+  }
+
+  /** Reflect a document's dirty state onto every tab showing it. */
+  private projectDirty(docKey: string): void {
+    const dirty = this.dirtyDocs.has(docKey);
+    for (const id of this.tabsForDoc(docKey)) {
+      this.services.markTabDirty(id, dirty);
+    }
+    // The status bar speaks for the document the STORE names: mid-swap the
+    // view may still render a different one, and a background save must stay
+    // silent.
+    if (this.currentTab?.path === docKey) {
+      this.io.setSaveStatus(dirty ? "unsaved" : "saved");
+    }
   }
 
   activeTab(): ViewTabInfo | null {
     return this.currentTab;
   }
 
+  /** Documents this pane has unsaved edits for (doc keys). */
   getDirtyIds(): Set<string> {
-    return this.dirtyRef;
+    return this.dirtyDocs;
   }
 
   isDirty(tabId: string): boolean {
-    return this.dirtyRef.has(tabId);
+    const docKey = this.docKeyForTab(tabId);
+    return docKey ? this.dirtyDocs.has(docKey) : false;
   }
 
+  /** Cache text only — deliberately NOT the live view. The note-open bench
+   *  polls this to detect that a cold open refilled the cache; a live-view
+   *  fallback would report the previous document and end every rep early. */
   getCachedDocText(tabId: string): string {
-    return this.statesRef.get(tabId)?.doc.toString() ?? "";
+    const docKey = this.docKeyForTab(tabId);
+    if (!docKey) return "";
+    return this.docs.get(docKey)?.doc.toString() ?? "";
   }
 
   getTabDocText(tabId: string): string | null {
-    const isActive = this.currentTab?.id === tabId;
+    const docKey = this.docKeyForTab(tabId);
+    if (!docKey) return null;
     const state =
-      (isActive ? this.view?.state : undefined) ?? this.statesRef.get(tabId);
+      (this.appliedDoc?.docKey === docKey ? this.view?.state : undefined) ??
+      this.docs.get(docKey);
     return state ? state.doc.toString() : null;
   }
 
   getTabPath(tabId: string): string | null {
-    if (this.currentTab?.id === tabId) return this.currentTab.path;
-    return this.tabMetaRef.get(tabId)?.path ?? null;
+    return this.docKeyForTab(tabId);
   }
 
   linkMention(
@@ -659,7 +732,7 @@ export class EditorController {
     startColumn?: number,
     endColumn?: number,
   ): Promise<boolean> {
-    if (this.currentTab?.path === path && this.view) {
+    if (this.appliedDoc?.docKey === path && this.view) {
       return Promise.resolve(
         this.replaceMentionInView(
           path,
@@ -696,7 +769,7 @@ export class EditorController {
     const view = this.view;
     if (
       !view ||
-      this.currentTab?.path !== path ||
+      this.appliedDoc?.docKey !== path ||
       line < 1 ||
       line > view.state.doc.lines
     ) {
@@ -747,61 +820,60 @@ export class EditorController {
     }
   }
   reloadTabContent(path: string) {
-    if (this.currentTab?.path === path && this.view) {
-      const tabId = this.currentTab.id;
+    if (this.appliedDoc?.docKey === path && this.view) {
+      const view = this.view;
       void this.io
         .readFile(path)
         .then((text) => {
-          if (!this.view || this.currentTab?.path !== path) return;
-          if (this.view.state.doc.toString() !== text) {
-            this.view.dispatch({
-              changes: { from: 0, to: this.view.state.doc.length, insert: text },
+          if (!this.view || this.appliedDoc?.docKey !== path) return;
+          if (view.state.doc.toString() !== text) {
+            view.dispatch({
+              changes: { from: 0, to: view.state.doc.length, insert: text },
               annotations: [
                 Transaction.remote.of(true),
                 Transaction.addToHistory.of(false),
               ],
             });
-            this.statesRef.set(tabId, this.view.state);
+            this.docs.set(path, view.state);
           }
-          this.dirtyRef.delete(tabId);
-          this.services.markTabDirty(tabId, false);
-          this.io.setSaveStatus("saved");
-          this.cancelScheduledSave();
+          this.dirtyDocs.delete(path);
+          this.projectDirty(path);
+          this.cancelScheduledSave(path);
         })
         .catch((err) => {
           console.error("[EditorController] reloadTabContent failed:", err);
         });
-    } else {
-      for (const [id, meta] of this.tabMetaRef.entries()) {
-        if (meta.path === path) {
-          this.discardCachedState(id);
-          this.dirtyRef.delete(id);
-          this.services.markTabDirty(id, false);
-        }
-      }
+      return;
     }
+    // Background document: drop the cached copy so its next activation reads
+    // the file again (a dirty copy is kept for the conflict path).
+    if (!this.dirtyDocs.has(path)) this.docs.delete(path);
   }
 
-  /** Drop a tab's cached editor state so its next open performs a real cold
+  /** Drop a document's cached state so its next open performs a real cold
    *  read. Closures between reps don't prune the fixture tab's cache (the
    *  note-open bench relies on this to force every rep to cold-open). */
   discardCachedState(tabId: string) {
-    this.statesRef.delete(tabId);
+    const docKey = this.docKeyForTab(tabId);
+    if (docKey) this.docs.delete(docKey);
+  }
+
+  /** Drop a document's cached state by its own key (unambiguous: a tab id can
+   *  have been repointed since the cache entry was written). */
+  discardDocument(path: string) {
+    this.docs.delete(path);
   }
 
   /**
-   * Switch the active document. Displays the cached state when the tab was
-   * seen before (restoring its scroll offset); otherwise reads the file from
-   * disk and builds a fresh state. This is a swap via `view.setState()`,
-   * never a remount.
+   * Switch the active tab to the document it names.
    *
-   * In-place path repoints (stable tab id) arrive two ways:
-   * - history back/forward — the same tab now names a DIFFERENT document
-   * - rename/move — the same document, new path
-   * The id-keyed doc cache must be dropped for the first but survive the
-   * second (undo history, cursor and dirty state persist through rename).
-   * The `historyIndex` delta discriminates: content comparison would misfire
-   * on a dirty rename (disk != in-memory doc yet it IS the same document).
+   * Identity is the document key (its path), so validity is a LOOKUP:
+   * `docs.get(t.path)` hit → reuse (undo, cursor, dirty intact); miss → read.
+   * A history repoint therefore cannot serve the previous document — it looks
+   * up a different key. Rename/move rekeys the entry in place (see
+   * `renameDoc`), so undo and dirty state survive it. Nothing outside this
+   * method can make a cached entry look valid for another document, which is
+   * exactly what the old snapshot diffing allowed.
    */
   async showTab(t: ViewTabInfo) {
     if (t.path.startsWith("view://")) return;
@@ -809,51 +881,67 @@ export class EditorController {
     const view = this.view;
     if (!view) return;
 
-    const prevMeta = this.tabMetaRef.get(t.id);
-    this.tabMetaRef.set(t.id, {
-      path: t.path,
-      name: t.title,
-      historyIndex: t.historyIndex,
-    });
+    const docKey = t.path;
+    // Read the previous mapping BEFORE overwriting it: it is what distinguishes
+    // "same document, new path" (rename) from "new document" (history).
+    const prev = this.tabMetaRef.get(t.id);
+    this.tabMetaRef.set(t.id, { docKey, docEpoch: t.docEpoch });
 
-    const cached = this.statesRef.get(t.id);
-    if (cached) {
-      const isHistorySwap =
-        prevMeta !== undefined &&
-        prevMeta.path !== t.path &&
-        prevMeta.historyIndex !== t.historyIndex;
-      if (isHistorySwap) {
-        // Flush the outgoing doc's edits to ITS path: saveTab() reads the
-        // currentTab metadata, which is already the incoming tab here, and
-        // the outgoing doc's only memory slot is about to be repointed.
-        if (this.dirtyRef.has(t.id)) {
-          await this.flushToPath(t.id, prevMeta.path);
-        }
-        this.statesRef.delete(t.id);
-        this.scrollRef.delete(t.id);
-        // fall through to the cold-read path for the new document
-      } else {
-        // Re-insert to keep active tab at the end of the LRU map
-        this.statesRef.delete(t.id);
-        this.statesRef.set(t.id, cached);
-        view.setState(cached);
-        this.applyPendingMentionLinks(t.path);
-        this.setTabMode(t.viewMode ?? "edit");
-        this.restoreFolds(t.path);
-        this.queueDocStats(cached.doc.toString());
-        this.applySelectionStats(cached);
-        view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
-        this.io.setSaveStatus(this.isDirty(t.id) ? "unsaved" : "saved");
-        this.onDocumentReady?.();
-        this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
-          path: t.path,
-          title: t.title,
-        });
-        if (t.line) this.revealLine(t.line);
-        this.revealSubpathOnce(t);
-        if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
-        return;
+    // The view already renders this document in this tab: re-apply tab-scoped
+    // view state only (mode, source, scroll). Same-document early return — but
+    // the transient open payload (line/subpath/focus) must still be honored, or
+    // jumping to a match inside the note already on screen does nothing.
+    if (this.appliedDoc?.docKey === docKey && this.appliedDoc.tabId === t.id) {
+      this.applyTabViewState(t);
+      if (t.line) this.revealLine(t.line);
+      this.revealSubpathOnce(t);
+      if (t.focusOnOpen && this.view) {
+        this.focusBody(this.view.state.selection.main.head);
       }
+      return;
+    }
+
+    // Leaving a different document: flush ITS unsaved edits to ITS path before
+    // the view swaps. Its cache entry stays — it is keyed by that document.
+    const outgoing = this.appliedDoc?.docKey;
+    if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
+      await this.flushDoc(outgoing);
+    }
+
+    // Same document, new path (rename/move): the store keeps the epoch, so the
+    // cache entry is MOVED rather than re-read — undo, cursor and dirty state
+    // survive the repoint. A history repoint mints a new epoch and falls
+    // through to a lookup that cannot match the previous document.
+    if (
+      prev &&
+      prev.docKey !== docKey &&
+      (prev.docEpoch ?? 0) === (t.docEpoch ?? 0)
+    ) {
+      this.rekeyDoc(prev.docKey, docKey);
+    }
+
+    const cached = this.docs.get(docKey);
+    if (cached) {
+      // LRU: keep the active document newest.
+      this.docs.delete(docKey);
+      this.docs.set(docKey, cached);
+      view.setState(cached);
+      this.appliedDoc = { tabId: t.id, docKey };
+      this.applyTabViewState(t);
+      this.docs.set(docKey, view.state);
+      noteOpenTrace.mark("view.setState done");
+      this.queueDocStats(cached.doc.toString());
+      this.applySelectionStats(cached);
+      this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
+      this.onDocumentReady?.();
+      this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+        path: t.path,
+        title: t.title,
+      });
+      if (t.line) this.revealLine(t.line);
+      this.revealSubpathOnce(t);
+      if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
+      return;
     }
 
     const liveText = editorControllerRegistry.getLatestDocText(
@@ -875,23 +963,28 @@ export class EditorController {
       ]);
       const text = liveText ?? diskText;
       noteOpenTrace.mark("readFile+wasm done");
-      // The user may have switched tabs while loading — only apply if this
-      // tab is still the active one.
-      if (this.currentTab?.id !== t.id) return;
+      // The user may have switched tabs (or navigated this tab to another
+      // document) while loading — only apply if this tab still names THIS
+      // document. Comparing the epoch, not the id: a history repoint keeps the
+      // id, so an id-only guard lets a slow read for the previous document
+      // land after the newer one and clobber it.
+      if (
+        this.currentTab?.id !== t.id ||
+        (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0)
+      ) {
+        return;
+      }
       const state = EditorState.create({
         doc: text,
         extensions: this.extensions,
       }).update({ effects: this.settingsEffects() }).state;
       noteOpenTrace.mark("EditorState.create done");
-      this.statesRef.set(t.id, state);
-      if (isLiveDirty) {
-        this.dirtyRef.add(t.id);
-      }
+      this.docs.set(docKey, state);
+      if (isLiveDirty) this.dirtyDocs.add(docKey);
       view.setState(state);
-      this.applyPendingMentionLinks(t.path);
+      this.appliedDoc = { tabId: t.id, docKey };
+      this.applyTabViewState(t);
       noteOpenTrace.mark("view.setState done");
-      this.setTabMode(t.viewMode ?? "edit");
-      this.restoreFolds(t.path);
       this.queueDocStats(text);
       this.applySelectionStats(state);
       // Reset scroll asynchronously on the next animation frame so CodeMirror's
@@ -919,6 +1012,46 @@ export class EditorController {
     }
   }
 
+  /** Move a document's cache entry when the same document changes path
+   *  (rename/move). The one place allowed to relabel a cache key. */
+  private rekeyDoc(from: string, to: string): void {
+    const state = this.docs.get(from);
+    if (state) {
+      this.docs.delete(from);
+      this.docs.set(to, state);
+    }
+    if (this.dirtyDocs.delete(from)) this.dirtyDocs.add(to);
+    const folds = this.foldRef.get(from);
+    if (folds) {
+      this.foldRef.delete(from);
+      this.foldRef.set(to, folds);
+    }
+    const pending = this.pendingMentionLinks.get(from);
+    if (pending) {
+      this.pendingMentionLinks.delete(from);
+      this.pendingMentionLinks.set(to, pending);
+    }
+    if (this.appliedDoc?.docKey === from) {
+      this.appliedDoc = { ...this.appliedDoc, docKey: to };
+    }
+    if (this.pendingSave?.docKey === from) {
+      this.pendingSave = { ...this.pendingSave, docKey: to };
+    }
+    for (const id of this.tabsForDoc(to)) this.services.markTabDirty(id, this.dirtyDocs.has(to));
+  }
+
+  /** Apply tab-scoped view state to the live view. Never touches `docs`: the
+   *  document is already the right one, only the presentation differs per tab. */
+  private applyTabViewState(t: ViewTabInfo) {
+    const view = this.view;
+    if (!view) return;
+    this.applyPendingMentionLinks(t.path);
+    this.setTabMode(t.viewMode ?? "edit");
+    this.restoreFolds(t.path);
+    view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
+  }
+
+
   /** Reveal a 1-based line in the active editor (search jump-to-line). */
   revealLine(line: number) {
     const view = this.view;
@@ -934,49 +1067,76 @@ export class EditorController {
 
   scheduleSave() {
     clearTimeout(this.saveTimer);
+    const t = this.currentTab;
+    if (!t) return;
+    // Capture the DOCUMENT now, not when the timer fires. A repoint (history
+    // back/forward, rename) swaps `currentTab` under the pending timer; reading
+    // it inside the callback would save the outgoing document's text to the
+    // incoming document's path.
+    const target = { tabId: t.id, docKey: t.path };
+    this.pendingSave = target;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = undefined;
-      const t = this.currentTab;
-      if (t) void this.saveTab(t.id);
+      if (this.pendingSave === target) this.pendingSave = null;
+      void this.saveDocument(target);
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
+  /** True while this pane is still showing the captured document in that tab. */
+  private isShowing(target: { tabId: string; docKey: string }): boolean {
+    const t = this.currentTab;
+    return t?.id === target.tabId && t.path === target.docKey;
+  }
+
+  /** Persist a captured document (see scheduleSave). While it is still the
+   *  active one, route through the registry so multi-pane saves coalesce; once
+   *  the pane has repointed away, registry path-routing cannot find the owner,
+   *  so write directly from this pane's document cache. */
+  private async saveDocument(target: { tabId: string; docKey: string }) {
+    if (
+      this.isShowing(target) &&
+      this.paneId &&
+      editorControllerRegistry.has(this.paneId)
+    ) {
+      await editorControllerRegistry.savePath(target.docKey, this.paneId);
+      return;
+    }
+    await this.executeSave(target.docKey);
+  }
+
   /**
-   * Persist one tab. The live tab is the source of truth for the path: a
-   * move can repoint a tab's path in place (stable id), and `tabMetaRef`
-   * may still hold the pre-move snapshot for background tabs.
+   * Persist the document a tab names. Path resolution is by DOCUMENT: a tab id
+   * is a path snapshot and can name a different file than the one its cache
+   * slot was filled from.
    */
   async saveTab(tabId: string) {
-    const liveTab = this.currentTab;
-    const isActive = liveTab?.id === tabId;
-    const meta =
-      isActive && liveTab
-        ? { path: liveTab.path, name: liveTab.title }
-        : this.tabMetaRef.get(tabId);
-    if (!meta) return;
-
+    const docKey = this.docKeyForTab(tabId);
+    if (!docKey) return;
     if (this.paneId && editorControllerRegistry.has(this.paneId)) {
-      await editorControllerRegistry.savePath(meta.path, this.paneId);
+      await editorControllerRegistry.savePath(docKey, this.paneId);
     } else {
-      await this.executeSave(meta.path, tabId);
+      await this.executeSave(docKey);
     }
   }
 
-  async executeSave(path: string, preferredTabId?: string): Promise<void> {
-    const liveTab = this.currentTab;
-    const isActive = liveTab?.path === path;
-    const tabId =
-      (isActive && liveTab ? liveTab.id : undefined) ??
-      preferredTabId ??
-      Array.from(this.tabMetaRef.entries()).find(([, m]) => m.path === path)?.[0];
-    if (!tabId) return;
-
-    const state =
-      (isActive ? this.view?.state : undefined) ?? this.statesRef.get(tabId);
+  async executeSave(path: string): Promise<void> {
+    // Two different questions, deliberately kept apart:
+    // - `showing`: is the VIEW rendering this document? Only then may the save
+    //   read `view.state` (during a repoint swap the store's current tab
+    //   already names the incoming document while the view still shows the
+    //   outgoing one — reading the view for the incoming document would write
+    //   one document's text over another's file).
+    // - `isActive`: is this document on screen? Only then does the save own the
+    //   status banner, the lint mirror-back and the backlink refresh (a
+    //   background save must stay silent).
+    const showing = this.appliedDoc?.docKey === path;
+    const state = (showing ? this.view?.state : undefined) ?? this.docs.get(path);
     if (!state) return;
+    const isActive = showing && this.currentTab?.path === path;
+
     // Capture the live state NOW: a subsequent transaction must not let this
     // save persist a newer doc than the one being written.
-    if (isActive && this.view) this.statesRef.set(tabId, this.view.state);
+    if (showing && this.view) this.docs.set(path, this.view.state);
 
     const sent = state.doc.toString();
     if (isActive) this.io.setSaveStatus("saving");
@@ -984,9 +1144,9 @@ export class EditorController {
       const written = await this.io.saveFile(path, sent);
       // The backend may apply save-time linting. Mirror the correction back
       // into the live document — but only when the user has typed nothing
-      // since the save started, and never into a background tab (its cached
-      // state re-reads from disk on activation). CM6 maps the cursor through
-      // the replacement; the lint joins undo history like any edit.
+      // since the save started, and never into a background document (its
+      // cached state re-reads from disk on activation). CM6 maps the cursor
+      // through the replacement; the lint joins undo history like any edit.
       if (
         typeof written === "string" &&
         written !== sent &&
@@ -996,14 +1156,14 @@ export class EditorController {
         this.view.dispatch({
           changes: { from: 0, to: this.view.state.doc.length, insert: written },
         });
-        this.statesRef.set(tabId, this.view.state);
-        this.cancelScheduledSave();
+        this.docs.set(path, this.view.state);
+        this.cancelScheduledSave(path);
       }
       const hasConcurrentEdits =
         isActive && this.view && this.view.state.doc.toString() !== sent;
       if (!hasConcurrentEdits) {
-        this.dirtyRef.delete(tabId);
-        this.services.markTabDirty(tabId, false);
+        this.dirtyDocs.delete(path);
+        this.projectDirty(path);
         this.services.emitLifecycleEvent?.("workspace:note-saved", {
           path,
         });
@@ -1022,32 +1182,30 @@ export class EditorController {
     }
   }
 
-  /** Save the tab only if it has unsaved edits (blur/unmount guards). */
+  /** Save the document a tab names, only if it has unsaved edits. */
   flushIfDirty(tabId: string) {
-    if (this.dirtyRef.has(tabId)) {
-      const path =
-        this.currentTab?.id === tabId
-          ? this.currentTab.path
-          : this.tabMetaRef.get(tabId)?.path;
-      if (path && this.paneId && editorControllerRegistry.has(this.paneId)) {
-        void editorControllerRegistry.flushPathIfDirty(path, this.paneId);
-      } else {
-        void this.saveTab(tabId);
-      }
+    const docKey = this.docKeyForTab(tabId);
+    if (!docKey || !this.dirtyDocs.has(docKey)) return;
+    if (this.paneId && editorControllerRegistry.has(this.paneId)) {
+      void editorControllerRegistry.flushPathIfDirty(docKey, this.paneId);
+    } else {
+      void this.executeSave(docKey);
     }
   }
-  /** Reset a fair-sleep timer so a manual save doesn't double-fire. */
-  cancelScheduledSave() {
+  /** Cancel the pending debounced save for ONE document (a manual save just
+   *  wrote it, so re-firing would only repeat bytes). Never touches other
+   *  documents' timers. */
+  cancelScheduledSave(path?: string) {
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
-    const path = this.currentTab?.path;
+    this.pendingSave = null;
     if (path && this.paneId && editorControllerRegistry.has(this.paneId)) {
       editorControllerRegistry.cancelScheduledSave(path);
     }
   }
 
   applyRemoteChanges(path: string, changes: ChangeSet): void {
-    if (this.currentTab?.path === path && this.view) {
+    if (this.appliedDoc?.docKey === path && this.view) {
       this.view.dispatch({
         changes,
         annotations: [
@@ -1057,113 +1215,97 @@ export class EditorController {
       });
     }
 
-    for (const [tabId, meta] of this.tabMetaRef.entries()) {
-      if (meta.path === path) {
-        this.dirtyRef.add(tabId);
-        if (this.currentTab?.id !== tabId) {
-          const cached = this.statesRef.get(tabId);
-          if (cached) {
-            try {
-              const tr = cached.update({
-                changes,
-                annotations: [
-                  Transaction.remote.of(true),
-                  Transaction.addToHistory.of(false),
-                ],
-              });
-              this.statesRef.set(tabId, tr.state);
-            } catch {
-              // Version drift or length mismatch: evict so activation reloads cleanly
-              this.statesRef.delete(tabId);
-            }
-          }
+    // Mirror into the cached document. Keyed by DOCUMENT: iterating tabs would
+    // apply the same ChangeSet once per tab pointing at one document and
+    // duplicate the insertion.
+    if (this.appliedDoc?.docKey !== path) {
+      const cached = this.docs.get(path);
+      if (cached) {
+        try {
+          const tr = cached.update({
+            changes,
+            annotations: [
+              Transaction.remote.of(true),
+              Transaction.addToHistory.of(false),
+            ],
+          });
+          this.docs.set(path, tr.state);
+        } catch {
+          // Version drift or length mismatch: evict so activation reloads cleanly
+          this.docs.delete(path);
         }
       }
     }
+    this.dirtyDocs.add(path);
+    this.projectDirty(path);
   }
 
   markPathSaved(path: string): void {
-    for (const [tabId, meta] of this.tabMetaRef.entries()) {
-      if (meta.path === path) {
-        this.dirtyRef.delete(tabId);
-        this.services.markTabDirty(tabId, false);
-      }
-    }
-    if (this.currentTab?.path === path) {
-      this.dirtyRef.delete(this.currentTab.id);
-      this.io.setSaveStatus("saved");
-    }
+    this.dirtyDocs.delete(path);
+    this.projectDirty(path);
   }
 
   markPathDirty(path: string): void {
-    for (const [tabId, meta] of this.tabMetaRef.entries()) {
-      if (meta.path === path) {
-        this.dirtyRef.add(tabId);
-        this.services.markTabDirty(tabId, true);
-      }
-    }
-    if (this.currentTab?.path === path) {
-      this.dirtyRef.add(this.currentTab.id);
-      this.io.setSaveStatus("unsaved");
-    }
+    this.dirtyDocs.add(path);
+    this.projectDirty(path);
   }
 
   isPathDirty(path: string): boolean {
-    if (
-      this.currentTab?.path === path &&
-      this.dirtyRef.has(this.currentTab.id)
-    ) {
-      return true;
-    }
-    for (const [tabId, meta] of this.tabMetaRef.entries()) {
-      if (meta.path === path && this.dirtyRef.has(tabId)) {
-        return true;
-      }
-    }
-    return false;
+    return this.dirtyDocs.has(path);
+  }
+
+  /** Document the view is rendering right now (may lag the store during a
+   *  repoint swap — callers that route work BY DOCUMENT want this). */
+  getAppliedDocPath(): string | null {
+    return this.appliedDoc?.docKey ?? null;
   }
 
   hasDocForPath(path: string): boolean {
-    if (this.currentTab?.path === path) return true;
-    for (const meta of this.tabMetaRef.values()) {
-      if (meta.path === path) return true;
-    }
-    return false;
+    return this.docs.has(path) || this.appliedDoc?.docKey === path;
+  }
+
+  /**
+   * Drop a clean cached document after an external write, so the next
+   * activation re-reads instead of serving bytes that no longer match the
+   * file. Dirty documents are deliberately kept: the conflict banner owns that
+   * decision, and silently discarding them would lose edits.
+   */
+  invalidateDocumentPath(path: string): void {
+    if (this.appliedDoc?.docKey === path || this.dirtyDocs.has(path)) return;
+    this.docs.delete(path);
   }
 
   getLoadedDocTextForPath(path: string): string | undefined {
-    if (
-      this.currentTab?.path === path &&
-      this.statesRef.has(this.currentTab.id)
-    ) {
-      if (this.view) return this.view.state.doc.toString();
-      return this.statesRef.get(this.currentTab.id)?.doc.toString();
+    if (this.appliedDoc?.docKey === path && this.view) {
+      return this.view.state.doc.toString();
     }
-    for (const [tabId, meta] of this.tabMetaRef.entries()) {
-      if (meta.path === path && this.statesRef.has(tabId)) {
-        return this.statesRef.get(tabId)?.doc.toString();
-      }
-    }
-    return undefined;
+    return this.docs.get(path)?.doc.toString();
   }
-  /**
-   * Persist one tab's pending edits to an explicit path, bypassing saveTab's
-   * current-tab metadata. A history navigation repoints the ACTIVE tab in
-   * place: the incoming tab is already `currentTab`, so saveTab would write
-   * the fresh doc to the fresh path — the outgoing doc's edits would be lost
-   * the moment its cache slot is repointed.
-   */
-  private async flushToPath(tabId: string, path: string) {
-    const state = this.statesRef.get(tabId);
+
+  /** Persist a document's pending edits from its own cache slot. */
+  private async flushDoc(docKey: string) {
+    const state =
+      this.appliedDoc?.docKey === docKey
+        ? this.view?.state
+        : this.docs.get(docKey);
     if (!state) return;
     this.io.setSaveStatus("saving");
     try {
-      await this.io.saveFile(path, state.doc.toString());
-      this.dirtyRef.delete(tabId);
-      this.services.markTabDirty(tabId, false);
-      this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
+      await this.io.saveFile(docKey, state.doc.toString());
+      this.dirtyDocs.delete(docKey);
+      this.projectDirty(docKey);
+      // The pending debounce was armed for this document; it just got written,
+      // so disarm it instead of writing the same bytes again.
+      if (this.pendingSave?.docKey === docKey) {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = undefined;
+        this.pendingSave = null;
+      }
+      this.services.emitLifecycleEvent?.("workspace:note-saved", {
+        path: docKey,
+      });
     } catch (err) {
-      console.error("[EditorView] history-swap flush failed:", err);
+      console.error("[EditorView] flush failed:", err);
       this.io.setStatus(`Save error: ${String(err)}`);
       this.io.setSaveStatus("unsaved");
     }
@@ -1185,50 +1327,54 @@ export class EditorController {
         doc: text,
         extensions: this.extensions,
       }).update({ effects: this.settingsEffects() }).state;
-      this.statesRef.set(t.id, state);
+      this.docs.set(t.path, state);
       view.setState(state);
+      this.appliedDoc = { tabId: t.id, docKey: t.path };
       this.applyPendingMentionLinks(t.path);
       this.onDocumentReady?.();
-      this.dirtyRef.delete(t.id);
-      this.services.markTabDirty(t.id, false);
+      this.dirtyDocs.delete(t.path);
+      this.projectDirty(t.path);
       this.io.setSaveStatus("saved");
       this.io.setStatus(null);
-      this.cancelScheduledSave();
+      this.cancelScheduledSave(t.path);
     } catch (err) {
       console.error("[EditorView] discardAndReload failed:", err);
     }
   }
 
   /**
-   * Forget caches for tabs that are no longer open, flushing dirty ones
-   * first. Prune-on-close keeps closed tabs' full EditorStates from
-   * lingering; `pruneClosedTabCaches` carries the path-aware move safety.
+   * Forget documents this pane no longer has open, flushing dirty ones first,
+   * then cap the cache. Keyed by document, so prune cannot express an opinion
+   * about identity: a document is kept iff some open tab names it.
    */
   prune() {
-    pruneClosedTabCaches<EditorState>(
-      {
-        states: this.statesRef,
-        scroll: this.scrollRef,
-        dirty: this.dirtyRef,
-        tabMeta: this.tabMetaRef,
-      },
-      {
-        getOpenTabIds: () => this.services.getOpenTabIds(),
-        getOpenTabPaths: () => this.services.getOpenTabPaths(),
-        getTabInfo: (id) => this.services.getTabInfo(id),
-      },
-      (id) => void this.saveTab(id),
+    const openPaths = this.services.getOpenTabPaths();
+    pruneClosedDocs(
+      { docs: this.docs, dirty: this.dirtyDocs },
+      openPaths,
+      (docKey) => void this.executeSave(docKey),
     );
-    evictLruStates(
-      {
-        states: this.statesRef,
-        scroll: this.scrollRef,
-        dirty: this.dirtyRef,
-        tabMeta: this.tabMetaRef,
-      },
-      this.currentTab?.id,
+    evictLruDocs(
+      { docs: this.docs, dirty: this.dirtyDocs },
+      this.appliedDoc?.docKey ?? null,
       10,
     );
+    this.pruneTabScopedState();
+  }
+
+  /** Drop per-tab view state for tabs this pane no longer has open. */
+  private pruneTabScopedState(): void {
+    const openIds = this.services.getOpenTabIds();
+    for (const map of [
+      this.scrollRef,
+      this.sourceModeRef,
+      this.consumedSubpathRef,
+      this.tabMetaRef,
+    ]) {
+      for (const id of map.keys()) {
+        if (!openIds.has(id)) map.delete(id);
+      }
+    }
   }
 
   /**
@@ -1254,14 +1400,14 @@ export class EditorController {
     if (this.view && this.currentMode === "edit") {
       this.view.dispatch({ effects });
     }
-    for (const [tabId, state] of this.statesRef) {
-      // The active tab's cache is a snapshot from its last save/show; the live
-      // view is the source of truth after the dispatch above.
-      if (tabId === this.currentTab?.id && this.view) {
-        this.statesRef.set(tabId, this.view.state);
+    for (const [docKey, state] of this.docs) {
+      // The rendered document's cache is a snapshot from its last show; the
+      // live view is the source of truth after the dispatch above.
+      if (docKey === this.appliedDoc?.docKey && this.view) {
+        this.docs.set(docKey, this.view.state);
         continue;
       }
-      this.statesRef.set(tabId, state.update({ effects }).state);
+      this.docs.set(docKey, state.update({ effects }).state);
     }
   }
 

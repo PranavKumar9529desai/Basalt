@@ -197,4 +197,21 @@ describe("editorControllerRegistry", () => {
     expect(a.reloadTabContent).toHaveBeenCalledWith("note.md");
     expect(b.reloadTabContent).toHaveBeenCalledWith("note.md");
   });
+  it("rekeyPath moves a pending debounced save to the document's new path", async () => {
+    vi.useFakeTimers();
+    const executeSave = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      activeTab: () => ({ path: "new.md" }),
+      executeSave,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+
+    editorControllerRegistry.scheduleSave("old.md", "pane-a");
+    // The rename repointed the tab before the debounce elapsed.
+    editorControllerRegistry.rekeyPath("old.md", "new.md");
+
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(executeSave).toHaveBeenCalledWith("new.md");
+    vi.useRealTimers();
+  });
 });

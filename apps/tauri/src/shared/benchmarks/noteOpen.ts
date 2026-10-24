@@ -45,10 +45,6 @@ export interface NoteOpenFixture {
 // is synchronous and free; only the file write is deferred out of the window.
 const traceRows: string[] = [];
 let traceRep = 0;
-// The previous rep's fixture tab id, so its cached editor state can be
-// dropped (see mount) — the controller cache survives the rep-close and
-// would otherwise turn every rep after the first into a warm open.
-let prevTabId: string | undefined;
 // Main-thread contention probe: ms until a 0ms timer can run after the open
 // dispatch. When the read window is React-commit/GC starved (not IPC-bound),
 // this lands at ~the same time that showTab-start marks while
@@ -105,13 +101,15 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
       );
     }
     // Closing the fixture tab between reps does NOT prune the editor
-    // controller's per-tab state cache — the same file would reopen from
-    // cache (a ~10ms setState, no read/parse), silently measuring a warm
-    // open. Drop the previous rep's cached state so this rep really reads
-    // the file; the poll below keys on the cache refilling for THIS tab,
-    // which only a cold open (read → create → setState) does.
+    // controller's document cache — the same file would reopen from cache (a
+    // ~10ms setState, no read/parse), silently measuring a warm open. Drop the
+    // fixture document's cached state so this rep really reads the file; the
+    // poll below keys on the cache refilling for THIS document, which only a
+    // cold open (read → create → setState) does.
     const controller = resolveActiveController();
-    if (prevTabId) controller?.discardCachedState(prevTabId);
+    // Drop the fixture DOCUMENT's cache entry: tab ids are path snapshots and
+    // the cache is keyed by document, so eviction must name the document.
+    if (fixture.path) controller?.discardDocument(fixture.path);
     // Bracket the timed open with a render-commit window: every <Profiler>
     // record that lands between dispatch and ready is attributed per region
     // (RenderProbe siblings in Shell) and suffixed to the rep's trace row.
@@ -120,7 +118,6 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
       viewType: "markdown",
       title: fixture.name,
     });
-    prevTabId = tabId;
     // Fire as soon as the main thread frees after the open dispatch; the
     // measured gap is pure contention (React commit / GC under 25k load).
     const starveStart = performance.now();
