@@ -151,6 +151,47 @@ const tabB: ViewTabInfo = { id: "tab-b", path: "/v/b.md", title: "b" };
 const tick = () => new Promise((r) => setTimeout(r, 1));
 
 describe("EditorController", () => {
+  it("reconfigures a real view when settings sync to line numbers on", () => {
+    let settings = { ...DEFAULT_EDITOR_SETTINGS, showLineNumbers: false };
+    const { controller } = makeController(null, {}, {
+      getEditorSettings: () => settings,
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: controller.initialState, parent });
+    controller.setView(view);
+    expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull();
+
+    settings = { ...settings, showLineNumbers: true };
+    controller.syncEditorSettings();
+    expect(view.dom.querySelector(".cm-lineNumbers")).not.toBeNull();
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("applies settings pushed through the subscription", () => {
+    let push: ((settings: EditorSettings) => void) | undefined;
+    const { controller } = makeController(null, {}, {
+      getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
+      onEditorSettingsChanged: (cb) => {
+        push = cb;
+        return () => {};
+      },
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: controller.initialState, parent });
+    controller.setView(view);
+    expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull();
+
+    push?.({ ...DEFAULT_EDITOR_SETTINGS, showLineNumbers: true });
+    expect(view.dom.querySelector(".cm-lineNumbers")).not.toBeNull();
+
+    view.destroy();
+    parent.remove();
+  });
+
   it("reconfigures every cached tab state when editor settings change", async () => {
     let push: ((settings: EditorSettings) => void) | undefined;
     const { controller } = makeController(tabA, {}, {

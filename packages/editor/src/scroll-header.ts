@@ -3,19 +3,24 @@ import type { EditorView } from "@codemirror/view";
 /**
  * Scroller-injected inline title, structured like Obsidian's `.cm-sizer`.
  *
- * CM's scroller is a row of [gutters, content]. Putting the title above the
- * content by switching the scroller to a column turns the gutter into a
- * full-height block between them. Instead, mirror Obsidian: move the gutter
- * and content into `.basalt-cm-content-container`, put that inside a centered
- * `.basalt-cm-sizer`, and place the title as a sibling above the container.
- * Title, properties block, and gutter then share the sizer's left edge while
- * body lines begin after the gutter.
+ * CodeMirror requires `.cm-content` (and the gutter DOM it creates itself) to
+ * stay **direct children** of `.cm-scroller`: `EditorView`'s gutter plugin
+ * calls `scrollDOM.insertBefore(gutters, view.contentDOM)` whenever the view
+ * state is swapped (`setState`), and throws `NotFoundError` if the content was
+ * moved into a wrapper. An earlier version reparented content + gutters into a
+ * `.basalt-cm-content-container`; every tab switch then crashed the gutter
+ * plugin and line numbers never rendered.
+ *
+ * So we keep CM's children untouched and lay the scroller out as a CSS grid:
+ * the title slot spans the full row, the gutter occupies column 1, and the
+ * content column 2. `.basalt-cm-sizer` is only the title's box.
  *
  * The caller mounts its own React root into `slot` and owns its lifecycle;
- * this helper owns only the DOM restructure and the layout flag.
+ * this helper owns only the DOM insertion and the layout flag.
  */
 const SIZER_CLASS = "basalt-cm-sizer";
-const CONTAINER_CLASS = "basalt-cm-content-container";
+const GUTTER_WIDTH_PROP = "--sat-gutter-width";
+const HAS_GUTTER_CLASS = "basalt-has-gutter";
 
 export function attachScrollHeader(
   view: EditorView,
@@ -36,30 +41,21 @@ export function attachScrollHeader(
   if (!sizer) {
     sizer = document.createElement("div");
     sizer.className = SIZER_CLASS;
-    const container = document.createElement("div");
-    container.className = CONTAINER_CLASS;
-
-    const gutters = scrollDOM.querySelector<HTMLElement>(":scope > .cm-gutters");
-    // Real views expose `contentDOM`; the test double only has the scroller.
-    const contentDOM =
-      view.contentDOM ?? scrollDOM.querySelector<HTMLElement>(".cm-content");
-    if (gutters) container.appendChild(gutters);
-    if (contentDOM) container.appendChild(contentDOM);
-    sizer.appendChild(container);
     scrollDOM.prepend(sizer);
   }
+  sizer.appendChild(slot);
 
-  const container = sizer.querySelector<HTMLElement>(`.${CONTAINER_CLASS}`);
-  if (container) sizer.insertBefore(slot, container);
-
-  /** Publish the live gutter width so the properties block can break out of
-   *  the content column to the sizer's left edge (Obsidian aligns metadata
-   *  with the title, not with indented body lines). */
+  // Publish the live gutter width so the properties block can break out of
+  // the content column to the sizer's left edge (Obsidian aligns metadata
+  // with the title, not with indented body lines). The variable and the
+  // flag live on the scroller: the properties block is a descendant of
+  // `.cm-content`, which is a *sibling* of the sizer.
   let resizeObserver: ResizeObserver | null = null;
   let observedGutter: Element | null = null;
   const syncGutter = () => {
-    if (!container) return;
-    const gutter = container.querySelector<HTMLElement>(":scope > .cm-gutters");
+    const gutter = scrollDOM.querySelector<HTMLElement>(
+      ":scope > .cm-gutters",
+    );
     if (gutter !== observedGutter) {
       resizeObserver?.disconnect();
       resizeObserver = null;
@@ -70,34 +66,29 @@ export function attachScrollHeader(
       }
     }
     const width = gutter?.getBoundingClientRect().width ?? 0;
-    sizer.style.setProperty("--sat-gutter-width", `${width}px`);
-    sizer.classList.toggle("basalt-has-gutter", width > 0);
+    scrollDOM.style.setProperty(GUTTER_WIDTH_PROP, `${width}px`);
+    scrollDOM.classList.toggle(HAS_GUTTER_CLASS, width > 0);
   };
+  // CM creates/destroys the gutter on every `setState`; watch the scroller so
+  // the width variable follows the new gutter node.
   const mutationObserver =
-    typeof MutationObserver !== "undefined" && container
+    typeof MutationObserver !== "undefined"
       ? new MutationObserver(syncGutter)
       : null;
-  if (container) mutationObserver?.observe(container, { childList: true });
+  mutationObserver?.observe(scrollDOM, { childList: true });
   syncGutter();
 
   return () => {
     resizeObserver?.disconnect();
     mutationObserver?.disconnect();
-    sizer.style.removeProperty("--sat-gutter-width");
-    sizer.classList.remove("basalt-has-gutter");
+    scrollDOM.style.removeProperty(GUTTER_WIDTH_PROP);
+    scrollDOM.classList.remove(HAS_GUTTER_CLASS);
     if (slot.parentNode === sizer) slot.remove();
 
     const stillAttached = scrollDOM.querySelector(
       `[data-basalt-title-slot]`,
     );
     if (!stillAttached && sizer.parentNode === scrollDOM) {
-      // Restore CM's expected direct children: gutters then content.
-      const gutters = container?.querySelector<HTMLElement>(
-        ":scope > .cm-gutters",
-      );
-      const contentDOM = container?.querySelector<HTMLElement>(".cm-content");
-      if (gutters) scrollDOM.appendChild(gutters);
-      if (contentDOM) scrollDOM.appendChild(contentDOM);
       sizer.remove();
       if (!hadTitle) editorDom.removeAttribute("data-basalt-title");
     } else if (!stillAttached && !hadTitle) {

@@ -53,32 +53,40 @@ const baseTheme = EditorView.theme({
     scrollbarGutter: "stable",
     fontFamily: "var(--sat-font-prose, var(--sat-font-sans))",
   },
-  // Inline title + Obsidian-style sizer (ADR-016). CM's scroller keeps its
-  // row layout; `attachScrollHeader` moves the gutter and content into a
-  // centered sizer so title, properties and gutter share one left edge.
+  // Inline title + Obsidian-style sizer (ADR-016). CM requires `.cm-content`
+  // and its gutter to stay direct children of `.cm-scroller` (its gutter
+  // plugin inserts before `contentDOM` on every `setState`), so the title is
+  // a sibling in the scroller and the row is laid out as a grid: title spans
+  // both columns, gutter is column 1, content column 2.
+  "&[data-basalt-title] .cm-scroller": {
+    display: "grid",
+    gridTemplateColumns:
+      "auto minmax(0, var(--sat-editor-readable-width, 700px))",
+    gridTemplateRows: "auto 1fr",
+    justifyContent: "center",
+    alignContent: "start",
+    columnGap: "var(--sat-editor-gutter-gap, 24px)",
+  },
   "&[data-basalt-title] .basalt-cm-sizer": {
-    display: "flex",
-    flexDirection: "column",
+    gridColumn: "1 / -1",
+    gridRow: "1",
     width: "100%",
-    maxWidth: "var(--sat-editor-readable-width, 700px)",
-    marginInline: "auto",
-    minHeight: "100%",
-  },
-  "&[data-basalt-title] .basalt-cm-content-container": {
-    display: "flex",
-    alignItems: "stretch",
-    width: "100%",
-  },
-  "&[data-basalt-title] .cm-content": {
-    width: "0",
-    flex: "1 1 auto",
-    maxWidth: "none",
-    margin: "0",
+    boxSizing: "border-box",
   },
   "&[data-basalt-title] .cm-gutters": {
+    gridColumn: "1",
+    gridRow: "2",
     height: "auto",
     alignSelf: "stretch",
-    marginInlineEnd: "var(--sat-editor-gutter-gap, 24px)",
+    // The grid's column-gap owns the gutter/content gap now.
+    marginInlineEnd: "0",
+  },
+  "&[data-basalt-title] .cm-content": {
+    gridColumn: "2",
+    gridRow: "2",
+    width: "auto",
+    maxWidth: "none",
+    margin: "0",
   },
   // Obsidian aligns the metadata/properties block with the title, not with
   // the indented body lines: break it out over the gutter column.
@@ -90,10 +98,7 @@ const baseTheme = EditorView.theme({
     maxWidth: "none",
   },
   ".cm-scroller-title": {
-    flex: "0 0 auto",
     width: "100%",
-    maxWidth: "var(--sat-editor-readable-width, 700px)",
-    marginInline: "auto",
     boxSizing: "border-box",
     marginBottom: "var(--sat-editor-property-title-gap, 0.5em)",
   },
