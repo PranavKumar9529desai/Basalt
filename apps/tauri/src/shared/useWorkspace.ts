@@ -179,7 +179,6 @@ export function useWorkspace({
         // (or be captured against the wrong one) and strand the edits.
         await editorControllerRegistry.flushPathIfDirty(oldPath);
         const result = await invokeRename();
-        await refreshTree();
         const state = useTabsStore.getState();
         const moves: Array<{ from: string; to: string }> = [
           { from: oldPath, to: result.path },
@@ -193,6 +192,14 @@ export function useWorkspace({
           editorControllerRegistry.rekeyPaths(moves);
           state.updateTabPaths(moves);
         }
+        // The rename already happened on disk; a failed tree refresh must not
+        // leave tabs and editor caches pointing at the dead path.
+        await refreshTree().catch((error) => {
+          console.error(
+            "[rename] tree refresh failed after a successful move:",
+            error,
+          );
+        });
         return { ok: true, path: result.path };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

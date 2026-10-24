@@ -118,7 +118,7 @@ pub(crate) fn write_note(
         // Autosave path: write via a temp file in the same directory and rename.
         // `std::fs::write` truncates in place, so a crash or ENOSPC mid-write
         // would leave the note empty or half-written.
-        super::kanban::atomic_write_file(&abs, written.as_ref())
+        super::common::atomic_write_file(&abs, written.as_ref())
     };
     let session = state.session()?;
     if let Err(error) = write_result {

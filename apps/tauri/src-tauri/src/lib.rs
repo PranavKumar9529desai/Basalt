@@ -32,6 +32,10 @@ pub static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::O
 pub static QUIT_FLUSHED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
+/// Whether the first close request has already been intercepted (see above).
+pub static CLOSE_INTERCEPTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// TTI decomposition marks — each is an Instant; boot reports them spawn-relative
 /// via `duration_since(PROCESS_START)`. Together they split the opaque
 /// spawn→invoke gap into: plugins/builder → setup → window ready → page load → focus.
@@ -260,9 +264,15 @@ pub fn run() {
                 // Quit handshake: the webview holds the only copy of unsaved
                 // edits (up to the autosave debounce). Ask it to flush and
                 // close again from `flush_and_close`.
-                tauri::WindowEvent::CloseRequested { api, .. }
-                    if !QUIT_FLUSHED.load(std::sync::atomic::Ordering::SeqCst) =>
-                {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    // Intercept only the FIRST attempt: if the webview never
+                    // booted, or its flush hangs past the UI's ceiling, the user
+                    // must still be able to quit by asking again.
+                    if QUIT_FLUSHED.load(std::sync::atomic::Ordering::SeqCst)
+                        || CLOSE_INTERCEPTED.swap(true, std::sync::atomic::Ordering::SeqCst)
+                    {
+                        return;
+                    }
                     api.prevent_close();
                     let _ = tauri::Emitter::emit(window, "app://request-close", ());
                 }

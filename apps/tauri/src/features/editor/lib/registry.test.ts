@@ -274,4 +274,32 @@ describe("editorControllerRegistry", () => {
     expect(saveA).toHaveBeenCalledWith("a.md");
     expect(saveB).toHaveBeenCalledWith("b.md");
   });
+  it("edits made after a mid-flight rename are still saved (alias resolution)", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const saved: string[] = [];
+    let revision = 3;
+    const a = {
+      activeTab: () => ({ path: "new.md" }),
+      hasDocForPath: () => true,
+      getDocRevision: (p: string) => (p === "new.md" ? revision : revision),
+      resolveDocKey: (p: string) => (p === "old.md" ? "new.md" : p),
+      isPathDirty: (p: string) => p === "new.md",
+      executeSave: vi.fn((p: string) => {
+        saved.push(p);
+        return p === "old.md" ? promise : Promise.resolve();
+      }),
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+
+    const first = editorControllerRegistry.savePath("old.md", "pane-a");
+    // Rename lands mid-write, then the user keeps typing: the retry must target
+    // the document's CURRENT key, or those edits are stranded.
+    editorControllerRegistry.rekeyPath("old.md", "new.md");
+    revision = 4;
+    resolve();
+    await first;
+    await new Promise((r) => setTimeout(r, 5));
+
+    expect(saved).toEqual(["old.md", "new.md"]);
+  });
 });

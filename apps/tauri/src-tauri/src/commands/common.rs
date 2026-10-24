@@ -411,3 +411,27 @@ pub(super) fn write_markdown_note(
 #[cfg(test)]
 #[path = "common_tests.rs"]
 pub(crate) mod tests;
+
+/// Atomically write content to disk: temp file in the same directory, then
+/// rename over the target. `std::fs::write` truncates in place, so a crash or
+/// ENOSPC mid-write leaves the file empty or half-written.
+///
+/// The temp file inherits the target's permissions when it exists — a fresh
+/// `NamedTempFile` is 0600 on Unix, and persisting it over a note would silently
+/// tighten (or on Windows alter) the ACLs of a file the user chose.
+pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    if !parent.exists() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    if let Ok(existing) = std::fs::metadata(path) {
+        temp.as_file()
+            .set_permissions(existing.permissions())?;
+    }
+    temp.write_all(content.as_bytes())?;
+    temp.flush()?;
+    temp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}

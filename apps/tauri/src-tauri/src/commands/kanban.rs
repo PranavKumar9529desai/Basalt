@@ -1,7 +1,6 @@
 //! Kanban board commands (ADR-042 Phase 2): marker-authoritative read/write
 //! of obsidian-kanban-format `.md` notes through the `basalt-kanban` crate.
 
-use std::path::Path;
 
 use serde::Serialize;
 use tauri::State;
@@ -16,24 +15,8 @@ use super::common::{
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-use std::fs;
-use std::io::Write;
-use tempfile::NamedTempFile;
 
-/// Atomically write content to disk via a temporary file in the same directory,
-/// preventing file corruption or partial writes.
-pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    if !parent.exists() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let mut temp = NamedTempFile::new_in(parent)?;
-    temp.write_all(content.as_bytes())?;
-    temp.flush()?;
-    temp.persist(path).map_err(|e| e.error)?;
-    Ok(())
-}
+pub(crate) use super::common::atomic_write_file;
 
 /// Parse board text into the structured model without touching disk.
 ///

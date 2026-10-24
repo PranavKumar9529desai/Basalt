@@ -11,7 +11,7 @@ use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
     canonical_vault_path, index_remove, index_upsert, register_self_write,
-    register_self_writes, resolve_md_path, rollback_self_write,
+    register_self_writes, resolve_md_path, rollback_self_write, rollback_self_writes,
     validate_name,
 };
 use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
@@ -48,8 +48,8 @@ fn sanitize_name(raw: &str) -> AppResult<String> {
 /// silent for the whole operation.
 ///
 /// Follows the write choke point contract (see the module header):
-///   1. Self-write markers for old path, new path, and every candidate file
-///      BEFORE touching disk.
+///   1. Self-write markers for the old and new path BEFORE touching disk; each
+///      candidate rewrite registers its own at its write site (step 4).
 ///   2. Rewritten files are written directly (markers cover them).
 ///   3. Vault cache + search index updated directly.
 ///   4. Emits NOTHING — the frontend initiated this and refreshes its own
@@ -174,9 +174,13 @@ fn rename_note_impl(
     let self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
     register_self_writes(state, &self_write_paths);
 
-    // 3. Actually move the file.
-    std::fs::rename(&old_abs, &new_abs)
-        .map_err(|e| AppError::Io(format!("failed to rename: {e}")))?;
+    // 3. Actually move the file. The markers exist for the transition itself,
+    //    so a failed move must take them back — a leftover marker here would
+    //    swallow the next EXTERNAL edit to either path.
+    if let Err(e) = std::fs::rename(&old_abs, &new_abs) {
+        rollback_self_writes(state, &self_write_paths);
+        return Err(AppError::Io(format!("failed to rename: {e}")));
+    }
 
     // 4. Read + rewrite each candidate's content (no vault lock held).
     //    `rewritten` maps final on-disk path -> content to re-index.

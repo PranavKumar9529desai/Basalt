@@ -214,9 +214,13 @@ class EditorControllerRegistry {
         for (const [key, pending] of this.inFlightSaves) {
           if (pending === self.promise) this.inFlightSaves.delete(key);
         }
-        const currentRevision = targetController.getDocRevision?.(path) ?? 0;
-        if (currentRevision !== revision && this.isPathDirty(path)) {
-          void this.savePath(path, sourcePaneId);
+        // Resolve the document's CURRENT key: a rename may have re-keyed it
+        // while this write was in flight, and retrying the old path would find
+        // neither a revision nor a dirty flag — stranding the edits made since.
+        const currentKey = targetController.resolveDocKey?.(path) ?? path;
+        const currentRevision = targetController.getDocRevision?.(currentKey) ?? 0;
+        if (currentRevision !== revision && this.isPathDirty(currentKey)) {
+          void this.savePath(currentKey, sourcePaneId);
         }
       }
     })();

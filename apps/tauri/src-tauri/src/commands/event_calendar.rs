@@ -10,7 +10,7 @@ use super::common::{
     canonical_vault_path, index_upsert, register_self_writes, resolve_parent_dir,
     resolve_vault_path, rollback_self_write, write_markdown_note,
 };
-use super::kanban::atomic_write_file;
+use super::common::atomic_write_file;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_calendar::{

@@ -699,11 +699,6 @@ export class EditorController {
     return this.currentTab;
   }
 
-  /** Documents this pane has unsaved edits for (doc keys). */
-  getDirtyIds(): Set<string> {
-    return this.dirtyDocs;
-  }
-
   isDirty(tabId: string): boolean {
     const docKey = this.docKeyForTab(tabId);
     return docKey ? this.dirtyDocs.has(docKey) : false;
@@ -725,10 +720,6 @@ export class EditorController {
       (this.appliedDoc?.docKey === docKey ? this.view?.state : undefined) ??
       this.docs.get(docKey);
     return state ? state.doc.toString() : null;
-  }
-
-  getTabPath(tabId: string): string | null {
-    return this.docKeyForTab(tabId);
   }
 
   linkMention(
@@ -912,7 +903,9 @@ export class EditorController {
     // the view swaps. Its cache entry stays — it is keyed by that document.
     const outgoing = this.appliedDoc?.docKey;
     if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
-      await this.flushDoc(outgoing);
+      // Through the SAVE pipeline: lint mirroring, single-flight and timer
+      // disarm come with it (a bare write skipped all three).
+      await this.executeSave(outgoing);
     }
 
     // Same document, new path (rename/move): the store keeps the epoch, so the
@@ -1022,6 +1015,7 @@ export class EditorController {
   /** Move a document's cache entry when the same document changes path
    *  (rename/move). The one place allowed to relabel a cache key. */
   private rekeyDoc(from: string, to: string): void {
+    this.docAliases.set(from, to);
     const state = this.docs.get(from);
     if (state) {
       this.docs.delete(from);
@@ -1154,11 +1148,11 @@ export class EditorController {
     if (isActive) this.io.setSaveStatus("saving");
     try {
       const written = await this.io.saveFile(path, sent);
-      // The backend may apply save-time linting. Mirror the correction back
-      // into the live document — but only when the user has typed nothing
-      // since the save started, and never into a background document (its
-      // cached state re-reads from disk on activation). CM6 maps the cursor
-      // through the replacement; the lint joins undo history like any edit.
+      // The backend may apply save-time linting. Mirror the correction into
+      // whichever copy is canonical here — the live view, or the cached state
+      // for a background document — but only when nothing was typed since the
+      // save started. CM6 maps the cursor through the replacement; the lint
+      // joins undo history like any edit.
       if (typeof written === "string" && written !== sent) {
         if (isActive && this.view?.state.doc.toString() === sent) {
           this.view.dispatch({
@@ -1194,6 +1188,17 @@ export class EditorController {
       if (!hasConcurrentEdits) {
         this.dirtyDocs.delete(path);
         this.projectDirty(path);
+        this.docAliases.delete(path);
+        // The debounce was armed for this document and it is now written:
+        // disarm it instead of repeating the same bytes 2s later.
+        if (this.pendingSave?.docKey === path) {
+          clearTimeout(this.saveTimer);
+          this.saveTimer = undefined;
+          this.pendingSave = null;
+        }
+        if (this.paneId && editorControllerRegistry.has(this.paneId)) {
+          editorControllerRegistry.cancelScheduledSave(path);
+        }
         this.services.emitLifecycleEvent?.("workspace:note-saved", {
           path,
         });
@@ -1295,6 +1300,16 @@ export class EditorController {
     return [...this.dirtyDocs];
   }
 
+  /** Former path -> current path, for documents re-keyed by a rename. An
+   *  in-flight save captured the OLD key; this is how it finds the document
+   *  again. Bounded by renames per session. */
+  private docAliases = new Map<string, string>();
+
+  /** Current key for a document that may have been re-keyed by a rename. */
+  resolveDocKey(path: string): string {
+    return this.docAliases.get(path) ?? path;
+  }
+
   /** Edit counter for a document (see `docRev`). */
   getDocRevision(path: string): number {
     return this.docRev.get(path) ?? 0;
@@ -1327,35 +1342,6 @@ export class EditorController {
       return this.view.state.doc.toString();
     }
     return this.docs.get(path)?.doc.toString();
-  }
-
-  /** Persist a document's pending edits from its own cache slot. */
-  private async flushDoc(docKey: string) {
-    const state =
-      this.appliedDoc?.docKey === docKey
-        ? this.view?.state
-        : this.docs.get(docKey);
-    if (!state) return;
-    this.io.setSaveStatus("saving");
-    try {
-      await this.io.saveFile(docKey, state.doc.toString());
-      this.dirtyDocs.delete(docKey);
-      this.projectDirty(docKey);
-      // The pending debounce was armed for this document; it just got written,
-      // so disarm it instead of writing the same bytes again.
-      if (this.pendingSave?.docKey === docKey) {
-        clearTimeout(this.saveTimer);
-        this.saveTimer = undefined;
-        this.pendingSave = null;
-      }
-      this.services.emitLifecycleEvent?.("workspace:note-saved", {
-        path: docKey,
-      });
-    } catch (err) {
-      console.error("[EditorView] flush failed:", err);
-      this.io.setStatus(`Save error: ${String(err)}`);
-      this.io.setSaveStatus("unsaved");
-    }
   }
 
   /**
@@ -1401,7 +1387,13 @@ export class EditorController {
     for (const docKey of Array.from(this.docs.keys())) {
       if (openPaths.has(docKey)) continue;
       if (this.dirtyDocs.has(docKey)) {
-        await this.executeSave(docKey);
+        // Through the registry: two prunes (rapid tab closes) would otherwise
+        // write the same document twice concurrently.
+        if (this.paneId && editorControllerRegistry.has(this.paneId)) {
+          await editorControllerRegistry.savePath(docKey, this.paneId);
+        } else {
+          await this.executeSave(docKey);
+        }
         // The save failed: KEEP the document and its dirty flag. Deleting them
         // here would discard the only copy of the user's edits.
         if (this.dirtyDocs.has(docKey)) continue;
@@ -1474,7 +1466,7 @@ export class EditorController {
     this.pendingMentionLinks.clear();
     this.pluginUnsubscribe?.();
     this.settingsUnsubscribe?.();
-    this.cancelScheduledSave();
+    this.cancelScheduledSave(this.appliedDoc?.docKey ?? this.currentTab?.path);
     clearTimeout(this.statsTimer);
     this.statsTimer = undefined;
     clearTimeout(this.selectionTimer);
