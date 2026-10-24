@@ -61,10 +61,33 @@ so CM6 stays the sole scroll owner with virtualization and the controller's
 `scrollDOM` logic untouched. The patch is version-keyed to
 `@codemirror/view` 6.39.15 and covers all four gutter attachment sites
 (constructor, after-gutter creation, and both viewport-sync reinserts); the
-`gutter-reparent` integration test pins the patch to the DOM tree. Upgrading
-CodeMirror requires refreshing the patch and rerunning that test. The `packages/editor` helper `attachScrollHeader(view, slot)`
-owns insertion/cleanup + the layout flag; the leaf owns the React root's
-lifecycle and re-renders it per tab (`key={tab.id}`).
+`gutter-reparent` integration test pins the patch to the DOM tree.
+
+The version is pinned exactly in the workspace catalog and consumed as
+`catalog:default`, with a root override forcing transitive consumers onto the
+same build. The patch key names the exact version; bumping CodeMirror without
+refreshing the patch and rerunning `gutter-reparent` breaks the sizer silently.
+The `packages/editor` helper `attachScrollHeader(view, slot)` owns
+insertion/cleanup and the layout flag; the leaf owns the React root's lifecycle
+and re-renders it per tab (`key={tab.id}`).
+
+### Layout history and rejected alternatives
+
+The sizer was reached in three stages; only the last one is the decision.
+
+1. **Column scroller (rejected).** The title was stacked above content by
+   setting `.cm-scroller` to `flex-direction: column`. The gutter is a scroller
+   child, so it became a full-height block between title and body, and title,
+   gutter, and Properties had three different left edges.
+2. **Unpatched reparenting (rejected).** Moving gutters and content into
+   `.basalt-cm-content-container` produced the correct centered tree, but
+   CodeMirror's gutter plugin still inserted against `scrollDOM`. Every
+   `setState` threw `NotFoundError`; the gutter plugin died, so line numbers
+   could never render. Copying the tree without the runtime patch is invalid.
+3. **Grid with direct scroller children (transitional).** Keeping CM's children
+   direct and laying the scroller out as a grid avoided the crash, but it was a
+   second layout model with explicit column placement and did not give the
+   single centered sizer. It was replaced once the patch was accepted.
 
 Rejected alternatives, and why:
 
