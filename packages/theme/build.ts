@@ -173,7 +173,7 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
   lines.push("  --destructive-foreground: var(--sat-text-inverse);");
   lines.push("  --border: var(--sat-layout-border);");
   lines.push("  --input: var(--sat-layout-border);");
-  lines.push("  --ring: var(--sat-control-focus-ring);");
+  lines.push("  --ring: var(--sat-accent-primary);");
   lines.push("  --radius: var(--sat-layout-radius-md);");
   lines.push("}");
 

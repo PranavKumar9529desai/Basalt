@@ -183,7 +183,7 @@
   --destructive-foreground: var(--sat-text-inverse);
   --border: var(--sat-layout-border);
   --input: var(--sat-layout-border);
-  --ring: var(--sat-control-focus-ring);
+  --ring: var(--sat-accent-primary);
   --radius: var(--sat-layout-radius-md);
 }
 
