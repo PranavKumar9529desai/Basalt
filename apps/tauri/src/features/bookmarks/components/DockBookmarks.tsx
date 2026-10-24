@@ -4,7 +4,7 @@ import {
   IconFoldDown,
   IconFolderPlus,
 } from "@tabler/icons-react";
-import { Button } from "@workspace/ui/components/ui/button";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useCallback, useEffect, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
@@ -72,28 +72,20 @@ export function DockBookmarks({
           Bookmarks
         </span>
         <div className="flex items-center gap-0.5">
-          <Button
-            type="button"
-            variant="ghost"
+          <ToolbarIconButton
             size="icon"
+            label="New bookmark group"
             onClick={() => void createGroup("New Group")}
-            className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
-            title="New bookmark group"
-            aria-label="New bookmark group"
-          >
-            <IconFolderPlus size={14} />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
+            className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
+            icon={<IconFolderPlus size={14} />}
+          />
+          <ToolbarIconButton
             size="icon"
+            label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
             onClick={handleToggleCollapseAll}
-            className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
-            title={allCollapsed ? "Expand all groups" : "Collapse all groups"}
-            aria-label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
-          >
-            {allCollapsed ? <IconFoldDown size={14} /> : <IconFold size={14} />}
-          </Button>
+            className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
+            icon={allCollapsed ? <IconFoldDown size={14} /> : <IconFold size={14} />}
+          />
         </div>
       </div>
 

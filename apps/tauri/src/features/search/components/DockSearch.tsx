@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -164,38 +165,30 @@ export function DockSearch({
         {/* Action Toolbar */}
         <div className="flex items-center justify-between text-[var(--sat-text-muted)]">
           <div className="flex items-center gap-0.5">
-            <Button
-              type="button"
-              variant="ghost"
+            <ToolbarIconButton
               size="icon"
-              className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
+              label={dockCollapseAll ? "Expand all results" : "Collapse all results"}
               onClick={toggleDockCollapseAll}
-              title={
-                dockCollapseAll
-                  ? "Expand all results"
-                  : "Collapse all results"
+              className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
+              icon={
+                dockCollapseAll ? (
+                  <IconFoldDown size={14} />
+                ) : (
+                  <IconFold size={14} />
+                )
               }
-            >
-              {dockCollapseAll ? (
-                <IconFoldDown size={14} />
-              ) : (
-                <IconFold size={14} />
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
+            />
+            <ToolbarIconButton
               size="icon"
+              label="Show more context"
+              onClick={toggleDockShowMoreContext}
               className={cn(
-                "h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
+                "h-6 w-6 hover:bg-[var(--sat-surface-2)]",
                 dockShowMoreContext &&
                   "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]",
               )}
-              onClick={toggleDockShowMoreContext}
-              title="Show more context"
-            >
-              <IconNotes size={14} />
-            </Button>
+              icon={<IconNotes size={14} />}
+            />
             <Separator orientation="vertical" className="mx-0.5 h-4 bg-[var(--sat-layout-border)]" />
             <SearchOptionToggles
               searchOptions={searchOptions}
@@ -203,18 +196,22 @@ export function DockSearch({
             />
 
             <DropdownMenu>
-              <DropdownMenuTrigger
+              <ToolbarIconButton
+                label="Change sort order"
                 render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
-                    title="Change sort order"
-                    aria-label="Change sort order"
-                  >
-                    <IconArrowsSort size={14} />
-                  </Button>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
+                        aria-label="Change sort order"
+                      >
+                        <IconArrowsSort size={14} />
+                      </Button>
+                    }
+                  />
                 }
               />
               <DropdownMenuContent
@@ -266,36 +263,32 @@ export function DockSearch({
 
           <div className="flex items-center gap-0.5">
             {onBookmarkSearch && (
-              <Button
-                type="button"
-                variant="ghost"
+              <ToolbarIconButton
                 size="icon"
-                disabled={!dockSearchQuery.trim()}
+                label="Bookmark this search"
                 onClick={handleBookmark}
-                className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
-                title="Bookmark this search"
-              >
-                <IconBookmark size={14} />
-              </Button>
+                disabled={!dockSearchQuery.trim()}
+                className="h-6 w-6 hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
+                icon={<IconBookmark size={14} />}
+              />
             )}
-            <Button
-              type="button"
-              variant="ghost"
+            <ToolbarIconButton
               size="icon"
-              disabled={sortedResults.length === 0}
+              label="Copy search results"
               onClick={() => void handleCopyResults()}
-              className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
-              title="Copy search results"
-            >
-              {copied ? (
-                <IconCheck
-                  size={14}
-                  className="text-[var(--sat-accent-primary)]"
-                />
-              ) : (
-                <IconCopy size={14} />
-              )}
-            </Button>
+              disabled={sortedResults.length === 0}
+              className="h-6 w-6 hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
+              icon={
+                copied ? (
+                  <IconCheck
+                    size={14}
+                    className="text-[var(--sat-accent-primary)]"
+                  />
+                ) : (
+                  <IconCopy size={14} />
+                )
+              }
+            />
           </div>
         </div>
 

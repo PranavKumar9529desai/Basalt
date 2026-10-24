@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import {
@@ -19,6 +19,10 @@ export interface ToolbarIconButtonProps {
    * another primitive's trigger (e.g. a `DropdownMenuTrigger`).
    */
   render?: ReactElement;
+  /** Extra Button classes — size/shape overrides for a specific toolbar. */
+  className?: string;
+  size?: ComponentProps<typeof Button>["size"];
+  disabled?: boolean;
 }
 
 /**
@@ -33,17 +37,22 @@ export function ToolbarIconButton({
   onClick,
   active,
   render,
+  className,
+  size = "icon-sm",
+  disabled,
 }: ToolbarIconButtonProps) {
   const trigger = render ?? (
     <Button
       type="button"
       variant="ghost"
-      size="icon-sm"
+      size={size}
+      disabled={disabled}
       aria-label={label}
       onClick={onClick}
       className={cn(
         "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
         active && "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]",
+        className,
       )}
     >
       {icon}

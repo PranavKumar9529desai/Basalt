@@ -5,6 +5,7 @@ import {
   CalendarDayButton,
 } from "@workspace/ui/components/ui/calendar";
 import { Button } from "@workspace/ui/components/ui/button";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import type { DayActivity } from "../types";
 
 /**
@@ -171,15 +172,19 @@ export function CalendarView({
           ),
           WeekNumber: ({ week }) => (
             <th className="p-0">
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title={`Open weekly note (W${week.weekNumber})`}
-                onClick={() => onSelectWeek?.(week.days[0].date)}
-                className="h-7 w-8 p-0 text-[10px] text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
-              >
-                W{week.weekNumber}
-              </Button>
+              <ToolbarIconButton
+                label={`Open weekly note (W${week.weekNumber})`}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => onSelectWeek?.(week.days[0].date)}
+                    className="h-7 w-8 p-0 text-[10px] text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
+                  >
+                    W{week.weekNumber}
+                  </Button>
+                }
+              />
             </th>
           ),
         }}
