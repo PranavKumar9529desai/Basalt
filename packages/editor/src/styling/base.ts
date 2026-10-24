@@ -21,6 +21,24 @@ const baseTheme = EditorView.theme({
     // Fast text shaping: disables costly algorithmic synthetic bold/italic transformations.
     fontSynthesis: "none",
   },
+  // CM's base theme paints gutters with a light `#f5f5f5` unless the editor
+  // carries its `cm-dark` class (we don't). Wiring `lineNumbers()` therefore
+  // exposed a white strip in the dark editor. Theme both variants explicitly
+  // with the app's tokens so the gutter never depends on CM's light default.
+  "&.cm-light .cm-gutters, &.cm-dark .cm-gutters, .cm-gutters": {
+    backgroundColor: "transparent !important",
+    color: "var(--sat-text-muted)",
+    border: "none",
+    borderRight: "1px solid var(--sat-layout-divider)",
+  },
+  ".cm-lineNumbers .cm-gutterElement": {
+    padding: "0 12px 0 0",
+    minWidth: "2.5ch",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "transparent",
+    color: "var(--sat-text-secondary)",
+  },
   ".cm-scroller": {
     height: "100%",
     width: "100%",
