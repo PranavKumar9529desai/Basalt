@@ -588,6 +588,29 @@ impl AppWindow {
     self.window.focus_window();
   }
 
+  /// Mirrors the window's focus onto the CEF browsers it hosts.
+  ///
+  /// `CefBrowserHost::set_focus` is the portable half: every platform's CEF
+  /// widget tracks focus through it, and the renderer only sees `focus`/`blur`
+  /// (which the app's autosave relies on) when it is told. The native half is
+  /// Linux-specific — see [`Self::focus_webview_native`].
+  pub(crate) fn sync_webview_focus(&self, focused: bool) {
+    for child in &self.children {
+      child.host.set_focus(i32::from(focused));
+
+      #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+      ))]
+      if focused && child.offscreen.is_none() {
+        self.focus_webview_native(child.host.window_handle());
+      }
+    }
+  }
+
   /// Applies a fullscreen request; `None` leaves fullscreen.
   ///
   /// On macOS the request is held back while the window is animating a fullscreen transition

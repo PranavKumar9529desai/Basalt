@@ -12,6 +12,7 @@ use tauri_runtime::ProgressBarState;
 use tauri_runtime::dpi::PhysicalSize;
 use tauri_utils::config::Color;
 use winit::platform::gtk4::WindowExtGtk4;
+use x11_dl::xlib;
 
 use crate::window::AppWindow;
 
@@ -177,6 +178,30 @@ impl AppWindow {
 
   pub(crate) fn raise_native(&self) {
     super::utils::activate_window(self.xid());
+  }
+
+  /// Hands X11 keyboard focus to a CEF browser's native child window.
+  ///
+  /// The window manager activates the winit toplevel and GTK keeps the focus on
+  /// its own focus proxy; the CEF browsers are foreign X11 children below that,
+  /// so a window focused by a compositor keybinding or Alt-Tab sees no key events
+  /// at all until a mouse press inside the page moves the focus (Chromium handles
+  /// that click itself). `CefBrowserHost::set_focus` only updates Chromium's idea
+  /// of focus, it never moves the X focus, so it is set here.
+  pub(crate) fn focus_webview_native(&self, webview_xid: c_ulong) {
+    if webview_xid == 0 {
+      return;
+    }
+    super::utils::with_x11((), |xlib, display| unsafe {
+      let mut attributes = std::mem::MaybeUninit::<xlib::XWindowAttributes>::uninit();
+      // `XSetInputFocus` on an unmapped window raises BadMatch instead of being
+      // a no-op, so only take the focus the window can actually hold.
+      if (xlib.XGetWindowAttributes)(display, webview_xid, attributes.as_mut_ptr()) != 0
+        && attributes.assume_init().map_state == xlib::IsViewable
+      {
+        (xlib.XSetInputFocus)(display, webview_xid, xlib::RevertToParent, xlib::CurrentTime);
+      }
+    });
   }
 
   /// Applies the transient parent recorded by the window builder, if any.

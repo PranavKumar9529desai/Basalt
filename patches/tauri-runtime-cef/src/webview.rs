@@ -689,6 +689,12 @@ impl<T: UserEvent> WinitCefApp<T> {
     *live_browsers += 1;
     appwindow.children.push(child);
     layout_app_window(appwindow);
+    // A browser created into an already-focused window never gets a `Focused`
+    // event to mirror — the window gained focus before this child existed, and
+    // the compositor does not re-send it. Take the focus here instead.
+    if appwindow.window.has_focus() {
+      appwindow.sync_webview_focus(true);
+    }
     Ok(())
   }
 
