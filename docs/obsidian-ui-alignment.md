@@ -114,14 +114,24 @@ When styling CM6 elements (like `.cm-scroller`, `.cm-content`, `.cm-line`, `.cm-
 1. **Theme Precedence**:
    CodeMirror 6 injects its own `<style>` tag dynamically into the `<head>` with auto-generated class names (e.g. `.ͼ1`, `.ͼ2`). Default rules like `&light .cm-gutters { background-color: #f5f5f5 }` have higher specificity than basic global classes. When overriding CM6 defaults from outside `EditorView.theme()`, you must either use `!important` or place the rule inside `packages/editor/src/styling/base.ts`.
 
-2. **Inline Title Flex Column (`ADR-023`)**:
-   Basalt attaches the inline title (`.cm-scroller-title`) as the first child of `.cm-scroller` and sets:
+2. **Inline Title Flex Wrap (`ADR-023`)**:
+   Basalt attaches the inline title (`.cm-scroller-title`) as the first child of `.cm-scroller`. Never switch the scroller to `flex-direction: column`: CM's `.cm-gutters` is a scroller sibling, and in a column it becomes a full-height block *between* the title and `.cm-content` (the “huge gap above Properties” bug once line numbers were enabled). Keep CM's row direction and wrap the title onto its own full-width line:
    ```css
    &[data-basalt-title] .cm-scroller {
-     flex-direction: column;
+     flex-direction: row;
+     flex-wrap: wrap;
+     align-content: flex-start;
+     justify-content: center;
+   }
+   &[data-basalt-title] .cm-scroller > .cm-scroller-title {
+     flex: 0 0 100%;
+   }
+   &[data-basalt-title] .cm-gutters {
+     height: auto;
+     align-self: stretch;
    }
    ```
-   Any child inserted into `.cm-scroller` (such as `.cm-gutters`) becomes a flex child in that column. If `.cm-gutters` is added, it will stack between the title and the content rather than sitting beside the content. For this reason, avoid separate CodeMirror gutter extensions unless gutter elements are pinned or positioned with `position: absolute`.
+   The title's asymmetric inline padding (half of gutter + gap) keeps its text edge aligned with the content column. Gutter spacing follows Obsidian exactly: `margin-inline-end: var(--file-folding-offset)` = **24px**.
 
 3. **Readable Line Length Centering**:
    Obsidian centers its editor content using `max-width: var(--file-line-width, 700px); margin-inline: auto;`.

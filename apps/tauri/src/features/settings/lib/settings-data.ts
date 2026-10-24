@@ -143,7 +143,7 @@ const DEFAULTS = {
   /** CommonMark strict line break rules (Editor). */
   strictLineBreaks: false as boolean,
   /** Show line numbers in the editor gutter (Editor). */
-  showLineNumbers: true as boolean,
+  showLineNumbers: false as boolean,
   /** Allow collapsing sections underneath Markdown headings (Editor). */
   foldHeading: true as boolean,
   /** Auto-close brackets and markdown formatting pairs (Editor). */

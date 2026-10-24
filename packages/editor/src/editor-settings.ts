@@ -22,7 +22,7 @@ export interface EditorSettings {
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   tabSize: "2",
   autoPairBrackets: true,
-  showLineNumbers: true,
+  showLineNumbers: false,
   readableLineLength: true,
 };
 

@@ -29,6 +29,9 @@ const baseTheme = EditorView.theme({
     backgroundColor: "transparent !important",
     color: "var(--sat-text-muted)",
     border: "none",
+    // Obsidian's exact gutter spacing: `margin-inline-end:
+    // var(--file-folding-offset)` with the default 24px offset.
+    marginInlineEnd: "var(--sat-editor-gutter-gap, 24px)",
   },
   ".cm-lineNumbers .cm-gutterElement": {
     padding: "0 12px 0 0",
@@ -85,8 +88,10 @@ const baseTheme = EditorView.theme({
     width: "100%",
     maxWidth: "none",
     margin: "0",
+    // +28px = half of (gutter width + 24px gutter gap), so the title's text
+    // edge still lines up with the content column beside the gutter.
     paddingInline:
-      "max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 + 16px)) max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 - 16px))",
+      "max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 + 28px)) max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 - 28px))",
   },
   ".cm-content": {
     fontFamily: "inherit",
