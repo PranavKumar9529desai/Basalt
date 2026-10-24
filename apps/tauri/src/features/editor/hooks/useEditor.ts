@@ -82,15 +82,10 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // edits, then show the new tab (cached state or disk read).
   useEffect(() => {
     const t = tabRef.current;
-    const view_ = controller.getView();
 
-    // Outgoing tab (still held by the controller from the previous run),
-    // if different from the incoming one — flush its edits before the
-    // autosave timer gets re-scheduled for the new tab.
-    const prev = controller.activeTab();
-    if (prev && prev.id !== t.id && view_) {
-      controller.flushIfDirty(prev.id);
-    }
+    // The outgoing document's edits are flushed by `showTab` itself (it writes
+    // the document it is leaving, keyed by that document). Flushing here as
+    // well launched a second, racing write of the same path.
 
     controller.setCurrentTab(t);
 
@@ -121,7 +116,9 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // Dirty tabs flush-save BEFORE their state is dropped: closeTab(force)
   // doesn't save, and the autosave timer only covers the active tab.
   useEffect(() => {
-    return servicesRef.current.onTabStructureChanged(() => controller.prune());
+    return servicesRef.current.onTabStructureChanged(() => {
+      void controller.prune();
+    });
   }, [servicesRef, controller]);
 
   // Window blur: flush the active tab's edits so focus loss never strands

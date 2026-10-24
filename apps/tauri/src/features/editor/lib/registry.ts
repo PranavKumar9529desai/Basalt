@@ -108,6 +108,21 @@ class EditorControllerRegistry {
   }
 
   /**
+   * Re-key every pane's document cache for a rename/move.
+   *
+   * Must run BEFORE the store's `updateTabPaths` bumps `persistVersion`: prune
+   * is driven by that bump and would otherwise see the old path as "no longer
+   * open" and drop the document (losing undo, cursor and any pending edits)
+   * before the editor ever learns about the new path.
+   */
+  rekeyPaths(moves: Array<{ from: string; to: string }>): void {
+    for (const controller of this.controllers.values()) {
+      for (const { from, to } of moves) controller.renameDoc?.(from, to);
+    }
+    for (const { from, to } of moves) this.rekeyPath(from, to);
+  }
+
+  /**
    * Move pending save bookkeeping when a document's path changes (rename or
    * move). Without this a debounced save keeps firing for the dead path while
    * the live path has no timer at all — the edit then waits for blur or close.
@@ -180,19 +195,50 @@ class EditorControllerRegistry {
       return Promise.resolve();
     }
 
+    // Holder so the closure can recognise its own entry by identity without a
+    // use-before-assign on the promise itself.
+    const self: { promise?: Promise<void> } = {};
     const savePromise = (async () => {
+      // Revision BEFORE the write: the retry below must fire only when edits
+      // arrived while this save was in flight. "Still dirty" is not a retry
+      // signal — a failed write leaves the document dirty, and retrying on that
+      // alone spins forever (one IPC write attempt per microtask).
+      const revision = targetController.getDocRevision?.(path) ?? 0;
       try {
         await targetController.executeSave(path);
       } finally {
-        this.inFlightSaves.delete(path);
-        if (this.isPathDirty(path)) {
+        // Clear by PROMISE identity, not by the captured path: a rename can
+        // re-key this entry while the write is in flight, and deleting the old
+        // key would leave the new one holding a settled promise — every later
+        // save of that document would then be a silent no-op.
+        for (const [key, pending] of this.inFlightSaves) {
+          if (pending === self.promise) this.inFlightSaves.delete(key);
+        }
+        const currentRevision = targetController.getDocRevision?.(path) ?? 0;
+        if (currentRevision !== revision && this.isPathDirty(path)) {
           void this.savePath(path, sourcePaneId);
         }
       }
     })();
 
+    self.promise = savePromise;
     this.inFlightSaves.set(path, savePromise);
     return savePromise;
+  }
+
+  /**
+   * Flush EVERY dirty document held by any pane, then wait for the writes.
+   * Used by the quit handshake: the webview is the only owner of unsaved edits
+   * and the window is about to be destroyed.
+   */
+  async flushAllDirty(): Promise<void> {
+    const paths = new Set<string>();
+    for (const controller of this.controllers.values()) {
+      for (const path of controller.getDirtyDocPaths?.() ?? []) paths.add(path);
+    }
+    // Save directly: the panes just TOLD us these are dirty, so the
+    // "is it dirty?" pre-check inside flushPathIfDirty is redundant here.
+    await Promise.all([...paths].map((path) => this.savePath(path)));
   }
 
   /**

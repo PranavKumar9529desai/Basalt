@@ -9,6 +9,10 @@ use std::time::Duration;
 use crate::Vault;
 use basalt_types::VaultPath;
 
+/// Upper bound on how long a change may sit in the debounce window while more
+/// events keep arriving. Without it, continuous churn starves the flush.
+const MAX_BATCH_LATENCY: Duration = Duration::from_millis(400);
+
 /// Whether a notify event kind can change vault contents. Everything else
 /// — access reads, attribute churn, metadata-only updates — is noise that
 /// would otherwise wake the pipeline for no observable change.
@@ -29,9 +33,14 @@ pub fn is_content_event(kind: &EventKind) -> bool {
 pub fn needs_tree_refresh(was_indexed: bool, still_exists: bool) -> bool {
     !was_indexed || !still_exists
 }
+/// Whether a change is worth processing, judged on the path RELATIVE to the
+/// watch root. Testing absolute components hid every vault that lives under a
+/// dot-directory (`~/.vaults/work`), silently disabling external-change
+/// detection for the whole session.
 #[must_use]
-pub fn is_visible_path(path: &Path) -> bool {
-    !path.components().any(|c| {
+pub fn is_visible_path(path: &Path, root: &Path) -> bool {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    !relative.components().any(|c| {
         let s = c.as_os_str().to_string_lossy();
         (s.starts_with('.') && s != "." && s != "..") || s == "node_modules"
     })
@@ -71,29 +80,40 @@ impl VaultWatcher {
         watcher.watch(path.as_ref(), RecursiveMode::Recursive)?;
 
         let thread_handle = thread::spawn(move || {
-            // Very simple debouncing: collect modified paths and process them
-            // once 100ms of silence has passed.
+            // Debounce on silence, but never longer than MAX_BATCH_LATENCY: a
+            // continuous stream (git checkout, rsync, cloud sync) resets a
+            // silence-only timer forever, so the UI would never see the tree or
+            // the search index update.
             let mut pending_files = HashSet::new();
+            let mut oldest_pending: Option<std::time::Instant> = None;
+            let flush = |pending: &mut HashSet<PathBuf>| {
+                if pending.is_empty() {
+                    return;
+                }
+                let files_to_process: Vec<PathBuf> = pending.drain().collect();
+                Self::process_files(files_to_process, &path_buf, &vault_arc, &on_change);
+            };
 
             loop {
                 match rx.recv_timeout(Duration::from_millis(100)) {
                     Ok(event) => {
-                        Self::handle_event(event, &mut pending_files);
-                    }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        // 100ms of silence — flush pending files
-                        if !pending_files.is_empty() {
-                            let files_to_process: Vec<PathBuf> = pending_files.drain().collect();
-                            Self::process_files(
-                                files_to_process,
-                                &path_buf,
-                                &vault_arc,
-                                &on_change,
-                            );
+                        Self::handle_event(event, &path_buf, &mut pending_files);
+                        if !pending_files.is_empty() && oldest_pending.is_none() {
+                            oldest_pending = Some(std::time::Instant::now());
+                        }
+                        if oldest_pending.is_some_and(|t| t.elapsed() >= MAX_BATCH_LATENCY) {
+                            flush(&mut pending_files);
+                            oldest_pending = None;
                         }
                     }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        flush(&mut pending_files);
+                        oldest_pending = None;
+                    }
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                        // Watcher was dropped — exit cleanly
+                        // Watcher dropped: deliver what was already noticed
+                        // instead of discarding the last batch.
+                        flush(&mut pending_files);
                         break;
                     }
                 }
@@ -106,12 +126,12 @@ impl VaultWatcher {
         })
     }
 
-    fn handle_event(event: Event, pending: &mut HashSet<PathBuf>) {
+    fn handle_event(event: Event, root: &Path, pending: &mut HashSet<PathBuf>) {
         if !is_content_event(&event.kind) {
             return;
         }
         for path in event.paths {
-            if is_visible_path(&path) {
+            if is_visible_path(&path, root) {
                 pending.insert(path);
             }
         }
@@ -162,6 +182,28 @@ mod tests {
     }
 
     #[test]
+    fn visibility_is_judged_relative_to_the_watch_root() {
+        let root = Path::new("/home/u/.vaults/work");
+        // A vault living under a dot-directory must still be watched: the
+        // hidden component belongs to the ROOT, not to the change.
+        assert!(is_visible_path(
+            Path::new("/home/u/.vaults/work/notes/a.md"),
+            root
+        ));
+        // Hidden entries INSIDE the vault stay filtered.
+        assert!(!is_visible_path(
+            Path::new("/home/u/.vaults/work/.trash/a.md"),
+            root
+        ));
+        assert!(!is_visible_path(
+            Path::new("/home/u/.vaults/work/node_modules/a.md"),
+            root
+        ));
+        // A path outside the root falls back to absolute components.
+        assert!(!is_visible_path(Path::new("/home/u/.cache/x.md"), root));
+    }
+
+    #[test]
     fn only_content_events_wake_the_pipeline() {
         assert!(is_content_event(&EventKind::Create(CreateKind::File)));
         assert!(is_content_event(&EventKind::Create(CreateKind::Any)));
@@ -202,6 +244,7 @@ mod tests {
                     PathBuf::from("/vault/node_modules/pkg/index.js"),
                 ],
             ),
+            Path::new("/vault"),
             &mut pending,
         );
         assert!(pending.contains(&PathBuf::from("/vault/note.md")));
@@ -215,6 +258,7 @@ mod tests {
                 EventKind::Access(notify::event::AccessKind::Read),
                 vec![PathBuf::from("/vault/other.md")],
             ),
+            Path::new("/vault"),
             &mut pending,
         );
         assert_eq!(pending.len(), before, "access events must not queue");

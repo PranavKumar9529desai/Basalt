@@ -154,8 +154,11 @@ export function useWorkspace({
         });
       }
       if (moves.length > 0) {
+        // Re-key the editor caches BEFORE the store repoints tabs: the repoint
+        // bumps persistVersion, which runs prune synchronously, and prune would
+        // otherwise drop the old path's cached document.
+        editorControllerRegistry.rekeyPaths(moves);
         state.updateTabPaths(moves);
-        for (const { from, to } of moves) editorControllerRegistry.rekeyPath(from, to);
       }
     },
     [],
@@ -185,12 +188,10 @@ export function useWorkspace({
           moves.push(...result.moved.map(([from, to]) => ({ from, to })));
         }
         if (moves.length > 0) {
+          // Cache re-key first (see handlePathsMoved): this also moves the
+          // pending save bookkeeping off the dead path.
+          editorControllerRegistry.rekeyPaths(moves);
           state.updateTabPaths(moves);
-          // Move the pending save bookkeeping with the document, or the
-          // debounced save keeps firing at the dead path.
-          for (const { from, to } of moves) {
-            editorControllerRegistry.rekeyPath(from, to);
-          }
         }
         return { ok: true, path: result.path };
       } catch (err) {

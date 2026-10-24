@@ -10,7 +10,8 @@ use crate::error::{AppError, AppResult};
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
-    canonical_vault_path, index_remove, index_upsert, register_self_writes, resolve_md_path,
+    canonical_vault_path, index_remove, index_upsert, register_self_write,
+    register_self_writes, resolve_md_path, rollback_self_write,
     validate_name,
 };
 use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
@@ -165,15 +166,12 @@ fn rename_note_impl(
         }
     };
 
-    // 2. Self-writes BEFORE the rename so the watcher observes no transitions.
-    let mut self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
-    for c in &candidates {
-        let fs = match VaultPath::new(c) {
-            Ok(vp) => vp.to_fs_path(&vault_root),
-            Err(_) => PathBuf::from(c),
-        };
-        self_write_paths.push(fs);
-    }
+    // 2. Self-writes BEFORE the rename so the watcher observes no transitions
+    //    for the move itself. Candidate rewrites register their own marker at
+    //    the write site (step 4): a candidate whose text does not change never
+    //    produces an event, so a marker here would leak forever and silently
+    //    swallow the NEXT external edit to that note.
+    let self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
     register_self_writes(state, &self_write_paths);
 
     // 3. Actually move the file.
@@ -200,8 +198,11 @@ fn rename_note_impl(
         };
         let next = rewrite_markdown_links(&rewrite_wikilinks(&content, &rename), &rename);
         if next != content {
-            std::fs::write(&disk, &next)
-                .map_err(|e| AppError::Io(format!("failed to update '{c}': {e}")))?;
+            register_self_write(state, &disk);
+            if let Err(e) = std::fs::write(&disk, &next) {
+                rollback_self_write(state, &disk);
+                return Err(AppError::Io(format!("failed to update '{c}': {e}")));
+            }
         }
         if next != content {
             updated_files.push(key.clone());

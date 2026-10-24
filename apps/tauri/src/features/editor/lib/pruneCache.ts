@@ -15,28 +15,6 @@ export interface DocCaches<T = EditorState> {
 }
 
 /**
- * Drop cached documents that no open tab in any pane names, flushing the dirty
- * ones first so a forced close never loses edits.
- *
- * `saveDoc` receives the document key: saves are keyed by document too, so the
- * flush lands on the file the cached text came from.
- */
-export function pruneClosedDocs<T>(
-  caches: DocCaches<T>,
-  openPaths: Set<string>,
-  saveDoc: (docKey: string) => void,
-): void {
-  // Deleting the current entry while iterating a Map is safe (its iterator
-  // advances past removed keys), so no snapshot copy is needed.
-  for (const docKey of caches.docs.keys()) {
-    if (openPaths.has(docKey)) continue;
-    if (caches.dirty.has(docKey)) saveDoc(docKey);
-    caches.docs.delete(docKey);
-    caches.dirty.delete(docKey);
-  }
-}
-
-/**
  * Bound the cache in LRU order (Map insertion order; `showTab` re-inserts a hit
  * to keep the active document newest). The rendered document and dirty
  * documents are never evicted — evicting a dirty one would strand its edits

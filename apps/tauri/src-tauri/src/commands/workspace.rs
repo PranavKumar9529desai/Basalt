@@ -107,3 +107,16 @@ pub fn delete_named_workspace(name: String, state: State<'_, AppState>) -> AppRe
     db.delete_named_workspace(&name)
         .map_err(|e| AppError::Other(e.to_string()))
 }
+
+/// Close the window after the webview flushed unsaved documents.
+///
+/// The window's first close request is prevented by `lib.rs` and re-broadcast as
+/// `app://request-close`; the UI writes its dirty documents, then calls this. The
+/// flag makes the second close request pass through.
+#[tauri::command]
+pub fn flush_and_close(window: tauri::Window) -> AppResult<()> {
+    crate::QUIT_FLUSHED.store(true, std::sync::atomic::Ordering::SeqCst);
+    window
+        .close()
+        .map_err(|e| AppError::Io(format!("failed to close window: {e}")))
+}

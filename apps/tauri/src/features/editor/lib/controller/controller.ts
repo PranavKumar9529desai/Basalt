@@ -29,7 +29,7 @@ import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import type { FoldInfo } from "@workspace/editor";
-import { pruneClosedDocs, evictLruDocs } from "../../lib/pruneCache";
+import { evictLruDocs } from "../../lib/pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../../lib/frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../../lib/saveManager";
 import { openExternalUrl, openLinkedNote } from "./linkFetch";
@@ -110,6 +110,10 @@ export class EditorController {
   /** Unsaved edits, keyed by DOCUMENT: a doc is dirty regardless of which tab
    *  is showing it. */
   private dirtyDocs = new Set<string>();
+  /** Edit counter per document. The save coordinator retries only when this
+   *  moved during a write — "still dirty" also describes a FAILED write, and
+   *  retrying on that spins. */
+  private docRev = new Map<string, number>();
   /**
    * The document currently handed to the EditorView. Saves MUST read
    * `view.state` only when this matches the document being written: between a
@@ -158,7 +162,10 @@ export class EditorController {
         // Mirror the edited state into the document cache. Saves read from the
         // cache — without this they'd persist the pre-edit document.
         const docKey = this.docKeyForTab(tabId);
-        if (docKey) this.docs.set(docKey, state);
+        if (docKey) {
+          this.docs.set(docKey, state);
+          this.docRev.set(docKey, (this.docRev.get(docKey) ?? 0) + 1);
+        }
         const wasDirty = docKey ? this.dirtyDocs.has(docKey) : false;
         if (!wasDirty) {
           if (docKey) this.dirtyDocs.add(docKey);
@@ -1021,6 +1028,11 @@ export class EditorController {
       this.docs.set(to, state);
     }
     if (this.dirtyDocs.delete(from)) this.dirtyDocs.add(to);
+    const rev = this.docRev.get(from);
+    if (rev !== undefined) {
+      this.docRev.delete(from);
+      this.docRev.set(to, rev);
+    }
     const folds = this.foldRef.get(from);
     if (folds) {
       this.foldRef.delete(from);
@@ -1147,17 +1159,35 @@ export class EditorController {
       // since the save started, and never into a background document (its
       // cached state re-reads from disk on activation). CM6 maps the cursor
       // through the replacement; the lint joins undo history like any edit.
-      if (
-        typeof written === "string" &&
-        written !== sent &&
-        isActive &&
-        this.view?.state.doc.toString() === sent
-      ) {
-        this.view.dispatch({
-          changes: { from: 0, to: this.view.state.doc.length, insert: written },
-        });
-        this.docs.set(path, this.view.state);
-        this.cancelScheduledSave(path);
+      if (typeof written === "string" && written !== sent) {
+        if (isActive && this.view?.state.doc.toString() === sent) {
+          this.view.dispatch({
+            changes: {
+              from: 0,
+              to: this.view.state.doc.length,
+              insert: written,
+            },
+          });
+          this.docs.set(path, this.view.state);
+          this.cancelScheduledSave(path);
+        } else {
+          // Background document: the backend rewrote the bytes. Mirror that
+          // into the cached state, or the next keystroke saved from this cache
+          // would overwrite the corrected file with the pre-lint text.
+          const cached = this.docs.get(path);
+          if (cached && cached.doc.toString() === sent) {
+            this.docs.set(
+              path,
+              cached.update({
+                changes: { from: 0, to: cached.doc.length, insert: written },
+                annotations: [
+                  Transaction.remote.of(true),
+                  Transaction.addToHistory.of(false),
+                ],
+              }).state,
+            );
+          }
+        }
       }
       const hasConcurrentEdits =
         isActive && this.view && this.view.state.doc.toString() !== sent;
@@ -1260,6 +1290,23 @@ export class EditorController {
     return this.appliedDoc?.docKey ?? null;
   }
 
+  /** Documents this pane still has unsaved edits for (quit guard). */
+  getDirtyDocPaths(): string[] {
+    return [...this.dirtyDocs];
+  }
+
+  /** Edit counter for a document (see `docRev`). */
+  getDocRevision(path: string): number {
+    return this.docRev.get(path) ?? 0;
+  }
+
+  /** Re-key a document's cache entry for a rename/move. Called by the rename
+   *  path BEFORE the store repoints tabs, so prune cannot see the old key as
+   *  closed and drop the document. */
+  renameDoc(from: string, to: string): void {
+    this.rekeyDoc(from, to);
+  }
+
   hasDocForPath(path: string): boolean {
     return this.docs.has(path) || this.appliedDoc?.docKey === path;
   }
@@ -1347,13 +1394,21 @@ export class EditorController {
    * then cap the cache. Keyed by document, so prune cannot express an opinion
    * about identity: a document is kept iff some open tab names it.
    */
-  prune() {
+  async prune(): Promise<void> {
     const openPaths = this.services.getOpenTabPaths();
-    pruneClosedDocs(
-      { docs: this.docs, dirty: this.dirtyDocs },
-      openPaths,
-      (docKey) => void this.executeSave(docKey),
-    );
+    // Snapshot the keys: the loop awaits a save, and a save can add or move
+    // entries in `docs` while we iterate.
+    for (const docKey of Array.from(this.docs.keys())) {
+      if (openPaths.has(docKey)) continue;
+      if (this.dirtyDocs.has(docKey)) {
+        await this.executeSave(docKey);
+        // The save failed: KEEP the document and its dirty flag. Deleting them
+        // here would discard the only copy of the user's edits.
+        if (this.dirtyDocs.has(docKey)) continue;
+      }
+      this.docs.delete(docKey);
+      this.docRev.delete(docKey);
+    }
     evictLruDocs(
       { docs: this.docs, dirty: this.dirtyDocs },
       this.appliedDoc?.docKey ?? null,

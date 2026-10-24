@@ -25,6 +25,13 @@ pub use app_state::AppState;
 /// first invoke arrives. Read via [`process_uptime_ms`].
 pub static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
+/// Set once the webview has flushed unsaved documents for a quit. The window
+/// close is prevented the first time so the UI can write, then re-issued by
+/// `flush_and_close`; without the flag that second close would be prevented
+/// again and the app could never exit.
+pub static QUIT_FLUSHED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// TTI decomposition marks — each is an Instant; boot reports them spawn-relative
 /// via `duration_since(PROCESS_START)`. Together they split the opaque
 /// spawn→invoke gap into: plugins/builder → setup → window ready → page load → focus.
@@ -124,7 +131,8 @@ use commands::{
     delete_named_workspace, delete_paths, dev_console, dispatch_plugin_event, get_asset_audit,
     get_assets, get_backlinks, get_default_vault_parent, get_deleted_file, get_graph,
     get_nav_marks, get_system_fonts, get_tag_counts, get_task_line, get_tasks, get_tti_marks,
-    get_unlinked_mentions, get_unresolved_links, get_vault_tree, get_workspace_snapshot,
+    flush_and_close, get_unlinked_mentions, get_unresolved_links, get_vault_tree,
+    get_workspace_snapshot,
     classify_entry, open_in_system,
     list_all_deleted_file_paths, list_deleted_files, list_named_workspaces, list_plugins,
     list_templates, list_vaults, load_bookmarks, load_named_workspace,
@@ -247,8 +255,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState::default())
-        .on_window_event(|_window, event| {
+        .on_window_event(|window, event| {
             match event {
+                // Quit handshake: the webview holds the only copy of unsaved
+                // edits (up to the autosave debounce). Ask it to flush and
+                // close again from `flush_and_close`.
+                tauri::WindowEvent::CloseRequested { api, .. }
+                    if !QUIT_FLUSHED.load(std::sync::atomic::Ordering::SeqCst) =>
+                {
+                    api.prevent_close();
+                    let _ = tauri::Emitter::emit(window, "app://request-close", ());
+                }
                 tauri::WindowEvent::Focused(true) => {
                     let _ = WINDOW_SHOWN.set(std::time::Instant::now());
                 }
@@ -443,6 +460,7 @@ pub fn run() {
             dispatch_plugin_event,
             plugin_ui_prompt_result,
             save_workspace_snapshot,
+            flush_and_close,
             list_deleted_files,
             get_deleted_file,
             restore_deleted_file,

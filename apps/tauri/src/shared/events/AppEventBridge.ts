@@ -15,6 +15,7 @@ import type {
 import { useIndexingStore } from "../../features/vault";
 import { normalizePath } from "@workspace/ui";
 import { keybindingService } from "@workspace/keybindings";
+import { flushBeforeQuit } from "../quitFlush";
 
 export class AppEventBridge {
   private static instance: AppEventBridge | null = null;
@@ -58,6 +59,14 @@ export class AppEventBridge {
     this.tauriUnlisteners.push(
       await listen<BootStageEvent>("vault::stage", (event) => {
         this.emit("vault:stage", event.payload);
+      }),
+    );
+
+    // 2b. Quit handshake: Rust prevented the window close and asks the
+    //     webview to persist its unsaved documents first (see quitFlush.ts).
+    this.tauriUnlisteners.push(
+      await listen<void>("app://request-close", () => {
+        void flushBeforeQuit();
       }),
     );
 

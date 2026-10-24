@@ -214,4 +214,64 @@ describe("editorControllerRegistry", () => {
     expect(executeSave).toHaveBeenCalledWith("new.md");
     vi.useRealTimers();
   });
+  it("a save re-keyed mid-flight does not wedge later saves of the new path", async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    let currentPath = "old.md";
+    const executeSave = vi.fn((path: string) =>
+      path === "old.md" ? promise : Promise.resolve(),
+    );
+    const a = {
+      activeTab: () => ({ path: currentPath }),
+      getDocRevision: () => 0,
+      executeSave,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+
+    const first = editorControllerRegistry.savePath("old.md", "pane-a");
+    currentPath = "new.md";
+    editorControllerRegistry.rekeyPath("old.md", "new.md");
+    resolve();
+    await first;
+
+    await editorControllerRegistry.savePath("new.md", "pane-a");
+    expect(executeSave).toHaveBeenCalledWith("new.md");
+  });
+
+  it("a failed save does not retry in a loop (retry needs NEW edits)", async () => {
+    const executeSave = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      activeTab: () => ({ path: "note.md" }),
+      // Document still dirty after the attempt, but no new edits arrived.
+      getDocRevision: () => 7,
+      isPathDirty: () => true,
+      executeSave,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+
+    await editorControllerRegistry.savePath("note.md", "pane-a");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(executeSave).toHaveBeenCalledTimes(1);
+  });
+  it("flushAllDirty writes every dirty document across panes (quit guard)", async () => {
+    const saveA = vi.fn().mockResolvedValue(undefined);
+    const saveB = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      activeTab: () => ({ path: "a.md" }),
+      getDirtyDocPaths: () => ["a.md"],
+      executeSave: saveA,
+    } as unknown as EditorController;
+    const b = {
+      activeTab: () => ({ path: "b.md" }),
+      getDirtyDocPaths: () => ["b.md"],
+      executeSave: saveB,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    await editorControllerRegistry.flushAllDirty();
+
+    expect(saveA).toHaveBeenCalledWith("a.md");
+    expect(saveB).toHaveBeenCalledWith("b.md");
+  });
 });
