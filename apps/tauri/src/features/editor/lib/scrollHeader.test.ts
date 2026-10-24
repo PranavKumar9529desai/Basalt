@@ -28,15 +28,18 @@ function fakeView(): {
 }
 
 describe("attachScrollHeader", () => {
-  it("injects the slot as the first child of .cm-scroller, before .cm-content", () => {
+  it("moves content and title into a centered sizer (Obsidian layout)", () => {
     const { view, scrollDOM, content } = fakeView();
     const slot = document.createElement("div");
     const detach = attachScrollHeader(view, slot);
 
-    expect(scrollDOM.firstChild).toBe(slot);
-    expect([...scrollDOM.children]).toEqual([slot, content]);
+    const sizer = scrollDOM.querySelector(".basalt-cm-sizer");
+    expect(sizer).not.toBeNull();
+    expect(scrollDOM.firstChild).toBe(sizer);
+    expect(sizer?.firstElementChild).toBe(slot);
+    const container = sizer?.querySelector(".basalt-cm-content-container");
+    expect(container?.firstElementChild).toBe(content);
     expect(slot.classList.contains("cm-scroller-title")).toBe(true);
-    // Layout flag enables the column-direction flex override in the theme.
     expect(view.dom.getAttribute("data-basalt-title")).toBe("true");
     detach();
   });

@@ -383,7 +383,7 @@ const editorCommands = [
       setSetting("showLineNumbers", !getSetting("showLineNumbers"));
       // Apply immediately even if the settings subscription has not fired yet
       // (palette commands mutate the store outside the editor's render path).
-      resolveActiveController()?.syncEditorSettings();
+      resolveActiveController()?.syncEditorSettings?.();
     },
   },
   {

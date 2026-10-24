@@ -53,25 +53,41 @@ const baseTheme = EditorView.theme({
     scrollbarGutter: "stable",
     fontFamily: "var(--sat-font-prose, var(--sat-font-sans))",
   },
-  // Scroller-injected inline title (ADR-016). The scroller MUST keep CM's
-  // row layout: gutters and content are siblings. Turning it into a column
-  // makes the gutter a full-height block between the title and the content —
-  // exactly the gap that appeared once line numbers were enabled.
-  // Instead, wrap the title onto its own full-width flex line; the gutter and
-  // content stay side-by-side on the next line, centered as a group.
-  "&[data-basalt-title] .cm-scroller": {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignContent: "flex-start",
-    justifyContent: "center",
+  // Inline title + Obsidian-style sizer (ADR-016). CM's scroller keeps its
+  // row layout; `attachScrollHeader` moves the gutter and content into a
+  // centered sizer so title, properties and gutter share one left edge.
+  "&[data-basalt-title] .basalt-cm-sizer": {
+    display: "flex",
+    flexDirection: "column",
+    width: "100%",
+    maxWidth: "var(--sat-editor-readable-width, 700px)",
+    marginInline: "auto",
+    minHeight: "100%",
+  },
+  "&[data-basalt-title] .basalt-cm-content-container": {
+    display: "flex",
+    alignItems: "stretch",
+    width: "100%",
   },
   "&[data-basalt-title] .cm-content": {
-    marginInline: "0",
-    flex: "0 0 auto",
+    width: "0",
+    flex: "1 1 auto",
+    maxWidth: "none",
+    margin: "0",
   },
   "&[data-basalt-title] .cm-gutters": {
     height: "auto",
     alignSelf: "stretch",
+    marginInlineEnd: "var(--sat-editor-gutter-gap, 24px)",
+  },
+  // Obsidian aligns the metadata/properties block with the title, not with
+  // the indented body lines: break it out over the gutter column.
+  "&[data-basalt-title] .basalt-has-gutter .cm-frontmatter-properties": {
+    marginInlineStart:
+      "calc(-1 * (var(--sat-gutter-width, 32px) + var(--sat-editor-gutter-gap, 24px)))",
+    width:
+      "calc(100% + var(--sat-gutter-width, 32px) + var(--sat-editor-gutter-gap, 24px))",
+    maxWidth: "none",
   },
   ".cm-scroller-title": {
     flex: "0 0 auto",
@@ -80,18 +96,6 @@ const baseTheme = EditorView.theme({
     marginInline: "auto",
     boxSizing: "border-box",
     marginBottom: "var(--sat-editor-property-title-gap, 0.5em)",
-  },
-  // Title row on its own line. The asymmetric padding keeps the title's left
-  // edge aligned with the content column once the gutter sits to its left.
-  "&[data-basalt-title] .cm-scroller > .cm-scroller-title": {
-    flex: "0 0 100%",
-    width: "100%",
-    maxWidth: "none",
-    margin: "0",
-    // +28px = half of (gutter width + 24px gutter gap), so the title's text
-    // edge still lines up with the content column beside the gutter.
-    paddingInline:
-      "max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 + 28px)) max(0px, calc((100% - var(--sat-editor-readable-width, 700px)) / 2 - 28px))",
   },
   ".cm-content": {
     fontFamily: "inherit",

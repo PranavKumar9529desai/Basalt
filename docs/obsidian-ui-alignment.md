@@ -114,24 +114,19 @@ When styling CM6 elements (like `.cm-scroller`, `.cm-content`, `.cm-line`, `.cm-
 1. **Theme Precedence**:
    CodeMirror 6 injects its own `<style>` tag dynamically into the `<head>` with auto-generated class names (e.g. `.ͼ1`, `.ͼ2`). Default rules like `&light .cm-gutters { background-color: #f5f5f5 }` have higher specificity than basic global classes. When overriding CM6 defaults from outside `EditorView.theme()`, you must either use `!important` or place the rule inside `packages/editor/src/styling/base.ts`.
 
-2. **Inline Title Flex Wrap (`ADR-023`)**:
-   Basalt attaches the inline title (`.cm-scroller-title`) as the first child of `.cm-scroller`. Never switch the scroller to `flex-direction: column`: CM's `.cm-gutters` is a scroller sibling, and in a column it becomes a full-height block *between* the title and `.cm-content` (the “huge gap above Properties” bug once line numbers were enabled). Keep CM's row direction and wrap the title onto its own full-width line:
-   ```css
-   &[data-basalt-title] .cm-scroller {
-     flex-direction: row;
-     flex-wrap: wrap;
-     align-content: flex-start;
-     justify-content: center;
-   }
-   &[data-basalt-title] .cm-scroller > .cm-scroller-title {
-     flex: 0 0 100%;
-   }
-   &[data-basalt-title] .cm-gutters {
-     height: auto;
-     align-self: stretch;
-   }
-   ```
-   The title's asymmetric inline padding (half of gutter + gap) keeps its text edge aligned with the content column. Gutter spacing follows Obsidian exactly: `margin-inline-end: var(--file-folding-offset)` = **24px**.
+2. **Inline Title / Sizer (`ADR-023`) — mirror Obsidian's DOM**:
+   Obsidian detaches CM's `.cm-content` and `.cm-gutters` and re-parents them into
+   `.cm-sizer > .cm-contentContainer`, placing the inline title (and its metadata
+   block) directly in the sizer. That is why title, Properties, and line numbers
+   share one left edge while body lines start after the gutter.
+   Basalt does the same in `attachScrollHeader` (`packages/editor/src/scroll-header.ts`):
+   `.basalt-cm-sizer` is centered at the readable width, the title is its first
+   child, and `.basalt-cm-content-container` holds `[gutters, content]` as a row.
+   `--sat-gutter-width` is published from a ResizeObserver; the properties block
+   breaks out over the gutter column (`margin-inline-start: -gutter-gap`) so it
+   aligns with the title.
+   Never switch `.cm-scroller` to `flex-direction: column`: the gutter is a
+   scroller sibling and becomes a full-height block between title and content.
 
 3. **Readable Line Length Centering**:
    Obsidian centers its editor content using `max-width: var(--file-line-width, 700px); margin-inline: auto;`.
