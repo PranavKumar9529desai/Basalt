@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { IconFolder, IconFolderPlus } from "@tabler/icons-react";
 import type { CommandPaletteOption, CommandPaletteStep } from "@workspace/commands";
 import type { BootResult, VaultRegistryEntry } from "../../features/vault";
+import { appEventBridge } from "../events";
 import { invalidateRouter } from "../routerInvalidator";
 
 export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]> {
@@ -45,10 +46,12 @@ export function createVaultPaletteStep(): CommandPaletteStep {
     emptyText: "No vaults found.",
     loadItems: async () => {
       const vaults = await listVaultsSortedByRecents();
+      const activeVaultPath = appEventBridge.sessionVaultPath;
       const options: CommandPaletteOption[] = vaults.map((vault) => ({
         id: vault.id || vault.path,
         name: vault.name,
         category: vault.path,
+        badge: vault.path === activeVaultPath ? "active" : undefined,
         isRecent: true,
         icon: createElement(IconFolder, { size: 16 }),
         onSelect: () => void switchVault(vault.path),

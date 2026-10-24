@@ -60,6 +60,7 @@ export function useCommandPaletteSteps(
         name: item.name,
         icon: item.icon,
         category: item.category,
+        badge: item.badge,
         isRecent: item.isRecent,
         indices,
       }));

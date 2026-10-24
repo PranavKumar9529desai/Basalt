@@ -6,6 +6,7 @@ export interface CommandItemProps {
   icon?: React.ReactNode;
   shortcut?: string;
   category?: string;
+  badge?: string;
   indices?: readonly number[];
   isPinned?: boolean;
   isRecent?: boolean;

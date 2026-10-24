@@ -102,6 +102,11 @@ export class AppEventBridge {
     );
   }
 
+  /** Vault the session is currently bound to; null before boot resolves. */
+  get sessionVaultPath(): string | null {
+    return this.activeVaultPath;
+  }
+
   setSession(vaultPath: string | null): void {
     this.activeVaultPath = vaultPath;
     this.pendingFileChanges.clear();

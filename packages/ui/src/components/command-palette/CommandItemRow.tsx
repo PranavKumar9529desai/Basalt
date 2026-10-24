@@ -52,6 +52,20 @@ export function CommandItemRow({
         <span className="truncate text-[var(--sat-text-primary)]">
           <HighlightedText text={command.name} indices={command.indices} indexUnit="utf16" />
         </span>
+        {command.badge && (
+          <span
+            className="shrink-0 rounded-sm border px-1 py-px text-[9px] font-medium uppercase leading-none tracking-wide"
+            style={{
+              color: "var(--sat-accent-primary)",
+              borderColor:
+                "color-mix(in srgb, var(--sat-accent-primary) 32%, transparent)",
+              backgroundColor:
+                "color-mix(in srgb, var(--sat-accent-primary) 10%, transparent)",
+            }}
+          >
+            {command.badge}
+          </span>
+        )}
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {command.category && (

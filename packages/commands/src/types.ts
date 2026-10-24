@@ -14,6 +14,8 @@ export interface CommandPaletteOption {
   icon?: React.ReactNode;
   category?: string;
   isRecent?: boolean;
+  /** Optional inline badge rendered after the name (e.g. the active vault). */
+  badge?: string;
   onSelect: () => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
 }
 
