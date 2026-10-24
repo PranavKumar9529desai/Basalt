@@ -25,6 +25,7 @@ export function PaletteShell({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        data-palette=""
         className={cn(
           "p-0 overflow-hidden bg-[var(--sat-surface-1)] top-[80px] translate-y-0 border border-[var(--sat-layout-border)] shadow-2xl backdrop-blur-md max-w-[80vw] max-h-[70vh]",
           maxWidth,
