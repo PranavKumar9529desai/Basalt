@@ -248,14 +248,16 @@ export class EditorController {
       onRenderPreview: (target, container) =>
         this.renderLinkPreview(target, container),
       onFetchNoteOutline: async (target) => {
-        const text = target
-          ? await (async () => {
-              const resolved = this.services.findLinkTarget(target);
-              return resolved?.type === "note" && resolved.path
-                ? this.io.readFile(resolved.path)
-                : null;
-            })()
-          : (this.view?.state.doc.toString() ?? null);
+        const resolved = target
+          ? this.services.findLinkTarget(target)
+          : null;
+        const sameFile =
+          !target || resolved?.path === this.currentTab?.path;
+        const text = sameFile
+          ? (this.view?.state.doc.toString() ?? null)
+          : resolved?.type === "note" && resolved.path
+            ? await this.io.readFile(resolved.path)
+            : null;
         return text
           ? collectNoteOutline(text)
           : { headings: [], blocks: [] };
@@ -380,9 +382,9 @@ export class EditorController {
 
   /**
    * Render a note preview into a hover tooltip body using the real reading
-   * engine (ADR-022), mounted in a disposable EditorView. The tooltip's
-   * destroy hook tears it down; a MutationObserver covers CM removing the
-   * tooltip before the async load finishes.
+   * engine (ADR-022), mounted in a disposable EditorView. CodeMirror's
+   * tooltip destroy hook is the sole lifecycle owner (the load checks
+   * `disposed`/`isConnected` before mounting).
    */
   private renderLinkPreview(
     target: string,

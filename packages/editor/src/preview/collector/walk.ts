@@ -210,9 +210,11 @@ export function buildPreviewWindow(
       }
       // Footnote definitions share the Paragraph node; the line class is the
       // whole presentation (no auto-numbered list yet).
-      const lineText = doc.lineAt(node.from).text;
-      if (/^\[\^[^\]]+\]:/.test(lineText)) {
-        collector.addLineClass(doc.lineAt(node.from).from, "cm-footnote-def");
+      const firstLine = doc.lineAt(node.from);
+      if (/^\[\^[^\]]+\]:/.test(firstLine.text)) {
+        for (let ln = firstLine.number; ln <= doc.lineAt(node.to).number; ln++) {
+          collector.addLineClass(doc.line(ln).from, "cm-footnote-def");
+        }
       }
       return;
     }

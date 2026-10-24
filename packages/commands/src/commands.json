@@ -348,6 +348,11 @@
     "icon": "IconH3"
   },
   {
+    "id": "editor:insert-block-id",
+    "name": "Insert block id",
+    "category": "Editor"
+  },
+  {
     "id": "editor:fold-all",
     "name": "Fold all",
     "category": "Editor"

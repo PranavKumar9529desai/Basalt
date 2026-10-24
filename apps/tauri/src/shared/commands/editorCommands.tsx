@@ -141,10 +141,6 @@ keybindingService.registerAction("renameActiveNote", () => {
 interface CommandGuardOptions {
   /** Available in reading (preview) mode. */
   allowPreview?: boolean;
-  /** Available while the properties panel / frontmatter widget has focus. */
-  allowProperties?: boolean;
-  /** Available while the note title has focus. */
-  allowTitle?: boolean;
 }
 
 /**
@@ -172,13 +168,8 @@ function isEditorCommandAvailable(options: CommandGuardOptions = {}): boolean {
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
     return false;
   }
-  if (!options.allowTitle && activeEl.closest?.("[data-note-title]")) {
-    return false;
-  }
-  if (
-    !options.allowProperties &&
-    activeEl.closest?.(".metadata-container, .cm-frontmatter-widget")
-  ) {
+  if (activeEl.closest?.("[data-note-title]")) return false;
+  if (activeEl.closest?.(".metadata-container, .cm-frontmatter-widget")) {
     return false;
   }
   return true;
@@ -384,6 +375,32 @@ const editorCommands = [
     },
   },
   {
+    id: "editor:insert-block-id",
+    name: "Insert block id",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (!view) return;
+      const line = view.state.doc.lineAt(view.state.selection.main.head);
+      if (/(?:^|\s)\^[A-Za-z][A-Za-z0-9-]*\s*$/.test(line.text)) return;
+      const doc = view.state.doc.toString();
+      let id = "";
+      for (let i = 0; i < 10; i++) {
+        const candidate = Math.random().toString(36).slice(2, 8);
+        if (!doc.includes(`^${candidate}`)) {
+          id = candidate;
+          break;
+        }
+      }
+      if (!id) return;
+      const insert = `${line.text.endsWith(" ") ? "" : " "}^${id}`;
+      view.dispatch({
+        changes: { from: line.to, insert },
+        selection: { anchor: line.to + insert.length },
+      });
+    },
+  },
+  {
     id: "editor:fold-all",
     name: "Fold all",
     category: "Editor",
@@ -460,8 +477,6 @@ const commands = (editorCommands as EditorCommand[]).map((cmd) => ({
   checkCallback: () =>
     isEditorCommandAvailable({
       allowPreview: cmd.allowPreview,
-      allowProperties: cmd.allowProperties,
-      allowTitle: cmd.allowTitle,
     }),
 }));
 
