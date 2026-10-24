@@ -21,7 +21,7 @@
 
 import type { EditorState } from "@codemirror/state";
 import type { Decoration, DecorationSet } from "@codemirror/view";
-import { livePreviewField } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 
 export interface DecorationReport {
   lineClasses: { pos: number; class: string }[];
@@ -33,14 +33,7 @@ export interface DecorationReport {
   complete: boolean;
 }
 
-/** The shape stored in the `livePreviewField` (PreviewState). */
-interface PreviewStateValue {
-  decorations: DecorationSet;
-  atomicRanges: DecorationSet;
-  codeBlockRanges: { from: number; to: number }[];
-  widgetModels: Record<string, unknown[]>;
-  complete: boolean;
-}
+
 
 /** Collect `[from, to, value]` triples from a DecorationSet into a report,
  * classifying each decoration by its actual kind via the constructor name
@@ -68,12 +61,12 @@ function collect(set: DecorationSet, out: DecorationReport) {
 }
 
 /**
- * Read the `livePreviewField` value from a state and flatten it into a
- * serializable report. Throws if the field isn't in the state (i.e. the
- * `livePreviewPlugin` extension wasn't included).
+ * Build the preview for the whole document and flatten it into a
+ * serializable report. Tests assert document-level output; the live editor
+ * itself builds windows.
  */
 export function dumpDecorations(state: EditorState): DecorationReport {
-  const preview = state.field(livePreviewField) as PreviewStateValue;
+  const preview = buildPreviewState(state, false);
   const report: DecorationReport = {
     lineClasses: [],
     marks: [],

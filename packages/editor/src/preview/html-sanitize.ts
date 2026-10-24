@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { createBoundedCache } from "../block-widgets/cache";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 // The one XSS boundary: DOMPurify in the browser's own HTML5 parser closes the
 // parser-differential/mXSS class server-side sanitizers can't (OWASP AppSec USA
@@ -78,8 +79,10 @@ export const HTML_SANITIZE_CONFIG = {
 const sanitizeCache = createBoundedCache<string>(256, { contentKeyed: true });
 
 export function sanitizeHtml(raw: string): string {
+  rebuildStats.sanitizeCalls += 1;
   const hit = sanitizeCache.get(raw);
   if (hit !== undefined) return hit;
+  rebuildStats.sanitizeMisses += 1;
   const clean = DOMPurify.sanitize(raw, HTML_SANITIZE_CONFIG);
   sanitizeCache.set(raw, clean);
   return clean;

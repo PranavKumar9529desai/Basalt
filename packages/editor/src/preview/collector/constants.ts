@@ -1,33 +1,15 @@
 /**
- * Live Preview — thresholds / parse budgets shared by the collector walk,
- * the field update path (live-preview.ts), and the scheduler.
+ * Live Preview — parse budgets shared by the windowed collector walk.
+ *
+ * There is no document-size threshold: the unit of work is a window, so a
+ * build is bounded by what is visible regardless of note length.
  */
 
-/**
- * Docs at or below this size rebuild their preview synchronously per
- * keystroke (measured ~1–2ms there — cheaper than bookkeeping). Larger docs
- * map decorations lazily through the change and defer full structure rebuilds
- * to an idle tick (see `PreviewScheduler`). Shared by the collector, the field
- * update path, and the scheduler.
- */
-export const LAZY_DOC_THRESHOLD = 4 * 1024;
-
-/**
- * Hysteresis window (ADR-033) preventing keystroke jitter near the 4KB threshold.
- * A document above LAZY_DOC_THRESHOLD remains in lazy mode until it drops below
- * (LAZY_DOC_THRESHOLD - LAZY_DOC_HYSTERESIS).
- */
-export const LAZY_DOC_HYSTERESIS = 1024;
-
-/**
- * Forced-parse budget for `ensureSyntaxTree`, doc-size adaptive (see
- * `buildPreviewState`): small docs (≤ LAZY_DOC_THRESHOLD) get enough headroom
- * to finish in one synchronous pass on the keystroke path; huge docs — where
- * typing already takes the lazy path and full rebuilds only happen on
- * selection moves / idle catch-up — are capped to ~1 frame so opening a
- * 25k-note-scale document never blocks the main thread for hundreds of ms.
- * The idle `PreviewScheduler` + CM's own background parse worker grow the
- * tree to full coverage between interactions.
- */
+/** Viewport-window parse budget: ~1 frame. When the budget is hit the build
+ *  decorates the parsed prefix and the view plugin rebuilds when the
+ *  background parse grows the tree. */
 export const PARSE_BUDGET_MS = 16;
+
+/** Whole-document parse budget for the PDF/print snapshot, off the keystroke
+ *  path. */
 export const FULL_PARSE_BUDGET_MS = 300;

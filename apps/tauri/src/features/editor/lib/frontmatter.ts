@@ -54,15 +54,29 @@ function surgicalEdit(
   value?: FrontmatterValue,
   newKey?: string,
 ): void {
-  // Lazy: @workspace/editor/live-preview is the full reading-mode engine
-  // (themes, scheduler, CM state) — it must not ride the boot chunk just for
-  // this rare property-panel edit. Import() dedupes; queued .then callbacks
-  // run in call order, so rapid edits stay ordered.
-  void import("@workspace/editor/live-preview").then(
-    ({ getBlockWidgetModel }) => {
-      surgicalEditWithModel(view, key, value, newKey, getBlockWidgetModel);
-    },
-  );
+  // The model comes from the document text, not from a mounted decoration:
+  // the properties panel must work even when the frontmatter block is scrolled
+  // out of the rendered window.
+  const model = readFrontmatterModel(view);
+  if (!model) return;
+  surgicalEditWithModel(view, key, value, newKey, model);
+}
+
+/** Parse the top-of-document YAML block without touching the preview window. */
+function readFrontmatterModel(view: EditorView): FrontmatterModel | null {
+  const doc = view.state.doc;
+  if (doc.lines < 2 || doc.line(1).text.trim() !== "---") return null;
+  const last = Math.min(doc.lines, 200);
+  let end = 0;
+  for (let ln = 2; ln <= last; ln++) {
+    const line = doc.line(ln);
+    if (line.text.trim() === "---") {
+      end = line.to + 1;
+      break;
+    }
+  }
+  if (!end) return null;
+  return parseFrontmatter(doc.sliceString(0, end));
 }
 
 function surgicalEditWithModel(
@@ -70,10 +84,8 @@ function surgicalEditWithModel(
   key: string,
   value: FrontmatterValue | undefined,
   newKey: string | undefined,
-  getBlockWidgetModel: (typeof import("@workspace/editor/live-preview"))["getBlockWidgetModel"],
+  model: FrontmatterModel,
 ): void {
-  const model = getBlockWidgetModel<FrontmatterModel>(view, "frontmatter");
-  if (!model) return;
   const entry = model.entries.find((e) => e.key === key);
 
   if (value === undefined) {

@@ -17,6 +17,7 @@ import { basaltMarkdownExtensions } from "../_helpers/parse-markdown";
 import { frontmatterBlockWidget } from "../../src/block-widgets/frontmatter-block";
 import { frontmatterParserFacet } from "../../src/block-widgets/frontmatter-block";
 import type { FrontmatterModel, ParseFrontmatterFn } from "../../src/types";
+import { makeWidgetEnv } from "../_helpers/widget-env";
 
 function frontmatterNode(doc: string): { from: number; to: number } | null {
   const state = EditorState.create({
@@ -63,10 +64,10 @@ describe("frontmatterBlockWidget.parse region slicing", () => {
       ],
     });
 
-    frontmatterBlockWidget.parse!(extState, {
+    frontmatterBlockWidget.parse!({
       from: node!.from,
       to: node!.to,
-    } as SyntaxNodeRef);
+    } as SyntaxNodeRef, makeWidgetEnv(extState));
 
     expect(parser).toHaveBeenCalledTimes(1);
     const input: unknown = parser.mock.calls[0][0];
@@ -92,10 +93,10 @@ describe("frontmatterBlockWidget.parse region slicing", () => {
     });
     const node = frontmatterNode(doc);
     expect(node).not.toBeNull();
-    const result = frontmatterBlockWidget.parse!(state, {
+    const result = frontmatterBlockWidget.parse!({
       from: node!.from,
       to: node!.to,
-    } as SyntaxNodeRef);
+    } as SyntaxNodeRef, makeWidgetEnv(state));
     expect(result).toBeNull();
   });
 });

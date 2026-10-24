@@ -79,6 +79,7 @@ function invoke(
   const ctx = {
     activeLine: null as never,
     headPos,
+    window: { from: 0, to: state.doc.length },
     state,
     codeBlockRanges: ranges,
   };
@@ -174,6 +175,7 @@ describe("handleCodeBlockNode — non-code node", () => {
     const ctx = {
       activeLine: null as never,
       headPos: 0,
+      window: { from: 0, to: state.doc.length },
       state,
       codeBlockRanges: ranges,
     };

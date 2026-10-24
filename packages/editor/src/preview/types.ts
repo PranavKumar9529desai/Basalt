@@ -6,6 +6,8 @@ import type { WidgetType } from "@codemirror/view";
  * Created once per decoration build cycle and shared across all handlers.
  */
 export interface DecorationContext {
+  /** The window this walk was scoped to (viewport + overscan + selection). */
+  window: { from: number; to: number };
   /** The currently focused line (null if editor not focused) */
   activeLine: { from: number; to: number; number: number } | null;
   /** Cursor head position */

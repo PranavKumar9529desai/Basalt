@@ -83,13 +83,19 @@ comfortably below the 16.67 ms 60 FPS frame budget.
 
 ## Obsidian vs. Basalt Comparison
 
+> **Amendment (2026-10-23, ADR-085):** the 4 KB threshold, hysteresis, lazy
+> position mapping, and idle `PreviewScheduler` are deleted. The window
+> (viewport + overscan + selection) is the unit of work; the "zero scroll
+> rebuilds" property is deliberately traded for a bounded scroll rebuild. The
+> numbers below remain the historical record of the campaign that led here.
+
 | Metric / Aspect            | Obsidian (Electron / CM6)                                           | Basalt Prior Baseline (ADR-012)                                        | Basalt Target ("Best of Best")                             |
 | :------------------------- | :------------------------------------------------------------------ | :--------------------------------------------------------------------- | :--------------------------------------------------------- |
 | **1 KB Keystroke (p95)**   | $\approx 5\text{ms} - 8\text{ms}$                                   | $\approx 1.0\text{ms}$                                                 | $\mathbf{\le 0.8\text{ms}}$                                |
 | **10 KB Keystroke (p95)**  | $\approx 8\text{ms} - 14\text{ms}$                                  | $\approx 1.8\text{ms}$                                                 | $\mathbf{\le 1.2\text{ms}}$                                |
 | **100 KB Keystroke (p95)** | $\approx 15\text{ms} - 35\text{ms}$ _(Frame drops, typing stutter)_ | $\approx 3.1\text{ms} - 4.0\text{ms}$ _(Passed ADR-012 gate)_          | $\mathbf{\le 2.0\text{ms}}$ _(Rock-solid sub-2ms floor)_   |
 | **Decoration Strategy**    | Multiple uncoordinated passes & viewport layout queries             | Fused single-pass walk + $O(\Delta)$ position mapping ($>48\text{KB}$) | Zero-alloc fast node dispatch + $O(1)$ cursor range checks |
-| **Scroll Invalidation**    | Re-computes decorations on scroll                                   | Viewport-independent `StateField` (zero scroll rebuilds)               | Viewport-independent `StateField` (zero scroll rebuilds)   |
+| **Scroll Invalidation**    | Re-computes decorations on scroll                                   | Viewport-independent `StateField` (zero scroll rebuilds)               | ~~Viewport-independent~~ **Window-scoped** (ADR-085): rebuilds the visible window, never the document |
 
 ---
 
@@ -142,8 +148,8 @@ The optimization plan targets four specific hot paths in `packages/editor/src/pr
 
 | Edge Case Scenario                               | Failure Mechanism                                                                    | Architectural Solution                                                                                                                 |
 | :----------------------------------------------- | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| **Large Note Boundary ($4\text{KB}$ Threshold)** | Keystrokes near the $4\text{KB}$ threshold flip between full rebuild and lazy map    | `LAZY_DOC_THRESHOLD = 4 * 1024` with 1 KB hysteresis; typing transactions take the $O(\Delta)$ position map path without jitter.       |
-| **Rapid Selection Moves vs. Typing**             | Click or arrow keys moving into a widget require instant reveal                      | Non-typing transactions (with explicit selection) rebuild synchronously; typing dispatches take the lazy map path.                     |
+| **Large Note Boundary ($4\text{KB}$ Threshold)** *(superseded by ADR-085 — the threshold and lazy map are deleted; every edit rebuilds the window)* | Keystrokes near the threshold flip between full rebuild and lazy map | ~~`LAZY_DOC_THRESHOLD` + hysteresis~~ |
+| **Rapid Selection Moves vs. Typing** *(superseded by ADR-085)* | Click or arrow keys moving into a widget require instant reveal | Window rebuild on selection; window expanded to contain every selection range. |
 | **Fast Typing at Document Start (Pos 0)**        | Inserting `#` at pos 0 can desynchronize heading line styles                         | Empty selection during typing is treated as the active-line signal, preventing premature marker hiding.                                |
 | **Nested Elements (Callouts inside Lists)**      | Inner nodes double-triggering line classes                                           | Handlers check parent containment; callout matching takes precedence over plain blockquote styling.                                    |
 | **Widget Replacement Detachment**                | Async widgets (DQL, Mermaid) replacing mid-typing                                    | Widget `toDOM` verifies element attachment and query matching before committing paints.                                                |

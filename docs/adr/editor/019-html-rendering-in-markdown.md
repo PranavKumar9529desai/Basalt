@@ -45,12 +45,16 @@ the keystroke path.
 ### Governing principles
 
 1. **Sanitize off the hot path.** HTML is sanitized at the render boundary
-   (DOMPurify) when a block first enters a widget, never per-keystroke.
+   (DOMPurify) in `toDOM`, when CM materializes a visible widget. (This was
+   aspirational until ADR-085: the implementation sanitized in `spec.parse`,
+   i.e. once per document-wide walk.)
 2. **Single-pass integration.** HTML block widgets plug into the existing
    `handleBlockWidgetsNode` dispatch — no new tree walks.
-3. **Lazy by construction.** No explicit viewport gate is shipped; CM6 builds
-   widgets lazily near the viewport and the >48KB doc-size budget defers the
-   parse outside the keystroke path.
+3. **Lazy by construction.** *(Corrected by ADR-085.)* CM6 materializes
+   widget DOM lazily near the viewport, but it does **not** lazily construct
+   decorations or widget models — a StateField building the whole document
+   constructs every model up front. The engine is therefore window-scoped
+   explicitly; there is no doc-size threshold.
 4. **Cursor-aware reveal.** When the cursor is inside an HTML block, the raw
    source is shown; when the cursor moves away, the rendered preview appears.
    This matches the existing WYSIWYM pattern (headings, blockquotes,

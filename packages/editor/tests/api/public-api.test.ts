@@ -151,9 +151,10 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(paste.FORMAT_PASTE_MARKER).toBe("application/x-basalt-format-paste");
     expect(paste.cleanPaste).toBeTypeOf("function");
 
-    // Live preview model (apps/tauri frontmatter + reading mode).
+    // Live preview (reading mode + rebuild effect).
     const live = await import("@workspace/editor/live-preview");
-    expect(live.getBlockWidgetModel).toBeTypeOf("function");
+    expect(live.previewBuildModeFacet).toBeDefined();
+    expect(live.requestPreviewRebuild).toBeTypeOf("function");
 
     const active = await import("@workspace/editor/active-editor");
     expect(active.findActiveMarkdownEditor).toBeTypeOf("function");

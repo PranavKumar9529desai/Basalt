@@ -3,6 +3,8 @@ import type { EditorView } from "@codemirror/view";
 
 import { generateMarkdownDoc } from "./benchmark";
 import { rebuildStats, resetRebuildStats } from "./rebuild-stats";
+import { editorBenchmarkState } from "./benchmarkState";
+import { Transaction } from "@codemirror/state";
 
 /**
  * Layout probe — the half of keystroke cost that `runTypingBenchmark` cannot
@@ -39,6 +41,9 @@ export interface LayoutProbeRow {
   measuresPerKeystroke: number;
   /** Whole-document decoration walks per keystroke. */
   buildsPerKeystroke: number;
+  nodesPerKeystroke: number;
+  docBytesPerKeystroke: number;
+  sanitizePerKeystroke: number;
   /** Block-widget instances constructed per keystroke. */
   widgetsPerKeystroke: number;
   /** Frames that never arrived inside 250ms — non-zero means the window was
@@ -224,10 +229,18 @@ export async function runLayoutProbe(
         const timeoutsBefore = getFrameTimeouts();
         resetMeasureCount();
         resetRebuildStats();
+        const wasBenchmarking = editorBenchmarkState.active;
+        editorBenchmarkState.active = true;
 
         for (let i = 0; i < warmup + keystrokes; i++) {
           const s = performance.now();
-          view.dispatch({ changes: { from: pos, insert: "x" } });
+          // Realistic typing transaction: user-event tag + cursor after the
+          // edit. A bare `{changes}` dispatch is not the path the editor sees.
+          view.dispatch({
+            changes: { from: pos, insert: "x" },
+            selection: { anchor: pos + 1 },
+            annotations: Transaction.userEvent.of("input.type"),
+          });
           const d = performance.now() - s;
           pos += 1;
           await nextFrame();
@@ -236,6 +249,7 @@ export async function runLayoutProbe(
           frameSamples.push(performance.now() - s);
         }
 
+        editorBenchmarkState.active = wasBenchmarking;
         dispatchSamples.sort((a, b) => a - b);
         frameSamples.sort((a, b) => a - b);
         const timeoutsThisRun = getFrameTimeouts() - timeoutsBefore;
@@ -250,6 +264,12 @@ export async function runLayoutProbe(
           measuresPerKeystroke: measureCount / Math.max(1, keystrokes),
           buildsPerKeystroke: rebuildStats.builds / Math.max(1, keystrokes),
           widgetsPerKeystroke: rebuildStats.widgets / Math.max(1, keystrokes),
+          nodesPerKeystroke:
+            rebuildStats.nodesVisited / Math.max(1, keystrokes),
+          docBytesPerKeystroke:
+            rebuildStats.docBytesVisited / Math.max(1, keystrokes),
+          sanitizePerKeystroke:
+            rebuildStats.sanitizeCalls / Math.max(1, keystrokes),
           frameTimeouts: timeoutsThisRun,
           setDocMs,
         });
@@ -271,12 +291,13 @@ export function formatLayoutReport(
   rows: LayoutProbeRow[],
 ): string {
   const head =
-    "| shape | sizeKB | dispatch p50 | dispatch p95 | frame p50 | frame p95 | measures/keystroke | builds/keystroke | widgets/keystroke | frame timeouts |";
-  const sep = "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |";
+    "| shape | sizeKB | dispatch p50 | dispatch p95 | frame p50 | frame p95 | measures/keystroke | builds/keystroke | widgets/keystroke | nodes/keystroke | bytes/keystroke | sanitize/keystroke | frame timeouts |";
+  const sep =
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |";
   const body = rows
     .map(
       (r) =>
-        `| ${r.shape} | ${(r.sizeBytes / 1024).toFixed(1)} | ${r.dispatchP50Ms.toFixed(2)} | ${r.dispatchP95Ms.toFixed(2)} | ${r.frameP50Ms.toFixed(2)} | ${r.frameP95Ms.toFixed(2)} | ${r.measuresPerKeystroke.toFixed(2)} | ${r.buildsPerKeystroke.toFixed(2)} | ${r.widgetsPerKeystroke.toFixed(2)} | ${r.frameTimeouts} |`,
+        `| ${r.shape} | ${(r.sizeBytes / 1024).toFixed(1)} | ${r.dispatchP50Ms.toFixed(2)} | ${r.dispatchP95Ms.toFixed(2)} | ${r.frameP50Ms.toFixed(2)} | ${r.frameP95Ms.toFixed(2)} | ${r.measuresPerKeystroke.toFixed(2)} | ${r.buildsPerKeystroke.toFixed(2)} | ${r.widgetsPerKeystroke.toFixed(2)} | ${r.nodesPerKeystroke.toFixed(1)} | ${r.docBytesPerKeystroke.toFixed(0)} | ${r.sanitizePerKeystroke.toFixed(2)} | ${r.frameTimeouts} |`,
     )
     .join("\n");
   return `# ${title}\n\n- timestamp: ${new Date().toISOString()}\n- frame budget: 16.67ms\n- "frame" spans dispatch + the next rAF, so CM measure/layout land inside it\n\n${head}\n${sep}\n${body}\n`;

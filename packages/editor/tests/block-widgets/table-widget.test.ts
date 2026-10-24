@@ -14,22 +14,20 @@
  */
 import { describe, expect, it } from "vitest";
 import type { EditorState } from "@codemirror/state";
-import { EditorView, type DecorationSet } from "@codemirror/view";
+import { EditorView } from "@codemirror/view";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import {
   setTableRawMode,
   tableRawModeField,
 } from "../../src/block-widgets/table-state";
-import { livePreviewField } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { resolveAssetFacet } from "../../src/facets";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 
 /** Grab the first TableBlockWidget instance's rendered DOM, or null. */
 function tableWidgetHtml(state: EditorState): HTMLElement | null {
-  const preview = state.field(livePreviewField) as {
-    decorations: DecorationSet;
-  };
+  const preview = buildPreviewState(state, false);
   let found: HTMLElement | null = null;
   preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
     const widget = (
@@ -202,9 +200,7 @@ describe("table block widget embeds (ADR-027 part B)", () => {
       extensions: [registerBlockWidget(tableBlockSpec), mediaResolve],
     });
     const view = new EditorView({ state: fixture.state });
-    const preview = fixture.state.field(livePreviewField) as {
-      decorations: DecorationSet;
-    };
+    const preview = buildPreviewState(fixture.state, false);
     let widgetObj: { toDOM: (view?: any) => HTMLElement } | null = null;
     preview.decorations.between(
       0,

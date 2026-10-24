@@ -163,8 +163,8 @@ describe("live-preview walk — plugin widget dispatch", () => {
     const todoistSpec: BlockWidgetSpec = {
       id: "todoist",
       matches: (node: SyntaxNodeRef) => node.type.name === "FencedCode",
-      parse: (state, node) => {
-        const line = state.doc.lineAt(node.from);
+      parse: (node, env) => {
+        const line = env.lineAt(node.from);
         const tag = line.text.match(/^```([^\s]*)/)?.[1] ?? "";
         return tag === "todoist" ? {} : null;
       },

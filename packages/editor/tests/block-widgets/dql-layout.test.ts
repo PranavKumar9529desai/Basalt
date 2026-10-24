@@ -20,10 +20,8 @@ import {
 } from "../../src/block-widgets/dql-widget";
 import type { QueryResult } from "../../src/block-widgets/query-types";
 import { EmbedMediaWidget } from "../../src/input/embed-media";
-import {
-  livePreviewField,
-  livePreviewPlugin,
-} from "../../src/preview/live-preview";
+import { livePreviewPlugin } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { blockWidgetSpecsFacet } from "../../src/block-widgets/registry";
 import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
 import { basaltMarkdownExtensions } from "../_helpers";
@@ -242,11 +240,10 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
 
   it("emits the DQL replacement as a block: true decoration", () => {
     const state = dqlState();
-    const field = state.field(livePreviewField, false);
-    expect(field).toBeTruthy();
+    const build = buildPreviewState(state, false);
 
     let foundDql = false;
-    field!.decorations.between(0, state.doc.length, (_f, _t, value) => {
+    build.decorations.between(0, state.doc.length, (_f, _t, value) => {
       if ("widget" in value && value.widget instanceof DqlResultWidget) {
         foundDql = true;
         expect(value.spec.block).toBe(true);

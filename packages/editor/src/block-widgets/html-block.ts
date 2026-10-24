@@ -1,10 +1,9 @@
 import type { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { sanitizeHtml } from "../preview/html-sanitize";
 import { HTML_TYPOGRAPHY_CSS } from "../preview/html-typography";
-import { renderModeFacet } from "../preview/render-mode";
 
 let typographyInjected = false;
 // The shared .sat-html + .cm-content typography stylesheet covers both block
@@ -25,11 +24,10 @@ export function ensureTypographyStyle(): void {
 // live-preview emits no replacement and the raw source stays editable/navigable
 // (same conditional-replacement model as the horizontal-rule widget). Clicking
 // a rendered block places the caret just inside it to flip back to raw source.
-// Sanitization runs once per block via WidgetType.eq; toDOM is called lazily
-// only for visible viewport widgets.
+// Sanitization runs in toDOM — CM calls it only for widgets that actually
+// enter the DOM, so an off-screen window never pays a DOMPurify pass.
 
 interface HtmlBlockModel {
-  html: string;
   raw: string;
   active: boolean;
   from: number;
@@ -42,7 +40,7 @@ class HtmlBlockWidget extends WidgetType {
   }
 
   eq(other: HtmlBlockWidget): boolean {
-    if (this.model.html !== other.model.html) return false;
+    if (this.model.raw !== other.model.raw) return false;
     this.model.from = other.model.from;
     this.model.to = other.model.to;
     return true;
@@ -52,9 +50,9 @@ class HtmlBlockWidget extends WidgetType {
     ensureTypographyStyle();
     const container = document.createElement("div");
     container.className = "cm-live-html-block sat-html";
-    // `model.html` is already DOMPurify-clean; insert as-is and never re-process
-    // the innerHTML sink afterward.
-    container.innerHTML = this.model.html;
+    // DOMPurify-clean output; insert as-is and never re-process the
+    // innerHTML sink afterward.
+    container.innerHTML = sanitizeHtml(this.model.raw);
 
     // Clicking a rendered block should let the user edit its source: place the
     // caret just inside the block, which flips `active` → raw source on the next
@@ -80,8 +78,8 @@ const matches = (node: SyntaxNodeRef): boolean =>
   node.type.name === "HTMLBlock";
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): HtmlBlockModel | null => {
   // Obsidian-style per-block activation: the block shows raw source when the
   // caret's line falls anywhere within its first..last line — but only when
@@ -89,17 +87,16 @@ const parse = (
   // Activation is tested BEFORE the sanitize: `render` returns null when
   // active, so sanitizing first paid a full DOMPurify pass per keystroke, per
   // HTML block, for html that was discarded.
-  const headLine = state.doc.lineAt(state.selection.main.head).number;
-  const blockFromLine = state.doc.lineAt(node.from).number;
-  const blockToLine = state.doc.lineAt(node.to).number;
+  const headLine = env.lineAt(env.headPos).number;
+  const blockFromLine = env.lineAt(node.from).number;
+  const blockToLine = env.lineAt(node.to).number;
   const active =
-    state.facet(renderModeFacet) === "live" &&
+    env.renderMode === "live" &&
     headLine >= blockFromLine &&
     headLine <= blockToLine;
 
-  const raw = state.doc.sliceString(node.from, node.to);
-  const html = active ? "" : sanitizeHtml(raw);
-  return { html, raw, active, from: node.from, to: node.to };
+  const raw = env.text(node.from, node.to);
+  return { raw, active, from: node.from, to: node.to };
 };
 
 const span = (model: HtmlBlockModel): { from: number; to: number } => ({

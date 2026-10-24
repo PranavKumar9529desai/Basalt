@@ -1,7 +1,7 @@
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
@@ -343,8 +343,8 @@ interface MermaidModel {
   to: number;
   /** True when the caret is inside the block in live mode. No replace emitted. */
   inCursor: boolean;
-  /** Mermaid theme string from the facet. */
-  theme: string;
+  /** Mermaid theme string, resolved at render time when omitted. */
+  theme?: string;
   /** True when the vault is trusted for Mermaid diagram evaluation. */
   isTrusted?: boolean;
 }
@@ -352,31 +352,27 @@ interface MermaidModel {
 const matches = (node: SyntaxNodeRef): boolean => node.type.name === "Mermaid";
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): MermaidModel | null => {
   if (node.type.name !== "Mermaid") return null;
 
-  const doc = state.doc;
-  const startLine = doc.lineAt(node.from);
-  const endLine = doc.lineAt(node.to);
+  const startLine = env.lineAt(node.from);
+  const endLine = env.lineAt(node.to);
   const bodyStart = startLine.to + 1;
   const bodyEnd = endLine.from;
   const diagramText =
-    bodyStart < bodyEnd ? doc.sliceString(bodyStart, bodyEnd).trim() : "";
+    bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd).trim() : "";
   if (!diagramText) return null;
 
-  const headPos = state.selection.main.head;
-  // In reading mode renderModeFacet === "reading"; caret must not collapse
-  // the block to raw source in reading mode (same contract as DQL widget).
+  // In reading mode the caret must not collapse the block to raw source
+  // (same contract as the DQL widget).
   const inCursor =
-    state.facet(renderModeFacet) === "live" &&
-    headPos >= node.from &&
-    headPos <= node.to;
+    env.renderMode === "live" &&
+    env.headPos >= node.from &&
+    env.headPos <= node.to;
 
-  const theme = state.facet(mermaidThemeFacet);
-  const isTrusted = state.facet(mermaidTrustFacet);
-  return { diagramText, from: node.from, to: endLine.to, inCursor, theme, isTrusted };
+  return { diagramText, from: node.from, to: endLine.to, inCursor };
 };
 
 const span = (model: MermaidModel): { from: number; to: number } | null => {
@@ -392,14 +388,13 @@ const renderWidget = (
 ): MermaidWidget | null => {
   if (model.inCursor) return null;
   const isTrusted =
-    model.isTrusted !== undefined
-      ? model.isTrusted
-      : state.facet(mermaidTrustFacet);
+    model.isTrusted ?? state.facet(mermaidTrustFacet);
+  const theme = model.theme ?? state.facet(mermaidThemeFacet);
   return new MermaidWidget(
     model.diagramText,
     model.from,
     state.facet(renderModeFacet),
-    model.theme,
+    theme,
     isTrusted,
   );
 };

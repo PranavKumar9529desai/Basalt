@@ -12,9 +12,10 @@ import {
 } from "../../src/block-widgets/mermaid-widget";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { renderModeFacet } from "../../src/preview/render-mode";
-import { livePreviewField } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import type { SyntaxNodeRef } from "@lezer/common";
+import { makeWidgetEnv } from "../_helpers/widget-env";
 
 // Mock mermaid module so unit tests do not require a real canvas/SVG DOM engine
 vi.mock("mermaid", () => ({
@@ -69,7 +70,7 @@ describe("mermaidBlockSpec", () => {
         extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
       });
 
-      const model = mermaidBlockSpec.parse!(state, mockNode("Mermaid", 0, 31));
+      const model = mermaidBlockSpec.parse!(mockNode("Mermaid", 0, 31), makeWidgetEnv(state));
       expect(model).not.toBeNull();
       expect(model?.diagramText).toBe("graph TD\n  A-->B");
       expect(model?.from).toBe(0);
@@ -85,8 +86,8 @@ describe("mermaidBlockSpec", () => {
       });
 
       const model = mermaidBlockSpec.parse!(
-        state,
-        mockNode("FencedCode", 0, doc.length),
+                mockNode("FencedCode", 0, doc.length),
+        makeWidgetEnv(state),
       );
       expect(model).toBeNull();
     });
@@ -99,8 +100,8 @@ describe("mermaidBlockSpec", () => {
       });
 
       const model = mermaidBlockSpec.parse!(
-        state,
-        mockNode("Mermaid", 0, doc.length),
+                mockNode("Mermaid", 0, doc.length),
+        makeWidgetEnv(state),
       );
       expect(model).toBeNull();
     });
@@ -114,8 +115,8 @@ describe("mermaidBlockSpec", () => {
       });
 
       const model = mermaidBlockSpec.parse!(
-        state,
-        mockNode("Mermaid", 0, doc.length),
+                mockNode("Mermaid", 0, doc.length),
+        makeWidgetEnv(state),
       );
       expect(model?.inCursor).toBe(true);
     });
@@ -129,8 +130,8 @@ describe("mermaidBlockSpec", () => {
       });
 
       const model = mermaidBlockSpec.parse!(
-        state,
-        mockNode("Mermaid", 0, doc.length),
+                mockNode("Mermaid", 0, doc.length),
+        makeWidgetEnv(state),
       );
       expect(model?.inCursor).toBe(false);
     });
@@ -340,10 +341,15 @@ describe("mermaidBlockSpec", () => {
         theme: "dark",
       };
 
-      const trustedWidget = mermaidBlockSpec.render!(model, trustedState)!;
+      const trustedWidget = mermaidBlockSpec.render!(model, trustedState) as unknown as {
+        isTrusted: boolean;
+      };
       expect(trustedWidget.isTrusted).toBe(true);
 
-      const untrustedWidget = mermaidBlockSpec.render!(model, untrustedState)!;
+      const untrustedWidget = mermaidBlockSpec.render!(
+        model,
+        untrustedState,
+      ) as unknown as { isTrusted: boolean };
       expect(untrustedWidget.isTrusted).toBe(false);
     });
 
@@ -399,7 +405,7 @@ describe("mermaidBlockSpec", () => {
         selection: doc.length - 1, // cursor on 'Some text'
       });
 
-      const preview = fixture.state.field(livePreviewField);
+      const preview = buildPreviewState(fixture.state, false);
       let foundMermaidWidget = false;
       preview.decorations.between(0, doc.length, (_from, _to, deco) => {
         if (deco.spec.widget?.constructor.name === "MermaidWidget") {

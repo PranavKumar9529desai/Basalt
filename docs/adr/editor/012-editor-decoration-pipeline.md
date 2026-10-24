@@ -14,8 +14,9 @@ a clean attribution at 100KB (production build, no devtools):
 
 > **Implementation status:** this ADR's design is implemented — the single-pass
 > engine ships in `packages/editor/src/preview/live-preview.ts` (fused walk,
-> viewport-independent field decorations, `hasFocusField`, bounded
-> `ensureSyntaxTree`, idle `PreviewScheduler`). The performance gate passed:
+> window-scoped field decorations, bounded `ensureSyntaxTree`). The
+> viewport-independence rule and idle `PreviewScheduler` were superseded by
+> ADR-085 (2026-10-23). The performance gate passed:
 > prod full-stack p95 = 4ms @ 100KB. The root-cause list below is **historical
 > (pre-refactor)** and must not be read as describing live code.
 
@@ -93,11 +94,14 @@ the IPC boundary.**
    mark-hiding are collected in a single pre-order iteration of the syntax
    tree. Pre-passes that exist only to feed later passes (e.g. code-block
    ranges) fold into the same walk.
-3. **Viewport-independence for StateField-owned decorations.** Full-document
-   coverage is built once and mapped through changes; viewport changes do not
-   trigger rebuilds. ViewPlugin-owned marks remain viewport-scoped per CM6
-   rules but their supporting state (code-block ranges) comes from the shared
-   single walk, not a separate full scan.
+3. **Window-scoped coverage for StateField-owned decorations.**
+   *(Revised by [ADR-085](085-window-scoped-editor-presentation.md).)* The
+   field holds only the visible window (viewport + overscan + selection), not
+   the whole document: CM6 forbids block decorations from ViewPlugins, so the
+   sanctioned mechanism stays a StateField, but document-wide coverage made
+   every edit O(document). The single walk remains; its input is a window.
+   Original text (historical): "Full-document coverage is built once and
+   mapped through changes; viewport changes do not trigger rebuilds."
 4. **Scoped selection-dependent work.** Only cursor-dependent decorations
    (reveal/hide of the active line's marks, HR/callout/code-fence widget
    states) depend on selection; everything else survives selection changes
