@@ -19,8 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { cn } from "@workspace/ui/lib/utils";
-import type { ReactNode } from "react";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useCallback, useEffect } from "react";
 import {
   setSetting,
@@ -29,44 +28,6 @@ import {
 } from "../../features/settings";
 import { SORT_OPTIONS } from "../../features/vault";
 import { useAppContext } from "../../shared";
-
-function ToolbarIconButton({
-  label,
-  icon,
-  onClick,
-  active,
-}: {
-  label: string;
-  icon: ReactNode;
-  onClick: () => void;
-  active?: boolean;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={label}
-            onClick={onClick}
-            className={cn(
-              "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-              active &&
-                "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]",
-            )}
-          />
-        }
-      >
-        {icon}
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        <span className="text-xs">{label}</span>
-      </TooltipContent>
-    </Tooltip>
-  );
-}
 
 export function FileExplorerToolbar() {
   const {

@@ -21,6 +21,7 @@ import {
   type TagTreeSortOrder,
 } from "../lib/tagTree";
 import { Button } from "@workspace/ui/components/ui/button";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
   ContextMenu,
@@ -221,11 +222,16 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       <div className="flex items-center justify-center gap-1 px-3 pt-2 shrink-0">
         <DropdownMenu>
-          <DropdownMenuTrigger
+          <ToolbarIconButton
+            label="Change sort order"
             render={
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Change sort order" title="Change sort order">
-                <IconArrowsSort size={16} stroke={1.5} />
-              </Button>
+              <DropdownMenuTrigger
+                render={
+                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Change sort order">
+                    <IconArrowsSort size={16} stroke={1.5} />
+                  </Button>
+                }
+              />
             }
           />
           <DropdownMenuContent align="center" side="bottom">
@@ -240,46 +246,33 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={showNested ? "Hide nested tags" : "Show nested tags"}
-          title={showNested ? "Hide nested tags" : "Show nested tags"}
+        <ToolbarIconButton
+          label={showNested ? "Hide nested tags" : "Show nested tags"}
+          icon={<IconListTree size={16} stroke={1.5} />}
+          active={showNested}
           onClick={() => setShowNested((value) => !value)}
-          className={cn(showNested && "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]")}
-        >
-          <IconListTree size={16} stroke={1.5} />
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={expandLabel}
-          title={expandLabel}
+        />
+        <ToolbarIconButton
+          label={expandLabel}
+          icon={
+            expandLabel === "Collapse all"
+              ? <IconFold size={16} stroke={1.5} />
+              : <IconFoldDown size={16} stroke={1.5} />
+          }
           onClick={() => {
             if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
             else setCollapsed(new Set());
           }}
-        >
-          {expandLabel === "Collapse all"
-            ? <IconFold size={16} stroke={1.5} />
-            : <IconFoldDown size={16} stroke={1.5} />}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={searchOpen ? "Close tag search" : "Search tags"}
-          title={searchOpen ? "Close tag search" : "Search tags"}
+        />
+        <ToolbarIconButton
+          label={searchOpen ? "Close tag search" : "Search tags"}
+          icon={<IconSearch size={16} stroke={1.5} />}
+          active={searchOpen}
           onClick={() => {
             setSearchOpen((open) => !open);
             setFilter("");
           }}
-          className={cn(searchOpen && "bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)]")}
-        >
-          <IconSearch size={16} stroke={1.5} />
-        </Button>
+        />
       </div>
       {/* Filter input — Basalt addition (Obsidian has none, but it earns its
           keep on large vaults); no in-pane "Tags" header, the dock strip
