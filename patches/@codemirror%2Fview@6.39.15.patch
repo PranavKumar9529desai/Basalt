@@ -1,0 +1,76 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index a0f7e13f84f6a0e2578352aa22a7f44e5a0aefbb..05bafd661dc47279bb90a5700f58f31df49f2140 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -11171,7 +11171,8 @@ const gutterView = ViewPlugin.fromClass(class {
+             this.dom.style.position = "sticky";
+         }
+         this.syncGutters(false);
+-        view.scrollDOM.insertBefore(this.dom, view.contentDOM);
++        // BASALT PATCH: gutter lives beside contentDOM, wherever that is.
++        (view.contentDOM.parentNode || view.scrollDOM).insertBefore(this.dom, view.contentDOM);
+     }
+     getDOMAfter() {
+         if (!this.domAfter) {
+@@ -11180,7 +11181,8 @@ const gutterView = ViewPlugin.fromClass(class {
+             this.domAfter.setAttribute("aria-hidden", "true");
+             this.domAfter.style.minHeight = (this.view.contentHeight / this.view.scaleY) + "px";
+             this.domAfter.style.position = this.fixed ? "sticky" : "";
+-            this.view.scrollDOM.appendChild(this.domAfter);
++            // BASALT PATCH: after-gutter belongs in the same parent as content.
++            (this.view.contentDOM.parentNode || this.view.scrollDOM).appendChild(this.domAfter);
+         }
+         return this.domAfter;
+     }
+@@ -11248,9 +11250,11 @@ const gutterView = ViewPlugin.fromClass(class {
+         for (let cx of contexts)
+             cx.finish();
+         if (detach) {
+-            this.view.scrollDOM.insertBefore(this.dom, after);
++            // BASALT PATCH: reinsert into contentDOM's parent after viewport sync.
++            (this.view.contentDOM.parentNode || this.view.scrollDOM).insertBefore(this.dom, after);
+             if (this.domAfter)
+-                this.view.scrollDOM.appendChild(this.domAfter);
++                // BASALT PATCH: after-gutter belongs in the same parent as content.
++                (this.view.contentDOM.parentNode || this.view.scrollDOM).appendChild(this.domAfter);
+         }
+     }
+     updateGutters(update) {
+diff --git a/dist/index.js b/dist/index.js
+index 338f726dd2a1ded42105fdeb6559d114bd9fcd1c..497025cae48ecad3ce030fc569cfaaea57a768e4 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -11166,7 +11166,8 @@ const gutterView = /*@__PURE__*/ViewPlugin.fromClass(class {
+             this.dom.style.position = "sticky";
+         }
+         this.syncGutters(false);
+-        view.scrollDOM.insertBefore(this.dom, view.contentDOM);
++        // BASALT PATCH: gutter lives beside contentDOM, wherever that is.
++        (view.contentDOM.parentNode || view.scrollDOM).insertBefore(this.dom, view.contentDOM);
+     }
+     getDOMAfter() {
+         if (!this.domAfter) {
+@@ -11175,7 +11176,8 @@ const gutterView = /*@__PURE__*/ViewPlugin.fromClass(class {
+             this.domAfter.setAttribute("aria-hidden", "true");
+             this.domAfter.style.minHeight = (this.view.contentHeight / this.view.scaleY) + "px";
+             this.domAfter.style.position = this.fixed ? "sticky" : "";
+-            this.view.scrollDOM.appendChild(this.domAfter);
++            // BASALT PATCH: after-gutter belongs in the same parent as content.
++            (this.view.contentDOM.parentNode || this.view.scrollDOM).appendChild(this.domAfter);
+         }
+         return this.domAfter;
+     }
+@@ -11243,9 +11245,11 @@ const gutterView = /*@__PURE__*/ViewPlugin.fromClass(class {
+         for (let cx of contexts)
+             cx.finish();
+         if (detach) {
+-            this.view.scrollDOM.insertBefore(this.dom, after);
++            // BASALT PATCH: reinsert into contentDOM's parent after viewport sync.
++            (this.view.contentDOM.parentNode || this.view.scrollDOM).insertBefore(this.dom, after);
+             if (this.domAfter)
+-                this.view.scrollDOM.appendChild(this.domAfter);
++                // BASALT PATCH: after-gutter belongs in the same parent as content.
++                (this.view.contentDOM.parentNode || this.view.scrollDOM).appendChild(this.domAfter);
+         }
+     }
+     updateGutters(update) {

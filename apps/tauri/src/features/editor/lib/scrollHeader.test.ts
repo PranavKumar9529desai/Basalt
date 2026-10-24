@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import { EditorView as CMView, lineNumbers } from "@codemirror/view";
+import {
+  EditorView as CMView,
+  lineNumbers,
+  type EditorView,
+} from "@codemirror/view";
 import { attachScrollHeader } from "@workspace/editor";
 
 /**
- * Regression coverage for the scroller-title insertion (ADR-016). The fake
- * view has direct gutter/content children, mirroring what CodeMirror itself
- * creates.
+ * Regression coverage for the scroller-title insertion (ADR-016). The helper
+ * mirrors Obsidian's `.cm-sizer > .cm-contentContainer` tree; that reparenting
+ * is only legal because the `@codemirror/view` gutter-parent patch is applied
+ * (see `patches/@codemirror%2Fview@6.39.15.patch`).
  */
 function fakeView(): {
   view: EditorView;
@@ -30,37 +34,20 @@ function fakeView(): {
 }
 
 describe("attachScrollHeader", () => {
-  it("prepends the title without moving CM's direct children", () => {
+  it("moves content into the Obsidian sizer tree", () => {
     const { view, scrollDOM, content } = fakeView();
     const slot = document.createElement("div");
     const detach = attachScrollHeader(view, slot);
 
-    const sizer = scrollDOM.querySelector(".basalt-cm-sizer");
+    const sizer = scrollDOM.querySelector(".cm-sizer");
+    const container = sizer?.querySelector(".cm-contentContainer");
     expect(sizer).not.toBeNull();
     expect(scrollDOM.firstElementChild).toBe(sizer);
     expect(sizer?.firstElementChild).toBe(slot);
-    // The invariant CM's gutter plugin relies on: content and gutter remain
-    // direct scroller children.
-    expect(content.parentElement).toBe(scrollDOM);
+    expect(container?.firstElementChild).toBe(content);
     expect(slot.classList.contains("cm-scroller-title")).toBe(true);
+    expect(slot.classList.contains("inline-title")).toBe(true);
     expect(view.dom.getAttribute("data-basalt-title")).toBe("true");
-    detach();
-  });
-
-  it("lets CM insert a gutter before the content after setState", () => {
-    const { view, scrollDOM, content } = fakeView();
-    const slot = document.createElement("div");
-    const detach = attachScrollHeader(view, slot);
-    const gutter = document.createElement("div");
-    gutter.className = "cm-gutters";
-
-    // Exactly what EditorView's gutter plugin does when it is recreated.
-    expect(() => scrollDOM.insertBefore(gutter, content)).not.toThrow();
-    expect([...scrollDOM.children]).toEqual([
-      scrollDOM.querySelector(".basalt-cm-sizer"),
-      gutter,
-      content,
-    ]);
     detach();
   });
 
@@ -75,14 +62,17 @@ describe("attachScrollHeader", () => {
     const detach = attachScrollHeader(view, slot);
 
     // `showTab` swaps the whole state on tab open; CM recreates its gutter
-    // view plugin and inserts it before `contentDOM`.
+    // view plugin and inserts it next to `contentDOM`.
     const next = EditorState.create({
       doc: "second",
       extensions: [lineNumbers()],
     });
     expect(() => view.setState(next)).not.toThrow();
     expect(view.dom.querySelector(".cm-lineNumbers")).not.toBeNull();
-    expect(view.contentDOM.parentElement).toBe(view.scrollDOM);
+    expect(view.contentDOM.parentElement?.className).toBe(
+      "cm-contentContainer",
+    );
+    expect(view.contentDOM.parentElement?.querySelector(".cm-gutters")).not.toBeNull();
 
     detach();
     view.destroy();

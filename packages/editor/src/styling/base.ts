@@ -53,38 +53,36 @@ const baseTheme = EditorView.theme({
     scrollbarGutter: "stable",
     fontFamily: "var(--sat-font-prose, var(--sat-font-sans))",
   },
-  // Inline title + Obsidian-style sizer (ADR-016). CM requires `.cm-content`
-  // and its gutter to stay direct children of `.cm-scroller` (its gutter
-  // plugin inserts before `contentDOM` on every `setState`), so the title is
-  // a sibling in the scroller and the row is laid out as a grid: title spans
-  // both columns, gutter is column 1, content column 2.
-  "&[data-basalt-title] .cm-scroller": {
-    display: "grid",
-    gridTemplateColumns:
-      "auto minmax(0, var(--sat-editor-readable-width, 700px))",
-    gridTemplateRows: "auto 1fr",
-    justifyContent: "center",
-    alignContent: "start",
-    columnGap: "var(--sat-editor-gutter-gap, 24px)",
-  },
-  "&[data-basalt-title] .basalt-cm-sizer": {
-    gridColumn: "1 / -1",
-    gridRow: "1",
+  // Inline title + Obsidian sizer (ADR-016). `attachScrollHeader` builds
+  // `.cm-sizer > [title, .cm-contentContainer > [.cm-gutters, .cm-content]]`.
+  // Requires the `@codemirror/view` gutter-parent patch, because upstream
+  // inserts gutters against `scrollDOM` and would throw after the reparent.
+  "&[data-basalt-title] .cm-sizer": {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "stretch",
     width: "100%",
+    minHeight: "100%",
+    maxWidth: "var(--sat-editor-readable-width, 700px)",
+    marginInline: "auto",
     boxSizing: "border-box",
   },
+  "&[data-basalt-title] .cm-contentContainer": {
+    flex: "1 1 auto",
+    display: "flex",
+    alignItems: "stretch",
+    width: "100%",
+    overflowX: "visible",
+  },
   "&[data-basalt-title] .cm-gutters": {
-    gridColumn: "1",
-    gridRow: "2",
+    flex: "0 0 auto",
     height: "auto",
     alignSelf: "stretch",
-    // The grid's column-gap owns the gutter/content gap now.
-    marginInlineEnd: "0",
+    marginInlineEnd: "var(--sat-editor-gutter-gap, 24px)",
   },
   "&[data-basalt-title] .cm-content": {
-    gridColumn: "2",
-    gridRow: "2",
-    width: "auto",
+    width: "0",
+    flex: "1 1 auto",
     maxWidth: "none",
     margin: "0",
   },

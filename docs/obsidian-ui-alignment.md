@@ -114,22 +114,23 @@ When styling CM6 elements (like `.cm-scroller`, `.cm-content`, `.cm-line`, `.cm-
 1. **Theme Precedence**:
    CodeMirror 6 injects its own `<style>` tag dynamically into the `<head>` with auto-generated class names (e.g. `.ͼ1`, `.ͼ2`). Default rules like `&light .cm-gutters { background-color: #f5f5f5 }` have higher specificity than basic global classes. When overriding CM6 defaults from outside `EditorView.theme()`, you must either use `!important` or place the rule inside `packages/editor/src/styling/base.ts`.
 
-2. **Inline Title / Sizer (`ADR-016`) — never move CM's children**:
-   Obsidian reparents `.cm-content`/`.cm-gutters` into `.cm-sizer > .cm-contentContainer`.
-   Basalt **cannot** copy that DOM: CodeMirror's gutter view plugin runs
-   `scrollDOM.insertBefore(gutters, contentDOM)` whenever it is created, including
-   every `EditorView.setState()` on a tab switch. If `.cm-content` is not a direct
-   child of `.cm-scroller`, that throws `NotFoundError` and the gutter plugin dies
-   (line numbers never render).
-   `attachScrollHeader` (`packages/editor/src/scroll-header.ts`) therefore leaves
-   `[.cm-gutters, .cm-content]` as direct scroller children and prepends only the
-   title slot. With the title attached, `.cm-scroller` becomes a CSS grid: title
-   spans both columns (row 1), gutter is column 1, content column 2. A gap of
-   `--sat-editor-gutter-gap` separates them. `--sat-gutter-width` (published on the
-   scroller by a ResizeObserver) lets the properties block break out over the gutter
-   column so it aligns with the title.
-   Never switch `.cm-scroller` to `flex-direction: column`: the gutter becomes a
-   full-height block between title and content.
+2. **Inline Title / Sizer (`ADR-016`) — mirror Obsidian's DOM**:
+   Obsidian detaches CM's `.cm-content` and `.cm-gutters` and re-parents them into
+   `.cm-sizer > .cm-contentContainer`, placing the inline title (and its metadata
+   block) directly in the sizer. That is why title, Properties, and line numbers
+   share one left edge while body lines start after the gutter.
+   Basalt does the same in `attachScrollHeader` (`packages/editor/src/scroll-header.ts`):
+   `.cm-sizer` is centered at the readable width, the title is its first child, and
+   `.cm-contentContainer` holds `[gutters, content]` as a row.
+   This is only legal because `@codemirror/view` is patched
+   (`patches/@codemirror%2Fview@6.39.15.patch`): upstream inserts gutters into
+   `scrollDOM` and would throw `NotFoundError` on `setState` once content is nested.
+   The patch inserts relative to `contentDOM.parentNode` instead.
+   `--sat-gutter-width` is published from a ResizeObserver; the properties block
+   breaks out over the gutter column (`margin-inline-start: -gutter-gap`) so it
+   aligns with the title.
+   Never remove or skip the CM patch while this DOM tree is in place; the
+   `gutter-reparent` integration test pins the pair.
 
 3. **Readable Line Length Centering**:
    Obsidian centers its editor content using `max-width: var(--file-line-width, 700px); margin-inline: auto;`.

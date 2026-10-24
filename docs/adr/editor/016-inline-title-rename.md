@@ -49,15 +49,16 @@ frontmatter `title` when present (ADR-015), falling back to the stem.
 ### Scroller-injected React title (not a block widget, not page-scroll)
 
 The title is a React component mounted via `createRoot` into a slot element
-injected as the **first child of `.cm-scroller`** (before `.cm-content`), so
-it scrolls with the document. The editor gains a `data-basalt-title`
-attribute that flips the scroller from its default flex-**row** to a **grid**:
-the title spans both columns above the gutter+content row, while
-`.cm-gutters` and `.cm-content` stay direct scroller children (CM's gutter
-plugin inserts before `contentDOM` on every `setState`). Selection and cursor
-layers are absolutely positioned and direction-agnostic, so CM6 stays the
-sole scroll owner with virtualization and the controller's `scrollDOM` logic
-untouched. The `packages/editor` helper `attachScrollHeader(view, slot)`
+in the **`.cm-sizer`**, above `.cm-contentContainer`, so it scrolls with the
+document. The editor gains a `data-basalt-title`
+attribute that selects the scroller-title layout. `attachScrollHeader`
+mirrors Obsidian: `.cm-sizer > [title, .cm-contentContainer > [.cm-gutters,
+.cm-content]]`. Reparenting content requires a patched `@codemirror/view`
+gutter insertion (it inserts relative to `contentDOM.parentNode` instead of
+`scrollDOM`); without it, `setState` throws and the gutter plugin dies.
+Selection and cursor layers are absolutely positioned and direction-agnostic,
+so CM6 stays the sole scroll owner with virtualization and the controller's
+`scrollDOM` logic untouched. The `packages/editor` helper `attachScrollHeader(view, slot)`
 owns insertion/cleanup + the layout flag; the leaf owns the React root's
 lifecycle and re-renders it per tab (`key={tab.id}`).
 
