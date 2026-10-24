@@ -32,10 +32,47 @@ const baseTheme = EditorView.theme({
     // Obsidian's exact gutter spacing: `margin-inline-end:
     // var(--file-folding-offset)` with the default 24px offset.
     marginInlineEnd: "var(--sat-editor-gutter-gap, 24px)",
+    // UI chrome, not prose: Obsidian renders gutter numbers in the smaller
+    // interface font with tabular digits so the column does not jitter.
+    fontFamily: "var(--sat-font-sans)",
+    fontSize: "0.75em",
+    fontVariantNumeric: "tabular-nums",
   },
   ".cm-lineNumbers .cm-gutterElement": {
     padding: "0 12px 0 0",
     minWidth: "2.5ch",
+  },
+  // Inline fold chevron (Obsidian parity). Zero-width wrapper at the first
+  // non-whitespace column; the glyph hangs into the left margin so enabling
+  // folds never shifts the text.
+  ".cm-fold-indicator": {
+    display: "inline-block",
+    position: "relative",
+    width: "0",
+    height: "1.4em",
+    verticalAlign: "middle",
+    cursor: "pointer",
+    color: "var(--sat-text-muted)",
+    opacity: "0",
+    transition: "opacity 80ms ease-out",
+  },
+  ".cm-line:hover .cm-fold-indicator, .cm-fold-indicator.is-collapsed": {
+    opacity: "1",
+  },
+  ".cm-fold-indicator .collapse-indicator": {
+    position: "absolute",
+    insetInlineEnd: "0",
+    top: "0",
+    height: "100%",
+    display: "inline-flex",
+    alignItems: "center",
+    paddingInlineEnd: "5px",
+    lineHeight: "1",
+    transform: "rotate(90deg)",
+    transition: "transform 100ms ease-out",
+  },
+  ".cm-fold-indicator.is-collapsed .collapse-indicator": {
+    transform: "rotate(0deg)",
   },
   ".cm-activeLineGutter": {
     backgroundColor: "transparent",

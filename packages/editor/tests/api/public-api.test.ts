@@ -38,8 +38,6 @@ const EXPECTED_VALUE_EXPORTS = [
   "findActiveMarkdownEditor",
   "findSubpathOffset",
   "foldEffectsFor",
-  "foldVisible",
-  "unfoldVisible",
   "handleTagsInLine",
   "parsePluginExtension",
   "pluginBlockWidgetSpec",

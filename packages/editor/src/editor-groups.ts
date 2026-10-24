@@ -50,6 +50,7 @@ import {
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
+import { foldIndicatorExtension } from "./preview/fold-indicator";
 import {
   DEFAULT_EDITOR_SETTINGS,
   editorSettingsCompartment,
@@ -238,8 +239,12 @@ export function createEditorExtensionGroups(
       // undo by default; history() must be installed explicitly (same as
       // Obsidian, which bundles history + historyKeymap in its CM6 config).
       history(),
-      // Section and block folding (headings, lists, codeblocks, callouts)
+      // Section and block folding (headings, lists, codeblocks, callouts).
+      // The indicator + atomic ranges + unfold-on-edit live here, not in the
+      // edit-only group, so reading mode gets the same fold affordances.
       codeFolding(),
+      ...foldIndicatorExtension,
+      keymap.of(foldKeymap),
       // Find & Replace (Cmd+F / Cmd+H): panel lives outside the mode
       // compartment so it works in edit AND reading mode.
       search({ top: true }),
@@ -269,17 +274,15 @@ export function createEditorExtensionGroups(
       // 1. Enter-based code fence sealing (fencesKeymap)
       // 2. Table cell navigation (tableNavigationKeymap: Tab/Shift-Tab/Enter in tables)
       // 3. Outliner list operations (outlinerKeymap: Tab/Shift-Tab/Mod-Shift-Arrows/Alt-Arrows/Mod-Enter in lists)
-      // 4. Section and block folding (foldKeymap)
-      // 5. Undo/redo history (historyKeymap)
-      // 6. Markdown list continuation and deletion (markdownKeymap)
-      // 7. Paired bracket deletion (closeBracketsKeymap)
-      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
-      // 9. Tab/Shift-Tab indentation outside tables (indentWithTab)
+      // 4. Undo/redo history (historyKeymap)
+      // 5. Markdown list continuation and deletion (markdownKeymap)
+      // 6. Paired bracket deletion (closeBracketsKeymap)
+      // 7. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
+      // 8. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
         ...tableNavigationKeymap,
         ...outlinerKeymap,
-        ...foldKeymap,
         ...historyKeymap,
         ...markdownKeymap,
         ...closeBracketsKeymap,

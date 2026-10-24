@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  codeFolding,
+  foldAll,
+  foldEffect,
+  foldable,
+  foldedRanges,
+  unfoldAll,
+} from "@codemirror/language";
+import { markdown } from "@codemirror/lang-markdown";
+import { foldIndicatorExtension } from "../../src/preview/fold-indicator";
+
+function makeView(doc: string) {
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc,
+      extensions: [markdown(), codeFolding(), foldIndicatorExtension],
+    }),
+  });
+  return { view, parent };
+}
+
+describe("fold indicator", () => {
+  it("renders a chevron on a foldable heading and toggles the fold", () => {
+    const { view, parent } = makeView("# Heading\n\nbody\n\n## Next\n\nmore");
+    const indicator = view.dom.querySelector<HTMLElement>(".cm-fold-indicator");
+    expect(indicator).not.toBeNull();
+
+    indicator!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(foldedRanges(view.state).size).toBe(1);
+    expect(
+      view.dom.querySelector(".cm-fold-indicator.is-collapsed"),
+    ).not.toBeNull();
+
+    view.dom
+      .querySelector<HTMLElement>(".cm-fold-indicator.is-collapsed")!
+      .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(foldedRanges(view.state).size).toBe(0);
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("unfolds a range when an edit lands inside it", () => {
+    const { view, parent } = makeView("# Heading\n\nbody\n\n## Next\n\nmore");
+    const range = foldable(view.state, 0, view.state.doc.line(1).to);
+    expect(range).not.toBeNull();
+    view.dispatch({ effects: foldEffect.of(range!) });
+    expect(foldedRanges(view.state).size).toBe(1);
+
+    // Insert into the hidden body.
+    view.dispatch({ changes: { from: range!.from + 2, insert: "x" } });
+    expect(foldedRanges(view.state).size).toBe(0);
+
+    view.destroy();
+    parent.remove();
+  });
+
+  it("keeps folded chevrons visible and unfolds with document unfold-all", () => {
+    const { view, parent } = makeView(
+      "# One\n\na\n\n# Two\n\nb\n\n# Three\n\nc",
+    );
+    foldAll(view);
+    expect(foldedRanges(view.state).size).toBeGreaterThan(1);
+
+    // The folded chevrons must still be present for the visible headings.
+    expect(
+      view.dom.querySelector(".cm-fold-indicator.is-collapsed"),
+    ).not.toBeNull();
+    unfoldAll(view);
+    expect(foldedRanges(view.state).size).toBe(0);
+
+    view.destroy();
+    parent.remove();
+  });
+});

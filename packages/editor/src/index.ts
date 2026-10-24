@@ -49,7 +49,6 @@ export { findSubpathOffset } from "./preview/subpath";
 export { collectNoteOutline } from "./preview/outline";
 export type { NoteOutline } from "./preview/outline";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
-export { foldVisible, unfoldVisible } from "./preview/fold-commands";
 export type { FoldInfo } from "./preview/fold-state";
 
 

@@ -18,8 +18,12 @@
 import { selectAll } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { foldVisible, unfoldVisible } from "@workspace/editor";
+import {
+  ensureSyntaxTree,
+  foldAll,
+  syntaxTree,
+  unfoldAll,
+} from "@codemirror/language";
 import { targetFromWikiLinkNode } from "@workspace/editor";
 import {
   IconBold,
@@ -416,18 +420,20 @@ const editorCommands = [
     id: "editor:fold-all",
     name: "Fold all",
     category: "Editor",
+    allowPreview: true,
     callback: () => {
       const view = getActiveView();
-      if (view) foldVisible(view);
+      if (view) foldAll(view);
     },
   },
   {
     id: "editor:unfold-all",
     name: "Unfold all",
     category: "Editor",
+    allowPreview: true,
     callback: () => {
       const view = getActiveView();
-      if (view) unfoldVisible(view);
+      if (view) unfoldAll(view);
     },
   },
   {
