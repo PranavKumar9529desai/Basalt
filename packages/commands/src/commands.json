@@ -348,6 +348,11 @@
     "icon": "IconH3"
   },
   {
+    "id": "editor:toggle-line-numbers",
+    "name": "Toggle line numbers",
+    "category": "Editor"
+  },
+  {
     "id": "editor:insert-block-id",
     "name": "Insert block id",
     "category": "Editor"

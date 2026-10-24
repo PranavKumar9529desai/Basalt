@@ -44,6 +44,7 @@ import {
   RGBA_PASTE_DIMS_TYPE,
 } from "@workspace/editor/paste-extension";
 import { useRenameSignalStore } from "../../features/editor";
+import { getSetting, setSetting } from "../../features/settings";
 import { resolveActiveController, resolveActiveTab } from "../activeEditor";
 import { clipboardService } from "../clipboardService";
 
@@ -372,6 +373,14 @@ const editorCommands = [
       );
       replace?.focus();
       replace?.select();
+    },
+  },
+  {
+    id: "editor:toggle-line-numbers",
+    name: "Toggle line numbers",
+    category: "Editor",
+    callback: () => {
+      setSetting("showLineNumbers", !getSetting("showLineNumbers"));
     },
   },
   {

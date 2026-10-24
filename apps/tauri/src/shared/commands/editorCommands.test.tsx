@@ -11,6 +11,7 @@ import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabsStore } from "../../features/tabs";
+import { getSetting } from "../../features/settings";
 import { editorControllerRegistry } from "../../features/editor";
 import { resolveActiveController } from "../activeEditor";
 import "./editorCommands"; // side-effect: registers commands + key actions
@@ -116,6 +117,14 @@ describe("editor:find / editor:replace", () => {
     commandService.execute("editor:bold");
     // Document must not be modified in reading mode
     expect(view.state.doc.toString()).toBe("alpha beta\nsecond alpha");
+  });
+
+  it("toggles the line-number setting from the palette", () => {
+    const before = getSetting("showLineNumbers");
+    commandService.execute("editor:toggle-line-numbers");
+    expect(getSetting("showLineNumbers")).toBe(!before);
+    commandService.execute("editor:toggle-line-numbers");
+    expect(getSetting("showLineNumbers")).toBe(before);
   });
 
   it("hides guarded commands from the palette in reading mode", () => {

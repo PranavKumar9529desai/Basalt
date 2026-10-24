@@ -153,11 +153,11 @@ const DEFAULTS = {
   /** Vim modal editing keybindings (Editor). */
   vimMode: false as boolean,
   /** Strip trailing whitespace on save; hard line breaks preserved (Editor). */
-  lintTrailingWhitespace: true as boolean,
+  lintTrailingWhitespace: false as boolean,
   /** Collapse blank runs to one blank on save (Editor). */
-  lintCollapseBlankLines: true as boolean,
+  lintCollapseBlankLines: false as boolean,
   /** Ensure blank lines around headings on save (Editor). */
-  lintHeadingSpacing: true as boolean,
+  lintHeadingSpacing: false as boolean,
   /** Normalize `*`/`+` bullets to `-` on save (Editor). */
   lintListMarkers: false as boolean,
   /** Sort top-level frontmatter keys on save (Editor). */

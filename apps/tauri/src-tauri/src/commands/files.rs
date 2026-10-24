@@ -91,9 +91,9 @@ pub(crate) fn write_note(
         let settings = state.effective_settings();
         let get = |name: &str| settings.get(name).and_then(|v| v.as_bool());
         LintOptions {
-            trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(true),
-            collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(true),
-            heading_spacing: get("lintHeadingSpacing").unwrap_or(true),
+            trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(false),
+            collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(false),
+            heading_spacing: get("lintHeadingSpacing").unwrap_or(false),
             list_markers: get("lintListMarkers").unwrap_or(false),
             yaml_sort: get("lintYamlSort").unwrap_or(false),
         }
@@ -186,18 +186,18 @@ mod tests {
     fn write_note_reads_lint_options_from_in_memory_config() {
         let (_root, state) = crate::commands::common::tests::temp_vault();
 
-        // Default: 1 trailing space stripped (2+ is markdown hard break)
+        // Default: no save-time edits at all.
         let written = write_note("a.md", "hello \nworld", &state, false).expect("write note");
-        assert_eq!(written, "hello\nworld");
+        assert_eq!(written, "hello \nworld");
 
-        // Mutate in-memory config without touching disk
+        // Explicit opt-in: 1 trailing space stripped (2+ is a hard break).
         state
             .config
             .write()
             .settings
-            .insert("lintTrailingWhitespace".into(), serde_json::json!(false));
+            .insert("lintTrailingWhitespace".into(), serde_json::json!(true));
 
         let written = write_note("a.md", "hello \nworld", &state, false).expect("write note");
-        assert_eq!(written, "hello \nworld");
+        assert_eq!(written, "hello\nworld");
     }
 }
