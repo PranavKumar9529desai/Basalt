@@ -1,7 +1,7 @@
 import { Facet, type EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
@@ -212,30 +212,28 @@ interface DqlBlockSpecModel extends DqlModel {
 }
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): DqlBlockSpecModel | null => {
   if (node.type.name !== "DqlQuery") return null;
 
-  const doc = state.doc;
-  const startLine = doc.lineAt(node.from);
+  const startLine = env.lineAt(node.from);
 
   // Extract query body (everything between opening and closing fences).
-  const endLine = doc.lineAt(node.to);
+  const endLine = env.lineAt(node.to);
   const bodyStart = startLine.to + 1;
   const bodyEnd = endLine.from;
   const queryText =
-    bodyStart < bodyEnd ? doc.sliceString(bodyStart, bodyEnd).trim() : "";
+    bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd).trim() : "";
 
   if (!queryText) return null;
 
-  const headPos = state.selection.main.head;
   // In reading mode the caret must not collapse the query to raw code; only
   // reveal raw source when actively editing (live preview).
   const inCursor =
-    state.facet(renderModeFacet) === "live" &&
-    headPos >= node.from &&
-    headPos <= node.to;
+    env.renderMode === "live" &&
+    env.headPos >= node.from &&
+    env.headPos <= node.to;
 
   return { queryText, from: node.from, to: endLine.to, inCursor };
 };

@@ -1,10 +1,9 @@
 import type { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { escapeHtml } from "./utils";
 import { sanitizeHtml } from "../preview/html-sanitize";
-import { renderModeFacet } from "../preview/render-mode";
 
 /**
  * Plugin-contributed fenced-block widget (ADR-048 §5).
@@ -94,30 +93,29 @@ const infoToken = (lineText: string): string => {
 };
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
   tag: string,
   config: PluginBlockWidgetConfig,
 ): PluginBlockModel | null => {
-  const openLine = state.doc.lineAt(node.from);
+  const openLine = env.lineAt(node.from);
   if (infoToken(openLine.text) !== tag) return null;
 
-  const endLine = state.doc.lineAt(node.to);
+  const endLine = env.lineAt(node.to);
   const bodyStart = openLine.to + 1;
   const bodyEnd = endLine.from;
-  const body =
-    bodyStart < bodyEnd ? state.doc.sliceString(bodyStart, bodyEnd) : "";
+  const body = bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd) : "";
   if (!body.trim()) return null;
   const escapedBody = escapeHtml(body);
   const html = config.template
     ? sanitizeHtml(config.template.replace(/\{\{body\}\}/g, escapedBody))
     : `<pre class="cm-plugin-block-body">${escapedBody}</pre>`;
 
-  const headLine = state.doc.lineAt(state.selection.main.head).number;
-  const blockFromLine = state.doc.lineAt(node.from).number;
+  const headLine = env.lineAt(env.headPos).number;
+  const blockFromLine = env.lineAt(node.from).number;
   const blockToLine = endLine.number;
   const active =
-    state.facet(renderModeFacet) === "live" &&
+    env.renderMode === "live" &&
     headLine >= blockFromLine &&
     headLine <= blockToLine;
 
@@ -149,7 +147,7 @@ export function pluginBlockWidgetSpec(
     id: `plugin-block-${tag}`,
     theme: PLUGIN_BLOCK_THEME,
     matches,
-    parse: (state, node) => parse(state, node, tag, config),
+    parse: (node, env) => parse(node, env, tag, config),
     render,
     span,
   };

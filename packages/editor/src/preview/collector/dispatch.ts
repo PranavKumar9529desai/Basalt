@@ -11,6 +11,7 @@
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import {
+  type BlockWidgetEnv,
   type BlockWidgetSpec,
   handleBlockWidgetsNode,
 } from "../../block-widgets/registry";
@@ -54,6 +55,7 @@ export function dispatchNodeCategory(
   specs: readonly BlockWidgetSpec<unknown>[],
   models: Record<string, unknown[]>,
   frontmatter: FrontmatterFlags,
+  env: BlockWidgetEnv,
 ): boolean {
   switch (name) {
     case "ATXHeading1":
@@ -70,7 +72,13 @@ export function dispatchNodeCategory(
 
     case "Blockquote":
       if (!handleCalloutNode(node, ctx, collector)) {
-        handleBlockquoteNode(node, 0, doc.length, ctx, collector);
+        handleBlockquoteNode(
+          node,
+          ctx.window.from,
+          ctx.window.to,
+          ctx,
+          collector,
+        );
       }
       return false;
 
@@ -89,6 +97,7 @@ export function dispatchNodeCategory(
         collector,
         models,
         specs,
+        env,
       );
       if (handled.found) frontmatter.found = true;
       if (handled.widgeted) frontmatter.widgeted = true;
@@ -117,6 +126,7 @@ export function dispatchNodeCategory(
         collector,
         models,
         specs,
+        env,
       );
       if (handled.found) frontmatter.found = true;
       if (handled.widgeted) frontmatter.widgeted = true;
@@ -133,6 +143,7 @@ export function dispatchNodeCategory(
         collector,
         models,
         specs,
+        env,
       );
       if (handled.found) frontmatter.found = true;
       if (handled.widgeted) frontmatter.widgeted = true;
@@ -183,6 +194,7 @@ export function dispatchNodeCategory(
         collector,
         models,
         specs,
+        env,
       );
       if (handled.found) {
         if (handled.widgeted) frontmatter.widgeted = true;

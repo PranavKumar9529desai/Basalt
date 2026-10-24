@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { pluginBlockWidgetSpec } from "../../src/block-widgets/plugin-block-widget";
+import { makeWidgetEnv } from "../_helpers/widget-env";
 
 function mockNode(name: string, from: number, to: number): SyntaxNodeRef {
   return {
@@ -53,8 +54,8 @@ describe("pluginBlockWidgetSpec", () => {
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
       const model = spec.parse?.(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       );
       expect(model).not.toBeNull();
       expect(model!.active).toBe(false);
@@ -72,8 +73,8 @@ describe("pluginBlockWidgetSpec", () => {
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
       const model = spec.parse?.(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       );
       expect(model).toBeNull();
     });
@@ -87,8 +88,8 @@ describe("pluginBlockWidgetSpec", () => {
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
       const model = spec.parse?.(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       );
       expect(model).toBeNull();
     });
@@ -107,8 +108,8 @@ describe("pluginBlockWidgetSpec", () => {
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
       const model = spec.parse?.(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       );
       expect(model?.active).toBe(true);
     });
@@ -127,8 +128,8 @@ describe("pluginBlockWidgetSpec", () => {
 
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
       const model = spec.parse?.(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       );
       expect(model?.active).toBe(false);
     });
@@ -190,8 +191,8 @@ describe("pluginBlockWidgetSpec", () => {
       });
       const spec = pluginBlockWidgetSpec({ tag: "x-card" });
       const model = spec.parse!(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       )!;
       const widget = spec.render!(model, state)!;
 
@@ -219,8 +220,8 @@ describe("pluginBlockWidgetSpec", () => {
         className: "my-card",
       });
       const model = spec.parse!(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       )!;
       const widget = spec.render!(model, state)!;
       const el = widget.toDOM(new EditorView({ state, parent: document.body }));
@@ -244,8 +245,8 @@ describe("pluginBlockWidgetSpec", () => {
         template: '<div class="wrap">{{body}}</div>',
       });
       const model = spec.parse!(
-        state,
-        mockNode("FencedCode", fenceFrom, fenceTo),
+                mockNode("FencedCode", fenceFrom, fenceTo),
+        makeWidgetEnv(state),
       )!;
       const widget = spec.render!(model, state)!;
       const el = widget.toDOM(new EditorView({ state, parent: document.body }));

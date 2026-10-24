@@ -1,8 +1,6 @@
-import type { EditorState } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
-import { renderModeFacet } from "../preview/render-mode";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { escapeHtml } from "./utils";
 import { createBoundedCache } from "./cache";
@@ -304,25 +302,24 @@ const matchesMathBlock = (node: SyntaxNodeRef): boolean =>
   node.type.name === "BlockMath";
 
 const parseMathBlock = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): MathBlockModel | null => {
   if (node.type.name !== "BlockMath") return null;
 
   // BlockMath node spans from the opening $$ to the closing $$.
   // Strip the delimiters and whitespace to get the latex content.
-  const raw = state.doc.sliceString(node.from, node.to);
+  const raw = env.text(node.from, node.to);
   const latex = raw
     .replace(/^\$\$\s*/, "")
     .replace(/\s*\$\$$/, "")
     .trim();
   if (!latex) return null;
 
-  const headPos = state.selection.main.head;
   const inCursor =
-    state.facet(renderModeFacet) === "live" &&
-    headPos >= node.from &&
-    headPos <= node.to;
+    env.renderMode === "live" &&
+    env.headPos >= node.from &&
+    env.headPos <= node.to;
 
   return { latex, from: node.from, to: node.to, inCursor };
 };

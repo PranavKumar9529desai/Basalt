@@ -72,7 +72,10 @@ export function handleFrontmatterFallback(
   collector.addLineClass(firstLine.from, "cm-live-frontmatter");
   collector.addLineClass(firstLine.from, "cm-live-frontmatter-fence");
 
-  for (let ln = 2; ln <= doc.lines; ln++) {
+  // Bounded: a document starting with `---` but missing a closing fence must
+  // not repaint (or scan) the whole note on every rebuild.
+  const lastLine = Math.min(doc.lines, 200);
+  for (let ln = 2; ln <= lastLine; ln++) {
     const line = doc.line(ln);
     collector.addLineClass(line.from, "cm-live-frontmatter");
 

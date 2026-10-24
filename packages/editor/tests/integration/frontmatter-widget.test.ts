@@ -7,7 +7,7 @@
  * when no parser is available.
  */
 import { describe, expect, it } from "vitest";
-import { livePreviewField } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { frontmatterBlockWidgetGroup } from "../../src/block-widgets/frontmatter-block";
 import type { FrontmatterModel, ParseFrontmatterFn } from "../../src/types";
 import { testMarkdownFixture } from "../_helpers";
@@ -79,7 +79,7 @@ const DOC = "---\ntitle: Hello\n---\n\nBody text";
 describe("frontmatter widget — live-preview pipeline", () => {
   it("produces a frontmatter model in live mode (parser provided)", () => {
     const { state } = makeFixture(DOC, { renderMode: "live" });
-    const lp = state.field(livePreviewField);
+    const lp = buildPreviewState(state, false);
     const model = lp.widgetModels["frontmatter"]?.[0] as
       | FrontmatterModel
       | undefined;
@@ -91,7 +91,7 @@ describe("frontmatter widget — live-preview pipeline", () => {
 
   it("produces a frontmatter model in reading mode (parser provided)", () => {
     const { state } = makeFixture(DOC, { renderMode: "reading" });
-    const lp = state.field(livePreviewField);
+    const lp = buildPreviewState(state, false);
     const model = lp.widgetModels["frontmatter"]?.[0] as
       | FrontmatterModel
       | undefined;
@@ -101,7 +101,7 @@ describe("frontmatter widget — live-preview pipeline", () => {
 
   it("returns null model when no parser is provided (dim fallback path)", () => {
     const { state } = makeFixture(DOC, { parser: null });
-    const lp = state.field(livePreviewField);
+    const lp = buildPreviewState(state, false);
     const model = lp.widgetModels["frontmatter"];
     expect(model).toBeUndefined();
   });

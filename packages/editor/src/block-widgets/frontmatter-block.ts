@@ -64,8 +64,8 @@ const render = (
 export const frontmatterBlockWidget: BlockWidgetSpec<FrontmatterModel> = {
   id: "frontmatter",
   matches: (node) => node.type.name === "YAMLFrontMatter",
-  parse: (state, node) => {
-    const fn = state.facet(frontmatterParserFacet);
+  parse: (node, env) => {
+    const fn = env.frontmatterParser;
     if (!fn) return null;
     // Frontmatter is always top-of-file (`YAMLFrontMatter` starts at offset 0),
     // so slicing 0..n passes the parser the exact same relative text the
@@ -78,9 +78,7 @@ export const frontmatterBlockWidget: BlockWidgetSpec<FrontmatterModel> = {
     // we slice to `node.to + 1` to include the trailing line terminator.
     // Without it the Rust parser's `fm_bounds` loop (frontmatter.rs) can't
     // find the closing fence because `find('\n')` returns None.
-    return fn(
-      state.doc.sliceString(node.from, Math.min(node.to + 1, state.doc.length)),
-    );
+    return fn(env.text(node.from, Math.min(node.to + 1, env.docLength)));
   },
   render,
   span: spanFor,

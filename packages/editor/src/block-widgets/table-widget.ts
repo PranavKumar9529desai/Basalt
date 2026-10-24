@@ -1,10 +1,9 @@
 import type { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
-import { renderModeFacet } from "../preview/render-mode";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { resolveAssetFacet } from "../facets";
-import { isTableInRawMode, tableRawModeField } from "./table-state";
+import { tableRawModeField } from "./table-state";
 import { insertRowBelow, updateCellText } from "../tables/rows";
 import { insertColumnRight } from "../tables/columns";
 import { evaluateTableFormulas } from "../tables/formula";
@@ -273,10 +272,10 @@ const tableParseCache = createBoundedCache<
 >(256, { contentKeyed: true });
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): TableBlockModel | null => {
-  const raw = state.doc.sliceString(node.from, node.to);
+  const raw = env.text(node.from, node.to);
   // Table parsing is pure in the source text and dominates per-keystroke walk
   // cost on table-heavy notes; memoise it by content (bounded, FIFO).
   let parsed = tableParseCache.get(raw);
@@ -287,8 +286,8 @@ const parse = (
   const { headers, body, alignments } = parsed;
   if (headers.length === 0) return null;
 
-  const isLive = state.facet(renderModeFacet) === "live";
-  const rawMode = isLive && isTableInRawMode(state, node.from, node.to);
+  const isLive = env.renderMode === "live";
+  const rawMode = isLive && env.tableRawMode(node.from, node.to);
 
   return {
     raw,

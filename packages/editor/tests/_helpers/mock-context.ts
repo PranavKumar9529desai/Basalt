@@ -69,6 +69,7 @@ function makeCtx(
   return {
     activeLine,
     headPos,
+    window: { from: 0, to: state.doc.length },
     state,
     codeBlockRanges,
   };

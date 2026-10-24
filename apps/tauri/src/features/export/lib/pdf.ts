@@ -1,4 +1,5 @@
 import { readingExtensions } from "@workspace/editor";
+import { previewBuildModeFacet } from "@workspace/editor/live-preview";
 import type { PreviewDeps } from "../../search/types";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -111,6 +112,9 @@ export async function renderAndPrint(
       doc: markdown,
       extensions: [
         readingExtensions(deps),
+        // Print/PDF is the one legitimate whole-document consumer: build every
+        // block (live-preview editing surfaces are window-scoped).
+        previewBuildModeFacet.of("document"),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),
         EditorView.theme({

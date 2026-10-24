@@ -3,6 +3,8 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { WidgetType } from "@codemirror/view";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { rebuildStats } from "../perf/rebuild-stats";
+import type { ParseFrontmatterFn } from "../types";
+import type { PreviewWindow } from "../preview/collector/window";
 
 /**
  * Generic block-widget kernel (ADR-015 rule 14).
@@ -24,13 +26,33 @@ export type BlockWidgetMode = "widget" | "dim" | "none";
  * StateField update where no view exists. The widget itself receives the view
  * in `toDOM` and binds its edit callbacks there.
  */
+/**
+ * Narrow input surface for a block-widget parse. Deliberately does NOT expose
+ * `EditorState`: a widget contribution can read its node, the window it lives
+ * in, and the facets it is wired through — but it cannot walk the document.
+ * That capability boundary is what keeps the render path O(window).
+ */
+export interface BlockWidgetEnv {
+  readonly renderMode: "live" | "reading";
+  readonly headPos: number;
+  readonly docLength: number;
+  readonly window: PreviewWindow;
+  /** Document text for a span (the widget's own block, usually). */
+  text(from: number, to?: number): string;
+  lineAt(pos: number): { from: number; to: number; number: number; text: string };
+  frontmatterParser?: ParseFrontmatterFn;
+  hasDrawingSvg: boolean;
+  tableRawMode(from: number, to: number): boolean;
+  embedRawMode(from: number, to: number): boolean;
+}
+
 export interface BlockWidgetSpec<Model = unknown> {
   /** Stable unique id, e.g. "frontmatter". */
   id: string;
   /** Cheap gate on the syntax node — false skips with zero cost. */
   matches(node: SyntaxNodeRef): boolean;
   /** Synchronous parse of the matched block; null = don't render here. */
-  parse?(state: EditorState, node: SyntaxNodeRef): Model | null;
+  parse?(node: SyntaxNodeRef, env: BlockWidgetEnv): Model | null;
   /** Render the interactive widget, or null to fall through to the next mode. */
   render?(model: Model, state: EditorState): WidgetType | null;
   /** The block span to replace; defaults to the node's line range. */
@@ -109,6 +131,7 @@ export function handleBlockWidgetsNode(
   collector: DecorationCollector,
   models: Record<string, unknown[]>,
   specs: readonly BlockWidgetSpec<unknown>[],
+  env: BlockWidgetEnv,
 ): BlockWidgetWalkResult {
   let found = false;
   let widgeted = false;
@@ -118,7 +141,7 @@ export function handleBlockWidgetsNode(
       if (spec.decorateDim?.(node, ctx, collector)) found = true;
       continue;
     }
-    const model = spec.parse?.(ctx.state, node);
+    const model = spec.parse?.(node, env);
     if (!model) continue;
     const widget = spec.render?.(model, ctx.state);
     if (!widget) continue;

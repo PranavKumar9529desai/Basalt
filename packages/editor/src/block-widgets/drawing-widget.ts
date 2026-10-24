@@ -7,9 +7,8 @@ import { drawingSvgFacet } from "../facets";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
 import { createBoundedCache } from "./cache";
-import { embedTargetFromWikiLink } from "../input/embed-utils";
-import { isEmbedInRawMode, setEmbedRawMode } from "../input/embed-state";
-import type { BlockWidgetSpec } from "./registry";
+import { setEmbedRawMode } from "../input/embed-state";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 
 /** Module-level SVG cache. Key = drawing target path. */
 const drawingSvgCache = createBoundedCache<string>(128);
@@ -116,19 +115,22 @@ interface DrawingModel {
 const matches = (node: SyntaxNodeRef): boolean => node.type.name === "WikiLink";
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): DrawingModel | null => {
-  const embed = embedTargetFromWikiLink(state, node);
-  if (!embed || !isDrawingPath(embed.target)) return null;
-  if (isEmbedInRawMode(state, embed.from, embed.to)) return null;
-  if (!state.facet(drawingSvgFacet)) return null;
-  return {
-    target: embed.target,
-    path: embed.target,
-    from: embed.from,
-    to: embed.to,
-  };
+  if (node.type.name !== "WikiLink" || node.from < 1) return null;
+  if (env.text(node.from - 1, node.from) !== "!") return null;
+  const target = env
+    .text(node.from + 2, node.to - 2)
+    .split("|")[0]
+    .split("#")[0]
+    .trim();
+  const from = node.from - 1;
+  const to = node.to;
+  if (!target || !isDrawingPath(target)) return null;
+  if (env.embedRawMode(from, to)) return null;
+  if (!env.hasDrawingSvg) return null;
+  return { target, path: target, from, to };
 };
 
 const span = (model: DrawingModel): { from: number; to: number } => ({

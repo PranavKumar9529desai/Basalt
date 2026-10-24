@@ -362,20 +362,23 @@ for read-only panes.
 
 ---
 
-## Live-preview engine (ADR-012 / ADR-033)
+## Live-preview engine (ADR-085)
 
 `preview/live-preview.ts` owns one `livePreviewField` StateField fed by a
 **single fused pre-order walk** (`preview/collector/`) — every decoration
 (headings, blockquotes, callouts, code blocks, lists, inline marks, tables,
-mark hiding, tags, block widgets, HR) is collected in one pass into a
-viewport-independent field, so scrolling triggers zero rebuilds. Typing takes
-the `O(Δ)` position-map path past `LAZY_DOC_THRESHOLD` (4 KB, with
-hysteresis); a `previewScheduler` defers idle rebuilds. `requestPreviewRebuild`
-is the one sanctioned synchronous catch-up for the boot-time WASM parse race.
+mark hiding, tags, block widgets, HR) is collected in one pass for a **window**
+(viewport + overscan + selection), never the document. The field stays a
+StateField because CM6 forbids block decorations from ViewPlugins; a
+`WindowSyncPlugin` feeds the viewport in through `setPreviewWindow`. There is no
+doc-size threshold, no lazy position mapping and no idle scheduler: a doc change
+rebuilds the window. `previewBuildModeFacet.of("document")` is reserved for the
+PDF/print snapshot. `requestPreviewRebuild` is the one sanctioned synchronous
+catch-up for the boot-time WASM parse race.
 
 The live-preview and input engine incorporates four key performance pillars:
 
-- **Change-Filtered Viewport Plugins:** `taskListPlugin` and `tagMarksPlugin` guard edits with regex pre-checks (`mightAffectTasks`, `mightAffectTags`), skipping viewport scans and mapping decorations in $O(\Delta)$ for ordinary keystrokes.
+- **Change-Filtered Viewport Plugins:** `taskListPlugin` guards edits with regex pre-checks (`mightAffectTasks`); tag marks are folded into the same window build.
 - **In-Place DOM Recycling (`updateDOM`):** Custom inline chips, task checkboxes, and math widgets implement `updateDOM` to mutate DOM nodes directly without full rebuilds.
 - **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
 - **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.
@@ -394,7 +397,7 @@ Organized by conceptual function, not file type:
 ```
 src/
 ├── syntax/         # Lezer MarkdownConfigs + the SyntaxManifest registry (ADR-026)
-├── preview/        # Single-pass live-preview engine: live-preview.ts, collector/, scheduler/
+├── preview/        # Window-scoped live-preview engine: live-preview.ts, collector/
 ├── input/          # Interaction: fences.ts (Enter fence seal), table-*, suggestions,
 │                   #   task-list, task-signifiers, context-menu, paste-extension,
 │                   #   embed-media / embed-utils / embed-state
@@ -441,7 +444,7 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 - ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/ui-layout/022-single-renderer-architecture.md`)
 - ADR-027 Embed Rendering (`docs/adr/editor/027-embed-rendering.md`)
 - ADR-012 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/editor/012-editor-decoration-pipeline.md`)
-- ADR-033 Typing Latency — p95 ≤ 2 ms target, 4 KB lazy-map (`docs/adr/editor/033-editor-typing-latency-optimization.md`)
+- ADR-085 Window-scoped presentation — viewport-sized builds, no idle scheduler (`docs/adr/editor/085-window-scoped-editor-presentation.md`)
 - ADR-015 Frontmatter Engine — widget + facet purity rules (`docs/adr/editor/015-frontmatter-engine.md`)
 - ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/editor/016-inline-title-rename.md`)
 - ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/native-features/040-native-task-management-system.md`)

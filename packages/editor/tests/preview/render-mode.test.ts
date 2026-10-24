@@ -9,10 +9,8 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, type Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import {
-  livePreviewField,
-  livePreviewPlugin,
-} from "../../src/preview/live-preview";
+import { livePreviewPlugin } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { renderModeReading } from "../../src/preview/render-mode";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
@@ -43,8 +41,7 @@ function stateFor(
 
 /** Collect the constructor names of all block-widget replace decorations. */
 function widgetNames(state: EditorState): string[] {
-  const field = state.field(livePreviewField, false);
-  if (!field) return [];
+  const field = buildPreviewState(state, false);
   const out: string[] = [];
   field.decorations.between(0, state.doc.length, (_f, _t, value) => {
     if ("widget" in value && value.widget) {
@@ -56,8 +53,7 @@ function widgetNames(state: EditorState): string[] {
 
 /** Collect inline mark decoration classes that cover the given range. */
 function marksIn(state: EditorState, from: number, to: number): string[] {
-  const field = state.field(livePreviewField, false);
-  if (!field) return [];
+  const field = buildPreviewState(state, true);
   const out: string[] = [];
   field.decorations.between(from, to, (_f, _t, value) => {
     if (value.spec.class) out.push(String(value.spec.class));

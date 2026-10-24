@@ -231,3 +231,54 @@ benchmark, `dev:editor-benchmark`). Previous record (2026-10-14, threshold
 | Average frame gap | 19.20 ms |
 | Max frame gap | 666.90 ms |
 | Total frame samples | 6,469 |
+
+---
+
+## 11. Editor preview windowing (2026-10-23, ADR-085)
+
+Engine-level measurement of the live-preview build before/after moving the
+decoration walk from a whole-document `StateField` pass to a window
+(viewport + 30-line overscan + selection). Harness: `packages/editor`,
+jsdom, real grammar + all `commonBlockWidgetExtensions`, synthetic docs from
+`generateShapedDoc`, median of 5–10 builds. Editing surfaces are windowed;
+`buildPreviewState` (document mode) remains only for the PDF/print snapshot.
+
+"Window" = 61 lines anchored at 40% of the note. It contains the same content
+at every size, so the counts prove independence from document length.
+
+| shape | size | before: doc build | before nodes | before widgets | before sanitize | after: window build | after nodes | after widgets | after sanitize |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| prose | 4 KB | 0.13 ms | 26 | 0 | 0 | 0.161 ms | 25 | 0 | 0 |
+| prose | 100 KB | 0.47 ms | 560 | 0 | 0 | 0.051 ms | 31 | 0 | 0 |
+| prose | 500 KB | 12.33 ms | 1,665 | 0 | 0 | 0.127 ms | 31 | 0 | 0 |
+| mixed | 100 KB | 3.74 ms | 1,278 | 795 | 159 | 0.092 ms | 19 | 13 | 0 |
+| mixed | 500 KB | 150.27 ms | 3,784 | 2,362 | 472 | 0.074 ms | 18 | 12 | 0 |
+| blocks | 4 KB | 0.12 ms | 46 | 43 | 10 | 0.031 ms | 14 | 14 | 0 |
+| blocks | 100 KB | 44.70 ms | 1,042 | 1,039 | 259 | 0.057 ms | 15 | 15 | 0 |
+| blocks | 500 KB | 237.39 ms | 4,110 | 4,107 | 1,026 | 0.058 ms | 14 | 14 | 0 |
+| dql | 100 KB | 4.37 ms | 1,629 | 1,626 | 0 | 0.053 ms | 11 | 11 | 0 |
+| dql | 500 KB | 32.86 ms | 8,130 | 8,127 | 0 | 0.100 ms | 11 | 11 | 0 |
+
+Document mode still scales (it must): at 500 KB, prose 2.63 ms, mixed
+26.72 ms, blocks 27.18 ms, dql 56.38 ms — but it is reachable only from
+`previewBuildModeFacet.of("document")` (PDF export/print).
+
+Notes and limits:
+
+- **Typing above 4 KB moved no widgets before** — the old field mapped
+  decorations and the idle scheduler paid the document walk on the next tick
+  (0.48 ms dispatch at 100 KB, 2.08 ms at 500 KB). Those numbers excluded the
+  work this ADR removes, so the win is in selection moves, clicks, open-cold,
+  and the deleted idle rebuild — not in typing dispatch above 4 KB.
+- **`sanitizeHtml` is now 0 per build** because it runs in `toDOM` (visible
+  widgets only). Before, a 100 KB blocks note ran 259 DOMPurify passes per
+  build and the 256-entry content cache thrashed at 259 distinct blocks
+  (259 misses).
+- **jsdom has no layout**, so an `EditorView`'s `visibleRanges` covers the
+  whole document there; jsdom typing numbers are not representative of a
+  browser viewport. The per-window numbers are measured directly against
+  `buildPreviewWindow`, which is what the field runs against the real
+  viewport.
+- The app-level `dev:bench:all` / `dev:editor-benchmark` run still needs a
+  `build:debug:quick:bench` pass in the Tauri shell; this section records the
+  engine measurement only.

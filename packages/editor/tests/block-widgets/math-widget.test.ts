@@ -13,11 +13,12 @@ import {
 } from "../../src/block-widgets/math-widget";
 import { registerBlockWidget } from "../../src/block-widgets/registry";
 import { renderModeFacet } from "../../src/preview/render-mode";
-import { livePreviewField } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import { makeContext, makeUnfocusedContext } from "../_helpers/mock-context";
 import { makeCollector } from "../_helpers";
 import type { SyntaxNodeRef } from "@lezer/common";
+import { makeWidgetEnv } from "../_helpers/widget-env";
 
 vi.mock("katex", () => ({
   default: {
@@ -60,7 +61,7 @@ describe("mathBlockSpec", () => {
         extensions: [renderModeFacet.of("live")],
       });
 
-      const model = mathBlockSpec.parse!(state, mockNode("BlockMath", 0, 12));
+      const model = mathBlockSpec.parse!(mockNode("BlockMath", 0, 12), makeWidgetEnv(state));
       expect(model).not.toBeNull();
       expect(model?.latex).toBe("E = mc^2");
       expect(model?.from).toBe(0);
@@ -76,8 +77,8 @@ describe("mathBlockSpec", () => {
       });
 
       const model = mathBlockSpec.parse!(
-        state,
-        mockNode("BlockMath", 0, doc.length),
+                mockNode("BlockMath", 0, doc.length),
+        makeWidgetEnv(state),
       );
       expect(model).toBeNull();
     });
@@ -91,8 +92,8 @@ describe("mathBlockSpec", () => {
       });
 
       const model = mathBlockSpec.parse!(
-        state,
-        mockNode("BlockMath", 0, doc.length),
+                mockNode("BlockMath", 0, doc.length),
+        makeWidgetEnv(state),
       );
       expect(model?.inCursor).toBe(true);
     });
@@ -261,7 +262,7 @@ describe("integration in live preview", () => {
       selection: doc.length - 1, // cursor on 'Some text'
     });
 
-    const preview = fixture.state.field(livePreviewField);
+    const preview = buildPreviewState(fixture.state, false);
     let foundMathBlockWidget = false;
     preview.decorations.between(0, doc.length, (_from, _to, deco) => {
       if (deco.spec.widget?.constructor.name === "MathBlockWidget") {

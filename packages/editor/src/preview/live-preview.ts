@@ -1,51 +1,39 @@
 /**
- * Live Preview — single-pass decoration engine (ADR-012).
+ * Live Preview — window-scoped decoration engine.
  *
- * ## Pipeline invariants (binding, see docs/adr/019)
+ * ## Why a StateField (and not ViewPlugin decorations)
  *
- * 1. One keystroke = one transaction = one tree walk. Decorations are computed
- *    inside StateField/ViewPlugin update paths — NEVER dispatched from an
- *    update listener (that doubles transaction cost per keystroke).
- * 2. One fused pre-order walk feeds every handler: block decorations (line
- *    classes, replace widgets), tree-derived inline marks, and mark hiding.
- *    The old design ran three separate walks plus a nested dispatch.
- * 3. Viewport-independence: the field owns full-document decorations and never
- *    rebuilds on scroll. Only the tags scan stays viewport-scoped (it is a
- *    text pass over visible lines, not a tree pass).
- * 4. Selection-dependent work is scoped: only cursor-revealed marks/widgets
- *    recompute on selection change; everything else is rebuilt with them but
- *    from the same single walk.
+ * CM6 rejects `block: true` / line-spanning replacements supplied by a
+ * ViewPlugin ("Block decorations may not be specified via plugins",
+ * `@codemirror/view` DocView). Basalt's block widgets are exactly that, so the
+ * decoration set stays in a StateField — but the field is *window-scoped*: it
+ * never holds document-wide decorations and never walks the document. Obsidian
+ * ships the same split (`entry.js:185516-185628`: inline/line decorations in
+ * ViewPlugins over `visibleRanges`; block widgets in a StateField gated by a
+ * viewport parse check).
  *
- * ## Decoration types
+ * ## Pipeline invariants
  *
- * | Type                          | What it does                                      | Where     |
- * |-------------------------------|---------------------------------------------------|-----------|
- * | Decoration.line()             | Adds a CSS class to a whole line element          | Field     |
- * | Decoration.replace()          | Hides a range / swaps in a widget                 | Field     |
- * | Decoration.mark()             | Adds a CSS class to an inline text span           | Field + tag plugin |
- *
- * Why NOT block: true — it yanks replaced ranges out of normal line flow,
- * breaking cursor navigation (arrows skip the widget, clicks don't map back).
- * Use block: false and let widget CSS control visual size.
- *
- * ## Focus model
- *
- * Builders run inside StateField updates where no view exists. Focus state is
- * tracked by `hasFocusField` via focus/blur DOM events; when unfocused, the
- * active-line reveal/hide logic keeps the document fully rendered.
- *
- * ## Module layout (ADR-031)
- *
- * This file is the engine core: field/extension composition, effects, and
- * the exported entry points (`livePreviewPlugin`, `getBlockWidgetModel`,
- * `requestPreviewRebuild`). The DOM walk lives in `./collector`, the idle
- * rebuild scheduler in `./scheduler`, and the tag-marks viewport pass in
- * `./tag-marks`.
+ * 1. The unit of work is a window `{from,to}` = visibleRanges + overscan +
+ *    every selection range. `buildPreviewWindow` cannot read outside it.
+ * 2. One transaction = one decoration pass over that window. There is no idle
+ *    scheduler and no document-size threshold; a doc change rebuilds the
+ *    window, everything else is a no-op.
+ * 3. The viewport is communicated into the field through `setPreviewWindow`
+ *    (dispatched by a tiny ViewPlugin after scroll/selection changes), because
+ *    a StateField cannot see the view.
+ * 4. Whole-document builds exist only for export/print via
+ *    `previewBuildModeFacet.of("document")`, never for editing.
  */
 
-import { StateEffect, StateField } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
-import { editorBenchmarkState } from "../perf/benchmarkState";
+import {
+  Facet,
+  StateEffect,
+  StateField,
+  type EditorState,
+} from "@codemirror/state";
+import { EditorView, ViewPlugin } from "@codemirror/view";
+import { syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callouts";
 import { CODE_BLOCKS_THEME } from "./code-blocks";
@@ -55,17 +43,10 @@ import { LISTS_THEME } from "./lists";
 import { MARK_HIDING_THEME } from "./mark-hiding";
 import { EMBED_PREVIEW_THEME } from "./embeds";
 import { TABLES_THEME } from "./tables";
-import {
-  buildPreviewState,
-  HR_THEME,
-  LAZY_DOC_HYSTERESIS,
-  LAZY_DOC_THRESHOLD,
-} from "./collector";
-import type { PreviewState } from "./collector";
-import { rebuildPreview, previewScheduler } from "./scheduler";
-import { tagMarksPlugin } from "./tag-marks";
-import { isKeyRepeatActive } from "./key-repeat";
-import { pointerHoldExtension, setPointerHold } from "./pointer-hold";
+import { buildPreviewWindow, HR_THEME } from "./collector";
+import type { PreviewBuild } from "./collector";
+import type { PreviewWindow } from "./collector";
+import { pointerHoldExtension, pointerHoldField } from "./pointer-hold";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -80,145 +61,218 @@ export const LIVE_PREVIEW_THEME = [
   HR_THEME,
 ];
 
-// Builders run with no view reference, so DOM focus is synced into the field
-// via this effect instead of being read directly.
-const setHasFocus = StateEffect.define<boolean>();
+export type PreviewBuildMode = "window" | "document";
 
-/**
- * The live-preview field — sole owner of document-wide decorations.
- *
- * Incremental strategy: docs ≤ `LAZY_DOC_THRESHOLD` bytes fully rebuild per
- * doc/selection change (measured ~1–2ms there — cheaper than bookkeeping).
- * Larger docs: typing only maps the existing decorations through the change
- * (position remap, no tree walk); the full walk defers to an idle tick via
- * `previewScheduler`. Explicit selection moves (click/arrows) still rebuild
- * synchronously — instant reveal matters more there, and they are off the
- * keystroke path.
- */
+/** "window" (default) scopes an editing surface; "document" is used only by
+ *  the PDF/print snapshot, which legitimately renders every block. */
+export const previewBuildModeFacet = Facet.define<
+  PreviewBuildMode,
+  PreviewBuildMode
+>({
+  combine: (values) => values[0] ?? "window",
+});
 
-export const livePreviewField = StateField.define<PreviewState>({
-  create: (state) => buildPreviewState(state, false),
+/** Force the next field update to rebuild the window (boot WASM race, leaf
+ *  mode switches, pointer hold, focus). */
+export const rebuildPreview = StateEffect.define<null>();
+
+/** Tell the field which window to decorate. Dispatched by the window-sync
+ *  ViewPlugin, never by user code. */
+export const setPreviewWindow = StateEffect.define<{
+  window: PreviewWindow;
+  mode: PreviewBuildMode;
+}>();
+
+const setPreviewFocus = StateEffect.define<boolean>();
+
+/** Lines rendered beyond the viewport on each side, so a small scroll or a
+ *  one-line edit does not rebuild the world. */
+const OVERSCAN_LINES = 30;
+
+export function previewWindowFor(
+  view: EditorView,
+  mode: PreviewBuildMode,
+): PreviewWindow {
+  const doc = view.state.doc;
+  if (mode === "document") return { from: 0, to: doc.length };
+
+  let from = Number.POSITIVE_INFINITY;
+  let to = Number.NEGATIVE_INFINITY;
+  for (const range of view.visibleRanges) {
+    from = Math.min(from, range.from);
+    to = Math.max(to, range.to);
+  }
+  if (!Number.isFinite(from) || !Number.isFinite(to)) {
+    from = 0;
+    to = Math.min(doc.length, 2000);
+  }
+  const startLine = Math.max(1, doc.lineAt(from).number - OVERSCAN_LINES);
+  const endLine = Math.min(doc.lines, doc.lineAt(to).number + OVERSCAN_LINES);
+  from = doc.line(startLine).from;
+  to = doc.line(endLine).to;
+
+  // Guarantee atomic-range coverage for every selection, including selections
+  // moved programmatically (find, go-to-line, multi-pane forwarding).
+  for (const range of view.state.selection.ranges) {
+    from = Math.min(from, doc.lineAt(range.from).from);
+    to = Math.max(to, doc.lineAt(range.to).to);
+  }
+  return { from, to };
+}
+
+
+export const livePreviewField = StateField.define<PreviewBuild>({
+  // A state can be created without a view (tests, export snapshots), and the
+  // viewport is only known after mount. Build the head of the document (or the
+  // whole document in "document" mode) so the first paint is never blank; the
+  // window-sync plugin replaces it with the real viewport one microtask later.
+  create: (state) => {
+    const mode = state.facet(previewBuildModeFacet);
+    return buildPreviewWindow(
+      state,
+      mode === "document"
+        ? { from: 0, to: state.doc.length }
+        : { from: 0, to: Math.min(state.doc.length, 4096) },
+      { hasFocus: false, mode },
+    );
+  },
 
   update(value, tr) {
-    let focused = value.focused;
-    let focusChanged = false;
+    let window = value.window;
+    let mode = value.mode;
+    let hasFocus = value.hasFocus;
+    let windowChanged = false;
     let forced = false;
-    for (const e of tr.effects) {
-      if (e.is(setHasFocus)) {
-        focused = e.value;
-        focusChanged = focused !== value.focused;
-      } else if (e.is(rebuildPreview) || e.is(setPointerHold)) {
+
+    for (const effect of tr.effects) {
+      if (effect.is(setPreviewWindow)) {
+        windowChanged =
+          windowChanged ||
+          effect.value.window.from !== window.from ||
+          effect.value.window.to !== window.to;
+        window = effect.value.window;
+        mode = effect.value.mode;
+      } else if (effect.is(setPreviewFocus)) {
+        hasFocus = effect.value;
+      } else if (effect.is(rebuildPreview)) {
         forced = true;
       }
     }
 
-    const isRepeat = isKeyRepeatActive();
-    const wasLazy = tr.startState.doc.length > LAZY_DOC_THRESHOLD;
-    const threshold = wasLazy
-      ? LAZY_DOC_THRESHOLD - LAZY_DOC_HYSTERESIS
-      : LAZY_DOC_THRESHOLD;
+    // Background parse growth (the CM language worker) replaces the syntax
+    // tree without a doc change; that is what re-decorates a large note after
+    // the budgeted first parse — the job the deleted idle scheduler did.
+    const treeGrew =
+      syntaxTree(tr.state) !== syntaxTree(tr.startState);
+    const pointerHoldChanged =
+      tr.startState.field(pointerHoldField, false) !==
+      tr.state.field(pointerHoldField, false);
 
-    // A typing keystroke reports a selection change, but it is the cursor
-    // moving *with* the edit — it does not change block structure. Treating it
-    // as a reveal event forced a full-document walk on every keystroke for any
-    // note over the lazy threshold (measured: ~80% of typing CPU in
-    // iterate/enter; 100KB note ≈ 470ms keystroke→frame). Map the decorations
-    // instead and let `previewScheduler` rebuild structure on idle; the
-    // changed line's reveal follows on that tick.
-    const typingEdit =
-      tr.docChanged &&
-      (tr.isUserEvent("input.type") ||
-        tr.isUserEvent("input.delete") ||
-        tr.isUserEvent("input"));
-    const cursorOnlyTyping =
-      typingEdit &&
-      tr.selection !== undefined &&
-      tr.selection.ranges.length === 1 &&
-      tr.selection.main.empty;
-    const lazy =
-      !forced &&
-      !focusChanged &&
-      (isRepeat ||
-        (tr.state.doc.length > threshold && (!tr.selection || cursorOnlyTyping)));
-
-    const path = lazy ? (tr.docChanged ? "lazy-map" : "no-op") : "full-rebuild";
-    if (path !== "no-op" && import.meta.env.DEV && editorBenchmarkState.debug) {
-      console.log(
-        `[live-preview] field.update path=${path} docChanged=${tr.docChanged} selection=${!!tr.selection} forced=${forced} focusChanged=${focusChanged}`,
-      );
+    if (
+      !tr.docChanged &&
+      tr.selection === undefined &&
+      tr.effects.length === 0 &&
+      !windowChanged &&
+      !treeGrew &&
+      !pointerHoldChanged &&
+      !forced
+    ) {
+      return value;
     }
 
-    if (!lazy) {
-      // Full rebuild: small docs, idle-tick catch-up, focus flips, or an
-      // explicitly requested rebuild. One transaction, one walk.
-      return buildPreviewState(tr.state, focused);
-    }
-
-    if (tr.docChanged) {
-      // Lazy path — keep every decoration positionally valid by mapping
-      // through the change; structure refresh happens on the next idle tick.
-      return {
-        decorations: value.decorations.map(tr.changes.desc),
-        atomicRanges: value.atomicRanges.map(tr.changes.desc),
-        codeBlockRanges: value.codeBlockRanges.map((r) => ({
-          from: tr.changes.mapPos(r.from),
-          to: tr.changes.mapPos(r.to),
-        })),
-        widgetModels: value.widgetModels,
-        focused,
-        complete: value.complete,
-      };
-    }
-
-    // Lazy doc, no doc change, no forced/focus trigger → nothing to do.
-    return value;
+    return buildPreviewWindow(tr.state, window, {
+      hasFocus,
+      mode,
+    });
   },
 
-  provide: (f) => [
-    EditorView.decorations.from(f, (s) => s.decorations),
+  provide: (field) => [
+    EditorView.decorations.from(field, (value) => value.decorations),
     // Replaced multi-line block-widget spans are atoms for cursor motion:
     // ArrowUp/Down skip the HTML/frontmatter widget in one step rather than
     // sneaking through hidden positions. Empty while a block is raw (cursor on
     // it), so the caret can still enter to edit.
-    EditorView.atomicRanges.of((view) => view.state.field(f).atomicRanges),
+    EditorView.atomicRanges.of(
+      (view) => view.state.field(field).atomicRanges,
+    ),
   ],
 });
 
-const focusTracking = EditorView.domEventHandlers({
-  focus(_event, view) {
-    if (!view.state.field(livePreviewField).focused) {
-      view.dispatch({ effects: setHasFocus.of(true) });
+function sameWindow(a: PreviewWindow, b: PreviewWindow): boolean {
+  return a.from === b.from && a.to === b.to;
+}
+
+/**
+ * Feeds the viewport into the field. A StateField cannot read the view, so
+ * this plugin computes the window and dispatches `setPreviewWindow` only when
+ * it actually changed. The dispatch is deferred to a microtask: CM forbids
+ * calling `update()` while an update is in progress, and this plugin's update
+ * runs inside one.
+ */
+class WindowSyncPlugin {
+  private scheduled = false;
+  private destroyed = false;
+
+  constructor(readonly view: EditorView) {
+    this.schedule();
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+  }
+
+  update(update: {
+    viewportChanged: boolean;
+    docChanged: boolean;
+    selectionSet: boolean;
+    state: EditorState;
+  }): void {
+    if (update.viewportChanged || update.docChanged || update.selectionSet) {
+      this.schedule();
     }
-    return false;
-  },
-  blur(_event, view) {
-    if (view.state.field(livePreviewField).focused) {
-      view.dispatch({ effects: setHasFocus.of(false) });
-    }
-    return false;
-  },
-});
+  }
+
+  private schedule(): void {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    // After the current update completes: CM forbids dispatch/update while an
+    // update is in progress, and plugin updates always run inside one.
+    setTimeout(() => {
+      this.scheduled = false;
+      if (this.destroyed) return;
+      const view = this.view;
+      const mode = view.state.facet(previewBuildModeFacet);
+      const window = previewWindowFor(view, mode);
+      const current = view.state.field(livePreviewField, false);
+      if (
+        current &&
+        current.mode === mode &&
+        sameWindow(current.window, window)
+      ) {
+        return;
+      }
+      view.dispatch({ effects: setPreviewWindow.of({ window, mode }) });
+    });
+  }
+}
+
+const windowSync = ViewPlugin.fromClass(WindowSyncPlugin);
+
+const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
+  focusing ? setPreviewFocus.of(true) : setPreviewFocus.of(false),
+);
 
 export const livePreviewPlugin = [
   livePreviewField,
+  windowSync,
   focusTracking,
   ...pointerHoldExtension,
-  previewScheduler(livePreviewField),
-  tagMarksPlugin(livePreviewField),
 ];
 
-/** Read the first parsed model for a block widget id off a view. Per-view —
- * never a module global — so split panes each render their own state. */
-export function getBlockWidgetModel<M>(view: EditorView, id: string): M | null {
-  const field = view.state.field(livePreviewField, false);
-  if (!field) return null;
-  return (field.widgetModels[id]?.[0] as M | undefined) ?? null;
-}
-
-/** Force a synchronous full rebuild of the preview field — the one sanctioned
- * catch-up for the boot-time WASM parse race (a transport concern, not the
- * keystroke path): the first parse of a doc may happen before WASM is loaded,
- * so after `initFrontmatterWasm()` resolves, dispatch this once. */
+/** Force a synchronous window rebuild — the one sanctioned catch-up for the
+ * boot-time WASM parse race (a transport concern, not the keystroke path):
+ * the first parse of a doc may happen before WASM is loaded, so after
+ * `initFrontmatterWasm()` resolves, dispatch this once. */
 export function requestPreviewRebuild(view: EditorView): void {
   view.dispatch({ effects: rebuildPreview.of(null) });
 }

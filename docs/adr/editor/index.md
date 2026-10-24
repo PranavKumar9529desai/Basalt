@@ -14,3 +14,4 @@
 | [034](034-zero-ast-parser-simd-optimization.md) |  |
 | [047](047-paste-cleaning-format-paste.md) |  |
 | [066](066-multi-pane-document-synchronization.md) |  |
+| [085](085-window-scoped-editor-presentation.md) | Window-scoped editor presentation (supersedes ADR-012 rule 3 / ADR-033 lazy rows) |

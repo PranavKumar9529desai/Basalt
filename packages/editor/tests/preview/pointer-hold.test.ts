@@ -2,18 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import {
-  livePreviewField,
-  livePreviewPlugin,
-} from "../../src/preview/live-preview";
+import { livePreviewPlugin } from "../../src/preview/live-preview";
+import { buildPreviewState } from "../../src/preview/collector";
 import { setPointerHold, pointerHoldField } from "../../src/preview/pointer-hold";
 import { basaltMarkdownExtensions } from "../_helpers";
 import { clickableLinksPlugin } from "../../src/syntax/wiki-links";
 import { clickableTagsPlugin } from "../../src/syntax/tags";
 
 function marksIn(state: EditorState, from: number, to: number): string[] {
-  const field = state.field(livePreviewField, false);
-  if (!field) return [];
+  const field = buildPreviewState(state, true);
   const out: string[] = [];
   field.decorations.between(from, to, (_f, _t, value) => {
     if (value.spec.class) out.push(String(value.spec.class));

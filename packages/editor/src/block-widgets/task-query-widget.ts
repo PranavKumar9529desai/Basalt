@@ -1,7 +1,7 @@
 import { Facet, type EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetSpec } from "./registry";
+import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
@@ -314,26 +314,23 @@ interface TaskBlockSpecModel extends TaskBlockModel {
 }
 
 const parse = (
-  state: EditorState,
   node: SyntaxNodeRef,
+  env: BlockWidgetEnv,
 ): TaskBlockSpecModel | null => {
   if (node.type.name !== "TasksQuery") return null;
 
-  const doc = state.doc;
-  const startLine = doc.lineAt(node.from);
-  const endLine = doc.lineAt(node.to);
+  const startLine = env.lineAt(node.from);
+  const endLine = env.lineAt(node.to);
   const bodyStart = startLine.to + 1;
   const bodyEnd = endLine.from;
-  const body =
-    bodyStart < bodyEnd ? doc.sliceString(bodyStart, bodyEnd).trim() : "";
+  const body = bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd).trim() : "";
 
   if (!body) return null;
 
-  const headPos = state.selection.main.head;
   const inCursor =
-    state.facet(renderModeFacet) === "live" &&
-    headPos >= node.from &&
-    headPos <= node.to;
+    env.renderMode === "live" &&
+    env.headPos >= node.from &&
+    env.headPos <= node.to;
 
   return { body, from: node.from, to: endLine.to, inCursor };
 };
