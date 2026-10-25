@@ -3459,6 +3459,16 @@ impl<T: UserEvent> CefRuntime<T> {
       ..Default::default()
     };
 
+    // Set the port through CEF's own setting as well as the browser switch. CEF
+    // installs this before the browser process starts, which is earlier than the
+    // runtime can write global preferences; the policy gate for the DevTools
+    // server is evaluated at that early point.
+    if remote_debugging_enabled {
+      if let RemoteDebugging::Port { port, .. } = &remote_debugging {
+        settings.remote_debugging_port = *port as std::os::raw::c_int;
+      }
+    }
+
     if let Some(log_items) = log_items {
       settings.log_items = log_items;
     }
