@@ -25,6 +25,12 @@
 The post-benchmark idle PSS stayed at **1064 MB**: the run did not return the
 memory it allocated. This is the unexpected number.
 
+> **Measurement conflict:** systemd reported the same run's cgroup peak as
+> **677.8 MB** (`app-org.chromium.Chromium-55275.scope`), not 1064 MB.
+> The PSS sum therefore overcounts relative to the cgroup charge. Reconcile
+> the two before treating ~1 GB as the product footprint; PSS summed across
+> CEF processes is not identical to cgroup memory accounting.
+
 ## Component breakdown during the benchmark
 
 | Type | Processes | PSS | CPU time |
