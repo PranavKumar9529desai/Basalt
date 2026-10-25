@@ -25,8 +25,8 @@ const SIZE_CLASSES: Record<WordmarkSize, string> = {
 
 const VARIANT_COLORS: Record<WordmarkVariant, string | undefined> = {
   default: "currentColor",
-  white: "#f2f4f8",
-  dark: "#0d0e12",
+  white: "var(--sat-text-primary)",
+  dark: "var(--sat-text-inverse)",
   monochrome: "currentColor",
 };
 

@@ -4,6 +4,7 @@ import {
   IconCornerDownLeft,
 } from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
@@ -62,7 +63,7 @@ export function PaletteShellHeader({
 }: PaletteShellHeaderProps) {
   return (
     <div className="flex items-center w-full pr-4 border-b border-[var(--sat-layout-border)]">
-      <input
+      <Input
         ref={inputRef}
         value={value}
         onChange={onChange}

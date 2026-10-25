@@ -107,7 +107,7 @@ export const ThemePickerModal: React.FC = () => {
         tabIndex={-1}
         onClick={revert}
         aria-label="Close backdrop"
-        className="fixed inset-0 bg-black/70 backdrop-blur-md cursor-default -z-10"
+        className="fixed inset-0 bg-[var(--sat-overlay-scrim)]/70 backdrop-blur-md cursor-default -z-10"
       />
 
       {/* ── Center Stage: 3D Coverflow + Theme Name ── */}

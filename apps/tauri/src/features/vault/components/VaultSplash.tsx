@@ -89,8 +89,8 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                   cy="40%"
                   r="50%"
                 >
-                  <stop offset="0%" stopColor="#ff6a00" stopOpacity="0.18" />
-                  <stop offset="55%" stopColor="#ff5100" stopOpacity="0.04" />
+                  <stop offset="0%" stopColor="var(--sat-accent-primary)" stopOpacity="0.18" />
+                  <stop offset="55%" stopColor="var(--sat-accent-strong)" stopOpacity="0.04" />
                   <stop offset="100%" stopColor="transparent" stopOpacity="0" />
                 </radialGradient>
               </defs>
@@ -194,7 +194,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             </div>
 
             <div className="mt-5">
-              <h3 className="text-sm font-semibold text-[var(--sat-text-primary)] group-hover:text-white transition-colors duration-150">
+              <h3 className="text-sm font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
                 Open Existing Vault
               </h3>
               <p className="mt-1 text-xs text-[var(--sat-text-muted)] leading-relaxed">
@@ -247,7 +247,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             </div>
 
             <div className="mt-5">
-              <h3 className="text-sm font-semibold text-[var(--sat-text-primary)] group-hover:text-white transition-colors duration-150">
+              <h3 className="text-sm font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
                 Create New Vault
               </h3>
               <p className="mt-1 text-xs text-[var(--sat-text-muted)] leading-relaxed">
@@ -304,7 +304,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
               x2="0%"
               y2="0%"
             >
-              <stop offset="0%" stopColor="#ff6a00" stopOpacity="0.08" />
+              <stop offset="0%" stopColor="var(--sat-accent-primary)" stopOpacity="0.08" />
               <stop offset="100%" stopColor="transparent" stopOpacity="0" />
             </linearGradient>
             <linearGradient
@@ -314,8 +314,8 @@ export const VaultSplash: FC<VaultSplashProps> = ({
               x2="0%"
               y2="100%"
             >
-              <stop offset="0%" stopColor="#14151a" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#0d0e12" stopOpacity="0.95" />
+              <stop offset="0%" stopColor="var(--sat-surface-2)" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="var(--sat-surface-1)" stopOpacity="0.95" />
             </linearGradient>
             <linearGradient
               id={`mountain-front-${uid}`}
@@ -324,8 +324,8 @@ export const VaultSplash: FC<VaultSplashProps> = ({
               x2="0%"
               y2="100%"
             >
-              <stop offset="0%" stopColor="#1a1c23" stopOpacity="0.95" />
-              <stop offset="100%" stopColor="#0d0e12" stopOpacity="1" />
+              <stop offset="0%" stopColor="var(--sat-surface-3)" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="var(--sat-surface-1)" stopOpacity="1" />
             </linearGradient>
           </defs>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { FileNode } from "./types";
+import { Input } from "../ui/input";
 
 interface InlineEditInputProps {
   node: FileNode;
@@ -45,7 +46,7 @@ export function InlineEditInput({
   }, [node, onCancelEdit]);
 
   return (
-    <input
+    <Input
       ref={inputRef}
       className="flex-1 min-w-0 h-[18px] px-1 text-[13px] leading-4 bg-transparent border border-[var(--sat-accent-primary)] rounded-xs text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)]"
       defaultValue={node.name}

@@ -1,3 +1,4 @@
+import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CSSProperties, HTMLAttributes } from "react";
 
@@ -34,7 +35,7 @@ export function WindowControls({
       className={cn("flex h-full items-center select-none", className)}
       {...props}
     >
-      <button
+      <Button
         type="button"
         tabIndex={-1}
         aria-label="Minimize"
@@ -46,9 +47,9 @@ export function WindowControls({
         <svg aria-hidden="true" width="10" height="1" viewBox="0 0 10 1">
           <path fill="currentColor" d="M0 0h10v1H0z" />
         </svg>
-      </button>
+      </Button>
 
-      <button
+      <Button
         type="button"
         tabIndex={-1}
         aria-label={isMaximized ? "Restore" : "Maximize"}
@@ -76,16 +77,16 @@ export function WindowControls({
             />
           </svg>
         )}
-      </button>
+      </Button>
 
-      <button
+      <Button
         type="button"
         tabIndex={-1}
         aria-label="Close"
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onClose}
-        className="flex h-full w-[46px] items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[#e81123] hover:text-white active:bg-[#c4101f] active:text-white"
+        className="flex h-full w-[46px] items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-state-danger)] hover:text-[var(--sat-text-inverse)] active:bg-[var(--sat-state-danger)] active:text-[var(--sat-text-inverse)]"
       >
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
           <path
@@ -95,7 +96,7 @@ export function WindowControls({
             d="M0.5 0.5l9 9M9.5 0.5l-9 9"
           />
         </svg>
-      </button>
+      </Button>
     </div>
   );
 }

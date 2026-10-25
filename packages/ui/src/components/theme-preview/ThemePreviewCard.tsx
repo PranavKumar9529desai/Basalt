@@ -23,6 +23,7 @@ import {
 } from "@tabler/icons-react";
 import type { ThemeMeta } from "@workspace/theme/manifest";
 import React, { memo } from "react";
+import { Button } from "../ui/button";
 import { BasaltMark } from "../brand";
 import { ChevronRight, FileIcon, FolderIcon } from "../file-tree/icons";
 import { HeaderBandRule } from "../header-band";
@@ -53,7 +54,7 @@ export interface ThemePreviewCardProps {
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
   ({ theme, isSelected = false, onClick, className = "" }) => {
     return (
-      <button
+      <Button
         type="button"
         data-theme={theme.id}
         data-theme-mode={theme.mode}
@@ -483,7 +484,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             </div>
           </div>
         </footer>
-      </button>
+      </Button>
     );
   },
   (prev, next) =>

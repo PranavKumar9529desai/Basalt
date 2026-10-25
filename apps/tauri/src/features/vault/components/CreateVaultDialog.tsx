@@ -215,7 +215,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
                 !trimmedParent ||
                 Boolean(validationError)
               }
-              className="bg-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-hover)] text-white"
+              className="bg-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-hover)] text-[var(--sat-text-inverse)]"
             >
               {isSubmitting ? "Creating…" : "Create Vault"}
             </Button>

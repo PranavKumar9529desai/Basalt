@@ -1,5 +1,6 @@
 import { IconPin, IconPinFilled } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
+import { Button } from "../ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { HighlightedText } from "../palette-shell/HighlightedText";
 import type { CommandItemProps } from "./types";
@@ -84,7 +85,7 @@ export function CommandItemRow({
           </kbd>
         )}
         {onTogglePin && (
-          <button
+          <Button
             type="button"
             title={isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
             aria-label={isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
@@ -108,7 +109,7 @@ export function CommandItemRow({
             ) : (
               <IconPin size={14} aria-hidden="true" />
             )}
-          </button>
+          </Button>
         )}
       </span>
     </div>

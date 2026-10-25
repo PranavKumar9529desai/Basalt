@@ -1,5 +1,6 @@
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Input } from "@workspace/ui/components/ui/input";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -225,18 +226,17 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     >
       <DialogContent
         showCloseButton={false}
-        overlayClassName="backdrop-blur-[6px] bg-black/40"
+        overlayClassName="backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]/40"
         className="sm:max-w-[min(92vw,980px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
       >
         {/* TOP BAR: Clean, full-width spacious hero input (uncontrolled, 0ms lag) */}
         <div className="flex items-center gap-3 px-6 py-3.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
           <IconSearch className="size-4 shrink-0 text-[var(--sat-text-muted)]" />
-          <input
+          <Input
             ref={inputRef}
             defaultValue={useSearchStore.getState().searchQuery}
             onInput={handleInput}
             onKeyDown={(e) => handleSearchKeys(e, 0)}
-            role="combobox"
             aria-expanded={flatItems.length > 0}
             aria-controls="search-result-list"
             aria-activedescendant={
@@ -247,7 +247,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             aria-autocomplete="list"
             placeholder="Search in vault…"
             spellCheck={false}
-            className="bg-transparent flex-1 w-full text-[14px] outline-none border-none focus:ring-0 focus:outline-none text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]"
+            className="bg-transparent flex-1 w-full text-[14px] outline-hidden border-none focus-visible:ring-0 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]"
           />
           {isSearchLoading ? (
             <span className="shrink-0 text-[11px] text-[var(--sat-text-muted)] animate-pulse">
