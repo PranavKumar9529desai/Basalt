@@ -1,71 +1,60 @@
 # UI & Styling ADR Violations
 
-## 1. ADR-001: `--sat-*` CSS Theme Tokens
+> Audited 2026-10-23 · **re-verified against code, CONVENTIONS and the oxlint rules 2026-10-25**.
 
-**Invariant:** All colors MUST use `--sat-*` CSS custom properties; no hardcoded hex/rgb/hsl colors or raw Tailwind color utility classes (`bg-black`, `text-white`, `border-gray-200`, `bg-[#...]`).
+## 0. Corrections to the original classification
 
-### Confirmed Violations
+**Two of the 16 findings were exempt by a rule this report did not read.**
+`CONVENTIONS.md` §5.3 states, and `.oxlintrc.json` enforces as an error:
 
-1. **`apps/tauri/src/features/export/components/ExportDialog.tsx:95`**
-   - **Code:** `overlayClassName="bg-black/50"`
-   - **Issue:** Hardcoded `bg-black/50` Tailwind color class on modal backdrop instead of `--sat-surface-*` or tokenized backdrop overlay.
+> ✅ Raw elements still allowed: modal backdrop buttons (`aria-hidden`,
+> `tabIndex={-1}`), the `SplitPane` resize sash, `<input type="date">`, and
+> editor-surface chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
 
-2. **`apps/tauri/src/features/kanban/components/KanbanPreview.tsx:206`**
-   - **Code:** `? "border-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)] text-white"`
-   - **Issue:** Raw Tailwind `text-white` utility instead of `text-[var(--sat-text-inverse)]` or theme token.
+Rule `basalt/no-raw-button-in-apps` carries the same exemption list. So the
+`InlineTitle` controls and the `ThemePickerModal` backdrop button are **not**
+violations — they are the documented exceptions, with the inline disable naming
+the exempt category.
 
-3. **`apps/tauri/src/features/settings/components/ThemePickerModal.tsx:110`**
-   - **Code:** `className="fixed inset-0 bg-black/70 backdrop-blur-md cursor-default -z-10"`
-   - **Issue:** Hardcoded `bg-black/70` backdrop overlay utility.
+**One scope conflict is worth resolving.** The machine rule is scoped to `apps/`;
+ADR-002 as written ("interactive components MUST use primitives") is not. That
+matters because 4 of the remaining findings live in `packages/ui`, which is the
+primitives layer — the place raw DOM is *supposed* to be the substrate. Either
+ADR-002 gains the same `apps/`-scope caveat as the lint rule, or those four get
+migrated. Right now the written rule and the enforced rule disagree.
 
-4. **`apps/tauri/src/features/search/components/SearchModal.tsx:230`**
-   - **Code:** `overlayClassName="backdrop-blur-[6px] bg-black/40"`
-   - **Issue:** Hardcoded `bg-black/40` backdrop utility.
+## 1. ADR-001 — `--sat-*` Theme Tokens
 
-5. **`packages/ui/src/components/brand/BasaltWordmark.tsx:28-29`**
-   - **Code:** `white: "#f2f4f8"`, `dark: "#0d0e12"`
-   - **Issue:** Hardcoded hex values for dark/light wordmark fills instead of referencing CSS theme tokens.
+| # | Site | Verdict |
+|---|---|---|
+| 1.1 | `ExportDialog.tsx:95` `bg-black/50` | **TRUE** |
+| 1.2 | `KanbanPreview.tsx:206` `text-white` | **FALSE** — file is 169 lines; the class no longer exists |
+| 1.3 | `ThemePickerModal.tsx:110` `bg-black/70` | **TRUE** |
+| 1.4 | `SearchModal.tsx:228` `bg-black/40` | **TRUE** |
+| 1.5 | `BasaltWordmark.tsx:28-29` hex fills | **TRUE** — ADR-001 has no brand-asset exception |
+| 1.6 | `VaultSplash.tsx:92-93,197,250` (+ a new `:307`) | **TRUE** |
+| 1.7 | `CreateVaultDialog.tsx:218` `text-white` | **TRUE** |
+| 1.8 | `WindowControls.tsx:88` `#e81123` / `#c4101f` | **TRUE** — window-chrome convention is not in the ADR's exception list |
 
-6. **`apps/tauri/src/features/vault/components/VaultSplash.tsx:92-93, 197, 250`**
-   - **Code:** `stopColor="#ff6a00"`, `stopColor="#ff5100"`, `group-hover:text-white`
-   - **Issue:** Hardcoded gradient stop hexes and `text-white` hover class.
+Backdrop scrims (1.1, 1.3, 1.4) all want the same fix: the existing
+`--sat-overlay-scrim` token is already used by `DialogOverlay`.
 
-7. **`apps/tauri/src/features/vault/components/CreateVaultDialog.tsx:218`**
-   - **Code:** `className="bg-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-hover)] text-white"`
-   - **Issue:** Raw `text-white` on submit button instead of `text-[var(--sat-text-inverse)]`.
+## 2. ADR-002 — shadcn / Base UI Primitives Over Raw HTML
 
-8. **`packages/ui/src/components/window-controls/WindowControls.tsx:88`**
-   - **Code:** `hover:bg-[#e81123] hover:text-white active:bg-[#c4101f] active:text-white`
-   - **Issue:** Arbitrary hex color classes (`hover:bg-[#e81123]`, `active:bg-[#c4101f]`) and `hover:text-white` in Windows window close button.
+| # | Site | Verdict |
+|---|---|---|
+| 2.1 | `InlineTitle.tsx:206, 222` | **FALSE** — §5.3 exempts editor-surface chrome; lint exempt |
+| 2.2 | `ThemePickerModal.tsx:105` backdrop button | **FALSE** — §5.3 exempts modal backdrops; lint exempt |
+| 2.3 | `SearchModal.tsx:234` raw `<input>` | **TRUE** — `Input` forwards refs and props |
+| 2.4 | `CommandItemRow.tsx:87` pin `<button>` | **TRUE** — a shared `Button` fits; no Command-item requirement |
+| 2.5 | `InlineEditInput.tsx:48` raw `<input>` | **TRUE** — autofocus+select survives `Input` |
+| 2.6 | `PaletteShell.tsx:65` raw `<input>` | **TRUE** by the rule, **frozen by product decision** — the palette input is intentionally untouched |
+| 2.7 | `WindowControls.tsx:37, 51, 81` | **DELIBERATE** — native window chrome (`data-app-region="no-drag"`, platform window actions) |
+| 2.8 | `ThemePreviewCard.tsx:56` raw `<button>` | **TRUE** — card styling survives `Button` |
 
----
+## Totals
 
-## 2. ADR-002: shadcn / Radix Primitives Over Raw HTML
+**12 TRUE · 3 FALSE · 1 DELIBERATE.**
 
-**Invariant:** Interactive UI components MUST use shadcn/Radix primitives from `@workspace/ui` (`<Button>`, `<Input>`, `<Dialog>`, `<Tooltip>`) rather than raw `<button>` / `<input>` with hand-rolled styling.
-
-### Confirmed Violations
-
-1. **`apps/tauri/src/features/editor/components/InlineTitle.tsx:206, 222`**
-   - **Code:** Raw `<button ...>` for title interaction and raw `<input ...>` for rename editing instead of standard accessible primitives.
-
-2. **`apps/tauri/src/features/settings/components/ThemePickerModal.tsx:105`**
-   - **Code:** Raw `<button className="absolute top-4 right-4 ...">` for modal close instead of shadcn Dialog close.
-
-3. **`apps/tauri/src/features/search/components/SearchModal.tsx:236`**
-   - **Code:** Raw `<input ref={inputRef} ...>` for search entry rather than `@workspace/ui/components/ui/input` or `CommandInput`.
-
-4. **`packages/ui/src/components/command-palette/CommandItemRow.tsx:73`**
-   - **Code:** Raw `<button type="button" ...>` inside item row rather than Radix Command item.
-
-5. **`packages/ui/src/components/file-tree/InlineEditInput.tsx:48`**
-   - **Code:** Raw `<input autoFocus ...>` without shared Input primitive styling or accessibility hooks.
-
-6. **`packages/ui/src/components/palette-shell/PaletteShell.tsx:64`**
-   - **Code:** Raw `<input ...>` element with custom focus ring classes.
-
-7. **`packages/ui/src/components/window-controls/WindowControls.tsx:37, 51`**
-   - **Code:** Raw `<button ...>` elements for minimize, maximize, and close controls.
-
-8. **`packages/ui/src/components/theme-preview/ThemePreviewCard.tsx:56`**
-   - **Code:** Raw `<button ...>` for theme selection card action.
+The cheap wins are the four backdrop scrims (one token, one commit) and the three
+`text-white` → `text-[var(--sat-text-inverse)]` swaps.

@@ -1,55 +1,76 @@
 # Storage & I/O ADR Violations
 
-## 1. ADR-063: Atomic Write Choke-Point Contract
+> Audited 2026-10-23 · **re-verified against the tree and the ADR text 2026-10-25**.
 
-**Invariant:**
-- All disk file modifications in the vault MUST pass through the atomic write choke-point (`write_coordinator`).
-- Pattern: **Register self-write suppression marker** → **atomic temp file write + rename** → **cache/index upsert** → **rollback on failure**.
-- Bare `std::fs::write` calls on vault note paths bypass watcher suppression and cause file watcher echo storms and index desynchronization.
+## 0. Correction to the original classification
 
-### Confirmed Violations
+The first pass classified every `std::fs::write` under `commands/` as a bare write
+that "bypasses watcher suppression" and therefore violates ADR-063. Two things
+are wrong with that:
 
-1. **`apps/tauri/src-tauri/src/commands/files.rs:118`**
-   - **Code:** `std::fs::write(&abs, written.as_ref().as_bytes())`
-   - **Issue:** Direct filesystem write bypassing watcher suppression marker.
+**1. ADR-063 does not require an atomic temp+rename.** Its Decision section
+specifies the four steps literally:
 
-2. **`apps/tauri/src-tauri/src/commands/canvas.rs:51, 81`**
-   - **Code:** `std::fs::write(&abs, content)`, `std::fs::write(&file_path, &content)`
-   - **Issue:** Canvas updates execute direct `fs::write` without self-write echo suppression.
+```
+1. Register Self-Write Marker   └─ st.self_writes.insert(abs_path)
+2. Perform Filesystem I/O       └─ std::fs::write / rename / remove
+3. In-Memory Index Synchronization └─ index_upsert / index_remove
+4. Failure Rollback             └─ if step 2 fails, remove marker
+```
 
-3. **`apps/tauri/src-tauri/src/commands/tasks/mod.rs:414`**
-   - **Code:** `std::fs::write(abs, content).map_err(...)`
-   - **Issue:** Task toggling writes directly to disk without write choke-point or transaction coordinator.
+`std::fs::write` **is** the prescribed step 2. The "atomic temp file write +
+rename" wording came from this report, not the ADR, and the "atomic" in the title
+refers to the marker/rollback protocol being all-or-nothing, not to filesystem
+atomicity.
 
-4. **`apps/tauri/src-tauri/src/commands/notes/tags.rs:126`**
-   - **Code:** `std::fs::write(fs_path, content)`
-   - **Issue:** Tag modifications write note content directly to disk without choke-point coordination.
+**2. Every cited site implements all four steps.** Each one now registers the
+self-write marker *before* touching disk, rolls it back on error, and follows the
+write with the vault cache / search index / VaultDb upsert. Three of them changed
+since the audit; the other five were misread.
 
-5. **`apps/tauri/src-tauri/src/commands/notes/rename_attachments.rs:139`**
-   - **Code:** `std::fs::write(&note_fs, &next).map_err(...)`
-   - **Issue:** Attachment reference rewriting performs direct `fs::write`.
+ADR-063 invariant 2 ("ad-hoc mirror structs such as `TaskWriteState` /
+`DrawingWriteState` are prohibited") is also satisfied — neither symbol exists in
+`apps/tauri/src-tauri/`.
 
-6. **`apps/tauri/src-tauri/src/commands/folders/rename.rs:186`**
-   - **Code:** `std::fs::write(&disk_fs, &next)`
-   - **Issue:** Updating wikilinks on folder rename directly invokes `std::fs::write`.
+## 1. ADR-063 — Write Choke-Point
 
-7. **`apps/tauri/src-tauri/src/commands/assets/reorganize.rs:289`**
-   - **Code:** `std::fs::write(&note_fs, &next)`
-   - **Issue:** Rewriting note links during asset reorganization uses bare `fs::write`.
+| # | Site | Steps 1–4 | Verdict |
+|---|---|---|---|
+| 1 | `commands/files.rs` | ✅ | **FIXED since audit** — autosave now uses `commands::common::atomic_write_file` (temp + persist, permission-preserving) |
+| 2 | `commands/canvas.rs:69`, `:111` | ✅ | **COMPLIANT** — marker + rollback + cache/index upsert |
+| 3 | `commands/tasks/mod.rs:409` (`write_and_reindex`) | ✅ | **COMPLIANT** — same four steps, helper named accordingly |
+| 4 | `commands/notes/tags.rs:126` | ✅ | **COMPLIANT** — markers registered for the whole changed batch before the write loop, rolled back together |
+| 5 | `commands/folders/rename.rs:187` | ✅ | **COMPLIANT** |
+| 6 | `core/plugins/ports/vault.rs:108` (`write_note_inner`) | ✅ | **COMPLIANT** — shares the documented order with `write_note` / `create_note` |
+| 7 | `commands/notes/rename_attachments.rs` | ✅ | **FIXED since audit** — no direct write; `register_self_writes` + helper |
+| 8 | `commands/assets/reorganize.rs` | ✅ | **FIXED since audit** — same |
 
-8. **`apps/tauri/src-tauri/src/core/plugins/ports/vault.rs:108`**
-   - **Code:** `std::fs::write(&abs, content)`
-   - **Issue:** Plugin vault write adapter writes directly to filesystem without atomic choke-point registration.
+**8 of 8 closed.** Nothing here needs code changes.
 
----
+### Residual risk (not a violation)
 
-## 2. ADR-057: Vault-Relative Path Identity
+`std::fs::write` truncates in place, so a crash, `ENOSPC` or a kill between
+truncate and completion leaves a note empty or half-written. ADR-063 permits
+this. `files.rs` is the only site that closed it, using
+`commands::common::atomic_write_file`:
 
-**Invariant:**
-- Vault-relative forward-slash `VaultPath` is the sole file identity.
-- Absolute paths stay strictly at the OS fs boundary; never canonicalize with bare `std::fs::canonicalize` on Windows (produces `\\?\` UNC prefixes that break indexing).
+```rust
+// atomic_write_file: temp file in the same dir -> write_all -> flush -> persist
+// (also copies the existing file's permissions before persist)
+```
 
-### Confirmed Violations
+If crash-safety on note bodies is wanted, the move is an **ADR amendment**
+(step 2 → "atomic temp file + rename for note bodies") plus migrating the six
+sites above to `atomic_write_file` — not a violation fix. Without that amendment,
+changing them is churn.
 
-1. **`plugins/host/src/host_functions.rs`**
-   - Exposes raw absolute paths in plugin guest API rather than vault-relative virtual paths.
+## 2. ADR-057 — Vault-Relative Path Identity
+
+**Still open.** `plugins/host/src/host_functions.rs` resolves guest-supplied
+targets against the filesystem itself (`target.is_absolute()` → hand-rolled
+resolution) instead of resolving inside the host port adapter and handing the
+guest a `VaultPath`. Absolute paths therefore leak into the plugin guest API,
+which is the invariant ADR-057 forbids.
+
+Fix shape: resolve in `core/plugins/ports/` where the canonical vault root already
+lives, and return vault-relative paths to the guest.

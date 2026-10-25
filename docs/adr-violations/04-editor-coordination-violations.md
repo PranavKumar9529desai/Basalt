@@ -1,28 +1,45 @@
 # Editor & Document Coordination ADR Violations
 
-## 1. ADR-073: Active Document Mutation Coordinator
+> Audited 2026-10-23 · **re-verified against ADR-073, ADR-066 and the editor registry 2026-10-25**.
 
-**Invariant:**
-- Out-of-band document mutations (task toggles from task widgets, tag updates, frontmatter modifications) targeting notes that are currently open in an active CM6 editor pane MUST be routed through the live CM6 editor transaction pipeline (`editorControllerRegistry` / `ActiveDocumentCoordinator`).
-- Directly writing to disk when a note is active in an editor pane overwrites unsaved editor changes, causes cursor jumps, and triggers file-watcher reload storms.
+## 0. ADR-073 contradicts itself, and the code follows the half the audit ignored
 
-### Confirmed Violations
+The audit read only ADR-073's **Decision** ("mutations targeting an open document
+MUST be routed through the live CM6 transaction pipeline"). The same ADR's
+**Implementation Notes** prescribe the opposite shape:
 
-1. **`apps/tauri/src/features/tasks/lib/rowActions.ts:31-48` (`toggleTaskRow`)**
-   - **Code:**
-     ```typescript
-     export async function toggleTaskRow(path: string, line: number, ...) {
-       return await invoke<string>("toggle_task", { path, lineNumber: line, ... });
-     }
-     ```
-   - **Issue:** Unconditionally delegates task toggle mutations to the Rust backend (`toggle_task`), completely bypassing `ActiveDocumentCoordinator` even when the target note is open in the active editor pane.
+```
+flushPathIfDirty(path) → Rust disk command → editorControllerRegistry.reloadPath(path)
+```
 
-2. **`apps/tauri/src-tauri/src/commands/tasks/mod.rs:414`**
-   - **Code:** `std::fs::write(abs, content)`
-   - **Issue:** `toggle_task` modifies the document directly on disk without checking whether an active editor pane holds a dirty or live CM6 document instance.
+That is exactly what the task-widget path does
+(`apps/tauri/src/shared/useViewServices.ts:116-135`), and `reloadPath` fans out to
+every controller holding the path (`features/editor/lib/registry.ts:49-53`),
+re-reading disk and dispatching a whole-document replacement
+(`lib/controller/controller.ts:820-840`).
 
-3. **`apps/tauri/src-tauri/src/commands/notes/tags.rs:126`**
-   - **Code:** Direct disk write on tag rename / tag removal without checking for active document lease.
+So for task toggles the behaviour is **documented, not accidental** — but it is a
+reload, not the live transaction the Decision section promises. The two sections
+need reconciling; whoever wrote the audit picked a side.
 
-4. **`apps/tauri/src-tauri/src/commands/notes/rename.rs` & `rename_attachments.rs`**
-   - **Issue:** Wikilink renaming performs out-of-band disk rewrites without notifying or dispatching CM6 transactions to open tab editors holding the modified documents.
+Also: there is no `ActiveDocumentCoordinator` symbol in the tree. The thing the
+ADR describes is implemented as `editorControllerRegistry`.
+
+## 1. Re-verdicts
+
+| # | Finding | Verdict |
+|---|---|---|
+| 1 | `rowActions.ts` invokes `toggle_task` unconditionally | **DELIBERATE** — the widget seam flushes the dirty note first, then reloads; matches ADR-073's implementation notes |
+| 2 | `tasks/mod.rs` writes to disk without an editor check | **DELIBERATE** — same path as (1); Rust has no open/dirty signal by design, dirty state lives in the frontend registry |
+| 3 | `notes/tags.rs:126` tag rename/removal | **TRUE** — no flush, no reload of affected open panes; a dirty note with a tag edit on disk can be overwritten by the next save |
+| 4 | `notes/rename.rs` / `rename_attachments.rs` link rewrites | **TRUE** — `rename.rs` registers self-write markers and the frontend rekeys the renamed path, but the *other* candidate notes whose links were rewritten are never resynchronized or flushed |
+
+## Totals
+
+**2 TRUE · 2 DELIBERATE.**
+
+The two TRUE findings share one shape and one fix: after an out-of-band write to a
+path, call the same `flushPathIfDirty` → write → `reloadPath` sequence the task
+widget uses, for **every** note the command touched — not just the primary path.
+Tag rename already knows its batch (`changed` in `tags.rs`); it just stops at the
+Rust boundary.
