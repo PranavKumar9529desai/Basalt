@@ -59,4 +59,21 @@ describe("matcher — matchesHotkey", () => {
 
     expect(matchesHotkey(parsed, event)).toBe(false);
   });
+
+  it("matches shifted symbols like Ctrl++ (Zoom In) when Shift is pressed on standard keyboards", () => {
+    const parsed = parseHotkey("Ctrl++", false);
+    // On US keyboard, Ctrl++ requires pressing Ctrl + Shift + =
+    const event = new KeyboardEvent("keydown", { key: "+", ctrlKey: true, shiftKey: true });
+    expect(matchesHotkey(parsed, event)).toBe(true);
+
+    // If key event produces '=' with Shift
+    const eventEqual = new KeyboardEvent("keydown", { key: "=", ctrlKey: true, shiftKey: true });
+    expect(matchesHotkey(parsed, eventEqual)).toBe(true);
+  });
+
+  it("matches Ctrl+Shift+\\ when key produces '|'", () => {
+    const parsed = parseHotkey("Ctrl+Shift+\\", false);
+    const event = new KeyboardEvent("keydown", { key: "|", ctrlKey: true, shiftKey: true });
+    expect(matchesHotkey(parsed, event)).toBe(true);
+  });
 });

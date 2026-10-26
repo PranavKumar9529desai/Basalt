@@ -103,7 +103,7 @@ export class CommandService {
         // Dual-phase: checkCallback(false) executes and returns boolean.
         // If it's a legacy 0-arg check or returns true with a separate callback:
         const checkResult = cmd.checkCallback(false);
-        if (checkResult === false) return false;
+        if (!checkResult) return false;
 
         if (cmd.callback) {
           const result = cmd.callback();

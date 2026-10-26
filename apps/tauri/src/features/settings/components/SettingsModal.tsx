@@ -1,4 +1,5 @@
 import { IconX } from "@tabler/icons-react";
+import { commandService } from "@workspace/commands";
 import { useKeybindingService } from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
@@ -21,11 +22,13 @@ export function SettingsModal() {
       close();
       return true;
     });
+    commandService.registerCommand("modal:close", close);
     keybindingService.registerAction("closeTopModal", close);
 
     return () => {
       keybindingService.popScope(modalScope);
       keybindingService.setContext("modalOpen", false);
+      commandService.unregister("modal:close");
       keybindingService.unregisterAction("closeTopModal");
     };
   }, [isOpen, close, keybindingService]);

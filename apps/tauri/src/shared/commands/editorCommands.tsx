@@ -175,7 +175,9 @@ function isEditorCommandAvailable(
     typeof document !== "undefined" ? document.activeElement : null;
   if (!activeEl) return true;
 
-  if (activeEl.closest?.('[role="combobox"]')) return true;
+  if (activeEl.closest?.('[role="combobox"], [data-palette], [data-command-palette]')) {
+    return true;
+  }
   if (activeEl.closest?.(".cm-search")) return false;
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
     return false;

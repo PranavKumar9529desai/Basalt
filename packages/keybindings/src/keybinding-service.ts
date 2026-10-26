@@ -280,12 +280,21 @@ export class KeybindingService {
     return null;
   }
 
-  execute(binding: Keybinding): void {
-    if (binding.command) {
-      commandService.execute(binding.command);
-    } else if (binding.action) {
-      const handler = this.actions.get(binding.action);
-      if (handler) handler();
+  execute(binding: Keybinding): boolean {
+    try {
+      if (binding.command) {
+        return commandService.execute(binding.command);
+      } else if (binding.action) {
+        const handler = this.actions.get(binding.action);
+        if (handler) {
+          handler();
+          return true;
+        }
+      }
+      return false;
+    } catch (err) {
+      console.error(`[KeybindingService] action execution threw:`, err);
+      return false;
     }
   }
 
@@ -299,10 +308,15 @@ export class KeybindingService {
       return true;
     }
 
+    // 2. If the active scope is marked isolated, do not leak background keybindings
+    if (scopeManager.currentScope().isolate) {
+      return false;
+    }
+
     const binding = this.resolve(event);
     if (!binding) return false;
 
-    // 2. Repeat gating: only commands marked repeatable may repeat when held down
+    // 3. Repeat gating: only commands marked repeatable may repeat when held down
     if (event.repeat) {
       const isRepeatable = binding.command
         ? commandService.isRepeatable(binding.command)
@@ -310,9 +324,12 @@ export class KeybindingService {
       if (!isRepeatable) return false;
     }
 
-    // 3. Input element protection: do not hijack cursor navigation (Alt+Arrows) or F2
-    // when typing in text inputs unless explicitly targeted with a when-clause
+    // 4. Input element protection: do not hijack native editing (Cmd+A, Cmd+C, Cmd+V, Cmd+X)
+    // or navigation (Alt+Arrows, F2) when typing in text inputs
     if (isInputFocused()) {
+      if (binding.when?.includes("editorFocused")) {
+        return false;
+      }
       const key = binding.key.toLowerCase();
       if (
         !binding.when &&
@@ -322,8 +339,10 @@ export class KeybindingService {
       }
     }
 
+    const executed = this.execute(binding);
+    if (!executed) return false;
+
     event.preventDefault();
-    this.execute(binding);
     return true;
   }
 
@@ -338,7 +357,8 @@ export class KeybindingService {
     for (const binding of this.prepared) {
       if (
         binding.parsed.key !== target.key ||
-        binding.parsed.cmdOrCtrl !== target.cmdOrCtrl ||
+        binding.parsed.ctrl !== target.ctrl ||
+        binding.parsed.meta !== target.meta ||
         binding.parsed.shift !== target.shift ||
         binding.parsed.alt !== target.alt
       ) {

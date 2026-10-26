@@ -13,13 +13,15 @@ export function formatHotkey(hotkey: string, isMac?: boolean): string {
   // Handle trailing plus: "CmdOrCtrl++"
   let keyPart = "";
   let modPart = "";
-  if (trimmed.endsWith("++")) {
+  if (trimmed === "+") {
+    keyPart = "+";
+    modPart = "";
+  } else if (trimmed.endsWith("++")) {
     keyPart = "+";
     modPart = trimmed.slice(0, -2);
-  } else if (trimmed.endsWith("+") && trimmed.length > 1 && trimmed.includes("+")) {
-    const lastPlus = trimmed.lastIndexOf("+");
-    keyPart = "+";
-    modPart = trimmed.slice(0, lastPlus);
+  } else if (trimmed.endsWith("+")) {
+    keyPart = "";
+    modPart = trimmed.slice(0, -1);
   } else {
     const lastPlus = trimmed.lastIndexOf("+");
     if (lastPlus !== -1) {

@@ -105,18 +105,22 @@ export function matchesHotkey(
   // Modifier checks
   if (event.ctrlKey !== parsed.ctrl) return false;
   if (event.metaKey !== parsed.meta) return false;
-  if (event.shiftKey !== parsed.shift) return false;
   if (event.altKey !== parsed.alt) return false;
 
   const targetKey = normalizeKey(parsed.key);
   const eventKey = normalizeKey(event.key);
 
-  if (targetKey === eventKey) {
-    return true;
-  }
+  // Allow shifted symbols where event.key produces the target symbol directly (e.g. '+' via Shift+= or '|' via Shift+\)
+  const isShiftedSymbol =
+    targetKey === "+" ||
+    (parsed.shift && targetKey === "\\" && eventKey === "|");
+  if (event.shiftKey !== parsed.shift && !isShiftedSymbol) return false;
 
-  // Fallback for symbols shifted on standard keyboards (e.g. '+' vs '=')
-  if (targetKey === "+" && eventKey === "+") {
+  if (
+    targetKey === eventKey ||
+    (targetKey === "+" && (eventKey === "+" || eventKey === "=")) ||
+    (targetKey === "\\" && eventKey === "|")
+  ) {
     return true;
   }
 

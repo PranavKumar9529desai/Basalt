@@ -34,13 +34,22 @@ export class Scope {
     };
   }
 
+  getBindings(): readonly ScopeBinding[] {
+    return this.bindings;
+  }
+
   handleKey(event: KeyboardEvent): boolean {
     for (const b of this.bindings) {
       if (matchesHotkey(b.hotkey, event)) {
-        const result = b.handler(event);
-        // Returning false means the handler did not consume the event;
-        // returning true or void/undefined means it handled it and stops propagation.
-        if (result !== false) {
+        try {
+          const result = b.handler(event);
+          if (result !== false) {
+            event.preventDefault();
+            event.stopPropagation();
+            return true;
+          }
+        } catch (err) {
+          console.error(`[Scope] handler threw for "${b.keyString}":`, err);
           event.preventDefault();
           event.stopPropagation();
           return true;
@@ -88,7 +97,37 @@ export class ScopeManager {
   }
 
   handleKey(event: KeyboardEvent): boolean {
-    return this.currentScope().handleKey(event);
+    for (let i = this.stack.length - 1; i >= 0; i--) {
+      const scope = this.stack[i]!;
+      let handled = false;
+
+      for (const b of scope.getBindings()) {
+        if (matchesHotkey(b.hotkey, event)) {
+          try {
+            const result = b.handler(event);
+            if (result !== false) {
+              event.preventDefault();
+              event.stopPropagation();
+              handled = true;
+              break;
+            }
+          } catch (err) {
+            console.error(`[ScopeManager] handler threw for "${b.keyString}":`, err);
+            event.preventDefault();
+            event.stopPropagation();
+            handled = true;
+            break;
+          }
+        }
+      }
+
+      if (handled) return true;
+      if (scope.isolate) {
+        // Isolated scope prevents keystrokes from falling through to background scopes
+        break;
+      }
+    }
+    return false;
   }
 }
 
