@@ -11,6 +11,7 @@ let currentTreeExpandedFolders: string[] = [];
 let currentGraphStates: Record<string, PersistedGraphState> = {};
 let saveTimer: number | null = null;
 let inFlightSave: Promise<void> = Promise.resolve();
+export const DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
 
 export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
   useRecentsStore.getState().setRecents(snapshot?.recentFiles ?? []);
@@ -57,7 +58,7 @@ export function getWorkspaceGraphState(
   return currentGraphStates[tabPath];
 }
 
-export function triggerWorkspaceSave(debounceMs = 1000): void {
+export function triggerWorkspaceSave(debounceMs = DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS): void {
   clearTimeout(saveTimer as number);
   saveTimer = window.setTimeout(() => {
     void flushWorkspaceSaveNow();
@@ -97,7 +98,7 @@ export interface WorkspacePersistenceOptions {
  * and flush the unified workspace snapshot.
  */
 export function useWorkspacePersistence({
-  debounceMs = 1000,
+  debounceMs = DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS,
   enabled = true,
 }: WorkspacePersistenceOptions = {}): void {
   const persistVersion = useTabsStore((state) => state.persistVersion);

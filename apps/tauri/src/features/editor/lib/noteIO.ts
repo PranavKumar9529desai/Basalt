@@ -58,7 +58,9 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
     async refreshBacklinks(path: string) {
       try {
         const links = await invoke<BacklinkEntry[]>("get_backlinks", { path });
-        useActiveNoteStore.getState().setActiveNoteBacklinks(links);
+        if (useActiveNoteStore.getState().activeNote?.path === path) {
+          useActiveNoteStore.getState().setActiveNoteBacklinks(links);
+        }
       } catch (err) {
         console.error("[noteIO] get_backlinks failed:", err);
       }

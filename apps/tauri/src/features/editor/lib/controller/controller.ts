@@ -1012,6 +1012,7 @@ export class EditorController {
       if (t.line) this.revealLine(t.line);
       this.revealSubpathOnce(t);
     } catch (err) {
+      if (token !== this.loadToken) return;
       const pending = this.pendingMentionLinks.get(t.path);
       this.pendingMentionLinks.delete(t.path);
       pending?.forEach((edit) => edit.resolve(false));

@@ -19,7 +19,7 @@ export async function entryFactsFor(
   treeNodes?: readonly FlatTreeNode[] | ReadonlyMap<string, FlatTreeNode>,
 ): Promise<EntryFacts> {
   let node: FlatTreeNode | undefined;
-  if (treeNodes instanceof Map) {
+  if (treeNodes && "get" in treeNodes && typeof treeNodes.get === "function") {
     node = treeNodes.get(path);
   } else if (Array.isArray(treeNodes)) {
     node = treeNodes.find((n) => n.kind === "file" && n.path === path);
