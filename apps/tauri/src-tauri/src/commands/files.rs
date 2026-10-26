@@ -23,8 +23,22 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
     if path.starts_with("view://") {
         return Ok(String::new());
     }
+    let session = state.session()?;
+    let normalized = path.replace('\\', "/");
+    if let Some(cached) = session.body_cache.get(&normalized) {
+        return Ok((*cached).to_string());
+    }
+
     let abs = resolve_md_path(&path, &state)?;
-    std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
+    let content = std::fs::read_to_string(&abs)
+        .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
+
+    if content.len() <= crate::core::session::BODY_CACHE_MAX_NOTE_BYTES {
+        let rel_key = super::common::relative_vault_path(&abs, &session.path).unwrap_or(normalized);
+        session.body_cache.insert(rel_key, std::sync::Arc::from(content.as_str()));
+    }
+
+    Ok(content)
 }
 
 /// Write content to a markdown file and re-index it in the vault.
@@ -135,6 +149,11 @@ pub(crate) fn write_note(
     index_upsert(state, &relative_path, &written);
     if let Some(meta) = saved_meta {
         state.sync_note_to_db(&relative_path, &abs, &meta);
+    }
+    if written.len() <= crate::core::session::BODY_CACHE_MAX_NOTE_BYTES {
+        session.body_cache.insert(relative_path.clone(), std::sync::Arc::from(written.as_ref()));
+    } else {
+        session.body_cache.invalidate(&relative_path);
     }
 
     Ok(written.into_owned())

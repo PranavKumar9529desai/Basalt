@@ -431,7 +431,7 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
             .set_permissions(existing.permissions())?;
     }
     temp.write_all(content.as_bytes())?;
-    temp.flush()?;
+    temp.as_file().sync_data()?;
     temp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }

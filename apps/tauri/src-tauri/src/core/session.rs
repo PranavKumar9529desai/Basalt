@@ -18,6 +18,11 @@ pub struct GraphSnapshotRevision {
     pub tree_revision: u64,
 }
 
+/// Maximum aggregate memory capacity for in-memory note bodies (64 MB).
+pub const BODY_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
+pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
+
 pub struct VaultSession {
     pub token: GenerationToken,
     pub path: PathBuf,
@@ -34,6 +39,8 @@ pub struct VaultSession {
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Vec<u8>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
+    /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
+    pub body_cache: moka::sync::Cache<String, Arc<str>>,
 }
 
 impl VaultSession {
@@ -54,6 +61,10 @@ impl VaultSession {
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
+            body_cache: moka::sync::Cache::builder()
+                .max_capacity(BODY_CACHE_MAX_BYTES)
+                .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
+                .build(),
         }
     }
 

@@ -355,7 +355,8 @@ impl VaultDb {
             return Ok(());
         }
 
-        let write_txn = self.db.begin_write()?;
+        let mut write_txn = self.db.begin_write()?;
+        write_txn.set_durability(redb::Durability::Eventual);
         {
             let mut mtimes_table = write_txn.open_table(MTIMES_TABLE)?;
             let mut ctimes_table = write_txn.open_table(CTIMES_TABLE)?;

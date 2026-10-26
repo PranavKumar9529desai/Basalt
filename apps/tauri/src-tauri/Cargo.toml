@@ -48,6 +48,7 @@ redb = "2"
 thiserror = "2"
 parking_lot = { version = "0.12", features = ["deadlock_detection"] }
 lru = "0.12"
+moka = { version = "0.12", default-features = false, features = ["sync"] }
 # RGBA → PNG encoding for pinned clipboard images (ADR-041): the clipboard
 # plugin only ever returns raw RGBA pixels + size, so we re-encode at the save
 # boundary. Already a transitive dep (via tauri/arboard); `png` keeps the

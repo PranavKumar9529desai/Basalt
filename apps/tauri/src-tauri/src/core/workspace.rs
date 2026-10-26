@@ -208,10 +208,11 @@ impl WorkspaceDb {
 
     pub fn save_snapshot(&self, snapshot: &WorkspaceSnapshot) -> Result<(), WorkspaceDbError> {
         let encoded = serde_json::to_vec(snapshot)?;
-        let write_txn = self
+        let mut write_txn = self
             .db
             .begin_write()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn.set_durability(redb::Durability::Eventual);
         {
             let mut table = write_txn
                 .open_table(SNAPSHOT_TABLE)
