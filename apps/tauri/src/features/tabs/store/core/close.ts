@@ -4,7 +4,7 @@ import {
   collectLeaves,
   findLeafByTab,
   mapLeaf,
-  pruneEmptyLeaves,
+  healLayoutTree,
   removeLeaf,
 } from "../../lib/layoutTree";
 
@@ -43,7 +43,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       if (isLastInPane && !onlyPane) {
         const unprunedRoot = removeLeaf(state.root, leaf.id);
         if (!unprunedRoot) return { ...state, tabs };
-        const newRoot = pruneEmptyLeaves(unprunedRoot);
+        const newRoot = healLayoutTree(unprunedRoot);
         const remainingLeaves = collectLeaves(newRoot);
         const activePaneId =
           state.activePaneId === leaf.id

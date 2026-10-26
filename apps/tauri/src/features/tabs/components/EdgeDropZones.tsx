@@ -1,8 +1,7 @@
 import { createPortal } from "react-dom";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import type { PaneId } from "../types";
-import type { useTabDnD } from "../hooks/useTabDnD";
-import type { EdgeZone } from "../hooks/useTabDnD";
+import { useTabDnD, type UseTabDnDReturn, type EdgeZone } from "../hooks/useTabDnD";
 
 const ACCENT = "var(--sat-accent-primary)";
 
@@ -46,11 +45,13 @@ export function edgePreview(edge: EdgeZone): {
  * region. Rendered for every leaf but only shows its own pane's hover cue. */
 export function EdgeDropZones({
   paneId,
-  tabDnD,
+  tabDnD: propTabDnD,
 }: {
   paneId: PaneId;
-  tabDnD: ReturnType<typeof useTabDnD>;
+  tabDnD?: UseTabDnDReturn;
 }) {
+  const defaultTabDnD = useTabDnD();
+  const tabDnD = propTabDnD ?? defaultTabDnD;
   const rootRef = useRef<HTMLDivElement>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
 

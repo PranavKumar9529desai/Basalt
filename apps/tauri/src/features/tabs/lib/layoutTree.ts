@@ -121,34 +121,27 @@ export function normalizeSplitSizes(sizes: (number | undefined)[]): number[] {
     typeof s === "number" && Number.isFinite(s) && s > 0 ? s : defaultShare,
   );
 
-  const rawSum = raw.reduce((acc, s) => acc + s, 0);
-  let normalized = rawSum > 0 ? raw.map((s) => s / rawSum) : raw.map(() => defaultShare);
-
-  if (count * MIN_PANE_FRACTION <= 1.0) {
-    let underCount = 0;
-    let excess = 0;
-    for (let i = 0; i < count; i++) {
-      if (normalized[i] < MIN_PANE_FRACTION) {
-        excess += MIN_PANE_FRACTION - normalized[i];
-        normalized[i] = MIN_PANE_FRACTION;
-        underCount++;
-      }
-    }
-    if (underCount > 0 && excess > 0) {
-      const remainingCount = count - underCount;
-      if (remainingCount > 0) {
-        const deduction = excess / remainingCount;
-        for (let i = 0; i < count; i++) {
-          if (normalized[i] > MIN_PANE_FRACTION) {
-            normalized[i] = Math.max(MIN_PANE_FRACTION, normalized[i] - deduction);
-          }
-        }
-      }
-    }
+  // If even equal distribution cannot satisfy min fraction, return equal shares
+  const minTotal = count * MIN_PANE_FRACTION;
+  if (minTotal >= 1.0) {
+    return Array.from({ length: count }, () => defaultShare);
   }
 
-  const finalSum = normalized.reduce((acc, s) => acc + s, 0);
-  return finalSum > 0 ? normalized.map((s) => s / finalSum) : normalized.map(() => defaultShare);
+  // 1. Clamp each share to at least MIN_PANE_FRACTION
+  const clamped = raw.map((s) => Math.max(MIN_PANE_FRACTION, s));
+
+  // 2. Distribute remaining space above minimum fraction proportionally
+  const availableExcess = 1.0 - minTotal;
+  const rawExcess = clamped.map((s) => s - MIN_PANE_FRACTION);
+  const rawExcessSum = rawExcess.reduce((acc, s) => acc + s, 0);
+
+  if (rawExcessSum <= 0) {
+    return Array.from({ length: count }, () => defaultShare);
+  }
+
+  return rawExcess.map(
+    (e) => MIN_PANE_FRACTION + (e / rawExcessSum) * availableExcess,
+  );
 }
 
 /**
@@ -197,13 +190,6 @@ export function healLayoutTree(node: LayoutNode | null): LayoutNode {
   };
 }
 
-/**
- * Recursively remove leaves whose tabGroup has zero tabIds and normalize tree geometry.
- * Delegates to healLayoutTree (ADR-087).
- */
-export function pruneEmptyLeaves(root: LayoutNode): LayoutNode {
-  return healLayoutTree(root);
-}
 
 /** Find the parent split of a leaf. */
 export function findParent(

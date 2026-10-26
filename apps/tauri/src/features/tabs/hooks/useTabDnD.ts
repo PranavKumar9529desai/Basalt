@@ -11,6 +11,7 @@ import { findLeafByTab } from "../lib/layoutTree";
 import {
   DRAG_THRESHOLD_PX,
   type EdgeZone,
+  type PointerDragState,
   draggedTab,
   getDragSnapshot,
   getSnapshot,
@@ -37,7 +38,30 @@ export type {
 } from "../lib/dnd/dragState";
 export { edgeToSplit, resetTabDnDStateForTests } from "../lib/dnd/dragState";
 
-export function useTabDnD() {
+export interface UseTabDnDReturn {
+  isDraggingTab: boolean;
+  dragState: PointerDragState | null;
+  handleTabPointerDown: (
+    tabId: string,
+    event: ReactPointerEvent<HTMLElement>,
+  ) => void;
+  handleTabDragStart: (tabId: string, event: DragEvent<HTMLElement>) => void;
+  handleTabDragOver: (event: DragEvent<HTMLElement>) => void;
+  handleTabDropOnTab: (
+    targetTabId: string,
+    event: DragEvent<HTMLElement>,
+    edge?: "left" | "right",
+  ) => void;
+  handlePaneBodyDrop: (paneId: string, event: DragEvent<HTMLElement>) => void;
+  handleEdgeDrop: (
+    edge: EdgeZone,
+    paneId: string,
+    event: DragEvent<HTMLElement>,
+  ) => void;
+  handleTabDragEnd: (event: DragEvent<HTMLElement>) => void;
+}
+
+export function useTabDnD(): UseTabDnDReturn {
   const isDraggingTab = useSyncExternalStore(subscribe, getSnapshot);
   const dragState = useSyncExternalStore(subscribe, getDragSnapshot);
 
@@ -268,4 +292,24 @@ export function useTabDnD() {
       handleTabDragEnd,
     ],
   );
+}
+
+/** Action-only DnD hook: exposes stable drop handlers without subscribing to cursor coordinates (ADR-087). */
+export function useTabDnDActions() {
+  const clearDragState = useCallback(() => {
+    setDraggedTab(null);
+  }, []);
+
+  const handlePaneBodyDrop = useCallback(
+    (paneId: string, event: DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const dragged = readDraggedTab(event);
+      if (dragged) doTargetDrop(dragged, { kind: "pane-body", paneId });
+      clearDragState();
+    },
+    [clearDragState],
+  );
+
+  return { handlePaneBodyDrop };
 }

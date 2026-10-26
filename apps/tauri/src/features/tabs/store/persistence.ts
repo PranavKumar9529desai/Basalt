@@ -20,7 +20,7 @@ import {
   createLeaf,
   mapLeaves,
   collectLeaves,
-  pruneEmptyLeaves,
+  healLayoutTree,
 } from "../lib/layoutTree";
 import { restoredViewType } from "../lib/restoreViewType";
 
@@ -165,7 +165,7 @@ export const createPersistenceSlice: StateCreator<
         ...leaf,
         tabGroup: sanitizeTabGroup(leaf.tabGroup, tabs),
       }));
-      const root = pruneEmptyLeaves(sanitized);
+      const root = healLayoutTree(sanitized);
 
       // Prune tabs orphaned in the tree. A tab in `tabs` that no leaf's
       // tabGroup references is invisible to every pane: openView finds it

@@ -1,8 +1,8 @@
 import { type ReactNode } from "react";
 import type { ViewTabInfo } from "@workspace/views";
-import type { LayoutNode, PaneId } from "../types";
+import type { LayoutNode, LeafNode, PaneId } from "../types";
 import { useTabsStore } from "../store";
-import { useTabDnD } from "../hooks/useTabDnD";
+import { useTabDnDActions } from "../hooks/useTabDnD";
 import { SplitPane } from "./SplitPane";
 import { EdgeDropZones } from "./EdgeDropZones";
 import { StackedTabsContainer } from "./StackedTabsContainer";
@@ -55,10 +55,10 @@ function LeafPane({
   node,
   renderView,
 }: {
-  node: LayoutNode & { type: "leaf" };
+  node: LeafNode;
   renderView: (ctx: ViewRenderContext) => ReactNode;
 }) {
-  const tabDnD = useTabDnD();
+  const { handlePaneBodyDrop } = useTabDnDActions();
   const markTabDirty = useTabsStore((state) => state.markTabDirty);
   const activatePane = useTabsStore((state) => state.activatePane);
   const activateTab = useTabsStore((state) => state.activateTab);
@@ -99,7 +99,7 @@ function LeafPane({
           e.dataTransfer.dropEffect = "move";
         }
       }}
-      onDrop={(e) => tabDnD.handlePaneBodyDrop(node.id, e)}
+      onDrop={(e) => handlePaneBodyDrop(node.id, e)}
     >
       {isStacked && node.tabGroup.tabIds.length > 0 ? (
         <StackedTabsContainer
@@ -129,7 +129,7 @@ function LeafPane({
       ) : (
         renderView(ctx)
       )}
-      <EdgeDropZones paneId={node.id} tabDnD={tabDnD} />
+      <EdgeDropZones paneId={node.id} />
     </section>
   );
 }

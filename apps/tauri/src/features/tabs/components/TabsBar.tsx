@@ -38,14 +38,9 @@ export function TabsBar({
   rightSlot,
   className,
 }: TabsBarProps) {
-  // Project only the data each pill needs. The selector picks STABLE
-  // references — the pane's `tabIds` array, the `tabs` map, and its
-  // active id — so useShallow's shallow compare short-circuits and the
-  // snapshot only changes when a render-affecting change actually lands.
-  // Building the tab array (or pill shape) here would allocate a fresh array
-  // per selector call, defeating useSyncExternalStore's snapshot caching and
-  // causing an infinite render loop ("Maximum depth reached"). The tab
-  // reference list is derived below in a useMemo instead.
+  // Project only the pane-local active status and tab records needed for rendering.
+  // Using useShallow ensures the tab bar only re-renders when this specific pane's
+  // active tab or tab state changes, isolating typing and tab updates from sibling panes.
   const { activeTabId, isStacked, storeActivePaneId } = useTabsStore(
     useShallow((s) => {
       const leaf = findLeaf(s.root, paneId ?? s.activePaneId);

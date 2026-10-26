@@ -47,17 +47,15 @@ export const DockPanel: React.FC<DockPanelProps> = ({
           minWidth,
           Math.min(newWidth, computedMaxWidth),
         );
-
         lastClampedRef.current = clamped;
-        setWidth(clamped);
+        panelRef.current.style.width = `${clamped}px`;
       }
     };
 
     const handleMouseUp = () => {
       if (isResizing) {
         setIsResizing(false);
-        // Two-phase direct-DOM update (ADR-087):
-        // Commit final width to store only on mouseup
+        setWidth(lastClampedRef.current);
         onWidthChange?.(lastClampedRef.current);
       }
     };
