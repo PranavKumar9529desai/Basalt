@@ -57,7 +57,7 @@ export function getWorkspaceGraphState(
   return currentGraphStates[tabPath];
 }
 
-export function triggerWorkspaceSave(debounceMs = 400): void {
+export function triggerWorkspaceSave(debounceMs = 1000): void {
   clearTimeout(saveTimer as number);
   saveTimer = window.setTimeout(() => {
     void flushWorkspaceSaveNow();
@@ -97,7 +97,7 @@ export interface WorkspacePersistenceOptions {
  * and flush the unified workspace snapshot.
  */
 export function useWorkspacePersistence({
-  debounceMs = 400,
+  debounceMs = 1000,
   enabled = true,
 }: WorkspacePersistenceOptions = {}): void {
   const persistVersion = useTabsStore((state) => state.persistVersion);

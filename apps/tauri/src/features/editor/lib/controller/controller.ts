@@ -143,6 +143,8 @@ export class EditorController {
   private foldRef = new Map<string, FoldInfo>();
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
+  /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
+  private loadToken = 0;
 
   constructor(options: EditorControllerOptions) {
     this.paneId = options.paneId;
@@ -876,6 +878,7 @@ export class EditorController {
   async showTab(t: ViewTabInfo) {
     if (t.path.startsWith("view://")) return;
     noteOpenTrace.mark("showTab-start");
+    const token = ++this.loadToken;
     const view = this.view;
     if (!view) return;
 
@@ -970,7 +973,10 @@ export class EditorController {
       // document. Comparing the epoch, not the id: a history repoint keeps the
       // id, so an id-only guard lets a slow read for the previous document
       // land after the newer one and clobber it.
+      // Monotonic cancellation: if a newer showTab was initiated while loading,
+      // or the tab/epoch changed, immediately abort before parsing EditorState.
       if (
+        token !== this.loadToken ||
         this.currentTab?.id !== t.id ||
         (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0)
       ) {

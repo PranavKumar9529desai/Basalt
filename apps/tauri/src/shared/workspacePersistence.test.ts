@@ -47,7 +47,7 @@ describe("workspace snapshot persistence", () => {
       camera: { scale: 1, ox: 0, oy: 0 },
     });
 
-    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(1000);
 
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("save_workspace_snapshot", {

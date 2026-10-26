@@ -99,8 +99,14 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     backlinksTimerRef.current = setTimeout(() => {
       backlinksTimerRef.current = null;
       void ioRef.current.refreshBacklinks(t.path);
-    }, 200);
+    }, 300);
     void controller.showTab(t);
+    return () => {
+      if (backlinksTimerRef.current) {
+        clearTimeout(backlinksTimerRef.current);
+        backlinksTimerRef.current = null;
+      }
+    };
   }, [tab.id, tab.path, tab.line, controller, tabRef, ioRef]);
 
   const handleReady = useCallback(

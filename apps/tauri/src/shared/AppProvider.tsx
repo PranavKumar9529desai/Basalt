@@ -75,6 +75,14 @@ function useWorkspaceState(
   // search, tree clicks, and any view that needs "open this note". Dispatch:
   // facts → registry route → registered view in a tab, or the OS default app.
   // Nothing defaults to markdown. Resolves to the tab id, or null for OS opens.
+  const treeNodeMap = useMemo(() => {
+    const map = new Map<string, FlatTreeNode>();
+    for (const node of treeNodes) {
+      if (node.kind === "file") map.set(node.path, node);
+    }
+    return map;
+  }, [treeNodes]);
+
   const openNote = useCallback(
     async (
       path: string,
@@ -83,7 +91,7 @@ function useWorkspaceState(
       const opts: OpenNoteOptions =
         typeof lineOrOptions === "number" ? { line: lineOrOptions } : (lineOrOptions ?? {});
       const { line, subpath, split = false, mode = "preview" } = opts;
-      const route = await routeEntry(path, treeNodes);
+      const route = await routeEntry(path, treeNodeMap);
       if (route.kind === "system") {
         await openInSystem(path);
         return null;
@@ -105,7 +113,7 @@ function useWorkspaceState(
       setTabTitle(tabId, title);
       return tabId;
     },
-    [splitActivePane, treeNodes, openInPreview, openPinned, setTabTitle],
+    [splitActivePane, treeNodeMap, openInPreview, openPinned, setTabTitle],
   );
 
   const workspace = useWorkspace({
