@@ -40,9 +40,8 @@ pub struct VaultSession {
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Vec<u8>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
-    pub body_cache: moka::sync::Cache<String, Arc<str>>,
+    pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
 }
-
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
         Self {
@@ -86,6 +85,24 @@ impl VaultSession {
     #[inline]
     pub fn is_content_search_superseded(&self, seq: u64) -> bool {
         self.content_search_seq.load(Ordering::Relaxed) > seq
+    }
+    #[inline]
+    pub(crate) fn get_cached_note(&self, path: &str) -> Option<String> {
+        self.body_cache.get(path).map(|c| (*c).to_string())
+    }
+
+    #[inline]
+    pub(crate) fn cache_note(&self, path: String, content: &str) {
+        if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
+            self.body_cache.insert(path, Arc::from(content));
+        } else {
+            self.body_cache.invalidate(&path);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn invalidate_cached_note(&self, path: &str) {
+        self.body_cache.invalidate(path);
     }
     pub(crate) fn cached_graph_snapshot(&self, revision: GraphSnapshotRevision) -> Option<Vec<u8>> {
         let cache = self.graph_snapshot_cache.lock();

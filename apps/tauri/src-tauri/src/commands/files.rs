@@ -24,20 +24,23 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
         return Ok(String::new());
     }
     let session = state.session()?;
-    let normalized = path.replace('\\', "/");
-    if let Some(cached) = session.body_cache.get(&normalized) {
-        return Ok((*cached).to_string());
+    let vault_root = canonical_vault_path(&state)?;
+    let rel_key = match basalt_types::VaultPath::new(&path) {
+        Ok(vp) => vp.into_inner(),
+        Err(_) => {
+            let abs = resolve_md_path(&path, &state)?;
+            relative_vault_path(&abs, &vault_root).unwrap_or_else(|_| path.replace('\\', "/"))
+        }
+    };
+    if let Some(cached) = session.get_cached_note(&rel_key) {
+        return Ok(cached);
     }
 
     let abs = resolve_md_path(&path, &state)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
-    if content.len() <= crate::core::session::BODY_CACHE_MAX_NOTE_BYTES {
-        let rel_key = super::common::relative_vault_path(&abs, &session.path).unwrap_or(normalized);
-        session.body_cache.insert(rel_key, std::sync::Arc::from(content.as_str()));
-    }
-
+    session.cache_note(rel_key, &content);
     Ok(content)
 }
 
@@ -150,11 +153,7 @@ pub(crate) fn write_note(
     if let Some(meta) = saved_meta {
         state.sync_note_to_db(&relative_path, &abs, &meta);
     }
-    if written.len() <= crate::core::session::BODY_CACHE_MAX_NOTE_BYTES {
-        session.body_cache.insert(relative_path.clone(), std::sync::Arc::from(written.as_ref()));
-    } else {
-        session.body_cache.invalidate(&relative_path);
-    }
+    session.cache_note(relative_path, written.as_ref());
 
     Ok(written.into_owned())
 }

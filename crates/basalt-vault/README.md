@@ -54,6 +54,7 @@ crate.
   `batch_upsert_notes`, `delete_notes`, and `get_mtime` / `get_all_mtimes`.
   Graph edges and tags are hydrated directly into in-memory `Vault`.
   Incompatible cache versions are discarded and rebuilt from vault files; note content is untouched.
+  Batch updates and index syncing use `Durability::Eventual` to eliminate blocking `fsync` stalls on the caller thread.
 - **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
   watch; note-path create/modify/remove events are batched and applied after
   100ms of silence, then `on_change` fires with the changed path.

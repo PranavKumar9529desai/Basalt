@@ -208,6 +208,14 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
         }
         if has_notes {
+            for note in &prepared_notes {
+                ctx.write_state.body_cache.invalidate(&note.path);
+            }
+            for path in &classified.removals {
+                ctx.write_state.body_cache.invalidate(path);
+            }
+        }
+        if has_notes {
             let mut guard = ctx.write_state.search.write();
             if let Some(search) = &mut *guard {
                 for note in &prepared_notes {

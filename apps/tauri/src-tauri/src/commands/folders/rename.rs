@@ -131,6 +131,12 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     // 2. Move the item.
     std::fs::rename(&old_abs, &new_abs)
         .map_err(|e| AppError::Io(format!("failed to rename '{}': {e}", old_abs.display())))?;
+    if let Ok(session) = state.session() {
+        session.invalidate_cached_note(&old_rel);
+        for (old_d, _) in &descendants {
+            session.invalidate_cached_note(old_d);
+        }
+    }
 
     if !is_folder {
         return Ok(RenamePathResult {

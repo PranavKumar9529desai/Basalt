@@ -226,6 +226,11 @@ fn rename_note_impl(
     // 6. Vault cache: drop the old node, (re)insert rewritten contents.
     {
         let session = state.session()?;
+        session.invalidate_cached_note(&old_path_str);
+        session.invalidate_cached_note(&old_rel);
+        for (p, content) in &rewritten {
+            session.cache_note(p.clone(), content);
+        }
         let mut vault = session.vault.write();
         vault.remove_note(&old_path_str);
         vault.remove_note(&old_rel);

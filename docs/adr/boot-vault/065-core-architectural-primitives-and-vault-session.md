@@ -53,6 +53,7 @@ pub struct VaultSession {
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub is_cancelled: Arc<AtomicBool>,
     pub indexing_source: GenerationSource,
+    pub body_cache: moka::sync::Cache<String, Arc<str>>,
 }
 
 ### 3. Pointer Swap (RCU) Mechanics

@@ -26,6 +26,7 @@ pub(crate) struct WriteState {
     pub(crate) search: Arc<RwLock<Option<SearchState>>>,
     pub(crate) self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub(crate) vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
+    pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
     pub(crate) app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
     pub(crate) vault_path: PathBuf,
 }
@@ -41,6 +42,7 @@ impl WriteState {
             self_writes: Arc::clone(&session.self_writes),
             vault_db: Arc::clone(&session.vault_db),
             app_handle,
+            body_cache: session.body_cache.clone(),
             vault_path: session.path.clone(),
         }
     }
