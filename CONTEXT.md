@@ -8,15 +8,25 @@ glossary (glossary only — no implementation detail).
 
 ## Workspace model
 
+**workspace**: The top-level desktop container governing the outer grid
+(`Ribbon`, `SideDock` left/right, `RootSplit`, and `StatusBar`).
+
+**split**: A container dividing screen space along a horizontal or vertical axis
+using sashes (`WorkspaceSplit`, ADR-087).
+
+**tabs**: The canonical pane container holding an ordered list of tabs, the
+active tab pointer, and optional sliding stacked spines (`WorkspaceTabs`,
+ADR-087). Replaces ambiguous `LeafPane` / `TabsBar` compound nouns.
+_Avoid_: group, panel
+
+**leaf**: An individual view host within a pane, rendering `LeafHeader` and
+the active view component (Markdown, Canvas, Graph, Kanban) (`WorkspaceLeaf`,
+ADR-087). Registered in `leafRegistry` (`packages/views/src/leaf-registry.ts`).
+_Avoid_: editor type, content kind
+
 **view**: A side-dock panel (ADR-011 / VS Code sense). Registered in
 `viewRegistry` (`app-shell/registrations.ts`).
 _Avoid_: panel, sidebar tab
-
-**leaf**: The content type a tab renders. Registered in `leafRegistry`
-(`packages/views/src/leaf-registry.ts`); resolved from a note path by
-`shared/resolveLeafType.ts`.
-_Avoid_: editor type, content kind
-
 **View suffix**: A registered dock view component is named `<Thing>View`
 (FileExplorerView, BacklinksView, TagsView, CalendarView, PreviewView);
 leaf service bags that back them are extracted as `LeafServices`
@@ -27,9 +37,23 @@ the **preview deps** bag — `shared/usePreviewDeps.ts` composes the
 reading-mode dependencies for the search preview only.
 
 **tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
-
-**pane**: A tab container in the split-layout tree (ADR-025).
+**pane**: A tab container in the split-layout tree (`WorkspaceTabs`, ADR-025 / ADR-087).
 _Avoid_: group, panel
+
+**partition tree**: The normalized relational tree of splits and panes representing
+the layout geometry with O(1) lookups and zero recursive tree cloning (ADR-087).
+
+**self-healing normalizer**: The invariant pipeline (`healLayoutTree`) that
+automatically prunes dead branches, unwraps single-child splits, and normalizes
+partition fractions to sum to 1.0 (ADR-087).
+
+**drag shield**: The transparent full-viewport veil mounted during active tab
+drags to shield sandboxed plugin iframes and editors from stealing pointer
+capture (ADR-087).
+
+**canonical document authority**: The principle that document dirty status, title,
+and disk synchronization are keyed strictly by canonical path, keeping multi-split
+clone tabs synchronized (ADR-088).
 
 **bench pane**: The dedicated split pane benchmark runs mount their fixture
 leaves in — created on first use, torn down + focus restored at run end

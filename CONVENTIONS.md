@@ -79,10 +79,13 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 
 | Term                     | Means                                                                     | Canonical examples                                  |
 | ------------------------ | ------------------------------------------------------------------------- | --------------------------------------------------- |
+| **workspace**            | The top-level desktop container governing the outer grid                  | `Workspace`                                         |
+| **split**                | A container dividing screen space along an axis using sashes (ADR-087)    | `WorkspaceSplit`                                    |
+| **tabs**                 | The canonical tab container pane (ADR-087)                                | `WorkspaceTabs`                                     |
+| **leaf**                 | The view host component rendering LeafHeader and active view (ADR-087)    | `WorkspaceLeaf`, `leafRegistry`                     |
 | **view**                 | A side-dock panel (ADR-011 / VS Code sense)                               | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
-| **leaf**                 | The content type a tab renders                                            | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
-| **tab**                  | An open item in the tab strip                                             | `TabModel`, `useTabsStore`, `WorkspaceTabsBar`      |
-| **pane**                 | A tab container in the split-layout tree (ADR-025)                        | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
+| **tab**                  | An open item in the tab strip                                             | `TabModel`, `useTabsStore`                          |
+| **pane**                 | A tab container in the split-layout tree (`WorkspaceTabs`, ADR-087)       | `WorkspaceTabs`, `PaneId`                           |
 | **ribbon**               | Far-left quick-access bar                                                 | `Ribbon`, `RibbonItem`                              |
 | **dock**                 | Collapsible side panel host                                               | `SideDock`                                          |
 | **header band**          | The 40px top row of the workspace grid                                    | `HeaderBandRule`                                    |
