@@ -68,3 +68,70 @@ describe("CommandService step providers", () => {
     expect(service.getPaletteStep("test:disabled-step")).toBeUndefined();
   });
 });
+
+describe("CommandService dual-phase checkCallback and execution", () => {
+  it("getAllCommands returns all registered commands while getAvailableCommands filters by checkCallback", () => {
+    const service = new CommandService();
+    service.register({ id: "cmd:enabled", name: "Enabled", callback: () => {} });
+    service.register({ id: "cmd:disabled", name: "Disabled", callback: () => {}, checkCallback: () => false });
+
+    expect(service.getAllCommands().map((c) => c.id)).toEqual(["cmd:enabled", "cmd:disabled"]);
+    expect(service.getAvailableCommands().map((c) => c.id)).toEqual(["cmd:enabled"]);
+  });
+
+  it("supports dual-phase checkCallback(checking: boolean)", () => {
+    const service = new CommandService();
+    let executed = false;
+    let available = true;
+
+    service.register({
+      id: "cmd:dual",
+      name: "Dual Phase",
+      checkCallback: (checking) => {
+        if (!available) return false;
+        if (!checking) {
+          executed = true;
+        }
+        return true;
+      },
+    });
+
+    expect(service.isAvailable("cmd:dual")).toBe(true);
+    expect(executed).toBe(false);
+
+    const ok = service.execute("cmd:dual");
+    expect(ok).toBe(true);
+    expect(executed).toBe(true);
+
+    // When unavailable:
+    available = false;
+    executed = false;
+    expect(service.isAvailable("cmd:dual")).toBe(false);
+    const failed = service.execute("cmd:dual");
+    expect(failed).toBe(false);
+    expect(executed).toBe(false);
+  });
+
+  it("execute catches synchronous errors and returns false", () => {
+    const service = new CommandService();
+    service.register({
+      id: "cmd:throwing",
+      name: "Throwing",
+      callback: () => {
+        throw new Error("Boom");
+      },
+    });
+
+    expect(service.execute("cmd:throwing")).toBe(false);
+  });
+
+  it("tracks isRepeatable correctly", () => {
+    const service = new CommandService();
+    service.register({ id: "cmd:repeat", name: "Repeatable", repeatable: true, callback: () => {} });
+    service.register({ id: "cmd:nonrepeat", name: "NonRepeatable", callback: () => {} });
+
+    expect(service.isRepeatable("cmd:repeat")).toBe(true);
+    expect(service.isRepeatable("cmd:nonrepeat")).toBe(false);
+    expect(service.isRepeatable("cmd:nonexistent")).toBe(false);
+  });
+});

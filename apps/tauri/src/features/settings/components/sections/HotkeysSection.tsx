@@ -1,6 +1,6 @@
 import type { Command } from "@workspace/commands";
 import { commandService } from "@workspace/commands";
-import { useKeybindingService } from "@workspace/keybindings";
+import { formatHotkey, useKeybindingService } from "@workspace/keybindings";
 import { IconAlertCircle, IconRotate, IconUnlink } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -37,7 +37,7 @@ export function HotkeysSection() {
   const parentRef = useRef<HTMLDivElement>(null);
 
   const commandNameById = useMemo(
-    () => new Map(commandService.getCommands().map((c) => [c.id, c.name])),
+    () => new Map(commandService.getAllCommands().map((c) => [c.id, c.name])),
     [],
   );
 
@@ -49,7 +49,7 @@ export function HotkeysSection() {
       if (b.command) keyByCommand.set(b.command, b.key);
     }
     return commandService
-      .getCommands()
+      .getAllCommands()
       .sort((a, b) => a.name.localeCompare(b.name))
       .filter(
         (c) =>
@@ -189,7 +189,7 @@ export function HotkeysSection() {
                     <>
                       {row.key ? (
                         <span className="rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-0.5 font-mono text-[11px] text-[var(--sat-text-primary)]">
-                          {row.key}
+                          {formatHotkey(row.key)}
                         </span>
                       ) : (
                         <span className="text-[11px] italic text-[var(--sat-text-muted)]">

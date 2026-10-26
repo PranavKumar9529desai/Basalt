@@ -52,9 +52,9 @@ export function KeybindingListener() {
     [service],
   );
   useEffect(() => {
-    window.addEventListener("keydown", handleKeydown);
+    window.addEventListener("keydown", handleKeydown, { capture: true });
     return () => {
-      window.removeEventListener("keydown", handleKeydown);
+      window.removeEventListener("keydown", handleKeydown, { capture: true });
     };
   }, [handleKeydown]);
 

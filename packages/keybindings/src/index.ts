@@ -1,6 +1,15 @@
 export { KeybindingService, keybindingService } from "./keybinding-service";
-export type { ContextValue, Keybinding, WhenContext } from "./types";
-export { parseHotkey } from "./hotkey-parser";
+export type { ContextValue, Hotkey, Keybinding, ParsedHotkey, WhenContext } from "./types";
+export { parseHotkey, isMacUserAgent } from "./hotkey-parser";
+export {
+  isAltGraphActive,
+  isEditorTextFocused,
+  isInputFocused,
+  matchesHotkey,
+  shouldIgnoreKeyboardEvent,
+} from "./matcher";
+export { Scope, ScopeManager, scopeManager, type ScopeKeyHandler } from "./scope";
+export { formatHotkey } from "./formatter";
 export { parseWhen, type WhenEvaluator } from "./when-parser";
 export {
   KeybindingProvider,

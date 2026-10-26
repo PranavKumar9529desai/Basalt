@@ -9,6 +9,20 @@ export interface Keybinding {
   when?: string;
 }
 
+export interface Hotkey {
+  modifiers: string[];
+  key: string;
+}
+
+export interface ParsedHotkey {
+  key: string;
+  ctrl: boolean;
+  meta: boolean;
+  alt: boolean;
+  shift: boolean;
+  cmdOrCtrl: boolean;
+}
+
 export type ContextValue = boolean | string | number;
 
 export type WhenContext = Record<string, ContextValue>;

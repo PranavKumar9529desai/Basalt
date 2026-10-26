@@ -4,7 +4,7 @@ import {
   togglePinnedCommand,
   usePinnedCommands,
 } from "@workspace/commands";
-import { useKeybindingService } from "@workspace/keybindings";
+import { formatHotkey, useKeybindingService } from "@workspace/keybindings";
 import { CommandPalette as BaseCommandPalette } from "@workspace/ui/components/command-palette";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -16,10 +16,26 @@ export function CommandPalette() {
   const pinnedCommands = usePinnedCommands();
 
   useEffect(() => {
-    keybindingService.registerAction("openCommandPalette", () => setOpen(true));
-    return () => keybindingService.unregisterAction("openCommandPalette");
+    const openPalette = () => setOpen(true);
+    commandService.registerCommand("command-palette:open", openPalette);
+    keybindingService.registerAction("openCommandPalette", openPalette);
+    return () => {
+      commandService.unregister("command-palette:open");
+      keybindingService.unregisterAction("openCommandPalette");
+    };
   }, [keybindingService]);
 
+  useEffect(() => {
+    if (!open) return;
+    const scope = keybindingService.pushScope(undefined, "CommandPalette", true);
+    scope.register("Escape", () => {
+      setOpen(false);
+      return true;
+    });
+    return () => {
+      keybindingService.popScope(scope);
+    };
+  }, [open, keybindingService]);
   const pinnedSet = useMemo(() => new Set(pinnedCommands), [pinnedCommands]);
 
   const baseCommands = useMemo(() => {
@@ -32,11 +48,12 @@ export function CommandPalette() {
       const list = query.trim() ? commandService.getRankedCommands(query) : baseCommands;
       return list.map(({ command, indices, isRecent }) => {
         const isPinned = pinnedSet.has(command.id);
+        const rawShortcut = keybindingService.bindingForCommand(command.id)?.key;
         return {
           id: command.id,
           name: command.name,
           icon: command.icon,
-          shortcut: keybindingService.bindingForCommand(command.id)?.key,
+          shortcut: rawShortcut ? formatHotkey(rawShortcut) : undefined,
           category: isPinned ? "Pinned" : (command.category || undefined),
           canPin: true,
           indices,

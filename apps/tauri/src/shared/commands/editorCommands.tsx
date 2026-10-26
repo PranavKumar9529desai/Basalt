@@ -126,9 +126,7 @@ async function routePaste(format: boolean): Promise<void> {
   );
 }
 
-// Keyword actions (Ctrl+S, F2) used to be registered per pane too — the
-// same capture bug. Resolve the active tab/controller at execution time.
-keybindingService.registerAction("saveActiveFile", () => {
+export function saveActiveFile(): void {
   const controller = resolveActiveController();
   const tab = controller?.activeTab();
   if (controller && tab) {
@@ -136,13 +134,19 @@ keybindingService.registerAction("saveActiveFile", () => {
   } else {
     window.dispatchEvent(new CustomEvent("basalt:save-active"));
   }
-});
+}
 
-keybindingService.registerAction("renameActiveNote", () => {
+export function renameActiveNote(): void {
   const tab = resolveActiveTab();
   if (tab) useRenameSignalStore.getState().request(tab.id);
-});
+}
 
+commandService.registerCommand("editor:save", saveActiveFile);
+commandService.registerCommand("note:rename", renameActiveNote);
+
+// Keep actions registered for backward compatibility
+keybindingService.registerAction("saveActiveFile", saveActiveFile);
+keybindingService.registerAction("renameActiveNote", renameActiveNote);
 interface CommandGuardOptions {
   /** Available in reading (preview) mode. */
   allowPreview?: boolean;
@@ -153,22 +157,25 @@ interface CommandGuardOptions {
  * `CommandService.getCommands()`/`execute()` already filter on it, so a
  * guarded command disappears from the palette instead of no-opping.
  */
-function isEditorCommandAvailable(options: CommandGuardOptions = {}): boolean {
+function isEditorCommandAvailable(
+  options: CommandGuardOptions = {},
+  checking = true,
+): boolean {
   const view = getActiveView();
   if (!view) return false;
 
   const tab = resolveActiveTab();
   if (!options.allowPreview && tab?.viewMode === "reading") return false;
 
+  // When checking for availability (e.g. Command Palette listing),
+  // presence of an active editor view is sufficient.
+  if (checking) return true;
+
   const activeEl =
     typeof document !== "undefined" ? document.activeElement : null;
   if (!activeEl) return true;
 
-  // The command palette's own input is where commands are chosen from;
-  // treating it as "not the editor" would filter out every editor command
-  // from the palette and make selection fail its guard.
   if (activeEl.closest?.('[role="combobox"]')) return true;
-  // Search inputs are never an editor target.
   if (activeEl.closest?.(".cm-search")) return false;
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
     return false;
@@ -492,10 +499,12 @@ const editorCommands = [
 
 const commands = (editorCommands as EditorCommand[]).map((cmd) => ({
   ...cmd,
-  checkCallback: () =>
-    isEditorCommandAvailable({
-      allowPreview: cmd.allowPreview,
-    }),
+  checkCallback: (checking = true) =>
+    isEditorCommandAvailable(
+      {
+        allowPreview: cmd.allowPreview,
+      },
+      checking,
+    ),
 }));
-
 commands.forEach((cmd) => commandService.register(cmd));

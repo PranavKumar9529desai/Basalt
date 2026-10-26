@@ -11,21 +11,24 @@ export function SettingsModal() {
   const { isOpen, close } = useSettingsModalStore();
   const keybindingService = useKeybindingService();
 
-  // Set "modalOpen" context for when clause evaluation
-  useEffect(() => {
-    keybindingService.setContext("modalOpen", isOpen);
-    return () => keybindingService.setContext("modalOpen", false);
-  }, [isOpen, keybindingService]);
-
-  // Escape via keybinding service (kept for the global modalOpen when-clause);
-  // Dialog owns backdrop/initial-focus. close() is idempotent, so both paths
-  // coexisting is safe (no double-close).
+  // Modal scope isolation: traps Escape to close SettingsModal without bubbling
+  // to background document or other modals.
   useEffect(() => {
     if (!isOpen) return;
+    keybindingService.setContext("modalOpen", true);
+    const modalScope = keybindingService.pushScope(undefined, "SettingsModal", true);
+    modalScope.register("Escape", () => {
+      close();
+      return true;
+    });
     keybindingService.registerAction("closeTopModal", close);
-    return () => keybindingService.unregisterAction("closeTopModal");
-  }, [isOpen, close, keybindingService]);
 
+    return () => {
+      keybindingService.popScope(modalScope);
+      keybindingService.setContext("modalOpen", false);
+      keybindingService.unregisterAction("closeTopModal");
+    };
+  }, [isOpen, close, keybindingService]);
   return (
     <Dialog
       open={isOpen}

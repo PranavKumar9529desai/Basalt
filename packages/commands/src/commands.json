@@ -1,5 +1,29 @@
 [
   {
+    "id": "command-palette:open",
+    "name": "Open command palette",
+    "category": "General",
+    "icon": "IconCommand"
+  },
+  {
+    "id": "editor:save",
+    "name": "Save active file",
+    "category": "Editor",
+    "icon": "IconDeviceFloppy"
+  },
+  {
+    "id": "note:rename",
+    "name": "Rename active note",
+    "category": "File",
+    "icon": "IconEdit"
+  },
+  {
+    "id": "modal:close",
+    "name": "Close active dialog",
+    "category": "Window",
+    "icon": "IconX"
+  },
+  {
     "id": "tabs:toggle-stacked",
     "name": "Toggle stacked tabs",
     "category": "Tabs",

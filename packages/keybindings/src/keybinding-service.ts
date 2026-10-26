@@ -14,9 +14,14 @@
 import { commandService } from "@workspace/commands";
 import { parseHotkey, type ParsedHotkey } from "./hotkey-parser";
 import KEYBINDINGS from "./keybindings.json";
-import { parseWhen, type WhenEvaluator } from "./when-parser";
+import {
+  isInputFocused,
+  matchesHotkey,
+  shouldIgnoreKeyboardEvent,
+} from "./matcher";
+import { Scope, scopeManager } from "./scope";
 import type { ContextValue, Keybinding, WhenContext } from "./types";
-
+import { parseWhen, type WhenEvaluator } from "./when-parser";
 interface PreparedBinding {
   original: Keybinding;
   parsed: ParsedHotkey;
@@ -197,6 +202,17 @@ export class KeybindingService {
       // Storage unavailable — in-memory overrides still apply this session.
     }
   }
+  pushScope(scope?: Scope, name?: string, isolate = false): Scope {
+    return scopeManager.pushScope(scope, name, isolate);
+  }
+
+  popScope(scope?: Scope): boolean {
+    return scopeManager.popScope(scope);
+  }
+
+  getScopeManager() {
+    return scopeManager;
+  }
 
   registerAction(name: string, handler: () => void): void {
     this.actions.set(name, handler);
@@ -205,7 +221,6 @@ export class KeybindingService {
   unregisterAction(name: string): void {
     this.actions.delete(name);
   }
-
   setContext(key: string, value: ContextValue): void {
     this.context[key] = value;
   }
@@ -230,27 +245,24 @@ export class KeybindingService {
   }
 
   resolve(event: KeyboardEvent): Keybinding | null {
+    if (shouldIgnoreKeyboardEvent(event)) {
+      return null;
+    }
+
     const candidates: PreparedBinding[] = [];
 
     for (const binding of this.prepared) {
-      const keyMatch = event.key.toLowerCase() === binding.parsed.key;
-      const modMatch = binding.parsed.cmdOrCtrl
-        ? event.ctrlKey || event.metaKey
-        : !event.ctrlKey && !event.metaKey;
-      const shiftMatch = binding.parsed.shift
-        ? event.shiftKey
-        : !event.shiftKey;
-      const altMatch = binding.parsed.alt ? event.altKey : !event.altKey;
-
-      if (!keyMatch || !modMatch || !shiftMatch || !altMatch) continue;
+      if (!matchesHotkey(binding.parsed, event)) continue;
       if (binding.broken) continue;
       if (
         binding.original.command &&
         !commandService.hasCommand(binding.original.command)
-      )
+      ) {
         continue;
-      if (binding.original.action && !this.actions.has(binding.original.action))
+      }
+      if (binding.original.action && !this.actions.has(binding.original.action)) {
         continue;
+      }
 
       candidates.push(binding);
     }
@@ -258,8 +270,9 @@ export class KeybindingService {
     // Most-specific match wins: a binding whose when-clause evaluates true
     // beats an unconditional one; unconditional bindings are the fallback.
     for (const binding of candidates) {
-      if (binding.evaluate && binding.evaluate(this.context))
+      if (binding.evaluate && binding.evaluate(this.context)) {
         return binding.original;
+      }
     }
     for (const binding of candidates) {
       if (!binding.evaluate) return binding.original;
@@ -277,15 +290,38 @@ export class KeybindingService {
   }
 
   handleKeydown(event: KeyboardEvent): boolean {
-    if (event.repeat) return false;
+    if (shouldIgnoreKeyboardEvent(event)) {
+      return false;
+    }
+
+    // 1. Hierarchical scope stack takes precedence (e.g. active modal trapping Escape)
+    if (scopeManager.handleKey(event)) {
+      return true;
+    }
 
     const binding = this.resolve(event);
-    if (import.meta.env.DEV) {
-      console.log(
-        `[kb-svc] keydown key=${event.key} ctrl=${event.ctrlKey} shift=${event.shiftKey} => ${binding ? "FIRE " + (binding.command ?? binding.action) : "no-match"}`,
-      );
-    }
     if (!binding) return false;
+
+    // 2. Repeat gating: only commands marked repeatable may repeat when held down
+    if (event.repeat) {
+      const isRepeatable = binding.command
+        ? commandService.isRepeatable(binding.command)
+        : false;
+      if (!isRepeatable) return false;
+    }
+
+    // 3. Input element protection: do not hijack cursor navigation (Alt+Arrows) or F2
+    // when typing in text inputs unless explicitly targeted with a when-clause
+    if (isInputFocused()) {
+      const key = binding.key.toLowerCase();
+      if (
+        !binding.when &&
+        (key.includes("arrow") || key === "f2" || key === "escape")
+      ) {
+        return false;
+      }
+    }
+
     event.preventDefault();
     this.execute(binding);
     return true;

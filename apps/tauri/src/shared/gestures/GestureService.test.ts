@@ -13,6 +13,7 @@ describe("GestureService", () => {
     const executed: string[] = [];
     vi.spyOn(commandService, "execute").mockImplementation((cmd) => {
       executed.push(cmd);
+      return true;
     });
 
     service.start();
@@ -43,6 +44,7 @@ describe("GestureService", () => {
     const executed: string[] = [];
     vi.spyOn(commandService, "execute").mockImplementation((cmd) => {
       executed.push(cmd);
+      return true;
     });
 
     service.start();

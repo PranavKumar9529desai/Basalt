@@ -35,13 +35,24 @@ export interface RankedCommand {
   isRecent: boolean;
 }
 
+export type CommandCallback = () => void | Promise<void>;
+export type CommandCheckCallback = (checking: boolean) => boolean;
+
 export interface Command extends Omit<CommandMetadata, "icon"> {
   icon?: React.ReactNode;
-  callback: () => void | Promise<void>;
-  checkCallback?: () => boolean;
+  callback?: CommandCallback;
+  /**
+   * Dual-phase guard (Obsidian model):
+   * - checking = true (Palette listing): returns whether the command is available.
+   * - checking = false (Execution): executes immediately and returns boolean.
+   * Backwards compatible with legacy 0-arg `() => boolean` checks.
+   */
+  checkCallback?: CommandCheckCallback;
   getPaletteStep?: () => CommandPaletteStep;
-  /** Command stays available in reading (preview) mode. Default false: an
-   *  editor command is only listed/executed while an editing surface owns the
-   *  focus. */
+  /** Command stays available in reading (preview) mode. Default false. */
   allowPreview?: boolean;
+  /** Command stays available while editing properties/frontmatter. Default false. */
+  allowProperties?: boolean;
+  /** Whether holding down the shortcut triggers repeated executions (e.g. undo, delete line). Default false. */
+  repeatable?: boolean;
 }

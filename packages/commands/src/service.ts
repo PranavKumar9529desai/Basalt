@@ -13,7 +13,13 @@
 import { createElement } from "react";
 import COMMANDS from "./commands.json";
 import { resolveIcon } from "./icons";
-import type { Command, CommandMetadata, CommandPaletteStep, RankedCommand } from "./types";
+import type {
+  Command,
+  CommandCheckCallback,
+  CommandMetadata,
+  CommandPaletteStep,
+  RankedCommand,
+} from "./types";
 
 import { fuzzyMatch } from "./fuzzy";
 import { getPinnedCommands } from "./pinned";
@@ -27,22 +33,27 @@ export class CommandService {
 
   registerCommand(
     id: string,
-    callback: () => void | Promise<void>,
-    checkCallback?: () => boolean,
+    callback?: () => void | Promise<void>,
+    checkCallback?: CommandCheckCallback,
     getPaletteStep?: () => CommandPaletteStep,
   ): void {
     const meta = this.metadataById.get(id);
-    if (!meta) {
-      console.warn(`Unknown command id: "${id}". Add it to commands.json.`);
-      return;
-    }
-    const IconComponent = resolveIcon(meta.icon);
+    const name = meta?.name ?? id;
+    const category = meta?.category ?? "General";
+    const IconComponent = meta?.icon ? resolveIcon(meta.icon) : undefined;
     const icon = IconComponent
-      ? createElement(IconComponent, { size: meta.iconSize ?? 16 })
+      ? createElement(IconComponent, { size: meta?.iconSize ?? 16 })
       : undefined;
-    this.register({ ...meta, icon, callback, checkCallback, getPaletteStep });
+    this.register({
+      id,
+      name,
+      category,
+      icon,
+      callback,
+      checkCallback,
+      getPaletteStep,
+    });
   }
-
   register(cmd: Command): void {
     if (this.commands.has(cmd.id)) {
       console.warn(`Command "${cmd.id}" is already registered. Overwriting.`);
@@ -73,24 +84,90 @@ export class CommandService {
     this.stepProviders.delete(id);
   }
 
-  execute(id: string): void {
+  /**
+   * Dual-phase command execution:
+   * - Verifies availability via `checkCallback(true)`.
+   * - Invokes `checkCallback(false)` or `callback()`.
+   * - Handles synchronous exceptions and promise rejections safely.
+   * - Returns `true` if executed, `false` otherwise.
+   */
+  execute(id: string): boolean {
     const cmd = this.commands.get(id);
-    if (cmd && (!cmd.checkCallback || cmd.checkCallback())) {
-      // Commands own their error handling; palette dispatch is fire-and-forget.
-      const result = cmd.callback();
-      void Promise.resolve(result).then(() => recordRecentCommand(id));
+    if (!cmd) return false;
+
+    try {
+      if (cmd.checkCallback) {
+        const canExecute = this.isAvailable(id);
+        if (!canExecute) return false;
+
+        // Dual-phase: checkCallback(false) executes and returns boolean.
+        // If it's a legacy 0-arg check or returns true with a separate callback:
+        const checkResult = cmd.checkCallback(false);
+        if (checkResult === false) return false;
+
+        if (cmd.callback) {
+          const result = cmd.callback();
+          if (result instanceof Promise) {
+            void result
+              .then(() => recordRecentCommand(id))
+              .catch((err) => {
+                console.error(`[CommandService] async command "${id}" failed:`, err);
+              });
+            return true;
+          }
+        }
+        recordRecentCommand(id);
+        return true;
+      }
+
+      if (cmd.callback) {
+        const result = cmd.callback();
+        if (result instanceof Promise) {
+          void result
+            .then(() => recordRecentCommand(id))
+            .catch((err) => {
+              console.error(`[CommandService] async command "${id}" failed:`, err);
+            });
+          return true;
+        }
+        recordRecentCommand(id);
+        return true;
+      }
+
+      return false;
+    } catch (err) {
+      console.error(`[CommandService] command "${id}" execution threw:`, err);
+      return false;
     }
+  }
+
+  /** Check whether a command is currently available (checkCallback(true)). */
+  isAvailable(id: string): boolean {
+    const cmd = this.commands.get(id);
+    if (!cmd) return false;
+    if (!cmd.checkCallback) return true;
+    try {
+      return Boolean(cmd.checkCallback(true));
+    } catch (err) {
+      console.warn(`[CommandService] checkCallback threw for command "${id}":`, err);
+      return false;
+    }
+  }
+
+  /** Whether holding down the shortcut triggers repeated executions. */
+  isRepeatable(id: string): boolean {
+    return Boolean(this.commands.get(id)?.repeatable);
   }
   getPaletteStep(id: string): CommandPaletteStep | undefined {
     const cmd = this.commands.get(id);
-    if (cmd?.checkCallback && !cmd.checkCallback()) {
+    if (!cmd || !this.isAvailable(id)) {
       return undefined;
     }
     const provider = this.stepProviders.get(id);
     if (provider) {
       return provider();
     }
-    return cmd?.getPaletteStep?.();
+    return cmd.getPaletteStep?.();
   }
 
   /** O(1) existence check — used by the keybinding hot path. */
@@ -98,10 +175,27 @@ export class CommandService {
     return this.commands.has(id);
   }
 
-  getCommands(): Command[] {
-    return Array.from(this.commands.values()).filter(
-      (cmd) => !cmd.checkCallback || cmd.checkCallback(),
+  /**
+   * All registered commands, completely unfiltered.
+   * MUST be used by Settings -> Hotkeys UI so all commands can be configured.
+   */
+  getAllCommands(): Command[] {
+    return Array.from(this.commands.values());
+  }
+
+  /**
+   * Available commands filtered by `checkCallback(true)`.
+   * Used by Command Palette and execution menus.
+   */
+  getAvailableCommands(): Command[] {
+    return Array.from(this.commands.values()).filter((cmd) =>
+      this.isAvailable(cmd.id),
     );
+  }
+
+  /** Alias to `getAvailableCommands` for backward compatibility. */
+  getCommands(): Command[] {
+    return this.getAvailableCommands();
   }
 
   getRankedCommands(query: string): RankedCommand[] {
