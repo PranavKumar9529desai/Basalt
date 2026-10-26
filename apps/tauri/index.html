@@ -30,6 +30,7 @@
         document.documentElement.setAttribute("data-theme", __id);
         document.documentElement.dataset.themeMode = __mode;
         document.documentElement.classList.add(__mode === "dark" ? "theme-dark" : "theme-light");
+      } catch (e) {
         /* private-mode: provider falls back on mount */
       }
       try {

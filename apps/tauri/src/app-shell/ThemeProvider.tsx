@@ -4,11 +4,6 @@ import {
   type ThemeMeta,
   themes,
 } from "@workspace/theme/manifest";
-import {
-  clearMathCache,
-  clearMermaidCache,
-  refreshMermaidWidgets,
-} from "@workspace/editor";
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import type React from "react";
 import { createContext, useContext, useLayoutEffect, useMemo } from "react";
@@ -20,6 +15,7 @@ type ThemeContextValue = {
   themes: ThemeMeta[];
 };
 
+const STORAGE_KEY = "basalt.theme";
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 /**
@@ -92,9 +88,17 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       : initialThemeId;
   useLayoutEffect(() => {
     applyThemeAttributes(document.documentElement, themeId);
-    clearMermaidCache();
-    clearMathCache();
-    refreshMermaidWidgets();
+    try {
+      window.localStorage.setItem(STORAGE_KEY, themeId);
+    } catch {
+      /* ignore storage quota/security errors */
+    }
+    // Dynamic import keeps heavy editor chunk out of root entry (CONVENTIONS.md §2.5)
+    void import("@workspace/editor").then((m) => {
+      m.clearMermaidCache();
+      m.clearMathCache();
+      m.refreshMermaidWidgets();
+    });
   }, [themeId]);
 
   const value = useMemo<ThemeContextValue>(

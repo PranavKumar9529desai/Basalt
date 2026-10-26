@@ -126,13 +126,13 @@ export class MermaidWidget extends WidgetType {
   private readonly cacheVersion = svgCache.version;
   private dom: HTMLElement | null = null;
   private view: EditorView | null = null;
-  private readonly cacheKey: string;
+  private cacheKey: string;
 
   constructor(
     private readonly diagramText: string,
     public from: number,
     private readonly renderMode: RenderMode,
-    private readonly theme: string,
+    private theme: string,
     public isTrusted: boolean,
   ) {
     super();
@@ -164,13 +164,15 @@ export class MermaidWidget extends WidgetType {
   refresh(): void {
     if (!this.dom || !this.dom.isConnected || !this.view) return;
     const currentTrust = isMermaidVaultTrusted();
-    if (this.isTrusted !== currentTrust) {
+    const currentTheme = currentMermaidTheme();
+    if (this.isTrusted !== currentTrust || this.theme !== currentTheme) {
       this.isTrusted = currentTrust;
+      this.theme = currentTheme;
+      this.cacheKey = `${this.theme}:${this.diagramText}`;
       this.renderInto(this.dom, this.view);
       notifyEditorOfSizeChange(this.dom, this.view);
     }
   }
-
   toDOM(view: EditorView): HTMLElement {
     const container = document.createElement("div");
     this.dom = container;

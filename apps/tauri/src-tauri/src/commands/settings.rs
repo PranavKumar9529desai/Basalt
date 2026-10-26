@@ -91,6 +91,12 @@ pub(super) fn set_setting_impl(
 pub fn list_snippets(
     state: State<AppState>,
 ) -> AppResult<Vec<crate::core::workspace::SnippetMeta>> {
+    list_snippets_impl(&state)
+}
+
+pub(super) fn list_snippets_impl(
+    state: &AppState,
+) -> AppResult<Vec<crate::core::workspace::SnippetMeta>> {
     let session = state.session.read();
     let Some(vault_path) = session.as_ref().map(|s| s.path.as_path()) else {
         return Ok(Vec::new());
@@ -111,6 +117,16 @@ pub fn set_snippet_enabled(
 ) -> AppResult<crate::core::workspace::ThemeBundle> {
     use tauri::Emitter;
 
+    let bundle = set_snippet_enabled_impl(&id, enabled, &state)?;
+    let _ = app.emit("theme:bundle-updated", &bundle);
+    Ok(bundle)
+}
+
+pub(super) fn set_snippet_enabled_impl(
+    id: &str,
+    enabled: bool,
+    state: &AppState,
+) -> AppResult<crate::core::workspace::ThemeBundle> {
     let session = state.session.read();
     let vault_path = session
         .as_ref()
@@ -119,10 +135,7 @@ pub fn set_snippet_enabled(
     let db = state
         .current_workspace_db()
         .ok_or(crate::error::AppError::NoVault)?;
-    let bundle = db.set_snippet_enabled(&id, enabled, vault_path)?;
-
-    let _ = app.emit("theme:bundle-updated", &bundle);
-
+    let bundle = db.set_snippet_enabled(id, enabled, vault_path)?;
     Ok(bundle)
 }
 
@@ -143,5 +156,19 @@ mod tests {
             state.config.read().settings.get("theme").unwrap(),
             &serde_json::json!("nord")
         );
+    }
+
+    #[test]
+    fn list_snippets_returns_empty_when_no_vault() {
+        let state = AppState::default();
+        let res = list_snippets_impl(&state).expect("list_snippets without vault");
+        assert!(res.is_empty());
+    }
+
+    #[test]
+    fn set_snippet_enabled_fails_cleanly_without_vault() {
+        let state = AppState::default();
+        let res = set_snippet_enabled_impl("cards.css", true, &state);
+        assert!(matches!(res, Err(crate::error::AppError::NoVault)));
     }
 }

@@ -179,8 +179,11 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
   lines.push("  --input: var(--sat-layout-border);");
   lines.push("  --ring: var(--sat-accent-primary);");
   lines.push("  --radius: var(--sat-layout-radius-md);");
+  lines.push("  --sat-graph-node-focused: var(--sat-accent-primary);");
+  lines.push("  --sat-graph-tag: var(--sat-graph-node);");
+  lines.push("  --sat-graph-attachment: var(--sat-graph-node);");
+  lines.push("  --sat-graph-unresolved: var(--sat-text-muted);");
   lines.push("}");
-
   for (const theme of themes) {
     if (Object.keys(theme.overrides).length === 0) continue;
     const selector = `[data-theme="${theme.meta.id}"]`;
@@ -189,6 +192,90 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
     lines.push(...toCssVars(theme.overrides));
     lines.push("}");
   }
+
+  lines.push(`
+/* Shared thin scrollbar — used across search, palette, quick switcher, editor, and lists */
+.basalt-slim-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sat-layout-divider, #2b2d39) transparent;
+}
+.basalt-slim-scroll::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+.basalt-slim-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.basalt-slim-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 70%, transparent);
+}
+.basalt-slim-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--sat-layout-divider, #2b2d39);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sat-layout-divider) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 0.5rem;
+  height: 0.5rem;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 70%, transparent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sat-layout-divider, #2b2d39);
+}
+
+/* ── Palette motion (command palette + quick switcher) ─────────────────────── */
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    scale: 0.985;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    scale: 1;
+  }
+}
+
+@keyframes palette-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+    scale: 0.99;
+  }
+}
+
+[data-palette][data-open] {
+  animation: palette-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-palette][data-closed] {
+  animation: palette-out 90ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-palette][data-open],
+  [data-palette][data-closed] {
+    animation: none;
+  }
+}
+`);
 
   return `${lines.join("\n")}\n`;
 }

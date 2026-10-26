@@ -18,8 +18,8 @@ pub struct VaultRegistryEntry {
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppConfig {
     pub last_vault: Option<String>,
+    #[serde(default)]
     pub vaults: Vec<VaultRegistryEntry>,
-    /// Precomputed native splash RGB for last active workspace/theme
     #[serde(default)]
     pub cached_splash_rgb: Option<[u8; 3]>,
     /// Modular settings map for scalability (themes, extensions, etc.)

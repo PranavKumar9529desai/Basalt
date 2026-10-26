@@ -194,9 +194,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let theme_bundle = state
         .current_workspace_db()
         .and_then(|db| {
-            db.get_theme_bundle().ok().flatten().or_else(|| {
-                db.reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path)).ok()
-            })
+            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path)).ok()
         })
         .map(|b| b.compiled_css);
 
