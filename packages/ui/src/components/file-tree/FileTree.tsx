@@ -1,5 +1,4 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
 import { FileTreeNode, TREE_ROW_HEIGHT } from "./FileTreeNode";
@@ -80,9 +79,9 @@ export function FileTree<T extends FileNode = FileNode>({
   }, [selectedId, virtualizer]);
 
   return (
-    <ScrollArea
-      viewportRef={scrollRef}
-      className={cn("flex-1 h-full", className)}
+    <div
+      ref={scrollRef}
+      className={cn("flex-1 h-full overflow-y-auto overflow-x-hidden", className)}
       onContextMenu={(e) => {
         if (!onBackgroundContextMenu) return;
         const target = e.target as HTMLElement;
@@ -136,6 +135,6 @@ export function FileTree<T extends FileNode = FileNode>({
           })}
         </div>
       )}
-    </ScrollArea>
+    </div>
   );
 }

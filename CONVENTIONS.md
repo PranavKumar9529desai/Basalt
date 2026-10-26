@@ -505,10 +505,13 @@ export interface TabModel {
 export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 ```
 
-### 7.3 Virtualize lists over ~100 items
+### 7.3 Virtualize lists over ~100 items & Keep Rows Dumb
 
 Use `@tanstack/react-virtual` for file trees, search results, backlinks.
 
+**🚫 NEVER put Radix UI primitives inside virtualized item rows:**
+- Radix components (`<Tooltip>`, `<DropdownMenu>`, `<ScrollArea>`) attach DOM portal containers, window listeners, and ResizeObservers. Mounting them in virtualized loops causes severe DOM node explosions (thousands of elements) and forced layout reflows during scroll.
+- In virtualized lists, rows MUST be 100% dumb HTML tags. Use native browser `title="..."` for tooltips and native CSS `overflow-y: auto` for scroll viewports.
 ### 7.4 Batch IPC calls
 
 Never call `invoke()` N times in a loop when one batched call works.
@@ -521,6 +524,18 @@ const SettingsPanel = lazy(() => import("./SettingsPanel"));
   <SettingsPanel />
 </Suspense>;
 ```
+
+### 7.6 Bounded Analytical Queries in Rust
+
+Background analytical queries triggered by note navigation (e.g. `get_unlinked_mentions`, backlink excerpts):
+- MUST reject high-frequency stopword terms ($< 3$ characters, e.g. `A`, `to`, `1`).
+- MUST bound candidate disk scans (e.g. `take(100)` or `take(50)`) and parallelize reads via Rayon `par_iter()`. Never run unbounded sequential disk reads across the vault.
+
+### 7.7 Non-Blocking Navigation (Write-Behind Cache)
+
+Note switching must be instantaneous memory-to-memory state transitions:
+- Tab switches in `EditorController.showTab` MUST NOT synchronously await file writes, Tantivy indexing, or `workspace.redb` transaction syncs.
+- Capture dirty state in the in-memory document cache and flush persistence asynchronously in the background.
 
 ---
 

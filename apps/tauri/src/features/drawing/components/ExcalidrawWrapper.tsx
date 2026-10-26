@@ -64,6 +64,20 @@ export async function seedDefaultLibraries(
   }
 }
 
+export function scheduleSeedDefaultLibraries(
+  api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
+): void {
+  if (librariesSeeded) return;
+  const runner = () => {
+    void seedDefaultLibraries(api);
+  };
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(runner, { timeout: 2500 });
+  } else {
+    setTimeout(runner, 1200);
+  }
+}
+
 /**
  * Decorate text elements whose content parses as a `[[wiki]]` link with a
  * clickable `element.link`. Pure function over the elements array — returns
@@ -163,7 +177,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   const handleApiReady = useCallback(
     (api: ExcalidrawImperativeAPI) => {
       apiRef.current = api;
-      void seedDefaultLibraries(api);
+      scheduleSeedDefaultLibraries(api);
       onApiReady?.(api);
     },
     [onApiReady],

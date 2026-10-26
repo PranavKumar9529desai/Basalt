@@ -16,6 +16,7 @@ use basalt_graph::NodeId;
 use basalt_parser::{markdown_note_target, normalize_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::{stem_lower, CompactString, VaultPath};
 use serde::Serialize;
+use rayon::prelude::*;
 
 use crate::vault::Vault;
 
@@ -111,29 +112,32 @@ impl Vault {
         let meta = self.metadata(path);
         let aliases: &[CompactString] = meta.map_or(&[][..], |m| m.aliases.as_slice());
 
-        self.backlink_sources(path)
-            .into_iter()
+        let sources = self.backlink_sources(path);
+        let mut results: Vec<BacklinkContext> = sources
+            .par_iter()
             .filter_map(|src| {
-                let fs_path = match (vault_root, VaultPath::new(&src)) {
+                let fs_path = match (vault_root, VaultPath::new(src)) {
                     (Some(root), Ok(vp)) => vp.to_fs_path(root),
-                    _ => PathBuf::from(&src),
+                    _ => PathBuf::from(src),
                 };
                 let content = std::fs::read_to_string(&fs_path)
-                    .or_else(|_| std::fs::read_to_string(&src))
+                    .or_else(|_| std::fs::read_to_string(src))
                     .ok()?;
                 let mentions = mention_lines(&content, path, aliases);
-                let name = Path::new(&src)
+                let name = Path::new(src)
                     .file_name()
                     .and_then(|n| n.to_str())
-                    .unwrap_or(&src)
+                    .unwrap_or(src)
                     .to_string();
                 Some(BacklinkContext {
-                    path: src,
+                    path: src.clone(),
                     name,
                     mentions,
                 })
             })
-            .collect()
+            .collect();
+        results.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        results
     }
     /// Collect all forward links from notes whose target does not resolve to any existing note.
     /// Returns: HashMap<source_abs_path, HashMap<target, count>>
@@ -176,7 +180,11 @@ impl Vault {
         let Some(stem) = Path::new(path).file_stem().and_then(|s| s.to_str()) else {
             return Vec::new();
         };
-        if stem.is_empty() {
+        // Unlinked mentions for single/double-character stems (e.g. "a", "to", "1")
+        // are pathological stopwords: scanning 25,000 files for single characters
+        // matches nearly every word, creates massive noise, and locks the application.
+        const MIN_UNLINKED_TERM_LEN: usize = 3;
+        if stem.trim().chars().count() < MIN_UNLINKED_TERM_LEN {
             return Vec::new();
         }
 
@@ -184,7 +192,7 @@ impl Vault {
         if let Some(meta) = self.metadata(path) {
             terms.extend(meta.aliases.iter().map(|s| s.to_string()));
         }
-        terms.retain(|term| !term.is_empty());
+        terms.retain(|term| term.trim().chars().count() >= MIN_UNLINKED_TERM_LEN);
         terms.sort_unstable();
         terms.dedup();
         terms
@@ -211,33 +219,42 @@ impl Vault {
             return Vec::new();
         }
 
-        let mut results = Vec::new();
-        for src_path in candidate_paths {
-            if src_path == path || self.metadata(src_path).is_none() {
-                continue;
-            }
-            let fs_path = match (vault_root, VaultPath::new(src_path)) {
-                (Some(root), Ok(vp)) => vp.to_fs_path(root),
-                _ => PathBuf::from(src_path),
-            };
-            let content_res =
-                std::fs::read_to_string(&fs_path).or_else(|_| std::fs::read_to_string(src_path));
-            if let Ok(content) = content_res {
+        // Bound candidate scanning to 100 files to prevent unbounded disk thrashing
+        // in large vaults when a search term matches thousands of files.
+        const MAX_UNLINKED_CANDIDATES: usize = 100;
+        let valid_candidates: Vec<&String> = candidate_paths
+            .iter()
+            .filter(|src_path| *src_path != path && self.metadata(src_path).is_some())
+            .take(MAX_UNLINKED_CANDIDATES)
+            .collect();
+
+        let mut results: Vec<BacklinkContext> = valid_candidates
+            .par_iter()
+            .filter_map(|src_path| {
+                let fs_path = match (vault_root, VaultPath::new(src_path)) {
+                    (Some(root), Ok(vp)) => vp.to_fs_path(root),
+                    _ => PathBuf::from(src_path),
+                };
+                let content = std::fs::read_to_string(&fs_path)
+                    .or_else(|_| std::fs::read_to_string(src_path))
+                    .ok()?;
                 let mentions = unlinked_mention_lines(&content, &terms);
-                if !mentions.is_empty() {
+                if mentions.is_empty() {
+                    None
+                } else {
                     let name = Path::new(src_path)
                         .file_name()
                         .and_then(|n| n.to_str())
                         .unwrap_or(src_path)
                         .to_string();
-                    results.push(BacklinkContext {
-                        path: src_path.clone(),
+                    Some(BacklinkContext {
+                        path: (*src_path).clone(),
                         name,
                         mentions,
-                    });
+                    })
                 }
-            }
-        }
+            })
+            .collect();
         results.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         results
     }
@@ -695,5 +712,21 @@ mod tests {
             .unlinked_mentions(&target, &vault.note_paths())
             .iter()
             .all(|entry| entry.path != source));
+    }
+
+    #[test]
+    fn short_stems_are_pruned_from_unlinked_mentions() {
+        let (_dir, vault) = fixture(&[
+            ("a.md", "Short note name"),
+            ("to.md", "Two letter name"),
+            ("source.md", "This has an a and refers to things."),
+        ]);
+        let target_a = _dir.join("a.md").to_str().unwrap().to_string();
+        let target_to = _dir.join("to.md").to_str().unwrap().to_string();
+        assert!(vault.unlinked_mention_terms(&target_a).is_empty());
+        assert!(vault.unlinked_mention_terms(&target_to).is_empty());
+        assert!(vault
+            .unlinked_mentions(&target_a, &vault.note_paths())
+            .is_empty());
     }
 }

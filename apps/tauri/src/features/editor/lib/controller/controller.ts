@@ -901,11 +901,13 @@ export class EditorController {
 
     // Leaving a different document: flush ITS unsaved edits to ITS path before
     // the view swaps. Its cache entry stays — it is keyed by that document.
+    // Leaving a different document: flush ITS unsaved edits to ITS path in the background.
+    // Its cache entry stays — it is keyed by that document. Capturing the state before
+    // the swap ensures the save persists the exact edits without blocking the incoming note.
     const outgoing = this.appliedDoc?.docKey;
     if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
-      // Through the SAVE pipeline: lint mirroring, single-flight and timer
-      // disarm come with it (a bare write skipped all three).
-      await this.executeSave(outgoing);
+      if (this.view) this.docs.set(outgoing, this.view.state);
+      void this.executeSave(outgoing);
     }
 
     // Same document, new path (rename/move): the store keeps the epoch, so the

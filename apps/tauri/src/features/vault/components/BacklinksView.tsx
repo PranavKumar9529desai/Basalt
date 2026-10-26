@@ -6,11 +6,6 @@ import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Separator } from "@workspace/ui/components/ui/separator";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@workspace/ui/components/ui/tooltip";
 
 const SECTION_TITLE_STYLE: CSSProperties = {
   fontSize: "11px",
@@ -195,29 +190,21 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                 >
                   <div className="px-1.5 pb-1">
                     {/* Note heading — opens the note itself */}
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => onOpenNote(entry.path)}
-                            className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
-                          >
-                            <span className="truncate flex-1 text-left">
-                              {entry.name}
-                            </span>
-                            <span className="text-[11px] font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
-                              {entry.mentions.length}
-                            </span>
-                          </Button>
-                        }
-                      />
-                      <TooltipContent side="right">
-                        <span className="break-words">{entry.path}</span>
-                      </TooltipContent>
-                    </Tooltip>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      title={entry.path}
+                      onClick={() => onOpenNote(entry.path)}
+                      className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
+                    >
+                      <span className="truncate flex-1 text-left">
+                        {entry.name}
+                      </span>
+                      <span className="text-[11px] font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
+                        {entry.mentions.length}
+                      </span>
+                    </Button>
 
                     {entry.mentions.length === 0 ? (
                       <p className="border-l border-[var(--sat-layout-border)] ml-3 pl-2 py-0.5 text-[11px] italic text-[var(--sat-text-muted)] leading-5">
@@ -227,28 +214,20 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       <ul className="border-l border-[var(--sat-layout-border)] ml-3 pl-2 my-0.5 space-y-0.5">
                         {entry.mentions.map((m) => (
                           <li key={m.line}>
-                            <Tooltip>
-                              <TooltipTrigger
-                                render={
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="xs"
-                                    onClick={() =>
-                                      onOpenNote(entry.path, m.line)
-                                    }
-                                    className="w-full justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-6 leading-normal truncate"
-                                  >
-                                    <span className="truncate">
-                                      {m.excerpt}
-                                    </span>
-                                  </Button>
-                                }
-                              />
-                              <TooltipContent side="right">
-                                Line {m.line}
-                              </TooltipContent>
-                            </Tooltip>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              title={`Line ${m.line}`}
+                              onClick={() =>
+                                onOpenNote(entry.path, m.line)
+                              }
+                              className="w-full justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-6 leading-normal truncate"
+                            >
+                              <span className="truncate">
+                                {m.excerpt}
+                              </span>
+                            </Button>
                           </li>
                         ))}
                       </ul>
@@ -306,24 +285,16 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                   }}
                   className="flex items-center gap-1 px-1.5"
                 >
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => onOpenNote(entry.path, mention.line)}
-                          className="min-w-0 flex-1 justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
-                        >
-                          <span className="truncate">{mention.excerpt}</span>
-                        </Button>
-                      }
-                    />
-                    <TooltipContent side="right">
-                      {entry.name} · Line {mention.line}
-                    </TooltipContent>
-                  </Tooltip>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    title={`${entry.name} · Line ${mention.line}`}
+                    onClick={() => onOpenNote(entry.path, mention.line)}
+                    className="min-w-0 flex-1 justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
+                  >
+                    <span className="truncate">{mention.excerpt}</span>
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"
