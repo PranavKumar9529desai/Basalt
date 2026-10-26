@@ -303,6 +303,24 @@ fn boot_blocking(
     Ok(())
 }
 
+/// True when the vault has at least one plugin manifest. Boot creates a
+/// Wasmtime engine even for an empty plugin directory; checking the directory
+/// first keeps that cost off the idle path. `ensure_booted` still boots on the
+/// first plugin command if a plugin is installed later.
+fn vault_has_plugins(vault_path: &str) -> bool {
+    let dir = plugins_dir(vault_path);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.filter_map(Result::ok).any(|entry| {
+        entry
+            .file_type()
+            .map(|kind| kind.is_dir())
+            .unwrap_or(false)
+            && entry.path().join("manifest.json").is_file()
+    })
+}
+
 /// Fire-and-forget host boot for a freshly opened vault; called from the boot
 /// pipeline so plugin startup overlaps the webview instead of adding to TTI.
 pub fn dispatch_boot(state: &AppState, vault_path: &str) {
@@ -313,6 +331,10 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
         }
     }
     drop(guard);
+    if !vault_has_plugins(vault_path) {
+        eprintln!("[plugin] no plugin manifests; host boot deferred");
+        return;
+    }
     let plugins = state.plugins.clone();
     let vault_path = vault_path.to_string();
     let ports = PluginPorts::from_state(state);
@@ -331,6 +353,9 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
 /// touching the host; the vault is read from app state, never passed in.
 pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
     let vault_path = current_vault(state)?;
+    if !vault_has_plugins(&vault_path) {
+        return Ok(());
+    }
     // Fast path — a boot in flight waits on BOOT_LOCK inside boot_blocking and
     // then reuses the stored host, so this cannot double-compile.
     let slots = {
