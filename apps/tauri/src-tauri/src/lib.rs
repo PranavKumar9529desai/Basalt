@@ -229,16 +229,6 @@ pub fn run() {
     // Single-origin SPA: Chromium's spare renderer is pure idle overhead here.
     // Obsidian disables the same feature on its desktop client.
     runtime = runtime.disable_features(["SpareRendererForSitePerProcess"]);
-    // Wayland sessions otherwise fall back to Chromium's X11 Ozone backend,
-    // which costs ~55 MB in the GPU process on this machine. Prefer Wayland
-    // when the session advertises it; X11 remains the fallback.
-    #[cfg(target_os = "linux")]
-    if std::env::var("XDG_SESSION_TYPE")
-        .map(|value| value.eq_ignore_ascii_case("wayland"))
-        .unwrap_or(false)
-    {
-        runtime = runtime.command_line_arg("ozone-platform", Some("wayland"));
-    }
     // Pre-document Chromium clear colour: the active theme's
     // `--sat-surface-1`. `CefSettings.background_color` is the process-wide
     // value CEF clears to "before a document is loaded";
