@@ -65,6 +65,7 @@ fn superseded_boot(timings: HashMap<String, u64>) -> BootResult {
         workspace: Default::default(),
         timings,
         indexing: false,
+        theme_bundle: None,
     }
 }
 
@@ -111,8 +112,9 @@ pub struct BootResult {
     pub timings: HashMap<String, u64>,
     /// ADR-046: `true` when Tier 2 background indexing is in progress.
     /// The frontend uses this to show the search banner and graph progress
-    /// indicator. `false` when the vault was fully loaded from cache (Mode 1).
     pub indexing: bool,
+    /// Pre-compiled custom theme CSS + active snippets from redb.
+    pub theme_bundle: Option<String>,
 }
 
 #[tauri::command]

@@ -8,6 +8,7 @@
 // Ctrl+, / Ctrl+Shift+T and hides them from the palette.
 import "./lib/commands";
 export { AppearanceEffects } from "./lib/appearance-effects";
+export { applyThemeBundle } from "./lib/theme-bundle";
 export { CommunityPluginContext } from "./lib/communityPluginContext";
 export { useSettingsModalStore } from "./store";
 export { useLiveThemePreviewStore } from "./lib/useLiveThemePreview";

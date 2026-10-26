@@ -73,8 +73,15 @@ export function refreshMermaidWidgets(): void {
 // change without a hard-coded theme. Defaults to "dark".
 // ---------------------------------------------------------------------------
 
+export function currentMermaidTheme(): "dark" | "default" {
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.dataset.themeMode === "light"
+    ? "default"
+    : "dark";
+}
+
 export const mermaidThemeFacet = Facet.define<string, string>({
-  combine: (values) => values[0] ?? "dark",
+  combine: (values) => (values.length > 0 ? values[0] : currentMermaidTheme()),
 });
 
 // ---------------------------------------------------------------------------
@@ -411,5 +418,7 @@ export const mermaidBlockSpec: BlockWidgetSpec<MermaidModel> = {
   render: renderWidget,
 };
 
-/** Default theme facet value — "dark" matches Basalt's default dark theme. */
-export const defaultMermaidTheme: Extension = mermaidThemeFacet.of("dark");
+export const defaultMermaidTheme: Extension = mermaidThemeFacet.compute(
+  [],
+  () => currentMermaidTheme(),
+);

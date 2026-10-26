@@ -33,6 +33,11 @@ export {
   refreshTaskQueryWidgets,
 } from "./block-widgets/task-query-widget";
 export { refreshBlockWidgets } from "./block-widgets/query-refresh";
+export {
+  clearMermaidCache,
+  refreshMermaidWidgets,
+} from "./block-widgets/mermaid-widget";
+export { clearMathCache } from "./block-widgets/math-widget";
 export type {
   TaskQuery,
   TaskRowActionFn,

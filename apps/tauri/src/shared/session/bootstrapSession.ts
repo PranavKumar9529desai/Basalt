@@ -1,5 +1,5 @@
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
-import { initSettings } from "../../features/settings";
+import { initSettings, applyThemeBundle } from "../../features/settings";
 import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
 import { initWorkspaceSnapshot } from "../workspacePersistence";
 import { useWorkspaceToggleStore } from "../useWorkspaceToggleStore";
@@ -44,4 +44,7 @@ export function bootstrapSession(boot: BootResult): void {
 
   // 7. Initialize open folders in vault tree store
   useVaultTreeStore.getState().setOpenFolders(boot.workspace?.treeExpandedFolders ?? []);
+
+  // 8. Apply pre-compiled vault theme bundle from redb
+  applyThemeBundle(boot.theme_bundle);
 }

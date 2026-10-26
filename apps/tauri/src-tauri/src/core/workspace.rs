@@ -7,7 +7,7 @@ use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
 
-const WORKSPACE_DB_VERSION: u64 = 2;
+const WORKSPACE_DB_VERSION: u64 = 3;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
@@ -18,11 +18,18 @@ const VAULT_SETTINGS_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("vault_settings");
 const ONBOARDING_STATE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("onboarding_state");
+pub const SNIPPET_CACHE_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("snippet_cache");
+pub const THEME_CACHE_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("theme_cache");
+pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("theme_bundle");
 mod named;
 mod onboarding_state;
 mod paths;
 mod persistence;
 mod recovery;
+mod theme;
 mod vault_settings;
 
 pub use named::NAMED_WORKSPACES_TABLE;
@@ -31,6 +38,7 @@ pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
 pub use vault_settings::VaultSettingsError;
+pub use theme::{SnippetMeta, ThemeBundle};
 
 #[derive(Debug, Error)]
 pub enum WorkspaceDbError {
@@ -110,6 +118,15 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .open_table(ONBOARDING_STATE_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(SNIPPET_CACHE_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(THEME_CACHE_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(THEME_BUNDLE_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .commit()

@@ -1,0 +1,62 @@
+/* packages/ui/src/styles/obsidian-bridge.css */
+/* Bidirectional Obsidian ↔ SAT token bridge (ADR-001 / Obsidian theme compatibility) */
+
+@layer basalt-base, obsidian-bridge, basalt-theme, basalt-snippets;
+
+@layer obsidian-bridge {
+  :root {
+    /* Map SAT tokens to Obsidian variables (for plugins, callouts, markdown preview) */
+    --background-primary: var(--sat-surface-1);
+    --background-primary-alt: var(--sat-surface-2);
+    --background-secondary: var(--sat-surface-2);
+    --background-secondary-alt: var(--sat-surface-3);
+    --background-modifier-border: var(--sat-layout-border);
+    --background-modifier-border-hover: color-mix(in srgb, var(--sat-layout-border) 80%, white);
+    --background-modifier-hover: color-mix(in srgb, var(--sat-text-primary) 8%, transparent);
+    --background-modifier-active-hover: color-mix(in srgb, var(--sat-accent-primary) 12%, transparent);
+
+    --text-normal: var(--sat-text-primary);
+    --text-muted: var(--sat-text-muted);
+    --text-faint: color-mix(in srgb, var(--sat-text-muted) 60%, transparent);
+    --text-accent: var(--sat-accent-primary);
+    --text-accent-hover: var(--sat-accent-strong);
+    --text-on-accent: var(--sat-text-inverse, #ffffff);
+
+    --interactive-normal: var(--sat-surface-1);
+    --interactive-hover: var(--sat-surface-2);
+    --interactive-accent: var(--sat-accent-primary);
+    --interactive-accent-hover: var(--sat-accent-strong);
+
+    --font-interface: var(--sat-font-sans, system-ui, sans-serif);
+    --font-text: var(--sat-font-prose, var(--sat-font-sans, system-ui, sans-serif));
+    --font-monospace: var(--sat-font-mono, monospace);
+
+    --h1-color: var(--sat-editor-heading1, var(--sat-text-primary));
+    --h2-color: var(--sat-editor-heading2, var(--sat-text-primary));
+    --h3-color: var(--sat-editor-heading3, var(--sat-text-primary));
+    --h4-color: var(--sat-editor-heading4, var(--sat-text-primary));
+    --h5-color: var(--sat-editor-heading5, var(--sat-text-primary));
+    --h6-color: var(--sat-editor-heading6, var(--sat-text-primary));
+
+    --inline-title-color: var(--sat-text-primary);
+    --caret-color: var(--sat-editor-caret, var(--sat-accent-primary));
+    --checkbox-color: var(--sat-accent-primary);
+    --table-border-color: var(--sat-layout-border);
+    --divider-color: var(--sat-layout-border);
+    --modal-background: var(--sat-surface-1);
+    --prompt-background: var(--sat-surface-1);
+  }
+
+  /* When an Obsidian theme overrides --background-primary, cascade into --sat-* */
+  .theme-dark,
+  .theme-light {
+    --sat-surface-1: var(--background-primary, #0d0e12);
+    --sat-surface-2: var(--background-primary-alt, var(--background-secondary, #13151a));
+    --sat-surface-3: var(--background-secondary-alt, var(--background-secondary, #1a1d24));
+    --sat-text-primary: var(--text-normal, #f1f2f6);
+    --sat-text-muted: var(--text-muted, #8b92a5);
+    --sat-accent-primary: var(--interactive-accent, var(--text-accent, #6366f1));
+    --sat-accent-strong: var(--interactive-accent-hover, var(--text-accent-hover, #4f46e5));
+    --sat-layout-border: var(--background-modifier-border, #262933);
+  }
+}

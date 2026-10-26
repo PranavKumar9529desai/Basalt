@@ -139,7 +139,7 @@ use commands::{
     get_workspace_snapshot,
     classify_entry, open_in_system,
     list_all_deleted_file_paths, list_deleted_files, list_named_workspaces, list_plugins,
-    list_templates, list_vaults, load_bookmarks, load_named_workspace,
+    list_snippets, list_templates, list_vaults, load_bookmarks, load_named_workspace,
     canvas_anchor, move_paths, open_canvas, open_daily_note, open_note, open_vault_dialog,
     parse_calendar_content, parse_drawing, parse_kanban_content,
     plugin_ui_prompt_result, purge_expired_deleted_files, read_calendar, read_drawing, read_kanban,
@@ -148,7 +148,7 @@ use commands::{
     restore_deleted_file, run_plugin_command, run_query, save_attachment,
     save_bookmarks, save_calendar, save_canvas, save_drawing, save_kanban, save_named_workspace,
     save_note, save_workspace_snapshot, search_content, search_files, serialize_drawing,
-    set_plugin_enabled, set_setting, set_vault, tag_delete, tag_rename, toggle_task, update_task,
+    set_plugin_enabled, set_setting, set_snippet_enabled, set_vault, tag_delete, tag_rename, toggle_task, update_task,
     write_dev_report, get_clock_anchor,
 };
 
@@ -219,8 +219,7 @@ pub fn run() {
     // unknown ids fall back to the dark baseline, matching the frontend's
     // `DEFAULTS.theme`. Both consumers below take the same resolved value, so
     // the native window and Chromium's pre-document clear can never disagree.
-    let theme_id = config::theme_from_disk();
-    let (splash_r, splash_g, splash_b) = core::theme_surface::surface_rgb(&theme_id);
+    let (splash_r, splash_g, splash_b) = config::splash_rgb_from_disk();
 
     // X11 backend never reads the compositor's fractional scale; forward it so
     // 1 CSS px == 1 logical px. Rationale + measurement: docs/CURRENT_WORK.md.
@@ -444,6 +443,8 @@ pub fn run() {
             revert_obsidian_import,
             dismiss_obsidian_import,
             set_setting,
+            list_snippets,
+            set_snippet_enabled,
             get_system_fonts,
             get_tti_marks,
             get_clock_anchor,

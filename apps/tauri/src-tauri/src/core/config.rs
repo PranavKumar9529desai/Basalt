@@ -18,8 +18,10 @@ pub struct VaultRegistryEntry {
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppConfig {
     pub last_vault: Option<String>,
-    #[serde(default)]
     pub vaults: Vec<VaultRegistryEntry>,
+    /// Precomputed native splash RGB for last active workspace/theme
+    #[serde(default)]
+    pub cached_splash_rgb: Option<[u8; 3]>,
     /// Modular settings map for scalability (themes, extensions, etc.)
     #[serde(default)]
     pub settings: std::collections::HashMap<String, serde_json::Value>,
@@ -59,6 +61,25 @@ pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
         }
     }?;
     Some(base.join(APP_IDENTIFIER))
+}
+
+/// Pre-paint window background RGB, read before the Tauri builder exists so the
+/// main window can be created already carrying the right clear colour.
+/// Prefers `cached_splash_rgb`, otherwise derives from `settings["theme"]`.
+pub fn splash_rgb_from_disk() -> (u8, u8, u8) {
+    let Some(data_dir) = app_data_dir_from_disk() else {
+        return crate::core::theme_surface::ROOT_SURFACE_RGB;
+    };
+    let config = read_config_at(&data_dir.join("config.json"));
+    if let Some([r, g, b]) = config.cached_splash_rgb {
+        return (r, g, b);
+    }
+    let theme_id = config
+        .settings
+        .get("theme")
+        .and_then(|value| value.as_str())
+        .unwrap_or("dark");
+    crate::core::theme_surface::surface_rgb(theme_id)
 }
 
 /// Theme id for the pre-paint window colour, read before the Tauri builder

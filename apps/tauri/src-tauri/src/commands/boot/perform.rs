@@ -72,6 +72,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 workspace: Default::default(),
                 timings,
                 indexing: false,
+                theme_bundle: None,
             };
             state.publish_ready(generation, Arc::new(result.clone()));
             return Ok(result);
@@ -101,6 +102,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             workspace: Default::default(),
             timings,
             indexing: false,
+            theme_bundle: None,
         };
         state.publish_ready(generation, Arc::new(result.clone()));
         return Ok(result);
@@ -189,6 +191,15 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         return Ok(superseded_boot(timings));
     }
 
+    let theme_bundle = state
+        .current_workspace_db()
+        .and_then(|db| {
+            db.get_theme_bundle().ok().flatten().or_else(|| {
+                db.reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path)).ok()
+            })
+        })
+        .map(|b| b.compiled_css);
+
     // ADR-046: Two-tier boot — branch on cache state. Mode 1 (warm): cached
     // count + background populate, instant boot. Mode 2 (cold): return
     // immediately; the background loader walks and indexes.
@@ -213,6 +224,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             workspace,
             timings,
             indexing: false,
+            theme_bundle: theme_bundle.clone(),
         };
         // The loader settles the stage when the redb-derived tree bytes are
         // published — the result rides along for that publish.
@@ -244,6 +256,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
             workspace,
             timings,
             indexing: true,
+            theme_bundle,
         };
         // Tier 2: fused background indexer (parse once → NoteGraph + Tantivy).
         // It walks the vault itself, so nothing here touches the filesystem.
