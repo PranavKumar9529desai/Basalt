@@ -383,7 +383,10 @@ async function main() {
     cdp = connect(wsUrl);
     await cdp.opened;
 
-    const summaryPath = `${process.env.BASALT_REPORTS_DIR ?? "/tmp/basalt-reports"}/benchmarks-summary.md`;
+    const reportsDir =
+      process.env.BASALT_REPORTS_DIR ??
+      `${process.env.TMPDIR ?? "/tmp"}/basalt-reports`;
+    const summaryPath = `${reportsDir}/benchmarks-summary.md`;
     let benchBefore = 0;
     try {
       benchBefore = statSync(summaryPath).mtimeMs;
