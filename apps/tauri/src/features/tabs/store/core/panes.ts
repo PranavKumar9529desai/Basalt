@@ -135,6 +135,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
       }));
       // A dropped tab becomes a persistent tab in the new pane — never a
       // preview that preview-eviction could silently reclaim.
+      // preview that preview-eviction could silently reclaim.
       return {
         root,
         tabs: {

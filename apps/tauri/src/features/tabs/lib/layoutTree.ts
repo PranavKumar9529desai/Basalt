@@ -105,26 +105,104 @@ export function mapLeaves(
   return changed ? { ...root, children } : root;
 }
 
+export const MIN_PANE_FRACTION = 0.10; // 10% minimum partition fraction (ADR-087)
+
 /**
- * Recursively remove leaves whose tabGroup has zero tabIds. After removal,
- * any split with a single child is unwrapped to that child. Used at v2
- * hydration to heal persisted snapshots containing empty splits (e.g. an
- * accidental split with no active tab that persisted across sessions).
+ * Normalize an array of split child sizes so that:
+ * 1. Each size is >= MIN_PANE_FRACTION
+ * 2. The sum of all sizes is exactly 1.0 (within floating point precision)
  */
-export function pruneEmptyLeaves(root: LayoutNode): LayoutNode {
-  if (root.type === "leaf") return root;
-  const pruned = root.children
-    .map((child) => pruneEmptyLeaves(child))
+export function normalizeSplitSizes(sizes: (number | undefined)[]): number[] {
+  const count = sizes.length;
+  if (count <= 1) return [1.0];
+
+  const defaultShare = 1 / count;
+  const raw = sizes.map((s) =>
+    typeof s === "number" && Number.isFinite(s) && s > 0 ? s : defaultShare,
+  );
+
+  const rawSum = raw.reduce((acc, s) => acc + s, 0);
+  let normalized = rawSum > 0 ? raw.map((s) => s / rawSum) : raw.map(() => defaultShare);
+
+  if (count * MIN_PANE_FRACTION <= 1.0) {
+    let underCount = 0;
+    let excess = 0;
+    for (let i = 0; i < count; i++) {
+      if (normalized[i] < MIN_PANE_FRACTION) {
+        excess += MIN_PANE_FRACTION - normalized[i];
+        normalized[i] = MIN_PANE_FRACTION;
+        underCount++;
+      }
+    }
+    if (underCount > 0 && excess > 0) {
+      const remainingCount = count - underCount;
+      if (remainingCount > 0) {
+        const deduction = excess / remainingCount;
+        for (let i = 0; i < count; i++) {
+          if (normalized[i] > MIN_PANE_FRACTION) {
+            normalized[i] = Math.max(MIN_PANE_FRACTION, normalized[i] - deduction);
+          }
+        }
+      }
+    }
+  }
+
+  const finalSum = normalized.reduce((acc, s) => acc + s, 0);
+  return finalSum > 0 ? normalized.map((s) => s / finalSum) : normalized.map(() => defaultShare);
+}
+
+/**
+ * Immutable self-healing normalizer for the layout tree (ADR-087).
+ * Enforces:
+ * 1. Leaf Minimality: Prunes empty leaves unless the tree collapses to 0 leaves.
+ * 2. Root Void Guard: Never returns null or an empty split; falls back to an empty root leaf.
+ * 3. Split Branch Degree Constraint: Splits with < 2 children are unwrapped or collapsed.
+ * 4. Normalized Partition Geometry: All sibling sizes sum to exactly 1.0.
+ */
+export function healLayoutTree(node: LayoutNode | null): LayoutNode {
+  if (!node) return createLeaf([]);
+
+  if (node.type === "leaf") {
+    return node;
+  }
+
+  // 1. Recursively heal children
+  const healedChildren = node.children
+    .map((c) => healLayoutTree(c))
     .filter(
       (child): child is LayoutNode =>
         child.type !== "leaf" || child.tabGroup.tabIds.length > 0,
     );
-  if (pruned.length === 0) {
-    const leaves = collectLeaves(root);
-    return leaves[0] ?? root;
+
+  // 2. Structural collapses
+  if (healedChildren.length === 0) {
+    return createLeaf([]);
   }
-  if (pruned.length === 1) return pruned[0];
-  return { ...root, children: pruned };
+
+  if (healedChildren.length === 1) {
+    const single = healedChildren[0];
+    return { ...single, size: node.size ?? 1.0 };
+  }
+
+  // 3. Normalize partition sizes across sibling children
+  const normalizedSizes = normalizeSplitSizes(healedChildren.map((c) => c.size));
+  const sizedChildren = healedChildren.map((child, i) => ({
+    ...child,
+    size: normalizedSizes[i],
+  }));
+
+  return {
+    ...node,
+    children: sizedChildren,
+  };
+}
+
+/**
+ * Recursively remove leaves whose tabGroup has zero tabIds and normalize tree geometry.
+ * Delegates to healLayoutTree (ADR-087).
+ */
+export function pruneEmptyLeaves(root: LayoutNode): LayoutNode {
+  return healLayoutTree(root);
 }
 
 /** Find the parent split of a leaf. */

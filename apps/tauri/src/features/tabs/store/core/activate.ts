@@ -92,15 +92,30 @@ export const createActivateSlice: StateCreator<
 
   setTabTitle: (tabId, title) => {
     set((state) => {
-      const tab = state.tabs[tabId];
-      if (!tab || tab.title === title) return state;
-      return {
-        tabs: {
-          ...state.tabs,
-          [tabId]: { ...tab, title },
-        },
-        persistVersion: state.persistVersion + 1,
-      };
+      const targetTab = state.tabs[tabId];
+      if (!targetTab) return state;
+      const targetPath = targetTab.path;
+      if (!targetPath) {
+        if (targetTab.title === title) return state;
+        return {
+          tabs: {
+            ...state.tabs,
+            [tabId]: { ...targetTab, title },
+          },
+          persistVersion: state.persistVersion + 1,
+        };
+      }
+      let changed = false;
+      const nextTabs = { ...state.tabs };
+      for (const [id, tab] of Object.entries(state.tabs)) {
+        if (tab.path === targetPath && tab.title !== title) {
+          nextTabs[id] = { ...tab, title };
+          changed = true;
+        }
+      }
+      return changed
+        ? { tabs: nextTabs, persistVersion: state.persistVersion + 1 }
+        : state;
     });
   },
   setLinkedGroup: (tabId, group) => {

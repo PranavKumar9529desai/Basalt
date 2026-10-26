@@ -50,6 +50,8 @@ export function SplitPane({
       const rect = container.getBoundingClientRect();
       const axisSize = isVertical ? rect.width : rect.height;
       const startSizes = [...current];
+      let pendingSizes = [...startSizes];
+      let rafId: number | null = null;
 
       const onMove = (ev: MouseEvent) => {
         const pos = isVertical ? ev.clientX - rect.left : ev.clientY - rect.top;
@@ -64,16 +66,35 @@ export function SplitPane({
         const sashPos = Math.max(lo, Math.min(hi, posFrac));
 
         const diff = sashPos - prevEnd;
-        const newSizes = [...startSizes];
-        newSizes[sashIndex] += diff;
-        newSizes[sashIndex + 1] -= diff;
+        pendingSizes = [...startSizes];
+        pendingSizes[sashIndex] += diff;
+        pendingSizes[sashIndex + 1] -= diff;
 
-        onResize(newSizes);
+        // Two-phase direct-DOM update (ADR-087):
+        // Mutate flex styles directly on the split children via rAF at compositor speed
+        if (rafId === null) {
+          rafId = requestAnimationFrame(() => {
+            rafId = null;
+            if (!containerRef.current) return;
+            const childElements =
+              containerRef.current.querySelectorAll<HTMLElement>(":scope > [data-split-child]");
+            const total = pendingSizes.reduce((sum, n) => sum + n, 0);
+            childElements.forEach((el, idx) => {
+              if (pendingSizes[idx] !== undefined) {
+                const pct = (pendingSizes[idx] / total) * 100;
+                el.style.flex = `${pct} 1 0%`;
+              }
+            });
+          });
+        }
       };
 
       const onUp = () => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        // Commit final normalized sizes once on pointer release (ADR-087)
+        onResize(pendingSizes);
       };
 
       window.addEventListener("mousemove", onMove);
@@ -94,6 +115,7 @@ export function SplitPane({
         return (
           <Fragment key={`split-${i}`}>
             <div
+              data-split-child=""
               className="flex min-h-0 min-w-0 overflow-hidden"
               style={{ flex: `${share} 1 0%` }}
             >

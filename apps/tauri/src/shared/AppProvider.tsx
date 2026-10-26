@@ -182,18 +182,32 @@ function useWorkspaceState(
     [createNote, refreshTree, openNote],
   );
 
-  return {
-    vaultPath,
-    ...tree,
-    ...workspace,
-    activeNoteTab,
-    activeNote,
-    activeNoteBacklinks,
-    findLinkTarget: findLinkTargetFn,
-    revealFolder,
-    openNote,
-    createNoteFromQuery,
-  };
+  return useMemo(
+    () => ({
+      vaultPath,
+      ...tree,
+      ...workspace,
+      activeNoteTab,
+      activeNote,
+      activeNoteBacklinks,
+      findLinkTarget: findLinkTargetFn,
+      revealFolder,
+      openNote,
+      createNoteFromQuery,
+    }),
+    [
+      vaultPath,
+      tree,
+      workspace,
+      activeNoteTab,
+      activeNote,
+      activeNoteBacklinks,
+      findLinkTargetFn,
+      revealFolder,
+      openNote,
+      createNoteFromQuery,
+    ],
+  );
 }
 
 export type AppContextValue = ReturnType<typeof useWorkspaceState>;
@@ -209,6 +223,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 interface WorkspaceActions {
   openNote: AppContextValue["openNote"];
   createNoteFromQuery: AppContextValue["createNoteFromQuery"];
+  revealFolder: AppContextValue["revealFolder"];
 }
 
 const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
@@ -239,8 +254,9 @@ export function AppProvider({
     () => ({
       openNote: value.openNote,
       createNoteFromQuery: value.createNoteFromQuery,
+      revealFolder: value.revealFolder,
     }),
-    [value.openNote, value.createNoteFromQuery],
+    [value.openNote, value.createNoteFromQuery, value.revealFolder],
   );
   useEffect(() => {
     const cleanup = startDeletedFilePurgeScheduler();

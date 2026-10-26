@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import type { ViewTabInfo } from "@workspace/views";
-import type { LayoutNode, LeafNode, PaneId } from "../types";
+import type { LayoutNode, PaneId } from "../types";
 import { useTabsStore } from "../store";
 import { useTabDnD } from "../hooks/useTabDnD";
 import { SplitPane } from "./SplitPane";
@@ -33,10 +33,9 @@ export interface PaneRendererProps {
  */
 export function PaneRenderer({ node, renderView }: PaneRendererProps) {
   const resizeSplit = useTabsStore((state) => state.resizeSplit);
-  const tabDnD = useTabDnD();
 
   if (node.type === "leaf") {
-    return <LeafPane node={node} renderView={renderView} tabDnD={tabDnD} />;
+    return <LeafPane node={node} renderView={renderView} />;
   }
 
   return (
@@ -55,12 +54,11 @@ export function PaneRenderer({ node, renderView }: PaneRendererProps) {
 function LeafPane({
   node,
   renderView,
-  tabDnD,
 }: {
-  node: LeafNode;
+  node: LayoutNode & { type: "leaf" };
   renderView: (ctx: ViewRenderContext) => ReactNode;
-  tabDnD: ReturnType<typeof useTabDnD>;
 }) {
+  const tabDnD = useTabDnD();
   const markTabDirty = useTabsStore((state) => state.markTabDirty);
   const activatePane = useTabsStore((state) => state.activatePane);
   const activateTab = useTabsStore((state) => state.activateTab);

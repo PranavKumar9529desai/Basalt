@@ -30,9 +30,9 @@ import {
   type RenameResult,
 } from "@workspace/views";
 import { LeafHeaderTitle } from "./LeafHeaderTitle";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useRenameSignalStore } from "../features/editor";
-import { collectLeaves, findLeaf, findLeafByTab, useTabsStore } from "../features/tabs";
+import { findLeaf, findLeafByTab, useTabsStore } from "../features/tabs";
 /**
  * Per-leaf chrome row above the leaf content — the ⋮ overflow menu every
  * workbench pane gets (Obsidian's tab header actions). Generic by design:
@@ -71,15 +71,18 @@ export function LeafHeader({
   const backBtnRef = useRef<HTMLButtonElement>(null);
   const forwardBtnRef = useRef<HTMLButtonElement>(null);
 
-  // Pin & history state read reactively so header buttons update with store changes
-  const isPinned = useTabsStore((s) => s.tabs[tab.id]?.isPinned ?? false);
-  const viewMode = useTabsStore((s) => s.tabs[tab.id]?.viewMode ?? "edit");
+  // Pin, viewMode & history state read reactively from the live tab (ADR-088)
   const liveTab = useTabsStore((s) => s.tabs[tab.id]);
+  const isPinned = liveTab?.isPinned ?? false;
+  const viewMode = liveTab?.viewMode ?? "edit";
   const isActive = useTabsStore(
-    (s) => findLeaf(s.root, s.activePaneId)?.tabGroup.activeTabId === tab.id,
+    useCallback(
+      (s) => findLeaf(s.root, s.activePaneId)?.tabGroup.activeTabId === tab.id,
+      [tab.id],
+    ),
   );
   const hasMultiplePanes = useTabsStore(
-    (s) => collectLeaves(s.root).length > 1,
+    (s) => (s.root.type === "split" ? s.root.children.length > 1 : false),
   );
 
   const history = liveTab?.history ?? [];

@@ -46,16 +46,25 @@ export function TabsBar({
   // per selector call, defeating useSyncExternalStore's snapshot caching and
   // causing an infinite render loop ("Maximum depth reached"). The tab
   // reference list is derived below in a useMemo instead.
-  const { tabIds, tabsRef, activeTabId, isStacked, storeActivePaneId } = useTabsStore(
+  const { activeTabId, isStacked, storeActivePaneId } = useTabsStore(
     useShallow((s) => {
       const leaf = findLeaf(s.root, paneId ?? s.activePaneId);
       return {
-        tabIds: leaf?.tabGroup.tabIds ?? [],
-        tabsRef: s.tabs,
         activeTabId: leaf?.tabGroup.activeTabId ?? null,
         isStacked: Boolean(leaf?.tabGroup.isStacked),
         storeActivePaneId: s.activePaneId,
       };
+    }),
+  );
+
+  // Select ONLY the tab records for this specific pane's tabIds (ADR-088)
+  const tabRefs = useTabsStore(
+    useShallow((s) => {
+      const leaf = findLeaf(s.root, paneId ?? s.activePaneId);
+      const ids = leaf?.tabGroup.tabIds ?? [];
+      return ids
+        .map((id) => s.tabs[id])
+        .filter((t): t is NonNullable<typeof t> => Boolean(t));
     }),
   );
   const toggleStackedTabs = useTabsStore((s) => s.toggleStackedTabs);
@@ -65,13 +74,6 @@ export function TabsBar({
   const resolvedPaneId = paneId ?? storeActivePaneId;
   const tabDnD = useTabDnD();
   const hoverTarget = tabDnD.dragState?.hoverTarget ?? null;
-  const tabRefs = useMemo(
-    () =>
-      tabIds
-        .map((tabId) => tabsRef[tabId])
-        .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab)),
-    [tabIds, tabsRef],
-  );
   const tabsBarTabs = useMemo(
     () =>
       tabRefs.map((tab) => ({

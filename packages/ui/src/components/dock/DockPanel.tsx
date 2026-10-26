@@ -27,6 +27,7 @@ export const DockPanel: React.FC<DockPanelProps> = ({
   const [width, setWidth] = useState(defaultWidth);
   const [isResizing, setIsResizing] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const lastClampedRef = useRef(defaultWidth);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -47,15 +48,19 @@ export const DockPanel: React.FC<DockPanelProps> = ({
           Math.min(newWidth, computedMaxWidth),
         );
 
+        lastClampedRef.current = clamped;
         setWidth(clamped);
-        onWidthChange?.(clamped);
       }
     };
 
     const handleMouseUp = () => {
-      if (isResizing) setIsResizing(false);
+      if (isResizing) {
+        setIsResizing(false);
+        // Two-phase direct-DOM update (ADR-087):
+        // Commit final width to store only on mouseup
+        onWidthChange?.(lastClampedRef.current);
+      }
     };
-
     if (isResizing) {
       document.addEventListener("mousemove", handleMouseMove);
       document.addEventListener("mouseup", handleMouseUp);

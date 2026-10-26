@@ -1,5 +1,5 @@
 import { DockRecentFiles } from "../../features/tabs";
-import { useAppContext } from "../../shared";
+import { useWorkspaceActions } from "../../shared";
 
 /**
  * Left-dock Recent files section (ADR-011 view registry). Shell glue only:
@@ -7,6 +7,6 @@ import { useAppContext } from "../../shared";
  * "open this note" action.
  */
 export function RecentFilesView() {
-  const { openNote } = useAppContext();
+  const { openNote } = useWorkspaceActions();
   return <DockRecentFiles onOpenNote={openNote} />;
 }
