@@ -17,11 +17,10 @@ import { CatchBoundary } from "@tanstack/react-router";
 
 import {
   useTabsStore,
-  TabsBar,
   PaneRenderer,
   TabDragGhost,
 } from "../features/tabs";
-import type { ViewRenderContext, PaneId } from "../features/tabs";
+import type { ViewRenderContext } from "../features/tabs";
 
 import {
   useActiveNoteTab,
@@ -52,9 +51,10 @@ import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
 import { StatusBar } from "./StatusBar";
-import { WindowControls, isWindowsPlatform, isMacPlatform } from "./WindowControls";
+import { WindowControls } from "./WindowControls";
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
+import { PaneTopBar } from "./PaneTopBar";
 
 export interface WorkspaceLayoutProps {
   vaultPath: string;
@@ -154,41 +154,20 @@ export function WorkspaceLayout({
   }, [activePath]);
   const previewDeps = usePreviewDeps(ws, viewServices);
 
+  // Stable render callback: it must NOT close over dock collapse state or any
+  // other frequently-changing value, because `renderView` is a prop of every
+  // memoized PaneRenderer. Anything captured here re-renders the whole pane
+  // tree when it changes. Collapse state lives inside PaneTopBar instead.
   const renderTopBar = useCallback(
     (paneId: string) => (
-      <div className="relative min-w-0 shrink-0">
-        <TabsBar
-          paneId={paneId as PaneId}
-          onSelectTab={handleTabSelect}
-          onCloseTab={handleTabClose}
-          onPinToggle={handleTabPinToggle}
-          className={
-            rightCollapsed
-              ? isWindowsPlatform()
-                ? "pr-[174px]"
-                : "pr-[40px]"
-              : ""
-          }
-          leftSlot={
-            isMacPlatform() && leftCollapsed ? (
-              <div
-                className="w-[34px] shrink-0"
-                data-tauri-drag-region=""
-                aria-hidden="true"
-              />
-            ) : null
-          }
-        />
-        <HeaderBandRule className="absolute inset-x-0 bottom-0" />
-      </div>
+      <PaneTopBar
+        paneId={paneId}
+        onSelectTab={handleTabSelect}
+        onCloseTab={handleTabClose}
+        onPinToggle={handleTabPinToggle}
+      />
     ),
-    [
-      handleTabSelect,
-      handleTabClose,
-      handleTabPinToggle,
-      leftCollapsed,
-      rightCollapsed,
-    ],
+    [handleTabSelect, handleTabClose, handleTabPinToggle],
   );
 
   const renderView = useCallback(

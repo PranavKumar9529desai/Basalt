@@ -1,36 +1,20 @@
 /**
  * Re-render scope for the split layout (ADR-087).
  *
- * Measures what the shell is contractually supposed to promise: mutating one
- * pane must not commit its siblings. Before the per-node subscription each
- * `PaneRenderer` received the whole tree, so every mutation re-rendered every
- * pane — this test fails in that arrangement.
+ * Measures what the shell promises: mutating one pane must not render its
+ * siblings. The instrument is a plain per-pane render counter incremented by
+ * the `renderView` callback, which the leaf invokes exactly once per render.
  *
- * Uses React's `Profiler` rather than wall-clock timing: commit counts are
- * deterministic, so the assertion cannot flake on a loaded CI box.
+ * Deliberately NOT React `<Profiler>`: `onRender` only fires per commit and
+ * reports self-timed durations, neither of which says *which* pane rendered.
+ * A counter says that directly and cannot flake.
  */
-import { Profiler, type ReactNode } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Pane renders, keyed by pane id. `renderView` is invoked once per leaf render,
- *  so this counts exactly which panes re-rendered — not just the root. */
+/** Pane renders keyed by pane id. */
 const paneRenders = new Map<string, number>();
 
-function onRender() {
-  /* Profiler kept only so the tree is measured as a real commit, not a memo hit */
-}
-
-function Probe({ children }: { children: ReactNode }) {
-  return (
-    <Profiler id="tree" onRender={onRender}>
-      {children}
-    </Profiler>
-  );
-}
-
-// The layout is what we measure, so resolve every path to a plain view type and
-// render a trivial component instead of the real editor graph.
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
@@ -56,16 +40,15 @@ describe("PaneRenderer re-render scope", () => {
 
   afterEach(cleanup);
 
-  function mountTree() {
-    const rootId = useTabsStore.getState().root.id;
-    return render(
-      <Probe>
-        <PaneRenderer nodeId={rootId} renderView={view} />
-      </Probe>,
+  const mountTree = () =>
+    render(
+      <PaneRenderer
+        nodeId={useTabsStore.getState().root.id}
+        renderView={view}
+      />,
     );
-  }
 
-  it("does not commit sibling panes when one pane's tab is activated", () => {
+  it("does not render sibling panes when one pane's tab is added", () => {
     act(() => {
       const s = useTabsStore.getState();
       s.openPinned({ path: "a.md" });
@@ -78,19 +61,18 @@ describe("PaneRenderer re-render scope", () => {
     const rightBefore = paneRenders.get(right) ?? 0;
     expect(rightBefore).toBeGreaterThan(0);
 
-    // Mutate exactly one pane: add a tab to the first leaf's group only.
     act(() => {
       useTabsStore.getState().activatePane(left);
       useTabsStore.getState().openPinned({ path: "c.md" });
     });
 
     // The untouched pane must not render again. A coarse `s.root` subscription
-    // makes this fail: every mutation notifies every pane.
+    // plus a non-memoized leaf makes this fail.
     expect(paneRenders.get(right) ?? 0).toBe(rightBefore);
     expect(paneIds()).toHaveLength(2);
   });
 
-  it("commits nothing when an unrelated store slice changes", () => {
+  it("renders no pane when an unrelated store slice changes", () => {
     act(() => {
       useTabsStore.getState().openPinned({ path: "a.md" });
     });
