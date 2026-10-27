@@ -398,8 +398,11 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       "",
     ].join("\n");
 
+    // Timestamped: consecutive captures must not overwrite each other, or a
+    // three-run experiment leaves only the last one readable.
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     try {
-      const path = await writeReport("render-report.md", md);
+      const path = await writeReport(`render-report-${stamp}.md`, md);
       resolveActiveController()?.io.setStatus(
         window && window.samples > 0
           ? `Render report (${window.samples} samples) written to ${path}`
