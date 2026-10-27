@@ -10,6 +10,8 @@
 // Off-screen nodes/edges/arrows then cost one vertex shader invocation but no
 // fragment work — the 25k-node zoomed-in case stops shading everything.
 
+import { COLLISION_GAIN } from "./renderer/sim-params";
+
 // Push target for culled vertices (x,y outside clip, z inside, w=1 keeps NDC).
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
 
@@ -319,107 +321,187 @@ void main() {
 
 // --- GPU force-simulation passes (GraphSim) -------------------------------
 // State texture: RGBA32F, node i at texel (i % tw, i / tw), RGBA = (x, y, vx, vy).
-// Force accumulation relies on additive blending into an RGBA32F texture
-// (requires EXT_float_blend; GraphSim probes it and falls back otherwise).
+//
+// Repulsion is Barnes-Hut over a uniform cell hierarchy, mirroring
+// `crates/basalt-graph/src/graph_layout/quadtree.rs`: the base grid holds
+// per-cell (mass, sumX, sumY), and each coarser level sums its 2x2 children.
+// The integrate pass visits one ring of cells per level, so every body is
+// covered exactly once at the level where it leaves the body's own cell —
+// the same partition a quadtree traversal produces, without a tree walk.
+//
+// Additive blending into RGBA32F (EXT_float_blend) accumulates the base grid
+// and the local collision field; encode a cell as (1, x, y, 0) so sums are
+// mass-weighted positions.
 
-// Spring pass: one point per directed edge endpoint. Each fragment adds the
-// spring force ON the source node FROM the other into uForce's source texel.
-export const VERT_SIM_SPRING = `#version 300 es
-layout(location = 0) in float aSrc;   // source node index (force applied to it)
-layout(location = 1) in float aDst;   // other endpoint index
+// Base grid splat: one point per body into its level-0 cell.
+export const VERT_SIM_CELL = `#version 300 es
+uniform sampler2D uState;
+uniform sampler2D uBBox;
 uniform float uTW;
-uniform float uTH;
-out float vDst;
+uniform vec2 uGrid;
+out vec2 vPos;
 void main() {
-  int s = int(aSrc);
-  ivec2 t = ivec2(s % int(uTW), s / int(uTW));
-  gl_Position = vec4(((vec2(t) + 0.5) / vec2(uTW, uTH)) * 2.0 - 1.0, 0.0, 1.0);
+  int i = gl_InstanceID;
+  ivec2 t = ivec2(i % int(uTW), i / int(uTW));
+  vec2 p = texelFetch(uState, t, 0).xy;
+  vec4 bb = texelFetch(uBBox, ivec2(0, 0), 0);
+  vPos = p;
+  vec2 cell = floor((p - bb.xy) / max(bb.zw, vec2(1.0)) * uGrid);
+  cell = clamp(cell, vec2(0.0), uGrid - 1.0);
+  gl_Position = vec4(((cell + 0.5) / uGrid) * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = 1.0;
-  vDst = aDst;
 }`;
 
-export const FRAG_SIM_SPRING = `#version 300 es
+// Bounds reduction: min/max of the stride-2 block, so a chain of passes
+// collapses the whole state texture to one texel. The simulation's cell grid
+// is derived from the live bounds, so this must run on the GPU: a CPU mirror
+// is throttled to label/drag cadence and would leave the grid sized for a
+// previous frame (at 25k nodes it never updates at all, because positions are
+// sampled from the state texture rather than read back).
+// Each texel is (minX, minY, maxX, maxY). The first pass reads raw positions
+// out of the state texture; every later pass reads an already-packed texel, so
+// its extremes live in .z/.w rather than .x/.y.
+export const FRAG_SIM_REDUCE = `#version 300 es
 precision highp float;
-uniform sampler2D uState;
-uniform float uTW;
-uniform float uTH;
-uniform float uSpringLength;
-uniform float uSpringStrength;
-in float vDst;
+uniform sampler2D uSrc;
+uniform ivec2 uSrcSize;
+uniform int uFirst;
 out vec4 frag;
 void main() {
-  ivec2 st = ivec2(gl_FragCoord.xy);
-  vec2 pu = texelFetch(uState, st, 0).xy;
-  int d = int(vDst);
-  ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
-  vec2 pv = texelFetch(uState, dt2, 0).xy;
-  vec2 delta = pu - pv;
-  float dist = max(length(delta), 1e-4);
-  // Matches ForceGraph::compute_forces: force on u = -k*(dist-L)/dist * (pu-pv)
-  float f = -uSpringStrength * (dist - uSpringLength) / dist;
-  frag = vec4(f * delta, 0.0, 1.0);
+  ivec2 base = ivec2(gl_FragCoord.xy) * 2;
+  ivec2 hi = uSrcSize - 1;
+  vec4 a = texelFetch(uSrc, clamp(base + ivec2(0, 0), ivec2(0), hi), 0);
+  vec4 b = texelFetch(uSrc, clamp(base + ivec2(1, 0), ivec2(0), hi), 0);
+  vec4 c = texelFetch(uSrc, clamp(base + ivec2(0, 1), ivec2(0), hi), 0);
+  vec4 d = texelFetch(uSrc, clamp(base + ivec2(1, 1), ivec2(0), hi), 0);
+  vec2 mn = vec2(
+    min(min(a.x, b.x), min(c.x, d.x)),
+    min(min(a.y, b.y), min(c.y, d.y)));
+  vec2 mx;
+  if (uFirst == 1) {
+    mx = vec2(
+      max(max(a.x, b.x), max(c.x, d.x)),
+      max(max(a.y, b.y), max(c.y, d.y)));
+  } else {
+    mx = vec2(
+      max(max(a.z, b.z), max(c.z, d.z)),
+      max(max(a.w, b.w), max(c.w, d.w)));
+  }
+  frag = vec4(mn, mx);
 }`;
 
-// Repulsion field pass: one quad per node splat the node's repulsive force
-// vector field into uField over its influence disc. Overlapping splats sum
-// (additive blend), so the per-node force is the overlap-averaged field —
-// an approximation of Barnes-Hut with an exact 1/d^2 kernel inside each disc.
-export const VERT_SIM_FIELD = `#version 300 es
-layout(location = 0) in vec2 aCorner; // unit quad corner (-1..1)
-layout(location = 1) in float aMass;  // per-node, instanced
+// Final reduction step: (min.xy, size.zw) with the grid's padding applied.
+export const FRAG_SIM_BBOX = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform ivec2 uSrcSize;
+uniform int uFirst;
+uniform float uPad;
+out vec4 frag;
+void main() {
+  ivec2 hi = uSrcSize - 1;
+  vec4 a = texelFetch(uSrc, clamp(ivec2(0, 0), ivec2(0), hi), 0);
+  vec4 b = texelFetch(uSrc, clamp(ivec2(1, 0), ivec2(0), hi), 0);
+  vec4 c = texelFetch(uSrc, clamp(ivec2(0, 1), ivec2(0), hi), 0);
+  vec4 d = texelFetch(uSrc, clamp(ivec2(1, 1), ivec2(0), hi), 0);
+  vec2 mn = vec2(min(min(a.x, b.x), min(c.x, d.x)), min(min(a.y, b.y), min(c.y, d.y)));
+  vec2 mx;
+  if (uFirst == 1) {
+    mx = vec2(max(max(a.x, b.x), max(c.x, d.x)), max(max(a.y, b.y), max(c.y, d.y)));
+  } else {
+    mx = vec2(max(max(a.z, b.z), max(c.z, d.z)), max(max(a.w, b.w), max(c.w, d.w)));
+  }
+  vec2 extent = max(mx - mn, vec2(0.0));
+  vec2 pad = max(vec2(uPad), extent * 0.02);
+  frag = vec4(mn - pad, max(extent + 2.0 * pad, vec2(2.0 * uPad)));
+}`;
+
+export const FRAG_SIM_CELL = `#version 300 es
+precision highp float;
+in vec2 vPos;
+out vec4 frag;
+void main() {
+  frag = vec4(1.0, vPos.x, vPos.y, 0.0);
+}`;
+
+// One pyramid level: sum the 2x2 children of the next-finer layer.
+export const FRAG_SIM_PYRAMID = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform sampler2DArray uPyr;
+uniform int uSrcLevel;
+uniform ivec2 uSrcSize;
+out vec4 frag;
+void main() {
+  ivec2 base = ivec2(gl_FragCoord.xy) * 2;
+  ivec2 hi = uSrcSize - 1;
+  vec4 a = texelFetch(uPyr, ivec3(clamp(base, ivec2(0), hi), uSrcLevel), 0);
+  vec4 b = texelFetch(uPyr, ivec3(clamp(base + ivec2(1, 0), ivec2(0), hi), uSrcLevel), 0);
+  vec4 c = texelFetch(uPyr, ivec3(clamp(base + ivec2(0, 1), ivec2(0), hi), uSrcLevel), 0);
+  vec4 d = texelFetch(uPyr, ivec3(clamp(base + ivec2(1, 1), ivec2(0), hi), uSrcLevel), 0);
+  frag = a + b + c + d;
+}`;
+
+// Collision splat: quadtree.rs's short-range term — for bodies closer than
+// `uRadius`, add `delta * ((R - d) / d) * 8`. Linear in the neighbour set, so
+// additive blending reproduces the exact sum.
+export const VERT_SIM_COLLIDE = `#version 300 es
+layout(location = 0) in vec2 aCorner;
 uniform sampler2D uState;
+uniform sampler2D uBBox;
 uniform float uTW;
-uniform float uTH;
-uniform vec2 uBBoxMin;
-uniform vec2 uBBoxSize;
 uniform float uRadius;
 out vec2 vWorld;
 out vec2 vCenter;
-out float vMass;
 void main() {
   int i = gl_InstanceID;
   ivec2 t = ivec2(i % int(uTW), i / int(uTW));
   vec2 c = texelFetch(uState, t, 0).xy;
+  vec4 bb = texelFetch(uBBox, ivec2(0, 0), 0);
   vCenter = c;
-  vMass = aMass;
   vWorld = c + aCorner * uRadius;
-  vec2 uv = (vWorld - uBBoxMin) / max(uBBoxSize, vec2(1.0));
+  vec2 uv = (vWorld - bb.xy) / max(bb.zw, vec2(1.0));
   gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-export const FRAG_SIM_FIELD = `#version 300 es
+export const FRAG_SIM_COLLIDE = `#version 300 es
 precision highp float;
-uniform float uRepulsion;
+uniform float uRadius;
 in vec2 vWorld;
 in vec2 vCenter;
-in float vMass;
 out vec4 frag;
 void main() {
   vec2 delta = vWorld - vCenter;
-  float dist2 = dot(delta, delta) + 1e-6;
-  float inv = uRepulsion * vMass / (dist2 * sqrt(dist2));
-  frag = vec4(inv * delta, 0.0, 1.0);
+  float dist = max(length(delta), 1e-4);
+  if (dist > uRadius) discard;
+  float overlap = (uRadius - dist) / dist;
+  frag = vec4(delta * overlap * ${COLLISION_GAIN.toFixed(1)}, 0.0, 1.0);
 }`;
 
-// Integrate pass: fullscreen over the state texture. Combines spring force
-// (node-indexed) + repulsion (world-space field sample) + bounded gravity,
-// divides by mass, integrates velocity Verlet-style with damping + speed cap,
-// and advances position. Same constants as ForceGraph (T5 parity).
+// Integrate pass: springs (CSR) + ring-walk repulsion + collision field +
+// center gravity, divided by nothing (all body masses are 1, as in
+// ForceGraph), damped, speed-capped, and stepped — same order of operations
+// as ForceGraph::integrate.
 export const FRAG_SIM_INTEGRATE = `#version 300 es
 precision highp float;
+precision highp sampler2DArray;
 uniform sampler2D uState;
-uniform sampler2D uMeta;   // r = mass
-uniform sampler2D uField;  // repulsion field
-uniform sampler2D uNbr;    // CSR neighbor indices (packed in .x)
-uniform sampler2D uOff;    // CSR row offsets (packed in .x)
+uniform sampler2D uMeta;    // r = node degree
+uniform sampler2D uNbr;     // CSR neighbour indices
+uniform sampler2D uOff;     // CSR row offsets
+uniform sampler2DArray uPyrA;
+uniform sampler2DArray uPyrB;
+uniform sampler2D uCollide;
+uniform sampler2D uBBox;
 uniform float uNbrTW;
 uniform float uOffTW;
+uniform float uTW;
+uniform vec2 uGrid;
+uniform int uLevels;
+uniform float uRepulsion;
+uniform float uTheta2;
 uniform float uSpringLength;
 uniform float uSpringStrength;
-uniform float uTW;
-uniform float uTH;
-uniform vec2 uBBoxMin;
-uniform vec2 uBBoxSize;
 uniform float uGravity;
 uniform float uDamping;
 uniform float uMaxV;
@@ -427,36 +509,112 @@ uniform float uDt;
 uniform float uAlpha;
 uniform vec2 uCenter;
 out vec4 frag;
+
+const int STACK_SIZE = 32;
+const int MAX_NODES = 512;
+
 void main() {
   ivec2 st = ivec2(gl_FragCoord.xy);
   int i = st.y * int(uTW) + st.x;
   vec4 s = texelFetch(uState, st, 0);
-  float mass = max(texelFetch(uMeta, st, 0).r, 1e-3);
-  // Spring force: sum over this node's directed slots (CSR), no blending.
+  vec2 p = s.xy;
+  vec4 bb = texelFetch(uBBox, ivec2(0, 0), 0);
+  vec2 bboxMin = bb.xy;
+  vec2 bboxSize = max(bb.zw, vec2(1.0));
+  float deg = max(texelFetch(uMeta, st, 0).r, 1.0);
+
+  // Spring force along every incident edge, weighted by the degree split.
   vec2 force = vec2(0.0);
   int offA = int(texelFetch(uOff, ivec2(i % int(uOffTW), i / int(uOffTW)), 0).x);
-  int offB = int(texelFetch(uOff, ivec2((i + 1) % int(uOffTW), (i + 1) / int(uOffTW)), 0).x);
+  int i1 = i + 1;
+  int offB = int(texelFetch(uOff, ivec2(i1 % int(uOffTW), i1 / int(uOffTW)), 0).x);
   for (int k = offA; k < offB; k++) {
     int d = int(texelFetch(uNbr, ivec2(k % int(uNbrTW), k / int(uNbrTW)), 0).x);
     ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
     vec2 pv = texelFetch(uState, dt2, 0).xy;
-    float nbrMass = max(texelFetch(uMeta, dt2, 0).r, 1e-3);
-    vec2 delta = s.xy - pv;
+    float ddeg = max(texelFetch(uMeta, dt2, 0).r, 1.0);
+    vec2 delta = p - pv;
     float dist = max(length(delta), 1e-4);
-    float bias = nbrMass / (mass + nbrMass);
-    float linkS = uSpringStrength / min(mass, nbrMass);
-    float f = -linkS * bias * mass * (dist - uSpringLength) / dist;
-    force += f * delta;
+    float bias = ddeg / (deg + ddeg);
+    float linkS = uSpringStrength / min(deg, ddeg);
+    force += (-linkS * bias * (dist - uSpringLength) / dist) * delta;
   }
-  vec2 fUv = (s.xy - uBBoxMin) / max(uBBoxSize, vec2(1.0));
-  vec2 rep = texture(uField, fUv).xy;
-  vec2 toC = uCenter - s.xy;
-  vec2 acc = (force + rep) / mass + toC * uGravity;
-  vec2 v = s.zw * uDamping + acc * (uDt * uAlpha);
+
+  // Barnes-Hut over the cell hierarchy: depth-first descent from the root
+  // cells, accepting a cell when it subtends a small enough angle
+  // (size^2 < theta^2 * d^2) and refining into its four children otherwise.
+  // The walk starts at the coarsest level, so every other body is visited
+  // exactly once — one level's cells are never counted on top of a finer
+  // level's, which is what a per-level "ring" gather gets wrong.
+  vec2 rep = vec2(0.0);
+  vec2 baseCell = bboxSize / uGrid;
+  ivec2 own0 = clamp(
+    ivec2(floor((p - bboxMin) / max(baseCell, vec2(1e-6)))),
+    ivec2(0),
+    ivec2(int(uGrid.x) - 1, int(uGrid.y) - 1));
+
+  ivec2 cellStack[STACK_SIZE];
+  int levelStack[STACK_SIZE];
+  int top = 0;
+  int rootLevel = uLevels - 1;
+  ivec2 rootGrid = ivec2(max(vec2(1.0), uGrid / exp2(float(rootLevel))));
+  for (int y = 0; y < 2; y++) {
+    for (int x = 0; x < 2; x++) {
+      if (x < rootGrid.x && y < rootGrid.y && top < STACK_SIZE) {
+        cellStack[top] = ivec2(x, y);
+        levelStack[top] = rootLevel;
+        top++;
+      }
+    }
+  }
+
+  int guard = 0;
+  while (top > 0 && guard < MAX_NODES) {
+    guard++;
+    top--;
+    int lev = levelStack[top];
+    ivec2 cell = cellStack[top];
+    vec2 gridL = max(vec2(1.0), uGrid / exp2(float(lev)));
+    vec2 cellSize = bboxSize / gridL;
+    vec4 agg = (lev % 2 == 0)
+      ? texelFetch(uPyrA, ivec3(cell, lev), 0)
+      : texelFetch(uPyrB, ivec3(cell, lev), 0);
+    float m = agg.x;
+    vec2 sum = agg.yz;
+    bool selfCell = (lev == 0 && cell == own0);
+    if (selfCell) {
+      m -= 1.0;
+      sum -= p;
+    }
+    if (m > 0.0) {
+      vec2 com = sum / m;
+      vec2 delta = p - com;
+      float d2 = max(dot(delta, delta), 1.0);
+      float size2 = max(cellSize.x, cellSize.y) * max(cellSize.x, cellSize.y);
+      if (lev == 0 || size2 < uTheta2 * d2) {
+        rep += uRepulsion * m / d2 * delta;
+      } else {
+        for (int cy = 0; cy < 2; cy++) {
+          for (int cx = 0; cx < 2; cx++) {
+            if (top < STACK_SIZE) {
+              cellStack[top] = cell * 2 + ivec2(cx, cy);
+              levelStack[top] = lev - 1;
+              top++;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  vec2 uv = (p - bboxMin) / bboxSize;
+  vec2 collide = texture(uCollide, uv).xy;
+  vec2 acc = force + rep + collide + (uCenter - p) * uGravity;
+
+  vec2 v = (s.zw + acc * (uDt * uAlpha)) * uDamping;
   float sp2 = dot(v, v);
-  if (sp2 > uMaxV * uMaxV) v *= uMaxV / sqrt(sp2);
-  vec2 p = s.xy + v * uDt;
-  frag = vec4(p, v);
+  if (sp2 > uMaxV * uMaxV) v *= uMaxV * inversesqrt(sp2);
+  frag = vec4(p + v * uDt, v);
 }`;
 
 export const VERT_SIM_QUAD = `#version 300 es

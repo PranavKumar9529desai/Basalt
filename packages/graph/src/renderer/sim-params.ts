@@ -1,0 +1,85 @@
+// Physics constants for the GPU force simulation.
+//
+// This file is a MIRROR of the CPU engine's constants. The CPU engine
+// (`crates/basalt-graph`) is the reference: both engines must produce the same
+// layout, so every number here is pinned to a value parsed out of the Rust
+// sources by `tests/sim-params.test.ts`. Changing a Rust constant without
+// updating this file (or the reverse) fails that test — that is the point.
+//
+// Sources:
+//   crates/basalt-graph/src/graph_layout/params.rs   (`GraphParams::default`)
+//   crates/basalt-graph/src/graph_layout/force_graph.rs (cooling, seed radius)
+//   crates/basalt-graph/src/graph_layout/quadtree.rs  (collision radius/scale)
+//
+// Kernel: the repulsion acceleration on body i from a cell of mass m at
+// distance d is `repulsion * m * delta / max(d^2, 1)` — magnitude ~1/d, exactly
+// `QuadTree::repulsion_at`.
+
+export interface GraphSimParams {
+  /** Coulomb-style repulsion strength (Rust `repulsion`). */
+  repulsion: number;
+  /** Edge spring rest length (Rust `spring_length`). */
+  springLength: number;
+  /** Edge spring stiffness (Rust `spring_strength`). */
+  springStrength: number;
+  /** Pull toward `center` (Rust `gravity`). */
+  gravity: number;
+  /** Velocity retained per step (Rust `damping`). */
+  damping: number;
+  /** Per-step speed cap (Rust `max_velocity`). */
+  maxVelocity: number;
+  /** Fixed integration timestep (Rust `dt`). */
+  dt: number;
+  /** World-space point the graph is pulled toward (Rust `center`). */
+  center: [number, number];
+}
+
+export const DEFAULT_SIM_PARAMS: GraphSimParams = {
+  repulsion: 1000.0,
+  springLength: 250.0,
+  springStrength: 1.0,
+  gravity: 0.26,
+  damping: 0.54,
+  maxVelocity: 15.0,
+  dt: 1.0,
+  center: [0, 0],
+};
+
+/** Cooling factor per step (`force_graph.rs` ALPHA_DECAY). */
+export const ALPHA_DECAY = 0.9772;
+/** Floor the cooling factor decays to (`force_graph.rs` ALPHA_MIN). */
+export const ALPHA_MIN = 0.001;
+/**
+ * The worker stops ticking below this alpha (`graphWorker.ts`), so the GPU
+ * engine stops at the same point — otherwise it would keep integrating for
+ * hundreds of extra steps with almost no force and drift away from the
+ * CPU layout.
+ */
+export const STOP_ALPHA = 0.002;
+/** Synchronous pre-simulation ticks before first paint (`graphWorker.ts`). */
+export const WARMUP_STEPS = 15;
+
+/** Seed spiral step: `r = 20 * sqrt(i + 1)` (`ForceGraph::new`). */
+export const SEED_RADIUS_STEP = 20;
+
+/** Short-range separation radius in world units (`quadtree.rs`). */
+export const COLLISION_RADIUS = 60;
+/** Short-range separation gain (`quadtree.rs`: `overlap * 8.0`). */
+export const COLLISION_GAIN = 8;
+
+/** Base grid width of the repulsion cell hierarchy (power of two). */
+export const GRID_WIDTH = 256;
+/** Cell levels: 256 -> 2 cells per axis, the coarsest level a traversal starts from. */
+export const PYRAMID_LEVELS = 8;
+/** Collision field resolution (linear kernel, so it is additive-safe). */
+export const COLLISION_SIZE = 512;
+
+/**
+ * Barnes-Hut opening angle (`size^2 < theta^2 * d^2` before a cell may be
+ * treated as one point mass). 0.9 matches the reference layout kernel; the CPU
+ * engine runs a coarser 2.0, which is why its own approximation is looser.
+ */
+export const THETA = 0.9;
+/** `THETA^2`, precomputed for the shader. */
+export const THETA_SQUARED = THETA * THETA;
+
