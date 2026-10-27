@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HoverPopoverManager, type HoverPopoverDeps } from "./hoverPopover";
+import { HoverPopoverManager, type HoverPopoverDeps } from "./manager";
 
 describe("HoverPopoverManager", () => {
   let deps: HoverPopoverDeps;
@@ -32,23 +32,24 @@ describe("HoverPopoverManager", () => {
     vi.useRealTimers();
   });
 
-  it("mounts preview popover with document icon and title", async () => {
+  it("mounts preview popover with document icon, title, and top/left: 0px", async () => {
     manager.show({
       target: "FoundNote",
       anchorEl,
       event: new MouseEvent("mouseover"),
     });
 
-    // Await async readFile resolution
     await vi.runAllTimersAsync();
 
-    const popover = document.querySelector(".sat-hover-popover");
+    const popover = document.querySelector(".sat-hover-popover") as HTMLElement;
     expect(popover).not.toBeNull();
-    expect(popover?.querySelector(".cm-wikilink-preview-name")?.textContent).toBe(
-      "FoundNote",
-    );
-    expect(popover?.querySelector(".cm-wikilink-preview-icon")).not.toBeNull();
-    expect(popover?.querySelector(".cm-editor")).not.toBeNull();
+    expect(popover.style.top).toBe("0px");
+    expect(popover.style.left).toBe("0px");
+    expect(
+      popover.querySelector(".cm-wikilink-preview-name")?.textContent,
+    ).toBe("FoundNote");
+    expect(popover.querySelector(".cm-wikilink-preview-icon")).not.toBeNull();
+    expect(popover.querySelector(".cm-editor")).not.toBeNull();
   });
 
   it("renders subpath badge when subpath is provided", async () => {
@@ -117,7 +118,40 @@ describe("HoverPopoverManager", () => {
     expect(document.querySelector(".sat-hover-popover")).not.toBeNull();
   });
 
-  it("dismisses immediately on Escape key", async () => {
+  it("aborts mount if pointer leaves before async readFile resolves", async () => {
+    const { promise, resolve } = Promise.withResolvers<string>();
+    deps.readFile = vi.fn(() => promise);
+
+    manager.show({
+      target: "FoundNote",
+      anchorEl,
+      event: new MouseEvent("mouseover"),
+    });
+
+    // Pointer leaves immediately before file read finishes
+    manager.onLeave(anchorEl);
+
+    // File read finishes now
+    resolve("# Some late content");
+    await vi.runAllTimersAsync();
+
+    // Popover must NOT have mounted
+    expect(document.querySelector(".sat-hover-popover")).toBeNull();
+  });
+
+  it("pushes and pops an isolated keybinding scope for Escape handling", async () => {
+    let escapeHandler: (() => boolean) | undefined;
+    const fakeScope = {
+      register: vi.fn((key: string, handler: () => boolean) => {
+        if (key === "Escape") escapeHandler = handler;
+      }),
+    };
+    deps.keybindingService = {
+      pushScope: vi.fn(() => fakeScope),
+      popScope: vi.fn(),
+    } as unknown as HoverPopoverDeps["keybindingService"];
+
+    manager = new HoverPopoverManager(deps);
     manager.show({
       target: "FoundNote",
       anchorEl,
@@ -125,9 +159,16 @@ describe("HoverPopoverManager", () => {
     });
 
     await vi.runAllTimersAsync();
-    expect(document.querySelector(".sat-hover-popover")).not.toBeNull();
+    expect(deps.keybindingService?.pushScope).toHaveBeenCalledWith(
+      undefined,
+      "hover-popover",
+      true,
+    );
+    expect(escapeHandler).not.toBeNull();
 
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    // Trigger escape
+    escapeHandler!();
+    expect(deps.keybindingService?.popScope).toHaveBeenCalledWith(fakeScope);
     expect(document.querySelector(".sat-hover-popover")).toBeNull();
   });
 });

@@ -241,6 +241,9 @@
 /* Wikilink Hover Preview Popover Tooltip (Obsidian-style) */
 .sat-hover-popover,
 .cm-tooltip.cm-wikilink-preview-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
   background-color: var(--sat-surface-1);
   border: 1px solid var(--sat-layout-border);
   color: var(--sat-text-primary);

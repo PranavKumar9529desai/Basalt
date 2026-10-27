@@ -5,6 +5,7 @@ import {
   findSubpathOffset,
   type EditorConfig,
 } from "@workspace/editor";
+import type { KeybindingService, Scope } from "@workspace/keybindings";
 
 export interface HoverPopoverDeps {
   findLinkTarget: (
@@ -22,6 +23,7 @@ export interface HoverPopoverDeps {
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
   runQuery?: EditorConfig["runQuery"];
   runTasksQuery?: EditorConfig["runTasksQuery"];
+  keybindingService?: KeybindingService;
 }
 
 export interface ShowHoverParams {
@@ -39,6 +41,7 @@ export class HoverPopoverManager {
   private graceTimer: number | null = null;
   private onTarget = false;
   private onPopover = false;
+  private scope: Scope | null = null;
 
   constructor(private readonly deps: HoverPopoverDeps) {}
 
@@ -57,7 +60,11 @@ export class HoverPopoverManager {
     void (async () => {
       const resolved = this.deps.findLinkTarget(params.target);
       if (!resolved || resolved.type !== "note") {
-        if (epoch === this.currentEpoch && params.anchorEl.isConnected) {
+        if (
+          epoch === this.currentEpoch &&
+          params.anchorEl.isConnected &&
+          (this.onTarget || this.onPopover)
+        ) {
           this.mountEmptyState(
             params.anchorEl,
             params.target,
@@ -72,7 +79,11 @@ export class HoverPopoverManager {
       try {
         text = await this.deps.readFile(resolved.path);
       } catch {
-        if (epoch === this.currentEpoch && params.anchorEl.isConnected) {
+        if (
+          epoch === this.currentEpoch &&
+          params.anchorEl.isConnected &&
+          (this.onTarget || this.onPopover)
+        ) {
           this.mountEmptyState(
             params.anchorEl,
             params.target,
@@ -83,7 +94,11 @@ export class HoverPopoverManager {
         return;
       }
 
-      if (epoch !== this.currentEpoch || !params.anchorEl.isConnected) {
+      if (
+        epoch !== this.currentEpoch ||
+        !params.anchorEl.isConnected ||
+        (!this.onTarget && !this.onPopover)
+      ) {
         return;
       }
 
@@ -101,9 +116,14 @@ export class HoverPopoverManager {
   dismiss(): void {
     this.clearGraceTimer();
     this.currentEpoch++;
-    window.removeEventListener("keydown", this.handleKeyDown);
     window.removeEventListener("blur", this.handleWindowBlur);
     window.removeEventListener("pointerdown", this.handlePointerDown);
+
+    if (this.scope) {
+      this.deps.keybindingService?.popScope(this.scope);
+      this.scope = null;
+    }
+
     if (this.childView) {
       this.childView.destroy();
       this.childView = null;
@@ -116,28 +136,6 @@ export class HoverPopoverManager {
     this.onTarget = false;
     this.onPopover = false;
   }
-
-  private handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      this.dismiss();
-    }
-  };
-
-  private handleWindowBlur = () => {
-    this.dismiss();
-  };
-
-  private handlePointerDown = (e: MouseEvent) => {
-    const target = e.target as Node | null;
-    if (!target) return;
-    if (
-      this.popoverEl?.contains(target) ||
-      this.activeAnchor?.contains(target)
-    ) {
-      return;
-    }
-    this.dismiss();
-  };
 
   private clearGraceTimer(): void {
     if (this.graceTimer !== null) {
@@ -155,6 +153,22 @@ export class HoverPopoverManager {
       }
     }, 250);
   }
+
+  private handleWindowBlur = () => {
+    this.dismiss();
+  };
+
+  private handlePointerDown = (e: MouseEvent) => {
+    const target = e.target as Node | null;
+    if (!target) return;
+    if (
+      this.popoverEl?.contains(target) ||
+      this.activeAnchor?.contains(target)
+    ) {
+      return;
+    }
+    this.dismiss();
+  };
 
   private createPopoverShell(
     anchorEl: HTMLElement,
@@ -234,7 +248,21 @@ export class HoverPopoverManager {
     const overlayContainer =
       document.getElementById("workspace-overlays") || document.body;
     overlayContainer.appendChild(popoverEl);
-    window.addEventListener("keydown", this.handleKeyDown);
+
+    // CONVENTIONS.md §1.6 Rule 7: push isolated keybinding scope for overlays
+    if (this.deps.keybindingService) {
+      const scope = this.deps.keybindingService.pushScope(
+        undefined,
+        "hover-popover",
+        true,
+      );
+      scope.register("Escape", () => {
+        this.dismiss();
+        return true;
+      });
+      this.scope = scope;
+    }
+
     window.addEventListener("blur", this.handleWindowBlur);
     window.addEventListener("pointerdown", this.handlePointerDown);
 
@@ -317,6 +345,8 @@ export class HoverPopoverManager {
     left = Math.max(16, Math.min(left, window.innerWidth - width - 16));
 
     popoverEl.style.position = "fixed";
+    popoverEl.style.top = "0px";
+    popoverEl.style.left = "0px";
     popoverEl.style.zIndex = "60";
     popoverEl.style.width = `${width}px`;
     popoverEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;

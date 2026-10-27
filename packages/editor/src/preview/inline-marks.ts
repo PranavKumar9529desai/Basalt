@@ -108,7 +108,7 @@ export function handleInlineNode(
     if (doc && node.from + 2 < node.to - 2) {
       const raw = doc.sliceString(node.from + 2, node.to - 2);
       const target = parseWikiLinkTarget(raw);
-      if (target?.path) {
+      if (target && (target.path || target.subpath)) {
         targetAttr = {
           "data-link-target": target.path,
           ...(target.subpath ? { "data-link-subpath": target.subpath } : {}),

@@ -29,7 +29,11 @@ export function linkHoverPlugin(config: LinkHoverPluginConfig = {}) {
       private timer: number | null = null;
       private activeAnchor: HTMLElement | null = null;
 
-      constructor(readonly view: EditorView) {}
+      constructor(readonly view: EditorView) {
+        view.scrollDOM.addEventListener("scroll", this.handleScroll, {
+          passive: true,
+        });
+      }
 
       update(update: ViewUpdate) {
         if (update.docChanged) {
@@ -39,6 +43,7 @@ export function linkHoverPlugin(config: LinkHoverPluginConfig = {}) {
       }
 
       destroy() {
+        this.view.scrollDOM.removeEventListener("scroll", this.handleScroll);
         this.clearTimer();
         config.onDismissHover?.();
       }
@@ -130,9 +135,6 @@ export function linkHoverPlugin(config: LinkHoverPluginConfig = {}) {
         },
         mouseout(event) {
           this.handleMouseOut(event);
-        },
-        scroll() {
-          this.handleScroll();
         },
       },
     },

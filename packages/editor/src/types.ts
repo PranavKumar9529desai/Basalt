@@ -155,15 +155,6 @@ export interface EditorConfig {
   onFetchLinks?: FetchLinksFn;
   onFetchTags?: FetchTagsFn;
   onOpenLink?: OpenLinkFn;
-  /** Fetch preview text for a note when hovering over a [[WikiLink]]. */
-  onFetchPreview?: (target: string) => Promise<string | null>;
-  /** Render a note preview into the hover tooltip body (app mounts a
-   *  read-only EditorView here). Returns a cleanup fn for the tooltip. */
-  onRenderPreview?: (
-    target: string,
-    container: HTMLElement,
-    subpath?: string,
-  ) => void | (() => void);
   /** Native DOM-delegated link hover: called when pointer rests over a link. */
   onHoverLink?: (hover: LinkHoverTarget) => void;
   /** Called when pointer leaves a link. */

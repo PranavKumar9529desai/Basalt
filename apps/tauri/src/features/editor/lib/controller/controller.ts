@@ -39,7 +39,7 @@ import { useActiveNoteStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 import { editorControllerRegistry } from "../registry";
-import { HoverPopoverManager } from "../popover/hoverPopover";
+import { HoverPopoverManager } from "../popover/manager";
 
 interface PendingMentionLink {
   line: number;
@@ -168,6 +168,7 @@ export class EditorController {
       parseFrontmatter: this.io.parseFrontmatter,
       runQuery: this.io.runQuery,
       runTasksQuery: this.io.runTasksQuery,
+      keybindingService: this.keybindingService,
     });
 
     const updateListener = createDocChangedListener({

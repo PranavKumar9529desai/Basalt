@@ -129,4 +129,19 @@ describe("linkHoverPlugin", () => {
 
     expect(onDismissHover).toHaveBeenCalled();
   });
+
+  it("dismisses hover on editor scroll", () => {
+    const onDismissHover = vi.fn();
+    view = new EditorView({
+      state: EditorState.create({
+        doc: "hello world",
+        extensions: [linkHoverPlugin({ onDismissHover })],
+      }),
+      parent,
+    });
+
+    view.scrollDOM.dispatchEvent(new Event("scroll"));
+
+    expect(onDismissHover).toHaveBeenCalled();
+  });
 });

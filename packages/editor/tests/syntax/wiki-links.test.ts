@@ -16,10 +16,8 @@
  *  - There is NO alias (`|`) handling in the grammar itself — the target is
  *    the raw text between the brackets.
  */
-import { describe, expect, it, vi } from "vitest";
-import { EditorView } from "@codemirror/view";
+import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../_helpers";
-import { buildWikilinkTooltip } from "../../src/syntax/wiki-links";
 function nodesOfType(
   tree: ReturnType<typeof parseMarkdown>["tree"],
   name: string,
@@ -152,69 +150,5 @@ describe("wikiLinkExtension", () => {
       expect(nodesOfType(tree, "EmbedMark")).toHaveLength(0);
       expect(nodesOfType(tree, "WikiLink")).toHaveLength(0);
     });
-  });
-});
-
-describe("buildWikilinkTooltip", () => {
-  it("returns null when hovering outside a wikilink", () => {
-    const { state } = parseMarkdown("plain text here");
-    const view = new EditorView({ state });
-    expect(buildWikilinkTooltip(view, 3)).toBeNull();
-    view.destroy();
-  });
-
-  it("constructs an Obsidian-style popover card with document icon and note name", () => {
-    const { state } = parseMarkdown("see [[z-architecture.md]]");
-    const view = new EditorView({ state });
-    const tooltip = buildWikilinkTooltip(view, 8);
-    expect(tooltip).not.toBeNull();
-    expect(tooltip?.above).toBe(true);
-
-    const result = tooltip?.create(view);
-    expect(result).toBeDefined();
-    if (!result) return;
-
-    expect(result.dom.className).toBe("cm-wikilink-preview-tooltip");
-    const header = result.dom.querySelector(".cm-wikilink-preview-header");
-    expect(header).not.toBeNull();
-    expect(header?.querySelector(".cm-wikilink-preview-icon")).not.toBeNull();
-    expect(
-      header?.querySelector(".cm-wikilink-preview-name")?.textContent,
-    ).toBe("z-architecture.md");
-    expect(header?.querySelector(".cm-wikilink-preview-subpath")).toBeNull();
-
-    const body = result.dom.querySelector(".cm-wikilink-preview-body");
-    expect(body).not.toBeNull();
-    expect(
-      body?.querySelector(".cm-wikilink-preview-fallback-text")?.textContent,
-    ).toBe("z-architecture.md");
-    result.destroy?.();
-    view.destroy();
-  });
-
-  it("renders subpath badge and passes subpath to renderPreview", () => {
-    const { state } = parseMarkdown("see [[z-architecture.md#Mainframe]]");
-    const view = new EditorView({ state });
-    const renderPreviewSpy = vi.fn();
-
-    const tooltip = buildWikilinkTooltip(view, 8, undefined, renderPreviewSpy);
-    expect(tooltip).not.toBeNull();
-
-    const result = tooltip?.create(view);
-    expect(result).toBeDefined();
-    if (!result) return;
-
-    const subpath = result.dom.querySelector(".cm-wikilink-preview-subpath");
-    expect(subpath?.textContent).toBe("#Mainframe");
-
-    const body = result.dom.querySelector(".cm-wikilink-preview-body");
-    expect(renderPreviewSpy).toHaveBeenCalledWith(
-      "z-architecture.md",
-      body,
-      "Mainframe",
-    );
-
-    result.destroy?.();
-    view.destroy();
   });
 });
