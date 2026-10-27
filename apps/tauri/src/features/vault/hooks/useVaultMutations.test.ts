@@ -18,8 +18,9 @@ const useRouterMock = useRouter as unknown as () => { invalidate: () => void };
 function setup() {
   const invalidate = vi.fn();
   vi.mocked(useRouterMock).mockReturnValue({ invalidate });
-  const { result } = renderHook(() => useVaultMutations());
-  return { result, invalidate };
+  const onSwitchVault = vi.fn().mockResolvedValue(true);
+  const { result } = renderHook(() => useVaultMutations({ onSwitchVault }));
+  return { result, invalidate, onSwitchVault };
 }
 
 describe("useVaultMutations", () => {
@@ -252,37 +253,30 @@ describe("useVaultMutations", () => {
   });
 
   describe("pickAndSetVault", () => {
-    it("sets the chosen vault, re-indexes, and invalidates the router", async () => {
-      const { result, invalidate } = setup();
-      vi.mocked(invoke).mockResolvedValueOnce("/vault").mockResolvedValueOnce({
-        vault_path: "/vault",
-        note_count: 0,
-        status: "full_index",
-      });
+    it("delegates the chosen path to onSwitchVault", async () => {
+      const { result, onSwitchVault } = setup();
+      vi.mocked(invoke).mockResolvedValueOnce("/vault");
       await act(async () => result.current.pickAndSetVault());
-      expect(vi.mocked(invoke)).toHaveBeenNthCalledWith(1, "open_vault_dialog");
-      expect(vi.mocked(invoke)).toHaveBeenNthCalledWith(2, "set_vault", {
-        path: "/vault",
-      });
-      expect(invalidate).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_vault_dialog");
+      expect(onSwitchVault).toHaveBeenCalledWith("/vault");
       expect(result.current.isIndexing).toBe(false);
       expect(result.current.status).toBe(null);
     });
 
-    it("bails out when the dialog returns null (no set_vault, no invalidate)", async () => {
-      const { result, invalidate } = setup();
+    it("bails out when the dialog returns null (no switch)", async () => {
+      const { result, onSwitchVault } = setup();
       vi.mocked(invoke).mockResolvedValue(null);
       await act(async () => result.current.pickAndSetVault());
       expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_vault_dialog");
-      expect(invalidate).not.toHaveBeenCalled();
+      expect(onSwitchVault).not.toHaveBeenCalled();
     });
 
-    it("records an error status when set_vault fails", async () => {
-      const { result } = setup();
-      vi.mocked(invoke)
-        .mockResolvedValueOnce("/vault")
-        .mockRejectedValue(new Error("nope"));
+    it("records an error status when the switch throws", async () => {
+      vi.mocked(useRouterMock).mockReturnValue({ invalidate: vi.fn() });
+      vi.mocked(invoke).mockResolvedValueOnce("/vault");
+      const onSwitchVault = vi.fn().mockRejectedValue(new Error("nope"));
+      const { result } = renderHook(() => useVaultMutations({ onSwitchVault }));
       await act(async () => result.current.pickAndSetVault());
       expect(result.current.status).toContain("Error");
     });

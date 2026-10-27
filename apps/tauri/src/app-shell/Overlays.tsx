@@ -5,7 +5,6 @@ import {
   type FileTreeContextTargetKind,
 } from "@workspace/ui/components/file-tree";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { useRouter } from "@tanstack/react-router";
 import type { PreviewDeps } from "../features/search";
 import { useSearchStore } from "../features/search";
 import {
@@ -157,11 +156,6 @@ export function Overlays({
   taskModal,
   vaultPath,
 }: OverlaysProps) {
-  const router = useRouter();
-  const handleSwitchVault = useCallback(
-    (path: string) => switchVaultOrchestrated(path, () => router.invalidate()),
-    [router],
-  );
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
   const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
   const isSettingsOpen = useSettingsModalStore((s) => s.isOpen);
@@ -292,7 +286,7 @@ export function Overlays({
             open={isVaultSwitcherOpen}
             onOpenChange={closeVaultSwitcher}
             currentVaultPath={vaultPath}
-            onSwitchVault={handleSwitchVault}
+            onSwitchVault={switchVaultOrchestrated}
           />
         )}
       </Suspense>

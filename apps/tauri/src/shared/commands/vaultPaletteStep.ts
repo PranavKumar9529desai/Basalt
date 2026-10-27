@@ -4,8 +4,7 @@ import { IconFolder, IconFolderPlus } from "@tabler/icons-react";
 import type { CommandPaletteOption, CommandPaletteStep } from "@workspace/commands";
 import type { VaultRegistryEntry } from "../../features/vault";
 import { appEventBridge } from "../events";
-import { invalidateRouter } from "../routerInvalidator";
-import { switchVaultOrchestrated } from "../session/vaultSwitch";
+import { switchVaultOrchestrated } from "../session";
 
 export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]> {
   try {
@@ -18,7 +17,7 @@ export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]>
 }
 
 export async function switchVault(path: string): Promise<boolean> {
-  return switchVaultOrchestrated(path, invalidateRouter);
+  return switchVaultOrchestrated(path);
 }
 
 export async function pickAndSetVault(): Promise<boolean> {

@@ -68,12 +68,13 @@ export interface UseVaultMutationsReturn {
 }
 
 export interface UseVaultMutationsOptions {
-  onSwitchVault?: (path: string) => Promise<boolean>;
+  /** Cross-layer vault switch (pre-drain + session swap). Owned by `shared/`:
+   *  a feature must never swap the session behind the drain's back. */
+  onSwitchVault: (path: string) => Promise<boolean>;
 }
 
-export function useVaultMutations(options?: UseVaultMutationsOptions): UseVaultMutationsReturn {
+export function useVaultMutations({ onSwitchVault }: UseVaultMutationsOptions): UseVaultMutationsReturn {
   const router = useRouter();
-  const onSwitchVault = options?.onSwitchVault;
   const [ghostNode, setGhostNode] = useState<GhostNode | null>(null);
   const [renamingNode, setRenamingNode] = useState<GhostNode | null>(null);
 
@@ -105,12 +106,7 @@ export function useVaultMutations(options?: UseVaultMutationsOptions): UseVaultM
       setIsIndexing(true);
       setStatus("Indexing vault…");
 
-      if (onSwitchVault) {
-        await onSwitchVault(chosen);
-      } else {
-        await invoke<BootResult>("set_vault", { path: chosen });
-        await router.invalidate();
-      }
+      await onSwitchVault(chosen);
       setStatus(null);
     } catch (err) {
       console.error("[useVaultMutations] set_vault failed:", err);
@@ -118,7 +114,7 @@ export function useVaultMutations(options?: UseVaultMutationsOptions): UseVaultM
     } finally {
       setIsIndexing(false);
     }
-  }, [router, onSwitchVault]);
+  }, [onSwitchVault]);
 
 
   const reindexVault = useCallback(async () => {

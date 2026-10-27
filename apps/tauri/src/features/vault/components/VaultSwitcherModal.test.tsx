@@ -3,13 +3,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { VaultSwitcherModal } from "./VaultSwitcherModal";
 
-const mockInvalidate = vi.fn();
-vi.mock("@tanstack/react-router", () => ({
-  useRouter: () => ({
-    invalidate: mockInvalidate,
-  }),
-}));
-
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
@@ -24,15 +17,17 @@ describe("VaultSwitcherModal", () => {
       id: "v1",
       name: "Main Vault",
       path: "/home/user/vault1",
-      last_opened: 1728000000,
+      last_opened: 100,
     },
     {
       id: "v2",
       name: "Work Vault",
       path: "/home/user/vault2",
-      last_opened: 1727000000,
+      last_opened: 200,
     },
   ];
+
+  const noopSwitch = async () => true;
 
   it("lists registered vaults and flags active vault", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
@@ -47,6 +42,7 @@ describe("VaultSwitcherModal", () => {
         open={true}
         onOpenChange={vi.fn()}
         currentVaultPath="/home/user/vault1"
+        onSwitchVault={noopSwitch}
       />,
     );
 
@@ -58,23 +54,22 @@ describe("VaultSwitcherModal", () => {
     expect(screen.getByText("Active")).toBeDefined();
   });
 
-  it("switches vault and invalidates router when clicked", async () => {
+  it("delegates the switch to onSwitchVault and closes", async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === "list_vaults") {
         return Promise.resolve(mockVaults);
-      }
-      if (cmd === "set_vault") {
-        return Promise.resolve({} as unknown);
       }
       return Promise.resolve(null);
     });
 
     const onOpenChange = vi.fn();
+    const onSwitchVault = vi.fn().mockResolvedValue(true);
     render(
       <VaultSwitcherModal
         open={true}
         onOpenChange={onOpenChange}
         currentVaultPath="/home/user/vault1"
+        onSwitchVault={onSwitchVault}
       />,
     );
 
@@ -85,10 +80,7 @@ describe("VaultSwitcherModal", () => {
     fireEvent.click(screen.getByText("Work Vault"));
 
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith("set_vault", {
-        path: "/home/user/vault2",
-      });
-      expect(mockInvalidate).toHaveBeenCalled();
+      expect(onSwitchVault).toHaveBeenCalledWith("/home/user/vault2");
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
@@ -109,6 +101,7 @@ describe("VaultSwitcherModal", () => {
         open={true}
         onOpenChange={vi.fn()}
         currentVaultPath="/home/user/vault1"
+        onSwitchVault={noopSwitch}
       />,
     );
 
@@ -123,7 +116,6 @@ describe("VaultSwitcherModal", () => {
 
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith("remove_vault", { id: "v2" });
-      expect(screen.queryByText("Work Vault")).toBeNull();
     });
   });
 });

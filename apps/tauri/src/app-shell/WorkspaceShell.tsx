@@ -7,8 +7,8 @@
  * instrumentation, and mounts the application context provider.
  */
 
-import { useEffect, useCallback } from "react";
-import { useLoaderData, useRouter } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { useLoaderData } from "@tanstack/react-router";
 import { useVaultMutations, VaultSplash } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 import { AppProvider } from "../shared";
@@ -80,12 +80,7 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
     };
   }, [boot]);
 
-  const router = useRouter();
-  const handleSwitchVault = useCallback(
-    (path: string) => switchVaultOrchestrated(path, () => router.invalidate()),
-    [router],
-  );
-  const mutations = useVaultMutations({ onSwitchVault: handleSwitchVault });
+  const mutations = useVaultMutations({ onSwitchVault: switchVaultOrchestrated });
   const {
     isIndexing,
     status,

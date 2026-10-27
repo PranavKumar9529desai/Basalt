@@ -16,7 +16,7 @@ export interface VaultSwitcherModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentVaultPath?: string;
-  onSwitchVault?: (path: string) => Promise<boolean>;
+  onSwitchVault: (path: string) => Promise<boolean>;
 }
 
 export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({

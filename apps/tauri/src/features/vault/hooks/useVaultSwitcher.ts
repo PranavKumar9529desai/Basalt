@@ -1,13 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useRouter } from "@tanstack/react-router";
 import type { VaultRegistryEntry } from "../types";
 
 export function useVaultSwitcher(
   open: boolean,
-  onSwitchVault?: (path: string) => Promise<boolean>,
+  onSwitchVault: (path: string) => Promise<boolean>,
 ) {
-  const router = useRouter();
   const [vaults, setVaults] = useState<VaultRegistryEntry[]>([]);
   const [isSwitching, setIsSwitching] = useState(false);
 
@@ -30,12 +28,7 @@ export function useVaultSwitcher(
     async (path: string): Promise<boolean> => {
       setIsSwitching(true);
       try {
-        if (onSwitchVault) {
-          return await onSwitchVault(path);
-        }
-        await invoke("set_vault", { path });
-        await router.invalidate();
-        return true;
+        return await onSwitchVault(path);
       } catch (err) {
         console.error("[useVaultSwitcher] Failed to switch vault:", err);
         return false;
@@ -43,7 +36,7 @@ export function useVaultSwitcher(
         setIsSwitching(false);
       }
     },
-    [router, onSwitchVault],
+    [onSwitchVault],
   );
 
   const openFolderDialog = useCallback(async (): Promise<boolean> => {

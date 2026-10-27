@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../workspacePersistence";
+import { invalidateRouter } from "../routerInvalidator";
 import type { BootResult } from "../../features/vault";
 
 export interface VaultSwitchState {
@@ -36,7 +37,7 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
  */
 export async function switchVaultOrchestrated(
   targetPath: string,
-  invalidateFn: () => Promise<unknown> | void,
+  invalidateFn: () => Promise<unknown> | void = invalidateRouter,
 ): Promise<boolean> {
   const store = useVaultSwitchStore.getState();
   store.startSwitch(targetPath);

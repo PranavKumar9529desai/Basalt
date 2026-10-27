@@ -1,4 +1,4 @@
-import { useVaultSwitchStore } from "../shared/session/vaultSwitch";
+import { useVaultSwitchStore } from "../shared/session";
 import { basename } from "@workspace/ui";
 
 export function VaultTransitionOverlay() {
