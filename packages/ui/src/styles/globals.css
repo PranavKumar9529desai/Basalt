@@ -126,11 +126,10 @@
   --sat-editor-selection-blur: color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent);
   --sat-graph-background: var(--sat-editor-background);
   --sat-graph-node: var(--sat-accent-primary);
-  --sat-graph-node-focused: var(--sat-accent-primary);
-  --sat-graph-tag: var(--sat-graph-node);
-  --sat-graph-attachment: var(--sat-graph-node);
-  --sat-graph-unresolved: var(--sat-text-muted);
+  --sat-graph-tag: var(--sat-accent-primary);
+  --sat-graph-attachment: var(--sat-text-muted);
   --sat-graph-edge: var(--sat-text-muted);
+  --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
   --sat-graph-hover-ring: var(--sat-text-primary);
   --sat-graph-hover-edge: var(--sat-accent-primary);
@@ -185,6 +184,10 @@
   --input: var(--sat-layout-border);
   --ring: var(--sat-accent-primary);
   --radius: var(--sat-layout-radius-md);
+  --sat-graph-node-focused: var(--sat-accent-primary);
+  --sat-graph-tag: var(--sat-graph-node);
+  --sat-graph-attachment: var(--sat-graph-node);
+  --sat-graph-unresolved: var(--sat-text-muted);
 }
 
 [data-theme="ayu-dark"] {
@@ -3887,16 +3890,7 @@
   background: var(--sat-layout-divider, #2b2d39);
 }
 
-/* ── Palette motion (command palette + quick switcher) ───────────────────────
-   Transform/opacity only — animating backdrop-filter or size would re-rasterise
-   the whole 700px surface every frame, and paint is the expensive resource here.
-   `transform`/`scale` rather than `translate`: Tailwind v4 compiles the
-   `-translate-x-1/2` centering onto the `translate` property, so animating it
-   would clobber the centering (the palette jumps half its width to the right).
-   The exit is deliberately faster and front-loaded; that asymmetry is what
-   reads as settled, not popped.
-   The attribute selectors outrank tw-animate's utilities on DialogContent, so
-   the shorthand replaces their animation outright. */
+/* ── Palette motion (command palette + quick switcher) ─────────────────────── */
 @keyframes palette-in {
   from {
     opacity: 0;
@@ -3937,3 +3931,4 @@
     animation: none;
   }
 }
+

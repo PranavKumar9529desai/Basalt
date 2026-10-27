@@ -11,6 +11,11 @@ import {
   runThemeTransition,
   type RevealOrigin,
 } from "./theme-transition";
+import {
+  clearMathCache,
+  clearMermaidCache,
+  refreshMermaidWidgets,
+} from "@workspace/editor";
 
 /** Zustand store for live theme preview state. */
 interface LiveThemePreviewStore {
@@ -90,6 +95,9 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         runThemeTransition(candidateThemeId, shape, origin, () => {
           setSetting("theme", candidateThemeId);
           applyThemeToDOM(candidateThemeId);
+          clearMermaidCache();
+          clearMathCache();
+          refreshMermaidWidgets();
         });
         // Close store state
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
@@ -100,7 +108,9 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         if (!initialThemeId) return;
         // Restore the original theme on DOM
         applyThemeToDOM(initialThemeId);
-        // Close without persisting
+        clearMermaidCache();
+        clearMathCache();
+        refreshMermaidWidgets();
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
       },
     }),

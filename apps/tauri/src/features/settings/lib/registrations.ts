@@ -8,6 +8,7 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import { CommunityPluginsSection } from "../components/sections/CommunityPluginsSection";
+import { AppearanceSection } from "../components/sections/AppearanceSection";
 import {
   CORE_PLUGINS,
   CorePluginsSection,
@@ -16,7 +17,6 @@ import { HotkeysSection } from "../components/sections/HotkeysSection";
 import { settingsRegistry } from "./registry";
 import { getSetting } from "./settings-data";
 import {
-  APPEARANCE_SPECS,
   DAILIES_SPECS,
   EDITOR_SPECS,
   FILES_LINKS_SPECS,
@@ -57,8 +57,8 @@ settingsRegistry.register({
   group: "options",
   icon: IconPalette,
   order: 1,
-  description: "Colors, typography, and interface scaling.",
-  specs: APPEARANCE_SPECS,
+  description: "Colors, typography, interface scaling, and CSS snippets.",
+  component: AppearanceSection,
 });
 
 settingsRegistry.register({

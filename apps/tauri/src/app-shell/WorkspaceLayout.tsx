@@ -258,7 +258,7 @@ export function WorkspaceLayout() {
         </RenderProbe>
 
         <RenderProbe id="panes">
-          <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
+          <div className="workspace-split mod-root col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
             <PaneRenderer node={root} renderView={renderView} />
           </div>
         </RenderProbe>

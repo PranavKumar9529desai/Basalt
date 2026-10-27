@@ -155,7 +155,7 @@ export function LeafHeader({
   };
 
   return (
-    <div className="relative flex h-10 shrink-0 items-center gap-2 border-b border-transparent bg-[var(--sat-surface-base)] px-3 text-[var(--sat-text-primary)]">
+    <div className="view-header relative flex h-10 shrink-0 items-center gap-2 border-b border-transparent bg-[var(--sat-surface-base)] px-3 text-[var(--sat-text-primary)]">
       <div className="flex shrink-0 items-center gap-1">
         <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
           <Tooltip>

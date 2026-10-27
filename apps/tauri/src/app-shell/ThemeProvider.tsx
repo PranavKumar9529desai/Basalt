@@ -19,19 +19,15 @@ const STORAGE_KEY = "basalt.theme";
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 /**
- * Eager theme resolution — runs once at module load, BEFORE React mounts, so
- * the very first render already carries the stored/system theme. Reading it in
- * a useEffect would apply the theme AFTER the first paint (flash of the wrong
- * theme); reading it here makes the first-render state correct by construction.
- * Falls back: stored theme → system colour-scheme preference → default.
+ * Eager theme resolution — reads the attribute already stamped on
+ * document.documentElement by index.html or falls back to system / default.
  */
 function resolveInitialTheme(): ThemeId {
-  const stored = (
-    typeof window !== "undefined" && window.localStorage
-      ? window.localStorage.getItem(STORAGE_KEY)
-      : null
-  ) as ThemeId | null;
-  if (stored && themes.some((t) => t.id === stored)) return stored;
+  const docTheme =
+    typeof document !== "undefined"
+      ? (document.documentElement.getAttribute("data-theme") as ThemeId | null)
+      : null;
+  if (docTheme && themes.some((t) => t.id === docTheme)) return docTheme;
   const prefersDark = window.matchMedia?.(
     "(prefers-color-scheme: dark)",
   ).matches;
@@ -92,7 +88,17 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       : initialThemeId;
   useLayoutEffect(() => {
     applyThemeAttributes(document.documentElement, themeId);
-    window.localStorage.setItem(STORAGE_KEY, themeId);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, themeId);
+    } catch {
+      /* ignore storage quota/security errors */
+    }
+    // Dynamic import keeps heavy editor chunk out of root entry (CONVENTIONS.md §2.5)
+    void import("@workspace/editor").then((m) => {
+      m.clearMermaidCache();
+      m.clearMathCache();
+      m.refreshMermaidWidgets();
+    });
   }, [themeId]);
 
   const value = useMemo<ThemeContextValue>(

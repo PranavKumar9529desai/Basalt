@@ -154,6 +154,8 @@ export interface BootResult {
   timings: Record<string, number>;
   /** ADR-038: true when Tier 2 background indexing is in progress. */
   indexing: boolean;
+  /** Pre-compiled custom theme CSS + active snippets from redb. */
+  theme_bundle?: string | null;
 }
 
 /**

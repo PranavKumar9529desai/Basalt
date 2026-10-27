@@ -19,6 +19,7 @@ fn boot_result(status: &str) -> BootResult {
         workspace: Default::default(),
         timings: Default::default(),
         indexing: false,
+        theme_bundle: None,
     }
 }
 

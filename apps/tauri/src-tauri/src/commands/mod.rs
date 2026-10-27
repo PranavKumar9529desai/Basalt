@@ -71,7 +71,7 @@ pub use recovery::{
     restore_deleted_file,
 };
 pub use search::{search_content, search_files};
-pub use settings::set_setting;
+pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};

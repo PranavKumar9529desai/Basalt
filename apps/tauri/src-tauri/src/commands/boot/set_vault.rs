@@ -169,6 +169,13 @@ pub async fn set_vault(
         None
     };
 
+    let theme_bundle = state
+        .current_workspace_db()
+        .and_then(|db| {
+            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path)).ok()
+        })
+        .map(|b| b.compiled_css);
+
     match warm {
         // ── Mode 1: warm cache → redb tree, no disk walk ──
         // `warm_switch_from_cache` already loaded the vault, published the
@@ -190,6 +197,7 @@ pub async fn set_vault(
                 workspace,
                 timings: HashMap::new(),
                 indexing: false,
+                theme_bundle,
             };
             let boot_result = slim(boot_result);
 
@@ -258,6 +266,7 @@ pub async fn set_vault(
                 workspace,
                 timings: HashMap::new(),
                 indexing: !paths.is_empty(),
+                theme_bundle,
             };
             let boot_result = slim(boot_result);
 

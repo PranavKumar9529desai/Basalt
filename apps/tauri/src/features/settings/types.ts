@@ -86,3 +86,16 @@ export interface SettingSectionDef {
    */
   specs?: SettingItemSpec[];
 }
+
+export interface SnippetItem {
+  id: string;
+  name: string;
+  enabled: boolean;
+  mtime: number;
+}
+
+export interface ThemeBundleResponse {
+  compiledCss: string;
+  enabledSnippets: string[];
+  customTheme?: string | null;
+}
