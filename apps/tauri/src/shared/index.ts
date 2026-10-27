@@ -8,7 +8,6 @@ import "./commands/onboardingCommands";
 // app-shell/Shell.tsx right after the first painted frame (idle prefetch).
 import "./commands/workspaceCommands"; // side-effect: tabs/pane/editor/graph/kanban commands
 
-export { AppProvider, useAppContext, useWorkspaceActions } from "./AppProvider";
 export { CommunityPluginProvider } from "./CommunityPluginProvider";
 export { useViewServices } from "./useViewServices";
 export { useShellCommands } from "./useShellCommands";
@@ -20,6 +19,21 @@ export {
   startEditorContextSync,
 } from "./activeEditor";
 export { useBacklinkMentions } from "./useBacklinkMentions";
+export { useWorkspace } from "./useWorkspace";
+export { useVaultTree } from "../features/vault";
+export {
+  useActiveNoteTab,
+  usePublishVaultUi,
+  useRecentsTracking,
+} from "./workspaceShellHooks";
+export { useVaultUiStore } from "./vaultUiStore";
+export {
+  openNote,
+  revealFolder,
+  findLinkTarget,
+  refreshTree,
+  createNoteFromQuery,
+} from "./workspaceActions";
 export { useBacklinkPanel } from "./useBacklinkPanel";
 export type { BacklinkPanel } from "./useBacklinkPanel";
 export { useGestures } from "./gestures";

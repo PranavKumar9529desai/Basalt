@@ -1,6 +1,6 @@
 /**
  * Routing helpers for "open this vault path" (document-entry-routing plan,
- * Step 6). The dispatch itself lives in `AppProvider.openNote`: facts → route →
+ * Step 6). The dispatch itself lives in `shared/workspaceActions.openNote`: facts → route →
  * registered view in a tab, or the OS default handler. Nothing defaults to markdown.
  */
 import { invoke } from "@tauri-apps/api/core";

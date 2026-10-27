@@ -1,5 +1,6 @@
 import { BacklinksView as BacklinksList } from "../../features/vault";
-import { useBacklinkPanel, useWorkspaceActions } from "../../shared";
+import { useBacklinkPanel } from "../../shared";
+import { openNote } from "../../shared/workspaceActions";
 
 /**
  * Backlinks view — the right dock's registered view (ADR-011).
@@ -10,7 +11,6 @@ import { useBacklinkPanel, useWorkspaceActions } from "../../shared";
  */
 export function BacklinksView() {
   const panel = useBacklinkPanel();
-  const { openNote } = useWorkspaceActions();
 
   return (
     <BacklinksList

@@ -11,7 +11,6 @@ import { useEffect } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { useVaultMutations, VaultSplash } from "../features/vault";
 import type { BootResult } from "../features/vault";
-import { AppProvider } from "../shared";
 import { switchVaultOrchestrated } from "../shared/session";
 import { useWorkspacePersistence } from "../shared/workspacePersistence";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
@@ -107,17 +106,15 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
 
   return (
     <>
-      {/* Outside the keyed AppProvider: invalidating the route swaps the provider
-          (and every descendant) mid-switch, which would unmount the curtain
-          before hydration finishes. */}
-      <AppProvider
+      {/* Keyed so a vault switch remounts the whole tree instead of diffing
+          one vault's tabs into another's. The curtain sits outside the key so
+          it survives that remount. */}
+      <WorkspaceLayout
         key={boot.vault_path}
         vaultPath={boot.vault_path}
         initialOpenFolders={boot.workspace?.treeExpandedFolders}
         mutations={mutations}
-      >
-        <WorkspaceLayout />
-      </AppProvider>
+      />
       <VaultTransitionOverlay />
     </>
   );

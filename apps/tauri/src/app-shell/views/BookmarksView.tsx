@@ -2,13 +2,12 @@ import { useCallback } from "react";
 import { DockBookmarks } from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
 import { useTabsStore } from "../../features/tabs";
-import { useWorkspaceActions } from "../../shared";
+import { openNote, revealFolder } from "../../shared/workspaceActions";
 
 /**
  * Left-dock Bookmarks section (ADR-011 view registry).
  */
 export function BookmarksView() {
-  const { openNote, revealFolder } = useWorkspaceActions();
   const dockOpenView = useTabsStore((s) => s.dockOpenView);
   const setDockSearchQuery = useSearchStore((s) => s.setDockSearchQuery);
   const runDockSearch = useSearchStore((s) => s.runDockSearch);

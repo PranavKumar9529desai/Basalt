@@ -14,7 +14,7 @@ export const RECENT_FILES_MAX = 55;
  * Recent-files LRU: newest-first, bounded, in-memory Zustand store.
  * Persisted atomically into `.basalt/workspace.redb` via workspace snapshot.
  *
- * Fed from `shared/AppProvider` on active-note change (covers opens, tab
+ * Fed from `shared/workspaceShellHooks#useRecentsTracking` on active-note change (covers opens, tab
  * switches, history navigation, and pane focus) and pruned against the
  * vault tree so deleted notes drop out.
  */

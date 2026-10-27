@@ -7,10 +7,10 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import type { FlatTreeNode } from "../features/vault";
-import type { AppContextValue } from "./AppProvider";
+import type { WorkspaceShellState } from "./workspaceShellState";
 import { useViewServices } from "./useViewServices";
 
-function createMockAppContext(overrides: Partial<AppContextValue> = {}): AppContextValue {
+function createMockAppContext(overrides: Partial<WorkspaceShellState> = {}): WorkspaceShellState {
   return {
     vaultPath: "/home/user/vault",
     treeNodes: [],
@@ -20,7 +20,7 @@ function createMockAppContext(overrides: Partial<AppContextValue> = {}): AppCont
     findLinkTarget: vi.fn(),
     revealFolder: vi.fn(),
     ...overrides,
-  } as unknown as AppContextValue;
+  } as unknown as WorkspaceShellState;
 }
 
 describe("useViewServices - resolveAsset", () => {

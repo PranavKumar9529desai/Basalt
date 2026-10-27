@@ -1,13 +1,12 @@
 import { useCallback } from "react";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { DockSearch } from "../../features/search";
-import { useWorkspaceActions } from "../../shared";
+import { openNote } from "../../shared/workspaceActions";
 
 /**
  * Left-dock Search section (ADR-011 view registry).
  */
 export function SearchView() {
-  const { openNote } = useWorkspaceActions();
   const addBookmark = useBookmarksStore((s) => s.addBookmark);
 
   const handleBookmarkSearch = useCallback(

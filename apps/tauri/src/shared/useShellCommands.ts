@@ -2,7 +2,7 @@ import { commandService } from "@workspace/commands";
 import { useEffect, useRef } from "react";
 
 import { usePluginBridge } from "./usePluginBridge";
-import type { AppContextValue } from "./AppProvider";
+import type { WorkspaceShellState } from "./workspaceShellState";
 import { registerDockCommands } from "./commands/dockCommands";
 import { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 
@@ -15,7 +15,7 @@ import { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
  * each render by design) never re-run the effect — the old dependency list
  * made every Workspace render unregister + re-register all nine commands.
  */
-export function useShellCommands(ws: AppContextValue) {
+export function useShellCommands(ws: WorkspaceShellState) {
   usePluginBridge();
   const handlers = useRef(ws);
   handlers.current = ws;

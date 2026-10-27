@@ -1,5 +1,5 @@
 import { AssetsBrowser } from "../../features/assets";
-import { useWorkspaceActions } from "../../shared";
+import { openNote } from "../../shared/workspaceActions";
 
 /**
  * Assets view — the right dock's registered view.
@@ -8,6 +8,5 @@ import { useWorkspaceActions } from "../../shared";
  * asset leaf and everything else goes to the OS.
  */
 export function AssetsView() {
-  const { openNote } = useWorkspaceActions();
   return <AssetsBrowser onOpen={(path) => void openNote(path)} />;
 }

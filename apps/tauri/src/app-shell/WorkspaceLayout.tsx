@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState, Suspense } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, Suspense } from "react";
 import type { ComponentType } from "react";
 import {
   IconLayoutSidebarRightCollapse,
@@ -24,7 +24,11 @@ import {
 import type { ViewRenderContext, PaneId } from "../features/tabs";
 
 import {
-  useAppContext,
+  useActiveNoteTab,
+  usePublishVaultUi,
+  useRecentsTracking,
+  useVaultTree,
+  useWorkspace,
   useViewServices,
   useShellCommands,
   useGestures,
@@ -32,6 +36,14 @@ import {
   startEditorContextSync,
 } from "../shared";
 import { markInitialMountComplete } from "../shared/routerInvalidator";
+import { useActiveNoteStore } from "../features/editor";
+import type { UseVaultMutationsReturn } from "../features/vault";
+import {
+  createNoteFromQuery,
+  findLinkTarget,
+  openNote,
+  revealFolder,
+} from "../shared/workspaceActions";
 import { DeferredView } from "./DeferredView";
 import { usePreviewDeps } from "../shared/usePreviewDeps";
 import { ttiMark } from "./tti";
@@ -44,7 +56,17 @@ import { WindowControls, isWindowsPlatform, isMacPlatform } from "./WindowContro
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 
-export function WorkspaceLayout() {
+export interface WorkspaceLayoutProps {
+  vaultPath: string;
+  initialOpenFolders?: string[];
+  mutations: UseVaultMutationsReturn;
+}
+
+export function WorkspaceLayout({
+  vaultPath,
+  initialOpenFolders,
+  mutations,
+}: WorkspaceLayoutProps) {
   useLayoutEffect(() => {
     ttiMark("shell_committed");
     markInitialMountComplete();
@@ -53,7 +75,54 @@ export function WorkspaceLayout() {
   useEffect(() => {
     setMountOverlays(true);
   }, []);
-  const ws = useAppContext();
+  // The shell is the composition layer: it owns the one vault-tree instance and
+  // the one controller, then publishes them for registry-mounted views.
+  const tree = useVaultTree(initialOpenFolders);
+  const activeNote = useActiveNoteStore((s) => s.activeNote);
+  const activeNoteBacklinks = useActiveNoteStore((s) => s.activeNoteBacklinks);
+  const activeNoteTab = useActiveNoteTab();
+  const closeTabForWorkspace = useTabsStore((s) => s.closeTab);
+  const workspace = useWorkspace({
+    vaultPath,
+    treeNodes: tree.treeNodes,
+    visibleNodes: tree.visibleNodes,
+    openFolder: tree.openFolder,
+    toggleFolder: tree.toggleFolder,
+    refreshTree: tree.refreshTree,
+    openNote,
+    mutations,
+    editor: {
+      activeNote,
+      activeNoteTab,
+      closeTab: closeTabForWorkspace,
+    },
+  });
+  // Same shape the deleted AppContext exposed, assembled here explicitly so
+  // every field has an obvious owner.
+  const ws = useMemo(
+    () => ({
+      ...tree,
+      ...workspace,
+      vaultPath,
+      activeNote,
+      activeNoteBacklinks,
+      activeNoteTab,
+      findLinkTarget,
+      revealFolder,
+      openNote,
+      createNoteFromQuery,
+    }),
+    [
+      tree,
+      workspace,
+      vaultPath,
+      activeNote,
+      activeNoteBacklinks,
+      activeNoteTab,
+    ],
+  );
+  usePublishVaultUi(vaultPath, workspace);
+  useRecentsTracking();
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);

@@ -19,7 +19,7 @@ import { useDockTabContext, useTabsStore } from "../features/tabs";
 import type { BacklinkEntry, BacklinkMention } from "../features/vault";
 import { useVaultTreeStore } from "../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
-import { useWorkspaceActions } from "./AppProvider";
+import { openNote } from "./workspaceActions";
 
 /** Freeze the panel on one note while its dock tab is pinned (ADR-043). */
 function usePinnedBacklinks(
@@ -57,7 +57,6 @@ export function useBacklinkPanel(): BacklinkPanel {
   const activeNote = useActiveNoteStore((s) => s.activeNote);
   const activeNoteBacklinks = useActiveNoteStore((s) => s.activeNoteBacklinks);
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
-  const { openNote } = useWorkspaceActions();
   const dockTab = useDockTabContext();
   const pinned = dockTab?.pinned ?? false;
 

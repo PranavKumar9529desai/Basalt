@@ -14,7 +14,7 @@
  * Callers pass in raw feature data (treeNodes, visibleNodes, vaultPath)
  * and editor interface callbacks. This hook returns composed controller
  * actions and UI state for the shell to render. Consume it via
- * useAppContext() — never instantiate a second time.
+ * WorkspaceLayout, which also exports it for the view-service adapters.
  */
 import { useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";

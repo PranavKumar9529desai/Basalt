@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { commandService } from "@workspace/commands";
 import { useShellCommands } from "./useShellCommands";
-import type { AppContextValue } from "./AppProvider";
+import type { WorkspaceShellState } from "./workspaceShellState";
 
 vi.mock("./usePluginBridge", () => ({
   usePluginBridge: vi.fn(),
@@ -27,7 +27,7 @@ describe("useShellCommands", () => {
     },
     openNote: vi.fn(),
     treeNodes: [],
-  } as unknown as AppContextValue;
+  } as unknown as WorkspaceShellState;
 
   beforeEach(() => {
     vi.clearAllMocks();

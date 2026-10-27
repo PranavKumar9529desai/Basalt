@@ -2,7 +2,8 @@ import {
   CalendarView as CalendarGrid,
   resolveWeekStart,
 } from "../../features/calendar";
-import { useWorkspaceActions, useCalendar, openPeriodicNoteAt } from "../../shared";
+import { useCalendar, openPeriodicNoteAt } from "../../shared";
+import { openNote } from "../../shared/workspaceActions";
 import { useSetting } from "../../features/settings";
 
 /**
@@ -12,7 +13,6 @@ import { useSetting } from "../../features/settings";
  * a fully presentational CalendarView.
  */
 export function CalendarView() {
-  const { openNote } = useWorkspaceActions();
   const calendar = useCalendar(openNote);
 
   const weekStartSetting = useSetting("calendarWeekStart");

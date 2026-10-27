@@ -27,20 +27,14 @@ import {
   type FileSortOrder,
 } from "../../features/settings";
 import { SORT_OPTIONS } from "../../features/vault";
-import { useAppContext } from "../../shared";
+import { useVaultTree, useVaultUiStore } from "../../shared";
+import { useActiveNoteStore } from "../../features/editor";
 
 export function FileExplorerToolbar() {
-  const {
-    controller,
-    openFolders,
-    expandAll,
-    collapseAll,
-    treeNodes,
-    openFolder,
-    activeNote,
-    sortOrder,
-    setSortOrder,
-  } = useAppContext();
+  const controller = useVaultUiStore((s) => s.controller);
+  const activeNote = useActiveNoteStore((s) => s.activeNote);
+  const { openFolders, expandAll, collapseAll, treeNodes, openFolder, sortOrder, setSortOrder } =
+    useVaultTree();
 
   const currentSortOrder = (useSetting("fileSortOrder") ??
     sortOrder ??
@@ -48,7 +42,7 @@ export function FileExplorerToolbar() {
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
 
   const revealActiveFile = useCallback(() => {
-    if (!activeNote?.path) return;
+    if (!activeNote?.path || !controller) return;
     const node = treeNodes.find((n) => n.path === activeNote.path);
     if (!node) return;
 
@@ -68,6 +62,9 @@ export function FileExplorerToolbar() {
       revealActiveFile();
     }
   }, [autoReveal, activeNote?.path, revealActiveFile]);
+
+  // The toolbar is inert until the shell has published the controller.
+  if (!controller) return null;
 
   const isAnyFolderOpen = openFolders.size > 0;
 

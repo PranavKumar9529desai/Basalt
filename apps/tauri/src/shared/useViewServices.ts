@@ -23,7 +23,7 @@ import {
   setWorkspaceGraphState,
 } from "./workspacePersistence";
 import { openInSystem } from "./openEntry";
-import type { AppContextValue } from "./AppProvider";
+import type { WorkspaceShellState } from "./workspaceShellState";
 
 function stemMatch(
   treeNodes: FlatTreeNode[] | undefined,
@@ -82,7 +82,7 @@ function getAssetUrl(absPath: string): string {
   return cached;
 }
 
-export function useViewServices(ws: AppContextValue): ViewServices {
+export function useViewServices(ws: WorkspaceShellState): ViewServices {
   const markTabDirty = useTabsStore((s) => s.markTabDirty);
   const openPinned = useTabsStore((s) => s.openPinned);
 

@@ -1,7 +1,7 @@
 import { Suspense, useCallback } from "react";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 import { copyPathsAs } from "../../features/vault";
-import { useAppContext } from "../../shared";
+import { useVaultTree, useVaultUiStore } from "../../shared";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
 import { FileTreeContainer } from "./FileTreeContainer";
 /**
@@ -10,7 +10,9 @@ import { FileTreeContainer } from "./FileTreeContainer";
  * prop drills from the shell.
  */
 export function FileExplorerView() {
-  const { visibleNodes, selection, vaultPath } = useAppContext();
+  const { visibleNodes } = useVaultTree();
+  const selection = useVaultUiStore((s) => s.selection);
+  const vaultPath = useVaultUiStore((s) => s.vaultPath);
 
   // Obsidian parity: Ctrl/Cmd+C in the tree copies the selected nodes'
   // vault-relative paths to the OS clipboard.
@@ -18,9 +20,9 @@ export function FileExplorerView() {
     (e: React.KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod || e.key.toLowerCase() !== "c") return;
-      const selectedNodes = visibleNodes.filter((n) =>
-        selection.selectedIds.has(n.path),
-      );
+      const selectedIds = selection?.selectedIds;
+      if (!selectedIds) return;
+      const selectedNodes = visibleNodes.filter((n) => selectedIds.has(n.path));
       if (selectedNodes.length === 0) return;
       e.preventDefault();
       void copyPathsAs(
@@ -29,7 +31,7 @@ export function FileExplorerView() {
         vaultPath,
       );
     },
-    [visibleNodes, selection.selectedIds, vaultPath],
+    [visibleNodes, selection, vaultPath],
   );
 
   return (

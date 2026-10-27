@@ -31,8 +31,8 @@ vi.mock("../features/tabs", () => ({
     }),
 }));
 
-vi.mock("./AppProvider", () => ({
-  useWorkspaceActions: () => ({ openNote: vi.fn() }),
+vi.mock("./workspaceActions", () => ({
+  openNote: vi.fn(),
 }));
 
 vi.mock("./useBacklinkMentions", () => ({

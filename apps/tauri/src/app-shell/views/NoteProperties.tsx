@@ -1,8 +1,10 @@
 import { IconInfoCircle } from "@tabler/icons-react";
-import { useAppContext } from "../../shared";
+import { useActiveNoteStore } from "../../features/editor";
+import { useActiveNoteTab } from "../../shared";
 
 export function NoteProperties() {
-  const { activeNote, activeNoteTab } = useAppContext();
+  const activeNote = useActiveNoteStore((s) => s.activeNote);
+  const activeNoteTab = useActiveNoteTab();
 
   return (
     <section className="h-44 shrink-0 overflow-auto border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-3 py-2">

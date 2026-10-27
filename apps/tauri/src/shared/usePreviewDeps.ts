@@ -19,9 +19,9 @@ import type { QueryResult, TaskQuery } from "@workspace/editor";
 import type { ViewServices } from "@workspace/views";
 import { parseFrontmatter } from "../features/editor";
 import type { PreviewDeps } from "../features/search";
-import type { AppContextValue } from "./AppProvider";
+import type { WorkspaceShellState } from "./workspaceShellState";
 export function usePreviewDeps(
-  ws: AppContextValue,
+  ws: WorkspaceShellState,
   viewServices: ViewServices,
 ): PreviewDeps {
   const { findLinkTarget, openNote, revealFolder } = ws;

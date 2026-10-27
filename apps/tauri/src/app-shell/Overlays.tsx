@@ -29,7 +29,8 @@ import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
-import { CommunityPluginProvider, useAppContext } from "../shared";
+import { CommunityPluginProvider } from "../shared";
+import { refreshTree } from "../shared/workspaceActions";
 import { switchVaultOrchestrated } from "../shared/session";
 
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
@@ -189,7 +190,6 @@ export function Overlays({
     const type = targetNode.kind === "folder" ? "folder" : "file";
     void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);
-  const { refreshTree } = useAppContext();
   const indexingSettled = useIndexingStore(
     (state) => !state.isIndexing || state.isComplete,
   );
@@ -201,7 +201,7 @@ export function Overlays({
   const handleRecoveryRestored = useCallback((path: string) => {
     editorControllerRegistry.reloadPath(path);
     void refreshTree();
-  }, [refreshTree]);
+  }, []);
   const isVaultSwitcherOpen = useVaultModalStore((s) => s.isSwitcherOpen);
   const closeVaultSwitcher = useCallback((open: boolean) => {
     if (!open) useVaultModalStore.getState().closeSwitcher();

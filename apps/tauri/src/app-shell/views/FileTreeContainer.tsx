@@ -2,7 +2,7 @@ import { use } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import type { FlatTreeNode } from "../../features/vault";
 import { FileTree } from "../../features/vault";
-import { useAppContext } from "../../shared";
+import { useVaultTree, useVaultUiStore } from "../../shared";
 import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
 
 export function FileTreeContainer() {
@@ -14,20 +14,18 @@ export function FileTreeContainer() {
     use(data.treePromise);
   }
 
-  const {
-    visibleNodes,
-    openFolders,
-    controller,
-    mutations,
-    selection,
-  } = useAppContext();
+  const { visibleNodes, openFolders } = useVaultTree();
+  const controller = useVaultUiStore((s) => s.controller);
+  const mutations = useVaultUiStore((s) => s.mutations);
+  const selectedIds = useVaultUiStore((s) => s.selection?.selectedIds);
   const { isDraggingFile, handleFilePointerDown } = useFileDrag();
+  if (!controller || !mutations || !selectedIds) return null;
   return (
     <>
       <FileTree
         visibleNodes={visibleNodes}
         openFolders={openFolders}
-        selectedIds={selection.selectedIds}
+        selectedIds={selectedIds}
         cutIds={controller.cutIds}
         onFileClick={controller.onTreeFileClick}
         onFolderToggle={controller.onTreeFolderToggle}
