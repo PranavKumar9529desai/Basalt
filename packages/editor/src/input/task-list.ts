@@ -243,6 +243,7 @@ export class TaskCheckboxWidget extends WidgetType {
     }
 
     input.addEventListener("mousedown", (event) => {
+      event.preventDefault();
       event.stopPropagation();
     });
 
