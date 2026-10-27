@@ -10,6 +10,7 @@ import {
   pointerMove,
   pointerUp,
   setHit,
+  setHitStack,
   makeEl,
   hookHandlePointerDown,
   resetHitTesting,
@@ -149,6 +150,41 @@ describe("hitTest", () => {
       const leaves = collectLeaves(root);
       expect(leaves[0].tabGroup.tabIds).toEqual(["tab:a.md"]);
       expect(useTabsStore.getState().activePaneId).toBe(leaves[0].id);
+    });
+
+    it("hit-testing penetrates the global iframe drag shield to resolve edge drop targets", () => {
+      act(() => {
+        const s = useTabsStore.getState();
+        s.openPinned({ path: "a.md" });
+        s.openPinned({ path: "b.md" });
+      });
+      const paneId = useTabsStore.getState().activePaneId;
+
+      const { result } = renderHook(() => useTabDnD());
+      hookHandlePointerDown(result);
+      pointerDown("tab:a.md", 50, 50);
+      pointerMove(60, 60);
+
+      const shield = makeEl({ dragShield: "" });
+      const paneBody = makeEl({ basaltPaneBody: "", paneId });
+      paneBody.getBoundingClientRect = () =>
+        ({ left: 0, top: 60, width: 400, height: 400 }) as DOMRect;
+
+      setHitStack([shield, paneBody]);
+      pointerMove(350, 200); // x > 300 (width * 0.75) → right edge wedge
+
+      expect(result.current.dragState?.hoverTarget).toEqual({
+        kind: "edge",
+        edge: "right",
+        paneId,
+      });
+
+      pointerUp(350, 200);
+      const root = useTabsStore.getState().root;
+      expect(root.type).toBe("split");
+      const leaves = collectLeaves(root);
+      expect(leaves).toHaveLength(2);
+      expect(leaves[1].tabGroup.tabIds).toEqual(["tab:a.md"]);
     });
 
     it("a drag over its own pill produces no hover target (self-drop no-op)", () => {

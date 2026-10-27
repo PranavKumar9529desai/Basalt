@@ -86,32 +86,42 @@ export function useSlidingTabs(
     const tabCount = tabIds.length;
     if (tabCount === 0) return;
 
+    const o: number[] = [];
+    const a: number[] = [];
+    const panes: HTMLElement[] = [];
+
+    const defaultPaneWidth = Math.max(
+      STACKED_MIN_PANE_WIDTH,
+      (container.clientWidth || 800) - tabCount * STACKED_SPINE_WIDTH,
+    );
+
+    for (let s = 0; s < tabCount; s++) {
+      const tabId = tabIds[s];
+      const { spine, pane } = findSpineAndPane(container, tabId);
+      if (spine && pane) {
+        o.push(spine.offsetWidth || STACKED_SPINE_WIDTH);
+        a.push(pane.offsetWidth || defaultPaneWidth);
+        panes.push(pane);
+      }
+    }
+
+    if (panes.length !== tabCount) return;
+
     const scrollLeft = container.scrollLeft;
     const clientWidth = container.clientWidth || 800;
-    const spineTotalWidth = tabCount * STACKED_SPINE_WIDTH;
-    const availableWidth = Math.max(STACKED_MIN_PANE_WIDTH, clientWidth - spineTotalWidth);
+    let h = 0;
 
-    for (let i = 0; i < tabCount; i++) {
-      const tabId = tabIds[i];
-      const { pane } = findSpineAndPane(container, tabId);
-      if (!pane) continue;
-
-      const isActive = tabId === activeTabId;
-      if (isActive) {
-        pane.classList.remove("is-hidden");
-        continue;
-      }
-
-      const isOffscreenLeft = i < tabCount - 1 && scrollLeft >= (i + 1) * availableWidth;
-      const isOffscreenRight =
-        i > 0 &&
-        scrollLeft <= i * (STACKED_SPINE_WIDTH + availableWidth) + spineTotalWidth - clientWidth;
-
-      if (isOffscreenLeft || isOffscreenRight) {
-        pane.classList.add("is-hidden");
-      } else {
-        pane.classList.remove("is-hidden");
-      }
+    for (let s = 0; s < tabCount; s++) {
+      const p = h + o[s];
+      const d = p + a[s];
+      h = d;
+      const isCurrent = tabIds[s] === activeTabId;
+      const leftStickyBoundary = scrollLeft + (s + 1) * o[s];
+      const rightStickyBoundary =
+        scrollLeft + clientWidth - (tabCount - 1 - s) * o[s];
+      const f =
+        !isCurrent && (d <= leftStickyBoundary || p >= rightStickyBoundary);
+      panes[s].classList.toggle("is-hidden", f);
     }
   }, [containerRef, tabIds, activeTabId]);
 
@@ -122,45 +132,54 @@ export function useSlidingTabs(
     const tabCount = tabIds.length;
     if (tabCount === 0) return;
 
-    const clientWidth = container.clientWidth || 800;
-    const spineTotalWidth = tabCount * STACKED_SPINE_WIDTH;
-    const availableWidth = Math.max(STACKED_MIN_PANE_WIDTH, clientWidth - spineTotalWidth);
-    const minPaneWidth = availableWidth / tabCount;
+    const l = container.clientWidth || 800;
+    let r = 0;
+    const o: number[] = [];
+    const elements: { spine: HTMLElement; pane: HTMLElement }[] = [];
 
-    container.style.setProperty("--sat-tab-stacked-pane-width", `${availableWidth}px`);
-
-    for (let i = 0; i < tabCount; i++) {
-      const tabId = tabIds[i];
+    for (let aIdx = 0; aIdx < tabCount; aIdx++) {
+      const tabId = tabIds[aIdx];
       const { spine, pane } = findSpineAndPane(container, tabId);
-
-      const spineLeft = i * STACKED_SPINE_WIDTH;
-      const spineRight = (tabCount - 1 - i) * STACKED_SPINE_WIDTH;
-      const paneLeft = (i + 1) * STACKED_SPINE_WIDTH;
-
-      if (spine) {
-        spine.style.position = "sticky";
-        spine.style.left = `${spineLeft}px`;
-        spine.style.right = `${spineRight}px`;
-        spine.style.width = `${STACKED_SPINE_WIDTH}px`;
-        spine.style.minWidth = `${STACKED_SPINE_WIDTH}px`;
-        spine.style.maxWidth = `${STACKED_SPINE_WIDTH}px`;
-        spine.style.flex = "0 0 auto";
-
-        const isActive = tabId === activeTabId;
-        spine.classList.toggle("is-active", isActive);
-        spine.setAttribute("data-active", String(isActive));
-      }
-
-      if (pane) {
-        pane.style.position = "sticky";
-        pane.style.left = `${paneLeft}px`;
-        pane.style.width = `${availableWidth}px`;
-        pane.style.minWidth = `${minPaneWidth}px`;
-        pane.style.maxWidth = `${availableWidth}px`;
-        pane.style.flex = "0 0 auto";
+      if (spine && pane) {
+        elements.push({ spine, pane });
+        const s = spine.offsetWidth || STACKED_SPINE_WIDTH;
+        o.push(s);
+        r += s;
       }
     }
 
+    if (elements.length !== tabCount) return;
+
+    const c = Math.max(STACKED_MIN_PANE_WIDTH, l - r);
+    const u = c / tabCount;
+    let h = 0;
+    let p = r;
+
+    container.style.setProperty("--sat-tab-stacked-pane-width", `${c}px`);
+
+    for (let aIdx = 0; aIdx < tabCount; aIdx++) {
+      const { spine, pane } = elements[aIdx];
+      spine.style.position = "sticky";
+      spine.style.left = `${h}px`;
+      h += o[aIdx];
+      p -= o[aIdx];
+      spine.style.right = `${p}px`;
+      spine.style.width = `${STACKED_SPINE_WIDTH}px`;
+      spine.style.minWidth = `${STACKED_SPINE_WIDTH}px`;
+      spine.style.maxWidth = `${STACKED_SPINE_WIDTH}px`;
+      spine.style.flex = "0 0 auto";
+
+      pane.style.position = "sticky";
+      pane.style.left = `${h}px`;
+      pane.style.minWidth = `${u}px`;
+      pane.style.maxWidth = `${c}px`;
+      pane.style.width = `${c}px`;
+      pane.style.flex = "0 0 auto";
+
+      const isActive = tabIds[aIdx] === activeTabId;
+      spine.classList.toggle("is-active", isActive);
+      spine.setAttribute("data-active", String(isActive));
+    }
     updateCulling();
   }, [containerRef, tabIds, activeTabId, updateCulling]);
 
@@ -183,49 +202,58 @@ export function useSlidingTabs(
       if (targetIndex === -1) return;
 
       const tabCount = tabIds.length;
-      const clientWidth = container.clientWidth || 800;
-      const spineTotalWidth = tabCount * STACKED_SPINE_WIDTH;
-      const availableWidth = Math.max(
+      const defaultPaneWidth = Math.max(
         STACKED_MIN_PANE_WIDTH,
-        clientWidth - spineTotalWidth,
+        (container.clientWidth || 800) - tabCount * STACKED_SPINE_WIDTH,
       );
 
-      // Replicate Obsidian's exact u/h boundary calculation (entry.js:98893-98911)
-      let r = 0; // Cumulative spine widths for tabs <= targetIndex
-      let o = 0; // Cumulative spine widths for tabs > targetIndex
-      let a = 0; // Cumulative offset up to targetIndex
+      const o: number[] = [];
+      const a: number[] = [];
       for (let s = 0; s < tabCount; s++) {
-        const spineW = STACKED_SPINE_WIDTH;
+        const { spine, pane } = findSpineAndPane(container, tabIds[s]);
+        o.push(spine?.offsetWidth || STACKED_SPINE_WIDTH);
+        a.push(pane?.offsetWidth || defaultPaneWidth);
+      }
+
+      let r = 0;
+      let oTotal = 0;
+      let aOffset = 0;
+
+      for (let s = 0; s < tabCount; s++) {
+        const c = o[s];
         if (s <= targetIndex) {
-          r += spineW;
-          a += spineW;
+          r += c;
+          aOffset += c;
           if (s < targetIndex) {
-            a += availableWidth;
+            aOffset += a[s];
           }
         } else {
-          o += spineW;
+          oTotal += c;
         }
       }
 
-      const u = a - r;
-      const h = a + availableWidth - clientWidth + o;
+      const targetPaneWidth = a[targetIndex];
+      const u = aOffset - r;
+      const h = aOffset + targetPaneWidth - (container.clientWidth || 800) + oTotal;
       const p = container.scrollLeft;
 
-      let targetScroll: number | null = null;
       if (p < h) {
-        targetScroll = h;
-      } else if (p > u) {
-        targetScroll = u;
-      }
-
-      if (targetScroll !== null) {
         if (typeof container.scrollTo === "function") {
           container.scrollTo({
-            left: targetScroll,
+            left: h,
             behavior: smooth ? "smooth" : "auto",
           });
         } else {
-          container.scrollLeft = targetScroll;
+          container.scrollLeft = h;
+        }
+      } else if (p > u) {
+        if (typeof container.scrollTo === "function") {
+          container.scrollTo({
+            left: u,
+            behavior: smooth ? "smooth" : "auto",
+          });
+        } else {
+          container.scrollLeft = u;
         }
       }
 
@@ -280,21 +308,30 @@ export function useSlidingTabs(
   }, [containerRef, tabIdsKey, updateGeometry, scheduleGeometryUpdate]);
 
   useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !activeTabId) return;
+
+    // Immediately unhide active pane (Obsidian selectTabIndex parity)
+    const { pane } = findSpineAndPane(container, activeTabId);
+    if (pane) {
+      pane.classList.remove("is-hidden");
+    }
+
     if (!isMountedRef.current) {
       isMountedRef.current = true;
-      if (activeTabId) {
-        scrollIntoView(activeTabId, false);
-      }
+      scrollIntoView(activeTabId, false);
+      window.dispatchEvent(new Event("resize"));
       return;
     }
 
-    if (activeTabId && activeTabId !== prevActiveTabIdRef.current) {
+    if (activeTabId !== prevActiveTabIdRef.current) {
       prevActiveTabIdRef.current = activeTabId;
       scrollIntoView(activeTabId, true);
-    } else {
-      prevActiveTabIdRef.current = activeTabId;
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
     }
-  }, [activeTabId, scrollIntoView]);
+  }, [activeTabId, containerRef, scrollIntoView]);
 
   return {
     onScroll,

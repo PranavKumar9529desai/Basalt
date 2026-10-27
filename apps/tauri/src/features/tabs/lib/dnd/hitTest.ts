@@ -5,7 +5,14 @@ import { draggedTab } from "./dragState";
  * (elementFromPoint was chosen over geometric store math because the DOM is
  * the single source of truth for where pills/panes actually are). */
 export function hitTestDropTarget(x: number, y: number): DropTarget | null {
-  const el = document.elementFromPoint(x, y);
+  const elements =
+    typeof document.elementsFromPoint === "function"
+      ? document.elementsFromPoint(x, y)
+      : ([document.elementFromPoint?.(x, y)].filter(Boolean) as Element[]);
+  const el = elements.find(
+    (item): item is Element =>
+      item instanceof Element && !item.closest("[data-drag-shield]"),
+  );
   if (!el || !(el instanceof Element)) return null;
 
   // A tab pill: the slot is the half of the pill under the cursor.

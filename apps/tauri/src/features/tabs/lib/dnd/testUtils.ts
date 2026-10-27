@@ -58,28 +58,45 @@ export function pointerDown(tabId: string, x: number, y: number) {
   });
 }
 
-// jsdom has no elementFromPoint; stub it per-call via a mutable cell.
+// jsdom has no elementFromPoint or elementsFromPoint; stub them per-call via mutable cells.
 let hitTarget: HTMLElement | null = null;
+let hitTargets: HTMLElement[] = [];
 export function setHit(
   el: HTMLElement | null,
   rect?: { left?: number; top?: number; width?: number; height?: number },
 ) {
   hitTarget = el;
+  hitTargets = el ? [el] : [];
   if (el && rect) {
     el.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 100, height: 24, ...rect }) as DOMRect;
   }
 }
 
+export function setHitStack(elements: HTMLElement[]) {
+  hitTargets = elements;
+  hitTarget = elements[0] ?? null;
+}
+
 function stubElementFromPoint() {
   (
-    document as unknown as { elementFromPoint: () => HTMLElement | null }
+    document as unknown as {
+      elementFromPoint: () => HTMLElement | null;
+      elementsFromPoint: () => HTMLElement[];
+    }
   ).elementFromPoint = () => hitTarget;
+  (
+    document as unknown as {
+      elementFromPoint: () => HTMLElement | null;
+      elementsFromPoint: () => HTMLElement[];
+    }
+  ).elementsFromPoint = () => hitTargets;
 }
 
 /** beforeEach reset: clear the hit target and re-stub elementFromPoint. */
 export function resetHitTesting() {
   hitTarget = null;
+  hitTargets = [];
   stubElementFromPoint();
 }
 

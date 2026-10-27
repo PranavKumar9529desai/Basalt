@@ -162,6 +162,24 @@ describe("useSlidingTabs", () => {
       behavior: "smooth",
     });
   });
+  it("immediately unhides active pane on tab switch (selectTabIndex parity)", () => {
+    const tabIds = ["tab-1", "tab-2", "tab-3"];
+    const { container, panes } = createStackedDOM(tabIds, 1000);
+    const containerRef = { current: container };
+
+    panes[1].classList.add("is-hidden");
+
+    const { rerender } = renderHook(
+      ({ activeId }) => useSlidingTabs(tabIds, activeId, containerRef),
+      {
+        initialProps: { activeId: "tab-1" },
+      },
+    );
+
+    rerender({ activeId: "tab-2" });
+    expect(panes[1].classList.contains("is-hidden")).toBe(false);
+  });
+
 
   it("disconnects ResizeObserver and cleans up animation frames on unmount", () => {
     const tabIds = ["tab-1", "tab-2"];

@@ -210,6 +210,31 @@ describe("panes slice", () => {
       isPreview: false,
     });
   });
+  it("moveTabToNewPane splits against a different target pane than the source tab pane", () => {
+    store.getState().openPinned({ path: "a.md" });
+    const b = store.getState().openPinned({ path: "b.md" });
+    const pane1 = store.getState().activePaneId;
+
+    // First split: a and b into separate panes
+    store.getState().moveTabToNewPane(b, pane1, "vertical");
+    const leaves = collectLeaves(store.getState().root);
+    expect(leaves).toHaveLength(2);
+    const pane2 = leaves.find((l) => l.tabGroup.tabIds.includes(b))!.id;
+
+    // Add a third tab c to pane 1
+    store.getState().activatePane(pane1);
+    const c = store.getState().openPinned({ path: "c.md" });
+
+    // Move c (in pane 1) to split pane 2
+    store.getState().moveTabToNewPane(c, pane2, "horizontal", "after");
+
+    const finalLeaves = collectLeaves(store.getState().root);
+    expect(finalLeaves).toHaveLength(3);
+    const leafC = finalLeaves.find((l) => l.tabGroup.tabIds.includes(c))!;
+    expect(leafC.tabGroup.tabIds).toEqual([c]);
+    expect(store.getState().activePaneId).toBe(leafC.id);
+  });
+
 
   describe("resize sashes (ADR-025 Phase 6)", () => {
     it("split children start with equal 0.5 sizes", () => {

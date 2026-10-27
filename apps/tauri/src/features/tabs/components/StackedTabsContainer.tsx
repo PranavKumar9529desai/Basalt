@@ -57,7 +57,7 @@ export function StackedTabsContainer({
                 onClose={onCloseTab}
                 onWheel={sliding.onWheel}
               />
-              <div className="sat-stacked-leaf relative h-full shrink-0 [contain:strict] bg-[var(--sat-editor-background)] shadow-[-8px_0_16px_0_rgba(0,0,0,0.08)] [&.is-hidden]:pointer-events-none [&.is-hidden>*]:!hidden" data-stacked-pane="" data-stacked-tab-id={tabId}>
+              <div className="sat-stacked-leaf sticky top-0 bottom-0 h-full shrink-0 [contain:strict] w-[var(--sat-tab-stacked-pane-width,800px)] bg-[var(--sat-editor-background)] shadow-[-8px_0_16px_0_rgba(0,0,0,0.08)] [&.is-hidden]:pointer-events-none [&.is-hidden>*]:!hidden" data-stacked-pane="" data-stacked-tab-id={tabId}>
                 {renderTab(tab, activeTabId)}
               </div>
             </Fragment>

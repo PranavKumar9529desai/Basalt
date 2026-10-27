@@ -155,9 +155,9 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
   moveTabToNewPane: (tabId, paneId, direction, placement = "after") => {
     set((state) => {
       const tab = state.tabs[tabId];
-      const sourceLeaf = findLeaf(state.root, paneId);
-      if (!tab || !sourceLeaf) return state;
-      if (!sourceLeaf.tabGroup.tabIds.includes(tabId)) return state;
+      const sourceLeaf = findLeafByTab(state.root, tabId);
+      const targetLeaf = findLeaf(state.root, paneId);
+      if (!tab || !sourceLeaf || !targetLeaf) return state;
 
       // Remove from the source pane's group.
       const sourceTabIds = sourceLeaf.tabGroup.tabIds;
@@ -180,7 +180,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
       // Split the source pane and drop the tab into the fresh pane. Focus
       // follows the tab (ADR-025: drag out of a pane to create a new one).
-      const split = splitLeaf(root, paneId, direction, [tabId], placement);
+      const split = splitLeaf(root, targetLeaf.id, direction, [tabId], placement);
       return {
         root: split.root,
         tabs: {
