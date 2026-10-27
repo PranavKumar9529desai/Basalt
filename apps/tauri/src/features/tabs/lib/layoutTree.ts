@@ -48,6 +48,24 @@ export function createSplit(
   };
 }
 
+/**
+ * Find any node (leaf or split) by pane id.
+ *
+ * Returned identity is preserved for unchanged subtrees: `mapLeaf`/`mapSplit`
+ * only rebuild the path they touch, so a selector built on this returns the
+ * same reference when a *sibling* changed. That is what lets each pane
+ * subscribe to its own node instead of the whole tree.
+ */
+export function findNode(root: LayoutNode, paneId: PaneId): LayoutNode | null {
+  if (root.id === paneId) return root;
+  if (root.type === "leaf") return null;
+  for (const child of root.children) {
+    const found = findNode(child, paneId);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Find a leaf node by pane ID. */
 export function findLeaf(root: LayoutNode, paneId: PaneId): LeafNode | null {
   if (root.type === "leaf") {

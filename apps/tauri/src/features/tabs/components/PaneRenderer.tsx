@@ -1,7 +1,9 @@
-import { type ReactNode } from "react";
+import { memo, useCallback, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import type { ViewTabInfo } from "@workspace/views";
-import type { LayoutNode, LeafNode, PaneId } from "../types";
+import type { LeafNode, PaneId, TabModel } from "../types";
 import { useTabsStore } from "../store";
+import { findNode } from "../lib/layoutTree";
 import { useTabDnDActions } from "../hooks/useTabDnD";
 import { SplitPane } from "./SplitPane";
 import { EdgeDropZones } from "./EdgeDropZones";
@@ -17,7 +19,9 @@ export interface ViewRenderContext {
 }
 
 export interface PaneRendererProps {
-  node: LayoutNode;
+  /** Id of the node this pane renders. Selecting by id (never the whole tree)
+   *  keeps a sibling's mutation from re-rendering this subtree. */
+  nodeId: PaneId;
   renderView: (context: ViewRenderContext) => ReactNode;
 }
 
@@ -31,9 +35,16 @@ export interface PaneRendererProps {
  * shared by every leaf (source pane, drop panes, edge-drop zones), so a single
  * instance arms the whole tree. Drag starts in `TabsBar`, drops elsewhere.
  */
-export function PaneRenderer({ node, renderView }: PaneRendererProps) {
+export const PaneRenderer = memo(function PaneRenderer({
+  nodeId,
+  renderView,
+}: PaneRendererProps) {
   const resizeSplit = useTabsStore((state) => state.resizeSplit);
+  // Identity-preserving lookup: unchanged subtrees keep their reference, so
+  // editing one pane does not notify its siblings.
+  const node = useTabsStore((state) => findNode(state.root, nodeId));
 
+  if (!node) return null;
   if (node.type === "leaf") {
     return <LeafPane node={node} renderView={renderView} />;
   }
@@ -45,13 +56,13 @@ export function PaneRenderer({ node, renderView }: PaneRendererProps) {
       onResize={(sizes) => resizeSplit(node.id, sizes)}
     >
       {node.children.map((child) => (
-        <PaneRenderer key={child.id} node={child} renderView={renderView} />
+        <PaneRenderer key={child.id} nodeId={child.id} renderView={renderView} />
       ))}
     </SplitPane>
   );
-}
+});
 
-function LeafPane({
+const LeafPane = memo(function LeafPane({
   node,
   renderView,
 }: {
@@ -63,7 +74,24 @@ function LeafPane({
   const activatePane = useTabsStore((state) => state.activatePane);
   const activateTab = useTabsStore((state) => state.activateTab);
   const closeTab = useTabsStore((state) => state.closeTab);
-  const tabs = useTabsStore((state) => state.tabs);
+  // Only this leaf's own tab models: subscribing to the whole map re-rendered
+  // every pane whenever any tab anywhere changed.
+  const tabIds = node.tabGroup.tabIds;
+  const tabs = useTabsStore(
+    useShallow(
+      useCallback(
+        (state: { tabs: Record<string, TabModel> }) => {
+          const own: Record<string, TabModel> = {};
+          for (const id of tabIds) {
+            const model = state.tabs[id];
+            if (model) own[id] = model;
+          }
+          return own;
+        },
+        [tabIds],
+      ),
+    ),
+  );
   const isStacked = Boolean(node.tabGroup.isStacked);
   const activeTabId = node.tabGroup.activeTabId;
   const activeTab = useTabsStore((state) =>
@@ -132,4 +160,4 @@ function LeafPane({
       <EdgeDropZones paneId={node.id} />
     </section>
   );
-}
+});

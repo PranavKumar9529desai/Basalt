@@ -274,7 +274,9 @@ export function WorkspaceLayout({
     ],
   );
 
-  const root = useTabsStore((s) => s.root);
+  // Primitive id only: subscribing to `s.root` would re-render the whole
+  // layout subtree on every split/tab mutation (ADR-087).
+  const rootId = useTabsStore((s) => s.root.id);
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">
@@ -328,7 +330,7 @@ export function WorkspaceLayout({
 
         <RenderProbe id="panes">
           <div className="workspace-split mod-root col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
-            <PaneRenderer node={root} renderView={renderView} />
+            <PaneRenderer nodeId={rootId} renderView={renderView} />
           </div>
         </RenderProbe>
 
