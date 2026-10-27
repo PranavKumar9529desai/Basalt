@@ -42,70 +42,74 @@ pub(super) fn spawn_background_cache_load(
                 return;
             }
             let t = Instant::now();
-            let cached_vault = if mode == CacheLoadMode::Warm {
-                crate::cache::load_cached_vault(&vault_path, &state, &app)
-            } else {
-                Err("cold boot mode".to_string())
-            };
-            match cached_vault {
-                Ok((note_count, known_mtimes)) => {
-                    eprintln!(
-                        "[cache] background load finished in {:.1}ms ({} notes)",
-                        t.elapsed().as_secs_f64() * 1000.0,
-                        note_count
-                    );
-                    let index_dir = crate::cache::search_index_dir(&app, &vault_path);
-                    let session = match state.session() {
-                        Ok(s) => s,
-                        Err(_) => return,
-                    };
-                    if session.token != token || session.token.is_stale() {
-                        return;
+            let warm_loaded = if mode == CacheLoadMode::Warm {
+                match crate::cache::load_cached_vault(&vault_path, &state, &app) {
+                    Ok(data) => Some(data),
+                    Err(e) => {
+                        eprintln!("[cache] warm background load failed ({e}), falling back to cold indexing");
+                        None
                     }
-                    let paths = session.vault.read().note_paths();
-                    if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, Path::new(&vault_path), paths) {
-                        *session.search.write() = Some(search_state);
-                    } else {
-                        // Not fatal: the mtime sync started right below installs
-                        // (and reconciles) on its next pass. Silence here used to
-                        // mean search was dead for the session with no log line.
-                        eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
-                    }
-                    crate::core::indexing::start_background_mtime_sync(
-                        &session,
-                        &app,
-                        vault_path.clone(),
-                        known_mtimes,
-                        session.indexing_source.token(),
-                    );
-                    // Sidebar from redb — stale-while-revalidate: the mtime sync
-                    // above keeps redb honest, and file-change events refresh it.
-                    let (tree, graph_revision) = {
-                        let vault = session.vault.read();
-                        (
-                            basalt_vault::build_flat_tree_warm(&vault, Path::new(&vault_path)),
-                            vault.graph_revision(),
-                        )
-                    };
-                    state.publish_tree_bytes(
-                        &token,
-                        &vault_path,
-                        basalt_vault::encode_flat_tree_binary(&tree),
-                        graph_revision,
-                    );
-                    crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
-                    state.publish_ready(token.id(), boot);
                 }
-                Err(e) => {
-                    let session = match state.session() {
-                        Ok(s) => s,
-                        Err(_) => return,
-                    };
-                    if session.token != token || session.token.is_stale() {
-                        return;
-                    }
-                    eprintln!("[cache] background load failed ({e}), falling back to cold indexing");
-                    let tree = fast_scan_flat_tree(Path::new(&vault_path));
+            } else {
+                None
+            };
+
+            if let Some((note_count, known_mtimes)) = warm_loaded {
+                eprintln!(
+                    "[cache] background load finished in {:.1}ms ({} notes)",
+                    t.elapsed().as_secs_f64() * 1000.0,
+                    note_count
+                );
+                let index_dir = crate::cache::search_index_dir(&app, &vault_path);
+                let session = match state.session() {
+                    Ok(s) => s,
+                    Err(_) => return,
+                };
+                if session.token != token || session.token.is_stale() {
+                    return;
+                }
+                let paths = session.vault.read().note_paths();
+                if let Ok(search_state) = basalt_search::SearchState::open_fast(&index_dir, Path::new(&vault_path), paths) {
+                    *session.search.write() = Some(search_state);
+                } else {
+                    // Not fatal: the mtime sync started right below installs
+                    // (and reconciles) on its next pass. Silence here used to
+                    // mean search was dead for the session with no log line.
+                    eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
+                }
+                crate::core::indexing::start_background_mtime_sync(
+                    &session,
+                    &app,
+                    vault_path.clone(),
+                    known_mtimes,
+                    session.indexing_source.token(),
+                );
+                // Sidebar from redb — stale-while-revalidate: the mtime sync
+                // above keeps redb honest, and file-change events refresh it.
+                let (tree, graph_revision) = {
+                    let vault = session.vault.read();
+                    (
+                        basalt_vault::build_flat_tree_warm(&vault, Path::new(&vault_path)),
+                        vault.graph_revision(),
+                    )
+                };
+                state.publish_tree_bytes(
+                    &token,
+                    &vault_path,
+                    basalt_vault::encode_flat_tree_binary(&tree),
+                    graph_revision,
+                );
+                crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
+                state.publish_ready(token.id(), boot);
+            } else {
+                let session = match state.session() {
+                    Ok(s) => s,
+                    Err(_) => return,
+                };
+                if session.token != token || session.token.is_stale() {
+                    return;
+                }
+                let tree = fast_scan_flat_tree(Path::new(&vault_path));
                     let paths: Vec<String> = tree
                         .iter()
                         .filter(|n| n.kind == basalt_vault::NodeKind::File)
@@ -141,7 +145,6 @@ pub(super) fn spawn_background_cache_load(
                             },
                         );
                     }
-                }
             }
         });
 }

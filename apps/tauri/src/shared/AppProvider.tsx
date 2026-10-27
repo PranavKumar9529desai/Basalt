@@ -19,15 +19,16 @@ import {
 import { startDeletedFilePurgeScheduler } from "./deletedFilePurge";
 import { useAppEvent } from "./events";
 
+const EMPTY_INITIAL_TREE: FlatTreeNode[] = [];
+
 function useWorkspaceState(
   vaultPath: string,
-  initialTree: FlatTreeNode[] | undefined,
   mutations: UseVaultMutationsReturn,
   initialOpenFolders?: string[],
 ) {
   const fileSortOrder = useSetting("fileSortOrder");
   const tree = useVaultTree(
-    initialTree,
+    EMPTY_INITIAL_TREE,
     initialOpenFolders,
     fileSortOrder,
   );
@@ -238,18 +239,16 @@ const WorkspaceActionsContext = createContext<WorkspaceActions | null>(null);
  */
 export function AppProvider({
   vaultPath,
-  initialTree,
   initialOpenFolders,
   mutations,
   children,
 }: {
   vaultPath: string;
-  initialTree?: FlatTreeNode[];
   initialOpenFolders?: string[];
   mutations: UseVaultMutationsReturn;
   children: ReactNode;
 }) {
-  const value = useWorkspaceState(vaultPath, initialTree, mutations, initialOpenFolders);
+  const value = useWorkspaceState(vaultPath, mutations, initialOpenFolders);
   const actions = useMemo<WorkspaceActions>(
     () => ({
       openNote: value.openNote,

@@ -63,12 +63,21 @@ export function startEditorContextSync(): () => void {
   const unsubRegistry = editorControllerRegistry.subscribe(sync);
 
   let lastPaneId = useTabsStore.getState().activePaneId;
-  let lastTabId = resolveActiveTab()?.id;
+  let lastTab = resolveActiveTab();
+  let lastTabId = lastTab?.id;
+  let lastTabPath = lastTab?.path;
   const unsubTabs = useTabsStore.subscribe((state) => {
-    const currentTabId = resolveActiveTab()?.id;
-    if (state.activePaneId !== lastPaneId || currentTabId !== lastTabId) {
+    const currentTab = resolveActiveTab();
+    const currentTabId = currentTab?.id;
+    const currentTabPath = currentTab?.path;
+    if (
+      state.activePaneId !== lastPaneId ||
+      currentTabId !== lastTabId ||
+      currentTabPath !== lastTabPath
+    ) {
       lastPaneId = state.activePaneId;
       lastTabId = currentTabId;
+      lastTabPath = currentTabPath;
       sync();
     }
   });
