@@ -42,6 +42,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "foldEffectsFor",
   "handleTagsInLine",
   "parsePluginExtension",
+  "linkHoverPlugin",
   "pluginBlockWidgetSpec",
   "readingExtensions",
   "readingModeExtras",

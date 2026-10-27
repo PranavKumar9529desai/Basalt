@@ -242,6 +242,10 @@ export class TaskCheckboxWidget extends WidgetType {
       input.title = c === "/" ? "In progress" : "On hold";
     }
 
+    input.addEventListener("mousedown", (event) => {
+      event.stopPropagation();
+    });
+
     input.addEventListener("click", (event) => {
       event.preventDefault();
       const currentStatus =
@@ -309,7 +313,7 @@ export class TaskCheckboxWidget extends WidgetType {
   }
 
   ignoreEvent() {
-    return false;
+    return true;
   }
 }
 

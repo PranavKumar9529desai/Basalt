@@ -238,34 +238,111 @@
   color: var(--sat-syntax-inserted, #98c379);
 }
 
-/* Wikilink Hover Preview Popover Tooltip */
+/* Wikilink Hover Preview Popover Tooltip (Obsidian-style) */
+.sat-hover-popover,
 .cm-tooltip.cm-wikilink-preview-tooltip {
   background-color: var(--sat-surface-1);
   border: 1px solid var(--sat-layout-border);
   color: var(--sat-text-primary);
-  border-radius: var(--sat-radius-md, 6px);
-  padding: 8px 12px;
-  max-width: 320px;
-  box-shadow: 0 4px 16px
-    color-mix(in srgb, var(--sat-text-primary) 12%, transparent);
+  border-radius: var(--sat-radius-md, 8px);
+  padding: 0;
+  width: 520px;
+  max-width: min(520px, calc(100vw - 32px));
+  box-shadow: var(--sat-layout-shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.35));
   font-family: var(--sat-font-sans);
-  font-size: 0.85em;
-  z-index: 50;
+  z-index: 60;
+  overflow: hidden;
 }
 
 .cm-wikilink-preview-header {
-  font-weight: 600;
-  color: var(--sat-accent-primary);
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background-color: var(--sat-surface-2);
   border-bottom: 1px solid var(--sat-layout-border);
-  padding-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sat-text-primary);
+  user-select: none;
+}
+
+.cm-wikilink-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cm-wikilink-preview-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--sat-accent-primary);
+  flex-shrink: 0;
+}
+
+.cm-wikilink-preview-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cm-wikilink-preview-subpath {
+  font-size: 11px;
+  color: var(--sat-text-muted);
+  background-color: var(--sat-surface-3);
+  padding: 1px 6px;
+  border-radius: var(--sat-radius-sm, 4px);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cm-wikilink-preview-body {
+  height: 320px;
+  max-height: min(340px, 50vh);
+  position: relative;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.cm-wikilink-preview-body .cm-editor {
+  height: 100%;
+  background-color: var(--sat-surface-1);
+}
+
+.cm-wikilink-preview-body .cm-scroller {
+  height: 100%;
+  overflow-y: auto !important;
+  padding: 14px 18px;
+  font-family: var(--sat-font-editor, var(--sat-font-sans));
+}
+
+.cm-wikilink-preview-body .cm-content {
+  padding: 0;
+}
+
+.cm-wikilink-preview-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 16px;
   color: var(--sat-text-muted);
-  line-height: 1.4;
+  font-size: 13px;
+}
+
+.cm-wikilink-preview-status-muted {
+  opacity: 0.75;
+}
+
+.cm-wikilink-preview-fallback-text {
+  padding: 14px 18px;
+  color: var(--sat-text-primary);
+  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
-  max-height: 150px;
   overflow-y: auto;
+  height: 100%;
 }

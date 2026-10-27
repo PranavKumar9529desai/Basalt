@@ -23,6 +23,8 @@ export {
   readingExtensions,
   readingModeExtras,
 } from "./editor";
+export type { LinkHoverTarget } from "./types";
+export { linkHoverPlugin } from "./syntax/link-hover-plugin";
 
 export { clearEditorCaches } from "./block-widgets/cache";
 export { clearQueryCache } from "./block-widgets/dql-widget";

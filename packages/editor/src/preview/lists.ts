@@ -1,6 +1,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
+import { isSelectionTouchingSpan } from "./mark-hiding";
 
 const BULLET_GLYPHS = ["•", "•", "•"];
 
@@ -129,6 +130,30 @@ export function handleListNode(
   }
 
   if (name === "ListMark") {
+    const parent = node.node.parent;
+    const isTask = !!(
+      parent &&
+      (parent.getChild("Task") ||
+        parent.getChild("TaskMarker") ||
+        node.node.nextSibling?.name === "Task")
+    );
+
+    const markEnd =
+      node.to < ctx.state.doc.length &&
+      ctx.state.doc.sliceString(node.to, node.to + 1) === " "
+        ? node.to + 1
+        : node.to;
+
+    if (isTask) {
+      // In task lists, the checkbox widget replaces the bullet entirely.
+      // Hide the "- " mark unless the cursor/selection is directly touching it.
+      const isTouching = isSelectionTouchingSpan(node.from, markEnd, ctx);
+      if (!isTouching) {
+        collector.addMark(node.from, markEnd, "cm-live-hide");
+      }
+      return true;
+    }
+
     const onActiveLine = ctx.activeLine
       ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
       : false;
@@ -144,11 +169,6 @@ export function handleListNode(
           if (sibling.name === "ListItem") number++;
           sibling = sibling.prevSibling;
         }
-        const markEnd =
-          node.to < ctx.state.doc.length &&
-          ctx.state.doc.sliceString(node.to, node.to + 1) === " "
-            ? node.to + 1
-            : node.to;
         const widget =
           number < NUMBER_WIDGETS.length
             ? NUMBER_WIDGETS[number]
@@ -156,11 +176,6 @@ export function handleListNode(
         collector.addReplace(node.from, markEnd, widget);
       } else {
         const depth = listDepth(node);
-        const markEnd =
-          node.to < ctx.state.doc.length &&
-          ctx.state.doc.sliceString(node.to, node.to + 1) === " "
-            ? node.to + 1
-            : node.to;
         const widget = BULLET_WIDGETS[Math.min(depth, 3)];
         collector.addReplace(node.from, markEnd, widget);
       }

@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
-import { EditorView, hoverTooltip } from "@codemirror/view";
+import { EditorView, hoverTooltip, type Tooltip } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { InlineContext, MarkdownConfig } from "@lezer/markdown";
@@ -211,6 +211,129 @@ export function clickableLinksPlugin(
 }
 
 /**
+ * Builds the tooltip object for hovering over a [[WikiLink]].
+ */
+export function buildWikilinkTooltip(
+  view: EditorView,
+  pos: number,
+  fetchPreviewText?: (target: string) => Promise<string | null>,
+  renderPreview?: (
+    target: string,
+    container: HTMLElement,
+    subpath?: string,
+  ) => void | (() => void),
+): Tooltip | null {
+  const tree = syntaxTree(view.state);
+  let node = tree.resolveInner(pos, 1);
+  if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
+    node = node.parent;
+  }
+  if (node.name !== "WikiLink") return null;
+
+  const linkTarget = wikiLinkTargetFromNode(view.state, node);
+  if (!linkTarget || !linkTarget.path) return null;
+
+  return {
+    pos: node.from,
+    end: node.to,
+    above: true,
+    create() {
+          const dom = document.createElement("div");
+          dom.className = "cm-wikilink-preview-tooltip";
+
+          const header = document.createElement("div");
+          header.className = "cm-wikilink-preview-header";
+
+          const titleGroup = document.createElement("div");
+          titleGroup.className = "cm-wikilink-preview-title";
+
+          const iconSvg = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg",
+          );
+          iconSvg.setAttribute("class", "cm-wikilink-preview-icon");
+          iconSvg.setAttribute("viewBox", "0 0 24 24");
+          iconSvg.setAttribute("fill", "none");
+          iconSvg.setAttribute("stroke", "currentColor");
+          iconSvg.setAttribute("stroke-width", "2");
+          iconSvg.setAttribute("stroke-linecap", "round");
+          iconSvg.setAttribute("stroke-linejoin", "round");
+
+          const pathEl = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "path",
+          );
+          pathEl.setAttribute(
+            "d",
+            "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z",
+          );
+          const polylineEl = document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "polyline",
+          );
+          polylineEl.setAttribute("points", "14 2 14 8 20 8");
+          iconSvg.append(pathEl, polylineEl);
+          titleGroup.appendChild(iconSvg);
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "cm-wikilink-preview-name";
+          nameSpan.textContent = linkTarget.path;
+          titleGroup.appendChild(nameSpan);
+
+          header.appendChild(titleGroup);
+
+          if (linkTarget.subpath) {
+            const subpathBadge = document.createElement("span");
+            subpathBadge.className = "cm-wikilink-preview-subpath";
+            subpathBadge.textContent = `#${linkTarget.subpath}`;
+            header.appendChild(subpathBadge);
+          }
+
+          const body = document.createElement("div");
+          body.className = "cm-wikilink-preview-body";
+
+          const statusEl = document.createElement("div");
+          statusEl.className = "cm-wikilink-preview-status";
+          statusEl.textContent = "Loading preview…";
+          body.appendChild(statusEl);
+
+          dom.replaceChildren(header, body);
+
+          let cleanup: (() => void) | undefined;
+          if (renderPreview) {
+            cleanup =
+              renderPreview(linkTarget.path, body, linkTarget.subpath) ??
+              undefined;
+          } else if (fetchPreviewText) {
+            void fetchPreviewText(linkTarget.path).then((text) => {
+              if (!body.isConnected) return;
+              body.replaceChildren();
+              if (text && text.trim().length > 0) {
+                const preview = text.slice(0, 500);
+                const textEl = document.createElement("div");
+                textEl.className = "cm-wikilink-preview-fallback-text";
+                textEl.textContent = preview + (text.length > 500 ? "…" : "");
+                body.appendChild(textEl);
+              } else {
+                const emptyEl = document.createElement("div");
+                emptyEl.className =
+                  "cm-wikilink-preview-status cm-wikilink-preview-status-muted";
+                emptyEl.textContent = "Note empty or not found";
+                body.appendChild(emptyEl);
+              }
+            });
+          } else {
+            const textEl = document.createElement("div");
+            textEl.className = "cm-wikilink-preview-fallback-text";
+            textEl.textContent = linkTarget.path;
+            body.replaceChildren(textEl);
+          }
+        return { dom, destroy: () => cleanup?.() };
+      },
+    };
+}
+
+/**
  * Renders an inline popover tooltip preview when hovering over a [[WikiLink]].
  */
 export function wikilinkHoverTooltip(
@@ -218,57 +341,12 @@ export function wikilinkHoverTooltip(
   renderPreview?: (
     target: string,
     container: HTMLElement,
+    subpath?: string,
   ) => void | (() => void),
 ) {
-  return hoverTooltip((view, pos) => {
-    const tree = syntaxTree(view.state);
-    let node = tree.resolveInner(pos, 1);
-    if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
-      node = node.parent;
-    }
-    if (node.name !== "WikiLink") return null;
-
-    const target = targetFromWikiLinkNode(view.state, node);
-    if (!target) return null;
-
-    return {
-      pos: node.from,
-      end: node.to,
-      above: true,
-      create() {
-        const dom = document.createElement("div");
-        dom.className = "cm-wikilink-preview-tooltip";
-        const header = document.createElement("div");
-        header.className = "cm-wikilink-preview-header";
-        header.textContent = `[[${target}]]`;
-        const body = document.createElement("div");
-        body.className = "cm-wikilink-preview-body";
-        body.textContent = "Loading preview…";
-        dom.replaceChildren(header, body);
-
-        let cleanup: (() => void) | undefined;
-        if (renderPreview) {
-          body.textContent = "";
-          cleanup = renderPreview(target, body) ?? undefined;
-        } else if (fetchPreviewText) {
-          void fetchPreviewText(target).then((text) => {
-            const bodyEl = dom.querySelector(".cm-wikilink-preview-body");
-            if (bodyEl) {
-              if (text && text.trim().length > 0) {
-                const preview = text.slice(0, 300);
-                bodyEl.textContent = preview + (text.length > 300 ? "…" : "");
-              } else {
-                bodyEl.textContent = "Note empty or not found";
-              }
-            }
-          });
-        } else {
-          const bodyEl = dom.querySelector(".cm-wikilink-preview-body");
-          if (bodyEl) bodyEl.textContent = target;
-        }
-
-        return { dom, destroy: () => cleanup?.() };
-      },
-    };
-  });
+  return hoverTooltip(
+    (view, pos) =>
+      buildWikilinkTooltip(view, pos, fetchPreviewText, renderPreview),
+    { hoverTime: 350, hideOnChange: true },
+  );
 }

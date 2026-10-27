@@ -31,7 +31,12 @@ export interface DecorationCollector {
     atomic?: boolean,
   ): void;
   addLineClass(pos: number, className: string): void;
-  addMark(from: number, to: number, className: string): void;
+  addMark(
+    from: number,
+    to: number,
+    className: string,
+    attributes?: Record<string, string>,
+  ): void;
   addReplace(
     from: number,
     to: number,

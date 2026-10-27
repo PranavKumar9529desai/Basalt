@@ -1,8 +1,9 @@
+import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector } from "./types";
 import { isInCodeBlock } from "./types";
-
+import { parseWikiLinkTarget } from "../syntax/wiki-target";
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
  * `lastIndex` is not shared across calls (no state leakage between lines). */
 const TAG_RE = /#([a-zA-Z][a-zA-Z0-9/_-]*)/g;
@@ -83,6 +84,7 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
 export function handleInlineNode(
   node: SyntaxNodeRef,
   collector: DecorationCollector,
+  doc?: EditorState["doc"],
 ): boolean {
   const name = node.type.name;
 
@@ -102,7 +104,18 @@ export function handleInlineNode(
   }
 
   if (name === "WikiLink") {
-    collector.addMark(node.from, node.to, "cm-live-wikilink");
+    let targetAttr: Record<string, string> | undefined;
+    if (doc && node.from + 2 < node.to - 2) {
+      const raw = doc.sliceString(node.from + 2, node.to - 2);
+      const target = parseWikiLinkTarget(raw);
+      if (target?.path) {
+        targetAttr = {
+          "data-link-target": target.path,
+          ...(target.subpath ? { "data-link-subpath": target.subpath } : {}),
+        };
+      }
+    }
+    collector.addMark(node.from, node.to, "cm-live-wikilink", targetAttr);
     return true;
   }
 

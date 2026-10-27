@@ -12,6 +12,8 @@ export type {
   RunTasksQueryFn,
   TaskRowActionFn,
 } from "./block-widgets/task-query-widget";
+import type { LinkHoverTarget } from "./syntax/link-hover-plugin";
+export type { LinkHoverTarget };
 export type FetchLinksFn = (
   query: string,
 ) => Promise<Array<{ name: string; path: string; type?: "note" | "folder" }>>;
@@ -160,7 +162,14 @@ export interface EditorConfig {
   onRenderPreview?: (
     target: string,
     container: HTMLElement,
+    subpath?: string,
   ) => void | (() => void);
+  /** Native DOM-delegated link hover: called when pointer rests over a link. */
+  onHoverLink?: (hover: LinkHoverTarget) => void;
+  /** Called when pointer leaves a link. */
+  onHoverLeave?: (anchorEl: HTMLElement) => void;
+  /** Called when hover preview should be dismissed (e.g. document scrolled or edited). */
+  onDismissHover?: () => void;
   /** Headings/blocks of a note, for `[[Note#…]]` completion. Empty target =
    *  the current note. */
   onFetchNoteOutline?: (target: string) => Promise<

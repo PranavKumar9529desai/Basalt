@@ -151,7 +151,7 @@ export function dispatchNodeCategory(
       if (handleEmbedNode(node, ctx, collector)) {
         return true;
       }
-      handleInlineNode(node, collector);
+      handleInlineNode(node, collector, doc);
       return false;
     }
 
@@ -163,7 +163,7 @@ export function dispatchNodeCategory(
 
     case "FootnoteRef":
     case "BlockId":
-      handleInlineNode(node, collector);
+      handleInlineNode(node, collector, doc);
       return false;
 
     case "InlineCode":
@@ -172,7 +172,7 @@ export function dispatchNodeCategory(
     case "HTMLTag":
     case "StrongEmphasis":
     case "Emphasis":
-      handleInlineNode(node, collector);
+      handleInlineNode(node, collector, doc);
       return false;
 
     case "HeaderMark":

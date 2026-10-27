@@ -53,7 +53,7 @@ export const MARK_HIDING_THEME = EditorView.baseTheme({
  *
  * Returns true if the node was handled.
  */
-function isSelectionTouchingSpan(
+export function isSelectionTouchingSpan(
   from: number,
   to: number,
   ctx: DecorationContext,

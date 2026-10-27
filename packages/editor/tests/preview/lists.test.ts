@@ -59,7 +59,7 @@ function handle(
     ctx,
     c,
   );
-  return { handled, lines: c.lines, replaces: c.replaces };
+  return { handled, lines: c.lines, marks: c.marks, replaces: c.replaces };
 }
 
 describe("handleListNode — ListItem", () => {
@@ -103,6 +103,24 @@ describe("handleListNode — ListMark bullets", () => {
     expect(replaces[0].from).toBe(4);
     expect(replaces[0].to).toBe(6); // +1 for the trailing space
     expect(replaces[0].widget).toBeInstanceOf(ListBulletWidget);
+  });
+
+  it("suppresses bullet widget on task list items and hides mark when cursor is not touching it", () => {
+    const { ctx, state } = makeContext("- [ ] task 1\n- b", { headPos: 15 }); // cursor on task text
+    const mark = listNodes(state, ["ListMark"])[0]; // "- [ ] task 1" mark
+    const { handled, replaces, marks } = handle(mark, ctx);
+    expect(handled).toBe(true);
+    expect(replaces).toHaveLength(0); // NO ListBulletWidget
+    expect(marks).toEqual([{ from: 0, to: 2, className: "cm-live-hide" }]);
+  });
+
+  it("does not hide mark when cursor is touching the list mark", () => {
+    const { ctx, state } = makeContext("- [ ] task 1\n- b", { headPos: 0 }); // cursor at position 0
+    const mark = listNodes(state, ["ListMark"])[0];
+    const { handled, replaces, marks } = handle(mark, ctx);
+    expect(handled).toBe(true);
+    expect(replaces).toHaveLength(0);
+    expect(marks).toHaveLength(0);
   });
 });
 

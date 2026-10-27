@@ -21,7 +21,6 @@ import {
   contextMenuExtension,
   createEditorExtensionGroups,
   parsePluginExtension,
-  readingExtensions,
   readingModeExtras,
   requestPreviewRebuild,
 } from "@workspace/editor";
@@ -40,6 +39,7 @@ import { useActiveNoteStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 import { editorControllerRegistry } from "../registry";
+import { HoverPopoverManager } from "../popover/hoverPopover";
 
 interface PendingMentionLink {
   line: number;
@@ -144,6 +144,7 @@ export class EditorController {
   private extensions: Extension[];
   /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
   private loadToken = 0;
+  private hoverPopoverManager: HoverPopoverManager;
 
   constructor(options: EditorControllerOptions) {
     this.paneId = options.paneId;
@@ -156,6 +157,18 @@ export class EditorController {
     this.onTableCursorChange = options.onTableCursorChange;
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
+    this.hoverPopoverManager = new HoverPopoverManager({
+      findLinkTarget: (target) => this.services.findLinkTarget(target),
+      readFile: (path) => this.io.readFile(path),
+      onOpenLink: this.handleOpenLink,
+      onOpenTag: this.handleOpenTag,
+      openExternalLink: this.openExternalLink,
+      resolveAsset: this.services.resolveAsset,
+      getDrawingSvg: this.services.getDrawingSvg,
+      parseFrontmatter: this.io.parseFrontmatter,
+      runQuery: this.io.runQuery,
+      runTasksQuery: this.io.runTasksQuery,
+    });
 
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
@@ -268,8 +281,9 @@ export class EditorController {
       settings: this.editorSettings,
       onFetchLinks: this.io.onFetchLinks,
       onFetchTags: this.io.onFetchTags,
-      onRenderPreview: (target, container) =>
-        this.renderLinkPreview(target, container),
+      onHoverLink: (hover) => this.hoverPopoverManager.show(hover),
+      onHoverLeave: (anchorEl) => this.hoverPopoverManager.onLeave(anchorEl),
+      onDismissHover: () => this.hoverPopoverManager.dismiss(),
       onFetchNoteOutline: async (target) => {
         const resolved = target
           ? this.services.findLinkTarget(target)
@@ -403,64 +417,6 @@ export class EditorController {
     }
   }
 
-  /**
-   * Render a note preview into a hover tooltip body using the real reading
-   * engine (ADR-022), mounted in a disposable EditorView. CodeMirror's
-   * tooltip destroy hook is the sole lifecycle owner (the load checks
-   * `disposed`/`isConnected` before mounting).
-   */
-  private renderLinkPreview(
-    target: string,
-    container: HTMLElement,
-  ): () => void {
-    let disposed = false;
-    let view: EditorView | null = null;
-
-    // CodeMirror calls the tooltip view's destroy() when the tooltip is
-    // removed, so the tooltip itself is the lifecycle owner — no global DOM
-    // observer needed.
-    const dispose = () => {
-      disposed = true;
-      view?.destroy();
-      view = null;
-    };
-
-    void (async () => {
-      const resolved = this.services.findLinkTarget(target);
-      if (!resolved || resolved.type !== "note") {
-        container.textContent = "Note not found";
-        return;
-      }
-      let text: string;
-      try {
-        text = await this.io.readFile(resolved.path);
-      } catch {
-        if (!disposed) container.textContent = "Preview unavailable";
-        return;
-      }
-      if (disposed || !container.isConnected) return;
-      const state = EditorState.create({
-        doc: text,
-        extensions: [
-          readingExtensions({
-            runQuery: this.io.runQuery,
-            runTasksQuery: this.io.runTasksQuery,
-            onOpenLink: this.handleOpenLink,
-            onOpenTag: this.handleOpenTag,
-            openExternalLink: this.openExternalLink,
-            resolveAsset: this.services.resolveAsset,
-            getDrawingSvg: this.services.getDrawingSvg,
-            parseFrontmatter: this.io.parseFrontmatter,
-          }),
-          EditorState.readOnly.of(true),
-          EditorView.editable.of(false),
-        ],
-      });
-      view = new EditorView({ state, parent: container });
-    })();
-
-    return dispose;
-  }
 
   /** Reveal a tab's subpath once; a later link to the same tab with a new
    *  subpath still reveals (the stored value differs). */
@@ -864,6 +820,7 @@ export class EditorController {
    */
   async showTab(t: ViewTabInfo) {
     if (t.path.startsWith("view://")) return;
+    this.hoverPopoverManager.dismiss();
     noteOpenTrace.mark("showTab-start");
     const token = ++this.loadToken;
     const view = this.view;
@@ -1455,6 +1412,7 @@ export class EditorController {
 
   /** Release the view and timers (unmount). */
   destroy() {
+    this.hoverPopoverManager.dismiss();
     for (const queued of this.pendingMentionLinks.values()) {
       queued.forEach((edit) => edit.resolve(false));
     }
