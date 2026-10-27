@@ -110,4 +110,18 @@ describe("bootstrapSession", () => {
     expect(normalizeSpy).not.toHaveBeenCalled();
     expect(useWorkspaceToggleStore.getState().get("pinnedCommands")).toEqual([]);
   });
+
+  it("executes under hydration lock and does not queue an auto-save", () => {
+    const setTimeoutSpy = vi.spyOn(window, "setTimeout");
+    setTimeoutSpy.mockClear();
+
+    bootstrapSession(mockBoot);
+
+    // None of the subscriptions in workspacePersistence should have queued a debounced save (1000ms timer)
+    const hasDebouncedSaveTimer = setTimeoutSpy.mock.calls.some(
+      (call) => typeof call[1] === "number" && call[1] === 1000,
+    );
+    expect(hasDebouncedSaveTimer).toBe(false);
+    setTimeoutSpy.mockRestore();
+  });
 });

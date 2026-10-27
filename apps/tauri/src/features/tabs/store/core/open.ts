@@ -164,28 +164,37 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         let previewTabId = group.previewTabId;
         let activeTabId = group.activeTabId;
 
-        if (previewTabId) {
+        if (previewTabId && tabs[previewTabId]) {
           const preview = tabs[previewTabId];
-          if (preview && !preview.isDirty) {
+          if (!preview.isDirty) {
             if (preview.history) {
               const prevIdx =
                 preview.historyIndex ?? preview.history.length - 1;
               inheritedHistory = preview.history.slice(0, prevIdx + 1);
             }
             delete tabs[preview.id];
-            tabIds = tabIds.filter((id) => id !== previewTabId);
+            const idx = tabIds.indexOf(previewTabId);
+            if (idx !== -1) {
+              tabIds = [...tabIds];
+              tabIds[idx] = incomingTabId;
+            } else {
+              tabIds = [...tabIds.filter((id) => id !== previewTabId), incomingTabId];
+            }
             previewTabId = null;
-          } else if (preview) {
+          } else {
             tabs[previewTabId] = {
               ...preview,
               isPreview: false,
               isPinned: true,
             };
             previewTabId = null;
+            tabIds = [...tabIds, incomingTabId];
           }
+        } else {
+          tabIds = [...tabIds.filter((id) => id !== previewTabId), incomingTabId];
+          previewTabId = null;
         }
 
-        tabIds = [...tabIds, incomingTabId];
         if (activate) activeTabId = incomingTabId;
 
         return {

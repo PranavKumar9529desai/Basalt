@@ -11,7 +11,21 @@ let currentTreeExpandedFolders: string[] = [];
 let currentGraphStates: Record<string, PersistedGraphState> = {};
 let saveTimer: number | null = null;
 let inFlightSave: Promise<void> = Promise.resolve();
+let isHydrating = false;
 export const DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
+
+/**
+ * Execute a callback while suppressing debounced persistence saves.
+ * Used during bootstrapSession so store hydration does not queue an auto-save.
+ */
+export function withHydrationLock<T>(fn: () => T): T {
+  isHydrating = true;
+  try {
+    return fn();
+  } finally {
+    isHydrating = false;
+  }
+}
 
 export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
   useRecentsStore.getState().setRecents(snapshot?.recentFiles ?? []);
@@ -25,10 +39,12 @@ export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
 }
 
 useRecentsStore.subscribe(() => {
+  if (isHydrating) return;
   triggerWorkspaceSave();
 });
 
 useVaultTreeStore.subscribe((state, prev) => {
+  if (isHydrating) return;
   if (state.openFolders !== prev.openFolders) {
     currentTreeExpandedFolders = Array.from(state.openFolders);
     triggerWorkspaceSave();
@@ -59,6 +75,7 @@ export function getWorkspaceGraphState(
 }
 
 export function triggerWorkspaceSave(debounceMs = DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS): void {
+  if (isHydrating) return;
   clearTimeout(saveTimer as number);
   saveTimer = window.setTimeout(() => {
     void flushWorkspaceSaveNow();

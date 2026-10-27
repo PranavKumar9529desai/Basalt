@@ -5,6 +5,7 @@ import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import { useVaultTreeStore } from "../store";
+const EMPTY_INITIAL_TREE: FlatTreeNode[] = [];
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -70,7 +71,7 @@ export interface UseVaultTreeReturn {
  * Rust built, which rows should be visible right now?"
  */
 export function useVaultTree(
-  initialTree: FlatTreeNode[],
+  initialTree: FlatTreeNode[] = EMPTY_INITIAL_TREE,
   initialOpenFolders?: string[] | Set<string>,
   initialSortOrder: FileSortOrder = "name-asc",
 ): UseVaultTreeReturn {

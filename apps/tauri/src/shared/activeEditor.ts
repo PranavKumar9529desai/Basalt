@@ -55,19 +55,32 @@ export function startEditorContextSync(): () => void {
         path: activeTab.path,
         name: activeTab.title,
       });
+    } else {
+      useActiveNoteStore.getState().setActiveNote(null);
     }
   };
 
   const unsubRegistry = editorControllerRegistry.subscribe(sync);
 
   let lastPaneId = useTabsStore.getState().activePaneId;
+  let lastTab = resolveActiveTab();
+  let lastTabId = lastTab?.id;
+  let lastTabPath = lastTab?.path;
   const unsubTabs = useTabsStore.subscribe((state) => {
-    if (state.activePaneId !== lastPaneId) {
+    const currentTab = resolveActiveTab();
+    const currentTabId = currentTab?.id;
+    const currentTabPath = currentTab?.path;
+    if (
+      state.activePaneId !== lastPaneId ||
+      currentTabId !== lastTabId ||
+      currentTabPath !== lastTabPath
+    ) {
       lastPaneId = state.activePaneId;
+      lastTabId = currentTabId;
+      lastTabPath = currentTabPath;
       sync();
     }
   });
-
   sync();
 
   return () => {

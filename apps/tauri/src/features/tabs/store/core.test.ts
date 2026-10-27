@@ -87,6 +87,17 @@ describe("tabs core slice", () => {
       expect(Object.values(store.getState().tabs)[0].path).toBe("b.md");
     });
 
+    it("replaces a preview tab in-place preserving its position in tabIds", () => {
+      const p1 = store.getState().openPinned({ path: "pin1.md" });
+      store.getState().openInPreview({ path: "prev1.md" });
+      const p2 = store.getState().openPinned({ path: "pin2.md" });
+      expect(activeGroup(store)?.tabIds).toEqual([p1, "tab:prev1.md", p2]);
+
+      store.getState().openInPreview({ path: "prev2.md" });
+      expect(activeGroup(store)?.tabIds).toEqual([p1, "tab:prev2.md", p2]);
+      expect(activeGroup(store)?.previewTabId).toBe("tab:prev2.md");
+    });
+
     it("promotes a dirty preview tab to pinned rather than discarding it", () => {
       const id1 = store.getState().openInPreview({ path: "a.md" });
       store.getState().markTabDirty(id1, true);
