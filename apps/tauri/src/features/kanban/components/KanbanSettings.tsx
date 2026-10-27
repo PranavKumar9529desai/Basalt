@@ -5,6 +5,7 @@
  */
 
 import { IconSettings } from "@tabler/icons-react";
+import { useShallow } from "zustand/react/shallow";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Popover,
@@ -40,7 +41,18 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
     setLaneWidth,
     setHideDates,
     setHideTags,
-  } = useBoardPrefsStore();
+  } = useBoardPrefsStore(
+    useShallow((s) => ({
+      newCardPosition: s.newCardPosition,
+      laneWidth: s.laneWidth,
+      hideDates: s.hideDates,
+      hideTags: s.hideTags,
+      setNewCardPosition: s.setNewCardPosition,
+      setLaneWidth: s.setLaneWidth,
+      setHideDates: s.setHideDates,
+      setHideTags: s.setHideTags,
+    })),
+  );
 
   return (
     <Popover>

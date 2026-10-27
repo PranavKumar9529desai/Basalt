@@ -12,6 +12,7 @@ import { useExportStore } from "../store";
 import type { PageSize, PageOrientation } from "../types";
 import { renderAndPrint } from "../lib/pdf";
 import type { PreviewDeps } from "../../search/types";
+import { useShallow } from "zustand/react/shallow";
 
 interface ExportDialogProps {
   previewDeps: PreviewDeps;
@@ -69,7 +70,19 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
     setFileName,
     options,
     contentFeatures,
-  } = useExportStore();
+  } = useExportStore(
+    useShallow((s) => ({
+      isOpen: s.isOpen,
+      noteContent: s.noteContent,
+      noteName: s.noteName,
+      fileName: s.fileName,
+      close: s.close,
+      setOptions: s.setOptions,
+      setFileName: s.setFileName,
+      options: s.options,
+      contentFeatures: s.contentFeatures,
+    })),
+  );
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = useCallback(async () => {

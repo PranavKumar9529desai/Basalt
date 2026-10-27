@@ -10,6 +10,7 @@ import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
 import { BookmarkTree } from "./BookmarkTree";
 
+import { useShallow } from "zustand/react/shallow";
 interface DockBookmarksProps {
   onOpenNote: (path: string, options?: { line?: number; split?: boolean }) => void;
   onOpenSearch?: (query: string) => void;
@@ -21,13 +22,24 @@ export function DockBookmarks({
   onOpenSearch,
   onRevealFolder,
 }: DockBookmarksProps) {
+  // Atomic subscription: the dock is always mounted, so a whole-store select
+  // would re-render it on every bookmarks-store write, including ones that
+  // touch fields this component never reads.
   const {
     items,
     loadBookmarks,
     createGroup,
     collapseAllGroups,
     expandAllGroups,
-  } = useBookmarksStore();
+  } = useBookmarksStore(
+    useShallow((s) => ({
+      items: s.items,
+      loadBookmarks: s.loadBookmarks,
+      createGroup: s.createGroup,
+      collapseAllGroups: s.collapseAllGroups,
+      expandAllGroups: s.expandAllGroups,
+    })),
+  );
 
   const [allCollapsed, setAllCollapsed] = useState(false);
 

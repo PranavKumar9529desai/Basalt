@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { insertTemplate } from "../lib/commands";
 import { filterTemplates, useTemplatePickerStore } from "../store";
 
+import { useShallow } from "zustand/react/shallow";
 function TemplateRow({
   name,
   query,
@@ -62,7 +63,20 @@ export function TemplatePicker() {
     setQuery,
     selectNext,
     selectPrev,
-  } = useTemplatePickerStore();
+  } = useTemplatePickerStore(
+    useShallow((s) => ({
+      isOpen: s.isOpen,
+      templates: s.templates,
+      query: s.query,
+      selectedIndex: s.selectedIndex,
+      isLoading: s.isLoading,
+      error: s.error,
+      close: s.close,
+      setQuery: s.setQuery,
+      selectNext: s.selectNext,
+      selectPrev: s.selectPrev,
+    })),
+  );
 
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);

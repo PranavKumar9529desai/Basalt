@@ -8,8 +8,11 @@ import { useSettingsModalStore } from "../store";
 import { SettingsNav } from "./SettingsNav";
 import { SettingsContent } from "./SettingsContent";
 
+import { useShallow } from "zustand/react/shallow";
 export function SettingsModal() {
-  const { isOpen, close } = useSettingsModalStore();
+  const { isOpen, close } = useSettingsModalStore(
+    useShallow((s) => ({ isOpen: s.isOpen, close: s.close })),
+  );
   const keybindingService = useKeybindingService();
 
   // Modal scope isolation: traps Escape to close SettingsModal without bubbling

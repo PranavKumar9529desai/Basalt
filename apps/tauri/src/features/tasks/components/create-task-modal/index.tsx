@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { EditorView } from "@codemirror/view";
 import { buildTaskLine } from "@workspace/editor/pure";
 import { findActiveMarkdownEditor } from "@workspace/editor";
@@ -65,7 +66,14 @@ function insertTaskLineAtCursor(view: EditorView, lineText: string): void {
 }
 
 export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
-  const { isOpen, mode, editTarget, close } = useTaskModalStore();
+  const { isOpen, mode, editTarget, close } = useTaskModalStore(
+    useShallow((s) => ({
+      isOpen: s.isOpen,
+      mode: s.mode,
+      editTarget: s.editTarget,
+      close: s.close,
+    })),
+  );
 
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("todo");

@@ -4,6 +4,7 @@ import { useEnabledSections } from "../lib/registry";
 import { useSettingsModalStore } from "../store";
 import { SettingsFields } from "./layout/SettingsFields";
 
+import { useShallow } from "zustand/react/shallow";
 /**
  * SettingsContent — right content column (ADR-030 §3 / spec §3).
  *
@@ -13,7 +14,12 @@ import { SettingsFields } from "./layout/SettingsFields";
  * live by the nav's deep-search query.
  */
 export function SettingsContent() {
-  const { activeSection, searchQuery } = useSettingsModalStore();
+  const { activeSection, searchQuery } = useSettingsModalStore(
+    useShallow((s) => ({
+      activeSection: s.activeSection,
+      searchQuery: s.searchQuery,
+    })),
+  );
   const sections = useEnabledSections();
   const section =
     sections.find((s) => s.id === activeSection) ??
