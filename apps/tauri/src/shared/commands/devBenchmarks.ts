@@ -7,6 +7,11 @@
  * shared/editorCommands.
  */
 import {
+  formatRenderWindow,
+  renderMeasure,
+  type RenderWindow,
+} from "@workspace/benchmarks";
+import {
   formatBenchmarkReport as formatBenchDriverReport,
   formatBenchmarkSummary,
   getBenchmarks,
@@ -336,6 +341,72 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       resolveActiveController()?.io.setStatus(
         "Watchdog started (100ms threshold)",
       );
+    }
+  });
+
+  /**
+   * React render attribution for one interaction.
+   *
+   * Begins a renderMeasure window, waits `ms` while the user performs the
+   * action, then reports per-region render cost. Regions come from the
+   * `<RenderProbe>` calls already mounted in WorkspaceLayout (chrome,
+   * dock-left, panes, dock-right), so the report says which region re-rendered
+   * and how long it took — the thing browser counters cannot see.
+   *
+   * Requires a bench build (`VITE_BENCH=1`): RenderProbe is a passthrough
+   * otherwise, and the report will say so instead of printing zeros.
+   */
+  commandService.registerCommand("dev:render-report", async () => {
+    const windowMs = 3000;
+    renderMeasure.begin();
+    resolveActiveController()?.io.setStatus(
+      `Recording React renders for ${windowMs / 1000}s — perform the action now…`,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, windowMs));
+    const window: RenderWindow | null = renderMeasure.end();
+
+    const probed = import.meta.env.DEV || __VITE_BENCH__;
+    const md = [
+      "# React render report — one interaction",
+      "",
+      `- timestamp: ${new Date().toISOString()}`,
+      `- capture window: ${windowMs}ms`,
+      `- build probes active: ${probed ? "yes" : "NO (need VITE_BENCH=1)"}`,
+      "",
+      window && window.samples > 0
+        ? [
+            `**${formatRenderWindow(window)}**`,
+            "",
+            "| region | samples | total ms | mean ms |",
+            "| --- | --- | --- | --- |",
+            ...window.regions.map(
+              (r) =>
+                `| ${r.id} | ${r.samples} | ${r.totalMs.toFixed(2)} | ${(r.totalMs / Math.max(1, r.samples)).toFixed(2)} |`,
+            ),
+            "",
+            "Regions are disjoint sibling probes, so their totals compose.",
+            "A region absent from the table did not render at all.",
+          ].join("\n")
+        : [
+            "No samples captured.",
+            "",
+            probed
+              ? "Probes were active but no region rendered inside the window — the action did not reach the shell."
+              : "This build has probes disabled. Run `bun run build:debug:quick:bench` (VITE_BENCH=1) and retry.",
+          ].join("\n"),
+      "",
+    ].join("\n");
+
+    try {
+      const path = await writeReport("render-report.md", md);
+      resolveActiveController()?.io.setStatus(
+        window && window.samples > 0
+          ? `Render report (${window.samples} samples) written to ${path}`
+          : `Render report written to ${path} — no samples`,
+      );
+    } catch (err) {
+      console.error("[devBenchmarks] render report write failed:", err);
     }
   });
 

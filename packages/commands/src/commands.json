@@ -246,6 +246,12 @@
     "icon": "IconGauge"
   },
   {
+    "id": "dev:render-report",
+    "name": "Run React Render Report (3s capture)",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
     "id": "dev:watchdog",
     "name": "Toggle Main-Thread Watchdog",
     "category": "App",
