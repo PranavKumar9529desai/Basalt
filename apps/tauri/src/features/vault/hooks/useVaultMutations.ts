@@ -106,7 +106,13 @@ export function useVaultMutations({ onSwitchVault }: UseVaultMutationsOptions): 
       setIsIndexing(true);
       setStatus("Indexing vault…");
 
-      await onSwitchVault(chosen);
+      // `switchVaultOrchestrated` swallows its own errors and reports via the
+      // boolean, so a failed open must be surfaced here or the splash/status
+      // bar silently returns to idle.
+      if (!(await onSwitchVault(chosen))) {
+        setStatus("Failed to open vault");
+        return;
+      }
       setStatus(null);
     } catch (err) {
       console.error("[useVaultMutations] set_vault failed:", err);

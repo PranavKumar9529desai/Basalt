@@ -28,28 +28,38 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
 /**
  * Orchestrates a complete, safe vault switch with pre-drain flushing:
  * 1. Locks UI with the transition overlay immediately.
- * 2. Flushes dirty editor tabs to disk for the current vault.
- * 3. Flushes workspace snapshot (tabs, pinned, docks) for the current vault.
- * 4. Resets active note store so old note metadata doesn't bleed into the new vault.
+ * 2. Drops keyboard focus so no keystroke can schedule a save mid-switch.
+ * 3. Flushes dirty editor tabs to disk for the current vault.
+ * 4. Flushes workspace snapshot (tabs, pinned, docks) for the current vault.
  * 5. Calls Rust `set_vault` to swap the session pointer.
- * 6. Triggers router invalidation to hydrate the new vault under the curtain.
- * 7. Fades out the transition overlay.
+ * 6. Clears the active note so the old vault's file can't bleed into the new one
+ *    (`bootstrapSession` clears it again on hydration).
+ * 7. Triggers router invalidation to hydrate the new vault under the curtain.
+ * 8. Fades out the transition overlay.
  */
 export async function switchVaultOrchestrated(
   targetPath: string,
   invalidateFn: () => Promise<unknown> | void = invalidateRouter,
 ): Promise<boolean> {
   const store = useVaultSwitchStore.getState();
+  // Re-entrancy guard: two concurrent switches race two generation bumps and
+  // the loser's `finishSwitch` would drop the curtain on the winner.
+  if (store.isSwitching) return false;
   store.startSwitch(targetPath);
 
   try {
+    // The overlay blocks pointer events but not the keyboard: a focused
+    // CodeMirror would keep accepting keystrokes and re-arm autosave after the
+    // drain, landing an edit in whichever vault the session points at by then.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+
     store.setStatus("Saving workspace…");
     await editorControllerRegistry.flushAllDirty();
     await flushWorkspaceSaveNow();
-    useActiveNoteStore.getState().setActiveNote(null);
 
     store.setStatus("Loading vault cache…");
     await invoke<BootResult>("set_vault", { path: targetPath });
+    useActiveNoteStore.getState().setActiveNote(null);
 
     store.setStatus("Hydrating workspace…");
     await invalidateFn();

@@ -31,7 +31,6 @@ import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider, useAppContext } from "../shared";
 import { switchVaultOrchestrated } from "../shared/session";
-import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
 
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
@@ -301,7 +300,6 @@ export function Overlays({
       <PluginNoticeContainer />
       <PluginModalDialog />
       <PluginPromptDialog />
-      <VaultTransitionOverlay />
     </>
   );
 }

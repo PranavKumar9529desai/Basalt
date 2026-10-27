@@ -173,6 +173,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
                       variant="ghost"
                       size="icon-sm"
                       onClick={(e) => handleRemove(e, vault.id)}
+                      disabled={isSwitching}
                       aria-label={`Remove ${vault.name} from list`}
                       className="opacity-0 group-hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-state-destructive)] transition-opacity shrink-0 mr-2"
                     >

@@ -47,7 +47,12 @@ export function createVaultPaletteStep(): CommandPaletteStep {
         badge: vault.path === activeVaultPath ? "active" : undefined,
         isRecent: true,
         icon: createElement(IconFolder, { size: 16 }),
-        onSelect: () => void switchVault(vault.path),
+        // Same no-op guard as the modal: re-selecting the active vault would
+        // run a full pre-drain + cache reload for nothing.
+        onSelect: () => {
+          if (vault.path === activeVaultPath) return;
+          void switchVault(vault.path);
+        },
       }));
 
       options.push({

@@ -324,15 +324,19 @@ fn vault_has_plugins(vault_path: &str) -> bool {
 /// Fire-and-forget host boot for a freshly opened vault; called from the boot
 /// pipeline so plugin startup overlaps the webview instead of adding to TTI.
 pub fn dispatch_boot(state: &AppState, vault_path: &str) {
-    let guard = state.plugins.lock();
-    if let Some((booted_for, _)) = guard.as_ref() {
-        if booted_for == vault_path {
-            return;
+    {
+        let mut guard = state.plugins.lock();
+        match guard.as_ref() {
+            // Same vault already booted: reuse.
+            Some((booted_for, _)) if booted_for == vault_path => return,
+            // Different vault: drop the old host NOW, not when the new one
+            // finishes compiling. Otherwise the previous vault's guests stay
+            // executable (and keep their ports) for the whole boot window.
+            Some(_) => *guard = None,
+            None => {}
         }
     }
-    drop(guard);
     if !vault_has_plugins(vault_path) {
-        *state.plugins.lock() = None;
         eprintln!("[plugin] no plugin manifests; host boot deferred");
         return;
     }

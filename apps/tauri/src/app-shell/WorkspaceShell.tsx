@@ -17,6 +17,7 @@ import { useWorkspacePersistence } from "../shared/workspacePersistence";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
 import { scheduleDeferredPreloads } from "./deferred";
 import { WorkspaceLayout } from "./WorkspaceLayout";
+import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
 import "./registrations";
 
 export interface WorkspaceShellProps {
@@ -92,26 +93,35 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
 
   if (!boot || !boot.vault_path) {
     return (
-      <VaultSplash
-        isIndexing={isIndexing}
-        status={status}
-        onOpenVault={pickAndSetVault}
-        onCreateVaultSubmit={createNewVault}
-        onPickParentPath={pickVaultParent}
-        getDefaultParentPath={getDefaultVaultParent}
-      />
+      <>
+        <VaultSplash
+          isIndexing={isIndexing}
+          status={status}
+          onOpenVault={pickAndSetVault}
+          onCreateVaultSubmit={createNewVault}
+          onPickParentPath={pickVaultParent}
+          getDefaultParentPath={getDefaultVaultParent}
+        />
+        <VaultTransitionOverlay />
+      </>
     );
   }
 
   return (
-    <AppProvider
-      key={boot.vault_path}
-      vaultPath={boot.vault_path}
-      initialTree={boot.tree ?? EMPTY_TREE}
-      initialOpenFolders={boot.workspace?.treeExpandedFolders}
-      mutations={mutations}
-    >
-      <WorkspaceLayout />
-    </AppProvider>
+    <>
+      {/* Outside the keyed AppProvider: invalidating the route swaps the provider
+          (and every descendant) mid-switch, which would unmount the curtain
+          before hydration finishes. */}
+      <AppProvider
+        key={boot.vault_path}
+        vaultPath={boot.vault_path}
+        initialTree={boot.tree ?? EMPTY_TREE}
+        initialOpenFolders={boot.workspace?.treeExpandedFolders}
+        mutations={mutations}
+      >
+        <WorkspaceLayout />
+      </AppProvider>
+      <VaultTransitionOverlay />
+    </>
   );
 }
