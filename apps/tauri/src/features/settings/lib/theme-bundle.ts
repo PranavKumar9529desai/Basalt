@@ -17,10 +17,12 @@ export function applyThemeBundle(bundleCss: string | null | undefined): void {
     }
     return;
   }
-
   if (!styleEl) {
     styleEl = document.createElement("style");
     styleEl.id = VAULT_THEME_BUNDLE_STYLE_ID;
+    document.head.appendChild(styleEl);
+  } else if (styleEl.nextElementSibling) {
+    // Ensure it remains the trailing stylesheet so vault styles outrank base styles
     document.head.appendChild(styleEl);
   }
   styleEl.textContent = bundleCss;
