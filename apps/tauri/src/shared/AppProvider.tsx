@@ -21,7 +21,7 @@ import { useAppEvent } from "./events";
 
 function useWorkspaceState(
   vaultPath: string,
-  initialTree: FlatTreeNode[],
+  initialTree: FlatTreeNode[] | undefined,
   mutations: UseVaultMutationsReturn,
   initialOpenFolders?: string[],
 ) {
@@ -34,7 +34,7 @@ function useWorkspaceState(
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
   useAppEvent("vault:stage", () => {
-    if (initialTree.length > 0 || treeNodes.length > 0) return;
+    if (treeNodes.length > 0) return;
     void refreshTree();
   });
 
@@ -244,7 +244,7 @@ export function AppProvider({
   children,
 }: {
   vaultPath: string;
-  initialTree: FlatTreeNode[];
+  initialTree?: FlatTreeNode[];
   initialOpenFolders?: string[];
   mutations: UseVaultMutationsReturn;
   children: ReactNode;

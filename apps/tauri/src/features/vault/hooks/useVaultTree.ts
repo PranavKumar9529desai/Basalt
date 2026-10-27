@@ -70,7 +70,7 @@ export interface UseVaultTreeReturn {
  * Rust built, which rows should be visible right now?"
  */
 export function useVaultTree(
-  initialTree: FlatTreeNode[],
+  initialTree: FlatTreeNode[] = [],
   initialOpenFolders?: string[] | Set<string>,
   initialSortOrder: FileSortOrder = "name-asc",
 ): UseVaultTreeReturn {

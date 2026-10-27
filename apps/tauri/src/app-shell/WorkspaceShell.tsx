@@ -10,7 +10,7 @@
 import { useEffect } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { useVaultMutations, VaultSplash } from "../features/vault";
-import type { BootResult, FlatTreeNode } from "../features/vault";
+import type { BootResult } from "../features/vault";
 import { AppProvider } from "../shared";
 import { useWorkspacePersistence } from "../shared/workspacePersistence";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
@@ -21,8 +21,6 @@ import "./registrations";
 export interface WorkspaceShellProps {
   boot?: BootResult;
 }
-const EMPTY_TREE: FlatTreeNode[] = [];
-
 
 export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
   const loaderData = useLoaderData({ strict: false }) as
@@ -106,7 +104,6 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
     <AppProvider
       key={boot.vault_path}
       vaultPath={boot.vault_path}
-      initialTree={boot.tree ?? EMPTY_TREE}
       initialOpenFolders={boot.workspace?.treeExpandedFolders}
       mutations={mutations}
     >

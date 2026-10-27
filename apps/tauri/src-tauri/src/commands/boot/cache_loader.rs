@@ -12,6 +12,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::BootResult;
 use crate::app_state::AppState;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CacheLoadMode {
+    Warm,
+    Cold,
+}
 /// Spawns a background thread to hydrate the vault from the persisted ACID
 /// cache (`VaultDb` / redb, ADR-052) and initialize search + mtime sync off
 /// the TTI critical path. Only a cheap header check ran on the boot path.
@@ -27,6 +32,7 @@ pub(super) fn spawn_background_cache_load(
     vault_path: String,
     token: basalt_types::GenerationToken,
     boot: Arc<BootResult>,
+    mode: CacheLoadMode,
 ) {
     let _ = std::thread::Builder::new()
         .name("cache-loader".into())
@@ -36,7 +42,12 @@ pub(super) fn spawn_background_cache_load(
                 return;
             }
             let t = Instant::now();
-            match crate::cache::load_cached_vault(&vault_path, &state, &app) {
+            let cached_vault = if mode == CacheLoadMode::Warm {
+                crate::cache::load_cached_vault(&vault_path, &state, &app)
+            } else {
+                Err("cold boot mode".to_string())
+            };
+            match cached_vault {
                 Ok((note_count, known_mtimes)) => {
                     eprintln!(
                         "[cache] background load finished in {:.1}ms ({} notes)",

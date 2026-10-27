@@ -76,7 +76,7 @@ export function WorkspaceLayout() {
   const viewServices = useViewServices(ws);
 
   useEffect(() => {
-    startEditorContextSync();
+    return startEditorContextSync();
   }, []);
 
   const activePath = ws.activeNote?.path ?? null;

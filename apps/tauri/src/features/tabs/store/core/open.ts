@@ -173,7 +173,13 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
               inheritedHistory = preview.history.slice(0, prevIdx + 1);
             }
             delete tabs[preview.id];
-            tabIds = tabIds.filter((id) => id !== previewTabId);
+            const idx = tabIds.indexOf(previewTabId);
+            if (idx !== -1) {
+              tabIds = [...tabIds];
+              tabIds[idx] = incomingTabId;
+            } else {
+              tabIds = [...tabIds.filter((id) => id !== previewTabId), incomingTabId];
+            }
             previewTabId = null;
           } else if (preview) {
             tabs[previewTabId] = {
@@ -182,10 +188,12 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
               isPinned: true,
             };
             previewTabId = null;
+            tabIds = [...tabIds, incomingTabId];
           }
+        } else {
+          tabIds = [...tabIds, incomingTabId];
         }
 
-        tabIds = [...tabIds, incomingTabId];
         if (activate) activeTabId = incomingTabId;
 
         return {
