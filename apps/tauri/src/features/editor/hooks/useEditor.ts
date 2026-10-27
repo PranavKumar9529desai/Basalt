@@ -41,10 +41,6 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const servicesRef = useLatestRef(services);
   const ioRef = useLatestRef(io);
   const viewRef = useLatestRef(view);
-  // Backlinks refresh is debounced so rapid tab-switches coalesce into one
-  // refresh AND the (O(vault)) get_backlinks invoke never lands in the note
-  // open's critical path — it fires after the first frame, not during it.
-  const backlinksTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Constructed once per mount. Re-construction on every render would
   // rebuild the extension list, and every EditorState created after that
@@ -92,22 +88,8 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     useActiveNoteStore
       .getState()
       .setActiveNote({ path: t.path, name: t.title });
-    // Deferred above (see comment on backlinksTimerRef): the refresh must not
-    // share the open window with the read invoke — sync commands serialize on
-    // Tauri's main thread.
-    if (backlinksTimerRef.current) clearTimeout(backlinksTimerRef.current);
-    backlinksTimerRef.current = setTimeout(() => {
-      backlinksTimerRef.current = null;
-      void ioRef.current.refreshBacklinks(t.path);
-    }, 300);
     void controller.showTab(t);
-    return () => {
-      if (backlinksTimerRef.current) {
-        clearTimeout(backlinksTimerRef.current);
-        backlinksTimerRef.current = null;
-      }
-    };
-  }, [tab.id, tab.path, tab.line, controller, tabRef, ioRef]);
+  }, [tab.id, tab.path, tab.line, controller, tabRef]);
 
   const handleReady = useCallback(
     (view: EditorView) => {
@@ -142,7 +124,6 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // close must never lose the user's work.
   useEffect(
     () => () => {
-      if (backlinksTimerRef.current) clearTimeout(backlinksTimerRef.current);
       const t = tabRef.current;
       if (t) controller.flushIfDirty(t.id);
       controller.destroy();

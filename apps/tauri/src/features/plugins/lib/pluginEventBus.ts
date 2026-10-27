@@ -1,4 +1,5 @@
 import { dispatchPluginEvent } from "./api";
+import { usePluginsStore } from "../store";
 
 type EventHandler = (payload: unknown) => void;
 
@@ -46,6 +47,12 @@ export class PluginEventBus {
 
   emit(eventName: string, payload: unknown): void {
     this.emitLocal(eventName, payload);
+    const hasActivePlugins = usePluginsStore
+      .getState()
+      .plugins.some((p) => p.status.kind === "loaded");
+    if (!hasActivePlugins) {
+      return;
+    }
     const serialized =
       typeof payload === "string" ? payload : JSON.stringify(payload);
     void dispatchPluginEvent(eventName, serialized).catch((err) => {

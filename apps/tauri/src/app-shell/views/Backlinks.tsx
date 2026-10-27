@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { BacklinksView as BacklinksList } from "../../features/vault";
 import type { BacklinkEntry } from "../../features/vault";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
@@ -40,12 +41,14 @@ export function BacklinksView() {
     useAppContext();
   const dockTab = useDockTabContext();
   const pinned = dockTab?.pinned ?? false;
+  const [liveBacklinks, setLiveBacklinks] = useState<BacklinkEntry[]>([]);
+  const currentBacklinks =
+    activeNoteBacklinks.length > 0 ? activeNoteBacklinks : liveBacklinks;
   const frozen = usePinnedBacklinks(
     pinned,
-    activeNoteBacklinks,
+    currentBacklinks,
     activeNote?.path ?? null,
   );
-  const backlinks = frozen?.backlinks ?? activeNoteBacklinks;
   const targetPath = frozen ? frozen.path : (activeNote?.path ?? null);
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   useEffect(() => {
@@ -60,12 +63,33 @@ export function BacklinksView() {
     const group = dock.groups.find((g) => g.id === dockTab.groupId);
     return group ? group.activeTabId === dockTab.tabId : true;
   });
+  const isVisible = isDockOpen && isTabActive;
+  useEffect(() => {
+    if (!isVisible || !targetPath || targetPath.startsWith("view://")) {
+      setLiveBacklinks([]);
+      return;
+    }
+    let current = true;
+    invoke<BacklinkEntry[]>("get_backlinks", { path: targetPath })
+      .then((links) => {
+        if (current) setLiveBacklinks(links);
+      })
+      .catch((err) => {
+        console.error("[BacklinksView] get_backlinks failed:", err);
+        if (current) setLiveBacklinks([]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [targetPath, isVisible]);
+
+  const backlinks = frozen?.backlinks ?? currentBacklinks;
 
   const { unlinkedMentions, onLinkMention } = useBacklinkMentions({
     targetPath,
     treeNodes,
     openNote,
-    enabled: isDockOpen && isTabActive && unlinkedExpanded,
+    enabled: isVisible && unlinkedExpanded,
   });
 
   return (
