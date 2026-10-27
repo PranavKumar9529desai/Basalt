@@ -99,8 +99,9 @@ describe("useSlidingTabs", () => {
     // Initially at scrollLeft = 0:
     // Tab 1 is active (never hidden)
     expect(panes[0].classList.contains("is-hidden")).toBe(false);
-    // Tab 2 and Tab 3 are offscreen right
-    expect(panes[1].classList.contains("is-hidden")).toBe(true);
+    // Tab 2 enters viewport at x=960px (< 1000px clientWidth), so it is not hidden
+    expect(panes[1].classList.contains("is-hidden")).toBe(false);
+    // Tab 3 starts at x=1880px (>= 1000px clientWidth) -> offscreen right
     expect(panes[2].classList.contains("is-hidden")).toBe(true);
 
     // Scroll to reveal Tab 2 (scrollLeft = 880)
