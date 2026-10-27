@@ -9,6 +9,7 @@
  * pulled into the startup bundle.
  */
 import type { EditorView } from "@codemirror/view";
+import { elementAtPoint } from "@workspace/ui/lib/dom-hit";
 import { editorControllerRegistry } from "../../features/editor";
 import type { DraggedFile } from "../../features/vault";
 
@@ -42,7 +43,7 @@ export async function dispatchFileDrop(
   x: number,
   y: number,
 ): Promise<boolean> {
-  const el = document.elementFromPoint(x, y);
+  const el = elementAtPoint(x, y);
   if (!el) return false;
 
   const cm = el.closest(".cm-editor");

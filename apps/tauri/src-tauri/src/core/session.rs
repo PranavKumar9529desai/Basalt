@@ -9,7 +9,7 @@ use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +23,27 @@ pub const BODY_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
 pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
 
+/// Monotonic cancellation ticket for superseded background work.
+///
+/// Each new request takes a ticket via [`CancelSeq::next`]; a worker polls
+/// [`CancelSeq::is_superseded`] and aborts as soon as a later request has
+/// arrived. One instance per cancellable pipeline (file search, content
+/// search, unlinked mentions) so a new request never cancels an unrelated one.
+#[derive(Debug, Default)]
+pub struct CancelSeq(AtomicU64);
+
+impl CancelSeq {
+    #[inline]
+    pub fn next(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    #[inline]
+    pub fn is_superseded(&self, ticket: u64) -> bool {
+        self.0.load(Ordering::Relaxed) > ticket
+    }
+}
+
 pub struct VaultSession {
     pub token: GenerationToken,
     pub path: PathBuf,
@@ -34,9 +55,9 @@ pub struct VaultSession {
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub is_cancelled: Arc<AtomicBool>,
     pub indexing_source: basalt_types::GenerationSource,
-    pub file_search_seq: std::sync::atomic::AtomicU64,
-    pub content_search_seq: std::sync::atomic::AtomicU64,
-    pub unlinked_search_seq: std::sync::atomic::AtomicU64,
+    pub file_search: CancelSeq,
+    pub content_search: CancelSeq,
+    pub unlinked_search: CancelSeq,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Vec<u8>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
@@ -56,9 +77,9 @@ impl VaultSession {
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             is_cancelled: Arc::new(AtomicBool::new(false)),
             indexing_source: basalt_types::GenerationSource::new(0),
-            file_search_seq: std::sync::atomic::AtomicU64::new(0),
-            content_search_seq: std::sync::atomic::AtomicU64::new(0),
-            unlinked_search_seq: std::sync::atomic::AtomicU64::new(0),
+            file_search: CancelSeq::default(),
+            content_search: CancelSeq::default(),
+            unlinked_search: CancelSeq::default(),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
@@ -69,34 +90,6 @@ impl VaultSession {
         }
     }
 
-    #[inline]
-    pub fn next_file_search_seq(&self) -> u64 {
-        self.file_search_seq.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    #[inline]
-    pub fn is_file_search_superseded(&self, seq: u64) -> bool {
-        self.file_search_seq.load(Ordering::Relaxed) > seq
-    }
-
-    #[inline]
-    pub fn next_content_search_seq(&self) -> u64 {
-        self.content_search_seq.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    #[inline]
-    pub fn is_content_search_superseded(&self, seq: u64) -> bool {
-        self.content_search_seq.load(Ordering::Relaxed) > seq
-    }
-    #[inline]
-    pub fn next_unlinked_search_seq(&self) -> u64 {
-        self.unlinked_search_seq.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    #[inline]
-    pub fn is_unlinked_search_superseded(&self, seq: u64) -> bool {
-        self.unlinked_search_seq.load(Ordering::Relaxed) > seq
-    }
     #[inline]
     pub(crate) fn get_cached_note(&self, path: &str) -> Option<String> {
         self.body_cache.get(path).map(|c| (*c).to_string())

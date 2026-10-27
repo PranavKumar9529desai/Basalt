@@ -219,8 +219,10 @@ impl Vault {
             return Vec::new();
         }
 
-        // Bound candidate scanning to 100 files to prevent unbounded disk thrashing
-        // in large vaults when a search term matches thousands of files.
+        // Bound candidate scanning to 50 files to prevent unbounded disk thrashing
+        // in large vaults when a search term matches thousands of files. Keep it in
+        // step with `MAX_CANDIDATES` in basalt-search's `candidate_paths_for_terms`,
+        // which caps the index side of the same pipeline.
         const MAX_UNLINKED_CANDIDATES: usize = 50;
         let valid_candidates: Vec<&String> = candidate_paths
             .iter()

@@ -1,19 +1,14 @@
 import type { DropTarget } from "./dragState";
 import { draggedTab } from "./dragState";
+import { elementsAtPoint } from "@workspace/ui/lib/dom-hit";
 
 /** Resolve the drop target under a cursor position via real DOM hit-testing
  * (elementFromPoint was chosen over geometric store math because the DOM is
- * the single source of truth for where pills/panes actually are). */
+ * the single source of truth for where pills/panes actually are). Shield-aware:
+ * `elementsAtPoint` skips the drag veil so it cannot swallow the target. */
 export function hitTestDropTarget(x: number, y: number): DropTarget | null {
-  const elements =
-    typeof document.elementsFromPoint === "function"
-      ? document.elementsFromPoint(x, y)
-      : ([document.elementFromPoint?.(x, y)].filter(Boolean) as Element[]);
-  const el = elements.find(
-    (item): item is Element =>
-      item instanceof Element && !item.closest("[data-drag-shield]"),
-  );
-  if (!el || !(el instanceof Element)) return null;
+  const el = elementsAtPoint(x, y)[0];
+  if (!el) return null;
 
   // A tab pill: the slot is the half of the pill under the cursor.
   const pill = el.closest<HTMLElement>("[data-tab-id]");

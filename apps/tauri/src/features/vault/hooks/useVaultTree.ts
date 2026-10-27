@@ -5,7 +5,6 @@ import { decodeBinaryTree } from "../lib/binaryTree";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import { useVaultTreeStore } from "../store";
-const EMPTY_INITIAL_TREE: FlatTreeNode[] = [];
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -71,7 +70,6 @@ export interface UseVaultTreeReturn {
  * Rust built, which rows should be visible right now?"
  */
 export function useVaultTree(
-  initialTree: FlatTreeNode[] = EMPTY_INITIAL_TREE,
   initialOpenFolders?: string[] | Set<string>,
   initialSortOrder: FileSortOrder = "name-asc",
 ): UseVaultTreeReturn {
@@ -94,14 +92,11 @@ export function useVaultTree(
   useLayoutEffect(() => {
     if (!didInitRef.current) {
       didInitRef.current = true;
-      if (initialTree.length > 0 && treeNodes.length === 0) {
-        useVaultTreeStore.getState().setTreeNodes(initialTree);
-      }
       if (initialOpenFolders && openFolders.size === 0) {
         useVaultTreeStore.getState().setOpenFolders(initialOpenFolders);
       }
     }
-  }, [initialTree, initialOpenFolders, treeNodes.length, openFolders.size]);
+  }, [initialOpenFolders, openFolders.size]);
 
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const refreshPendingRef = useRef(false);

@@ -168,6 +168,10 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
 
   unmount: async () => {
     resetGraphBenchState();
+    // Deliberate exception to the single-owner rule for workspace persistence
+    // (`shared/workspacePersistence`): a benchmark teardown must leave a
+    // deterministic snapshot immediately, not one queued 1000 ms behind a
+    // debounce that the next tier would race. Bench-only code path.
     const snapshot = await invoke<WorkspaceSnapshot>("get_workspace_snapshot");
     const graphStates = { ...snapshot.graphStates };
     delete graphStates["view://graph"];

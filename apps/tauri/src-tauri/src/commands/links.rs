@@ -19,7 +19,7 @@ pub fn get_unlinked_mentions(
     state: State<'_, AppState>,
 ) -> AppResult<Vec<basalt_vault::BacklinkContext>> {
     let session = state.session()?;
-    let seq = session.next_unlinked_search_seq();
+    let seq = session.unlinked_search.next();
     let vault_root = session.path.clone();
     let rel_path = match basalt_types::VaultPath::new(&path) {
         Ok(v) => v.into_inner(),
@@ -44,7 +44,7 @@ pub fn get_unlinked_mentions(
         return Ok(Vec::new());
     }
 
-    if session.is_unlinked_search_superseded(seq) {
+    if session.unlinked_search.is_superseded(seq) {
         return Ok(Vec::new());
     }
 
@@ -59,7 +59,7 @@ pub fn get_unlinked_mentions(
         }
     };
 
-    if session.is_unlinked_search_superseded(seq) {
+    if session.unlinked_search.is_superseded(seq) {
         return Ok(Vec::new());
     }
 

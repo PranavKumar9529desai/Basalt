@@ -20,6 +20,8 @@ export {
   startEditorContextSync,
 } from "./activeEditor";
 export { useBacklinkMentions } from "./useBacklinkMentions";
+export { useBacklinkPanel } from "./useBacklinkPanel";
+export type { BacklinkPanel } from "./useBacklinkPanel";
 export { useGestures } from "./gestures";
 export { workspaceService } from "./workspaceService";
 export type { WorkspacePort, WorkspaceLeaf } from "./workspaceService";

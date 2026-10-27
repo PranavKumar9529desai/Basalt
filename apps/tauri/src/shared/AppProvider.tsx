@@ -19,7 +19,6 @@ import {
 import { startDeletedFilePurgeScheduler } from "./deletedFilePurge";
 import { useAppEvent } from "./events";
 
-const EMPTY_INITIAL_TREE: FlatTreeNode[] = [];
 
 function useWorkspaceState(
   vaultPath: string,
@@ -27,11 +26,7 @@ function useWorkspaceState(
   initialOpenFolders?: string[],
 ) {
   const fileSortOrder = useSetting("fileSortOrder");
-  const tree = useVaultTree(
-    EMPTY_INITIAL_TREE,
-    initialOpenFolders,
-    fileSortOrder,
-  );
+  const tree = useVaultTree(initialOpenFolders, fileSortOrder);
   const { treeNodes, visibleNodes, toggleFolder, openFolder, refreshTree } =
     tree;
   useAppEvent("vault:stage", () => {

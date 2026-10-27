@@ -15,7 +15,6 @@ vi.mock("../lib/binaryTree", () => ({
 }));
 
 const invokeMock = vi.mocked(invoke);
-const EMPTY_TREE: FlatTreeNode[] = [];
 describe("useVaultTree refreshTree", () => {
   beforeEach(() => {
     useVaultTreeStore.getState().resetTree();
@@ -26,7 +25,7 @@ describe("useVaultTree refreshTree", () => {
   });
 
   it("invokes get_vault_tree when refreshTree is called", async () => {
-    const { result } = renderHook(() => useVaultTree(EMPTY_TREE));
+    const { result } = renderHook(() => useVaultTree());
     expect(invokeMock).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -36,7 +35,7 @@ describe("useVaultTree refreshTree", () => {
     expect(invokeMock).toHaveBeenCalledWith("get_vault_tree");
   });
   it("retains nodes when setTreeNodes is called after initial empty tree", () => {
-    const { result } = renderHook(() => useVaultTree(EMPTY_TREE));
+    const { result } = renderHook(() => useVaultTree());
     act(() => {
       result.current.setTreeNodes(NESTED_TEST_TREE);
     });
@@ -51,7 +50,8 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("shows only depth-0 nodes when all folders are closed", () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    const { result } = renderHook(() => useVaultTree());
     expect(result.current.visibleNodes.map((n) => n.path)).toEqual([
       "folder-a",
       "root.md",
@@ -59,7 +59,8 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("expands folder children while keeping closed subfolders collapsed", () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    const { result } = renderHook(() => useVaultTree());
 
     act(() => {
       result.current.toggleFolder("folder-a");
@@ -74,7 +75,8 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("preserves nested folder expansion state across parent close and reopen", () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    const { result } = renderHook(() => useVaultTree());
 
     // Open folder-a and folder-b
     act(() => {
@@ -147,7 +149,8 @@ describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
   }
 
   it("optimistically adds a file node into visible nodes", async () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    const { result } = renderHook(() => useVaultTree());
     const newNode: FlatTreeNode = {
       name: "new-note.md",
       path: "new-note.md",
@@ -167,7 +170,8 @@ describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
   });
 
   it("optimistically deletes a file node and its sub-paths", async () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    const { result } = renderHook(() => useVaultTree());
 
     await runWithPendingTransition(
       () => result.current.applyOptimisticAction({ type: "delete", path: "root.md" }),
@@ -179,7 +183,8 @@ describe("useVaultTree optimistic mutations (React 19 useOptimistic)", () => {
   });
 
   it("optimistically renames a file and cascades to its path", async () => {
-    const { result } = renderHook(() => useVaultTree(NESTED_TEST_TREE));
+    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    const { result } = renderHook(() => useVaultTree());
 
     await runWithPendingTransition(
       () =>

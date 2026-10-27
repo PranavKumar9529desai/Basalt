@@ -12,14 +12,14 @@ pub async fn search_content(
     options: Option<basalt_types::SearchOptions>,
 ) -> Result<SearchContentResult, AppError> {
     let session = state.session()?;
-    let seq = session.next_content_search_seq();
+    let seq = session.content_search.next();
     let search_arc = std::sync::Arc::clone(&session.search);
     let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(20);
     let options = options.unwrap_or_default();
 
     tauri::async_runtime::spawn_blocking(move || {
-        if session_for_thread.is_content_search_superseded(seq) {
+        if session_for_thread.content_search.is_superseded(seq) {
             return Ok(SearchContentResult {
                 total_hits: 0,
                 files: vec![],
@@ -33,7 +33,7 @@ pub async fn search_content(
             &query,
             limit,
             options,
-            || session_for_thread.is_content_search_superseded(seq),
+            || session_for_thread.content_search.is_superseded(seq),
         ))
     })
     .await
@@ -48,13 +48,13 @@ pub async fn search_files(
     limit: Option<usize>,
 ) -> Result<Vec<FileResult>, AppError> {
     let session = state.session()?;
-    let seq = session.next_file_search_seq();
+    let seq = session.file_search.next();
     let search_arc = std::sync::Arc::clone(&session.search);
     let session_for_thread = std::sync::Arc::clone(&session);
     let limit = limit.unwrap_or(10);
 
     tauri::async_runtime::spawn_blocking(move || {
-        if session_for_thread.is_file_search_superseded(seq) {
+        if session_for_thread.file_search.is_superseded(seq) {
             return Ok(Vec::new());
         }
         let search = search_arc.read();
@@ -62,7 +62,7 @@ pub async fn search_files(
             .as_ref()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
         Ok(search.search_files_with_predicate(&query, limit, || {
-            session_for_thread.is_file_search_superseded(seq)
+            session_for_thread.file_search.is_superseded(seq)
         }))
     })
     .await

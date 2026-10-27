@@ -91,7 +91,10 @@ export const DockPanel: React.FC<DockPanelProps> = ({
         transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
       }
     : {
-        width: `${width}px`,
+        // While dragging, render the live clamp instead of the committed state:
+        // a parent re-render would otherwise re-apply a stale width and snap the
+        // panel back under the cursor.
+        width: `${isResizing ? lastClampedRef.current : width}px`,
         visibility: "visible",
         // No transition while the user drags the handle — live tracking.
         ...(isResizing
