@@ -24,6 +24,7 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
         return Ok(String::new());
     }
     let session = state.session()?;
+    session.next_unlinked_search_seq();
     let vault_root = canonical_vault_path(&state)?;
     let rel_key = match basalt_types::VaultPath::new(&path) {
         Ok(vp) => vp.into_inner(),

@@ -48,12 +48,24 @@ export function BacklinksView() {
   const backlinks = frozen?.backlinks ?? activeNoteBacklinks;
   const targetPath = frozen ? frozen.path : (activeNote?.path ?? null);
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
-  const isRightDockOpen = useTabsStore((s) => !s.docks.right?.collapsed);
+  useEffect(() => {
+    setUnlinkedExpanded(false);
+  }, [targetPath]);
+
+  const side = dockTab?.side ?? "right";
+  const isDockOpen = useTabsStore((s) => Boolean(s.docks[side] && !s.docks[side]!.collapsed));
+  const isTabActive = useTabsStore((s) => {
+    const dock = s.docks[side];
+    if (!dock || !dockTab?.groupId) return true;
+    const group = dock.groups.find((g) => g.id === dockTab.groupId);
+    return group ? group.activeTabId === dockTab.tabId : true;
+  });
+
   const { unlinkedMentions, onLinkMention } = useBacklinkMentions({
     targetPath,
     treeNodes,
     openNote,
-    enabled: isRightDockOpen && unlinkedExpanded,
+    enabled: isDockOpen && isTabActive && unlinkedExpanded,
   });
 
   return (

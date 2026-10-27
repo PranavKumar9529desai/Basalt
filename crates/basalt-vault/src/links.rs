@@ -221,7 +221,7 @@ impl Vault {
 
         // Bound candidate scanning to 100 files to prevent unbounded disk thrashing
         // in large vaults when a search term matches thousands of files.
-        const MAX_UNLINKED_CANDIDATES: usize = 100;
+        const MAX_UNLINKED_CANDIDATES: usize = 50;
         let valid_candidates: Vec<&String> = candidate_paths
             .iter()
             .filter(|src_path| *src_path != path && self.metadata(src_path).is_some())
