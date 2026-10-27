@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { segmentsOf } from "@workspace/ui";
 import type {
+  FileSortOrder,
   FlatTreeNode,
   IndexingCompletePayload,
   IndexingProgressPayload,
@@ -111,16 +112,21 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
 export interface VaultTreeState {
   treeNodes: FlatTreeNode[];
   openFolders: Set<string>;
+  /** User's file-tree ordering preference. Survives remounts, so any component
+   *  can read it without a provider owning it. */
+  sortOrder: FileSortOrder;
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
   setOpenFolders: (folders: string[] | Set<string>) => void;
   toggleFolder: (path: string) => void;
   openFolder: (path: string) => void;
+  setSortOrder: (order: FileSortOrder) => void;
   resetTree: () => void;
 }
 
 export const useVaultTreeStore = create<VaultTreeState>((set) => ({
   treeNodes: [],
   openFolders: new Set<string>(),
+  sortOrder: "name-asc",
 
   setTreeNodes: (treeNodes) => set({ treeNodes }),
 
@@ -154,5 +160,8 @@ export const useVaultTreeStore = create<VaultTreeState>((set) => ({
       return { openFolders: next };
     }),
 
-  resetTree: () => set({ treeNodes: [], openFolders: new Set() }),
+  setSortOrder: (sortOrder) => set({ sortOrder }),
+
+  resetTree: () =>
+    set({ treeNodes: [], openFolders: new Set(), sortOrder: "name-asc" }),
 }));

@@ -120,7 +120,6 @@ function useWorkspaceState(
     toggleFolder,
     refreshTree,
     openNote,
-    applyOptimisticAction: tree.applyOptimisticAction,
     mutations,
     editor: {
       activeNote,

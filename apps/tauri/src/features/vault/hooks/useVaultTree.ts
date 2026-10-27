@@ -1,10 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
-import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState } from "react";
-import type { FlatTreeNode, OptimisticTreeAction } from "../types";
-import { decodeBinaryTree } from "../lib/binaryTree";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import type { FlatTreeNode } from "../types";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import { useVaultTreeStore } from "../store";
+import { refreshVaultTree } from "../lib/refreshTree";
 
 export interface UseVaultTreeReturn {
   /** The full flat tree as built by Rust — pre-sorted, pre-annotated. */
@@ -52,8 +51,6 @@ export interface UseVaultTreeReturn {
   setSortOrder: (order: FileSortOrder) => void;
   /** Update the raw tree nodes (e.g. streaming seed hydration). */
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
-  /** Apply an in-flight optimistic mutation to the tree before disk confirmation. */
-  applyOptimisticAction: (action: OptimisticTreeAction) => void;
 }
 
 /**
@@ -73,13 +70,17 @@ export function useVaultTree(
   initialOpenFolders?: string[] | Set<string>,
   initialSortOrder: FileSortOrder = "name-asc",
 ): UseVaultTreeReturn {
-  const [sortOrder, setSortOrder] = useState<FileSortOrder>(initialSortOrder);
+  const sortOrder = useVaultTreeStore((s) => s.sortOrder);
+  const setSortOrder = useVaultTreeStore((s) => s.setSortOrder);
 
-  useEffect(() => {
-    if (initialSortOrder) {
-      setSortOrder(initialSortOrder);
-    }
-  }, [initialSortOrder]);
+  // Seed the store once from the caller's persisted preference. The store is
+  // the single owner afterwards, so no provider has to hold this.
+  const didSeedSortRef = useRef(false);
+  useLayoutEffect(() => {
+    if (didSeedSortRef.current) return;
+    didSeedSortRef.current = true;
+    if (initialSortOrder !== sortOrder) setSortOrder(initialSortOrder);
+  }, [initialSortOrder, setSortOrder, sortOrder]);
 
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
   const openFolders = useVaultTreeStore((s) => s.openFolders);
@@ -98,62 +99,19 @@ export function useVaultTree(
     }
   }, [initialOpenFolders, openFolders.size]);
 
-  const refreshInFlightRef = useRef<Promise<void> | null>(null);
-  const refreshPendingRef = useRef(false);
-
-  const [optimisticTreeNodes, setOptimisticTreeNodes] = useOptimistic(
-    treeNodes,
-    (current: FlatTreeNode[], action: OptimisticTreeAction) => {
-      switch (action.type) {
-        case "add": {
-          if (current.some((n) => n.path === action.node.path)) return current;
-          return [...current, action.node];
-        }
-        case "delete": {
-          return current.filter(
-            (n) => n.path !== action.path && !n.path.startsWith(`${action.path}/`),
-          );
-        }
-        case "rename": {
-          return current.map((n) => {
-            if (n.path === action.oldPath) {
-              return { ...n, path: action.newPath, name: action.newName };
-            }
-            if (n.path.startsWith(`${action.oldPath}/`)) {
-              const suffix = n.path.slice(action.oldPath.length);
-              return { ...n, path: `${action.newPath}${suffix}` };
-            }
-            return n;
-          });
-        }
-        default:
-          return current;
-      }
-    },
-  );
-
   const sortedTreeNodes = useMemo(() => {
-    return sortFlatTree(optimisticTreeNodes, sortOrder);
-  }, [optimisticTreeNodes, sortOrder]);
+    return sortFlatTree(treeNodes, sortOrder);
+  }, [treeNodes, sortOrder]);
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {
     return filterVisibleTreeNodes(sortedTreeNodes, openFolders);
   }, [sortedTreeNodes, openFolders]);
 
   const expandAll = useCallback(() => {
     const all = new Set(
-      optimisticTreeNodes.filter((n) => n.kind === "folder").map((n) => n.path),
+      treeNodes.filter((n) => n.kind === "folder").map((n) => n.path),
     );
     setOpenFolders(all);
-  }, [optimisticTreeNodes, setOpenFolders]);
-
-  const applyOptimisticAction = useCallback(
-    (action: OptimisticTreeAction) => {
-      startTransition(() => {
-        setOptimisticTreeNodes(action);
-      });
-    },
-    [setOptimisticTreeNodes],
-  );
+  }, [treeNodes, setOpenFolders]);
 
   const collapseAll = useCallback(() => {
     setOpenFolders(new Set());
@@ -168,38 +126,8 @@ export function useVaultTree(
   }, [openFolderStore]);
 
   const refreshTree = useCallback(async () => {
-    if (refreshInFlightRef.current) {
-      // A watcher event can arrive while a scan is in progress. Remember it
-      // and let the current request perform one follow-up scan, rather than
-      // queueing an unbounded series of identical IPC calls.
-      refreshPendingRef.current = true;
-      return refreshInFlightRef.current;
-    }
-
-    const run = async () => {
-      do {
-        refreshPendingRef.current = false;
-        try {
-          const raw = await invoke<ArrayBuffer>("get_vault_tree");
-          const tree = decodeBinaryTree(raw);
-          setTreeNodes(tree);
-        } catch (err) {
-          console.error("[useVaultTree] get_vault_tree failed:", err);
-        }
-      } while (refreshPendingRef.current);
-    };
-
-    const request = run();
-    refreshInFlightRef.current = request;
-    try {
-      await request;
-    } finally {
-      if (refreshInFlightRef.current === request) {
-        refreshInFlightRef.current = null;
-      }
-    }
-  }, [setTreeNodes]);
-
+    await refreshVaultTree();
+  }, []);
 
   return {
     treeNodes: sortedTreeNodes,
@@ -213,6 +141,5 @@ export function useVaultTree(
     collapseAll,
     sortOrder,
     setSortOrder,
-    applyOptimisticAction,
   };
 }
