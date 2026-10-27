@@ -36,6 +36,7 @@ pub struct VaultSession {
     pub indexing_source: basalt_types::GenerationSource,
     pub file_search_seq: std::sync::atomic::AtomicU64,
     pub content_search_seq: std::sync::atomic::AtomicU64,
+    pub unlinked_search_seq: std::sync::atomic::AtomicU64,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Vec<u8>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
@@ -57,6 +58,7 @@ impl VaultSession {
             indexing_source: basalt_types::GenerationSource::new(0),
             file_search_seq: std::sync::atomic::AtomicU64::new(0),
             content_search_seq: std::sync::atomic::AtomicU64::new(0),
+            unlinked_search_seq: std::sync::atomic::AtomicU64::new(0),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
@@ -85,6 +87,15 @@ impl VaultSession {
     #[inline]
     pub fn is_content_search_superseded(&self, seq: u64) -> bool {
         self.content_search_seq.load(Ordering::Relaxed) > seq
+    }
+    #[inline]
+    pub fn next_unlinked_search_seq(&self) -> u64 {
+        self.unlinked_search_seq.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    #[inline]
+    pub fn is_unlinked_search_superseded(&self, seq: u64) -> bool {
+        self.unlinked_search_seq.load(Ordering::Relaxed) > seq
     }
     #[inline]
     pub(crate) fn get_cached_note(&self, path: &str) -> Option<String> {

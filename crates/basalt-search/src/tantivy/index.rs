@@ -210,15 +210,19 @@ impl TantivyIndex {
     /// the query terms, using Tantivy's indexed text fields.
     pub fn candidate_paths_for_terms(&self, terms: &[String]) -> Result<Vec<String>> {
         use std::collections::HashSet;
-        use tantivy::collector::DocSetCollector;
+        use tantivy::collector::TopDocs;
         use tantivy::query::{BooleanQuery, FuzzyTermQuery, Occur, Query};
         use tantivy::schema::Value;
         use tantivy::{TantivyDocument, Term};
 
         let searcher = self.reader.searcher();
         let mut candidates = HashSet::new();
+        const MAX_CANDIDATES: usize = 50;
 
         for term in terms {
+            if candidates.len() >= MAX_CANDIDATES {
+                break;
+            }
             let words: Vec<&str> = term
                 .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
                 .filter(|w| !w.is_empty())
@@ -242,8 +246,9 @@ impl TantivyIndex {
             }
 
             let query = BooleanQuery::new(word_clauses);
-            let doc_set = searcher.search(&query, &DocSetCollector)?;
-            for doc_address in doc_set {
+            let needed = MAX_CANDIDATES.saturating_sub(candidates.len());
+            let top_docs = searcher.search(&query, &TopDocs::with_limit(needed))?;
+            for (_score, doc_address) in top_docs {
                 let doc: TantivyDocument = searcher.doc(doc_address)?;
                 if let Some(path_val) = doc.get_first(self.path_field).and_then(|v| v.as_str()) {
                     candidates.insert(path_val.to_string());

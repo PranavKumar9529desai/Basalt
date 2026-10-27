@@ -17,11 +17,10 @@ const SECTION_TITLE_STYLE: CSSProperties = {
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
   backlinks: BacklinkEntry[];
-  /** Notes with plain-text mentions of the active note. */
   unlinkedMentions: BacklinkEntry[];
-  /** Open a backlinking note, optionally jumping to a mention line. */
+  unlinkedExpanded?: boolean;
+  onToggleUnlinked?: () => void;
   onOpenNote: (path: string, line?: number) => void;
-  /** Convert a plain-text mention into a wikilink in its source note. */
   onLinkMention: (path: string, mention: BacklinkMention) => Promise<boolean>;
 }
 
@@ -35,6 +34,8 @@ interface BacklinksViewProps {
 export const BacklinksView: FC<BacklinksViewProps> = ({
   backlinks,
   unlinkedMentions,
+  unlinkedExpanded = true,
+  onToggleUnlinked,
   onOpenNote,
   onLinkMention,
 }) => {
@@ -240,12 +241,21 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         )}
       </div>
       <Separator className="bg-[var(--sat-layout-border)]" />
-      <p
-        className="px-3 py-1 shrink-0 text-[var(--sat-text-muted)]"
+      <Button
+        type="button"
+        variant="sat-ghost"
+        size="sm"
+        onClick={onToggleUnlinked}
+        className="flex w-full items-center justify-between px-3 py-1 h-7 text-left text-[11px] font-semibold text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors select-none rounded-none"
         style={SECTION_TITLE_STYLE}
       >
-        Unlinked Mentions
-      </p>
+        <span>Unlinked Mentions</span>
+        {onToggleUnlinked && (
+          <span className="text-[10px] font-normal lowercase opacity-70">
+            {unlinkedExpanded ? "collapse" : "expand"}
+          </span>
+        )}
+      </Button>
       {linkError && (
         <p
           role="alert"
@@ -254,64 +264,66 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
           {linkError}
         </p>
       )}
-      <div
-        ref={unlinkedParentRef}
-        className="min-h-0 flex-1 overflow-auto px-1 py-1"
-        data-testid="unlinked-mentions-list"
-      >
-        {unlinkedRows.length === 0 ? (
-          <p className="px-3 py-3 text-xs text-[var(--sat-text-muted)]">
-            No unlinked mentions.
-          </p>
-        ) : (
-          <div
-            style={{
-              height: unlinkedVirtualizer.getTotalSize(),
-              position: "relative",
-            }}
-          >
-            {unlinkedVirtualizer.getVirtualItems().map((vItem) => {
-              const { entry, mention } = unlinkedRows[vItem.index];
-              return (
-                <div
-                  key={`${entry.path}:${mention.line}`}
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    width: "100%",
-                    height: vItem.size,
-                    transform: `translateY(${vItem.start}px)`,
-                  }}
-                  className="flex items-center gap-1 px-1.5"
-                >
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    title={`${entry.name} · Line ${mention.line}`}
-                    onClick={() => onOpenNote(entry.path, mention.line)}
-                    className="min-w-0 flex-1 justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
+      {unlinkedExpanded && (
+        <div
+          ref={unlinkedParentRef}
+          className="min-h-0 flex-1 overflow-auto px-1 py-1"
+          data-testid="unlinked-mentions-list"
+        >
+          {unlinkedRows.length === 0 ? (
+            <p className="px-3 py-3 text-xs text-[var(--sat-text-muted)]">
+              No unlinked mentions.
+            </p>
+          ) : (
+            <div
+              style={{
+                height: unlinkedVirtualizer.getTotalSize(),
+                position: "relative",
+              }}
+            >
+              {unlinkedVirtualizer.getVirtualItems().map((vItem) => {
+                const { entry, mention } = unlinkedRows[vItem.index];
+                return (
+                  <div
+                    key={`${entry.path}:${mention.line}`}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      width: "100%",
+                      height: vItem.size,
+                      transform: `translateY(${vItem.start}px)`,
+                    }}
+                    className="flex items-center gap-1 px-1.5"
                   >
-                    <span className="truncate">{mention.excerpt}</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    disabled={!mention.matchText || linking}
-                    aria-label={`Link mention in ${entry.name}`}
-                    onClick={() => void handleLinkMention(entry.path, mention)}
-                    className="h-7 shrink-0 px-2 text-xs text-[var(--sat-accent-primary)]"
-                  >
-                    Link
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      title={`${entry.name} · Line ${mention.line}`}
+                      onClick={() => onOpenNote(entry.path, mention.line)}
+                      className="min-w-0 flex-1 justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
+                    >
+                      <span className="truncate">{mention.excerpt}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={!mention.matchText || linking}
+                      aria-label={`Link mention in ${entry.name}`}
+                      onClick={() => void handleLinkMention(entry.path, mention)}
+                      className="h-7 shrink-0 px-2 text-xs text-[var(--sat-accent-primary)]"
+                    >
+                      Link
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

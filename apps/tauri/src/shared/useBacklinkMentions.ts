@@ -12,17 +12,19 @@ interface UseBacklinkMentionsOptions {
   targetPath: string | null;
   treeNodes: FlatTreeNode[];
   openNote: (path: string, line?: number) => void;
+  enabled?: boolean;
 }
 
 export function useBacklinkMentions({
   targetPath,
   treeNodes,
   openNote,
+  enabled = true,
 }: UseBacklinkMentionsOptions) {
   const [unlinkedMentions, setUnlinkedMentions] = useState<BacklinkEntry[]>([]);
 
   useEffect(() => {
-    if (!targetPath || targetPath.startsWith("view://")) {
+    if (!enabled || !targetPath || targetPath.startsWith("view://")) {
       setUnlinkedMentions([]);
       return;
     }
@@ -38,7 +40,7 @@ export function useBacklinkMentions({
     return () => {
       current = false;
     };
-  }, [targetPath]);
+  }, [targetPath, enabled]);
 
   async function onLinkMention(
     path: string,

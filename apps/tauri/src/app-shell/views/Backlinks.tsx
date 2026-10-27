@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
 import type { BacklinkEntry } from "../../features/vault";
-import { useDockTabContext } from "../../features/tabs";
+import { useDockTabContext, useTabsStore } from "../../features/tabs";
 import { useAppContext, useBacklinkMentions } from "../../shared";
 
 /**
@@ -47,16 +47,21 @@ export function BacklinksView() {
   );
   const backlinks = frozen?.backlinks ?? activeNoteBacklinks;
   const targetPath = frozen ? frozen.path : (activeNote?.path ?? null);
+  const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
+  const isRightDockOpen = useTabsStore((s) => !s.docks.right?.collapsed);
   const { unlinkedMentions, onLinkMention } = useBacklinkMentions({
     targetPath,
     treeNodes,
     openNote,
+    enabled: isRightDockOpen && unlinkedExpanded,
   });
 
   return (
     <BacklinksList
       backlinks={backlinks}
       unlinkedMentions={unlinkedMentions}
+      unlinkedExpanded={unlinkedExpanded}
+      onToggleUnlinked={() => setUnlinkedExpanded((prev) => !prev)}
       onOpenNote={(path, line) => openNote(path, line)}
       onLinkMention={onLinkMention}
     />
