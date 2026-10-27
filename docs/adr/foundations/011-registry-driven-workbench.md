@@ -112,3 +112,4 @@ registry:
   prefer explicit boot-time registration lists for determinism.
 - `packages/views` is a leaf dependency: no imports from `apps/tauri`
   features, mirroring `packages/commands`.
+- See [ADR-089](089-hierarchical-scopes-and-dual-phase-commands.md) for the command execution and keybinding scope architecture.

@@ -37,14 +37,17 @@ import {
 
 | Method                                          | Purpose                                                                                                |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `registerCommand(id, callback, checkCallback?)` | Attach a callback to an id declared in `commands.json`; merges JSON metadata with the runtime callback |
+| `registerCommand(id, callback?, checkCallback?)`| Attach a callback to an id declared in `commands.json`; merges JSON metadata with the runtime callback |
 | `register(cmd)`                                 | Raw registration with a complete `Command` object (bypasses the metadata lookup)                       |
 | `unregister(id)`                                | Remove a registered command                                                                            |
-| `execute(id)`                                   | Run the command's callback if registered and its `checkCallback` passes                                |
+| `execute(id)`                                   | Safe dual-phase execution (`checkCallback(false)` or `callback()`); returns `boolean`                  |
 | `hasCommand(id)`                                | O(1) existence check — used by the keybinding hot path                                                 |
-| `getCommands()`                                 | Registered commands whose `checkCallback` (if any) passes                                              |
+| `isAvailable(id)`                               | Checks if command is currently available via `checkCallback(true)`                                     |
+| `isRepeatable(id)`                              | Checks if holding shortcut allows auto-repeat (`repeatable: true`)                                     |
+| `getAllCommands()`                              | All registered commands, completely unfiltered (used by Settings -> Hotkeys UI)                        |
+| `getAvailableCommands()`                        | Commands whose `checkCallback(true)` passes (used by Command Palette)                                  |
+| `getCommands()`                                 | Backward-compatible alias to `getAvailableCommands()`                                                  |
 | `getMetadata()`                                 | Static metadata, verbatim from `commands.json`                                                         |
-
 ## Registering Commands
 
 `commands.json` is the **single source of truth** for what commands exist.
@@ -58,23 +61,32 @@ commandService.registerCommand("search:open", () => {
   useSearchStore.getState().openSearch();
 });
 
-// With checkCallback (conditional availability):
-commandService.registerCommand("tabs:close-active", closeActiveTab, () => {
-  return resolveActiveTab() != null;
-});
+// With dual-phase checkCallback (Obsidian model):
+// - checking = true (Palette): returns whether the command is currently available
+// - checking = false (Execution): executes immediately and returns boolean
+commandService.registerCommand(
+  "tabs:close-active",
+  closeActiveTab,
+  (checking) => {
+    const hasTab = resolveActiveTab() != null;
+    if (!hasTab) return false;
+    if (checking) return true;
+    closeActiveTab();
+    return true;
+  },
+);
 ```
 
 Semantics:
 
-- **Unknown id** — `registerCommand` logs
-  `Unknown command id: "<id>". Add it to commands.json.` and returns without
-  registering. The id must exist in `commands.json` first.
+- **Unknown id** — `registerCommand` logs a warning and assigns default fallback
+  metadata `{ id, name: id, category: "General" }` rather than silently dropping
+  the command, ensuring dynamic or plugin commands are never dropped.
 - **Duplicate id** — both paths route through `register`, which logs a
   warning and **overwrites** the previous registration.
 - **Icons** — `registerCommand` resolves `metadata.icon` through the
   `icons.ts` map and builds a React element at size `meta.iconSize ?? 16`;
   the raw `register(cmd)` path receives `icon: React.ReactNode` directly.
-
 Commands that depend on runtime hook data are registered by the shell in
 effect cleanup patterns:
 
@@ -117,9 +129,14 @@ plain call, not a returned disposer.
 - `CommandMetadata` — static data from `commands.json`: `id`, `name`,
   `category?`, `icon?` (icon-name string, resolved via `icons.ts`),
   `iconSize?`
-- `Command` — metadata plus resolved `icon?: React.ReactNode`, `callback:
-() => void | Promise<void>`, `checkCallback?: () => boolean`
+- `Command` — metadata plus resolved `icon?: React.ReactNode`, `callback?:
+() => void | Promise<void>`, `checkCallback?: (checking: boolean) => boolean`,
+`repeatable?: boolean`, `allowPreview?: boolean`, `allowProperties?: boolean`
 
+See [ADR-089](../../docs/adr/foundations/089-hierarchical-scopes-and-dual-phase-commands.md) —
+hierarchical scopes and dual-phase commands: `checkCallback(checking)` separates
+palette listing queries from execution side-effects; `getAllCommands()` preserves
+customizability in settings.
 See [ADR-011](../../docs/adr/foundations/011-registry-driven-workbench.md) — registry-driven
 workbench: `commandService` is part of the architectural spine
 (`viewRegistry`/`leafRegistry`/`commandService`); features meet the shell only

@@ -24,11 +24,15 @@ imports from features.
 ```
 packages/keybindings/
 ├── keybindings.json       # static hotkey rules (source of truth)
-├── types.ts               # Keybinding + WhenContext
-├── hotkey-parser.ts       # parseHotkey (hotkey string → matcher)
+├── types.ts               # Keybinding, Hotkey, ParsedHotkey, WhenContext
+├── hotkey-parser.ts       # parseHotkey (hotkey string → matcher, handles '+')
+├── matcher.ts             # layout-aware matching, AltGraph & IME composition guards
+├── scope.ts               # Scope + ScopeManager (hierarchical scope tree for modals)
+├── formatter.ts           # formatHotkey ('⌘⇧P' on macOS vs 'Ctrl+Shift+P' on Win/Linux)
+├── persistence.ts         # hotkeys.json disk sync & localStorage migration
 ├── when-parser.ts         # when-clause compiler → evaluator closures
 ├── keybinding-service.ts  # KeybindingService class (singleton)
-├── react.tsx              # KeybindingProvider + KeybindingListener + useKeybindingService
+├── react.tsx              # KeybindingProvider + capture KeybindingListener
 └── index.ts               # public API barrel
 ```
 
@@ -47,26 +51,30 @@ import {
 
 ### Service
 
-| Method                     | Purpose                                                           |
-| -------------------------- | ----------------------------------------------------------------- |
-| `register(binding)`        | Add a binding at runtime                                          |
-| `unregister(key)`          | Remove a binding by its `key` string                              |
-| `registerAction(name, fn)` | Register a plain action handler (non-command)                     |
-| `unregisterAction(name)`   | Remove an action handler                                          |
-| `setContext(key, value)`   | Set/update a `when` context value (`boolean \| string \| number`) |
-| `removeContext(key)`       | Delete a context key                                              |
-| `updateContext(values)`    | Bulk-set context flags                                            |
-| `getContext()`             | Snapshot of the current context                                   |
-| `evaluateWhen(when?)`      | Evaluate a when clause against context                            |
-| `resolve(event)`           | Find matching binding, or `null`                                  |
-| `execute(binding)`         | Run the binding's command/action                                  |
-| `handleKeydown(event)`     | Resolve + execute; returns `true` if handled                      |
-| `handleKeyup(event)`       | Dedupe / recover a swallowed keydown; returns `true` if handled    |
+| Method                             | Purpose                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `register(binding)`                | Add a binding at runtime                                                   |
+| `unregister(key)`                  | Remove a binding by its `key` string                                       |
+| `pushScope(scope?, name?, isolate)`| Push a hierarchical scope onto the active stack (modals, popups)           |
+| `popScope(scope?)`                 | Pop the active scope from the stack                                        |
+| `getScopeManager()`                | Access the hierarchical `ScopeManager`                                     |
+| `setContext(key, value)`           | Set/update a `when` context value (`boolean \| string \| number`)          |
+| `removeContext(key)`               | Delete a context key                                                       |
+| `updateContext(values)`            | Bulk-set context flags                                                     |
+| `getContext()`                     | Snapshot of the current context                                            |
+| `evaluateWhen(when?)`              | Evaluate a when clause against context                                     |
+| `resolve(event)`                   | Find matching binding against context, or `null`                           |
+| `execute(binding)`                 | Run the binding's command/action; returns `boolean`                         |
+| `handleKeydown(event)`             | Resolve + execute; handles scopes, repeat gating, and inputs               |
+| `handleAccelerated(comboKey)`      | Dispatch accelerator intercepted by CEF host                               |
 
-`handleKeydown` returns `false` (and does **not** `preventDefault`) when no
-binding matches, letting other handlers see the event. It also dedupes key
-auto-repeat (`event.repeat`), firing a hotkey exactly once per physical press.
-
+`handleKeydown` runs in the window **capture phase** (`{ capture: true }`). It:
+1. Checks `shouldIgnoreKeyboardEvent(e)` — in-flight IME composition (`isComposing`, `keyCode 229`), dead keys (`Dead`), and standalone modifier keys are never intercepted.
+2. Evaluates the hierarchical `ScopeManager` stack first (e.g. an active modal trapping `Escape`).
+3. Enforces modal isolation — an active scope with `isolate: true` stops unhandled keystrokes from leaking to background tabs.
+4. Protects input elements — when focused inside `<input>` or `<textarea>`, commands with `when: "editorFocused"` do not hijack native editing (`Cmd+A`, `Cmd+C`, `Cmd+V`, `Cmd+X`).
+5. Only calls `event.preventDefault()` if the command actually executed.
+6. Checks `commandService.isRepeatable(command)` before allowing auto-repeat (`event.repeat`).
 ### CEF accelerator-swallow recovery (auto-repeat keydown + keyup)
 
 Under the Chromium/CEF webview (ADR-053), the **initial `keydown`** of a combo
@@ -103,15 +111,49 @@ returns `null` and `handleKeydown` does **not** `preventDefault`.
 
 ### Modifier semantics
 
-| Specified           | Matches          | Notes                              |
-| ------------------- | ---------------- | ---------------------------------- |
-| `CmdOrCtrl` / `mod` | ctrl **or** meta | The canonical, cross-platform form |
-| `Cmd` / `Meta`      | ctrl-or-meta     | Mapped to the same behavior        |
-| `Ctrl`              | ctrl-or-meta     | Mapped to the same behavior        |
-| `Shift`             | `event.shiftKey` |                                    |
-| `Alt`               | `event.altKey`   |                                    |
+| Specified           | Matches (macOS)  | Matches (Win/Linux) | Notes                                              |
+| ------------------- | ---------------- | ------------------- | -------------------------------------------------- |
+| `CmdOrCtrl` / `mod` | `metaKey` only   | `ctrlKey` only      | The canonical, cross-platform form                 |
+| `Cmd` / `Meta`      | `metaKey` only   | `metaKey` (Win/Super)| Strictly checks `metaKey && !ctrlKey`              |
+| `Ctrl`              | `ctrlKey` only   | `ctrlKey` only      | Strictly checks `ctrlKey && !metaKey`              |
+| `Shift`             | `event.shiftKey` | `event.shiftKey`    | Shifted symbols (`+`, `\|`) matched layout-aware   |
+| `Alt` / `Option`    | `event.altKey`   | `event.altKey`      | European `AltGraph` suppressed to avoid key hijack |
 
-The key portion matches `KeyboardEvent.key` (lowercased).
+The key portion matches `KeyboardEvent.key` (lowercased), with layout-aware tolerance for shifted symbols (e.g. `CmdOrCtrl++` matches `Shift+=` on standard keyboards).
+
+### Hierarchical Scopes (Modal Isolation)
+
+Modals and popups use `Scope` to trap keys without polluting global boolean flags:
+
+```tsx
+useEffect(() => {
+  if (!isOpen) return;
+  const modalScope = keybindingService.pushScope(undefined, "SettingsModal", true);
+  modalScope.register("Escape", () => {
+    close();
+    return true; // handled, stop propagation
+  });
+  return () => {
+    keybindingService.popScope(modalScope);
+  };
+}, [isOpen, close]);
+```
+
+When `isolate: true` is set, background application shortcuts (such as `Cmd+W` closing a note tab) cannot fire while the modal is open.
+
+### Platform Key Formatting
+
+Use `formatHotkey(key)` to display platform-accurate glyphs in UI components:
+
+```ts
+import { formatHotkey } from "@workspace/keybindings";
+
+formatHotkey("CmdOrCtrl+Shift+P"); // "⌘⇧P" on macOS, "Ctrl+Shift+P" on Windows/Linux
+formatHotkey("CmdOrCtrl+B");       // "⌘B" on macOS, "Ctrl+B" on Windows/Linux
+```
+
+See [ADR-089](../../docs/adr/foundations/089-hierarchical-scopes-and-dual-phase-commands.md) —
+hierarchical scopes, modal isolation, and layout-aware key matching.
 
 ### When-clause semantics
 

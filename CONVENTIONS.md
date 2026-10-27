@@ -129,8 +129,13 @@ Rules for every new component, hook, store, and file:
 5. **ADR references are footnotes, not explanations** (§8.3).
 6. **Command registry source of truth**: `packages/commands/src/commands.json` is
    the single source of truth for command IDs, titles, categories, and icons. Any
-   command targetable by keybindings or the palette must be declared there; never
-   bypass it with ad-hoc metadata.
+   user-triggerable action targetable by keybindings or the palette must be declared
+   there as a first-class command; ad-hoc actions (`registerAction`) are deprecated
+   (ADR-089).
+7. **Hierarchical keybinding scopes**: Modals, overlays, and command palettes must
+   trap keys (such as `Escape`) and prevent background shortcut leaks by pushing an
+   isolated scope (`keybindingService.pushScope(undefined, "MyModal", true)`), popped
+   on unmount. Never mutate flat global boolean flags to isolate dialogs (ADR-089).
 
 ### 1.7 Domain-foldered modules → file names don't repeat the folder
 
@@ -351,7 +356,7 @@ Basalt is a desktop application with native transactional storage engines (`Work
 - In CEF/Chromium webview environments, `localStorage` can be wiped by cache flushes, partition clears, or user profile resets; it does not travel with the user's vault and does not participate in ACID transactions.
 - **Vault-scoped state**: tabs, panes, docks, tree expansion, and pinned commands belong to the vault and MUST persist transactionally into `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_snapshot` (ADR-056).
 - **Global app state**: app-level settings (active theme, known vault list) persist to `app_data_dir()/config.json`.
-- **Vault-interoperable metadata**: user data shared with Obsidian (such as bookmarks) persists via native Tauri IPC (`save_bookmarks`) to `.basalt/bookmarks.json` and `.obsidian/bookmarks.json`.
+- **Vault-interoperable metadata**: user data shared with Obsidian (such as bookmarks and custom hotkeys) persists via native file storage to `.basalt/bookmarks.json` / `.obsidian/bookmarks.json` and `.basalt/hotkeys.json` / `.obsidian/hotkeys.json`.
 
 ---
 
