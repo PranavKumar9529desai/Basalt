@@ -9,7 +9,7 @@
  * into `useVaultUiStore` so registry-mounted dock views can read them without
  * a context object.
  */
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import {
   findLeaf,
   getTabByPath,
@@ -40,7 +40,10 @@ export function usePublishVaultUi(
 ): void {
   const publish = useVaultUiStore((s) => s.publish);
 
-  useEffect(() => {
+  // Layout effect, not an effect: registry views guard on `controller` being
+  // present and render nothing until it is. Publishing after paint would leave
+  // the file tree blank for one frame on every vault mount.
+  useLayoutEffect(() => {
     publish({
       vaultPath,
       controller: ws.controller as never,
