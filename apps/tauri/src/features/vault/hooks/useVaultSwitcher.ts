@@ -3,7 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRouter } from "@tanstack/react-router";
 import type { VaultRegistryEntry } from "../types";
 
-export function useVaultSwitcher(open: boolean) {
+export function useVaultSwitcher(
+  open: boolean,
+  onSwitchVault?: (path: string) => Promise<boolean>,
+) {
   const router = useRouter();
   const [vaults, setVaults] = useState<VaultRegistryEntry[]>([]);
   const [isSwitching, setIsSwitching] = useState(false);
@@ -27,6 +30,9 @@ export function useVaultSwitcher(open: boolean) {
     async (path: string): Promise<boolean> => {
       setIsSwitching(true);
       try {
+        if (onSwitchVault) {
+          return await onSwitchVault(path);
+        }
         await invoke("set_vault", { path });
         await router.invalidate();
         return true;
@@ -37,24 +43,19 @@ export function useVaultSwitcher(open: boolean) {
         setIsSwitching(false);
       }
     },
-    [router],
+    [router, onSwitchVault],
   );
 
   const openFolderDialog = useCallback(async (): Promise<boolean> => {
     try {
       const chosen = await invoke<string | null>("open_vault_dialog");
       if (!chosen) return false;
-      setIsSwitching(true);
-      await invoke("set_vault", { path: chosen });
-      await router.invalidate();
-      return true;
+      return await switchVault(chosen);
     } catch (err) {
       console.error("[useVaultSwitcher] Failed to open folder:", err);
       return false;
-    } finally {
-      setIsSwitching(false);
     }
-  }, [router]);
+  }, [switchVault]);
 
   const removeVault = useCallback(async (id: string): Promise<boolean> => {
     try {

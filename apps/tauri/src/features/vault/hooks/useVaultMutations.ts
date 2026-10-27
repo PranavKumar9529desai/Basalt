@@ -67,8 +67,13 @@ export interface UseVaultMutationsReturn {
   isLoading: boolean;
 }
 
-export function useVaultMutations(): UseVaultMutationsReturn {
+export interface UseVaultMutationsOptions {
+  onSwitchVault?: (path: string) => Promise<boolean>;
+}
+
+export function useVaultMutations(options?: UseVaultMutationsOptions): UseVaultMutationsReturn {
   const router = useRouter();
+  const onSwitchVault = options?.onSwitchVault;
   const [ghostNode, setGhostNode] = useState<GhostNode | null>(null);
   const [renamingNode, setRenamingNode] = useState<GhostNode | null>(null);
 
@@ -100,9 +105,12 @@ export function useVaultMutations(): UseVaultMutationsReturn {
       setIsIndexing(true);
       setStatus("Indexing vault…");
 
-      await invoke<BootResult>("set_vault", { path: chosen });
-
-      await router.invalidate();
+      if (onSwitchVault) {
+        await onSwitchVault(chosen);
+      } else {
+        await invoke<BootResult>("set_vault", { path: chosen });
+        await router.invalidate();
+      }
       setStatus(null);
     } catch (err) {
       console.error("[useVaultMutations] set_vault failed:", err);
@@ -110,7 +118,7 @@ export function useVaultMutations(): UseVaultMutationsReturn {
     } finally {
       setIsIndexing(false);
     }
-  }, [router]);
+  }, [router, onSwitchVault]);
 
 
   const reindexVault = useCallback(async () => {

@@ -5,6 +5,7 @@ import {
   type FileTreeContextTargetKind,
 } from "@workspace/ui/components/file-tree";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
 import type { PreviewDeps } from "../features/search";
 import { useSearchStore } from "../features/search";
 import {
@@ -30,6 +31,8 @@ import { mergeSettings } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider, useAppContext } from "../shared";
+import { switchVaultOrchestrated } from "../shared/session";
+import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
 
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
@@ -154,6 +157,11 @@ export function Overlays({
   taskModal,
   vaultPath,
 }: OverlaysProps) {
+  const router = useRouter();
+  const handleSwitchVault = useCallback(
+    (path: string) => switchVaultOrchestrated(path, () => router.invalidate()),
+    [router],
+  );
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
   const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
   const isSettingsOpen = useSettingsModalStore((s) => s.isOpen);
@@ -284,6 +292,7 @@ export function Overlays({
             open={isVaultSwitcherOpen}
             onOpenChange={closeVaultSwitcher}
             currentVaultPath={vaultPath}
+            onSwitchVault={handleSwitchVault}
           />
         )}
       </Suspense>
@@ -298,6 +307,7 @@ export function Overlays({
       <PluginNoticeContainer />
       <PluginModalDialog />
       <PluginPromptDialog />
+      <VaultTransitionOverlay />
     </>
   );
 }

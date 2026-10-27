@@ -247,21 +247,36 @@ impl VaultDb {
         }
         vault.frontmatter_pool = FrontmatterPool::from_values(values);
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
-        let mut invalid_paths = Vec::new();
+        let mut raw_records = Vec::new();
         for item in table.iter()? {
             let (path_guard, meta_bytes) = item?;
-            let path = path_guard.value();
-            let mut meta: FileMetadata = bincode::deserialize(meta_bytes.value())?;
-            if meta.frontmatter.as_ref().is_some_and(|b| {
-                basalt_types::validate_blob(b.as_slice(), vault.frontmatter_pool.len() as u32)
-                    .is_err()
-            }) {
-                meta.frontmatter = None;
-                invalid_paths.push(path.to_owned());
-            }
-            vault.add_note_metadata(path, meta);
+            raw_records.push((path_guard.value().to_owned(), meta_bytes.value().to_owned()));
         }
         drop(table);
+
+        use rayon::prelude::*;
+        let pool_len = vault.frontmatter_pool.len() as u32;
+        let deserialized: Result<Vec<(String, FileMetadata, bool)>, bincode::Error> = raw_records
+            .into_par_iter()
+            .map(|(path, bytes)| {
+                let mut meta: FileMetadata = bincode::deserialize(&bytes)?;
+                let is_invalid = meta.frontmatter.as_ref().is_some_and(|b| {
+                    basalt_types::validate_blob(b.as_slice(), pool_len).is_err()
+                });
+                if is_invalid {
+                    meta.frontmatter = None;
+                }
+                Ok((path, meta, is_invalid))
+            })
+            .collect();
+
+        let mut invalid_paths = Vec::new();
+        for (path, meta, is_invalid) in deserialized? {
+            if is_invalid {
+                invalid_paths.push(path.clone());
+            }
+            vault.add_note_metadata(&path, meta);
+        }
         {
             let mtimes_table = read_txn.open_table(MTIMES_TABLE)?;
             for item in mtimes_table.iter()? {

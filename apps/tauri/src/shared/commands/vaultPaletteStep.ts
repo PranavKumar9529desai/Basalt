@@ -2,9 +2,10 @@ import { createElement } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IconFolder, IconFolderPlus } from "@tabler/icons-react";
 import type { CommandPaletteOption, CommandPaletteStep } from "@workspace/commands";
-import type { BootResult, VaultRegistryEntry } from "../../features/vault";
+import type { VaultRegistryEntry } from "../../features/vault";
 import { appEventBridge } from "../events";
 import { invalidateRouter } from "../routerInvalidator";
+import { switchVaultOrchestrated } from "../session/vaultSwitch";
 
 export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]> {
   try {
@@ -17,14 +18,7 @@ export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]>
 }
 
 export async function switchVault(path: string): Promise<boolean> {
-  try {
-    await invoke<BootResult>("set_vault", { path });
-    await invalidateRouter();
-    return true;
-  } catch (err) {
-    console.error("[vaultPaletteStep] Failed to switch vault:", err);
-    return false;
-  }
+  return switchVaultOrchestrated(path, invalidateRouter);
 }
 
 export async function pickAndSetVault(): Promise<boolean> {

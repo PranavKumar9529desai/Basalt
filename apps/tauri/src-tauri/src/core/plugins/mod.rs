@@ -332,6 +332,7 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
     }
     drop(guard);
     if !vault_has_plugins(vault_path) {
+        *state.plugins.lock() = None;
         eprintln!("[plugin] no plugin manifests; host boot deferred");
         return;
     }

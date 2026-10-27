@@ -93,6 +93,20 @@ pub async fn set_vault(
     let generation = token.id();
     state.claim_booting(generation);
 
+    let res = perform_set_vault(root, state.inner(), &app, &token, generation).await;
+    if res.is_err() {
+        state.fail_boot_stage(generation);
+    }
+    res
+}
+
+async fn perform_set_vault(
+    root: std::path::PathBuf,
+    state: &AppState,
+    app: &tauri::AppHandle,
+    token: &basalt_types::GenerationToken,
+    generation: u64,
+) -> AppResult<BootResult> {
     let vault_path = root.to_string_lossy().to_string();
 
     // 1. Prepare new VaultSession completely
@@ -122,15 +136,15 @@ pub async fn set_vault(
 
     // 3. Atomic Pointer Swap in 15 ns:
     *state.session.write() = Some(new_session.clone());
-    update_last_vault(&app, &vault_path);
+    update_last_vault(app, &vault_path);
 
     // One-time read of the Obsidian attachment plugin's config. Runs before
     // either boot branch snapshots settings into `BootResult`, and is a no-op
     // once native templates exist.
     crate::commands::assets::obsidian_import::import_attachment_management(
-        state.inner(),
+        state,
         root.as_path(),
-        &app,
+        app,
     );
 
     // (Re-)start the watcher off the command thread so recursive inotify
@@ -151,7 +165,7 @@ pub async fn set_vault(
     }
 
     // Re-boot the plugin host for the newly selected vault.
-    crate::core::plugins::dispatch_boot(&state, &vault_path);
+    crate::core::plugins::dispatch_boot(state, &vault_path);
 
     // ADR-046: Two-tier set_vault — branch on cache state. The probe returns
     // the cached count (unused here — the switch reports the tree-derived
@@ -162,9 +176,9 @@ pub async fn set_vault(
     // never touches the filesystem, where it used to join a full
     // `fast_scan_flat_tree` on the command thread while the cache loader
     // rebuilt the identical tree from redb in the background.
-    let has_cache = crate::cache::cached_note_count(&app, &vault_path).is_some();
+    let has_cache = crate::cache::cached_note_count(app, &vault_path).is_some();
     let warm = if has_cache {
-        Some(warm_switch_from_cache(&state, &app, &token, &vault_path).ok())
+        Some(warm_switch_from_cache(state, app, token, &vault_path).ok())
     } else {
         None
     };
@@ -211,7 +225,7 @@ pub async fn set_vault(
             // tail directly now that it no longer spawns that lane.
             crate::core::indexing::start_background_mtime_sync(
                 &new_session,
-                &app,
+                app,
                 vault_path,
                 known_mtimes,
                 new_session.indexing_source.token(),
@@ -228,12 +242,12 @@ pub async fn set_vault(
             let tree = fast_scan_flat_tree(Path::new(&vault_path));
 
             state.publish_tree_bytes(
-                &token,
+                token,
                 &vault_path,
                 basalt_vault::encode_flat_tree_binary(&tree),
                 new_session.vault.read().graph_revision(),
             );
-            crate::app_state::prewarm_folder_suggestions(state.inner(), &vault_path, &tree);
+            crate::app_state::prewarm_folder_suggestions(state, &vault_path, &tree);
 
             let paths: Vec<String> = tree
                 .iter()
@@ -275,7 +289,7 @@ pub async fn set_vault(
             if !paths.is_empty() {
                 crate::core::indexing::start_fused_indexing(
                     &new_session,
-                    &app,
+                    app,
                     vault_path.clone(),
                     paths,
                     new_session.indexing_source.token(),

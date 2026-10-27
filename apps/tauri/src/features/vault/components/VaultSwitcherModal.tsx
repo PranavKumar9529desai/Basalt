@@ -16,12 +16,14 @@ export interface VaultSwitcherModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   currentVaultPath?: string;
+  onSwitchVault?: (path: string) => Promise<boolean>;
 }
 
 export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
   open,
   onOpenChange,
   currentVaultPath,
+  onSwitchVault,
 }) => {
   const {
     vaults,
@@ -29,7 +31,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
     switchVault,
     openFolderDialog,
     removeVault,
-  } = useVaultSwitcher(open);
+  } = useVaultSwitcher(open, onSwitchVault);
 
   const handleSwitch = async (path: string) => {
     if (path === currentVaultPath) {

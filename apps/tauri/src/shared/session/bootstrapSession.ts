@@ -3,7 +3,7 @@ import { initSettings, applyThemeBundle } from "../../features/settings";
 import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
 import { initWorkspaceSnapshot } from "../workspacePersistence";
 import { useWorkspaceToggleStore } from "../useWorkspaceToggleStore";
-import { initWorkspacePins } from "../../features/editor";
+import { initWorkspacePins, useActiveNoteStore } from "../../features/editor";
 import { appEventBridge } from "../events";
 
 /**
@@ -13,9 +13,11 @@ import { appEventBridge } from "../events";
  * Eliminates procedural store mutation scripting from route loaders (ADR-077).
  */
 export function bootstrapSession(boot: BootResult): void {
+  // 0. Reset active note to prevent stale note bleed across vaults
+  useActiveNoteStore.getState().setActiveNote(null);
+
   // 1. Settings state (theme, font, user prefs)
   initSettings(boot.settings, boot.vault_settings);
-
   // 2. Tab workspace hierarchy (panes, tabs, active leaves)
   restoreTabWorkspace({
     workspace: boot.workspace,
