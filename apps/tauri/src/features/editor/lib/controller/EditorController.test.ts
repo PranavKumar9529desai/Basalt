@@ -110,7 +110,6 @@ function makeController(
   const io: NoteIO = {
     readFile: vi.fn().mockResolvedValue("disk content"),
     saveFile: vi.fn().mockResolvedValue(undefined),
-    refreshBacklinks: vi.fn().mockResolvedValue(undefined),
     setStatus: vi.fn(),
     setSaveStatus: vi.fn(),
     onFetchLinks: vi.fn().mockResolvedValue([]),
@@ -761,53 +760,6 @@ describe("EditorController", () => {
 
     controller.destroy();
     parent.remove();
-  });
-
-  it("debounces editor:selection-changed lifecycle event by 300ms", async () => {
-    vi.useFakeTimers();
-    try {
-      const { controller, services } = makeController(tabA);
-      const parent = document.createElement("div");
-      document.body.appendChild(parent);
-      const view = new EditorView({
-        parent,
-      });
-      controller.setView(view);
-      await vi.runAllTimersAsync();
-
-      // Clear any setup calls
-      (services.emitLifecycleEvent as ReturnType<typeof vi.fn>).mockClear();
-
-      // Trigger multiple rapid selection changes
-      view.dispatch({ selection: { anchor: 1 } });
-      view.dispatch({ selection: { anchor: 2 } });
-      view.dispatch({ selection: { anchor: 3 } });
-
-      // Before 300ms, emitLifecycleEvent should not have been called with editor:selection-changed
-      expect(services.emitLifecycleEvent).not.toHaveBeenCalledWith(
-        "editor:selection-changed",
-        expect.anything(),
-      );
-
-      // Advance by 300ms
-      vi.advanceTimersByTime(300);
-
-      // Should be called exactly once with the latest cursor position
-      expect(services.emitLifecycleEvent).toHaveBeenCalledTimes(1);
-      expect(services.emitLifecycleEvent).toHaveBeenCalledWith(
-        "editor:selection-changed",
-        {
-          from: 3,
-          to: 3,
-          empty: true,
-        },
-      );
-
-      controller.destroy();
-      parent.remove();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("publishes selection stats to the active-note store", async () => {

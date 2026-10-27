@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import { useActiveNoteStore } from "../store";
-import type { BacklinkEntry, LinkSuggestion, SaveStatus } from "../types";
+import type { LinkSuggestion, SaveStatus } from "../types";
 
 import { parseFrontmatter } from "./frontmatter";
 import { htmlToMarkdown } from "./htmlToMarkdown";
@@ -54,17 +54,6 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
 
     saveFile: (path: string, content: string) =>
       invoke<string>("save_note", { path, content }),
-
-    async refreshBacklinks(path: string) {
-      try {
-        const links = await invoke<BacklinkEntry[]>("get_backlinks", { path });
-        if (useActiveNoteStore.getState().activeNote?.path === path) {
-          useActiveNoteStore.getState().setActiveNoteBacklinks(links);
-        }
-      } catch (err) {
-        console.error("[noteIO] get_backlinks failed:", err);
-      }
-    },
 
     async onFetchLinks(query: string): Promise<LinkSuggestion[]> {
       try {

@@ -104,7 +104,6 @@ describe("Multi-Pane Document Synchronization (ADR-066)", () => {
     io = {
       readFile: vi.fn().mockResolvedValue("Initial text"),
       saveFile: vi.fn().mockResolvedValue(undefined),
-      refreshBacklinks: vi.fn().mockResolvedValue(undefined),
       setStatus: vi.fn(),
       setSaveStatus: vi.fn(),
       onFetchLinks: vi.fn().mockResolvedValue([]),

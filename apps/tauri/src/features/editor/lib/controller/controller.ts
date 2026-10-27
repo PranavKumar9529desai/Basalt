@@ -126,7 +126,6 @@ export class EditorController {
   /** The document the debounced autosave was armed for (see `scheduleSave`). */
   private pendingSave: { tabId: string; docKey: string } | null = null;
   private statsTimer: number | NodeJS.Timeout | undefined;
-  private selectionTimer: number | NodeJS.Timeout | undefined;
   private selectionStatsTimer: NodeJS.Timeout | undefined;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
@@ -211,18 +210,6 @@ export class EditorController {
         }
       },
       onSelectionChange: (state) => {
-        const sel = state.selection.main;
-        // Debounce selection change lifecycle events by 300ms.
-        // Raw cursor movements must NEVER emit Tauri IPC on every keystroke or key-repeat.
-        clearTimeout(this.selectionTimer);
-        this.selectionTimer = setTimeout(() => {
-          this.selectionTimer = undefined;
-          this.services.emitLifecycleEvent?.("editor:selection-changed", {
-            from: sel.from,
-            to: sel.to,
-            empty: sel.empty,
-          });
-        }, 300);
         this.queueSelectionStats(state);
       },
     });
@@ -1213,7 +1200,6 @@ export class EditorController {
         });
         if (isActive) {
           this.io.setSaveStatus("saved");
-          void this.io.refreshBacklinks(path);
         }
         editorControllerRegistry.notifySaved(path);
       } else if (isActive) {
@@ -1478,8 +1464,6 @@ export class EditorController {
     this.cancelScheduledSave(this.appliedDoc?.docKey ?? this.currentTab?.path);
     clearTimeout(this.statsTimer);
     this.statsTimer = undefined;
-    clearTimeout(this.selectionTimer);
-    this.selectionTimer = undefined;
     clearTimeout(this.selectionStatsTimer);
     this.selectionStatsTimer = undefined;
     this.view?.destroy();

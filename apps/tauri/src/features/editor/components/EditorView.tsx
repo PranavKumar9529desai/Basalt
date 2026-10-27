@@ -1,8 +1,8 @@
 import { commandService } from "@workspace/commands";
 import { attachScrollHeader } from "@workspace/editor";
 import { type ViewProps } from "@workspace/views";
-import { createRoot } from "react-dom/client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { InlineTitle } from "./InlineTitle";
 import { ConflictBanner } from "./ConflictBanner";
 import { ContextMenu } from "./ContextMenu";
@@ -38,48 +38,30 @@ export function EditorView({ tab, paneId }: ViewProps) {
     handleDiscard,
   } = useEditor(tab, paneId);
 
-  const titleSlotRef = useRef<HTMLElement | null>(null);
-  const titleRootRef = useRef<ReturnType<typeof createRoot> | null>(null);
   const autoEditedTabIdsRef = useRef<Set<string>>(new Set());
+  // The title host lives inside CodeMirror's scroller (attachScrollHeader), so
+  // it exists only after the view mounts. Holding it in state lets a portal
+  // render into it — one reconciler, no secondary root to unmount.
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
 
   const renameEpoch = useRenameSignalStore((s) =>
     s.tabId === tab.id ? s.seq : 0,
   );
 
   useEffect(() => {
-    if (!view || titleSlotRef.current) return;
+    if (!view) return;
     const slot = document.createElement("div");
     const cleanup = attachScrollHeader(view, slot);
-    const root = createRoot(slot);
-    titleSlotRef.current = slot;
-    titleRootRef.current = root;
+    setTitleSlot(slot);
     return () => {
-      // Defer root.unmount() to avoid racing with React's current render
-      // cycle (observed when switching from editor to non-editor leaves).
-      const r = root;
-      queueMicrotask(() => r.unmount());
+      setTitleSlot(null);
       cleanup();
-      titleSlotRef.current = null;
-      titleRootRef.current = null;
     };
   }, [view]);
 
-  useEffect(() => {
-    if (!titleRootRef.current) return;
-    const autoEdit =
-      tab.renameOnOpen && !autoEditedTabIdsRef.current.has(tab.id);
-    if (tab.renameOnOpen) autoEditedTabIdsRef.current.add(tab.id);
-    titleRootRef.current.render(
-      <InlineTitle
-        key={tab.id}
-        tab={tab}
-        services={services}
-        autoEdit={autoEdit}
-        renameEpoch={renameEpoch}
-        onSubmit={controller.focusBody}
-      />,
-    );
-  }, [tab, services, renameEpoch, controller]);
+  const autoEdit =
+    tab.renameOnOpen && !autoEditedTabIdsRef.current.has(tab.id);
+  if (tab.renameOnOpen) autoEditedTabIdsRef.current.add(tab.id);
 
   useEffect(() => {
     if (!view) return;
@@ -88,6 +70,18 @@ export function EditorView({ tab, paneId }: ViewProps) {
 
   return (
     <>
+      {titleSlot &&
+        createPortal(
+          <InlineTitle
+            key={tab.id}
+            tab={tab}
+            services={services}
+            autoEdit={autoEdit}
+            renameEpoch={renameEpoch}
+            onSubmit={controller.focusBody}
+          />,
+          titleSlot,
+        )}
       {conflict && (
         <ConflictBanner onKeepMine={handleKeepMine} onDiscard={handleDiscard} />
       )}
