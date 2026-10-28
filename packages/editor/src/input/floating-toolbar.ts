@@ -228,20 +228,22 @@ export class FloatingToolbarPlugin implements PluginValue {
     });
 
     this.onWindowMouseDown = (e: MouseEvent) => {
+      if (e.button === 2) {
+        // Right-click means user explicitly opened context menu -> hide floating toolbar immediately
+        this.dom.style.display = "none";
+        this.closePopover();
+        return;
+      }
       if (this.dom.contains(e.target as Node)) return;
       if (e.button === 0) {
         this.isPointerDown = true;
-        this.dom.style.display = "none";
-        this.closePopover();
-      } else if (e.button === 2) {
-        // Right-click means user explicitly opened context menu -> hide floating toolbar
         this.dom.style.display = "none";
         this.closePopover();
       }
     };
 
     this.onWindowMouseUp = (e: MouseEvent) => {
-      if (e.button === 0 || e.buttons === 0) {
+      if (e.button === 0) {
         this.isPointerDown = false;
         if (!this.view.state.selection.main.empty) {
           this.updatePosition();
@@ -287,21 +289,23 @@ export class FloatingToolbarPlugin implements PluginValue {
 
         if (action.popover) {
           this.togglePopover(action.popover, btn);
-        } else if (action.run) {
-          action.run(this.view);
-          this.updatePosition();
+        } else {
+          this.closePopover();
+          if (action.run) {
+            action.run(this.view);
+            this.updatePosition();
+          }
         }
         this.updateButtonsState();
       };
 
       btn.addEventListener("mousedown", activate);
-      btn.addEventListener("click", activate);
 
       this.dom.appendChild(btn);
     });
   }
 
-  private togglePopover(subActions: ToolbarSubAction[], _anchor: HTMLElement): void {
+  private togglePopover(subActions: ToolbarSubAction[], anchor: HTMLElement): void {
     if (this.activePopover) {
       this.closePopover();
       return;
@@ -309,6 +313,11 @@ export class FloatingToolbarPlugin implements PluginValue {
 
     const popover = document.createElement("div");
     popover.className = "cm-floating-toolbar-popover";
+    // Position below the highlight button
+    const anchorRect = anchor.getBoundingClientRect();
+    const toolbarRect = this.dom.getBoundingClientRect();
+    popover.style.left = `${anchorRect.left - toolbarRect.left}px`;
+    popover.style.top = "calc(100% + 4px)";
 
     for (const sub of subActions) {
       const swatch = document.createElement("div");
@@ -316,7 +325,7 @@ export class FloatingToolbarPlugin implements PluginValue {
       if (sub.swatchColor) {
         swatch.style.backgroundColor = sub.swatchColor;
       }
-      swatch.title = sub.label;
+      swatch.dataset.tooltip = sub.label;
       swatch.setAttribute("aria-label", sub.label);
 
       const runAction = (e: Event) => {
@@ -329,7 +338,6 @@ export class FloatingToolbarPlugin implements PluginValue {
       };
 
       swatch.addEventListener("mousedown", runAction);
-      swatch.addEventListener("click", runAction);
 
       popover.appendChild(swatch);
     }
