@@ -33,7 +33,7 @@ export class CommandService {
 
   registerCommand(
     id: string,
-    callback?: () => void | Promise<void>,
+    callback?: (...args: any[]) => void | Promise<void>,
     checkCallback?: CommandCheckCallback,
     getPaletteStep?: () => CommandPaletteStep,
   ): void {
@@ -91,7 +91,7 @@ export class CommandService {
    * - Handles synchronous exceptions and promise rejections safely.
    * - Returns `true` if executed, `false` otherwise.
    */
-  execute(id: string): boolean {
+  execute(id: string, ...args: unknown[]): boolean {
     const cmd = this.commands.get(id);
     if (!cmd) return false;
 
@@ -102,11 +102,11 @@ export class CommandService {
 
         // Dual-phase: checkCallback(false) executes and returns boolean.
         // If it's a legacy 0-arg check or returns true with a separate callback:
-        const checkResult = cmd.checkCallback(false);
+        const checkResult = (cmd.checkCallback as any)(false, ...args);
         if (!checkResult) return false;
 
         if (cmd.callback) {
-          const result = cmd.callback();
+          const result = cmd.callback(...args);
           if (result instanceof Promise) {
             void result
               .then(() => recordRecentCommand(id))
@@ -121,7 +121,7 @@ export class CommandService {
       }
 
       if (cmd.callback) {
-        const result = cmd.callback();
+        const result = cmd.callback(...args);
         if (result instanceof Promise) {
           void result
             .then(() => recordRecentCommand(id))

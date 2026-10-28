@@ -1,4 +1,8 @@
-import { commandService } from "@workspace/commands";
+import {
+  commandService,
+  type Command,
+  type CommandContextMenuGroup,
+} from "@workspace/commands";
 import { type ContextMenuState } from "@workspace/editor";
 import {
   ContextMenu as MenuRoot,
@@ -9,46 +13,40 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import {
-  IconBold,
-  IconClearFormatting,
-  IconCode,
-  IconH1,
-  IconH2,
-  IconH3,
-  IconHighlight,
-  IconItalic,
-  IconStrikethrough,
-} from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
+import type { EditorView } from "@codemirror/view";
 
 export interface ContextMenuProps {
   /** null = closed. Coordinates come from the CM contextMenu extension. */
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
   onSearch?: (query: string) => void;
+  view?: EditorView | null;
 }
 
 /**
  * Presentational context-menu overlay for the editor. Anchored at the
  * right-click coordinates emitted by the CM contextMenu extension; the
  * menu state lives in the leaf component so it survives document swaps.
- * Command registrations are app-level (shared/editorCommands) and resolve
- * the active editor at execution time — this menu just reads the registry.
+ * Assembles contextual command groups based on the right-click snapshot.
  */
 export function ContextMenu({
   menuState,
   onMenuStateChange,
   onSearch,
+  view,
 }: ContextMenuProps) {
   const commands = commandService.getCommands();
 
   const handleCommand = useCallback(
     (commandId: string) => {
       onMenuStateChange(null);
+      if (view && !view.hasFocus) {
+        view.focus();
+      }
       commandService.execute(commandId);
     },
-    [onMenuStateChange],
+    [onMenuStateChange, view],
   );
 
   const menuAnchor = useMemo(() => {
@@ -58,8 +56,51 @@ export function ContextMenu({
     };
   }, [menuState]);
 
-  const editorCommands = commands.filter((c) => c.category === "Editor");
-  const tableCommands = commands.filter((c) => c.category === "Table");
+  const getGroup = useCallback(
+    (group: CommandContextMenuGroup) => {
+      if (!menuState) return [];
+      return commands
+        .filter(
+          (cmd) =>
+            cmd.contextMenu?.group === group &&
+            (!cmd.contextMenu.when || cmd.contextMenu.when(menuState)),
+        )
+        .sort((a, b) => (a.contextMenu?.order ?? 0) - (b.contextMenu?.order ?? 0));
+    },
+    [commands, menuState],
+  );
+
+  const navCommands = useMemo(() => getGroup("navigation"), [getGroup]);
+  const selectionCommands = useMemo(() => getGroup("selection"), [getGroup]);
+  const clipboardCommands = useMemo(() => getGroup("clipboard"), [getGroup]);
+  const extensionCommands = useMemo(() => getGroup("extensions"), [getGroup]);
+
+  const formatCommands = useMemo(
+    () => commands.filter((c) => c.category === "Format"),
+    [commands],
+  );
+
+  const tableCommands = useMemo(
+    () => commands.filter((c) => c.category === "Table"),
+    [commands],
+  );
+
+  const searchQuery = useMemo(() => {
+    if (!menuState) return "";
+    const raw = menuState.selection.hasSelection
+      ? menuState.selection.text
+      : (menuState.wordAtCursor ?? "");
+    return raw.trim();
+  }, [menuState]);
+
+  const renderCommandItem = (cmd: Command) => (
+    <ContextMenuItem key={cmd.id} onClick={() => handleCommand(cmd.id)}>
+      <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+        {cmd.icon}
+      </div>
+      <span>{cmd.name}</span>
+    </ContextMenuItem>
+  );
   return (
     <MenuRoot
       open={!!menuState}
@@ -67,118 +108,58 @@ export function ContextMenu({
     >
       {menuState && (
         <ContextMenuContent anchor={menuAnchor}>
-          {editorCommands.map((cmd) => (
-            <ContextMenuItem key={cmd.id} onClick={() => handleCommand(cmd.id)}>
-              <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                {cmd.icon}
-              </div>
-              <span>{cmd.name}</span>
-            </ContextMenuItem>
-          ))}
+          {/* Navigation group: e.g. Follow link under cursor */}
+          {navCommands.map(renderCommandItem)}
+          {navCommands.length > 0 && <ContextMenuSeparator />}
 
-          <ContextMenuSeparator />
+          {/* Selection group: e.g. WikiLink, External link */}
+          {selectionCommands.map(renderCommandItem)}
+          {selectionCommands.length > 0 && <ContextMenuSeparator />}
 
-          {menuState.selection.text && (
+          {/* Search for selection / word */}
+          {searchQuery && (
             <>
               <ContextMenuItem
                 onClick={() => {
-                  onSearch?.(menuState.selection.text);
+                  onSearch?.(searchQuery);
                   onMenuStateChange(null);
                 }}
               >
-                Search for "{menuState.selection.text}"
+                Search for "{searchQuery}"
               </ContextMenuItem>
               <ContextMenuSeparator />
             </>
           )}
 
-          <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                <IconHighlight size={16} />
-              </div>
-              <span>Format</span>
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="min-w-44">
-              <ContextMenuItem onClick={() => handleCommand("editor:bold")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconBold size={16} />
-                </div>
-                <span>Bold</span>
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => handleCommand("editor:italic")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconItalic size={16} />
-                </div>
-                <span>Italic</span>
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => handleCommand("editor:strikethrough")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconStrikethrough size={16} />
-                </div>
-                <span>Strikethrough</span>
-              </ContextMenuItem>
+          {/* Format Submenu (omitted in code blocks or read-only) */}
+          {!menuState.inCodeBlock && !menuState.isReadOnly && formatCommands.length > 0 && (
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>Format</ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                {formatCommands.map(renderCommandItem)}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          )}
 
-              <ContextMenuItem onClick={() => handleCommand("editor:highlight")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconHighlight size={16} />
-                </div>
-                <span>Highlight</span>
-              </ContextMenuItem>
-
-              <ContextMenuSeparator />
-
-              <ContextMenuItem onClick={() => handleCommand("editor:code")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconCode size={16} />
-                </div>
-                <span>Code</span>
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => handleCommand("editor:heading-1")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconH1 size={16} />
-                </div>
-                <span>Heading 1</span>
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => handleCommand("editor:heading-2")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconH2 size={16} />
-                </div>
-                <span>Heading 2</span>
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => handleCommand("editor:heading-3")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconH3 size={16} />
-                </div>
-                <span>Heading 3</span>
-              </ContextMenuItem>
-
-              <ContextMenuSeparator />
-              <ContextMenuItem onClick={() => handleCommand("editor:clear-formatting")}>
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconClearFormatting size={16} />
-                </div>
-                <span>Clear formatting</span>
-              </ContextMenuItem>
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-          {menuState.inTable && tableCommands.length > 0 && (
+          {/* Table Submenu (only when in markdown table and not read-only) */}
+          {menuState.inTable && !menuState.isReadOnly && tableCommands.length > 0 && (
             <ContextMenuSub>
               <ContextMenuSubTrigger>Table</ContextMenuSubTrigger>
               <ContextMenuSubContent>
-                {tableCommands.map((cmd) => (
-                  <ContextMenuItem
-                    key={cmd.id}
-                    onClick={() => handleCommand(cmd.id)}
-                  >
-                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                      {cmd.icon}
-                    </div>
-                    <span>{cmd.name}</span>
-                  </ContextMenuItem>
-                ))}
+                {tableCommands.map(renderCommandItem)}
               </ContextMenuSubContent>
             </ContextMenuSub>
+          )}
+
+          {/* Contributed extensions */}
+          {extensionCommands.map(renderCommandItem)}
+
+          {/* Clipboard group (Cut, Copy, Paste, Paste as formatted, Select All) */}
+          {clipboardCommands.length > 0 && (
+            <>
+              <ContextMenuSeparator />
+              {clipboardCommands.map(renderCommandItem)}
+            </>
           )}
         </ContextMenuContent>
       )}

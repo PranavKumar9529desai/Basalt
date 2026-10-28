@@ -96,7 +96,8 @@ export function EditorView({ tab, paneId }: ViewProps) {
       <ContextMenu
         menuState={menuState}
         onMenuStateChange={setMenuState}
-        onSearch={() => commandService.execute("search:open")}
+        onSearch={(query) => commandService.execute("search:open", query)}
+        view={view}
       />
     </>
   );

@@ -135,7 +135,6 @@ export class EditorController {
   /** Per-tab raw-source mode (command-only; never a topbar view mode). */
   private sourceModeRef = new Map<string, boolean>();
   private consumedSubpathRef = new Map<string, string>();
-  private readonly setContextMenuState: EditorControllerOptions["setContextMenuState"];
   private readonly onTableCursorChange?: EditorControllerOptions["onTableCursorChange"];
   /** Folded line ranges per DOCUMENT, in memory only (folds are a property of
    *  the text, so they survive tab switches and renames via `rekeyDoc`). */
@@ -153,7 +152,6 @@ export class EditorController {
     this.keybindingService = options.keybindingService;
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
-    this.setContextMenuState = options.setContextMenuState;
     this.onTableCursorChange = options.onTableCursorChange;
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
@@ -234,13 +232,13 @@ export class EditorController {
       ...groups.base,
       ...groups.syntax,
       ...groups.livePreview,
+      contextMenuExtension(options.setContextMenuState),
     ];
     const editExtensions: Extension[] = [
       ...groups.input,
       ...groups.suggestions,
       ...groups.links,
       ...groups.blockWidgets,
-      contextMenuExtension(options.setContextMenuState),
     ];
 
     const pluginExtensions =
@@ -494,10 +492,6 @@ export class EditorController {
       ...groups.suggestions,
       ...groups.links,
       ...groups.blockWidgets,
-      // Constructor-only in the initial list, but a source/mode reconfigure
-      // rebuilds this array — dropping it would silently disable the context
-      // menu until remount.
-      contextMenuExtension(this.setContextMenuState),
       ...(this.isSourceMode() ? [renderModeFacet.of("source")] : []),
     ];
   }

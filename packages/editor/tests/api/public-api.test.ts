@@ -37,6 +37,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "createEditorExtensions",
   "editorSettingsCompartment",
   "editorSettingsExtensions",
+  "extractContextMenuState",
   "findActiveMarkdownEditor",
   "findSubpathOffset",
   "foldEffectsFor",
@@ -46,6 +47,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "pluginBlockWidgetSpec",
   "readingExtensions",
   "readingModeExtras",
+  "reconcileSelection",
   "refreshBlockWidgets",
   "refreshMermaidWidgets",
   "refreshTaskQueryWidgets",
@@ -89,6 +91,7 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expectTypeOf<editor.FoldInfo>().toBeObject();
     expectTypeOf<editor.NoteOutline>().toBeObject();
     expectTypeOf<editor.EditorExtensionGroups>().toBeObject();
+    expectTypeOf<editor.ContextMenuLinkTarget>().toBeObject();
     expectTypeOf<editor.ContextMenuState>().toBeObject();
     expectTypeOf<editor.TaskQuery>().toBeObject();
     expectTypeOf<editor.QueryResult>().toBeObject();

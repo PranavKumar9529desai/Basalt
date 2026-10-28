@@ -11,8 +11,15 @@
  * exactly one canonical path: the barrel OR its subpath, never both.
  */
 
-export type { ContextMenuState } from "./input/context-menu";
-export { contextMenuExtension } from "./input/context-menu";
+export type {
+  ContextMenuLinkTarget,
+  ContextMenuState,
+} from "./input/context-menu";
+export {
+  contextMenuExtension,
+  extractContextMenuState,
+  reconcileSelection,
+} from "./input/context-menu";
 
 export type { EditorConfig } from "./types";
 

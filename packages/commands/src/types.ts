@@ -35,8 +35,19 @@ export interface RankedCommand {
   isRecent: boolean;
 }
 
-export type CommandCallback = () => void | Promise<void>;
+export type CommandCallback = (...args: any[]) => void | Promise<void>;
 export type CommandCheckCallback = (checking: boolean) => boolean;
+export type CommandContextMenuGroup =
+  | "navigation"
+  | "selection"
+  | "clipboard"
+  | "extensions";
+
+export interface CommandContextMenuConfig<TCtx = any> {
+  group: CommandContextMenuGroup;
+  order?: number;
+  when?: (ctx: TCtx) => boolean;
+}
 
 export interface Command extends Omit<CommandMetadata, "icon"> {
   icon?: React.ReactNode;
@@ -55,4 +66,6 @@ export interface Command extends Omit<CommandMetadata, "icon"> {
   allowProperties?: boolean;
   /** Whether holding down the shortcut triggers repeated executions (e.g. undo, delete line). Default false. */
   repeatable?: boolean;
+  /** Optional context-menu placement metadata for editor right-click menu. */
+  contextMenu?: CommandContextMenuConfig;
 }

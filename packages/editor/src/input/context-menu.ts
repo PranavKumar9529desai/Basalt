@@ -1,6 +1,17 @@
 import { tableNodeAt } from "../tables/navigation";
+import { parseWikiLinkTarget } from "../syntax/wiki-target";
+import { renderModeFacet } from "../preview/render-mode";
 import type { Extension } from "@codemirror/state";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
+
+export interface ContextMenuLinkTarget {
+  type: "wikilink" | "markdown" | "external";
+  text: string;
+  target: string;
+  subpath?: string;
+}
 
 /**
  * Data needed to render and position the custom context menu.
@@ -8,14 +19,186 @@ import { EditorView } from "@codemirror/view";
 export interface ContextMenuState {
   x: number;
   y: number;
+  pos: number;
   selection: {
     from: number;
     to: number;
     text: string;
     isWord: boolean;
+    hasSelection: boolean;
   };
+  link: ContextMenuLinkTarget | null;
+  wordAtCursor: string | null;
   /** True when the cursor is inside a markdown table (for table submenu). */
   inTable: boolean;
+  /** True when the cursor is inside a code block. */
+  inCodeBlock: boolean;
+  /** True when the editor is read-only or in reading mode. */
+  isReadOnly: boolean;
+}
+
+/**
+ * Reconciles selection on right-click: if clicking outside active selection,
+ * moves the caret to the clicked coordinate.
+ */
+export function reconcileSelection(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+): void {
+  const clickPos = view.posAtCoords({ x: clientX, y: clientY });
+  if (clickPos !== null) {
+    const { from, to } = view.state.selection.main;
+    const hasSelection = from < to;
+    const isInsideSelection =
+      hasSelection &&
+      view.state.selection.ranges.some(
+        (r) => clickPos >= r.from && clickPos <= r.to,
+      );
+    if (!isInsideSelection) {
+      view.dispatch({
+        selection: { anchor: clickPos },
+        scrollIntoView: false,
+      });
+    }
+  }
+}
+
+/**
+ * Extracts contextual menu state at given coordinates and target element.
+ */
+export function extractContextMenuState(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+  domTarget: HTMLElement | null = null,
+): ContextMenuState {
+  const clickPos = view.posAtCoords({ x: clientX, y: clientY });
+  const { from, to } = view.state.selection.main;
+  const hasSelection = from < to;
+  const activePos = clickPos ?? view.state.selection.main.head;
+  const selectedText = hasSelection ? view.state.sliceDoc(from, to) : "";
+  const word = view.state.wordAt(activePos);
+  const wordAtCursor = word ? view.state.sliceDoc(word.from, word.to) : null;
+
+  // Syntax inspection via Lezer AST
+  const tree =
+    ensureSyntaxTree(view.state, activePos, 25) ?? syntaxTree(view.state);
+  let link: ContextMenuLinkTarget | null = null;
+  let inCodeBlock = false;
+
+  if (tree) {
+    let node: SyntaxNode | null = tree.resolveInner(activePos, 1);
+    while (node) {
+      if (node.name === "WikiLink") {
+        const rawInner = view.state.sliceDoc(node.from + 2, node.to - 2);
+        const parsed = parseWikiLinkTarget(rawInner);
+        if (parsed) {
+          link = {
+            type: "wikilink",
+            text: view.state.sliceDoc(node.from, node.to),
+            target: parsed.path,
+            subpath: parsed.subpath,
+          };
+        }
+        break;
+      }
+      if (node.name === "Link") {
+        const urlNode = node.getChild("URL");
+        const url = urlNode
+          ? view.state.sliceDoc(urlNode.from, urlNode.to)
+          : "";
+        link = {
+          type: "markdown",
+          text: view.state.sliceDoc(node.from, node.to),
+          target: url,
+        };
+        break;
+      }
+      if (node.name === "URL" || node.name === "Autolink") {
+        let p: SyntaxNode | null = node.parent;
+        while (p && p.name !== "Link") {
+          p = p.parent;
+        }
+        if (p && p.name === "Link") {
+          node = p;
+          continue;
+        }
+        const url = view.state.sliceDoc(node.from, node.to);
+        link = {
+          type: "external",
+          text: url,
+          target: url,
+        };
+        break;
+      }
+      if (
+        node.name === "FencedCode" ||
+        node.name === "CodeBlock" ||
+        node.name === "InlineCode"
+      ) {
+        inCodeBlock = true;
+      }
+      node = node.parent;
+    }
+  }
+
+  // DOM fallback for rendered widgets (e.g. live preview chips, table links, anchors)
+  if (!link && domTarget) {
+    const wikiSpan = domTarget.closest?.(".cm-live-wikilink");
+    if (wikiSpan) {
+      const raw = (wikiSpan.textContent ?? "")
+        .replace(/^\[\[/, "")
+        .replace(/\]\]$/, "");
+      const parsed = parseWikiLinkTarget(raw);
+      if (parsed) {
+        link = {
+          type: "wikilink",
+          text: wikiSpan.textContent ?? "",
+          target: parsed.path,
+          subpath: parsed.subpath,
+        };
+      }
+    } else {
+      const anchor = domTarget.closest?.("a");
+      if (anchor) {
+        const href = anchor.getAttribute("href") || "";
+        const text = anchor.textContent ?? "";
+        link = {
+          type: href.startsWith("http") ? "external" : "markdown",
+          text,
+          target: href,
+        };
+      }
+    }
+  }
+
+  const inTable =
+    Boolean(domTarget?.closest?.(".cm-table-block")) ||
+    tableNodeAt(view.state, activePos) !== null;
+
+  const isReadOnly =
+    Boolean(view.state.readOnly) ||
+    !view.state.facet(EditorView.editable) ||
+    view.state.facet(renderModeFacet) === "reading";
+
+  return {
+    x: clientX,
+    y: clientY,
+    pos: activePos,
+    selection: {
+      from,
+      to,
+      text: selectedText,
+      isWord: hasSelection ? !selectedText.includes(" ") : false,
+      hasSelection,
+    },
+    link,
+    wordAtCursor,
+    inTable,
+    inCodeBlock,
+    isReadOnly,
+  };
 }
 
 /**
@@ -28,45 +211,15 @@ export function contextMenuExtension(
   return EditorView.domEventHandlers({
     contextmenu: (event, view) => {
       event.preventDefault();
-
-      // Right-click on a rendered table widget: move cursor into the table
-      // source so the Table submenu appears. Without this, the cursor stays
-      // outside the table node and inTable stays false.
-      const target = (event.target as HTMLElement).closest?.(".cm-table-block");
-      if (target) {
-        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-        if (pos !== null) {
-          view.dispatch({ selection: { anchor: pos } });
-        }
-      }
-
-      let { from, to } = view.state.selection.main;
-      let text = view.state.sliceDoc(from, to);
-
-      // If no text is selected, try to detect the word at the cursor position
-      // so the context menu can offer word-level actions (search, format, etc.).
-      if (text.length === 0) {
-        const word = view.state.wordAt(view.state.selection.main.head);
-        if (word) {
-          from = word.from;
-          to = word.to;
-          text = view.state.sliceDoc(from, to);
-        }
-      }
-
-      onContextMenu({
-        x: event.clientX,
-        y: event.clientY,
-        selection: {
-          from,
-          to,
-          text,
-          isWord: text.length > 0 && !text.includes(" "),
-        },
-        inTable:
-          tableNodeAt(view.state, view.state.selection.main.head) !== null,
-      });
-
+      reconcileSelection(view, event.clientX, event.clientY);
+      onContextMenu(
+        extractContextMenuState(
+          view,
+          event.clientX,
+          event.clientY,
+          event.target as HTMLElement | null,
+        ),
+      );
       return true;
     },
   });

@@ -18,6 +18,7 @@
 import { selectAll } from "@codemirror/commands";
 import { openSearchPanel } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
 import {
   ensureSyntaxTree,
   foldAll,
@@ -52,7 +53,11 @@ import {
   formatItalic,
   formatStrikethrough,
 } from "@workspace/editor/formatting";
-import { commandService } from "@workspace/commands";
+import {
+  commandService,
+  type CommandContextMenuConfig,
+} from "@workspace/commands";
+import { type ContextMenuState } from "@workspace/editor";
 import { keybindingService } from "@workspace/keybindings";
 import {
   FORMAT_PASTE_MARKER,
@@ -75,16 +80,42 @@ function followLinkUnderCursor(split = false): boolean {
   const tree =
     ensureSyntaxTree(view.state, view.state.doc.length, 1000) ??
     syntaxTree(view.state);
-  let node = tree.resolveInner(head, 1);
-  if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
-    node = node.parent;
-  }
-  if (node.name === "WikiLink") {
-    const text = targetFromWikiLinkNode(view.state, node);
-    if (text) {
-      controller.handleOpenLink(text, { split });
-      return true;
+  let node: SyntaxNode | null = tree.resolveInner(head, 1);
+  while (node) {
+    if (node.name === "WikiLink") {
+      const text = targetFromWikiLinkNode(view.state, node);
+      if (text) {
+        controller.handleOpenLink(text, { split });
+        return true;
+      }
+      break;
     }
+    if (node.name === "Link") {
+      const urlNode = node.getChild("URL");
+      const url = urlNode ? view.state.sliceDoc(urlNode.from, urlNode.to) : "";
+      if (url) {
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+          controller.openExternalLink(url);
+        } else {
+          controller.handleOpenLink(url, { split });
+        }
+        return true;
+      }
+      break;
+    }
+    if (node.name === "URL" || node.name === "Autolink") {
+      const url = view.state.sliceDoc(node.from, node.to);
+      if (url) {
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+          controller.openExternalLink(url);
+        } else {
+          controller.handleOpenLink(url, { split });
+        }
+        return true;
+      }
+      break;
+    }
+    node = node.parent;
   }
   return false;
 }
@@ -204,8 +235,6 @@ function isEditorEditable(): boolean {
   return isEditorCommandAvailable();
 }
 
-/** A row in the editor command table; guard flags ride along. */
-type EditorCommand = (typeof editorCommands)[number] & CommandGuardOptions;
 
 function wrapSelection(view: EditorView, prefix: string, suffix = prefix) {
   if (!isEditorEditable()) return;
@@ -270,7 +299,16 @@ function applyToLineStart(view: EditorView, prefix: string) {
 }
 
 
-const editorCommands = [
+interface EditorCommandDef extends CommandGuardOptions {
+  id: string;
+  name: string;
+  category: string;
+  icon?: React.ReactNode;
+  callback?: () => void | Promise<void>;
+  contextMenu?: CommandContextMenuConfig;
+}
+
+const editorCommands: EditorCommandDef[] = [
   {
     id: "editor:bold",
     name: "Bold",
@@ -340,6 +378,11 @@ const editorCommands = [
       const view = getActiveView();
       if (view) wrapSelection(view, "[[", "]]");
     },
+    contextMenu: {
+      group: "selection",
+      order: 1,
+      when: (ctx: ContextMenuState) => ctx.selection.hasSelection && !ctx.isReadOnly,
+    },
   },
   {
     id: "editor:external-link",
@@ -349,6 +392,11 @@ const editorCommands = [
     callback: () => {
       const view = getActiveView();
       if (view) wrapSelection(view, "[", "](url)");
+    },
+    contextMenu: {
+      group: "selection",
+      order: 2,
+      when: (ctx: ContextMenuState) => ctx.selection.hasSelection && !ctx.isReadOnly,
     },
   },
   {
@@ -360,6 +408,11 @@ const editorCommands = [
     callback: () => {
       followLinkUnderCursor(false);
     },
+    contextMenu: {
+      group: "navigation",
+      order: 1,
+      when: (ctx: ContextMenuState) => Boolean(ctx.link),
+    },
   },
   {
     id: "editor:open-link-in-new-split",
@@ -369,6 +422,11 @@ const editorCommands = [
     icon: <IconExternalLink size={16} />,
     callback: () => {
       followLinkUnderCursor(true);
+    },
+    contextMenu: {
+      group: "navigation",
+      order: 2,
+      when: (ctx: ContextMenuState) => Boolean(ctx.link),
     },
   },
   {
@@ -510,7 +568,14 @@ const editorCommands = [
     name: "Cut",
     category: "Editor",
     icon: <IconScissors size={16} />,
-    callback: () => document.execCommand("cut"),
+    callback: () => {
+      document.execCommand("cut");
+    },
+    contextMenu: {
+      group: "clipboard",
+      order: 1,
+      when: (ctx: ContextMenuState) => ctx.selection.hasSelection && !ctx.isReadOnly,
+    },
   },
   {
     id: "editor:copy",
@@ -518,7 +583,14 @@ const editorCommands = [
     name: "Copy",
     category: "Editor",
     icon: <IconCopy size={16} />,
-    callback: () => document.execCommand("copy"),
+    callback: () => {
+      document.execCommand("copy");
+    },
+    contextMenu: {
+      group: "clipboard",
+      order: 2,
+      when: (ctx: ContextMenuState) => ctx.selection.hasSelection,
+    },
   },
   {
     id: "editor:paste",
@@ -527,6 +599,11 @@ const editorCommands = [
     icon: <IconClipboard size={16} />,
     callback: async () => {
       await routePaste(false);
+    },
+    contextMenu: {
+      group: "clipboard",
+      order: 3,
+      when: (ctx: ContextMenuState) => !ctx.isReadOnly,
     },
   },
   {
@@ -537,10 +614,29 @@ const editorCommands = [
     callback: async () => {
       await routePaste(true);
     },
+    contextMenu: {
+      group: "clipboard",
+      order: 4,
+      when: (ctx: ContextMenuState) => !ctx.isReadOnly,
+    },
+  },
+  {
+    id: "editor:select-all",
+    allowPreview: true,
+    name: "Select All",
+    category: "Editor",
+    icon: <IconSelect size={16} />,
+    callback: () => {
+      const view = getActiveView();
+      if (view) selectAll(view);
+    },
+    contextMenu: {
+      group: "clipboard",
+      order: 5,
+    },
   },
 ];
-
-const commands = (editorCommands as EditorCommand[]).map((cmd) => ({
+const commands = editorCommands.map((cmd) => ({
   ...cmd,
   checkCallback: (checking = true) =>
     isEditorCommandAvailable(
