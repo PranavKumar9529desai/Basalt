@@ -81,6 +81,9 @@
     "packages/commands": {
       "name": "@workspace/commands",
       "version": "0.1.0",
+      "dependencies": {
+        "@workspace/utils": "workspace:*",
+      },
       "devDependencies": {
         "@types/react": "catalog:default",
         "@types/react-dom": "catalog:default",
@@ -137,6 +140,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@workspace/commands": "workspace:*",
+        "@workspace/utils": "workspace:*",
       },
       "devDependencies": {
         "@types/react": "catalog:default",
