@@ -126,36 +126,33 @@ export function handleListNode(
         ? node.to + 1
         : node.to;
 
-    const isTouching = isSelectionTouchingSpan(node.from, markEnd, ctx);
+    const isTouching = isSelectionTouchingSpan(node.from, node.to, ctx);
+    if (isTouching) return true;
 
     if (isTask) {
       // In task lists, the checkbox widget replaces the bullet entirely.
-      // Hide the "- " mark unless the cursor/selection is directly touching it.
-      if (!isTouching) {
-        collector.addMark(node.from, markEnd, "cm-live-hide");
-      }
+      // Hide the "- " mark when the cursor/selection is not directly touching it.
+      collector.addMark(node.from, markEnd, "cm-live-hide");
       return true;
     }
 
-    if (!isTouching) {
-      const parentName = node.node.parent?.parent?.name ?? "";
-      const isOrdered = parentName === "OrderedList";
+    const parentName = node.node.parent?.parent?.name ?? "";
+    const isOrdered = parentName === "OrderedList";
 
-      if (isOrdered) {
-        let number = 1;
-        let sibling = node.node.parent?.prevSibling;
-        while (sibling) {
-          if (sibling.name === "ListItem") number++;
-          sibling = sibling.prevSibling;
-        }
-        const widget =
-          number < NUMBER_WIDGETS.length
-            ? NUMBER_WIDGETS[number]
-            : new ListNumberWidget(number);
-        collector.addReplace(node.from, markEnd, widget);
-      } else {
-        collector.addMark(node.from, node.to, "cm-live-list-bullet");
+    if (isOrdered) {
+      let number = 1;
+      let sibling = node.node.parent?.prevSibling;
+      while (sibling) {
+        if (sibling.name === "ListItem") number++;
+        sibling = sibling.prevSibling;
       }
+      const widget =
+        number < NUMBER_WIDGETS.length
+          ? NUMBER_WIDGETS[number]
+          : new ListNumberWidget(number);
+      collector.addReplace(node.from, markEnd, widget);
+    } else {
+      collector.addMark(node.from, node.to, "cm-live-list-bullet");
     }
     return true;
   }

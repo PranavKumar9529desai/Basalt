@@ -87,15 +87,15 @@ describe("handleListNode — ListItem", () => {
 describe("handleListNode — ListMark bullets", () => {
   it("does not decorate the bullet when the selection touches the mark", () => {
     const { ctx, state } = makeContext("- a\n- b", { headPos: 0 });
-    const mark = listNodes(state, ["ListMark"])[0]; // "- a" mark, active line
+    const mark = listNodes(state, ["ListMark"])[0];
     const { handled, replaces, marks } = handle(mark, ctx);
     expect(handled).toBe(true);
     expect(replaces).toHaveLength(0);
     expect(marks).toHaveLength(0);
   });
 
-  it("decorates the bullet with cm-live-list-bullet when selection is elsewhere on the same line", () => {
-    const { ctx, state } = makeContext("- a\n- b", { headPos: 3 }); // cursor on "a"
+  it("decorates the bullet with cm-live-list-bullet when selection is at the first character of item text", () => {
+    const { ctx, state } = makeContext("- a\n- b", { headPos: 2 }); // offset 2 is "a"
     const mark = listNodes(state, ["ListMark"])[0];
     const { handled, replaces, marks } = handle(mark, ctx);
     expect(handled).toBe(true);
@@ -105,7 +105,7 @@ describe("handleListNode — ListMark bullets", () => {
     ]);
   });
 
-  it("decorates an off-active-line bullet with cm-live-list-bullet", () => {
+  it("decorates the bullet with cm-live-list-bullet when selection is on another line", () => {
     const { ctx, state } = makeContext("- a\n- b", { headPos: 0 }); // cursor on line 1
     const mark = listNodes(state, ["ListMark"])[1]; // "- b" mark, offset 4..5
     const { handled, replaces, marks } = handle(mark, ctx);

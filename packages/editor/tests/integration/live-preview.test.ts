@@ -41,7 +41,7 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report).toHaveMark(25, 31, "cm-live-inline-code");
   });
 
-  it("decorates the bullet on the non-active list line", () => {
+  it("decorates the bullet when caret does not touch the marker", () => {
     const doc = "- a\n- b";
     const { report } = testMarkdownFixture(doc, { selection: 0 }); // caret on first item
     expect(report);
@@ -50,9 +50,9 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report).toHaveMark(4, 5, "cm-live-list-bullet");
   });
 
-  it("keeps the bullet decorated when caret is elsewhere on the same line", () => {
+  it("keeps the bullet decorated when caret is at the start of the item text", () => {
     const doc = "- a\n- b";
-    const { report } = testMarkdownFixture(doc, { selection: 3 }); // caret on "a"
+    const { report } = testMarkdownFixture(doc, { selection: 2 }); // caret directly before "a"
     expect(report).toHaveMark(0, 1, "cm-live-list-bullet");
     expect(report).toHaveMark(4, 5, "cm-live-list-bullet");
   });
