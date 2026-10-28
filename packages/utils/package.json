@@ -1,0 +1,23 @@
+{
+  "name": "@workspace/utils",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/bun": "catalog:default",
+    "@types/react": "catalog:default",
+    "react": "catalog:default",
+    "typescript": "^5.8.3"
+  },
+  "peerDependencies": {
+    "react": "catalog:default"
+  }
+}

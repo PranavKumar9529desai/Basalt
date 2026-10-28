@@ -1,3 +1,4 @@
+import { Throttler, RunOnceScheduler } from "@workspace/ui";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef } from "react";
 import { getPinnedCommands } from "@workspace/commands";
@@ -9,10 +10,13 @@ import type { PersistedGraphState } from "../features/graph/types";
 
 let currentTreeExpandedFolders: string[] = [];
 let currentGraphStates: Record<string, PersistedGraphState> = {};
-let saveTimer: number | null = null;
-let inFlightSave: Promise<void> = Promise.resolve();
-let isHydrating = false;
+const saveThrottler = new Throttler();
 export const DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
+const saveScheduler = new RunOnceScheduler(() => {
+  void flushWorkspaceSaveNow();
+}, DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS);
+let isHydrating = false;
+
 
 /**
  * Execute a callback while suppressing debounced persistence saves.
@@ -29,8 +33,7 @@ export function withHydrationLock<T>(fn: () => T): T {
 
 export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
   useRecentsStore.getState().setRecents(snapshot?.recentFiles ?? []);
-  clearTimeout(saveTimer as number);
-  saveTimer = null;
+  saveScheduler.cancel();
   currentTreeExpandedFolders = [...(snapshot?.treeExpandedFolders ?? [])];
   currentGraphStates = { ...snapshot?.graphStates };
   useTemplatePickerStore.setState({
@@ -76,15 +79,11 @@ export function getWorkspaceGraphState(
 
 export function triggerWorkspaceSave(debounceMs = DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS): void {
   if (isHydrating) return;
-  clearTimeout(saveTimer as number);
-  saveTimer = window.setTimeout(() => {
-    void flushWorkspaceSaveNow();
-  }, debounceMs);
+  saveScheduler.schedule(debounceMs);
 }
 
 export async function flushWorkspaceSaveNow(): Promise<void> {
-  clearTimeout(saveTimer as number);
-  saveTimer = null;
+  saveScheduler.cancel();
 
   const snapshot: WorkspaceSnapshot = {
     version: 1,
@@ -96,13 +95,16 @@ export async function flushWorkspaceSaveNow(): Promise<void> {
     recentFiles: useRecentsStore.getState().paths,
   };
 
-  inFlightSave = inFlightSave
-    .catch(() => {})
-    .then(() => invoke<void>("save_workspace_snapshot", { snapshot }))
-    .catch((error) => {
-      console.error("[workspace] failed to persist workspace snapshot:", error);
-    });
-  await inFlightSave;
+  try {
+    await saveThrottler.queue(() =>
+      invoke<void>("save_workspace_snapshot", { snapshot }),
+    );
+  } catch (error) {
+    if (error instanceof Error && error.message === "Superseded by newer task") {
+      return;
+    }
+    console.error("[workspace] failed to persist workspace snapshot:", error);
+  }
 }
 
 export interface WorkspacePersistenceOptions {
@@ -132,7 +134,7 @@ export function useWorkspacePersistence({
 
   useEffect(() => {
     return () => {
-      if (saveTimer !== null) void flushWorkspaceSaveNow();
+      if (saveScheduler.isScheduled) void flushWorkspaceSaveNow();
     };
   }, []);
 }

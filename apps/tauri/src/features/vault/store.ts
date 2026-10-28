@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { segmentsOf } from "@workspace/ui";
+import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
 import type {
   FileSortOrder,
   FlatTreeNode,
@@ -34,12 +34,15 @@ export interface IndexingState {
   total: number;
   indexed: number;
   percentage: number;
-  dismissTimer: number | null;
   setProgress: (payload: IndexingProgressPayload) => void;
   setComplete: (payload: IndexingCompletePayload) => void;
   dismiss: () => void;
   reset: () => void;
 }
+
+const dismissScheduler = new RunOnceScheduler(() => {
+  useIndexingStore.setState({ isIndexing: false, isComplete: false });
+}, 1500);
 
 export const useIndexingStore = create<IndexingState>((set, get) => ({
   isIndexing: false,
@@ -47,19 +50,13 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
   total: 0,
   indexed: 0,
   percentage: 0,
-  dismissTimer: null,
-
   setProgress: (p) => {
-    const { dismissTimer } = get();
-    clearTimeout(dismissTimer ?? undefined);
-
     if (p.total > 0) {
       const isComplete = p.indexed >= p.total || p.percentage >= 100;
-      let timer: number | null = null;
       if (isComplete) {
-        timer = setTimeout(() => {
-          set({ isIndexing: false, isComplete: false, dismissTimer: null });
-        }, 1500) as unknown as number;
+        dismissScheduler.schedule();
+      } else {
+        dismissScheduler.cancel();
       }
       set({
         isIndexing: true,
@@ -67,44 +64,33 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
         total: p.total,
         indexed: p.indexed,
         percentage: p.percentage,
-        dismissTimer: timer,
       });
     }
   },
-
   setComplete: (payload) => {
-    const { dismissTimer, total } = get();
-    clearTimeout(dismissTimer ?? undefined);
-
-    const timer = setTimeout(() => {
-      set({ isIndexing: false, isComplete: false, dismissTimer: null });
-    }, 1500) as unknown as number;
-
+    const { total } = get();
+    dismissScheduler.schedule();
     set({
       isComplete: true,
       percentage: 100,
       total: payload.total > 0 ? payload.total : total,
       indexed: payload.total > 0 ? payload.total : total,
-      dismissTimer: timer,
     });
   },
 
   dismiss: () => {
-    const { dismissTimer } = get();
-    clearTimeout(dismissTimer ?? undefined);
-    set({ isIndexing: false, isComplete: false, dismissTimer: null });
+    dismissScheduler.cancel();
+    set({ isIndexing: false, isComplete: false });
   },
 
   reset: () => {
-    const { dismissTimer } = get();
-    clearTimeout(dismissTimer ?? undefined);
+    dismissScheduler.cancel();
     set({
       isIndexing: false,
       isComplete: false,
       total: 0,
       indexed: 0,
       percentage: 0,
-      dismissTimer: null,
     });
   },
 }));

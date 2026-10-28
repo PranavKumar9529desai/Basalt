@@ -1,3 +1,4 @@
+import { CancellationTokenSource } from "@workspace/ui";
 // Loader: creates the worker, fetches the initial graph snapshot over binary
 // IPC, and subscribes to vault changes. The worker stays a dynamic
 // `new Worker(new URL(...))` import so main-thread code never statically
@@ -18,6 +19,7 @@ export interface Loader {
  * main-thread code never statically bundles it.
  */
 export function initLoader(ctx: EngineContext): Loader {
+  const cts = new CancellationTokenSource();
   const worker = ctx.simRef.current
     ? null
     : new Worker(new URL("../../lib/graphWorker.ts", import.meta.url), {
@@ -48,14 +50,17 @@ export function initLoader(ctx: EngineContext): Loader {
   const loadSnapshot = async () => {
     try {
       const buf = await invoke<ArrayBuffer>("get_graph");
+      if (cts.token.isCancellationRequested) return;
       if (!buf || buf.byteLength < 24) {
         throw new Error("No graph data returned from vault");
       }
       const g = decodeBinaryGraphSnapshot(buf);
+      if (cts.token.isCancellationRequested) return;
       if (g.node_count === 0) {
         throw new Error("No notes are available to graph");
       }
       const d = snapshotToGraphData(g);
+      if (cts.token.isCancellationRequested) return;
       ctx.pathsRef.current = d.paths;
       ctx.tagsRef.current = d.tags;
       ctx.attachRef.current = d.attach;
@@ -75,6 +80,7 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.setLoaded(true);
       ctx.rebuildRef.current();
     } catch (err) {
+      if (cts.token.isCancellationRequested) return;
       console.error("[graph] get_graph failed:", err);
       ctx.syntheticRef.current = false;
       ctx.pathsRef.current = [];
@@ -117,6 +123,7 @@ export function initLoader(ctx: EngineContext): Loader {
 
   return {
     destroy: () => {
+      cts.cancel();
       worker?.terminate();
       window.clearTimeout(refreshTimer);
       unlisten?.();

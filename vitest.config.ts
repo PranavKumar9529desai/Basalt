@@ -19,7 +19,6 @@ export default defineConfig({
     // agents running suites at once swap-thrashed the laptop. 4 workers keeps
     // one suite fast with headroom for concurrent agents.
     maxWorkers: 4,
-    minWorkers: 1,
     projects: [
       "apps/tauri",
       "packages/benchmarks",
@@ -29,6 +28,7 @@ export default defineConfig({
       "packages/ui",
       "packages/keybindings",
       "packages/views",
+      "packages/utils",
     ],
   },
 });

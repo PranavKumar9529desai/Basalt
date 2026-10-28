@@ -34,6 +34,7 @@
     "@tauri-apps/plugin-clipboard-manager": "3.0.0-alpha.0",
     "@tauri-apps/plugin-opener": "3.0.0-alpha.0",
     "@workspace/editor": "workspace:*",
+    "@workspace/utils": "workspace:*",
     "@xyflow/react": "^12.11.6",
     "react": "catalog:default",
     "react-dom": "catalog:default",

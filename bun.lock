@@ -35,6 +35,7 @@
         "@tauri-apps/plugin-dialog": "3.0.0-alpha.3",
         "@tauri-apps/plugin-opener": "3.0.0-alpha.0",
         "@workspace/editor": "workspace:*",
+        "@workspace/utils": "workspace:*",
         "@xyflow/react": "^12.11.6",
         "react": "catalog:default",
         "react-dom": "catalog:default",
@@ -167,6 +168,7 @@
         "@tabler/icons-react": "^3.37.1",
         "@tanstack/react-virtual": "^3.13.19",
         "@workspace/theme": "workspace:*",
+        "@workspace/utils": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "react": "catalog:default",
@@ -182,12 +184,26 @@
         "typescript": "^5.0.0",
       },
     },
+    "packages/utils": {
+      "name": "@workspace/utils",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "catalog:default",
+        "@types/react": "catalog:default",
+        "react": "catalog:default",
+        "typescript": "^5.8.3",
+      },
+      "peerDependencies": {
+        "react": "catalog:default",
+      },
+    },
     "packages/views": {
       "name": "@workspace/views",
       "version": "0.1.0",
       "devDependencies": {
         "@types/react": "catalog:default",
         "@workspace/editor": "workspace:*",
+        "@workspace/utils": "workspace:*",
         "react": "catalog:default",
         "typescript": "^5.8.3",
       },
@@ -1646,6 +1662,8 @@
     "@workspace/theme": ["@workspace/theme@workspace:packages/theme"],
 
     "@workspace/ui": ["@workspace/ui@workspace:packages/ui"],
+
+    "@workspace/utils": ["@workspace/utils@workspace:packages/utils"],
 
     "@workspace/views": ["@workspace/views@workspace:packages/views"],
 
