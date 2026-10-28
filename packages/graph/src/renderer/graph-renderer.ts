@@ -150,7 +150,13 @@ export class GraphRenderer {
    * incomplete float FBO). The engine owns the returned instance.
    */
   createSim(): GraphSim | null {
-    return GraphSim.isSupported(this.ctxGl) ? new GraphSim(this.ctxGl) : null;
+    if (!GraphSim.isSupported(this.ctxGl)) return null;
+    try {
+      return new GraphSim(this.ctxGl);
+    } catch (err) {
+      console.warn("[GraphRenderer] Failed to initialize GraphSim:", err);
+      return null;
+    }
   }
 
   private get ctxGl(): WebGL2RenderingContext {

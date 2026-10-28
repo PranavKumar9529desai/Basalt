@@ -61,7 +61,8 @@ export class GraphSim {
   private tw = 0;
   private th = 0;
   private alpha = 1;
-
+  private pinIndex = -1;
+  private pinPos: [number, number] = [0, 0];
   private stateA: WebGLTexture | null = null;
   private stateB: WebGLTexture | null = null;
   private front = 0; // 0 = stateA is the latest state
@@ -102,23 +103,55 @@ export class GraphSim {
     this.compilePrograms();
   }
 
-  /** Float render targets (+ additive blending into them) are mandatory. */
-  static isSupported(gl: WebGL2RenderingContext): boolean {
-    if (!gl.getExtension("EXT_color_buffer_float")) return false;
-    if (!gl.getExtension("EXT_float_blend")) return false;
-    const tex = gl.createTexture();
-    const fbo = gl.createFramebuffer();
-    if (!tex || !fbo) return false;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 4, 0, gl.RGBA, gl.FLOAT, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    gl.deleteTexture(tex);
-    gl.deleteFramebuffer(fbo);
-    return ok;
+  /**
+   * Float render targets (+ additive blending into them) are mandatory.
+   * Software rasterizers (SwiftShader / llvmpipe) are rejected because
+   * iterative pyramid passes on CPU software rasterizers freeze the main thread.
+   */
+  static isSupported(gl: WebGL2RenderingContext | null | undefined): boolean {
+    if (!gl) return false;
+    try {
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+      const unmasked = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+      const renderer = String(gl.getParameter(gl.RENDERER) || "");
+      if (/swiftshader|llvmpipe|softpipe|software/i.test(`${renderer} ${unmasked}`)) {
+        return false;
+      }
+
+      if (!gl.getExtension("EXT_color_buffer_float")) return false;
+      if (!gl.getExtension("EXT_float_blend")) return false;
+
+      const tex = gl.createTexture();
+      const fbo = gl.createFramebuffer();
+      if (!tex || !fbo) return false;
+
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 4, 0, gl.RGBA, gl.FLOAT, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const ok2d = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+
+      // Also verify TEXTURE_2D_ARRAY layer attachment (required by pyramid pass)
+      let okArr = false;
+      const arrTex = gl.createTexture();
+      if (arrTex) {
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, arrTex);
+        gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA32F, 4, 4, 2, 0, gl.RGBA, gl.FLOAT, null);
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, arrTex, 0, 0);
+        okArr = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        gl.deleteTexture(arrTex);
+      }
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+      gl.deleteTexture(tex);
+      gl.deleteFramebuffer(fbo);
+
+      return ok2d && okArr;
+    } catch {
+      return false;
+    }
   }
 
   build(nodeCount: number, edges: Uint32Array): void {
@@ -126,6 +159,7 @@ export class GraphSim {
     this.tw = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
     this.th = Math.max(1, Math.ceil(nodeCount / this.tw));
     this.alpha = 1;
+    this.pinIndex = -1;
     const gl = this.gl;
 
     this.disposeResources();
@@ -315,6 +349,8 @@ export class GraphSim {
     gl.uniform1f(u("uDt"), p.dt);
     gl.uniform1f(u("uAlpha"), this.alpha);
     gl.uniform2f(u("uCenter"), p.center[0], p.center[1]);
+    gl.uniform1i(u("uPinIndex"), this.pinIndex);
+    gl.uniform2f(u("uPinPos"), this.pinPos[0], this.pinPos[1]);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.frontStateTexture);
     gl.activeTexture(gl.TEXTURE1);
@@ -404,6 +440,16 @@ export class GraphSim {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, ix, iy, 1, 1, gl.RGBA, gl.FLOAT, t);
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+
+  pin(index: number, x: number, y: number): void {
+    this.pinIndex = index;
+    this.pinPos = [x, y];
+    this.setPosition(index, x, y);
+  }
+
+  unpin(): void {
+    this.pinIndex = -1;
   }
 
   dispose(): void {
@@ -599,5 +645,6 @@ export class GraphSim {
     this.quadVao = this.cellVao = this.collideVao = null;
     this.quadBuf = null;
     this.readBufCache = null;
+    this.pinIndex = -1;
   }
 }

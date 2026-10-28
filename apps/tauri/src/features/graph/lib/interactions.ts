@@ -370,7 +370,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       }
       const [wx, wy] = ctx.toWorld(mx, my);
       if (ctx.sim.current) {
-        ctx.sim.current.setPosition(ctx.drag.current.index, wx, wy);
+        ctx.sim.current.pin(ctx.drag.current.index, wx, wy);
         ctx.sim.current.reheat();
         ctx.dirty.current = true;
       } else {
@@ -428,12 +428,11 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
           ctx.openNote.current(title);
         }
       }
-      if (moved) {
-        if (ctx.sim.current) {
-          ctx.sim.current.reheat();
-        } else {
-          ctx.worker.current?.postMessage({ action: "unpin" });
-        }
+      if (ctx.sim.current) {
+        ctx.sim.current.unpin();
+        if (moved) ctx.sim.current.reheat();
+      } else if (moved) {
+        ctx.worker.current?.postMessage({ action: "unpin" });
       }
       ctx.drag.current = null;
     }

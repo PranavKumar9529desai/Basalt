@@ -45,14 +45,17 @@ export function initScene(ctx: EngineContext): Scene | null {
   const labelCtx = labelCanvas.getContext("2d");
   if (!labelCtx) return null;
 
-  const engineChoice =
-    (typeof localStorage !== "undefined"
+  const userOverride =
+    typeof localStorage !== "undefined"
       ? localStorage.getItem("basalt_graph_engine")
-      : null) ?? "wasm";
+      : null;
 
   ctx.themeColorsRef.current = readThemeColors();
   const renderer = createRenderer(ctx, glCanvas);
-  const sim = engineChoice === "gpu" ? renderer.createSim() : null;
+
+  // Default to GPU primary; fall back to WASM worker if unsupported or overridden.
+  const preferGpu = userOverride !== "wasm";
+  const sim = preferGpu ? renderer.createSim() : null;
   ctx.simRef.current = sim;
   if (sim) renderer.setSimSource(sim);
 
@@ -62,13 +65,17 @@ export function initScene(ctx: EngineContext): Scene | null {
       "background: #ff9800; color: black; font-weight: bold; padding: 2px 6px; border-radius: 3px;",
     );
   } else {
+    const reason =
+      userOverride === "wasm"
+        ? "explicit user override"
+        : "WebGL2 float simulation unsupported or software rasterizer on this device";
     console.log(
-      "%c[Basalt Graph] Simulation Engine: WASM Worker (Rust Barnes-Hut quadtree)",
+      `%c[Basalt Graph] Simulation Engine: WASM Worker (Rust Barnes-Hut quadtree) [${reason}]`,
       "background: #4caf50; color: white; font-weight: bold; padding: 2px 6px; border-radius: 3px;",
     );
   }
   console.info(
-    "[Basalt Graph] Switch engines in console: localStorage.setItem('basalt_graph_engine', 'wasm' | 'gpu') and reload.",
+    "[Basalt Graph] Switch engines in console: localStorage.setItem('basalt_graph_engine', 'wasm' | 'gpu') or localStorage.removeItem('basalt_graph_engine') to restore auto.",
   );
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;

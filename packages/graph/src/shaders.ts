@@ -508,6 +508,8 @@ uniform float uMaxV;
 uniform float uDt;
 uniform float uAlpha;
 uniform vec2 uCenter;
+uniform int uPinIndex;
+uniform vec2 uPinPos;
 out vec4 frag;
 
 const int STACK_SIZE = 32;
@@ -516,6 +518,10 @@ const int MAX_NODES = 512;
 void main() {
   ivec2 st = ivec2(gl_FragCoord.xy);
   int i = st.y * int(uTW) + st.x;
+  if (i == uPinIndex) {
+    frag = vec4(uPinPos, 0.0, 0.0);
+    return;
+  }
   vec4 s = texelFetch(uState, st, 0);
   vec2 p = s.xy;
   vec4 bb = texelFetch(uBBox, ivec2(0, 0), 0);
