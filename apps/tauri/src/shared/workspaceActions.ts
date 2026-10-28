@@ -18,6 +18,7 @@ import {
 import type { CreateNoteResult } from "../features/vault";
 import { useTabsStore } from "../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
+import { prefetchNote } from "../features/editor";
 import { useVaultUiStore } from "./vaultUiStore";
 
 /**
@@ -32,6 +33,7 @@ export async function openNote(
   path: string,
   lineOrOptions?: number | OpenNoteOptions,
 ): Promise<string | null> {
+  void prefetchNote(path);
   const opts: OpenNoteOptions =
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }

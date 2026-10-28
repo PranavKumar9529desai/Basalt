@@ -19,3 +19,4 @@ export {
   editFrontmatter,
   initFrontmatterWasm,
 } from "./lib/frontmatter";
+export { prefetchNote, invalidateNoteCache } from "./lib/noteIO";

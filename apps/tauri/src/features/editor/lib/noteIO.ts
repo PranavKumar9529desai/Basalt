@@ -33,6 +33,49 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
   );
 }
 
+/**
+ * In-flight single-flight map and short-lived in-memory read cache.
+ * Avoids duplicate concurrent open_note calls and provides immediate
+ * memory-speed reads for rapid tab switching or pre-fetched notes.
+ */
+const inFlightReads = new Map<string, Promise<string>>();
+const readCache = new Map<string, { content: string; timestamp: number }>();
+const READ_CACHE_TTL_MS = 5000;
+
+export function prefetchNote(path: string): Promise<string> {
+  if (!path || path.startsWith("view://")) return Promise.resolve("");
+  const cached = readCache.get(path);
+  if (cached && Date.now() - cached.timestamp < READ_CACHE_TTL_MS) {
+    return Promise.resolve(cached.content);
+  }
+  const existing = inFlightReads.get(path);
+  if (existing) return existing;
+  const p = invoke<string>("open_note", { path })
+    .then((content) => {
+      readCache.set(path, { content, timestamp: Date.now() });
+      if (readCache.size > 50) {
+        const oldest = readCache.keys().next().value;
+        if (oldest) readCache.delete(oldest);
+      }
+      return content;
+    })
+    .finally(() => {
+      inFlightReads.delete(path);
+    });
+  inFlightReads.set(path, p);
+  return p;
+}
+
+export function invalidateNoteCache(path?: string): void {
+  if (path) {
+    readCache.delete(path);
+    inFlightReads.delete(path);
+  } else {
+    readCache.clear();
+    inFlightReads.clear();
+  }
+}
+
 interface NoteIOUi {
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;
@@ -46,10 +89,12 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
     setStatus,
     setSaveStatus,
 
-    readFile: (path: string) => invoke<string>("open_note", { path }),
+    readFile: (path: string) => prefetchNote(path),
 
-    saveFile: (path: string, content: string) =>
-      invoke<string>("save_note", { path, content }),
+    saveFile: (path: string, content: string) => {
+      invalidateNoteCache(path);
+      return invoke<string>("save_note", { path, content });
+    },
 
     async onFetchLinks(query: string): Promise<LinkSuggestion[]> {
       try {
