@@ -5,7 +5,7 @@
  *
  * Also owns dock tab dragging (useDockDnd) and the drag-overlay label portal.
  */
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
@@ -19,7 +19,7 @@ export interface SideDockProps {
   className?: string;
 }
 
-export function SideDock({ side, className }: SideDockProps) {
+export const SideDock = memo(function SideDock({ side, className }: SideDockProps) {
   const dock = useTabsStore((s) => s.docks[side]);
   const dockBuildDefaults = useTabsStore((s) => s.dockBuildDefaults);
   const dockSetWidth = useTabsStore((s) => s.dockSetWidth);
@@ -105,7 +105,7 @@ export function SideDock({ side, className }: SideDockProps) {
         : null}
     </div>
   );
-}
+});
 
 function ViewIcon({ viewType }: { viewType: string }) {
   const view = viewRegistry.get(viewType);

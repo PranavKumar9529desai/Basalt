@@ -35,6 +35,7 @@ import { openExternalUrl, openLinkedNote } from "./linkFetch";
 import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../../lib/pasteAsPicker";
 import type { NoteIO, EditorControllerOptions } from "./types";
+import { invalidateNoteCache } from "../noteIO";
 import { useActiveNoteStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
@@ -800,6 +801,7 @@ export class EditorController {
    *  have been repointed since the cache entry was written). */
   discardDocument(path: string) {
     this.docs.delete(path);
+    invalidateNoteCache(path);
   }
 
   /**
@@ -878,6 +880,10 @@ export class EditorController {
       this.applySelectionStats(cached);
       this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
       this.onDocumentReady?.();
+      useActiveNoteStore.getState().setActiveNote({
+        path: t.path,
+        name: t.title,
+      });
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
         title: t.title,
@@ -943,6 +949,10 @@ export class EditorController {
       });
       noteOpenTrace.mark("showTab ready");
       this.onDocumentReady?.();
+      useActiveNoteStore.getState().setActiveNote({
+        path: t.path,
+        name: t.title,
+      });
       // Notify active note changed after the note is loaded and ready
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,

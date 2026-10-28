@@ -19,11 +19,12 @@ import {
   useTabsStore,
   PaneRenderer,
   TabDragGhost,
+  findLeaf,
+  getTabByPath,
 } from "../features/tabs";
 import type { ViewRenderContext } from "../features/tabs";
 
 import {
-  useActiveNoteTab,
   usePublishVaultUi,
   useRecentsTracking,
   useVaultTree,
@@ -78,10 +79,16 @@ export function WorkspaceLayout({
   // The shell is the composition layer: it owns the one vault-tree instance and
   // the one controller, then publishes them for registry-mounted views.
   const tree = useVaultTree(initialOpenFolders);
-  const activeNote = useActiveNoteStore((s) => s.activeNote);
-  const activeNoteBacklinks = useActiveNoteStore((s) => s.activeNoteBacklinks);
-  const activeNoteTab = useActiveNoteTab();
+  const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
   const closeTabForWorkspace = useTabsStore((s) => s.closeTab);
+  const editorInterface = useMemo(
+    () => ({
+      activeNote: activeNotePath ? { path: activeNotePath, name: "" } : null,
+      activeNoteTab: null,
+      closeTab: closeTabForWorkspace,
+    }),
+    [activeNotePath, closeTabForWorkspace],
+  );
   const workspace = useWorkspace({
     vaultPath,
     treeNodes: tree.treeNodes,
@@ -91,11 +98,7 @@ export function WorkspaceLayout({
     refreshTree: tree.refreshTree,
     openNote,
     mutations,
-    editor: {
-      activeNote,
-      activeNoteTab,
-      closeTab: closeTabForWorkspace,
-    },
+    editor: editorInterface,
   });
   // Same shape the deleted AppContext exposed, assembled here explicitly so
   // every field has an obvious owner.
@@ -104,9 +107,21 @@ export function WorkspaceLayout({
       ...tree,
       ...workspace,
       vaultPath,
-      activeNote,
-      activeNoteBacklinks,
-      activeNoteTab,
+      get activeNote() {
+        return useActiveNoteStore.getState().activeNote;
+      },
+      get activeNoteBacklinks() {
+        return useActiveNoteStore.getState().activeNoteBacklinks;
+      },
+      get activeNoteTab() {
+        const activeNotePath = useActiveNoteStore.getState().activeNote?.path;
+        if (!activeNotePath) return null;
+        const s = useTabsStore.getState();
+        const leaf = findLeaf(s.root, s.activePaneId);
+        return leaf
+          ? getTabByPath(leaf.tabGroup.tabIds, s.tabs, activeNotePath)
+          : null;
+      },
       findLinkTarget,
       revealFolder,
       openNote,
@@ -116,9 +131,6 @@ export function WorkspaceLayout({
       tree,
       workspace,
       vaultPath,
-      activeNote,
-      activeNoteBacklinks,
-      activeNoteTab,
     ],
   );
   usePublishVaultUi(vaultPath, workspace);
@@ -148,10 +160,11 @@ export function WorkspaceLayout({
     return startEditorContextSync();
   }, []);
 
-  const activePath = ws.activeNote?.path ?? null;
   useEffect(() => {
-    setTaskContext({ getActivePath: () => activePath });
-  }, [activePath]);
+    setTaskContext({
+      getActivePath: () => useActiveNoteStore.getState().activeNote?.path ?? null,
+    });
+  }, []);
   const previewDeps = usePreviewDeps(ws, viewServices);
 
   // Stable render callback: it must NOT close over dock collapse state or any
@@ -328,7 +341,7 @@ export function WorkspaceLayout({
           onCreateNote={ws.createNoteFromQuery}
           previewDeps={previewDeps}
           taskModal={{
-            getActivePath: () => ws.activeNote?.path ?? null,
+            getActivePath: () => useActiveNoteStore.getState().activeNote?.path ?? null,
           }}
           vaultPath={ws.vaultPath}
         />

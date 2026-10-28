@@ -7,7 +7,7 @@ import {
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
 import { type ViewProps, useViewServices } from "@workspace/views";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useLatestRef } from "./useLatestRef";
 import { useNoteIO } from "./useNoteIO";
@@ -17,7 +17,7 @@ import {
 } from "../lib/controller";
 import { decideReconcileAction } from "../lib/reconcile";
 import { editorControllerRegistry } from "../lib/registry";
-import { useActiveNoteStore, useTableCursorStore } from "../store";
+import { useTableCursorStore } from "../store";
 
 /**
  * Orchestrates the Markdown editor leaf: constructs the controller once,
@@ -76,18 +76,11 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
 
   // Tab changes: capture the outgoing tab's scroll, flush its unsaved
   // edits, then show the new tab (cached state or disk read).
-  useEffect(() => {
+  // Run in layout effect so showTab starts synchronously at DOM commit,
+  // rather than waiting for passive effect queue flush (~9ms delay).
+  useLayoutEffect(() => {
     const t = tabRef.current;
-
-    // The outgoing document's edits are flushed by `showTab` itself (it writes
-    // the document it is leaving, keyed by that document). Flushing here as
-    // well launched a second, racing write of the same path.
-
     controller.setCurrentTab(t);
-
-    useActiveNoteStore
-      .getState()
-      .setActiveNote({ path: t.path, name: t.title });
     void controller.showTab(t);
   }, [tab.id, tab.path, tab.line, controller, tabRef]);
 

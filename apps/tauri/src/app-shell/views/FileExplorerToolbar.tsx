@@ -32,7 +32,7 @@ import { useActiveNoteStore } from "../../features/editor";
 
 export function FileExplorerToolbar() {
   const controller = useVaultUiStore((s) => s.controller);
-  const activeNote = useActiveNoteStore((s) => s.activeNote);
+  const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
   const { openFolders, expandAll, collapseAll, treeNodes, openFolder, sortOrder, setSortOrder } =
     useVaultTree();
 
@@ -42,8 +42,8 @@ export function FileExplorerToolbar() {
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
 
   const revealActiveFile = useCallback(() => {
-    if (!activeNote?.path || !controller) return;
-    const node = treeNodes.find((n) => n.path === activeNote.path);
+    if (!activeNotePath || !controller) return;
+    const node = treeNodes.find((n) => n.path === activeNotePath);
     if (!node) return;
 
     const lastSlash = Math.max(
@@ -54,14 +54,14 @@ export function FileExplorerToolbar() {
       openFolder(node.path.slice(0, lastSlash));
     }
     controller.selectNode(node.path);
-  }, [activeNote?.path, treeNodes, openFolder, controller]);
+  }, [activeNotePath, treeNodes, openFolder, controller]);
 
   // Keep tree node revealed when auto-reveal mode is active
   useEffect(() => {
-    if (autoReveal && activeNote?.path) {
+    if (autoReveal && activeNotePath) {
       revealActiveFile();
     }
-  }, [autoReveal, activeNote?.path, revealActiveFile]);
+  }, [autoReveal, activeNotePath, revealActiveFile]);
 
   // The toolbar is inert until the shell has published the controller.
   if (!controller) return null;
