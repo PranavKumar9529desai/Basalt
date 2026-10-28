@@ -2,6 +2,7 @@ import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
+import { COLOR_EMOJIS } from "../input/formatting";
 import type { DecorationCollector, DecorationContext } from "./types";
 
 /** Count trailing spaces after a position on the same line (no sliceString calls). */
@@ -114,7 +115,18 @@ export function handleMarkHidingNode(
   if (isTouching) {
     collector.addMark(node.from, node.to, "cm-live-inline-mark");
   } else {
-    collector.addMark(node.from, node.to, "cm-live-hide");
+    let hideTo = node.to;
+    // Hide color emoji alongside opening delimiter so raw emoji circle never renders in text
+    if (name === "HighlightMark" && node.from === spanFrom && ctx.state) {
+      const after = ctx.state.sliceDoc(node.to, node.to + 4);
+      for (const emoji of COLOR_EMOJIS) {
+        if (after.startsWith(emoji)) {
+          hideTo += emoji.length;
+          break;
+        }
+      }
+    }
+    collector.addMark(node.from, hideTo, "cm-live-hide");
   }
 
   return true;

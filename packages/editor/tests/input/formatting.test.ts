@@ -107,6 +107,18 @@ describe("AST-driven inline formatting", () => {
     formatHighlight(view2);
     expect(view2.state.doc.toString()).toBe("==highlight== this");
   });
+  it("formats colored highlight when color marker is provided", () => {
+    const view = createEditor("colored highlight", 0, 7);
+    formatHighlight(view, "🔴");
+    expect(view.state.doc.toString()).toBe("==🔴colored== highlight");
+  });
+
+  it("swaps color on an already-highlighted span", () => {
+    const view = createEditor("==🔴red text==", 4, 12);
+    formatHighlight(view, "🟢");
+    expect(view.state.doc.toString()).toBe("==🟢red text==");
+  });
+
 
   it("italicizes entire selected bold text into bold-italic without stripping bold", () => {
     const view = createEditor("**entire bold**", 0, 15); // entire token selected
