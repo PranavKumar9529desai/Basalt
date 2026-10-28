@@ -1,9 +1,11 @@
-import { use } from "react";
+import { use, useCallback } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import type { FlatTreeNode } from "../../features/vault";
 import { FileTree } from "../../features/vault";
 import { useVaultTree, useVaultUiStore } from "../../shared";
 import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
+import { isMarkdownPath } from "@workspace/ui";
+import { prefetchNote } from "../../features/editor";
 
 export function FileTreeContainer() {
   const data = useLoaderData({ strict: false }) as
@@ -19,6 +21,15 @@ export function FileTreeContainer() {
   const mutations = useVaultUiStore((s) => s.mutations);
   const selectedIds = useVaultUiStore((s) => s.selection?.selectedIds);
   const { isDraggingFile, handleFilePointerDown } = useFileDrag();
+  const handleDragStart = useCallback(
+    (node: FlatTreeNode, e: React.PointerEvent) => {
+      if (node.kind !== "folder" && node.path && isMarkdownPath(node.path)) {
+        void prefetchNote(node.path).catch(() => {});
+      }
+      handleFilePointerDown(node, e);
+    },
+    [handleFilePointerDown],
+  );
   if (!controller || !mutations || !selectedIds) return null;
   return (
     <>
@@ -37,7 +48,7 @@ export function FileTreeContainer() {
         renamingNode={mutations.renamingNode}
         onCommitRename={controller.handleCommitRename}
         onCancelRename={controller.handleCancelRename}
-        onDragStart={handleFilePointerDown}
+        onDragStart={handleDragStart}
       />
       {isDraggingFile && <FileDragGhost />}
     </>

@@ -83,8 +83,12 @@ export function WorkspaceLayout({
   const closeTabForWorkspace = useTabsStore((s) => s.closeTab);
   const editorInterface = useMemo(
     () => ({
-      activeNote: activeNotePath ? { path: activeNotePath, name: "" } : null,
-      activeNoteTab: null,
+      activeNote: activeNotePath
+        ? {
+            path: activeNotePath,
+            name: useActiveNoteStore.getState().activeNote?.name ?? "",
+          }
+        : null,
       closeTab: closeTabForWorkspace,
     }),
     [activeNotePath, closeTabForWorkspace],

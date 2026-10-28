@@ -9,12 +9,14 @@
  *
  * Subscribing here keeps that state local to the one bar that needs it.
  */
-import { type DragEvent } from "react";
+import { useCallback, type DragEvent } from "react";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
 import { TabsBar } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import { isMacPlatform, isWindowsPlatform } from "./WindowControls";
+import { isMarkdownPath } from "@workspace/ui";
+import { prefetchNote } from "../features/editor";
 
 export interface PaneTopBarProps {
   paneId: string;
@@ -34,6 +36,12 @@ export function PaneTopBar({
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
 
+  const handleTabPointerDown = useCallback((tabId: string) => {
+    const tab = useTabsStore.getState().tabs[tabId];
+    if (tab?.path && isMarkdownPath(tab.path)) {
+      void prefetchNote(tab.path).catch(() => {});
+    }
+  }, []);
   return (
     <div className="relative min-w-0 shrink-0">
       <TabsBar
@@ -41,6 +49,7 @@ export function PaneTopBar({
         onSelectTab={onSelectTab}
         onCloseTab={onCloseTab}
         onPinToggle={onPinToggle}
+        onTabPointerDown={handleTabPointerDown}
         className={
           rightCollapsed ? (isWindowsPlatform() ? "pr-[174px]" : "pr-[40px]") : ""
         }

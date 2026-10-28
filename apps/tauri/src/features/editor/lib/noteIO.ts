@@ -34,38 +34,21 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
 }
 
 /**
- * In-flight single-flight map and short-lived in-memory read cache.
- * Avoids duplicate concurrent open_note calls and provides immediate
- * memory-speed reads for rapid tab switching or pre-fetched notes.
+ * In-flight single-flight map for active open_note requests.
+ * Deduplicates concurrent and speculative pre-reads across the CEF bridge
+ * without introducing a secondary in-memory cache above Rust Moka.
  */
 const readFlight = new SingleFlight<string>();
-const readCache = new Map<string, { content: string; timestamp: number }>();
-const READ_CACHE_TTL_MS = 5000;
 
 export function prefetchNote(path: string): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
-  const cached = readCache.get(path);
-  if (cached && Date.now() - cached.timestamp < READ_CACHE_TTL_MS) {
-    return Promise.resolve(cached.content);
-  }
-  return readFlight.do(path, () =>
-    invoke<string>("open_note", { path }).then((content) => {
-      readCache.set(path, { content, timestamp: Date.now() });
-      if (readCache.size > 50) {
-        const oldest = readCache.keys().next().value;
-        if (oldest) readCache.delete(oldest);
-      }
-      return content;
-    }),
-  );
+  return readFlight.do(path, () => invoke<string>("open_note", { path }));
 }
 
 export function invalidateNoteCache(path?: string): void {
   if (path) {
-    readCache.delete(path);
     readFlight.forget(path);
   } else {
-    readCache.clear();
     readFlight.clear();
   }
 }

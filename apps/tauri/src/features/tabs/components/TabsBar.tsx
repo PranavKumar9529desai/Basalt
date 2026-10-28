@@ -19,6 +19,7 @@ export interface TabsBarProps {
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onPinToggle: (tabId: string) => void;
+  onTabPointerDown?: (tabId: string) => void;
   /** Extra content rendered at the far left of the tab bar (e.g. platform traffic light spacer). */
   leftSlot?: ReactNode;
   /** Extra content rendered at the far right of the tab bar (overflow + this). */
@@ -34,6 +35,7 @@ export function TabsBar({
   onSelectTab,
   onCloseTab,
   onPinToggle,
+  onTabPointerDown: onTabPointerDownProp,
   leftSlot,
   rightSlot,
   className,
@@ -90,11 +92,12 @@ export function TabsBar({
     [tabRefs, activeTabId, hoverTarget, resolvedPaneId],
   );
   const onTabPointerDown = useCallback(
-    (tabId: string, event: PointerEvent<HTMLElement>) =>
-      tabDnD.handleTabPointerDown(tabId, event),
-    [tabDnD],
+    (tabId: string, event: PointerEvent<HTMLElement>) => {
+      onTabPointerDownProp?.(tabId);
+      return tabDnD.handleTabPointerDown(tabId, event);
+    },
+    [tabDnD, onTabPointerDownProp],
   );
-
   const onSelect = useCallback(
     (tabId: string) => onSelectTab(tabId),
     [onSelectTab],

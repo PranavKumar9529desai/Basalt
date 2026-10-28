@@ -33,7 +33,7 @@ export async function openNote(
   path: string,
   lineOrOptions?: number | OpenNoteOptions,
 ): Promise<string | null> {
-  void prefetchNote(path);
+  void prefetchNote(path).catch(() => {});
   const opts: OpenNoteOptions =
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }

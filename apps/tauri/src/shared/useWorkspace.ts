@@ -20,8 +20,8 @@ import { useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
 import type { TabModel } from "../features/tabs";
-import { useTabsStore } from "../features/tabs";
-import { editorControllerRegistry } from "../features/editor";
+import { useTabsStore, findLeaf, getTabByPath } from "../features/tabs";
+import { editorControllerRegistry, useActiveNoteStore } from "../features/editor";
 import type { FlatTreeNode } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import type { UseVaultMutationsReturn } from "../features/vault";
@@ -37,7 +37,7 @@ interface NoteSelection {
 
 interface EditorInterface {
   activeNote: NoteSelection | null;
-  activeNoteTab: TabModel | null;
+  activeNoteTab?: TabModel | null;
   closeTab: (tabId: string, opts: { force: boolean }) => void;
 }
 
@@ -99,7 +99,17 @@ export function useWorkspace({
 
   // closeNote — single pane, just close the tab directly.
   const closeNote = useCallback(() => {
-    const tab = activeNoteTab;
+    const tab =
+      activeNoteTab ??
+      (() => {
+        const activePath = useActiveNoteStore.getState().activeNote?.path;
+        if (!activePath) return null;
+        const s = useTabsStore.getState();
+        const leaf = findLeaf(s.root, s.activePaneId);
+        return leaf
+          ? getTabByPath(leaf.tabGroup.tabIds, s.tabs, activePath)
+          : null;
+      })();
     if (!tab) return;
     closeTab(tab.id, { force: true });
   }, [activeNoteTab, closeTab]);

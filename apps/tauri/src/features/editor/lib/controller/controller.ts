@@ -886,11 +886,11 @@ export class EditorController {
       this.queueDocStats(cached.doc.toString());
       this.applySelectionStats(cached);
       this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
-      this.onDocumentReady?.();
       useActiveNoteStore.getState().setActiveNote({
         path: t.path,
         name: t.title,
       });
+      this.onDocumentReady?.();
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
         title: t.title,
@@ -955,11 +955,11 @@ export class EditorController {
         }
       });
       noteOpenTrace.mark("showTab ready");
-      this.onDocumentReady?.();
       useActiveNoteStore.getState().setActiveNote({
         path: t.path,
         name: t.title,
       });
+      this.onDocumentReady?.();
       // Notify active note changed after the note is loaded and ready
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
