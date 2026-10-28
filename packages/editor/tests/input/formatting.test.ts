@@ -108,28 +108,12 @@ describe("AST-driven inline formatting", () => {
     expect(view2.state.doc.toString()).toBe("==highlight== this");
   });
 
-  it("formats colored highlight when color marker is provided", () => {
-    const view = createEditor("colored highlight", 0, 7);
-    formatHighlight(view, "🔴");
-    expect(view.state.doc.toString()).toBe("==🔴colored== highlight");
-  });
   it("italicizes entire selected bold text into bold-italic without stripping bold", () => {
     const view = createEditor("**entire bold**", 0, 15); // entire token selected
     formatItalic(view);
     expect(view.state.doc.toString()).toBe("***entire bold***");
   });
 
-  it("unwraps colored highlight completely without leaving orphaned emoji", () => {
-    const view = createEditor("==🔴colored text==", 0, 18);
-    formatHighlight(view);
-    expect(view.state.doc.toString()).toBe("colored text");
-  });
-
-  it("swaps color on an already-highlighted span", () => {
-    const view = createEditor("==🔴red text==", 4, 12);
-    formatHighlight(view, "🟢");
-    expect(view.state.doc.toString()).toBe("==🟢red text==");
-  });
 
   it("cycles heading levels", () => {
     const view = createEditor("Header text", 0, 0);

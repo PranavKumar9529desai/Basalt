@@ -413,43 +413,8 @@ export function formatCode(view: EditorView): boolean {
   return toggleInlineFormat(view, "code");
 }
 
-/** Toggle highlight formatting (`==` or with optional color). */
-export function formatHighlight(
-  view: EditorView,
-  colorMarker?: string,
-): boolean {
-  if (colorMarker) {
-    const sel = view.state.selection.main;
-    const trimmed = trimSelectionBounds(view.state.doc, sel.from, sel.to);
-    const enclosing = findEnclosingFormatNode(
-      view.state,
-      trimmed.from,
-      trimmed.to,
-      INLINE_FORMATS.highlight,
-    );
-    if (enclosing) {
-      // Node already highlighted: swap the color emoji or insert it
-      const sliceAfterDelim = view.state.sliceDoc(enclosing.from + 2, enclosing.from + 5);
-      let existingEmojiLen = 0;
-      for (const emoji of COLOR_EMOJIS) {
-        if (sliceAfterDelim.startsWith(emoji)) {
-          existingEmojiLen = emoji.length;
-          break;
-        }
-      }
-      view.dispatch({
-        changes: {
-          from: enclosing.from + 2,
-          to: enclosing.from + 2 + existingEmojiLen,
-          insert: colorMarker,
-        },
-        userEvent: "format.highlightColor",
-      });
-      view.focus();
-      return true;
-    }
-    return toggleInlineFormat(view, "highlight", `==${colorMarker}`, "==");
-  }
+/** Toggle highlight formatting (`==`). */
+export function formatHighlight(view: EditorView): boolean {
   return toggleInlineFormat(view, "highlight");
 }
 

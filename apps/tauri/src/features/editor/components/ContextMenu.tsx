@@ -22,15 +22,6 @@ import {
 } from "@tabler/icons-react";
 import { useCallback, useMemo } from "react";
 
-const HIGHLIGHT_OPTIONS = [
-  { id: "editor:highlight", name: "Default", colorVar: "var(--sat-highlight-bg, #facc15)" },
-  { id: "editor:highlight-red", name: "Red", colorVar: "var(--sat-state-error, #ef4444)" },
-  { id: "editor:highlight-orange", name: "Orange", colorVar: "var(--sat-state-warning, #f97316)" },
-  { id: "editor:highlight-yellow", name: "Yellow", colorVar: "var(--sat-highlight-yellow, #eab308)" },
-  { id: "editor:highlight-green", name: "Green", colorVar: "var(--sat-state-success, #22c55e)" },
-  { id: "editor:highlight-blue", name: "Blue", colorVar: "var(--sat-state-info, #3b82f6)" },
-  { id: "editor:highlight-purple", name: "Purple", colorVar: "var(--sat-accent-primary, #a855f7)" },
-];
 export interface ContextMenuProps {
   /** null = closed. Coordinates come from the CM contextMenu extension. */
   menuState: ContextMenuState | null;
@@ -128,25 +119,12 @@ export function ContextMenu({
                 <span>Strikethrough</span>
               </ContextMenuItem>
 
-              <ContextMenuSub>
-                <ContextMenuSubTrigger>
-                  <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                    <IconHighlight size={16} />
-                  </div>
-                  <span>Highlight</span>
-                </ContextMenuSubTrigger>
-                <ContextMenuSubContent className="min-w-36">
-                  {HIGHLIGHT_OPTIONS.map((opt) => (
-                    <ContextMenuItem key={opt.id} onClick={() => handleCommand(opt.id)}>
-                      <span
-                        className="mr-2 size-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: opt.colorVar }}
-                      />
-                      <span>{opt.name}</span>
-                    </ContextMenuItem>
-                  ))}
-                </ContextMenuSubContent>
-              </ContextMenuSub>
+              <ContextMenuItem onClick={() => handleCommand("editor:highlight")}>
+                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                  <IconHighlight size={16} />
+                </div>
+                <span>Highlight</span>
+              </ContextMenuItem>
 
               <ContextMenuSeparator />
 

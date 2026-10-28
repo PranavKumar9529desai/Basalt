@@ -7,20 +7,6 @@ import { parseWikiLinkTarget } from "../syntax/wiki-target";
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
  * `lastIndex` is not shared across calls (no state leakage between lines). */
 const TAG_RE = /#([a-zA-Z][a-zA-Z0-9/_-]*)/g;
-export const HIGHLIGHT_COLOR_BY_EMOJI: Record<string, string> = {
-  "🔴": "red",
-  "🟥": "red",
-  "🟠": "orange",
-  "🟧": "orange",
-  "🟡": "yellow",
-  "🟨": "yellow",
-  "🟢": "green",
-  "🟩": "green",
-  "🔵": "blue",
-  "🟦": "blue",
-  "🟣": "purple",
-  "🟪": "purple",
-};
 
 export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-inline-code": {
@@ -48,24 +34,7 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",
   },
-  ".cm-live-highlight-red": {
-    backgroundColor: "var(--sat-highlight-red, rgba(239, 68, 68, 0.28))",
-  },
-  ".cm-live-highlight-orange": {
-    backgroundColor: "var(--sat-highlight-orange, rgba(249, 115, 22, 0.28))",
-  },
-  ".cm-live-highlight-yellow": {
-    backgroundColor: "var(--sat-highlight-yellow, rgba(234, 179, 8, 0.28))",
-  },
-  ".cm-live-highlight-green": {
-    backgroundColor: "var(--sat-highlight-green, rgba(34, 197, 94, 0.28))",
-  },
-  ".cm-live-highlight-blue": {
-    backgroundColor: "var(--sat-highlight-blue, rgba(59, 130, 246, 0.28))",
-  },
-  ".cm-live-highlight-purple": {
-    backgroundColor: "var(--sat-highlight-purple, rgba(168, 85, 247, 0.28))",
-  },
+
   ".cm-live-strikethrough": {
     textDecoration: "line-through",
     opacity: "0.6",
@@ -155,17 +124,7 @@ export function handleInlineNode(
   }
 
   if (name === "Highlight") {
-    let highlightClass = "cm-live-highlight";
-    if (doc && node.from + 4 <= node.to) {
-      const leadingSlice = doc.sliceString(node.from + 2, node.from + 5);
-      for (const [emoji, color] of Object.entries(HIGHLIGHT_COLOR_BY_EMOJI)) {
-        if (leadingSlice.startsWith(emoji)) {
-          highlightClass += ` cm-live-highlight-${color}`;
-          break;
-        }
-      }
-    }
-    collector.addMark(node.from, node.to, highlightClass);
+    collector.addMark(node.from, node.to, "cm-live-highlight");
     return true;
   }
 
