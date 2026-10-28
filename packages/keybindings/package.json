@@ -11,7 +11,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@workspace/commands": "workspace:*"
+    "@workspace/commands": "workspace:*",
+    "@workspace/utils": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "catalog:default",

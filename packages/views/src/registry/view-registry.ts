@@ -1,3 +1,4 @@
+import { Emitter, type Event, type IDisposable } from "@workspace/utils";
 import {
  type AssociationMap,
  type EntryFacts,
@@ -16,27 +17,29 @@ const PRIORITY_RANK: Record<ViewPriority, number> = { option: 0, builtin: 1, def
  */
 export class ViewRegistry {
   private views = new Map<string, ViewDescriptor>();
-  private listeners = new Set<() => void>();
+  private _onDidChange = new Emitter<void>();
+
+  /** Event fired whenever views are registered or unregistered. */
+  readonly onDidChange: Event<void> = this._onDidChange.event;
 
   subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    const sub = this._onDidChange.event(listener);
+    return () => sub.dispose();
   }
 
   private notify(): void {
-    for (const listener of this.listeners) {
-      listener();
-    }
+    this._onDidChange.fire();
   }
 
-  register(view: ViewDescriptor): void {
+  register(view: ViewDescriptor): IDisposable {
     if (this.views.has(view.type)) {
       console.warn(`View "${view.type}" is already registered. Overwriting.`);
     }
     this.views.set(view.type, view);
     this.notify();
+    return {
+      dispose: () => this.unregister(view.type),
+    };
   }
 
   unregister(type: string): void {

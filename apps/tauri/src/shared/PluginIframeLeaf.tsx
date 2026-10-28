@@ -1,4 +1,5 @@
 import type { ViewProps } from "@workspace/views";
+import { useDisposables } from "@workspace/utils";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useTabsStore } from "../features/tabs";
@@ -94,6 +95,7 @@ export function PluginIframeLeaf({
   uiDir,
 }: PluginIframeLeafProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  const disposables = useDisposables();
   const [entryUrl, setEntryUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,28 +114,17 @@ export function PluginIframeLeaf({
       `${pluginId}:leaf:${tab.id}`,
       `${pluginId}:state`,
     ];
-    const unsub1 = pluginEventBus.on(channels[0], (payload) => {
-      post({
-        kind: "basalt:event",
-        name: channels[0],
-        payload,
-      });
-    });
-    const unsub2 = pluginEventBus.on(channels[1], (payload) => {
-      post({
-        kind: "basalt:event",
-        name: channels[1],
-        payload,
-      });
-    });
-    const unsub3 = pluginEventBus.on(channels[2], (payload) => {
-      post({
-        kind: "basalt:event",
-        name: channels[2],
-        payload,
-      });
-    });
-
+    for (const channel of channels) {
+      disposables.add(
+        pluginEventBus.on(channel, (payload) => {
+          post({
+            kind: "basalt:event",
+            name: channel,
+            payload,
+          });
+        }),
+      );
+    }
     // Iframe → host: guest-bound emits ride the existing webview→host bridge.
     const onMessage = (ev: MessageEvent) => {
       if (ev.source !== frame()) return;
@@ -189,7 +180,7 @@ export function PluginIframeLeaf({
         window.dispatchEvent(event);
       }
     };
-    window.addEventListener("message", onMessage);
+    disposables.addEventListener(window, "message", onMessage);
 
     // Theme change: re-post tokens whenever the host theme flips
     // (ThemeProvider swaps `data-theme`; tokens resolve live off `:root`).
@@ -201,15 +192,8 @@ export function PluginIframeLeaf({
       }
     });
     observer.observe(document.documentElement, { attributes: true });
-
-    return () => {
-      window.removeEventListener("message", onMessage);
-      observer.disconnect();
-      unsub1();
-      unsub2();
-      unsub3();
-    };
-  }, [pluginId, leafType, tab.id]);
+    disposables.add(() => observer.disconnect());
+  }, [pluginId, leafType, tab.id, disposables]);
 
   if (!entryUrl) return null;
   return (

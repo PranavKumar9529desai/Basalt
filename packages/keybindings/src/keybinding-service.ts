@@ -1,3 +1,4 @@
+import type { IDisposable } from "@workspace/utils";
 /**
  * KeybindingService — Keyboard shortcut registry and dispatcher (TS service).
  *
@@ -214,8 +215,11 @@ export class KeybindingService {
     return scopeManager;
   }
 
-  registerAction(name: string, handler: () => void): void {
+  registerAction(name: string, handler: () => void): IDisposable {
     this.actions.set(name, handler);
+    return {
+      dispose: () => this.unregisterAction(name),
+    };
   }
 
   unregisterAction(name: string): void {

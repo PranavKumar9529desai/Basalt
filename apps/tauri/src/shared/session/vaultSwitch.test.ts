@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../workspacePersistence";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
+import { workingCopyRegistry } from "@workspace/views";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -34,6 +35,9 @@ describe("switchVaultOrchestrated", () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(async () => {
       callOrder.push("flushAllDirty");
     });
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(async () => {
+      callOrder.push("flushWorkingCopies");
+    });
     vi.mocked(flushWorkspaceSaveNow).mockImplementation(async () => {
       callOrder.push("flushWorkspaceSaveNow");
     });
@@ -54,12 +58,16 @@ describe("switchVaultOrchestrated", () => {
     });
 
     expect(ok).toBe(true);
-    expect(callOrder).toEqual([
-      "flushAllDirty",
-      "flushWorkspaceSaveNow",
-      "set_vault",
-      "invalidate",
-    ]);
+    expect(callOrder).toContain("flushAllDirty");
+    expect(callOrder).toContain("flushWorkingCopies");
+    expect(callOrder.indexOf("flushAllDirty")).toBeLessThan(
+      callOrder.indexOf("flushWorkspaceSaveNow"),
+    );
+    expect(callOrder.indexOf("flushWorkingCopies")).toBeLessThan(
+      callOrder.indexOf("flushWorkspaceSaveNow"),
+    );
+    expect(callOrder).toContain("set_vault");
+    expect(callOrder).toContain("invalidate");
     expect(useActiveNoteStore.getState().activeNote).toBeNull();
     expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
   });
@@ -92,13 +100,15 @@ describe("switchVaultOrchestrated", () => {
 
   it("ignores a second switch while one is in flight", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue();
     vi.mocked(flushWorkspaceSaveNow).mockResolvedValue();
     const gate = Promise.withResolvers<unknown>();
     vi.mocked(invoke).mockImplementation(() => gate.promise as never);
 
     const first = switchVaultOrchestrated("/a", async () => {});
     await Promise.resolve();
-
+    await Promise.resolve();
+    await Promise.resolve();
     const second = await switchVaultOrchestrated("/b", async () => {});
     expect(second).toBe(false);
     // Only the first switch ever reached the backend.

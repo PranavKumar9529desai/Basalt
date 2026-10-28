@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../workspacePersistence";
 import { invalidateRouter } from "../routerInvalidator";
+import { workingCopyRegistry } from "@workspace/views";
 import type { BootResult } from "../../features/vault";
 
 export interface VaultSwitchState {
@@ -54,7 +55,10 @@ export async function switchVaultOrchestrated(
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 
     store.setStatus("Saving workspace…");
-    await editorControllerRegistry.flushAllDirty();
+    await Promise.all([
+      editorControllerRegistry.flushAllDirty(),
+      workingCopyRegistry.flushAllDirty(),
+    ]);
     await flushWorkspaceSaveNow();
 
     store.setStatus("Loading vault cache…");

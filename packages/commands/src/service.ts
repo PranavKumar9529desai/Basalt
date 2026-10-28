@@ -1,3 +1,4 @@
+import type { IDisposable } from "@workspace/utils";
 /**
  * CommandService — Centralized command registry (TS service, not React).
  *
@@ -36,7 +37,7 @@ export class CommandService {
     callback?: (...args: any[]) => void | Promise<void>,
     checkCallback?: CommandCheckCallback,
     getPaletteStep?: () => CommandPaletteStep,
-  ): void {
+  ): IDisposable {
     const meta = this.metadataById.get(id);
     const name = meta?.name ?? id;
     const category = meta?.category ?? "General";
@@ -44,7 +45,7 @@ export class CommandService {
     const icon = IconComponent
       ? createElement(IconComponent, { size: meta?.iconSize ?? 16 })
       : undefined;
-    this.register({
+    return this.register({
       id,
       name,
       category,
@@ -54,7 +55,7 @@ export class CommandService {
       getPaletteStep,
     });
   }
-  register(cmd: Command): void {
+  register(cmd: Command): IDisposable {
     if (this.commands.has(cmd.id)) {
       console.warn(`Command "${cmd.id}" is already registered. Overwriting.`);
     }
@@ -66,6 +67,9 @@ export class CommandService {
         category: cmd.category,
       });
     }
+    return {
+      dispose: () => this.unregister(cmd.id),
+    };
   }
   registerStepProvider(
     id: string,
