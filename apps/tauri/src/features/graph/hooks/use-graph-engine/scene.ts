@@ -45,10 +45,15 @@ export function initScene(ctx: EngineContext): Scene | null {
   const labelCtx = labelCanvas.getContext("2d");
   if (!labelCtx) return null;
 
-  const userOverride =
-    typeof localStorage !== "undefined"
-      ? localStorage.getItem("basalt_graph_engine")
-      : null;
+  let userOverride: string | null = null;
+  try {
+    userOverride =
+      typeof localStorage !== "undefined"
+        ? localStorage.getItem("basalt_graph_engine")
+        : null;
+  } catch {
+    userOverride = null;
+  }
 
   ctx.themeColorsRef.current = readThemeColors();
   const renderer = createRenderer(ctx, glCanvas);

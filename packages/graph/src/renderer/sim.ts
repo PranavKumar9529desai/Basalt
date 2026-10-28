@@ -444,7 +444,8 @@ export class GraphSim {
 
   pin(index: number, x: number, y: number): void {
     this.pinIndex = index;
-    this.pinPos = [x, y];
+    this.pinPos[0] = x;
+    this.pinPos[1] = y;
     this.setPosition(index, x, y);
   }
 
