@@ -1,3 +1,4 @@
+import { basename, dirname } from "@workspace/ui";
 import type { TagEntry } from "../types";
 
 export type TagTreeSortOrder =
@@ -38,15 +39,11 @@ export function buildTagTree(
     if (hit) return hit;
     const node: TagNode = { full, leaf, count: 0, entry: null, children: [] };
     byPath.set(full, node);
-    const slash = full.lastIndexOf("/");
-    if (slash === -1) {
+    const parentPath = dirname(full);
+    if (!parentPath) {
       roots.set(full, node);
     } else {
-      const parentPath = full.slice(0, slash);
-      const parent = getOrCreate(
-        parentPath,
-        parentPath.slice(parentPath.lastIndexOf("/") + 1),
-      );
+      const parent = getOrCreate(parentPath, basename(parentPath));
       if (!parent.children.some((child) => child.full === node.full)) {
         parent.children.push(node);
       }
@@ -54,7 +51,7 @@ export function buildTagTree(
     return node;
   };
   for (const entry of tags) {
-    const node = getOrCreate(entry.tag, entry.tag.split("/").pop() ?? entry.tag);
+    const node = getOrCreate(entry.tag, basename(entry.tag));
     node.entry = entry;
   }
   const aggregate = (node: TagNode): number => {

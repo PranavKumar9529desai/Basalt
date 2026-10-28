@@ -7,6 +7,7 @@
 export { cn } from "./lib/utils";
 export {
   basename,
+  dirname,
   extensionOf,
   migrateLegacyVaultPath,
   LEAF_EXTENSIONS,
@@ -31,4 +32,16 @@ export {
   ASSET_VIEW_EXTENSIONS,
 } from "./lib/media";
 export type { AssetKind, AssetSurface } from "./lib/media";
-export { formatSize } from "./lib/format";
+export {
+  formatSize,
+  formatRelativeTimestamp,
+  formatDateDisplay,
+  type FormatTimestampOptions,
+} from "./lib/format";
+export {
+  DisposableStore,
+  toDisposable,
+  useDisposables,
+  type IDisposable,
+  type DisposableLike,
+} from "./lib/disposable";

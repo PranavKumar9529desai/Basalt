@@ -1,3 +1,4 @@
+import { dirname } from "@workspace/ui";
 import type { FileSortOrder, FlatTreeNode, SortOption } from "../types";
 
 export type { FileSortOrder, SortOption };
@@ -27,8 +28,7 @@ export function sortFlatTree(
   // Group nodes by parent relPath
   const byParent = new Map<string, FlatTreeNode[]>();
   for (const node of nodes) {
-    const lastSlash = Math.max(node.path.lastIndexOf("/"), node.path.lastIndexOf("\\"));
-    const parentRel = lastSlash === -1 ? "" : node.path.slice(0, lastSlash);
+    const parentRel = dirname(node.path);
     let list = byParent.get(parentRel);
     if (!list) {
       list = [];

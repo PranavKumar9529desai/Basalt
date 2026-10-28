@@ -5,7 +5,7 @@ interface DigitalClockProps {
 }
 
 export function DigitalClock({ use24Hour = false }: DigitalClockProps) {
-  const [time, setTime] = useState(new Date());
+  const [time, setTime] = useState(() => new Date());
 
   useEffect(() => {
     const timer = setInterval(() => {

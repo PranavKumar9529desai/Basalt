@@ -12,7 +12,7 @@ import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Badge } from "@workspace/ui/components/ui/badge";
-import { basename } from "@workspace/ui";
+import { basename, dirname, formatRelativeTimestamp } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
 
 export interface FileRecoveryModalProps {
@@ -52,29 +52,13 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
     }
   };
 
-  const formatTimestamp = (ts: number) => {
-    const d = new Date(ts);
-    const now = new Date();
-    const isToday = d.toDateString() === now.toDateString();
-    const timeStr = d.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-    if (isToday) {
-      return `Today at ${timeStr}`;
-    }
-    return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} • ${timeStr}`;
-  };
+  const formatTimestamp = (ts: number) =>
+    formatRelativeTimestamp(ts, { includeSeconds: true });
 
-  const formatPathDisplay = (fullPath: string) => {
-    const name = basename(fullPath);
-    const dir = fullPath.slice(
-      0,
-      Math.max(0, fullPath.length - name.length - 1),
-    );
-    return { name, dir };
-  };
+  const formatPathDisplay = (fullPath: string) => ({
+    name: basename(fullPath),
+    dir: dirname(fullPath),
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

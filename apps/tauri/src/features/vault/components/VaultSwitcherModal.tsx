@@ -10,6 +10,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Badge } from "@workspace/ui/components/ui/badge";
+import { formatRelativeTimestamp } from "@workspace/ui";
 import { useVaultSwitcher } from "../hooks/useVaultSwitcher";
 
 export interface VaultSwitcherModalProps {
@@ -52,20 +53,8 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
     await removeVault(id);
   };
 
-  const formatLastOpened = (ts: number) => {
-    if (!ts) return "Never opened";
-    const d = new Date(ts * 1000);
-    const now = new Date();
-    const isToday = d.toDateString() === now.toDateString();
-    if (isToday) {
-      return `Today at ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-    }
-    return d.toLocaleDateString([], {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const formatLastOpened = (ts: number) =>
+    formatRelativeTimestamp(ts, { fallback: "Never opened" });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

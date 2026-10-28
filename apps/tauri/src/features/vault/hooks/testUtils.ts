@@ -1,3 +1,4 @@
+import { basename } from "@workspace/ui";
 import { vi } from "vitest";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { FlatTreeNode } from "../types";
@@ -26,7 +27,7 @@ export function node(
   path: string,
   kind: "file" | "folder",
   depth = 0,
-  name = path.split("/").pop() ?? path,
+  name = basename(path) || path,
 ): FlatTreeNode {
   return { path, name, kind, depth, childCount: 0 };
 }

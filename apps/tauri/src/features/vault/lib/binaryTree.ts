@@ -1,3 +1,4 @@
+import { basename } from "@workspace/ui";
 import type { DocumentKind } from "@workspace/views";
 import type { FlatTreeNode } from "../types";
 
@@ -83,11 +84,7 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
     const leafKind = LEAF_KIND_BY_TAG[leafTag];
     // Tags 6+ are never written by the Rust encoder; unknown tags decode to undefined.
 
-    const slashIdx = Math.max(
-      relPath.lastIndexOf("/"),
-      relPath.lastIndexOf("\\"),
-    );
-    const name = slashIdx === -1 ? relPath : relPath.slice(slashIdx + 1);
+    const name = basename(relPath);
     const path = relPath;
 
     nodes.push({

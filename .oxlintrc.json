@@ -33,6 +33,8 @@
     "basalt/no-deep-feature-imports": "error",
     // Protect startup TTI — shell/shared/routes must never statically import heavy vendor runtimes.
     "basalt/no-heavy-vendor-in-shell": "error",
+    // Path parsing enforcement (CONVENTIONS §3) — use @workspace/ui path utils.
+    "basalt/no-adhoc-path-parsing": "error",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [
       "error",

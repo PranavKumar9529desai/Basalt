@@ -12,9 +12,8 @@ import { openPeriodicNoteAt } from "./usePeriodicNotes";
  * Mirrors `dailies:open-today` (useShellCommands) but for an arbitrary date.
  */
 export function useCalendar(openNote: (path: string, line?: number) => void) {
-  const now = new Date();
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1); // 1-12
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [month, setMonth] = useState(() => new Date().getMonth() + 1); // 1-12
 
   const folder = getSetting("dailyNotesFolder");
   const dateFormat = getSetting("dailyNoteDateFormat");

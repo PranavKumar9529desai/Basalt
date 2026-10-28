@@ -443,6 +443,78 @@ const noHeavyVendorInShell = {
   },
 };
 
+/**
+ * Rule: no-adhoc-path-parsing
+ *
+ * Catches ad-hoc path parsing in apps/tauri/src/ such as:
+ *  - `.split("/").pop()` or `.split("\\").pop()`
+ *  - `.lastIndexOf("/")` or `.lastIndexOf("\\")`
+ *
+ * Developers and agents must import canonical utilities from @workspace/ui
+ * (`basename`, `dirname`, `stemOf`, `normalizePath`) instead (CONVENTIONS §3).
+ */
+const noAdhocPathParsing = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(SRC_APPS)) return {};
+    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (file.includes("/benchmarks/")) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (!callee || callee.type !== "MemberExpression") return;
+
+        const propertyName = callee.property?.name;
+
+        // Case 1: .split("/").pop()
+        if (propertyName === "pop") {
+          const innerCall = callee.object;
+          if (
+            innerCall &&
+            innerCall.type === "CallExpression" &&
+            innerCall.callee?.type === "MemberExpression" &&
+            innerCall.callee.property?.name === "split"
+          ) {
+            const firstArg = innerCall.arguments?.[0];
+            if (
+              firstArg &&
+              firstArg.type === "Literal" &&
+              (firstArg.value === "/" || firstArg.value === "\\")
+            ) {
+              context.report({
+                node,
+                message:
+                  `Ad-hoc path parsing detected (.split("${firstArg.value}").pop()). ` +
+                  `Import basename() from @workspace/ui instead (CONVENTIONS §3).`,
+              });
+              return;
+            }
+          }
+        }
+
+        // Case 2: .lastIndexOf("/") or .lastIndexOf("\\")
+        if (propertyName === "lastIndexOf") {
+          const firstArg = node.arguments?.[0];
+          if (
+            firstArg &&
+            firstArg.type === "Literal" &&
+            (firstArg.value === "/" || firstArg.value === "\\")
+          ) {
+            context.report({
+              node,
+              message:
+                `Ad-hoc path parsing detected (.lastIndexOf("${firstArg.value}")). ` +
+                `Import basename() or dirname() from @workspace/ui instead (CONVENTIONS §3).`,
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -455,5 +527,6 @@ export default {
     "no-strip-vocabulary": noStripVocabulary,
     "no-deep-feature-imports": noDeepFeatureImports,
     "no-heavy-vendor-in-shell": noHeavyVendorInShell,
+    "no-adhoc-path-parsing": noAdhocPathParsing,
   },
 };

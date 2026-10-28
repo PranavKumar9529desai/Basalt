@@ -16,7 +16,7 @@ const ROMAN_NUMERALS = [
 ];
 
 export function AnalogClock() {
-  const [time, setTime] = useState(new Date());
+  const [time, setTime] = useState(() => new Date());
 
   useEffect(() => {
     const tick = () => {

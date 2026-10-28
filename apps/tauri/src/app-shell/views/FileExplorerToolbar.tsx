@@ -20,6 +20,7 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
+import { dirname } from "@workspace/ui";
 import { useCallback, useEffect } from "react";
 import {
   setSetting,
@@ -46,12 +47,9 @@ export function FileExplorerToolbar() {
     const node = treeNodes.find((n) => n.path === activeNote.path);
     if (!node) return;
 
-    const lastSlash = Math.max(
-      node.path.lastIndexOf("/"),
-      node.path.lastIndexOf("\\"),
-    );
-    if (lastSlash !== -1) {
-      openFolder(node.path.slice(0, lastSlash));
+    const parentDir = dirname(node.path);
+    if (parentDir) {
+      openFolder(parentDir);
     }
     controller.selectNode(node.path);
   }, [activeNote?.path, treeNodes, openFolder, controller]);

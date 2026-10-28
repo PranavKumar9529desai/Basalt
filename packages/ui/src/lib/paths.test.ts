@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   basename,
+  dirname,
   extensionOf,
   migrateLegacyVaultPath,
   isCalendarPath,
@@ -29,6 +30,25 @@ describe("paths utility", () => {
 
     it("handles empty path", () => {
       expect(basename("")).toBe("");
+    });
+  });
+
+  describe("dirname", () => {
+    it("extracts directory from POSIX path", () => {
+      expect(dirname("folder/subfolder/note.md")).toBe("folder/subfolder");
+    });
+
+    it("extracts directory from Windows path", () => {
+      expect(dirname("folder\\subfolder\\note.md")).toBe("folder/subfolder");
+    });
+
+    it("returns empty string for root-level files", () => {
+      expect(dirname("note.md")).toBe("");
+      expect(dirname("/note.md")).toBe("");
+    });
+
+    it("handles empty path", () => {
+      expect(dirname("")).toBe("");
     });
   });
 

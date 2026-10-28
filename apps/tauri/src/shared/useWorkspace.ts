@@ -25,7 +25,7 @@ import { editorControllerRegistry } from "../features/editor";
 import type { FlatTreeNode } from "../features/vault";
 import { useVaultController } from "../features/vault";
 import type { UseVaultMutationsReturn } from "../features/vault";
-import { isMarkdownPath } from "@workspace/ui";
+import { basename, isMarkdownPath } from "@workspace/ui";
 import { useSetting } from "../features/settings";
 
 interface NoteSelection {
@@ -145,7 +145,7 @@ export function useWorkspace({
         );
         if (!source) continue;
         const suffix =
-          tab.path.slice(source.length) || `/${source.split("/").pop()}`;
+          tab.path.slice(source.length) || `/${basename(source)}`;
         moves.push({
           from: tab.path,
           to: `${destinationPath}${suffix}`.replace(/^\/+/, ""),

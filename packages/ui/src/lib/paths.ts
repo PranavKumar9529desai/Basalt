@@ -19,6 +19,24 @@ export function basename(path: string): string {
 }
 
 /**
+ * Returns the parent directory path, or `""` if at the root.
+ * Mirror of Rust `VaultPath::parent()`.
+ *
+ * @example
+ * dirname("docs/notes/meeting.md") // "docs/notes"
+ * dirname("notes\\ideas.canvas")   // "notes"
+ * dirname("meeting.md")            // ""
+ * dirname("")                      // ""
+ */
+export function dirname(path: string): string {
+  if (!path) return "";
+  const normalized = path.replace(/\\/g, "/");
+  const lastSlash = normalized.lastIndexOf("/");
+  if (lastSlash <= 0) return "";
+  return normalized.slice(0, lastSlash);
+}
+
+/**
  * Returns the file stem (filename without its trailing extension).
  *
  * @example

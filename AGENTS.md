@@ -208,7 +208,9 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 - **🚫 No cross-feature or upward imports** — features never import each other; features NEVER import `shared/` or `app-shell/`; wiring goes through `shared/` (types-only exception via `types.ts`)
 - **Every feature folder has `index.ts`** — the only legal import surface for other layers
 - **Standard layout**: `lib/commands.ts` for commands; `lib/` for non-component context/helpers; named exports only (no `export default`)
-- **Shared path utilities**: always use `{ basename, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing
+- **Shared path utilities**: always use `{ basename, dirname, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing (machine-enforced by `basalt/no-adhoc-path-parsing`)
+- **Shared formatting utilities**: use `{ formatSize, formatRelativeTimestamp, formatDateDisplay }` from `@workspace/ui` (`src/lib/format.ts`) rather than hand-rolling timestamp / relative time formats or calling impure `new Date()` directly during render
+- **Lifecycle subscriptions & disposables**: use `useDisposables()` or `DisposableStore` from `@workspace/ui` (`src/lib/disposable.ts`) for registering event listeners and Tauri unlisten callbacks to ensure clean LIFO teardown without memory leaks
 
 ---
 
@@ -313,6 +315,9 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 | ------------------------------------- | --------------------------------------------------------------------------- |
 | Create a visual component             | `packages/ui/src/components/`                                               |
 | Add a shadcn primitive                | `packages/ui/src/components/ui/`                                            |
+| Shared path operations (`basename`, `dirname`, `stemOf`) | `@workspace/ui` (`src/lib/paths.ts`) |
+| Shared formatting (`formatSize`, `formatRelativeTimestamp`) | `@workspace/ui` (`src/lib/format.ts`) |
+| Lifecycle cleanup (`DisposableStore`, `useDisposables`) | `@workspace/ui` (`src/lib/disposable.ts`) |
 | Add tab/pane business logic           | `apps/tauri/src/features/tabs/`                                             |
 | Add editor business logic             | `apps/tauri/src/features/editor/`                                           |
 | Add graph view/leaf UI + engine       | `apps/tauri/src/features/graph/`                                            |
