@@ -38,33 +38,33 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   },
   ".cm-line.cm-live-callout-note": {
     borderLeft:
-      "4px solid var(--sat-callout-note-border, var(--sat-accent-primary))",
+      "4px solid var(--sat-callout-note-border, var(--sat-state-info))",
     backgroundColor:
-      "var(--sat-callout-note-bg, color-mix(in srgb, var(--sat-accent-primary) 10%, transparent))",
+      "var(--sat-callout-note-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-abstract": {
     borderLeft:
       "4px solid var(--sat-callout-abstract-border, var(--sat-state-info))",
     backgroundColor:
-      "var(--sat-callout-abstract-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+      "var(--sat-callout-abstract-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-info": {
     borderLeft:
       "4px solid var(--sat-callout-info-border, var(--sat-state-info))",
     backgroundColor:
-      "var(--sat-callout-info-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+      "var(--sat-callout-info-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-todo": {
     borderLeft:
       "4px solid var(--sat-callout-todo-border, var(--sat-state-info))",
     backgroundColor:
-      "var(--sat-callout-todo-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+      "var(--sat-callout-todo-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-tip": {
     borderLeft:
       "4px solid var(--sat-callout-tip-border, var(--sat-state-info))",
     backgroundColor:
-      "var(--sat-callout-tip-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+      "var(--sat-callout-tip-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
   },
   ".cm-line.cm-live-callout-success": {
     borderLeft:

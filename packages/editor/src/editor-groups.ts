@@ -102,6 +102,8 @@ import {
 import { tableRawModeField } from "./block-widgets/table-state";
 import { embedRawModeField } from "./input/embed-state";
 import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
+import { calloutBlockSpec } from "./block-widgets/callout-widget";
+import { CALLOUT_WIDGET_THEME } from "./block-widgets/callout-theme";
 import {
   blockWidgetSpecsFacet,
   type BlockWidgetSpec,
@@ -173,9 +175,11 @@ export function commonBlockWidgetExtensions(config?: {
     // Drawing embeds (`![[drawing]]` → rendered SVG) + theme
     blockWidgetSpecsFacet.of(drawingBlockSpec as BlockWidgetSpec),
     DRAWING_WIDGET_THEME,
+    // Callout block widget — renders callouts as unified card containers.
+    blockWidgetSpecsFacet.of(calloutBlockSpec as BlockWidgetSpec),
+    CALLOUT_WIDGET_THEME,
   ];
   if (config?.runQuery || config?.onOpenLink) {
-    // DQL query block widget — renders ```dql code blocks as live table/list/task views.
     exts.push(
       blockWidgetSpecsFacet.of(dqlBlockSpec as BlockWidgetSpec),
       DQL_WIDGET_THEME,

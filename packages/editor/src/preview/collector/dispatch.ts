@@ -70,7 +70,18 @@ export function dispatchNodeCategory(
       handleHeadingNode(node, ctx, collector);
       return false;
 
-    case "Blockquote":
+    case "Blockquote": {
+      const handled = handleBlockWidgetsNode(
+        node,
+        ctx,
+        collector,
+        models,
+        specs,
+        env,
+      );
+      if (handled.widgeted) {
+        return true;
+      }
       if (!handleCalloutNode(node, ctx, collector)) {
         handleBlockquoteNode(
           node,
@@ -81,7 +92,7 @@ export function dispatchNodeCategory(
         );
       }
       return false;
-
+    }
     case "ListItem":
       handleListNode(node, ctx, collector);
       return false;

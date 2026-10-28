@@ -56,69 +56,69 @@ export const CALLOUT_COLORS: Record<
   { border: string; bg: string; icon: string }
 > = {
   note: {
-    border: "var(--sat-callout-note-border, var(--sat-accent-primary))",
-    bg: "var(--sat-callout-note-bg, color-mix(in srgb, var(--sat-accent-primary) 10%, transparent))",
-    icon: "var(--sat-callout-note-icon, var(--sat-accent-primary))",
+    border: "var(--sat-callout-note-border, var(--sat-state-info))",
+    bg: "var(--sat-callout-note-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
+    icon: "var(--sat-callout-note-icon, var(--sat-state-info))",
   },
   abstract: {
     border: "var(--sat-callout-abstract-border, var(--sat-state-info))",
-    bg: "var(--sat-callout-abstract-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    bg: "var(--sat-callout-abstract-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
     icon: "var(--sat-callout-abstract-icon, var(--sat-state-info))",
   },
   info: {
     border: "var(--sat-callout-info-border, var(--sat-state-info))",
-    bg: "var(--sat-callout-info-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    bg: "var(--sat-callout-info-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
     icon: "var(--sat-callout-info-icon, var(--sat-state-info))",
   },
   todo: {
     border: "var(--sat-callout-todo-border, var(--sat-state-info))",
-    bg: "var(--sat-callout-todo-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    bg: "var(--sat-callout-todo-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
     icon: "var(--sat-callout-todo-icon, var(--sat-state-info))",
   },
   tip: {
     border: "var(--sat-callout-tip-border, var(--sat-state-info))",
-    bg: "var(--sat-callout-tip-bg, color-mix(in srgb, var(--sat-state-info) 10%, transparent))",
+    bg: "var(--sat-callout-tip-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
     icon: "var(--sat-callout-tip-icon, var(--sat-state-info))",
   },
   success: {
     border: "var(--sat-callout-success-border, var(--sat-state-success))",
-    bg: "var(--sat-callout-success-bg, color-mix(in srgb, var(--sat-state-success) 10%, transparent))",
+    bg: "var(--sat-callout-success-bg, color-mix(in oklch, var(--sat-state-success) 10%, transparent))",
     icon: "var(--sat-callout-success-icon, var(--sat-state-success))",
   },
   question: {
     border: "var(--sat-callout-question-border, var(--sat-state-warning))",
-    bg: "var(--sat-callout-question-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
+    bg: "var(--sat-callout-question-bg, color-mix(in oklch, var(--sat-state-warning) 10%, transparent))",
     icon: "var(--sat-callout-question-icon, var(--sat-state-warning))",
   },
   warning: {
     border: "var(--sat-callout-warning-border, var(--sat-state-warning))",
-    bg: "var(--sat-callout-warning-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
+    bg: "var(--sat-callout-warning-bg, color-mix(in oklch, var(--sat-state-warning) 10%, transparent))",
     icon: "var(--sat-callout-warning-icon, var(--sat-state-warning))",
   },
   failure: {
     border: "var(--sat-callout-failure-border, var(--sat-state-danger))",
-    bg: "var(--sat-callout-failure-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
+    bg: "var(--sat-callout-failure-bg, color-mix(in oklch, var(--sat-state-danger) 10%, transparent))",
     icon: "var(--sat-callout-failure-icon, var(--sat-state-danger))",
   },
   danger: {
     border: "var(--sat-callout-danger-border, var(--sat-state-danger))",
-    bg: "var(--sat-callout-danger-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
+    bg: "var(--sat-callout-danger-bg, color-mix(in oklch, var(--sat-state-danger) 10%, transparent))",
     icon: "var(--sat-callout-danger-icon, var(--sat-state-danger))",
   },
   bug: {
     border: "var(--sat-callout-bug-border, var(--sat-state-danger))",
-    bg: "var(--sat-callout-bug-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
+    bg: "var(--sat-callout-bug-bg, color-mix(in oklch, var(--sat-state-danger) 10%, transparent))",
     icon: "var(--sat-callout-bug-icon, var(--sat-state-danger))",
   },
   example: {
     border:
       "var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
-    bg: "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
+    bg: "var(--sat-callout-example-bg, color-mix(in oklch, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
     icon: "var(--sat-callout-example-icon, var(--sat-accent-strong, var(--sat-accent-primary)))",
   },
   quote: {
     border: "var(--sat-callout-quote-border, var(--sat-text-muted))",
-    bg: "var(--sat-callout-quote-bg, color-mix(in srgb, var(--sat-text-muted) 10%, transparent))",
+    bg: "var(--sat-callout-quote-bg, color-mix(in oklch, var(--sat-text-muted) 10%, transparent))",
     icon: "var(--sat-callout-quote-icon, var(--sat-text-muted))",
   },
 };
