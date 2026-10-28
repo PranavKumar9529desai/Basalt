@@ -12,7 +12,8 @@
 // JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // (camera/zoom/controls snapshots) is usePersistedGraphState.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
@@ -218,9 +219,13 @@ export function Graph({ tab }: ViewProps) {
   // the visible subset — so we gate it to null there to avoid re-seeding the
   // force sim and resetting the camera whenever the user clicks between notes.
   const rebuildOnActiveNote = local ? activeNotePath : null;
+  const rebuildScheduler = useMemo(
+    () => new RunOnceScheduler(() => rebuild(), 120),
+    [rebuild],
+  );
   useEffect(() => {
-    const t = setTimeout(() => rebuild(), 120);
-    return () => clearTimeout(t);
+    rebuildScheduler.schedule();
+    return () => rebuildScheduler.cancel();
   }, [
     query,
     showOrphans,
@@ -232,6 +237,7 @@ export function Graph({ tab }: ViewProps) {
     localDepth,
     localRoot,
     rebuildOnActiveNote,
+    rebuildScheduler,
     rebuild,
     colorGroups,
     localForelinks,

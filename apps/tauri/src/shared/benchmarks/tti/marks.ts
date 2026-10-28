@@ -1,3 +1,4 @@
+import { basename } from "@workspace/utils";
 /**
  * Shared TTI marks (ADR-010 counterpart on the boot path).
  *
@@ -55,7 +56,7 @@ if (typeof PerformanceObserver !== "undefined") {
   const record = (list: PerformanceObserverEntryList) => {
     for (const entry of list.getEntries()) {
       const a = (entry as LongTaskEntryLike).attribution?.[0];
-      const src = a?.containerSrc?.split("/").pop();
+      const src = a?.containerSrc ? basename(a.containerSrc) : undefined;
       bootLongTasks.push({
         startTime: entry.startTime,
         duration: entry.duration,

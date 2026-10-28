@@ -1,4 +1,4 @@
-import { CancellationTokenSource } from "@workspace/ui";
+import { CancellationTokenSource, RunOnceScheduler } from "@workspace/utils";
 // Loader: creates the worker, fetches the initial graph snapshot over binary
 // IPC, and subscribes to vault changes. The worker stays a dynamic
 // `new Worker(new URL(...))` import so main-thread code never statically
@@ -111,21 +111,21 @@ export function initLoader(ctx: EngineContext): Loader {
     await loadSnapshot();
   };
 
-  let refreshTimer = 0;
+  const refreshScheduler = new RunOnceScheduler(() => {
+    ctx.setLoaded(false);
+    void reload();
+  }, 150);
+
   void loadSnapshot();
   const unlisten = ctx.onFileChanged?.(() => {
-    window.clearTimeout(refreshTimer);
-    refreshTimer = window.setTimeout(() => {
-      ctx.setLoaded(false);
-      void reload();
-    }, 150);
+    refreshScheduler.schedule();
   });
 
   return {
     destroy: () => {
       cts.cancel();
+      refreshScheduler.dispose();
       worker?.terminate();
-      window.clearTimeout(refreshTimer);
       unlisten?.();
       ctx.simRef.current?.dispose();
       ctx.simRef.current = null;

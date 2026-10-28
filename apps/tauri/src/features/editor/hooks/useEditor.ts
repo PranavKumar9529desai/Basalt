@@ -70,8 +70,8 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // controller in a closure registered elsewhere. Unregister is keyed by
   // paneId, so an unmounting pane can only ever remove its own entry.
   useEffect(() => {
-    editorControllerRegistry.register(paneId, controller);
-    return () => editorControllerRegistry.unregister(paneId);
+    const sub = editorControllerRegistry.register(paneId, controller);
+    return () => sub.dispose();
   }, [paneId, controller]);
 
   // Tab changes: capture the outgoing tab's scroll, flush its unsaved

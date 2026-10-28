@@ -1,3 +1,4 @@
+import { basename } from "@workspace/utils";
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { filterAssets, useAssetsStore, useFilteredAssets } from "./store";
@@ -12,7 +13,7 @@ function sampleAsset(
 ): AssetInfo {
   return {
     path,
-    file_name: path.split("/").pop() ?? path,
+    file_name: basename(path) || path,
     file_type: fileType,
     mime_type: "image/png",
     size_bytes: 1024,

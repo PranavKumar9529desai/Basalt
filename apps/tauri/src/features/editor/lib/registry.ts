@@ -1,3 +1,4 @@
+import { Emitter, type Event, type IDisposable } from "@workspace/utils";
 /**
  * EditorControllerRegistry — per-pane editor controller lookup.
  *
@@ -19,12 +20,17 @@ type TimerHandle = number | NodeJS.Timeout;
 
 class EditorControllerRegistry {
   private controllers = new Map<string, EditorController>();
-  private listeners = new Set<Listener>();
+  private _onDidChange = new Emitter<void>();
+  readonly onDidChange: Event<void> = this._onDidChange.event;
   private saveTimers = new Map<string, TimerHandle>();
   private inFlightSaves = new Map<string, Promise<void>>();
-  register(paneId: string, controller: EditorController): void {
+
+  register(paneId: string, controller: EditorController): IDisposable {
     this.controllers.set(paneId, controller);
     this.emit();
+    return {
+      dispose: () => this.unregister(paneId),
+    };
   }
 
   unregister(paneId: string): void {
@@ -284,12 +290,12 @@ class EditorControllerRegistry {
   }
 
   subscribe(listener: Listener): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    const sub = this._onDidChange.event(listener);
+    return () => sub.dispose();
   }
 
   private emit(): void {
-    for (const listener of this.listeners) listener();
+    this._onDidChange.fire();
   }
 }
 

@@ -1,3 +1,4 @@
+import { Emitter, type Event } from "@workspace/utils";
 /**
  * fileDnd/state — module-global drag state for file-tree drags.
  *
@@ -29,7 +30,9 @@ export let pendingPointer: PendingPointer | null = null;
 export let cursor: { x: number; y: number } | null = null;
 export let sessionCleanup: (() => void) | null = null;
 
-const listeners = new Set<() => void>();
+let changeEmitter = new Emitter<void>();
+
+export const onDidChangeFileDnd: Event<void> = (listener) => changeEmitter.event(listener);
 
 export function setDraggedFile(next: DraggedFile | null) {
   draggedFile = next;
@@ -48,12 +51,12 @@ export function setSessionCleanup(next: (() => void) | null) {
 }
 
 export function notify(): void {
-  for (const listener of listeners) listener();
+  changeEmitter.fire();
 }
 
 export function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  const sub = changeEmitter.event(listener);
+  return () => sub.dispose();
 }
 
 /** True while a file drag is in flight (drives the ghost + cursors). */
@@ -91,5 +94,6 @@ export function swallowClickAfterDrag(e: MouseEvent): void {
 /** Test hook: drop module-level drag state so cases don't leak into each other. */
 export function resetFileDnDStateForTests(): void {
   cancelPointerSession();
-  listeners.clear();
+  changeEmitter.dispose();
+  changeEmitter = new Emitter<void>();
 }

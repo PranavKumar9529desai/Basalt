@@ -1,4 +1,5 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { DisposableStore } from "@workspace/utils";
+import { listen } from "@tauri-apps/api/event";
 import type {
   AppEventHandler,
   BatchedFileChangeEvent,
@@ -24,7 +25,7 @@ export class AppEventBridge {
   private initialized = false;
 
   private subscribers = new Map<EventTopic, Set<(payload: unknown) => void>>();
-  private tauriUnlisteners: UnlistenFn[] = [];
+  private disposables = new DisposableStore();
 
   // 16ms micro-batch buffer for file watcher events
   private pendingFileChanges = new Map<string, FileChangeEvent>();
@@ -49,30 +50,30 @@ export class AppEventBridge {
     this.setSession(vaultPath);
 
     // 1. Single Instance Focus Relay
-    this.tauriUnlisteners.push(
-      await listen<void>("app://instance-focus", () => {
+    this.disposables.add(
+      listen<void>("app://instance-focus", () => {
         this.emit("app:focus", undefined);
       }),
     );
 
     // 2. Boot Stage Readiness
-    this.tauriUnlisteners.push(
-      await listen<BootStageEvent>("vault::stage", (event) => {
+    this.disposables.add(
+      listen<BootStageEvent>("vault::stage", (event) => {
         this.emit("vault:stage", event.payload);
       }),
     );
 
     // 2b. Quit handshake: Rust prevented the window close and asks the
     //     webview to persist its unsaved documents first (see quitFlush.ts).
-    this.tauriUnlisteners.push(
-      await listen<void>("app://request-close", () => {
+    this.disposables.add(
+      listen<void>("app://request-close", () => {
         void flushBeforeQuit();
       }),
     );
 
     // 3. File Watcher Events (ADR-070 coalesced batch sink)
-    this.tauriUnlisteners.push(
-      await listen<BatchFileChangeEvent>(
+    this.disposables.add(
+      listen<BatchFileChangeEvent>(
         "vault://batch-file-changed",
         (event) => {
           for (const change of event.payload.changes) {
@@ -83,8 +84,8 @@ export class AppEventBridge {
     );
 
     // 4. Indexing Progress Sinks
-    this.tauriUnlisteners.push(
-      await listen<IndexingProgressPayload>(
+    this.disposables.add(
+      listen<IndexingProgressPayload>(
         "vault://indexing-progress",
         (event) => {
           useIndexingStore.getState().setProgress(event.payload);
@@ -93,8 +94,8 @@ export class AppEventBridge {
       ),
     );
 
-    this.tauriUnlisteners.push(
-      await listen<IndexingCompletePayload>(
+    this.disposables.add(
+      listen<IndexingCompletePayload>(
         "vault://indexing-complete",
         (event) => {
           useIndexingStore.getState().setComplete(event.payload);
@@ -104,8 +105,8 @@ export class AppEventBridge {
     );
 
     // 5. Host-accelerated keybindings
-    this.tauriUnlisteners.push(
-      await listen<string>("app://accelerator", (event) => {
+    this.disposables.add(
+      listen<string>("app://accelerator", (event) => {
         keybindingService.handleAccelerated(event.payload);
       }),
     );
@@ -254,10 +255,7 @@ export class AppEventBridge {
   }
 
   destroy(): void {
-    for (const unlisten of this.tauriUnlisteners) {
-      unlisten();
-    }
-    this.tauriUnlisteners = [];
+    this.disposables.dispose();
     this.subscribers.clear();
     this.pendingFileChanges.clear();
     if (this.timerId !== null) {

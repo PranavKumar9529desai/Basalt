@@ -1,3 +1,4 @@
+import { DisposableStore } from "@workspace/utils";
 import { IconPlug } from "@tabler/icons-react";
 import { listen } from "@tauri-apps/api/event";
 import { commandService, resolveIcon } from "@workspace/commands";
@@ -259,27 +260,14 @@ export function usePluginBridge(): void {
 
   // 2. Tauri event listeners for dynamic contributions and notices
   useEffect(() => {
-    let active = true;
-    const cleanups: (() => void)[] = [];
+    const store = new DisposableStore();
     const commands = registeredCommands.current;
     const views = registeredViews.current;
     const leaves = registeredLeaves.current;
     const pluginViews = viewsByPlugin.current;
     const pluginLeaves = leavesByPlugin.current;
 
-    const track = (promise: Promise<() => void>) => {
-      promise
-        .then((unlisten) => {
-          if (active) {
-            cleanups.push(unlisten);
-          } else {
-            unlisten();
-          }
-        })
-        .catch(() => {});
-    };
-
-    track(
+    store.add(
       listen<PluginCommandRegistration>(
         "plugin://registry/command",
         (event) => {
@@ -295,7 +283,7 @@ export function usePluginBridge(): void {
       ),
     );
 
-    track(
+    store.add(
       listen<PluginViewRegistration>("plugin://registry/view", (event) => {
         const reg = event.payload;
         let map = pluginViews.get(reg.pluginId);
@@ -308,7 +296,7 @@ export function usePluginBridge(): void {
       }),
     );
 
-    track(
+    store.add(
       listen<PluginLeafRegistration>("plugin://registry/leaf", (event) => {
         const reg = event.payload;
         let map = pluginLeaves.get(reg.pluginId);
@@ -321,13 +309,13 @@ export function usePluginBridge(): void {
       }),
     );
 
-    track(
+    store.add(
       listen<PluginRibbonRegistration>("plugin://registry/ribbon", (event) => {
         addRibbonItem(event.payload);
       }),
     );
 
-    track(
+    store.add(
       listen<PluginStatusBarRegistration>(
         "plugin://registry/status-bar",
         (event) => {
@@ -336,19 +324,19 @@ export function usePluginBridge(): void {
       ),
     );
 
-    track(
+    store.add(
       listen<PluginModalPayload>("plugin://modal", (event) => {
         openModal(event.payload);
       }),
     );
 
-    track(
+    store.add(
       listen<PluginPromptPayload>("plugin://ui/prompt", (event) => {
         openPrompt(event.payload);
       }),
     );
 
-    track(
+    store.add(
       listen<PluginOpenLeafPayload>("plugin://ui/open-leaf", (event) => {
         const leafType = event.payload.leafType;
         if (!viewRegistry.get(leafType)) {
@@ -361,13 +349,13 @@ export function usePluginBridge(): void {
       }),
     );
 
-    track(
+    store.add(
       listen<PluginNoticePayload>("plugin://notice", (event) => {
         addNotice(event.payload.message, event.payload.timeoutMs);
       }),
     );
 
-    track(
+    store.add(
       listen<PluginEditorExtensionRegistration>(
         "plugin://editor/extension",
         (event) => {
@@ -376,17 +364,14 @@ export function usePluginBridge(): void {
       ),
     );
 
-    track(
+    store.add(
       listen<PluginEventMessage>("plugin://event", (event) => {
         pluginEventBus.emitLocal(event.payload.name, event.payload.payload);
       }),
     );
 
     return () => {
-      active = false;
-      for (const u of cleanups) {
-        u();
-      }
+      store.dispose();
       for (const cmdId of commands) {
         commandService.unregister(cmdId);
       }
