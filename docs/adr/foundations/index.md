@@ -14,3 +14,4 @@
 | [055](055-single-instance-focus-relay.md) |  |
 | [088](088-push-targeted-dataflow-and-transactional-workspace-store.md) | Push-targeted dataflow: elimination of AppContext, single unified transactional workspace store (transact), micro-selectors, and eventual Redb persistence |
 | [089](089-hierarchical-scopes-and-dual-phase-commands.md) | Hierarchical scopes & dual-phase commands: modal scope isolation, layout-aware key matching, and centralized command registry |
+| [090](090-lifecycle-primitives-and-working-copy-registry.md) | Lifecycle primitives & working copy registry: @workspace/utils extraction, DisposableStore unlisten management, Emitter exception isolation, and universal flush barrier |
