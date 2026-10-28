@@ -5,6 +5,7 @@ import { EditorView } from "@codemirror/view";
 import { Table } from "@lezer/markdown";
 import {
   extractContextMenuState,
+  isPointInsideSelection,
   reconcileSelection,
   contextMenuExtension,
 } from "../../src/input/context-menu";
@@ -188,6 +189,35 @@ describe("context-menu state extraction", () => {
       expect(view.state.selection.main.from).toBe(0);
       expect(view.state.selection.main.to).toBe(8);
       expect(view.state.selection.main.empty).toBe(false);
+    } finally {
+      destroy();
+    }
+  });
+  it("preserves selection when clicking within geometric bounding box of selection", () => {
+    const doc = "Line one\nLine two\nLine three";
+    const { view, destroy } = createTestView(doc, { anchor: 0, head: 8 });
+
+    try {
+      const selectionBg = document.createElement("div");
+      selectionBg.className = "cm-selectionBackground";
+      selectionBg.getBoundingClientRect = () =>
+        ({
+          left: 50,
+          right: 150,
+          top: 100,
+          bottom: 120,
+        }) as DOMRect;
+      view.dom.appendChild(selectionBg);
+
+      expect(isPointInsideSelection(view, 52, 110)).toBe(true);
+      expect(isPointInsideSelection(view, 48, 110, 4)).toBe(true);
+
+      // posAtCoords would return 20 (outside), but geometric hit test preserves selection
+      view.posAtCoords = () => 20;
+      reconcileSelection(view, 52, 110);
+      expect(view.state.selection.main.empty).toBe(false);
+      expect(view.state.selection.main.from).toBe(0);
+      expect(view.state.selection.main.to).toBe(8);
     } finally {
       destroy();
     }

@@ -17,11 +17,11 @@ import { useCallback, useMemo } from "react";
 import type { EditorView } from "@codemirror/view";
 
 export interface ContextMenuProps {
-  /** null = closed. Coordinates come from the CM contextMenu extension. */
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
   onSearch?: (query: string) => void;
   view?: EditorView | null;
+  paneId?: string;
 }
 
 /**
@@ -36,7 +36,7 @@ export function ContextMenu({
   onSearch,
   view,
 }: ContextMenuProps) {
-  const commands = commandService.getCommands();
+  const commands = commandService.getAllCommands();
 
   const handleCommand = useCallback(
     (commandId: string) => {

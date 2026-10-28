@@ -18,6 +18,7 @@ export type {
 export {
   contextMenuExtension,
   extractContextMenuState,
+  isPointInsideSelection,
   reconcileSelection,
 } from "./input/context-menu";
 

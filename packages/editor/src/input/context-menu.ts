@@ -38,6 +38,50 @@ export interface ContextMenuState {
 }
 
 /**
+ * Returns true if client coordinates fall within the geometric bounding box
+ * of an active selection or match its character offset range.
+ */
+export function isPointInsideSelection(
+  view: EditorView,
+  clientX: number,
+  clientY: number,
+  tolerance = 4,
+): boolean {
+  const { from, to } = view.state.selection.main;
+  if (from >= to) return false;
+
+  // 1. Geometric check against rendered selection rectangles
+  if (typeof view.dom?.querySelectorAll === "function") {
+    const selectionBoxes = view.dom.querySelectorAll<HTMLElement>(
+      ".cm-selectionBackground",
+    );
+    if (selectionBoxes.length > 0) {
+      for (const box of selectionBoxes) {
+        const rect = box.getBoundingClientRect();
+        if (
+          clientX >= rect.left - tolerance &&
+          clientX <= rect.right + tolerance &&
+          clientY >= rect.top - tolerance &&
+          clientY <= rect.bottom + tolerance
+        ) {
+          return true;
+        }
+      }
+    }
+  }
+
+  // 2. Character offset projection check fallback
+  const clickPos = view.posAtCoords({ x: clientX, y: clientY });
+  if (clickPos !== null) {
+    return view.state.selection.ranges.some(
+      (r) => clickPos >= r.from && clickPos <= r.to,
+    );
+  }
+
+  return false;
+}
+
+/**
  * Reconciles selection on right-click: if clicking outside active selection,
  * moves the caret to the clicked coordinate.
  */
@@ -46,21 +90,19 @@ export function reconcileSelection(
   clientX: number,
   clientY: number,
 ): void {
+  const { from, to } = view.state.selection.main;
+  const hasSelection = from < to;
+
+  if (hasSelection && isPointInsideSelection(view, clientX, clientY)) {
+    return;
+  }
+
   const clickPos = view.posAtCoords({ x: clientX, y: clientY });
   if (clickPos !== null) {
-    const { from, to } = view.state.selection.main;
-    const hasSelection = from < to;
-    const isInsideSelection =
-      hasSelection &&
-      view.state.selection.ranges.some(
-        (r) => clickPos >= r.from && clickPos <= r.to,
-      );
-    if (!isInsideSelection) {
-      view.dispatch({
-        selection: { anchor: clickPos },
-        scrollIntoView: false,
-      });
-    }
+    view.dispatch({
+      selection: { anchor: clickPos },
+      scrollIntoView: false,
+    });
   }
 }
 

@@ -8,6 +8,17 @@
  */
 
 let preloaded = false;
+let editorCommandsPromise: Promise<void> | null = null;
+
+export function ensureEditorCommandsLoaded(): Promise<void> {
+  if (!editorCommandsPromise) {
+    editorCommandsPromise = (async () => {
+      await import("../shared/commands/editorCommands");
+      await import("../shared/commands/tableCommands");
+    })();
+  }
+  return editorCommandsPromise;
+}
 
 /**
  * Schedules preloading of non-critical command chunks in cooperative idle
@@ -19,9 +30,7 @@ export function scheduleDeferredPreloads(): void {
 
   const run = async () => {
     try {
-      // Dynamic imports required for code splitting: keeps heavy command graphs off boot critical path
-      await import("../shared/commands/editorCommands");
-      await import("../shared/commands/tableCommands");
+      await ensureEditorCommandsLoaded();
       await import("../features/tasks/lib/commands");
       await import("../features/templates/lib/commands");
       await import("../features/export/lib/commands");
@@ -37,6 +46,10 @@ export function scheduleDeferredPreloads(): void {
   };
 
   if (typeof window !== "undefined") {
-    setTimeout(run, 800);
+    if ("requestIdleCallback" in window) {
+      requestIdleCallback(run);
+    } else {
+      setTimeout(run, 0);
+    }
   }
 }

@@ -43,6 +43,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "foldEffectsFor",
   "handleTagsInLine",
   "parsePluginExtension",
+  "isPointInsideSelection",
   "linkHoverPlugin",
   "pluginBlockWidgetSpec",
   "readingExtensions",
