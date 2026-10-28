@@ -1,3 +1,4 @@
+import { Emitter } from "@workspace/ui";
 import type {
   AmbiguousPasteRequest,
   AmbiguousPasteResolver,
@@ -16,10 +17,10 @@ export interface PendingPasteAs {
 }
 
 let current: PendingPasteAs | null = null;
-const listeners = new Set<() => void>();
+const changeEmitter = new Emitter<void>();
 
 function publish() {
-  for (const listener of listeners) listener();
+  changeEmitter.fire();
 }
 
 /** Record the pending ambiguous paste. `resolve(null)` keeps the default;
@@ -56,8 +57,6 @@ export function choosePasteAs(choice: PasteRichChoice) {
 }
 
 export function subscribePasteAsPicker(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  const sub = changeEmitter.event(listener);
+  return () => sub.dispose();
 }

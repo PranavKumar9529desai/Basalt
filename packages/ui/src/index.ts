@@ -46,3 +46,6 @@ export {
   type DisposableLike,
   type DisposableItem,
 } from "./lib/disposable";
+export { Emitter, type Event } from "./lib/event";
+export { RunOnceScheduler, type TimeoutHandle } from "./lib/scheduler";
+export { SingleFlight } from "./lib/singleFlight";

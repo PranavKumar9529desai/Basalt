@@ -1,3 +1,4 @@
+import { SingleFlight } from "@workspace/ui";
 import { invoke } from "@tauri-apps/api/core";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import { useActiveNoteStore } from "../store";
@@ -24,17 +25,12 @@ import type { NoteIO } from "./controller/types";
  * IPC round-trip is made. The entry is removed once the promise settles so
  * stale results never stick around.
  */
-const inFlightTasks = new Map<string, Promise<QueryResult>>();
+const taskQueryFlight = new SingleFlight<QueryResult>();
 
 function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
-  const key = JSON.stringify(query);
-  const existing = inFlightTasks.get(key);
-  if (existing) return existing;
-  const p = invoke<QueryResult>("get_tasks", { query }).finally(() => {
-    inFlightTasks.delete(key);
-  });
-  inFlightTasks.set(key, p);
-  return p;
+  return taskQueryFlight.do(JSON.stringify(query), () =>
+    invoke<QueryResult>("get_tasks", { query }),
+  );
 }
 
 interface NoteIOUi {

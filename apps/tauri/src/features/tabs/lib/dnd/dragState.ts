@@ -1,3 +1,4 @@
+import { Emitter } from "@workspace/ui";
 import type { DragEvent } from "react";
 
 export type EdgeZone = "left" | "right" | "top" | "bottom";
@@ -51,7 +52,7 @@ export interface PointerDragState {
 // module-global makes `isDraggingTab` and the payload identical everywhere.
 export let draggedTab: DraggedTabState | null = null;
 let dragSnapshot: PointerDragState | null = null;
-const listeners = new Set<() => void>();
+const changeEmitter = new Emitter<void>();
 
 // Pointer-drag session state (Linux WebKitGTK has no HTML5 drag machinery).
 export const DRAG_THRESHOLD_PX = 5;
@@ -97,12 +98,12 @@ function computeSnapshot() {
 
 export function notify() {
   computeSnapshot();
-  for (const listener of listeners) listener();
+  changeEmitter.fire();
 }
 
 export function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  const sub = changeEmitter.event(listener);
+  return () => sub.dispose();
 }
 
 export function getSnapshot(): boolean {

@@ -1,3 +1,4 @@
+import { RunOnceScheduler } from "@workspace/ui";
 import {
   Compartment,
   EditorState,
@@ -125,8 +126,9 @@ export class EditorController {
   private saveTimer: number | NodeJS.Timeout | undefined;
   /** The document the debounced autosave was armed for (see `scheduleSave`). */
   private pendingSave: { tabId: string; docKey: string } | null = null;
-  private statsTimer: number | NodeJS.Timeout | undefined;
-  private selectionStatsTimer: NodeJS.Timeout | undefined;
+  private statsScheduler: RunOnceScheduler;
+  private selectionStatsScheduler: RunOnceScheduler;
+  private pendingSelectionState?: EditorState;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
   private pluginUnsubscribe?: () => void;
@@ -168,6 +170,21 @@ export class EditorController {
       runTasksQuery: this.io.runTasksQuery,
       keybindingService: this.keybindingService,
     });
+
+    this.statsScheduler = new RunOnceScheduler(() => {
+      if (this.view) {
+        useActiveNoteStore
+          .getState()
+          .setDocStats(computeSelectionStats(this.view.state.doc));
+        this.applySelectionStats(this.view.state);
+      }
+    }, 200);
+
+    this.selectionStatsScheduler = new RunOnceScheduler(() => {
+      if (this.pendingSelectionState) {
+        this.applySelectionStats(this.pendingSelectionState);
+      }
+    }, 20);
 
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
@@ -211,14 +228,7 @@ export class EditorController {
 
         // Debounce word & character count updates (never per-keystroke in React)
         if (this.currentTab?.id === tabId) {
-          clearTimeout(this.statsTimer);
-          this.statsTimer = setTimeout(() => {
-            this.statsTimer = undefined;
-            useActiveNoteStore
-              .getState()
-              .setDocStats(computeSelectionStats(state.doc));
-            this.applySelectionStats(state);
-          }, 200);
+          this.statsScheduler.schedule();
         }
       },
       onSelectionChange: (state) => {
@@ -547,11 +557,8 @@ export class EditorController {
   /** Refresh selection counts with a 20ms debounce (better-word-count parity)
    * so a dragged selection updates live without per-mousemove store writes. */
   private queueSelectionStats(state: EditorState) {
-    clearTimeout(this.selectionStatsTimer);
-    this.selectionStatsTimer = setTimeout(() => {
-      this.selectionStatsTimer = undefined;
-      this.applySelectionStats(state);
-    }, 20);
+    this.pendingSelectionState = state;
+    this.selectionStatsScheduler.schedule();
   }
 
   /** Publish the live state's selection counts — null when the selection is
@@ -1415,10 +1422,8 @@ export class EditorController {
     this.pluginUnsubscribe?.();
     this.settingsUnsubscribe?.();
     this.cancelScheduledSave(this.appliedDoc?.docKey ?? this.currentTab?.path);
-    clearTimeout(this.statsTimer);
-    this.statsTimer = undefined;
-    clearTimeout(this.selectionStatsTimer);
-    this.selectionStatsTimer = undefined;
+    this.statsScheduler.dispose();
+    this.selectionStatsScheduler.dispose();
     this.view?.destroy();
     this.view = null;
   }
