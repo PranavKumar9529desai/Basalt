@@ -27,12 +27,15 @@ import {
 import { targetFromWikiLinkNode } from "@workspace/editor";
 import {
   IconBold,
+  IconClearFormatting,
   IconClipboard,
+  IconCode,
   IconCopy,
   IconExternalLink,
   IconH1,
   IconH2,
   IconH3,
+  IconHighlight,
   IconItalic,
   IconLink,
   IconReplace,
@@ -41,6 +44,14 @@ import {
   IconSelect,
   IconStrikethrough,
 } from "@tabler/icons-react";
+import {
+  clearFormatting,
+  formatBold,
+  formatCode,
+  formatHighlight,
+  formatItalic,
+  formatStrikethrough,
+} from "@workspace/editor/formatting";
 import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import {
@@ -198,6 +209,12 @@ type EditorCommand = (typeof editorCommands)[number] & CommandGuardOptions;
 
 function wrapSelection(view: EditorView, prefix: string, suffix = prefix) {
   if (!isEditorEditable()) return;
+  if (prefix === "**") return formatBold(view);
+  if (prefix === "*") return formatItalic(view);
+  if (prefix === "~~") return formatStrikethrough(view);
+  if (prefix === "==") return formatHighlight(view);
+  if (prefix === "`") return formatCode(view);
+
   const { from, to } = view.state.selection.main;
   const selectedText = view.state.sliceDoc(from, to);
 
@@ -267,7 +284,7 @@ const editorCommands = [
     icon: <IconBold size={16} />,
     callback: () => {
       const view = getActiveView();
-      if (view) wrapSelection(view, "**");
+      if (view && isEditorEditable()) formatBold(view);
     },
   },
   {
@@ -277,7 +294,7 @@ const editorCommands = [
     icon: <IconItalic size={16} />,
     callback: () => {
       const view = getActiveView();
-      if (view) wrapSelection(view, "*");
+      if (view && isEditorEditable()) formatItalic(view);
     },
   },
   {
@@ -287,7 +304,97 @@ const editorCommands = [
     icon: <IconStrikethrough size={16} />,
     callback: () => {
       const view = getActiveView();
-      if (view) wrapSelection(view, "~~");
+      if (view && isEditorEditable()) formatStrikethrough(view);
+    },
+  },
+  {
+    id: "editor:code",
+    name: "Code",
+    category: "Format",
+    icon: <IconCode size={16} />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatCode(view);
+    },
+  },
+  {
+    id: "editor:highlight",
+    name: "Highlight",
+    category: "Format",
+    icon: <IconHighlight size={16} />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view);
+    },
+  },
+  {
+    id: "editor:highlight-red",
+    name: "Highlight: Red",
+    category: "Format",
+    icon: <span className="inline-block size-3 rounded-full bg-red-500" />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "🔴");
+    },
+  },
+  {
+    id: "editor:highlight-orange",
+    name: "Highlight: Orange",
+    category: "Format",
+    icon: <span className="inline-block size-3 rounded-full bg-orange-500" />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "🟠");
+    },
+  },
+  {
+    id: "editor:highlight-yellow",
+    name: "Highlight: Yellow",
+    category: "Format",
+    icon: <span className="inline-block size-3 rounded-full bg-yellow-500" />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "🟡");
+    },
+  },
+  {
+    id: "editor:highlight-green",
+    name: "Highlight: Green",
+    category: "Format",
+    icon: <span className="inline-block size-3 rounded-full bg-green-500" />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "🟢");
+    },
+  },
+  {
+    id: "editor:highlight-blue",
+    name: "Highlight: Blue",
+    category: "Format",
+    icon: <span className="inline-block size-3 rounded-full bg-blue-500" />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "🔵");
+    },
+  },
+  {
+    id: "editor:highlight-purple",
+    name: "Highlight: Purple",
+    category: "Format",
+    icon: <span className="inline-block size-3 rounded-full bg-purple-500" />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "🟣");
+    },
+  },
+  {
+    id: "editor:clear-formatting",
+    name: "Clear formatting",
+    category: "Format",
+    icon: <IconClearFormatting size={16} />,
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) clearFormatting(view);
     },
   },
   {

@@ -1,83 +1,343 @@
+import { EditorSelection, type EditorState } from "@codemirror/state";
+import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
+import type { SyntaxNode } from "@lezer/common";
 
 /**
- * Pure CM6 Markdown formatting operations for editor authoring and toolbars.
+ * AST-aware CM6 Markdown formatting operations.
  *
- * Implements toggle wrapping for inline markers (bold, italic, strikethrough,
- * code, highlight, link) and line-start prefixes (headings).
+ * Uses the Lezer syntax tree as the single source of truth for inline node
+ * boundaries (Emphasis vs StrongEmphasis, Highlight, InlineCode, etc.)
+ * eliminating delimiter collisions and respecting CommonMark flanking rules.
  */
 
+export type InlineFormatType =
+  | "bold"
+  | "italic"
+  | "strikethrough"
+  | "highlight"
+  | "code"
+  | "math";
+
+export interface FormatDefinition {
+  nodeName: string;
+  markName: string;
+  delimiter: string;
+  altDelimiter?: string;
+}
+
+export const INLINE_FORMATS: Record<InlineFormatType, FormatDefinition> = {
+  bold: {
+    nodeName: "StrongEmphasis",
+    markName: "EmphasisMark",
+    delimiter: "**",
+    altDelimiter: "__",
+  },
+  italic: {
+    nodeName: "Emphasis",
+    markName: "EmphasisMark",
+    delimiter: "*",
+    altDelimiter: "_",
+  },
+  strikethrough: {
+    nodeName: "Strikethrough",
+    markName: "StrikethroughMark",
+    delimiter: "~~",
+  },
+  highlight: {
+    nodeName: "Highlight",
+    markName: "HighlightMark",
+    delimiter: "==",
+  },
+  code: {
+    nodeName: "InlineCode",
+    markName: "CodeMark",
+    delimiter: "`",
+  },
+  math: {
+    nodeName: "InlineMath",
+    markName: "MathMark",
+    delimiter: "$",
+  },
+};
+
+/** Trim whitespace within selection bounds to ensure CommonMark flanking compliance. */
+export function trimSelectionBounds(
+  doc: { sliceString: (from: number, to: number) => string },
+  from: number,
+  to: number,
+): { from: number; to: number } {
+  let start = from;
+  let end = to;
+  while (start < end && /\s/.test(doc.sliceString(start, start + 1))) {
+    start++;
+  }
+  while (end > start && /\s/.test(doc.sliceString(end - 1, end))) {
+    end--;
+  }
+  return { from: start, to: end };
+}
+
+/** Find the enclosing AST node matching format definition. */
+export function findEnclosingFormatNode(
+  state: EditorState,
+  from: number,
+  to: number,
+  def: FormatDefinition,
+): SyntaxNode | null {
+  const tree = syntaxTree(state);
+  // Resolve inner node at start position
+  let node: SyntaxNode | null = tree.resolveInner(from, 1);
+  while (node) {
+    if (node.name === def.nodeName) {
+      if (node.from <= from && node.to >= to) {
+        return node;
+      }
+    }
+    node = node.parent;
+  }
+  return null;
+}
+
+/** Check if format is currently active at selection. */
+export function isFormatActive(
+  state: EditorState,
+  format: InlineFormatType,
+): boolean {
+  const def = INLINE_FORMATS[format];
+  if (!def) return false;
+  const { from, to } = state.selection.main;
+  const trimmed = trimSelectionBounds(state.doc, from, to);
+  return (
+    findEnclosingFormatNode(state, trimmed.from, trimmed.to, def) !== null
+  );
+}
+
 /**
- * Wrap or unwrap the primary selection in `view` with prefix and optional suffix.
- * If text is already wrapped, unwraps it. Preserves and updates selection bounds.
+ * Toggle inline markdown formatting on the active selection in `view`.
+ * Uses AST recognition with fallback string matching.
  */
+export function toggleInlineFormat(
+  view: EditorView,
+  format: InlineFormatType,
+  customPrefix?: string,
+  customSuffix?: string,
+): boolean {
+  const def = INLINE_FORMATS[format];
+  if (!def) return false;
+
+  const state = view.state;
+  const doc = state.doc;
+  const sel = state.selection.main;
+  const prefix = customPrefix ?? def.delimiter;
+  const suffix = customSuffix ?? prefix;
+
+  // Handle collapsed caret
+  if (sel.empty) {
+    const enclosing = findEnclosingFormatNode(state, sel.from, sel.to, def);
+    if (enclosing) {
+      // Caret is inside already-formatted node -> unwrap this node
+      return unwrapNode(view, enclosing, def);
+    }
+
+    // If cursor is on a word, expand selection to word bounds
+    const word = state.wordAt(sel.from);
+    if (word && word.from < word.to) {
+      const wordEnclosing = findEnclosingFormatNode(
+        state,
+        word.from,
+        word.to,
+        def,
+      );
+      if (wordEnclosing) {
+        return unwrapNode(view, wordEnclosing, def);
+      }
+      // Wrap word
+      view.dispatch({
+        changes: [
+          { from: word.from, insert: prefix },
+          { from: word.to, insert: suffix },
+        ],
+        selection: EditorSelection.single(
+          word.from + prefix.length,
+          word.to + prefix.length,
+        ),
+        userEvent: "format.wrap",
+      });
+      view.focus();
+      return true;
+    }
+
+    // Otherwise insert empty pair and place cursor between
+    view.dispatch({
+      changes: { from: sel.from, insert: `${prefix}${suffix}` },
+      selection: EditorSelection.cursor(sel.from + prefix.length),
+      userEvent: "format.wrap",
+    });
+    view.focus();
+    return true;
+  }
+
+  // Non-empty selection: trim surrounding spaces for CommonMark compliance
+  const trimmed = trimSelectionBounds(doc, sel.from, sel.to);
+  const targetFrom = trimmed.from;
+  const targetTo = trimmed.to;
+
+  // 1. Check AST for enclosing node
+  const enclosing = findEnclosingFormatNode(state, targetFrom, targetTo, def);
+  if (enclosing) {
+    return unwrapNode(view, enclosing, def);
+  }
+
+  // 2. Check if selected text itself is wrapped internally
+  const selectedText = doc.sliceString(targetFrom, targetTo);
+  const matchesDelim = (p: string) =>
+    selectedText.startsWith(p) &&
+    selectedText.endsWith(p) &&
+    selectedText.length >= p.length * 2;
+
+  if (
+    matchesDelim(def.delimiter) ||
+    (def.altDelimiter && matchesDelim(def.altDelimiter))
+  ) {
+    const activeDelim = selectedText.startsWith(def.delimiter)
+      ? def.delimiter
+      : def.altDelimiter!;
+    const inner = selectedText.slice(activeDelim.length, -activeDelim.length);
+    view.dispatch({
+      changes: { from: targetFrom, to: targetTo, insert: inner },
+      selection: EditorSelection.single(targetFrom, targetFrom + inner.length),
+      userEvent: "format.unwrap",
+    });
+    view.focus();
+    return true;
+  }
+
+  // 3. Check if text immediately outside selection is wrapped (avoiding asterisks collision)
+  const outerBefore = targetFrom - prefix.length;
+  const outerAfter = targetTo + suffix.length;
+  if (
+    outerBefore >= 0 &&
+    outerAfter <= doc.length &&
+    doc.sliceString(outerBefore, targetFrom) === prefix &&
+    doc.sliceString(targetTo, outerAfter) === suffix
+  ) {
+    // Guard against collision with double delimiter (e.g. * matching inside **)
+    const charBeforeOuter = outerBefore > 0 ? doc.sliceString(outerBefore - 1, outerBefore) : "";
+    const charAfterOuter = outerAfter < doc.length ? doc.sliceString(outerAfter, outerAfter + 1) : "";
+    const isPartOfLargerDelimiter =
+      (prefix === "*" && (charBeforeOuter === "*" || charAfterOuter === "*")) ||
+      (prefix === "_" && (charBeforeOuter === "_" || charAfterOuter === "_"));
+
+    if (!isPartOfLargerDelimiter) {
+      view.dispatch({
+        changes: [
+          { from: outerBefore, to: targetFrom, insert: "" },
+          { from: targetTo, to: outerAfter, insert: "" },
+        ],
+        selection: EditorSelection.single(
+          outerBefore,
+          outerBefore + selectedText.length,
+        ),
+        userEvent: "format.unwrap",
+      });
+      view.focus();
+      return true;
+    }
+  }
+
+  // 4. Wrap the trimmed selection
+  view.dispatch({
+    changes: [
+      { from: targetFrom, insert: prefix },
+      { from: targetTo, insert: suffix },
+    ],
+    selection: EditorSelection.single(
+      targetFrom + prefix.length,
+      targetTo + prefix.length,
+    ),
+    userEvent: "format.wrap",
+  });
+  view.focus();
+  return true;
+}
+
+/** Remove delimiters from an AST format node. */
+function unwrapNode(
+  view: EditorView,
+  node: SyntaxNode,
+  def: FormatDefinition,
+): boolean {
+  const state = view.state;
+  const changes: { from: number; to: number; insert: string }[] = [];
+
+  // Collect direct delimiter children of this node
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    if (child.name === def.markName) {
+      changes.push({ from: child.from, to: child.to, insert: "" });
+    }
+  }
+
+  // Fallback if Lezer did not emit child mark nodes
+  if (changes.length < 2) {
+    const text = state.sliceDoc(node.from, node.to);
+    const delim = text.startsWith(def.delimiter)
+      ? def.delimiter
+      : def.altDelimiter ?? def.delimiter;
+    changes.length = 0;
+    changes.push({ from: node.from, to: node.from + delim.length, insert: "" });
+    changes.push({ from: node.to - delim.length, to: node.to, insert: "" });
+  }
+
+  const changeSet = state.changes(changes);
+  view.dispatch({
+    changes,
+    selection: state.selection.map(changeSet),
+    userEvent: "format.unwrap",
+  });
+  view.focus();
+  return true;
+}
+
+/** Wrap or unwrap selection (legacy-compatible API). */
 export function wrapSelection(
   view: EditorView,
   prefix: string,
   suffix = prefix,
 ): boolean {
+  if (prefix === "**") return toggleInlineFormat(view, "bold");
+  if (prefix === "*") return toggleInlineFormat(view, "italic");
+  if (prefix === "~~") return toggleInlineFormat(view, "strikethrough");
+  if (prefix === "==") return toggleInlineFormat(view, "highlight");
+  if (prefix === "`") return toggleInlineFormat(view, "code");
+  if (prefix === "$") return toggleInlineFormat(view, "math");
+
+  // Generic fallback for custom prefixes (e.g. [[, ]])
   const { from, to } = view.state.selection.main;
   const doc = view.state.doc;
-  const selectedText = view.state.sliceDoc(from, to);
+  const selectedText = doc.sliceString(from, to);
 
-  // 1. Check if selection itself is already wrapped internally
   if (
     selectedText.startsWith(prefix) &&
     selectedText.endsWith(suffix) &&
     selectedText.length >= prefix.length + suffix.length
   ) {
-    const innerText = selectedText.slice(prefix.length, -suffix.length);
+    const inner = selectedText.slice(prefix.length, -suffix.length);
     view.dispatch({
-      changes: {
-        from,
-        to,
-        insert: innerText,
-      },
-      selection: {
-        anchor: from,
-        head: from + innerText.length,
-      },
+      changes: { from, to, insert: inner },
+      selection: EditorSelection.single(from, from + inner.length),
       userEvent: "format.unwrap",
     });
     view.focus();
     return true;
   }
 
-  // 2. Check if text immediately outside selection is already wrapped with prefix/suffix
-  const outerBeforeFrom = from - prefix.length;
-  const outerAfterTo = to + suffix.length;
-  if (
-    outerBeforeFrom >= 0 &&
-    outerAfterTo <= doc.length &&
-    doc.sliceString(outerBeforeFrom, from) === prefix &&
-    doc.sliceString(to, outerAfterTo) === suffix
-  ) {
-    view.dispatch({
-      changes: [
-        { from: outerBeforeFrom, to: from, insert: "" },
-        { from: to, to: outerAfterTo, insert: "" },
-      ],
-      selection: {
-        anchor: outerBeforeFrom,
-        head: outerBeforeFrom + selectedText.length,
-      },
-      userEvent: "format.unwrap",
-    });
-    view.focus();
-    return true;
-  }
-
-  // 3. Wrap selection with prefix and suffix
   view.dispatch({
-    changes: {
-      from,
-      to,
-      insert: `${prefix}${selectedText}${suffix}`,
-    },
-    selection: {
-      anchor: from + prefix.length,
-      head: to + prefix.length,
-    },
+    changes: { from, to, insert: `${prefix}${selectedText}${suffix}` },
+    selection: EditorSelection.single(
+      from + prefix.length,
+      to + prefix.length,
+    ),
     userEvent: "format.wrap",
   });
   view.focus();
@@ -86,27 +346,68 @@ export function wrapSelection(
 
 /** Toggle bold formatting (`**`). */
 export function formatBold(view: EditorView): boolean {
-  return wrapSelection(view, "**");
+  return toggleInlineFormat(view, "bold");
 }
 
 /** Toggle italic formatting (`*`). */
 export function formatItalic(view: EditorView): boolean {
-  return wrapSelection(view, "*");
+  return toggleInlineFormat(view, "italic");
 }
 
 /** Toggle strikethrough formatting (`~~`). */
 export function formatStrikethrough(view: EditorView): boolean {
-  return wrapSelection(view, "~~");
+  return toggleInlineFormat(view, "strikethrough");
 }
 
 /** Toggle inline code formatting (`` ` ``). */
 export function formatCode(view: EditorView): boolean {
-  return wrapSelection(view, "`");
+  return toggleInlineFormat(view, "code");
 }
 
-/** Toggle highlight formatting (`==`). */
-export function formatHighlight(view: EditorView): boolean {
-  return wrapSelection(view, "==");
+/** Toggle highlight formatting (`==` or with optional color). */
+export function formatHighlight(
+  view: EditorView,
+  colorMarker?: string,
+): boolean {
+  if (!colorMarker) {
+    return toggleInlineFormat(view, "highlight");
+  }
+  return toggleInlineFormat(view, "highlight", `==${colorMarker}`, "==");
+}
+
+const FORMATTING_MARKS: Record<string, true> = {
+  EmphasisMark: true,
+  StrikethroughMark: true,
+  HighlightMark: true,
+  CodeMark: true,
+};
+
+/** Strip all inline markdown formatting from selection (Obsidian parity). */
+export function clearFormatting(view: EditorView): boolean {
+  const { from, to } = view.state.selection.main;
+  if (from === to) return false;
+
+  const tree = syntaxTree(view.state);
+  const changes: { from: number; to: number; insert: string }[] = [];
+
+  tree.iterate({
+    from,
+    to,
+    enter: (node) => {
+      if (FORMATTING_MARKS[node.name]) {
+        changes.push({ from: node.from, to: node.to, insert: "" });
+      }
+    },
+  });
+
+  if (changes.length === 0) return false;
+
+  view.dispatch({
+    changes,
+    userEvent: "format.clear",
+  });
+  view.focus();
+  return true;
 }
 
 /** Toggle markdown link formatting (`[text](url)`). */
@@ -120,7 +421,7 @@ export function formatLink(view: EditorView): boolean {
     const rawText = linkMatch[1];
     view.dispatch({
       changes: { from, to, insert: rawText },
-      selection: { anchor: from, head: from + rawText.length },
+      selection: EditorSelection.single(from, from + rawText.length),
       userEvent: "format.unwrap",
     });
     view.focus();
@@ -132,7 +433,7 @@ export function formatLink(view: EditorView): boolean {
     const inner = text.slice(2, -2);
     view.dispatch({
       changes: { from, to, insert: inner },
-      selection: { anchor: from, head: from + inner.length },
+      selection: EditorSelection.single(from, from + inner.length),
       userEvent: "format.unwrap",
     });
     view.focus();
@@ -151,7 +452,6 @@ export function formatHeading(view: EditorView): boolean {
   const match = /^(#{1,6})\s+/.exec(line.text);
 
   if (!match) {
-    // Plain line -> Heading 1
     view.dispatch({
       changes: { from: line.from, to: line.from, insert: "# " },
       userEvent: "format.heading",
@@ -165,13 +465,10 @@ export function formatHeading(view: EditorView): boolean {
 
   let newPrefix: string;
   if (currentLevel <= 2) {
-    // H1 -> H2, H2 -> H3
     newPrefix = `${"#".repeat(currentLevel + 1)} `;
   } else if (currentLevel === 3) {
-    // H3 -> plain text
     newPrefix = "";
   } else {
-    // H4-H6 -> H1 (wrap, never delete)
     newPrefix = "# ";
   }
 
