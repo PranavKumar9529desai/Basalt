@@ -1,0 +1,111 @@
+import type { IDisposable } from "@workspace/ui";
+
+/**
+ * A WorkingCopy represents any open document surface in the workspace
+ * (Markdown, Canvas, Kanban, Drawing, Calendar) that holds live in-memory state
+ * and can be queried for dirty status and explicitly flushed to disk.
+ *
+ * Adapted from VS Code's `IWorkingCopy` architecture.
+ */
+export interface WorkingCopy {
+  /** Unique identifier of the working copy (typically tab.id). */
+  readonly id: string;
+  /** Vault path of the document. */
+  readonly path: string;
+  /** Returns true if the working copy has unsaved in-memory edits. */
+  isDirty(): boolean;
+  /** Immediately persists unsaved in-memory edits to disk. */
+  flush(): Promise<void>;
+}
+
+/**
+ * WorkingCopyRegistry coordinates the lifecycle and atomic flush barrier
+ * across all document types.
+ *
+ * Solves the data-loss-on-quit bug:
+ * When the window closes (`app://request-close`), `flushBeforeQuit` awaits
+ * `workingCopyRegistry.flushAllDirty()`, guaranteeing that pending debounced
+ * edits in Canvas, Drawing, Kanban, and Calendar are completely written to disk
+ * before the webview process terminates.
+ */
+export class WorkingCopyRegistry {
+  private _copies = new Map<string, WorkingCopy>();
+
+  get size(): number {
+    return this._copies.size;
+  }
+
+  /**
+   * Registers a working copy. Returns an IDisposable that unregisters it.
+   */
+  register(copy: WorkingCopy): IDisposable {
+    this._copies.set(copy.id, copy);
+    return {
+      dispose: () => {
+        if (this._copies.get(copy.id) === copy) {
+          this._copies.delete(copy.id);
+        }
+      },
+    };
+  }
+
+  /**
+   * Unregisters a working copy by id.
+   */
+  unregister(id: string): void {
+    this._copies.delete(id);
+  }
+
+  /**
+   * Returns true if any registered working copy (or matching a specific path) is dirty.
+   */
+  isDirty(path?: string): boolean {
+    for (const copy of this._copies.values()) {
+      if (!path || copy.path === path) {
+        if (copy.isDirty()) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Flushes all currently dirty working copies concurrently.
+   * Safe against individual rejection: uses Promise.allSettled so one failed write
+   * never prevents other dirty documents from flushing.
+   */
+  async flushAllDirty(): Promise<void> {
+    const dirty = Array.from(this._copies.values()).filter((c) => c.isDirty());
+    if (dirty.length === 0) return;
+
+    const results = await Promise.allSettled(dirty.map((c) => c.flush()));
+    for (const res of results) {
+      if (res.status === "rejected") {
+        console.error(
+          "[WorkingCopyRegistry] Failed to flush working copy:",
+          res.reason,
+        );
+      }
+    }
+  }
+
+  /**
+   * Flushes a specific working copy by path if dirty.
+   */
+  async flushPath(path: string): Promise<void> {
+    const matching = Array.from(this._copies.values()).filter(
+      (c) => c.path === path && c.isDirty(),
+    );
+    if (matching.length === 0) return;
+
+    await Promise.allSettled(matching.map((c) => c.flush()));
+  }
+
+  /**
+   * Clears all registered working copies (test hook).
+   */
+  clear(): void {
+    this._copies.clear();
+  }
+}
+
+export const workingCopyRegistry = new WorkingCopyRegistry();

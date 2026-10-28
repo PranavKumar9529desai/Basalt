@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { editorControllerRegistry } from "../features/editor";
 import { flushWorkspaceSaveNow } from "./workspacePersistence";
+import { workingCopyRegistry } from "@workspace/views";
 
 /**
  * How long the quit handshake may take before the window closes anyway.
@@ -23,7 +24,10 @@ export async function flushBeforeQuit(): Promise<void> {
   try {
     await Promise.race([
       (async () => {
-        await editorControllerRegistry.flushAllDirty();
+        await Promise.all([
+          editorControllerRegistry.flushAllDirty(),
+          workingCopyRegistry.flushAllDirty(),
+        ]);
         await flushWorkspaceSaveNow();
       })(),
       new Promise<void>((resolve) => setTimeout(resolve, QUIT_FLUSH_TIMEOUT_MS)),

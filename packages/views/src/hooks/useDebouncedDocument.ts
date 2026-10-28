@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useViewServices } from "../services/useViewServices";
 import type { ViewServices, ViewTabInfo } from "../types/index";
+import { workingCopyRegistry } from "../registry/workingCopyRegistry";
 
 export interface UseDebouncedDocumentOptions<T> {
   tab: ViewTabInfo;
@@ -137,6 +138,16 @@ export function useDebouncedDocument<T>({
       isDirtyRef.current = false;
     };
   }, [tab.id, tab.path, getDocPath, getFlusher, forgetFlusher]);
+
+  useEffect(() => {
+    const registration = workingCopyRegistry.register({
+      id: tab.id,
+      path: tab.path,
+      isDirty: () => isLoadedRef.current && isDirtyRef.current,
+      flush: saveNow,
+    });
+    return () => registration.dispose();
+  }, [tab.id, tab.path, saveNow]);
 
   return { isLoaded, markLoaded, saveNow, triggerSave };
 }

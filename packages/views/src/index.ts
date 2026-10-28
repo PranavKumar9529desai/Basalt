@@ -36,6 +36,9 @@ export {
   previewRegistry,
   ViewRegistry,
   viewRegistry,
+  WorkingCopyRegistry,
+  workingCopyRegistry,
+  type WorkingCopy,
 } from "./registry/index";
 
 export {
