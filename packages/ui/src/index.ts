@@ -44,4 +44,5 @@ export {
   useDisposables,
   type IDisposable,
   type DisposableLike,
+  type DisposableItem,
 } from "./lib/disposable";
