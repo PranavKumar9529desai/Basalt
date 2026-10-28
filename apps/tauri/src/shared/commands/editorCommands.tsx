@@ -56,6 +56,7 @@ import {
 import {
   commandService,
   type CommandContextMenuConfig,
+  type ContextSubmenuDefinition,
 } from "@workspace/commands";
 import { type ContextMenuState } from "@workspace/editor";
 import { keybindingService } from "@workspace/keybindings";
@@ -306,6 +307,7 @@ interface EditorCommandDef extends CommandGuardOptions {
   icon?: React.ReactNode;
   callback?: () => void | Promise<void>;
   contextMenu?: CommandContextMenuConfig;
+  contextSubmenus?: ContextSubmenuDefinition[];
 }
 
 const editorCommands: EditorCommandDef[] = [
@@ -314,6 +316,8 @@ const editorCommands: EditorCommandDef[] = [
     name: "Bold",
     category: "Format",
     icon: <IconBold size={16} />,
+    contextMenu: { group: "format" },
+    contextSubmenus: [{ id: "highlight", title: "Highlight" }],
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatBold(view);
@@ -324,6 +328,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Italic",
     category: "Format",
     icon: <IconItalic size={16} />,
+    contextMenu: { group: "format" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatItalic(view);
@@ -334,6 +339,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Strikethrough",
     category: "Format",
     icon: <IconStrikethrough size={16} />,
+    contextMenu: { group: "format" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatStrikethrough(view);
@@ -344,6 +350,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Code",
     category: "Format",
     icon: <IconCode size={16} />,
+    contextMenu: { group: "format" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatCode(view);
@@ -354,6 +361,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight",
     category: "Format",
     icon: <IconHighlight size={16} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view);
@@ -364,6 +372,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight: Red",
     category: "Format",
     icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-error, #ef4444)" }} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🔴");
@@ -374,6 +383,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight: Orange",
     category: "Format",
     icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-warning, #f97316)" }} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟠");
@@ -384,6 +394,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight: Yellow",
     category: "Format",
     icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-highlight-yellow, #eab308)" }} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟡");
@@ -394,6 +405,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight: Green",
     category: "Format",
     icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-success, #22c55e)" }} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟢");
@@ -404,6 +416,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight: Blue",
     category: "Format",
     icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-info, #3b82f6)" }} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🔵");
@@ -414,6 +427,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight: Purple",
     category: "Format",
     icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-accent-primary, #a855f7)" }} />,
+    contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟣");
@@ -424,6 +438,7 @@ const editorCommands: EditorCommandDef[] = [
     name: "Clear formatting",
     category: "Format",
     icon: <IconClearFormatting size={16} />,
+    contextMenu: { group: "format" },
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) clearFormatting(view);

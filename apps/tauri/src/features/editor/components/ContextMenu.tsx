@@ -4,6 +4,7 @@ import {
   buildContextMenuTree,
   type MenuItemNode,
 } from "@workspace/commands";
+import { ensureEditorCommandsLoaded } from "../../../app-shell";
 import { type ContextMenuState } from "@workspace/editor";
 import {
   ContextMenu as MenuRoot,
@@ -14,7 +15,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 
 export interface ContextMenuProps {
@@ -31,7 +32,19 @@ export function ContextMenu({
   onSearch,
   view,
 }: ContextMenuProps) {
-  const commands = commandService.getAllCommands();
+  const [commands, setCommands] = useState(commandService.getAllCommands());
+
+  useEffect(() => {
+    void ensureEditorCommandsLoaded().then(() => {
+      setCommands(commandService.getAllCommands());
+    });
+  }, []);
+
+  useEffect(() => {
+    if (menuState) {
+      setCommands(commandService.getAllCommands());
+    }
+  }, [menuState]);
 
   const handleCommand = useCallback(
     (commandId: string) => {
