@@ -16,7 +16,6 @@ import { describe, expect, it } from "vitest";
 import type { SyntaxNode } from "@lezer/common";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import {
-  ListBulletWidget,
   ListNumberWidget,
   handleListNode,
 } from "../../src/preview/lists";
@@ -86,23 +85,35 @@ describe("handleListNode — ListItem", () => {
 });
 
 describe("handleListNode — ListMark bullets", () => {
-  it("does not replace the bullet on the active line", () => {
+  it("does not decorate the bullet when the selection touches the mark", () => {
     const { ctx, state } = makeContext("- a\n- b", { headPos: 0 });
     const mark = listNodes(state, ["ListMark"])[0]; // "- a" mark, active line
-    const { handled, replaces } = handle(mark, ctx);
+    const { handled, replaces, marks } = handle(mark, ctx);
     expect(handled).toBe(true);
     expect(replaces).toHaveLength(0);
+    expect(marks).toHaveLength(0);
   });
 
-  it("replaces an off-active-line bullet with a ListBulletWidget", () => {
+  it("decorates the bullet with cm-live-list-bullet when selection is elsewhere on the same line", () => {
+    const { ctx, state } = makeContext("- a\n- b", { headPos: 3 }); // cursor on "a"
+    const mark = listNodes(state, ["ListMark"])[0];
+    const { handled, replaces, marks } = handle(mark, ctx);
+    expect(handled).toBe(true);
+    expect(replaces).toHaveLength(0);
+    expect(marks).toEqual([
+      { from: 0, to: 1, className: "cm-live-list-bullet" },
+    ]);
+  });
+
+  it("decorates an off-active-line bullet with cm-live-list-bullet", () => {
     const { ctx, state } = makeContext("- a\n- b", { headPos: 0 }); // cursor on line 1
     const mark = listNodes(state, ["ListMark"])[1]; // "- b" mark, offset 4..5
-    const { handled, replaces } = handle(mark, ctx);
+    const { handled, replaces, marks } = handle(mark, ctx);
     expect(handled).toBe(true);
-    expect(replaces).toHaveLength(1);
-    expect(replaces[0].from).toBe(4);
-    expect(replaces[0].to).toBe(6); // +1 for the trailing space
-    expect(replaces[0].widget).toBeInstanceOf(ListBulletWidget);
+    expect(replaces).toHaveLength(0);
+    expect(marks).toEqual([
+      { from: 4, to: 5, className: "cm-live-list-bullet" },
+    ]);
   });
 
   it("suppresses bullet widget on task list items and hides mark when cursor is not touching it", () => {

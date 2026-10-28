@@ -41,20 +41,20 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report).toHaveMark(25, 31, "cm-live-inline-code");
   });
 
-  it("replaces the bullet on the non-active list line (WYSIWYG reveal)", () => {
+  it("decorates the bullet on the non-active list line", () => {
     const doc = "- a\n- b";
     const { report } = testMarkdownFixture(doc, { selection: 0 }); // caret on first item
     expect(report);
     expect(report).toHaveLineClass(0, "cm-live-list-depth-1");
-    // first line is active (raw marker), second is replaced
-    expect(report).toHaveReplace(4, 6, "ListBulletWidget");
+    // first line's bullet touches caret (raw marker), second is marked with cm-live-list-bullet
+    expect(report).toHaveMark(4, 5, "cm-live-list-bullet");
   });
 
-  it("does not render a list-bullet widget for the active line", () => {
+  it("keeps the bullet decorated when caret is elsewhere on the same line", () => {
     const doc = "- a\n- b";
-    const { report } = testMarkdownFixture(doc, { selection: 0 });
-    // the active (first) line's bullet stays raw — no report.replace at [0..2]
-    expect(report.replaces.some((r) => r.from === 0)).toBe(false);
+    const { report } = testMarkdownFixture(doc, { selection: 3 }); // caret on "a"
+    expect(report).toHaveMark(0, 1, "cm-live-list-bullet");
+    expect(report).toHaveMark(4, 5, "cm-live-list-bullet");
   });
 
   it("renders a code header only when the caret is outside the block (live)", () => {
