@@ -235,7 +235,6 @@ export class FloatingToolbarPlugin implements PluginValue {
         ? `${action.label} (${action.shortcut})`
         : action.label;
       btn.dataset.tooltip = tooltip;
-      btn.title = tooltip;
       btn.setAttribute("aria-label", tooltip);
       btn.innerHTML = action.iconHtml;
 
@@ -244,6 +243,7 @@ export class FloatingToolbarPlugin implements PluginValue {
         e.stopPropagation();
         action.run(this.view);
         this.updatePosition();
+        this.updateButtonsState();
       };
 
       btn.addEventListener("mousedown", activate);

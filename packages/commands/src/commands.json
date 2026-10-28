@@ -348,6 +348,60 @@
     "icon": "IconStrikethrough"
   },
   {
+    "id": "editor:code",
+    "name": "Code",
+    "category": "Format",
+    "icon": "IconCode"
+  },
+  {
+    "id": "editor:highlight",
+    "name": "Highlight",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:highlight-red",
+    "name": "Highlight: Red",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:highlight-orange",
+    "name": "Highlight: Orange",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:highlight-yellow",
+    "name": "Highlight: Yellow",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:highlight-green",
+    "name": "Highlight: Green",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:highlight-blue",
+    "name": "Highlight: Blue",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:highlight-purple",
+    "name": "Highlight: Purple",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
+    "id": "editor:clear-formatting",
+    "name": "Clear formatting",
+    "category": "Format",
+    "icon": "IconClearFormatting"
+  },
+  {
     "id": "editor:link",
     "name": "WikiLink",
     "category": "Editor",

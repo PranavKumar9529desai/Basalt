@@ -60,6 +60,21 @@ export const INLINE_FORMATS: Record<InlineFormatType, FormatDefinition> = {
     delimiter: "$",
   },
 };
+export const COLOR_EMOJIS = [
+  "🔴",
+  "🟥",
+  "🟠",
+  "🟧",
+  "🟡",
+  "🟨",
+  "🟢",
+  "🟩",
+  "🔵",
+  "🟦",
+  "🟣",
+  "🟪",
+];
+
 
 /** Trim whitespace within selection bounds to ensure CommonMark flanking compliance. */
 export function trimSelectionBounds(
@@ -191,10 +206,24 @@ export function toggleInlineFormat(
 
   // 2. Check if selected text itself is wrapped internally
   const selectedText = doc.sliceString(targetFrom, targetTo);
-  const matchesDelim = (p: string) =>
-    selectedText.startsWith(p) &&
-    selectedText.endsWith(p) &&
-    selectedText.length >= p.length * 2;
+  const matchesDelim = (p: string) => {
+    if (
+      !selectedText.startsWith(p) ||
+      !selectedText.endsWith(p) ||
+      selectedText.length < p.length * 2
+    ) {
+      return false;
+    }
+    // Prevent single-character delimiter ('*') from matching double delimiter ('**')
+    if (p.length === 1) {
+      const charAfterStart = selectedText[p.length];
+      const charBeforeEnd = selectedText[selectedText.length - p.length - 1];
+      if (charAfterStart === p || charBeforeEnd === p) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   if (
     matchesDelim(def.delimiter) ||
@@ -274,7 +303,18 @@ function unwrapNode(
   // Collect direct delimiter children of this node
   for (let child = node.firstChild; child; child = child.nextSibling) {
     if (child.name === def.markName) {
-      changes.push({ from: child.from, to: child.to, insert: "" });
+      let to = child.to;
+      // If unwrapping a Highlight, also strip the leading color emoji if present
+      if (def.nodeName === "Highlight" && child.from === node.from) {
+        const afterMark = state.sliceDoc(to, to + 4);
+        for (const emoji of COLOR_EMOJIS) {
+          if (afterMark.startsWith(emoji)) {
+            to += emoji.length;
+            break;
+          }
+        }
+      }
+      changes.push({ from: child.from, to, insert: "" });
     }
   }
 
@@ -284,11 +324,20 @@ function unwrapNode(
     const delim = text.startsWith(def.delimiter)
       ? def.delimiter
       : def.altDelimiter ?? def.delimiter;
+    let openingTo = node.from + delim.length;
+    if (def.nodeName === "Highlight") {
+      const afterMark = state.sliceDoc(openingTo, openingTo + 4);
+      for (const emoji of COLOR_EMOJIS) {
+        if (afterMark.startsWith(emoji)) {
+          openingTo += emoji.length;
+          break;
+        }
+      }
+    }
     changes.length = 0;
-    changes.push({ from: node.from, to: node.from + delim.length, insert: "" });
+    changes.push({ from: node.from, to: openingTo, insert: "" });
     changes.push({ from: node.to - delim.length, to: node.to, insert: "" });
   }
-
   const changeSet = state.changes(changes);
   view.dispatch({
     changes,
@@ -369,10 +418,39 @@ export function formatHighlight(
   view: EditorView,
   colorMarker?: string,
 ): boolean {
-  if (!colorMarker) {
-    return toggleInlineFormat(view, "highlight");
+  if (colorMarker) {
+    const sel = view.state.selection.main;
+    const trimmed = trimSelectionBounds(view.state.doc, sel.from, sel.to);
+    const enclosing = findEnclosingFormatNode(
+      view.state,
+      trimmed.from,
+      trimmed.to,
+      INLINE_FORMATS.highlight,
+    );
+    if (enclosing) {
+      // Node already highlighted: swap the color emoji or insert it
+      const sliceAfterDelim = view.state.sliceDoc(enclosing.from + 2, enclosing.from + 5);
+      let existingEmojiLen = 0;
+      for (const emoji of COLOR_EMOJIS) {
+        if (sliceAfterDelim.startsWith(emoji)) {
+          existingEmojiLen = emoji.length;
+          break;
+        }
+      }
+      view.dispatch({
+        changes: {
+          from: enclosing.from + 2,
+          to: enclosing.from + 2 + existingEmojiLen,
+          insert: colorMarker,
+        },
+        userEvent: "format.highlightColor",
+      });
+      view.focus();
+      return true;
+    }
+    return toggleInlineFormat(view, "highlight", `==${colorMarker}`, "==");
   }
-  return toggleInlineFormat(view, "highlight", `==${colorMarker}`, "==");
+  return toggleInlineFormat(view, "highlight");
 }
 
 const FORMATTING_MARKS: Record<string, true> = {
@@ -382,28 +460,40 @@ const FORMATTING_MARKS: Record<string, true> = {
   CodeMark: true,
 };
 
-/** Strip all inline markdown formatting from selection (Obsidian parity). */
 export function clearFormatting(view: EditorView): boolean {
-  const { from, to } = view.state.selection.main;
-  if (from === to) return false;
-
-  const tree = syntaxTree(view.state);
+  const ranges = view.state.selection.ranges;
   const changes: { from: number; to: number; insert: string }[] = [];
+  const tree = syntaxTree(view.state);
 
-  tree.iterate({
-    from,
-    to,
-    enter: (node) => {
-      if (FORMATTING_MARKS[node.name]) {
-        changes.push({ from: node.from, to: node.to, insert: "" });
-      }
-    },
-  });
+  for (const range of ranges) {
+    if (range.empty) continue;
+    tree.iterate({
+      from: range.from,
+      to: range.to,
+      enter: (node) => {
+        if (FORMATTING_MARKS[node.name]) {
+          let to = node.to;
+          if (node.name === "HighlightMark") {
+            const after = view.state.sliceDoc(to, to + 4);
+            for (const emoji of COLOR_EMOJIS) {
+              if (after.startsWith(emoji)) {
+                to += emoji.length;
+                break;
+              }
+            }
+          }
+          changes.push({ from: node.from, to, insert: "" });
+        }
+      },
+    });
+  }
 
   if (changes.length === 0) return false;
 
+  const changeSet = view.state.changes(changes);
   view.dispatch({
     changes,
+    selection: view.state.selection.map(changeSet),
     userEvent: "format.clear",
   });
   view.focus();

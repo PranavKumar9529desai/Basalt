@@ -13,21 +13,23 @@ import {
   IconBold,
   IconClearFormatting,
   IconCode,
+  IconH1,
+  IconH2,
+  IconH3,
   IconHighlight,
   IconItalic,
   IconStrikethrough,
 } from "@tabler/icons-react";
-import { cn } from "@workspace/ui/lib/utils";
 import { useCallback, useMemo } from "react";
 
 const HIGHLIGHT_OPTIONS = [
-  { id: "editor:highlight", name: "Default", colorClass: "bg-amber-400" },
-  { id: "editor:highlight-red", name: "Red", colorClass: "bg-red-500" },
-  { id: "editor:highlight-orange", name: "Orange", colorClass: "bg-orange-500" },
-  { id: "editor:highlight-yellow", name: "Yellow", colorClass: "bg-yellow-400" },
-  { id: "editor:highlight-green", name: "Green", colorClass: "bg-green-500" },
-  { id: "editor:highlight-blue", name: "Blue", colorClass: "bg-blue-500" },
-  { id: "editor:highlight-purple", name: "Purple", colorClass: "bg-purple-500" },
+  { id: "editor:highlight", name: "Default", colorVar: "var(--sat-highlight-bg, #facc15)" },
+  { id: "editor:highlight-red", name: "Red", colorVar: "var(--sat-state-error, #ef4444)" },
+  { id: "editor:highlight-orange", name: "Orange", colorVar: "var(--sat-state-warning, #f97316)" },
+  { id: "editor:highlight-yellow", name: "Yellow", colorVar: "var(--sat-highlight-yellow, #eab308)" },
+  { id: "editor:highlight-green", name: "Green", colorVar: "var(--sat-state-success, #22c55e)" },
+  { id: "editor:highlight-blue", name: "Blue", colorVar: "var(--sat-state-info, #3b82f6)" },
+  { id: "editor:highlight-purple", name: "Purple", colorVar: "var(--sat-accent-primary, #a855f7)" },
 ];
 export interface ContextMenuProps {
   /** null = closed. Coordinates come from the CM contextMenu extension. */
@@ -136,7 +138,10 @@ export function ContextMenu({
                 <ContextMenuSubContent className="min-w-36">
                   {HIGHLIGHT_OPTIONS.map((opt) => (
                     <ContextMenuItem key={opt.id} onClick={() => handleCommand(opt.id)}>
-                      <span className={cn("mr-2 size-2.5 rounded-full shrink-0", opt.colorClass)} />
+                      <span
+                        className="mr-2 size-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: opt.colorVar }}
+                      />
                       <span>{opt.name}</span>
                     </ContextMenuItem>
                   ))}
@@ -151,9 +156,26 @@ export function ContextMenu({
                 </div>
                 <span>Code</span>
               </ContextMenuItem>
+              <ContextMenuItem onClick={() => handleCommand("editor:heading-1")}>
+                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                  <IconH1 size={16} />
+                </div>
+                <span>Heading 1</span>
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => handleCommand("editor:heading-2")}>
+                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                  <IconH2 size={16} />
+                </div>
+                <span>Heading 2</span>
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => handleCommand("editor:heading-3")}>
+                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                  <IconH3 size={16} />
+                </div>
+                <span>Heading 3</span>
+              </ContextMenuItem>
 
               <ContextMenuSeparator />
-
               <ContextMenuItem onClick={() => handleCommand("editor:clear-formatting")}>
                 <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
                   <IconClearFormatting size={16} />

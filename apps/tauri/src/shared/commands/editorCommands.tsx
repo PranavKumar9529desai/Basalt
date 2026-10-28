@@ -209,12 +209,6 @@ type EditorCommand = (typeof editorCommands)[number] & CommandGuardOptions;
 
 function wrapSelection(view: EditorView, prefix: string, suffix = prefix) {
   if (!isEditorEditable()) return;
-  if (prefix === "**") return formatBold(view);
-  if (prefix === "*") return formatItalic(view);
-  if (prefix === "~~") return formatStrikethrough(view);
-  if (prefix === "==") return formatHighlight(view);
-  if (prefix === "`") return formatCode(view);
-
   const { from, to } = view.state.selection.main;
   const selectedText = view.state.sliceDoc(from, to);
 
@@ -331,7 +325,7 @@ const editorCommands = [
     id: "editor:highlight-red",
     name: "Highlight: Red",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full bg-red-500" />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-error, #ef4444)" }} />,
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🔴");
@@ -341,7 +335,7 @@ const editorCommands = [
     id: "editor:highlight-orange",
     name: "Highlight: Orange",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full bg-orange-500" />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-warning, #f97316)" }} />,
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟠");
@@ -351,7 +345,7 @@ const editorCommands = [
     id: "editor:highlight-yellow",
     name: "Highlight: Yellow",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full bg-yellow-500" />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-highlight-yellow, #eab308)" }} />,
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟡");
@@ -361,7 +355,7 @@ const editorCommands = [
     id: "editor:highlight-green",
     name: "Highlight: Green",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full bg-green-500" />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-success, #22c55e)" }} />,
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟢");
@@ -371,7 +365,7 @@ const editorCommands = [
     id: "editor:highlight-blue",
     name: "Highlight: Blue",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full bg-blue-500" />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-info, #3b82f6)" }} />,
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🔵");
@@ -381,7 +375,7 @@ const editorCommands = [
     id: "editor:highlight-purple",
     name: "Highlight: Purple",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full bg-purple-500" />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-accent-primary, #a855f7)" }} />,
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view, "🟣");
