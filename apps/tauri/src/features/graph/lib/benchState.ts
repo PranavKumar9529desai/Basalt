@@ -1,3 +1,4 @@
+import { Emitter, DisposableStore } from "@workspace/utils";
 /**
  * Graph bench seam — a small feature-internal latch (mirrors the editor's
  * `editorBenchmarkState`): the engine registers its live handle while
@@ -28,12 +29,8 @@ export function graphBenchHandle(): GraphBenchHandle | null {
   return handle;
 }
 
-type FrameListener = (f: GraphFrame) => void;
-const listeners = new Set<FrameListener>();
-
-type ErrorListener = (msg: string) => void;
-const errorListeners = new Set<ErrorListener>();
-const pendingTimers = new Set<number>();
+let frameEmitter = new Emitter<GraphFrame>();
+let errorEmitter = new Emitter<string>();
 
 /** The latest engine error (worker error post or snapshot load failure),
  *  latched so listeners that subscribe AFTER the failure still reject
@@ -48,10 +45,10 @@ export function getGraphFrameSeq(): number {
 
 export function resetGraphBenchState(): void {
   lastError = null;
-  listeners.clear();
-  errorListeners.clear();
-  for (const t of pendingTimers) clearTimeout(t);
-  pendingTimers.clear();
+  frameEmitter.dispose();
+  errorEmitter.dispose();
+  frameEmitter = new Emitter<GraphFrame>();
+  errorEmitter = new Emitter<string>();
 }
 
 /** Called by the engine's worker onmessage for every sim frame post. */
@@ -59,12 +56,13 @@ export function emitGraphFrame(f: GraphFrame): void {
   lastError = null; // a live frame means the engine recovered
   lastFrame = f;
   frameSeq++;
-  for (const l of listeners) l(f);
+  frameEmitter.fire(f);
 }
+
 /** Called when the engine fails (worker error action or snapshot load). */
 export function emitGraphError(msg: string): void {
   lastError = msg;
-  for (const l of errorListeners) l(msg);
+  errorEmitter.fire(msg);
 }
 
 /** Resolve with the NEXT posted sim frame (worker boot, pin, reheat), or
@@ -83,29 +81,25 @@ export function nextGraphFrame(
     resolve(lastFrame);
     return promise;
   }
-  let timer = 0;
-  const onFrame: FrameListener = (f) => {
-    clearTimeout(timer);
-    pendingTimers.delete(timer);
-    listeners.delete(onFrame);
-    errorListeners.delete(onError);
-    resolve(f);
-  };
-  const onError: ErrorListener = (msg) => {
-    clearTimeout(timer);
-    pendingTimers.delete(timer);
-    listeners.delete(onFrame);
-    errorListeners.delete(onError);
-    reject(new Error(msg));
-  };
-  listeners.add(onFrame);
-  errorListeners.add(onError);
-  timer = window.setTimeout(() => {
-    pendingTimers.delete(timer);
-    listeners.delete(onFrame);
-    errorListeners.delete(onError);
+  const disposables = new DisposableStore();
+  const cleanup = () => disposables.dispose();
+
+  disposables.add(
+    frameEmitter.event((f) => {
+      cleanup();
+      resolve(f);
+    }),
+  );
+  disposables.add(
+    errorEmitter.event((msg) => {
+      cleanup();
+      reject(new Error(msg));
+    }),
+  );
+  disposables.setTimeout(() => {
+    cleanup();
     reject(new Error(`graph frame timeout after ${timeoutMs}ms`));
   }, timeoutMs);
-  pendingTimers.add(timer);
+
   return promise;
 }

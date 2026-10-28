@@ -1,3 +1,4 @@
+import { basename } from "@workspace/utils";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { EditorView, WidgetType } from "@codemirror/view";
 import { renderModeFacet } from "./render-mode";
@@ -77,7 +78,7 @@ function createEmbedChip(target: string): HTMLElement {
   el.appendChild(icon);
 
   const label = document.createElement("span");
-  label.textContent = target.split("/").pop() ?? target;
+  label.textContent = basename(target) || target;
   el.appendChild(label);
 
   return el;

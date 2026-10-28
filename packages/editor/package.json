@@ -39,6 +39,7 @@
     "@codemirror/search": "^6.7.2",
     "@codemirror/view": "catalog:default",
     "@workspace/ui": "workspace:*",
+    "@workspace/utils": "workspace:*",
     "dompurify": "^3.4.14",
     "katex": "^0.16.11",
     "mermaid": "^11.4.0"

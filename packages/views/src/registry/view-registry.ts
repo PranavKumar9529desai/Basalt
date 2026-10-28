@@ -1,4 +1,4 @@
-import { Emitter, type Event, type IDisposable } from "@workspace/utils";
+import { basename, Emitter, type Event, type IDisposable } from "@workspace/utils";
 import {
  type AssociationMap,
  type EntryFacts,
@@ -136,7 +136,7 @@ export class ViewRegistry {
   /** Winning association (longest pattern, then ascending) if its view is registered. */
   private associatedType(path: string, associations: AssociationMap): string | null {
     const lower = path.toLowerCase();
-    const name = path.slice(path.lastIndexOf("/") + 1);
+    const name = basename(path);
     let winner: { pattern: string; type: string } | null = null;
     for (const [pattern, type] of Object.entries(associations)) {
       const matches = pattern.startsWith("*.")
