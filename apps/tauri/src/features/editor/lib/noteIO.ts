@@ -38,7 +38,7 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
  * Avoids duplicate concurrent open_note calls and provides immediate
  * memory-speed reads for rapid tab switching or pre-fetched notes.
  */
-const inFlightReads = new Map<string, Promise<string>>();
+const readFlight = new SingleFlight<string>();
 const readCache = new Map<string, { content: string; timestamp: number }>();
 const READ_CACHE_TTL_MS = 5000;
 
@@ -48,31 +48,25 @@ export function prefetchNote(path: string): Promise<string> {
   if (cached && Date.now() - cached.timestamp < READ_CACHE_TTL_MS) {
     return Promise.resolve(cached.content);
   }
-  const existing = inFlightReads.get(path);
-  if (existing) return existing;
-  const p = invoke<string>("open_note", { path })
-    .then((content) => {
+  return readFlight.do(path, () =>
+    invoke<string>("open_note", { path }).then((content) => {
       readCache.set(path, { content, timestamp: Date.now() });
       if (readCache.size > 50) {
         const oldest = readCache.keys().next().value;
         if (oldest) readCache.delete(oldest);
       }
       return content;
-    })
-    .finally(() => {
-      inFlightReads.delete(path);
-    });
-  inFlightReads.set(path, p);
-  return p;
+    }),
+  );
 }
 
 export function invalidateNoteCache(path?: string): void {
   if (path) {
     readCache.delete(path);
-    inFlightReads.delete(path);
+    readFlight.forget(path);
   } else {
     readCache.clear();
-    inFlightReads.clear();
+    readFlight.clear();
   }
 }
 
