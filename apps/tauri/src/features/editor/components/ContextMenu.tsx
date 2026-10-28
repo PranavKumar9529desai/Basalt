@@ -1,7 +1,8 @@
+import type React from "react";
 import {
   commandService,
-  type Command,
-  type CommandContextMenuGroup,
+  buildContextMenuTree,
+  type MenuItemNode,
 } from "@workspace/commands";
 import { type ContextMenuState } from "@workspace/editor";
 import {
@@ -15,17 +16,7 @@ import {
 } from "@workspace/ui/components/ui/context-menu";
 import { useCallback, useMemo } from "react";
 import type { EditorView } from "@codemirror/view";
-import { IconHighlight } from "@tabler/icons-react";
 
-const HIGHLIGHT_OPTIONS = [
-  { id: "editor:highlight", name: "Default", colorVar: "var(--sat-highlight-bg, #facc15)" },
-  { id: "editor:highlight-red", name: "Red", colorVar: "var(--sat-state-error, #ef4444)" },
-  { id: "editor:highlight-orange", name: "Orange", colorVar: "var(--sat-state-warning, #f97316)" },
-  { id: "editor:highlight-yellow", name: "Yellow", colorVar: "var(--sat-highlight-yellow, #eab308)" },
-  { id: "editor:highlight-green", name: "Green", colorVar: "var(--sat-state-success, #22c55e)" },
-  { id: "editor:highlight-blue", name: "Blue", colorVar: "var(--sat-state-info, #3b82f6)" },
-  { id: "editor:highlight-purple", name: "Purple", colorVar: "var(--sat-accent-primary, #a855f7)" },
-];
 export interface ContextMenuProps {
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
@@ -34,12 +25,6 @@ export interface ContextMenuProps {
   paneId?: string;
 }
 
-/**
- * Presentational context-menu overlay for the editor. Anchored at the
- * right-click coordinates emitted by the CM contextMenu extension; the
- * menu state lives in the leaf component so it survives document swaps.
- * Assembles contextual command groups based on the right-click snapshot.
- */
 export function ContextMenu({
   menuState,
   onMenuStateChange,
@@ -50,11 +35,11 @@ export function ContextMenu({
 
   const handleCommand = useCallback(
     (commandId: string) => {
-      onMenuStateChange(null);
       if (view && !view.hasFocus) {
         view.focus();
       }
       commandService.execute(commandId);
+      onMenuStateChange(null);
     },
     [onMenuStateChange, view],
   );
@@ -66,35 +51,6 @@ export function ContextMenu({
     };
   }, [menuState]);
 
-  const getGroup = useCallback(
-    (group: CommandContextMenuGroup) => {
-      if (!menuState) return [];
-      return commands
-        .filter(
-          (cmd) =>
-            cmd.contextMenu?.group === group &&
-            (!cmd.contextMenu.when || cmd.contextMenu.when(menuState)),
-        )
-        .sort((a, b) => (a.contextMenu?.order ?? 0) - (b.contextMenu?.order ?? 0));
-    },
-    [commands, menuState],
-  );
-
-  const navCommands = useMemo(() => getGroup("navigation"), [getGroup]);
-  const selectionCommands = useMemo(() => getGroup("selection"), [getGroup]);
-  const clipboardCommands = useMemo(() => getGroup("clipboard"), [getGroup]);
-  const extensionCommands = useMemo(() => getGroup("extensions"), [getGroup]);
-
-  const formatCommands = useMemo(
-    () => commands.filter((c) => c.category === "Format"),
-    [commands],
-  );
-
-  const tableCommands = useMemo(
-    () => commands.filter((c) => c.category === "Table"),
-    [commands],
-  );
-
   const searchQuery = useMemo(() => {
     if (!menuState) return "";
     const raw = menuState.selection.hasSelection
@@ -103,14 +59,40 @@ export function ContextMenu({
     return raw.trim();
   }, [menuState]);
 
-  const renderCommandItem = (cmd: Command) => (
-    <ContextMenuItem key={cmd.id} onClick={() => handleCommand(cmd.id)}>
-      <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-        {cmd.icon}
-      </div>
-      <span>{cmd.name}</span>
-    </ContextMenuItem>
-  );
+  const renderMenuNode = (node: MenuItemNode): React.ReactNode => {
+    if (node.type === "command") {
+      return (
+        <ContextMenuItem key={node.command.id} onClick={() => handleCommand(node.command.id)}>
+          <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+            {node.command.icon}
+          </div>
+          <span>{node.command.name}</span>
+        </ContextMenuItem>
+      );
+    }
+
+    if (node.type === "submenu") {
+      return (
+        <ContextMenuSub key={node.id}>
+          <ContextMenuSubTrigger>
+            {node.icon && <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">{node.icon}</div>}
+            <span>{node.title}</span>
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="min-w-36">
+            {node.children.map(renderMenuNode)}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      );
+    }
+
+    return <ContextMenuSeparator key={`sep-${node.type}`} />;
+  };
+
+  const tree = useMemo(() => {
+    if (!menuState) return [];
+    return buildContextMenuTree(commands, menuState);
+  }, [commands, menuState]);
+
   return (
     <MenuRoot
       open={!!menuState}
@@ -118,17 +100,11 @@ export function ContextMenu({
     >
       {menuState && (
         <ContextMenuContent anchor={menuAnchor}>
-          {/* Navigation group: e.g. Follow link under cursor */}
-          {navCommands.map(renderCommandItem)}
-          {navCommands.length > 0 && <ContextMenuSeparator />}
+          {tree.map(renderMenuNode)}
 
-          {/* Selection group: e.g. WikiLink, External link */}
-          {selectionCommands.map(renderCommandItem)}
-          {selectionCommands.length > 0 && <ContextMenuSeparator />}
-
-          {/* Search for selection / word */}
           {searchQuery && (
             <>
+              <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => {
                   onSearch?.(searchQuery);
@@ -137,59 +113,6 @@ export function ContextMenu({
               >
                 Search for "{searchQuery}"
               </ContextMenuItem>
-              <ContextMenuSeparator />
-            </>
-          )}
-
-          {/* Format Submenu (omitted in code blocks or read-only) */}
-          {!menuState.inCodeBlock && !menuState.isReadOnly && formatCommands.length > 0 && (
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>Format</ContextMenuSubTrigger>
-              <ContextMenuSubContent className="min-w-44">
-                {formatCommands
-                  .filter((cmd) => !cmd.id.startsWith("editor:highlight-") && cmd.id !== "editor:highlight")
-                  .map(renderCommandItem)}
-                <ContextMenuSub>
-                  <ContextMenuSubTrigger>
-                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                      <IconHighlight size={16} />
-                    </div>
-                    <span>Highlight</span>
-                  </ContextMenuSubTrigger>
-                  <ContextMenuSubContent className="min-w-36">
-                    {HIGHLIGHT_OPTIONS.map((opt) => (
-                      <ContextMenuItem key={opt.id} onClick={() => handleCommand(opt.id)}>
-                        <span
-                          className="mr-2 size-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: opt.colorVar }}
-                        />
-                        <span>{opt.name}</span>
-                      </ContextMenuItem>
-                    ))}
-                  </ContextMenuSubContent>
-                </ContextMenuSub>
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-          )}
-
-          {/* Table Submenu (only when in markdown table and not read-only) */}
-          {menuState.inTable && !menuState.isReadOnly && tableCommands.length > 0 && (
-            <ContextMenuSub>
-              <ContextMenuSubTrigger>Table</ContextMenuSubTrigger>
-              <ContextMenuSubContent>
-                {tableCommands.map(renderCommandItem)}
-              </ContextMenuSubContent>
-            </ContextMenuSub>
-          )}
-
-          {/* Contributed extensions */}
-          {extensionCommands.map(renderCommandItem)}
-
-          {/* Clipboard group (Cut, Copy, Paste, Paste as formatted, Select All) */}
-          {clipboardCommands.length > 0 && (
-            <>
-              <ContextMenuSeparator />
-              {clipboardCommands.map(renderCommandItem)}
             </>
           )}
         </ContextMenuContent>

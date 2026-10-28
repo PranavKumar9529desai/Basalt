@@ -41,10 +41,22 @@ export type CommandContextMenuGroup =
   | "navigation"
   | "selection"
   | "clipboard"
+  | "format"
+  | "table"
   | "extensions";
+
+export interface ContextSubmenuDefinition {
+  id: string;
+  title: string;
+  icon?: React.ReactNode;
+  parent?: string;
+  order?: number;
+}
 
 export interface CommandContextMenuConfig<TCtx = any> {
   group: CommandContextMenuGroup;
+  /** Optional submenu ID to nest this command under (e.g. "highlight", "heading"). */
+  submenu?: string;
   order?: number;
   when?: (ctx: TCtx) => boolean;
 }
@@ -68,4 +80,11 @@ export interface Command extends Omit<CommandMetadata, "icon"> {
   repeatable?: boolean;
   /** Optional context-menu placement metadata for editor right-click menu. */
   contextMenu?: CommandContextMenuConfig;
+  /** Optional declarative submenu definitions this command contributes to. */
+  contextSubmenus?: ContextSubmenuDefinition[];
 }
+
+export type MenuItemNode =
+  | { type: "command"; command: Command }
+  | { type: "submenu"; id: string; title: string; icon?: React.ReactNode; children: MenuItemNode[] }
+  | { type: "separator" };

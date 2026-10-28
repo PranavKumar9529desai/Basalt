@@ -6,8 +6,11 @@ export type {
   CommandMetadata,
   CommandPaletteOption,
   CommandPaletteStep,
+  ContextSubmenuDefinition,
+  MenuItemNode,
   RankedCommand,
 } from "./types";
+export { buildContextMenuTree } from "./menu";
 export { resolveIcon } from "./icons";
 export { fuzzyMatch, type FuzzyMatchResult } from "./fuzzy";
 export { clearRecentCommands, getRecentCommands, recordRecentCommand } from "./recents";
