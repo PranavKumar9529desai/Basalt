@@ -15,28 +15,26 @@ import {
   formatStrikethrough,
   isFormatActive,
 } from "./formatting";
-/**
- * Floating Editing Toolbar on Text Selection (T3).
- *
- * Appears anchored above non-collapsed text selections in the editor,
- * offering instant Markdown formatting (bold, italic, strikethrough,
- * inline code, highlight, link, heading).
- *
- * Self-hides when selection collapses.
- * Dispatches pure CM6 transactions preserving selection bounds.
- */
+
+export interface ToolbarSubAction {
+  id: string;
+  label: string;
+  swatchColor?: string;
+  run: (view: EditorView) => boolean;
+}
 
 export interface ToolbarAction {
   id: string;
   label: string;
   shortcut?: string;
   iconHtml: string;
-  run: (view: EditorView) => boolean;
-  /** Insert a divider before this action's button. */
+  run?: (view: EditorView) => boolean;
+  popover?: ToolbarSubAction[];
   dividerBefore?: boolean;
 }
 
-const isMac = typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+const isMac =
+  typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 const mod = isMac ? "⌘" : "Ctrl+";
 
 export const TOOLBAR_ACTIONS: ToolbarAction[] = [
@@ -73,7 +71,15 @@ export const TOOLBAR_ACTIONS: ToolbarAction[] = [
     label: "Highlight",
     shortcut: "==",
     iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h3l6-6"></path><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>`,
-    run: formatHighlight,
+    popover: [
+      { id: "highlight-default", label: "Default", swatchColor: "var(--sat-highlight-bg, #facc15)", run: (v) => formatHighlight(v) },
+      { id: "highlight-red", label: "Red", swatchColor: "var(--sat-state-error, #ef4444)", run: (v) => formatHighlight(v, "🔴") },
+      { id: "highlight-orange", label: "Orange", swatchColor: "var(--sat-state-warning, #f97316)", run: (v) => formatHighlight(v, "🟠") },
+      { id: "highlight-yellow", label: "Yellow", swatchColor: "var(--sat-highlight-yellow, #eab308)", run: (v) => formatHighlight(v, "🟡") },
+      { id: "highlight-green", label: "Green", swatchColor: "var(--sat-state-success, #22c55e)", run: (v) => formatHighlight(v, "🟢") },
+      { id: "highlight-blue", label: "Blue", swatchColor: "var(--sat-state-info, #3b82f6)", run: (v) => formatHighlight(v, "🔵") },
+      { id: "highlight-purple", label: "Purple", swatchColor: "var(--sat-accent-primary, #a855f7)", run: (v) => formatHighlight(v, "🟣") },
+    ],
   },
   {
     id: "link",
@@ -91,6 +97,7 @@ export const TOOLBAR_ACTIONS: ToolbarAction[] = [
     dividerBefore: true,
   },
 ];
+
 export const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
   ".cm-floating-toolbar": {
     position: "absolute",
@@ -161,6 +168,33 @@ export const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
     visibility: "visible",
     transform: "translateX(-50%) translateY(0)",
   },
+  ".cm-floating-toolbar-popover": {
+    position: "absolute",
+    top: "calc(100% + 6px)",
+    left: "0",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    padding: "4px 6px",
+    backgroundColor: "var(--sat-surface-1, #1e1e24)",
+    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
+    borderRadius: "var(--sat-layout-radius-md, 6px)",
+    boxShadow: "0 6px 20px rgba(0, 0, 0, 0.4)",
+    zIndex: "101",
+    pointerEvents: "auto",
+    userSelect: "none",
+  },
+  ".cm-floating-toolbar-popover-swatch": {
+    width: "16px",
+    height: "16px",
+    borderRadius: "50%",
+    cursor: "pointer",
+    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
+    transition: "transform 80ms ease",
+  },
+  ".cm-floating-toolbar-popover-swatch:hover": {
+    transform: "scale(1.15)",
+  },
   ".cm-floating-toolbar-divider": {
     width: "1px",
     height: "16px",
@@ -175,6 +209,8 @@ export class FloatingToolbarPlugin implements PluginValue {
   private isPointerDown = false;
   private onWindowMouseDown: (e: MouseEvent) => void;
   private onWindowMouseUp: (e: MouseEvent) => void;
+  private onWindowContextMenu: (e: MouseEvent) => void;
+  private activePopover: HTMLDivElement | null = null;
 
   constructor(view: EditorView) {
     this.view = view;
@@ -186,7 +222,6 @@ export class FloatingToolbarPlugin implements PluginValue {
 
     this.createButtons();
 
-    // Prevent editor from losing focus or selection collapsing on click
     this.dom.addEventListener("mousedown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -197,6 +232,11 @@ export class FloatingToolbarPlugin implements PluginValue {
       if (e.button === 0) {
         this.isPointerDown = true;
         this.dom.style.display = "none";
+        this.closePopover();
+      } else if (e.button === 2) {
+        // Right-click means user explicitly opened context menu -> hide floating toolbar
+        this.dom.style.display = "none";
+        this.closePopover();
       }
     };
 
@@ -209,9 +249,15 @@ export class FloatingToolbarPlugin implements PluginValue {
       }
     };
 
+    this.onWindowContextMenu = () => {
+      this.dom.style.display = "none";
+      this.closePopover();
+    };
+
     if (typeof window !== "undefined") {
       window.addEventListener("mousedown", this.onWindowMouseDown, true);
       window.addEventListener("mouseup", this.onWindowMouseUp, true);
+      window.addEventListener("contextmenu", this.onWindowContextMenu, true);
     }
 
     view.dom.appendChild(this.dom);
@@ -220,7 +266,6 @@ export class FloatingToolbarPlugin implements PluginValue {
 
   private createButtons(): void {
     TOOLBAR_ACTIONS.forEach((action) => {
-      // Add divider before heading
       if (action.dividerBefore) {
         const divider = document.createElement("span");
         divider.className = "cm-floating-toolbar-divider";
@@ -231,9 +276,7 @@ export class FloatingToolbarPlugin implements PluginValue {
       btn.type = "button";
       btn.className = "cm-floating-toolbar-btn";
       btn.dataset.action = action.id;
-      const tooltip = action.shortcut
-        ? `${action.label} (${action.shortcut})`
-        : action.label;
+      const tooltip = action.shortcut ? `${action.label} (${action.shortcut})` : action.label;
       btn.dataset.tooltip = tooltip;
       btn.setAttribute("aria-label", tooltip);
       btn.innerHTML = action.iconHtml;
@@ -241,8 +284,13 @@ export class FloatingToolbarPlugin implements PluginValue {
       const activate = (e: Event) => {
         e.preventDefault();
         e.stopPropagation();
-        action.run(this.view);
-        this.updatePosition();
+
+        if (action.popover) {
+          this.togglePopover(action.popover, btn);
+        } else if (action.run) {
+          action.run(this.view);
+          this.updatePosition();
+        }
         this.updateButtonsState();
       };
 
@@ -252,6 +300,51 @@ export class FloatingToolbarPlugin implements PluginValue {
       this.dom.appendChild(btn);
     });
   }
+
+  private togglePopover(subActions: ToolbarSubAction[], _anchor: HTMLElement): void {
+    if (this.activePopover) {
+      this.closePopover();
+      return;
+    }
+
+    const popover = document.createElement("div");
+    popover.className = "cm-floating-toolbar-popover";
+
+    for (const sub of subActions) {
+      const swatch = document.createElement("div");
+      swatch.className = "cm-floating-toolbar-popover-swatch";
+      if (sub.swatchColor) {
+        swatch.style.backgroundColor = sub.swatchColor;
+      }
+      swatch.title = sub.label;
+      swatch.setAttribute("aria-label", sub.label);
+
+      const runAction = (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        sub.run(this.view);
+        this.closePopover();
+        this.updatePosition();
+        this.updateButtonsState();
+      };
+
+      swatch.addEventListener("mousedown", runAction);
+      swatch.addEventListener("click", runAction);
+
+      popover.appendChild(swatch);
+    }
+
+    this.dom.appendChild(popover);
+    this.activePopover = popover;
+  }
+
+  private closePopover(): void {
+    if (this.activePopover) {
+      this.activePopover.remove();
+      this.activePopover = null;
+    }
+  }
+
   private updateButtonsState(): void {
     const state = this.view.state;
     this.dom
@@ -275,11 +368,13 @@ export class FloatingToolbarPlugin implements PluginValue {
     if (update.selectionSet || update.docChanged || update.geometryChanged) {
       if (this.isPointerDown) {
         this.dom.style.display = "none";
+        this.closePopover();
         return;
       }
       const sel = update.state.selection.main;
       if (sel.empty) {
         this.dom.style.display = "none";
+        this.closePopover();
         return;
       }
       this.view.requestMeasure({
@@ -294,6 +389,7 @@ export class FloatingToolbarPlugin implements PluginValue {
     const sel = this.view.state.selection.main;
     if (sel.empty) {
       this.dom.style.display = "none";
+      this.closePopover();
       return;
     }
 
@@ -324,7 +420,6 @@ export class FloatingToolbarPlugin implements PluginValue {
     let top = targetTop - editorRect.top - toolbarHeight - 8;
     let left = targetLeft - editorRect.left;
 
-    // Flip below selection if overflowing above the top of the editor
     if (top < 0 && coords) {
       const bottom = toCoordsBottom ?? coords.bottom ?? targetTop + 20;
       top = bottom - editorRect.top + 8;
@@ -333,6 +428,7 @@ export class FloatingToolbarPlugin implements PluginValue {
     this.dom.style.top = `${Math.max(0, Math.round(top))}px`;
     this.dom.style.left = `${Math.max(4, Math.round(left))}px`;
     this.dom.style.display = "inline-flex";
+
     this.updateButtonsState();
   }
 
@@ -340,7 +436,9 @@ export class FloatingToolbarPlugin implements PluginValue {
     if (typeof window !== "undefined") {
       window.removeEventListener("mousedown", this.onWindowMouseDown, true);
       window.removeEventListener("mouseup", this.onWindowMouseUp, true);
+      window.removeEventListener("contextmenu", this.onWindowContextMenu, true);
     }
+    this.closePopover();
     this.dom.remove();
   }
 }

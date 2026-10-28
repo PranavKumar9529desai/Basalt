@@ -134,9 +134,18 @@ describe("Floating Editing Toolbar on Text Selection (T3)", () => {
     hlBtn?.dispatchEvent(
       new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
     );
+    // Now click the first swatch in the popover
+    const swatch = view.dom.querySelector<HTMLElement>(".cm-floating-toolbar-popover-swatch");
+    swatch?.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+    );
     expect(view.state.doc.toString()).toBe("==Important== text");
 
     hlBtn?.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+    );
+    const swatch2 = view.dom.querySelector<HTMLElement>(".cm-floating-toolbar-popover-swatch");
+    swatch2?.dispatchEvent(
       new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
     );
     expect(view.state.doc.toString()).toBe("Important text");
