@@ -1,4 +1,5 @@
-import { dirname } from "@workspace/ui";
+import { dirname, stemOf } from "@workspace/ui";
+import { segmentsOf } from "@workspace/utils";
 import type { FlatTreeNode, LinkTarget } from "../types";
 
 /**
@@ -48,7 +49,7 @@ export class VaultTreeIndex {
         }
       } else {
         // Index files by both full name (todo.md) and stem (todo)
-        const stem = lowerName.replace(/\.md$/, "");
+        const stem = stemOf(node.name).toLowerCase();
         const keys = stem !== lowerName ? [lowerName, stem] : [lowerName];
         for (const key of keys) {
           const existing = notesByNameLower.get(key);
@@ -142,6 +143,7 @@ function disambiguateByProximity(
 ): FlatTreeNode {
   if (!sourcePath || candidates.length === 1) return candidates[0]!;
   const sourceDir = dirname(sourcePath);
+  const sourceDepth = Math.max(0, segmentsOf(sourcePath).length - 1);
 
   let best = candidates[0]!;
   let bestScore = -1;
@@ -153,8 +155,14 @@ function disambiguateByProximity(
     let score = 0;
     if (candidateDir === sourceDir) {
       score = 1000;
-    } else if (sourceDir.startsWith(candidateDir) || candidateDir.startsWith(sourceDir)) {
-      score = 500 - Math.abs(candidate.depth - (sourcePath.split("/").length - 1));
+    } else if (
+      sourceDir &&
+      candidateDir &&
+      (sourceDir === candidateDir ||
+        sourceDir.startsWith(candidateDir + "/") ||
+        candidateDir.startsWith(sourceDir + "/"))
+    ) {
+      score = 500 - Math.abs(candidate.depth - sourceDepth);
     } else {
       score = 100 - candidate.depth;
     }
