@@ -10,7 +10,14 @@
 import type { EngineContext } from "./context";
 import { drawOverlayLabels } from "../../lib/labels";
 import { emitGraphFrame } from "../../lib/benchState";
-import { ARROW_EDGE_CAP, LABEL_CAP, buildArrows } from "../../lib/geometry";
+import {
+  ARROW_EDGE_CAP,
+  ARROW_SCALE_DELTA_THRESHOLD,
+  LABEL_CAP,
+  LABEL_MIN_SCALE,
+  buildArrows,
+  toWorld,
+} from "../../lib/geometry";
 import { advanceCamera, project } from "./camera";
 
 export function shouldSyncLivePositions(
@@ -41,6 +48,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   // frame-synchronous while labels or drag interaction need live positions.
   let lastCpuReadAt = 0;
   let lastReadSettled = false;
+  let lastShowArrows = false;
 
   /** Advance the GPU sim one step and mirror the result into ctx.frameRef. */
   const pumpSim = () => {
@@ -133,10 +141,10 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     //    on screen. readPositions() syncs live coordinates (throttled to ~30ms)
     //    so 2D overlay labels stay locked to their moving nodes and spring-connected
     //    neighbors in real time without lag.
-    const isZoomedInForLabels = v.scale >= 0.65 || hovered;
+    const isZoomedInForLabels = v.scale >= LABEL_MIN_SCALE || hovered;
     const canReadLivePositions =
       isZoomedInForLabels &&
-      (now - lastCpuReadAt > 30 || (sim?.settled && !lastReadSettled));
+      (now - lastCpuReadAt > 16 || (sim?.settled && !lastReadSettled));
     if (sim?.ready && !sim.settled && labelsActive && canReadLivePositions) {
       const positions = sim.readPositions();
       lastCpuReadAt = now;
@@ -171,12 +179,18 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       // Quantize zoom updates so continuous camera easing does not upload
       // 480KB via gl.bufferSubData on every micro-fraction of scale change.
       const showArrows = !!ctx.controls.current.showArrows;
+      const arrowsToggledOn = showArrows && !lastShowArrows;
+      lastShowArrows = showArrows;
       renderer.setShowArrows(showArrows);
-      if (showArrows) {
+      if (showArrows && !renderer.arrowTexelFetch) {
         const lastScale = ctx.lastArrowScaleRef.current;
         const scaleDelta =
           lastScale > 0 ? Math.abs(Math.log2(v.scale) - Math.log2(lastScale)) : 1;
-        if (f !== ctx.lastArrowFrameRef.current || scaleDelta > 0.15) {
+        if (
+          f !== ctx.lastArrowFrameRef.current ||
+          scaleDelta > ARROW_SCALE_DELTA_THRESHOLD ||
+          arrowsToggledOn
+        ) {
           const n = Math.min(
             ctx.activeEdgesRef.current.length / 2,
             ARROW_EDGE_CAP,
@@ -215,6 +229,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
             ? ctx.activeAdjRef.current[ctx.hoverRef.current]
             : null,
         project: (wx, wy) => project(ctx, wx, wy),
+        unproject: (sx, sy) => toWorld(sx, sy, v),
+        spatialGrid: ctx.spatialGridRef.current,
         isTag: ctx.isTagRef.current,
         paths: ctx.pathsRef.current,
         labelColor: ctx.themeColorsRef.current.label,

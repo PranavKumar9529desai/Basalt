@@ -1,38 +1,27 @@
 // The real vault note-link graph, rendered as a full workbench leaf. Feeds
 // `get_graph` to the wasm force graph (lib/graphWorker), then draws on a WebGL2
-// canvas (packages/graph) with Obsidian-style interactions + controls:
-// hover-highlight, click-to-open, right-click context menu, wheel zoom,
-// drag-pan, node drag, filter bar (tag:/path:/ operators), color groups (by
-// tag, then folder), local-graph mode from the active note (or a chosen root)
-// with a depth control, directional arrows, and display toggles (orphans /
-// attachments / text-fade). Text labels use a transparent 2D overlay so the
-// GL canvas stays pure geometry (ADR-014: WebGL2, never Canvas2D).
-//
+// canvas (packages/graph) with Obsidian-style interactions + controls.
 // Since ADR-031 §3 the logic lives in features/graph/lib/: this component is
 // JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
 // worker, data store, subset rebuild, draw loop and event surface; persistence
-// (camera/zoom/controls snapshots) is usePersistedGraphState.
-import { useEffect, useMemo, useRef, useState } from "react";
+// is usePersistedGraphState. State is centralized in useGraphControlsStore.
+import { useEffect, useMemo, useRef } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
-import type { GraphColorGroup, GraphColorMode } from "../types";
 import { GraphContextMenu } from "./GraphContextMenu";
 import {
   useGraphEngine,
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { usePersistedGraphState } from "../lib/persistedState";
+import { useGraphControlsStore } from "../store";
 
 export function Graph({ tab }: ViewProps) {
   const services = useViewServices();
   const activeNotePath = services.activeNote?.path ?? null;
 
-  // The leaf-services bag identity changes whenever activeNote/activeTab
-  // change, but these callbacks themselves are stable. Mount the worker +
-  // renderer ONCE: remounting would reset camera + layout and rerun the whole
-  // force sim every time the user switches notes.
   const openNoteRef = useRef<(path: string) => void>(() => {});
   openNoteRef.current = (path) => {
     const target = services.findLinkTarget(path);
@@ -40,79 +29,14 @@ export function Graph({ tab }: ViewProps) {
     else services.openNote(target?.path ?? path);
   };
 
-  const [query, setQuery] = useState("");
-  const [local, setLocal] = useState(false);
-  const [showOrphans, setShowOrphans] = useState(true);
-  const [showTags, setShowTags] = useState(false);
-  const [showFolders, setShowFolders] = useState(false);
-  const [showAttach, setShowAttach] = useState(false);
-  const [hideUnresolved, setHideUnresolved] = useState(true);
-  const [showArrows, setShowArrows] = useState(false);
-  const [repelStrength, setRepelStrength] = useState(10);
-  const [linkDistance, setLinkDistance] = useState(250);
-  const [linkStrength, setLinkStrength] = useState(1);
-  const [centerStrength, setCenterStrength] = useState(0.52);
-  const [localDepth, setLocalDepth] = useState(2);
-  const [localRoot, setLocalRoot] = useState<string | null>(null);
-  const [colorMode, setColorMode] = useState<GraphColorMode>("single");
-  const [controlsOpen, setControlsOpen] = useState(true);
-  const [colorGroups, setColorGroups] = useState<GraphColorGroup[]>([]);
-  const [localForelinks, setLocalForelinks] = useState(true);
-  const [localBacklinks, setLocalBacklinks] = useState(true);
-  const [localInterlinks, setLocalInterlinks] = useState(true);
-  const [nodeSizeMult, setNodeSizeMult] = useState(1);
-  const [lineSizeMult, setLineSizeMult] = useState(1);
-  const [textFadeMult, setTextFadeMult] = useState(0);
-  // Live mirrors of control state so the mount-only engine reads current values.
+  const controls = useGraphControlsStore();
   const controlsRef = useRef<GraphEngineControls>({
-    query: "",
-    local: false,
-    showOrphans: true,
-    showTags: false,
-    showFolders: false,
-    showAttach: false,
-    hideUnresolved: true,
-    showArrows: false,
-    repelStrength: 10,
-    linkDistance: 250,
-    linkStrength: 1,
-    centerStrength: 0.52,
-    activeNotePath: null,
-    localDepth: 2,
-    localRoot: null,
-    colorMode: "single",
-    colorGroups: [],
-    localForelinks: true,
-    localBacklinks: true,
-    localInterlinks: true,
-    nodeSizeMult: 1,
-    lineSizeMult: 1,
-    textFadeMult: 0,
+    ...controls,
+    activeNotePath: activeNotePath ?? null,
   });
   controlsRef.current = {
-    query,
-    local,
-    showOrphans,
-    showTags,
-    showFolders,
-    showAttach,
-    hideUnresolved,
-    showArrows,
-    repelStrength,
-    linkDistance,
-    linkStrength,
-    centerStrength,
+    ...controls,
     activeNotePath: activeNotePath ?? null,
-    localDepth,
-    localRoot,
-    colorMode,
-    colorGroups,
-    localForelinks,
-    localBacklinks,
-    localInterlinks,
-    nodeSizeMult,
-    lineSizeMult,
-    textFadeMult,
   };
 
   const {
@@ -137,63 +61,41 @@ export function Graph({ tab }: ViewProps) {
     updateForces,
   } = useGraphEngine({
     openNoteRef,
-    setQuery,
+    setQuery: controls.setQuery,
     controls: controlsRef,
     onFileChanged: services.onFileChanged,
   });
 
   usePersistedGraphState(
     tab.path,
-    {
-      query,
-      local,
-      localDepth,
-      localRoot,
-      showOrphans,
-      showTags,
-      showFolders,
-      showAttach,
-      hideUnresolved,
-      showArrows,
-      repelStrength,
-      linkDistance,
-      linkStrength,
-      centerStrength,
-      colorMode,
-      controlsOpen,
-      colorGroups,
-      localForelinks,
-      localBacklinks,
-      localInterlinks,
-      nodeSizeMult,
-      lineSizeMult,
-      textFadeMult,
-    },
+    controls,
     viewRef,
     (saved) => {
-      setQuery(saved.query ?? "");
-      setLocal(false);
-      setLocalDepth(Math.max(1, Math.min(5, saved.localDepth ?? 2)));
-      setLocalRoot(null);
-      setShowOrphans(saved.showOrphans ?? true);
-      setShowTags(saved.showTags ?? false);
-      setShowFolders(saved.showFolders ?? false);
-      setShowAttach(saved.showAttach ?? false);
-      setHideUnresolved(saved.hideUnresolved ?? true);
-      setShowArrows(saved.showArrows ?? false);
-      setRepelStrength(saved.repelStrength && saved.repelStrength > 0 ? saved.repelStrength : 10);
-      setLinkDistance(saved.linkDistance && saved.linkDistance >= 30 ? saved.linkDistance : 250);
-      setLinkStrength(saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1);
-      setCenterStrength(saved.centerStrength && saved.centerStrength > 0 ? saved.centerStrength : 0.52);
-      setColorMode(saved.colorMode ?? "single");
-      setControlsOpen(saved.controlsOpen ?? true);
-      setColorGroups(saved.colorGroups ?? []);
-      setLocalForelinks(saved.localForelinks ?? true);
-      setLocalBacklinks(saved.localBacklinks ?? true);
-      setLocalInterlinks(saved.localInterlinks ?? true);
-      setNodeSizeMult(saved.nodeSizeMult ?? 1);
-      setLineSizeMult(saved.lineSizeMult ?? 1);
-      setTextFadeMult(saved.textFadeMult ?? 0);
+      controls.setControls({
+        query: saved.query ?? "",
+        local: false,
+        localDepth: Math.max(1, Math.min(5, saved.localDepth ?? 2)),
+        localRoot: null,
+        showOrphans: saved.showOrphans ?? true,
+        showTags: saved.showTags ?? false,
+        showFolders: saved.showFolders ?? false,
+        showAttach: saved.showAttach ?? false,
+        hideUnresolved: saved.hideUnresolved ?? true,
+        showArrows: saved.showArrows ?? false,
+        repelStrength: saved.repelStrength && saved.repelStrength > 0 ? saved.repelStrength : 10,
+        linkDistance: saved.linkDistance && saved.linkDistance >= 30 ? saved.linkDistance : 250,
+        linkStrength: saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
+        centerStrength: saved.centerStrength && saved.centerStrength > 0 ? saved.centerStrength : 0.52,
+        colorMode: saved.colorMode ?? "single",
+        controlsOpen: saved.controlsOpen ?? true,
+        colorGroups: saved.colorGroups ?? [],
+        localForelinks: saved.localForelinks ?? true,
+        localBacklinks: saved.localBacklinks ?? true,
+        localInterlinks: saved.localInterlinks ?? true,
+        nodeSizeMult: saved.nodeSizeMult ?? 1,
+        lineSizeMult: saved.lineSizeMult ?? 1,
+        textFadeMult: saved.textFadeMult ?? 0,
+      });
       if (saved.camera) {
         viewRef.current = { ...saved.camera, fitted: true };
         syncCamera();
@@ -203,22 +105,26 @@ export function Graph({ tab }: ViewProps) {
     services.getGraphState,
   );
 
-  // Live force constants update
   useEffect(() => {
-    updateForces({ repelStrength, linkDistance, linkStrength, centerStrength });
-  }, [repelStrength, linkDistance, linkStrength, centerStrength, updateForces]);
+    updateForces({
+      repelStrength: controls.repelStrength,
+      linkDistance: controls.linkDistance,
+      linkStrength: controls.linkStrength,
+      centerStrength: controls.centerStrength,
+    });
+  }, [
+    controls.repelStrength,
+    controls.linkDistance,
+    controls.linkStrength,
+    controls.centerStrength,
+    updateForces,
+  ]);
 
-  // Recolor only — repaints node colors without re-seeding the force sim.
   useEffect(() => {
     recolor();
-  }, [colorMode, recolor]);
+  }, [controls.colorMode, recolor]);
 
-  // Rebuild the visible subset whenever a control changes (debounced).
-  // activeNotePath feeds the local-graph root, so it must rebuild in local
-  // mode; in global mode it only affects the highlighted/hovered node, never
-  // the visible subset — so we gate it to null there to avoid re-seeding the
-  // force sim and resetting the camera whenever the user clicks between notes.
-  const rebuildOnActiveNote = local ? activeNotePath : null;
+  const rebuildOnActiveNote = controls.local ? activeNotePath : null;
   const rebuildScheduler = useMemo(
     () => new RunOnceScheduler(() => rebuild(), 120),
     [rebuild],
@@ -227,24 +133,24 @@ export function Graph({ tab }: ViewProps) {
     rebuildScheduler.schedule();
     return () => rebuildScheduler.cancel();
   }, [
-    query,
-    showOrphans,
-    showTags,
-    showFolders,
-    showAttach,
-    hideUnresolved,
-    local,
-    localDepth,
-    localRoot,
+    controls.query,
+    controls.showOrphans,
+    controls.showTags,
+    controls.showFolders,
+    controls.showAttach,
+    controls.hideUnresolved,
+    controls.local,
+    controls.localDepth,
+    controls.localRoot,
     rebuildOnActiveNote,
     rebuildScheduler,
     rebuild,
-    colorGroups,
-    localForelinks,
-    localBacklinks,
-    localInterlinks,
-    nodeSizeMult,
-    lineSizeMult,
+    controls.colorGroups,
+    controls.localForelinks,
+    controls.localBacklinks,
+    controls.localInterlinks,
+    controls.nodeSizeMult,
+    controls.lineSizeMult,
   ]);
 
   const centerActive = () => {
@@ -253,19 +159,15 @@ export function Graph({ tab }: ViewProps) {
     if (full >= 0) centerOn(full);
   };
 
-  const openInNewTab = (full: number) => {
-    if (isFolderRef.current[full]) return;
-    const path = pathsRef.current[full];
-    if (!path) return;
-    void services.openNote(path, { mode: "pinned" });
-  };
   const handleMenuOpen = (full: number) => {
     const path = pathsRef.current[full];
     if (path) openNoteRef.current(path);
     closeMenu();
   };
   const handleMenuOpenInNewTab = (full: number) => {
-    openInNewTab(full);
+    if (isFolderRef.current[full]) return;
+    const path = pathsRef.current[full];
+    if (path) void services.openNote(path, { mode: "pinned" });
     closeMenu();
   };
   const handleMenuCenter = (full: number) => {
@@ -274,15 +176,15 @@ export function Graph({ tab }: ViewProps) {
   };
   const handleMenuLocalGraph = (full: number) => {
     const path = pathsRef.current[full];
-    if (path) setLocalRoot(path);
-    setLocal(true);
+    if (path) controls.setLocalRoot(path);
+    controls.setLocal(true);
     closeMenu();
   };
   const handleMenuExpand = (full: number) => {
     const path = pathsRef.current[full];
-    if (path) setLocalRoot(path);
-    setLocal(true);
-    setLocalDepth((d) => Math.min(d + 1, 4));
+    if (path) controls.setLocalRoot(path);
+    controls.setLocal(true);
+    controls.setLocalDepth(Math.min(controls.localDepth + 1, 4));
     closeMenu();
   };
 
@@ -297,54 +199,8 @@ export function Graph({ tab }: ViewProps) {
         backgroundColor: "var(--sat-graph-background)",
       }}
     >
-      {controlsOpen && (
-        <GraphControls
-          colorMode={colorMode}
-          onColorModeChange={setColorMode}
-          query={query}
-          onQueryChange={setQuery}
-          local={local}
-          onToggleLocal={() => setLocal((l) => !l)}
-          localDepth={localDepth}
-          onLocalDepthChange={setLocalDepth}
-          onCenter={centerActive}
-          onFit={refit}
-          showOrphans={showOrphans}
-          onToggleOrphans={() => setShowOrphans((o) => !o)}
-          showTags={showTags}
-          onToggleTags={() => setShowTags((t) => !t)}
-          showFolders={showFolders}
-          onToggleFolders={() => setShowFolders((f) => !f)}
-          showAttach={showAttach}
-          onToggleAttach={() => setShowAttach((a) => !a)}
-          hideUnresolved={hideUnresolved}
-          onToggleHideUnresolved={() => setHideUnresolved((h) => !h)}
-          showArrows={showArrows}
-          onToggleArrows={() => setShowArrows((a) => !a)}
-          repelStrength={repelStrength}
-          onRepelStrengthChange={setRepelStrength}
-          linkDistance={linkDistance}
-          onLinkDistanceChange={setLinkDistance}
-          linkStrength={linkStrength}
-          onLinkStrengthChange={setLinkStrength}
-          centerStrength={centerStrength}
-          onCenterStrengthChange={setCenterStrength}
-          onClose={() => setControlsOpen(false)}
-          colorGroups={colorGroups}
-          onColorGroupsChange={setColorGroups}
-          localForelinks={localForelinks}
-          onToggleForelinks={() => setLocalForelinks((f) => !f)}
-          localBacklinks={localBacklinks}
-          onToggleBacklinks={() => setLocalBacklinks((b) => !b)}
-          localInterlinks={localInterlinks}
-          onToggleInterlinks={() => setLocalInterlinks((i) => !i)}
-          nodeSizeMult={nodeSizeMult}
-          onNodeSizeMultChange={setNodeSizeMult}
-          lineSizeMult={lineSizeMult}
-          onLineSizeMultChange={setLineSizeMult}
-          textFadeMult={textFadeMult}
-          onTextFadeMultChange={setTextFadeMult}
-        />
+      {controls.controlsOpen && (
+        <GraphControls onCenter={centerActive} onFit={refit} />
       )}
       <div
         ref={wrapRef}
@@ -356,12 +212,12 @@ export function Graph({ tab }: ViewProps) {
           backgroundColor: "var(--sat-graph-background)",
         }}
       >
-        {!controlsOpen && (
+        {!controls.controlsOpen && (
           <Button
             variant="outline"
             size="sm"
             style={{ position: "absolute", top: 12, right: 12, zIndex: 10 }}
-            onClick={() => setControlsOpen(true)}
+            onClick={() => controls.setControlsOpen(true)}
           >
             Graph settings
           </Button>
@@ -481,7 +337,7 @@ export function Graph({ tab }: ViewProps) {
           onOpenLocalGraph={handleMenuLocalGraph}
           onExpand={handleMenuExpand}
           onFilter={(full) => {
-            setQuery(`tag:${pathsRef.current[full]}`);
+            controls.setQuery(`tag:${pathsRef.current[full]}`);
             closeMenu();
           }}
         />

@@ -147,4 +147,51 @@ export class SpatialGrid {
 
     return bestHit;
   }
+
+  /**
+   * Query all node indices located within the world-space bounding box [minWx, minWy, maxWx, maxWy].
+   * Clamps queries to the grid dimensions, skipping empty space in O(cells) time.
+   */
+  queryBounds(minWx: number, minWy: number, maxWx: number, maxWy: number): number[] {
+    const n = this.nodeCount;
+    if (
+      n === 0 ||
+      this.cols === 0 ||
+      this.rows === 0 ||
+      !Number.isFinite(minWx) ||
+      !Number.isFinite(minWy) ||
+      !Number.isFinite(maxWx) ||
+      !Number.isFinite(maxWy)
+    ) {
+      return [];
+    }
+
+    const invCell = 1 / this.cellSize;
+    const cMin = Math.max(0, Math.min(this.cols - 1, Math.floor((minWx - this.minX) * invCell)));
+    const cMax = Math.max(0, Math.min(this.cols - 1, Math.floor((maxWx - this.minX) * invCell)));
+    const rMin = Math.max(0, Math.min(this.rows - 1, Math.floor((minWy - this.minY) * invCell)));
+    const rMax = Math.max(0, Math.min(this.rows - 1, Math.floor((maxWy - this.minY) * invCell)));
+
+    if (cMin > cMax || rMin > rMax) return [];
+
+    const result: number[] = [];
+    const pos = this.positions;
+
+    for (let r = rMin; r <= rMax; r++) {
+      const rowOffset = r * this.cols;
+      for (let c = cMin; c <= cMax; c++) {
+        let nodeIdx = this.head[rowOffset + c];
+        while (nodeIdx !== -1) {
+          const x = pos[nodeIdx * 2];
+          const y = pos[nodeIdx * 2 + 1];
+          if (x >= minWx && x <= maxWx && y >= minWy && y <= maxWy) {
+            result.push(nodeIdx);
+          }
+          nodeIdx = this.next[nodeIdx];
+        }
+      }
+    }
+
+    return result;
+  }
 }

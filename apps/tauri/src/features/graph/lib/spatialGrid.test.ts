@@ -60,4 +60,25 @@ describe("SpatialGrid", () => {
     // 100 queries should take less than 2ms total (0.02ms per query)
     expect(query100Ms).toBeLessThan(50);
   });
+
+  it("queries bounding boxes correctly and handles out-of-bounds queries", () => {
+    const grid = new SpatialGrid(40);
+    // Nodes: 0 at (0, 0), 1 at (50, 50), 2 at (100, 100), 3 at (500, 500)
+    const positions = new Float32Array([0, 0, 50, 50, 100, 100, 500, 500]);
+    grid.build(positions, undefined, 4);
+
+    // Query box enclosing nodes 0 and 1
+    const hits = grid.queryBounds(-10, -10, 60, 60).sort((a, b) => a - b);
+    expect(hits).toEqual([0, 1]);
+
+    // Query box enclosing node 2 only
+    const hits2 = grid.queryBounds(90, 90, 110, 110);
+    expect(hits2).toEqual([2]);
+
+    // Query far outside bounds
+    expect(grid.queryBounds(1000, 1000, 2000, 2000)).toEqual([]);
+
+    // Query with degenerate/NaN inputs
+    expect(grid.queryBounds(NaN, 0, 100, 100)).toEqual([]);
+  });
 });

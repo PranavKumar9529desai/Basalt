@@ -88,8 +88,8 @@ export function localSubset(
 
 export interface SubsetResult {
   map: number[]; // subset idx -> full idx
-  edges: number[];
-  edgeWeights: number[];
+  edges: Uint32Array;
+  edgeWeights: Float32Array;
   adj: number[][];
   edgeAdj: number[][];
   sizes: Float32Array;
@@ -112,16 +112,19 @@ export function buildSubset({
   interlinks = true,
   localRootIdx = null,
 }: SubsetInputs): SubsetResult {
-  const fullToSub = new Map<number, number>();
+  const fullCount = scaleInputs.length;
+  const fullToSub = new Int32Array(fullCount).fill(-1);
+  const n = visible.length;
   const map: number[] = [];
-  visible.forEach((full, sub) => {
-    fullToSub.set(full, sub);
+  for (let sub = 0; sub < n; sub++) {
+    const full = visible[sub];
+    if (full < fullCount) fullToSub[full] = sub;
     map.push(full);
-  });
+  }
 
   // Per-node radius from sizing importance (local focal note gets max size).
-  const sizes = new Float32Array(map.length);
-  for (let sub = 0; sub < map.length; sub++) {
+  const sizes = new Float32Array(n);
+  for (let sub = 0; sub < n; sub++) {
     const full = map[sub];
     if (localRootIdx !== null && localRootIdx >= 0 && full === localRootIdx) {
       sizes[sub] = computeNodeSize(99);
@@ -129,8 +132,12 @@ export function buildSubset({
     }
     sizes[sub] = computeNodeSize(scaleInputs[full]);
   }
-  const edges: number[] = [];
-  const edgeWeights: number[] = [];
+
+  const maxEdges = fullEdges.length / 2;
+  const edgeBuf = new Uint32Array(maxEdges * 2);
+  const weightBuf = new Float32Array(maxEdges);
+  let edgeCount = 0;
+
   for (let e = 0; e < fullEdges.length; e += 2) {
     const fullU = fullEdges[e];
     const fullV = fullEdges[e + 1];
@@ -141,15 +148,21 @@ export function buildSubset({
       fullU !== localRootIdx &&
       fullV !== localRootIdx
     ) {
-      continue; // Skip inter-neighbor links when interlinks is off (Obsidian starburst)
+      continue;
     }
-    const u = fullToSub.get(fullU);
-    const v = fullToSub.get(fullV);
-    if (u !== undefined && v !== undefined) {
-      edges.push(u, v);
-      edgeWeights.push(fullWeights[e >> 1] ?? 1);
+    const u = fullU < fullCount ? fullToSub[fullU] : -1;
+    const v = fullV < fullCount ? fullToSub[fullV] : -1;
+    if (u >= 0 && v >= 0) {
+      edgeBuf[edgeCount * 2] = u;
+      edgeBuf[edgeCount * 2 + 1] = v;
+      weightBuf[edgeCount] = fullWeights[e >> 1] ?? 1;
+      edgeCount++;
     }
   }
+
+  const edges = edgeBuf.subarray(0, edgeCount * 2);
+  const edgeWeights = weightBuf.subarray(0, edgeCount);
+
   const adj: number[][] = map.map(() => []);
   const edgeAdj: number[][] = map.map(() => []);
   for (let e = 0; e < edges.length; e += 2) {

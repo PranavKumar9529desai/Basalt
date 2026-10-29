@@ -13,7 +13,7 @@ import { initScene } from "./scene";
 import { initLoader } from "./loader";
 import { initRebuild } from "./rebuild";
 import { initCamera } from "./camera";
-import { bindInteractions } from "./interactions";
+import { bindInteractions } from "./bindEvents";
 import { startDrawLoop } from "./draw";
 import { setRecolor, useThemeObserver } from "./theme";
 import { registerGraphBenchHandle } from "../../lib/benchState";

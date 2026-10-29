@@ -77,6 +77,7 @@ export class BufferSet {
   edgeFolderBuf!: WebGLBuffer;
   arrowBuf: WebGLBuffer;
 
+  arrowMeshBuf: WebGLBuffer | null = null;
   // Node sprite texture (radial gradient) shared by the scene program.
   readonly spriteTex: WebGLTexture;
 
@@ -125,7 +126,11 @@ export class BufferSet {
   private edgeFlagCap = 0;
   private arrowCap = 0;
 
-  constructor(gl: WebGL2RenderingContext, edgeTexelFetch: boolean) {
+  constructor(
+    gl: WebGL2RenderingContext,
+    edgeTexelFetch: boolean,
+    arrowTexelFetch = false,
+  ) {
     this.gl = gl;
     this.edgeTexelFetch = edgeTexelFetch;
     this.posBuf = gl.createBuffer()!;
@@ -161,9 +166,26 @@ export class BufferSet {
     this.vaoEdges = this.buildEdgeVao();
     this.vaoArrows = gl.createVertexArray()!;
     gl.bindVertexArray(this.vaoArrows);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.arrowBuf);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    if (arrowTexelFetch) {
+      this.arrowMeshBuf = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.arrowMeshBuf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([0.0, 0.0, -1.6, 1.0, -1.6, -1.0]),
+        gl.STATIC_DRAW,
+      );
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeEndpointsBuf);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(1, 1);
+    } else {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.arrowBuf);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.bindVertexArray(null);
   }
 
@@ -470,6 +492,7 @@ export class BufferSet {
     gl.deleteBuffer(this.edgeFlagBuf);
     gl.deleteBuffer(this.edgeFolderBuf);
     gl.deleteBuffer(this.arrowBuf);
+    if (this.arrowMeshBuf) gl.deleteBuffer(this.arrowMeshBuf);
     gl.deleteTexture(this.spriteTex);
     if (this.positionsTex) gl.deleteTexture(this.positionsTex);
     gl.deleteVertexArray(this.vaoScene);

@@ -37,17 +37,16 @@ export function initScene(ctx: EngineContext): Scene | null {
   const glCanvas = ctx.glRef.current;
   const labelCanvas = ctx.labelRef.current;
   if (!glCanvas || !labelCanvas) return null;
-  const gl =
-    glCanvas.getContext("webgl2", {
-      powerPreference: "high-performance",
-      desynchronized: true,
-    }) ?? glCanvas.getContext("webgl2");
-  if (!gl) {
-    console.error("[graph] WebGL2 unavailable — graph requires WebGL2");
-    return null;
-  }
   const labelCtx = labelCanvas.getContext("2d");
   if (!labelCtx) return null;
+
+  let renderer: GraphRenderer;
+  try {
+    renderer = createRenderer(ctx, glCanvas);
+  } catch (err) {
+    console.error("[graph] WebGL2 unavailable — graph requires WebGL2", err);
+    return null;
+  }
 
   let userOverride: string | null = null;
   try {
@@ -60,7 +59,6 @@ export function initScene(ctx: EngineContext): Scene | null {
   }
 
   ctx.themeColorsRef.current = readThemeColors();
-  const renderer = createRenderer(ctx, glCanvas);
 
   // Default to GPU primary; fall back to WASM worker if unsupported or overridden.
   const preferGpu = userOverride !== "wasm";

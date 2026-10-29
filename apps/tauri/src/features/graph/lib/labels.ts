@@ -1,5 +1,5 @@
 import { basename } from "@workspace/ui";
-import { LABEL_CAP } from "./geometry";
+import { LABEL_CAP, LABEL_MIN_SCALE } from "./geometry";
 const LABEL_CULL_MARGIN_X = 120;
 const LABEL_CULL_MARGIN_Y = 20;
 
@@ -23,6 +23,11 @@ export interface OverlayLabelsOptions {
   textFadeMult?: number;
   nodeSizeMult?: number;
   sizes?: Float32Array;
+  unproject?: (sx: number, sy: number) => [number, number];
+  spatialGrid?: {
+    count: number;
+    queryBounds: (minWx: number, minWy: number, maxWx: number, maxWy: number) => number[];
+  };
 }
 
 /** Draw the label overlay onto the transparent 2D canvas above the WebGL
@@ -56,7 +61,7 @@ export function drawOverlayLabels(
     Math.min(1, Math.log2(scale) + 1.0 - fadeOffset),
   );
   if (octaveAlpha <= 0.05 && !hoverMode) return;
-  if (scale < 0.65 && !hoverMode) return;
+  if (scale < LABEL_MIN_SCALE && !hoverMode) return;
   if (count === 0) return;
 
   ctx.fillStyle = labelColor;
@@ -102,9 +107,25 @@ export function drawOverlayLabels(
       if (candidates.length >= LABEL_CAP) break;
       addCandidate(neighbor);
     }
+  } else if (opts.spatialGrid && opts.spatialGrid.count > 0 && opts.unproject) {
+    const [minWx, minWy] = opts.unproject(-LABEL_CULL_MARGIN_X, -LABEL_CULL_MARGIN_Y);
+    const [maxWx, maxWy] = opts.unproject(canvasW + LABEL_CULL_MARGIN_X, canvasH + LABEL_CULL_MARGIN_Y);
+    const visibleIndices = opts.spatialGrid.queryBounds(
+      Math.min(minWx, maxWx),
+      Math.min(minWy, maxWy),
+      Math.max(minWx, maxWx),
+      Math.max(minWy, maxWy),
+    );
+    visibleIndices.sort((a, b) => a - b);
+    for (let k = 0; k < visibleIndices.length; k++) {
+      if (candidates.length >= LABEL_CAP) break;
+      addCandidate(visibleIndices[k]);
+    }
   } else {
-    if (count >= LABEL_CAP) return;
-    for (let i = 0; i < count; i++) addCandidate(i);
+    for (let i = 0; i < count; i++) {
+      if (candidates.length >= LABEL_CAP) break;
+      addCandidate(i);
+    }
   }
   // Prioritize the hovered node, then keep a sparse, stable set of labels.
   // Obsidian does not paint every filename into a dense graph.

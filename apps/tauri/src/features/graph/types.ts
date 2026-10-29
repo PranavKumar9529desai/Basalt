@@ -46,8 +46,8 @@ export interface GraphSnapshot {
   nodes: GraphNodeMeta[];
   edges: number[] | Uint32Array;
   edge_weights: number[] | Float32Array;
+  precomputedData?: GraphData;
 }
-
 /** One wasm force-sim frame posted back to the main thread. */
 export interface GraphFrame {
   positions: Float32Array;

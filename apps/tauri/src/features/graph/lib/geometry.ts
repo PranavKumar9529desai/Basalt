@@ -7,10 +7,12 @@ import type { ViewTransform } from "../types";
 export const NODE_R = 2.6;
 export const MIN_SCALE = 1 / 128;
 export const MAX_SCALE = 8;
+export const LABEL_MIN_SCALE = 0.65; // minimum zoom level before labels start rendering
 export const LABEL_SCALE = 1.4; // show node labels once zoomed past this
 export const LABEL_CAP = 1500; // skip labels above this many visible nodes
-const CENTER_SCALE = 2.2; // zoom level used when flying to a node
+export const CENTER_SCALE = 2.2; // zoom level used when flying to a node
 export const ARROW_EDGE_CAP = 20000; // skip per-frame arrowheads past this many edges
+export const ARROW_SCALE_DELTA_THRESHOLD = 0.15; // minimum log2 scale delta to rebuild arrowheads
 
 /** Test if a camera transform matches the uninitialized default (scale 1, offset 0, 0). */
 export function isDefaultCamera(camera: ViewTransform): boolean {

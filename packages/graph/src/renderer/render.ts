@@ -299,7 +299,12 @@ export class FrameRenderer {
     const t2 = performance.now();
 
     // Directional arrowheads.
-    if (this.showArrows && this.buffers.arrowVertCount > 0) {
+    const hasArrowsToDraw =
+      this.showArrows &&
+      (this.progs.arrowTexelFetch
+        ? this.buffers.edgeCount > 0
+        : this.buffers.arrowVertCount > 0);
+    if (hasArrowsToDraw) {
       gl.useProgram(this.progs.progArrows);
       gl.uniform2f(this.progs.uArrowRes, this.cssW, this.cssH);
       gl.uniform1f(this.progs.uArrowScale, v.scale);
@@ -311,8 +316,27 @@ export class FrameRenderer {
         this.hasHover ? 1.0 : 0.67,
         this.hasHover ? 0.85 : 0.5,
       );
-      gl.bindVertexArray(this.buffers.vaoArrows);
-      gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
+      if (this.progs.arrowTexelFetch) {
+        if (this.progs.uArrowDpr) gl.uniform1f(this.progs.uArrowDpr, this.dpr);
+        if (this.progs.uArrowNodeSizeMult)
+          gl.uniform1f(this.progs.uArrowNodeSizeMult, this.nodeSizeMult);
+        const arrowPosTex =
+          this.buffers.simTexture ?? this.buffers.positionsTex;
+        const arrowPosTexW = this.buffers.simSource
+          ? this.buffers.simTextureW
+          : this.buffers.positionsTexW;
+        if (arrowPosTex && arrowPosTexW > 0) {
+          gl.uniform1i(this.progs.uArrowPositions, 0);
+          gl.uniform1f(this.progs.uArrowPositionsW, arrowPosTexW);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, arrowPosTex);
+        }
+        gl.bindVertexArray(this.buffers.vaoArrows);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, this.buffers.edgeCount);
+      } else {
+        gl.bindVertexArray(this.buffers.vaoArrows);
+        gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
+      }
     }
     const t3 = performance.now();
 

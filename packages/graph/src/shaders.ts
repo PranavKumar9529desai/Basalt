@@ -260,6 +260,51 @@ void main() {
   gl_Position = vec4(clip, 0.0, 1.0);
 }`;
 
+export const VERT_ARROW_TEX = `#version 300 es
+layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec2 aEdgeNodes;
+uniform vec2 uResolution;
+uniform float uScale;
+uniform vec2 uOffset;
+uniform float uDpr;
+uniform float uNodeSizeMult;
+uniform sampler2D uPositions;
+uniform float uPositionsW;
+void main() {
+  int w = int(uPositionsW);
+  int ia = int(aEdgeNodes.x);
+  int ib = int(aEdgeNodes.y);
+  vec2 axy = texelFetch(uPositions, ivec2(ia % w, ia / w), 0).xy;
+  vec2 bxy = texelFetch(uPositions, ivec2(ib % w, ib / w), 0).xy;
+  vec2 sA = axy * uScale + uOffset;
+  vec2 sB = bxy * uScale + uOffset;
+  vec2 dir = sB - sA;
+  float len = length(dir);
+  if (len < 1.0) {
+    gl_Position = ${CULL_POS};
+    return;
+  }
+  vec2 uDir = dir / len;
+  vec2 n = vec2(-uDir.y, uDir.x);
+  float screenR = clamp(8.0 * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0) * 0.5;
+  float arrowW = max(3.5, 3.5 * uDpr);
+  float tipOffset = screenR + 1.0;
+  if (len < tipOffset + arrowW * 1.6 + 2.0) {
+    gl_Position = ${CULL_POS};
+    return;
+  }
+  vec2 cB = (sB / uResolution) * 2.0 - 1.0;
+  if (abs(cB.x) > 1.2 || abs(cB.y) > 1.2) {
+    gl_Position = ${CULL_POS};
+    return;
+  }
+  vec2 tipScreen = sB - uDir * tipOffset;
+  vec2 screen = tipScreen + uDir * (aCorner.x * arrowW) + n * (aCorner.y * arrowW * 0.6);
+  vec2 clip = (screen / uResolution) * 2.0 - 1.0;
+  clip.y = -clip.y;
+  gl_Position = vec4(clip, 0.0, 1.0);
+}`;
+
 export const FRAG_ARROW = `#version 300 es
 precision mediump float;
 uniform vec4 uArrowColor;

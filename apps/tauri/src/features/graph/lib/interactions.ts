@@ -436,21 +436,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       }
       if (ctx.sim.current) {
         ctx.sim.current.unpin();
-        if (moved) {
-          ctx.sim.current.reheat();
-          const freshPositions = ctx.sim.current.readPositions();
-          if (ctx.frame.current) {
-            ctx.frame.current.positions = freshPositions;
-            ctx.frame.current.alpha = ctx.sim.current.alphaValue;
-          }
-          if (ctx.spatialGrid?.current) {
-            ctx.spatialGrid.current.build(
-              freshPositions,
-              undefined,
-              ctx.activeMap.current.length,
-            );
-          }
-        }
+        if (moved) ctx.sim.current.reheat();
       } else if (moved) {
         ctx.worker.current?.postMessage({ action: "unpin" });
       }

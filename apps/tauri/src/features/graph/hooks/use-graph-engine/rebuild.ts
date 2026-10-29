@@ -63,8 +63,8 @@ export function initRebuild(ctx: EngineContext): void {
     });
     const map = subset.map;
     ctx.activeMapRef.current = map;
-    ctx.activeEdgesRef.current = Uint32Array.from(subset.edges);
-    ctx.activeEdgeWeightsRef.current = Float32Array.from(subset.edgeWeights);
+    ctx.activeEdgesRef.current = subset.edges;
+    ctx.activeEdgeWeightsRef.current = subset.edgeWeights;
     ctx.edgeFlagsRef.current = new Float32Array(subset.edges.length / 2);
     ctx.edgeFlagsDirtyRef.current = true;
     ctx.activeAdjRef.current = subset.adj;
@@ -89,8 +89,8 @@ export function initRebuild(ctx: EngineContext): void {
       Float32Array.from(map, (full) => (ctx.isFolderRef.current[full] ? 1 : 0)),
     );
     renderer.setColors(buildColorArray(map, buildColorContext(ctx)));
-    renderer.setEdges(Uint32Array.from(subset.edges), subset.edges.length / 2);
-    renderer.setEdgeWeights(Float32Array.from(subset.edgeWeights));
+    renderer.setEdges(subset.edges, subset.edges.length / 2);
+    renderer.setEdgeWeights(subset.edgeWeights);
     // Static per-edge hierarchy flag: 1 when either endpoint is a folder, so
     // the edge shader can push folder edges back behind note↔note links.
     const isFolderFull = ctx.isFolderRef.current;
@@ -124,7 +124,7 @@ export function initRebuild(ctx: EngineContext): void {
           springStrength: strength,
           gravity,
         });
-        ctx.simRef.current.build(map.length, Uint32Array.from(subset.edges));
+        ctx.simRef.current.build(map.length, subset.edges);
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();
         ctx.frameRef.current = {
@@ -137,7 +137,7 @@ export function initRebuild(ctx: EngineContext): void {
         ctx.workerRef.current?.postMessage({
           action: "build",
           nodeCount: map.length,
-          edges: Uint32Array.from(subset.edges),
+          edges: subset.edges,
         });
         ctx.workerRef.current?.postMessage({
           action: "setParams",

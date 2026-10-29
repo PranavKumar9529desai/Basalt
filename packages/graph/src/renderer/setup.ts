@@ -15,6 +15,7 @@ import {
   VERT_EDGE_TEX,
   FRAG_EDGE,
   VERT_ARROW,
+  VERT_ARROW_TEX,
   FRAG_ARROW,
   VERT_PICK,
   VERT_PICK_TEX,
@@ -34,7 +35,7 @@ export class ProgramSet {
   readonly edgeTexelFetch: boolean;
   readonly sceneTexelFetch: boolean;
   readonly pickTexelFetch: boolean;
-
+  readonly arrowTexelFetch: boolean;
   // Uniform locations (locations are per-program, so each program has its own set).
   readonly uSceneRes: WebGLUniformLocation | null;
   readonly uSceneScale: WebGLUniformLocation | null;
@@ -68,6 +69,10 @@ export class ProgramSet {
   readonly uArrowRes: WebGLUniformLocation | null;
   readonly uArrowScale: WebGLUniformLocation | null;
   readonly uArrowOffset: WebGLUniformLocation | null;
+  readonly uArrowDpr: WebGLUniformLocation | null;
+  readonly uArrowNodeSizeMult: WebGLUniformLocation | null;
+  readonly uArrowPositions: WebGLUniformLocation | null;
+  readonly uArrowPositionsW: WebGLUniformLocation | null;
   readonly uArrowColor: WebGLUniformLocation | null;
 
   constructor(gl: WebGL2RenderingContext) {
@@ -103,7 +108,20 @@ export class ProgramSet {
     this.progEdge = progEdge;
     this.edgeTexelFetch = edgeTexelFetch;
 
-    this.progArrows = link(gl, VERT_ARROW, FRAG_ARROW);
+    let progArrows: WebGLProgram;
+    let arrowTexelFetch = true;
+    try {
+      progArrows = link(gl, VERT_ARROW_TEX, FRAG_ARROW);
+    } catch (err) {
+      console.warn(
+        "GraphRenderer: texelFetch arrow shader rejected — falling back to CPU arrows.",
+        err,
+      );
+      progArrows = link(gl, VERT_ARROW, FRAG_ARROW);
+      arrowTexelFetch = false;
+    }
+    this.progArrows = progArrows;
+    this.arrowTexelFetch = arrowTexelFetch;
     let progPick: WebGLProgram;
     let pickTexelFetch = true;
     try {
@@ -153,6 +171,10 @@ export class ProgramSet {
     this.uArrowScale = gl.getUniformLocation(this.progArrows, "uScale");
     this.uArrowOffset = gl.getUniformLocation(this.progArrows, "uOffset");
     this.uArrowColor = gl.getUniformLocation(this.progArrows, "uArrowColor");
+    this.uArrowDpr = gl.getUniformLocation(this.progArrows, "uDpr");
+    this.uArrowNodeSizeMult = gl.getUniformLocation(this.progArrows, "uNodeSizeMult");
+    this.uArrowPositions = gl.getUniformLocation(this.progArrows, "uPositions");
+    this.uArrowPositionsW = gl.getUniformLocation(this.progArrows, "uPositionsW");
 
   }
 

@@ -34,7 +34,11 @@ export class GraphRenderer {
     this.ctx = new ContextTracker(canvas);
     const gl = this.ctx.gl;
     this.progs = new ProgramSet(gl);
-    this.buffers = new BufferSet(gl, this.progs.edgeTexelFetch);
+    this.buffers = new BufferSet(
+      gl,
+      this.progs.edgeTexelFetch,
+      this.progs.arrowTexelFetch,
+    );
     this.frame = new FrameRenderer(this.ctx, gl, this.progs, this.buffers);
   }
 
@@ -124,6 +128,10 @@ export class GraphRenderer {
       this.progs.pickTexelFetch &&
       this.buffers.simSource !== null
     );
+  }
+
+  get arrowTexelFetch(): boolean {
+    return this.progs.arrowTexelFetch;
   }
 
   /** Hand the renderer the GPU sim so shaders can sample its state texture.
