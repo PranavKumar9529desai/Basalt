@@ -88,7 +88,10 @@ impl TantivyIndex {
             .reload_policy(ReloadPolicy::OnCommitWithDelay)
             .try_into()?;
 
-        let writer = match index.writer(50_000_000) {
+        // Memory budget for the in-memory segment indexing buffer (15 MB).
+        // Tantivy flushes segments to disk once this buffer fills.
+        const INDEX_WRITER_BUFFER_BYTES: usize = 15_000_000;
+        let writer = match index.writer(INDEX_WRITER_BUFFER_BYTES) {
             Ok(w) => w,
             Err(e) => {
                 let lockfile = dir.join(".tantivy-writer.lock");
@@ -100,7 +103,7 @@ impl TantivyIndex {
                     );
                     let _ = std::fs::remove_file(&lockfile);
                     let _ = std::fs::remove_file(&meta_lock);
-                    index.writer(50_000_000)?
+                    index.writer(INDEX_WRITER_BUFFER_BYTES)?
                 } else {
                     return Err(e.into());
                 }
