@@ -62,13 +62,13 @@ fn push_line(
         return;
     }
     // First occurrence wins: a duplicate keeps the node that introduced it.
-    if !seen.insert(trimmed.to_string()) {
-        return;
+    let owned = trimmed.to_string();
+    if seen.insert(owned.clone()) {
+        out.push(CanvasTextAnchor {
+            line: owned,
+            node_id: node_id.clone(),
+        });
     }
-    out.push(CanvasTextAnchor {
-        line: trimmed.to_string(),
-        node_id: node_id.clone(),
-    });
 }
 
 /// Extract active node/edge text together with the node each line belongs to.

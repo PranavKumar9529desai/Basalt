@@ -66,10 +66,20 @@ impl<'a> Base64BitReader<'a> {
 
 #[derive(Clone, Copy)]
 struct DictEntry {
-    parent: u32,
+    parent: Option<u32>,
     c: u16,
     first_char: u16,
     len: u32,
+}
+
+/// Build a single-char dictionary entry (literal 8/16-bit codes).
+fn literal_entry(code: u16) -> DictEntry {
+    DictEntry {
+        parent: None,
+        c: code,
+        first_char: code,
+        len: 1,
+    }
 }
 
 #[inline(always)]
@@ -81,11 +91,13 @@ fn emit_entry(dict: &[DictEntry], mut idx: usize, out: &mut Vec<u16>) {
     loop {
         let e = &dict[idx];
         out[cur] = e.c;
-        if e.parent == u32::MAX {
-            break;
+        match e.parent {
+            Some(p) => {
+                cur -= 1;
+                idx = p as usize;
+            }
+            None => break,
         }
-        cur -= 1;
-        idx = e.parent as usize;
     }
 }
 
@@ -101,9 +113,24 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
 
     // Dictionary of code-unit runs, seeded like the reference: 0, 1, 2.
     let mut dict: Vec<DictEntry> = Vec::with_capacity(4096);
-    dict.push(DictEntry { parent: 0, c: 0, first_char: 0, len: 1 });
-    dict.push(DictEntry { parent: 0, c: 1, first_char: 1, len: 1 });
-    dict.push(DictEntry { parent: 0, c: 2, first_char: 2, len: 1 });
+    dict.push(DictEntry {
+        parent: None,
+        c: 0,
+        first_char: 0,
+        len: 1,
+    });
+    dict.push(DictEntry {
+        parent: None,
+        c: 1,
+        first_char: 1,
+        len: 1,
+    });
+    dict.push(DictEntry {
+        parent: None,
+        c: 2,
+        first_char: 2,
+        len: 1,
+    });
 
     let mut enlarge_in = 4i64;
     let mut dict_size = 4i64;
@@ -117,7 +144,12 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
         1 => reader.read(16) as u16,
         _ => return Some(String::new()),
     };
-    dict.push(DictEntry { parent: u32::MAX, c, first_char: c, len: 1 });
+    dict.push(DictEntry {
+        parent: None,
+        c,
+        first_char: c,
+        len: 1,
+    });
     w_idx = 3;
     result.push(c);
 
@@ -129,13 +161,13 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
         let bits = reader.read(num_bits as u32);
         let c: i64 = if bits == 0 {
             let code = reader.read(8) as u16;
-            dict.push(DictEntry { parent: u32::MAX, c: code, first_char: code, len: 1 });
+            dict.push(literal_entry(code));
             dict_size += 1;
             enlarge_in -= 1;
             dict_size - 1
         } else if bits == 1 {
             let code = reader.read(16) as u16;
-            dict.push(DictEntry { parent: u32::MAX, c: code, first_char: code, len: 1 });
+            dict.push(literal_entry(code));
             dict_size += 1;
             enlarge_in -= 1;
             dict_size - 1
@@ -150,23 +182,24 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
             num_bits += 1;
         }
 
-        let first_char: u16 = if (c as usize) < dict.len() {
+        let first_char: u16;
+        if (c as usize) < dict.len() {
             emit_entry(&dict, c as usize, &mut result);
-            dict[c as usize].first_char
+            first_char = dict[c as usize].first_char;
         } else if c as usize == dict_size as usize {
             // c === dictSize: entry is w + first code unit of w.
             let w_first = dict[w_idx].first_char;
             emit_entry(&dict, w_idx, &mut result);
             result.push(w_first);
-            w_first
+            first_char = w_first;
         } else {
             return None;
-        };
+        }
 
         let w_len = dict[w_idx].len;
         let w_first = dict[w_idx].first_char;
         dict.push(DictEntry {
-            parent: w_idx as u32,
+            parent: Some(w_idx as u32),
             c: first_char,
             first_char: w_first,
             len: w_len + 1,

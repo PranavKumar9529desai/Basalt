@@ -7,6 +7,7 @@ pub mod leaf_kind;
 pub mod metadata;
 pub mod search;
 pub mod task;
+pub mod text_extract;
 
 pub use asset::{AssetInfo, FileType};
 pub use asset_format::{AssetFormat, AssetKind, Surface, ASSET_FORMATS};
@@ -62,6 +63,7 @@ pub use path_utils::{
     is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs, parse_frontmatter_timestamps,
     resolve_creation_path, stem_lower, stem_of, PathError, VaultPath,
 };
+pub use text_extract::push_unique_text;
 pub use value::{
     compare_typed, inline_str_to_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed,
     yaml_to_typed_pairs, TypedValue,

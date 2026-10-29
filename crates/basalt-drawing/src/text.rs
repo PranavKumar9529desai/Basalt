@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+use basalt_types::push_unique_text;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -38,10 +39,7 @@ pub fn extract_text_elements_from_json(data_json: &str) -> Vec<String> {
 
         if let Some(text_str) = elem.text {
             for line in text_str.lines() {
-                let trimmed = line.trim();
-                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
-                    result.push(trimmed.to_string());
-                }
+                push_unique_text(&mut result, &mut seen, line.trim());
             }
         }
     }
