@@ -37,7 +37,7 @@ Reports: `/tmp/basalt-reports/` (`benchmarks-summary.md` + one file per surface)
 | graph | open-cold (900 notes) | **102.40** | **104.00** | none set | scales with vault size |
 | theme-carousel | tap-storm | **166.90** | **217.60** | ≤ 183 (10 taps) | p50 inside, p95 ⚠ |
 | search | nav-same-file (4KB) | 23.10 | **28.30** | ≤ 16 | ⚠ whole distribution over |
-| note-open | open-cold (100KB) | 56.30 | 62.80 | ≤ 100 | OK |
+| note-open | open-cold (100KB) | **36.40** | **38.60** | ≤ 100 | OK (sub-40ms flat) |
 | search | keystroke | 12.30 | 13.10 | ≤ 16 | OK |
 | boot | TTI (webview) | 1906.30 | — | < 800 | debug build (prod: 650.10, §8) |
 
@@ -55,16 +55,19 @@ percentile).
 ## 2. Note Open (`note-open`)
 
 End-to-end: read IPC + parse + mount + CM setDoc + first paint. `n = 20` per tier.
+Updated: `2026-10-29T05:39:58.711Z` (post-scheduling & CodeMirror DOM optimizations).
 
 | Tier | Phase | Mean (ms) | p50 (ms) | p95 (ms) | Max (ms) |
 |---|---|---|---|---|---|
-| 1KB | open-cold | 46.58 | 43.40 | 58.90 | 59.70 |
-| 10KB | open-cold | 44.13 | 43.30 | 49.00 | 52.20 |
-| 100KB | open-cold | 57.63 | 56.30 | 62.80 | 71.00 |
+| 1KB | open-cold | 34.86 | 36.10 | 39.10 | 43.00 |
+| 10KB | open-cold | 38.31 | 37.20 | 44.50 | 47.20 |
+| 100KB | open-cold | 36.61 | 36.40 | 38.60 | 39.30 |
 
-Cost is flat from 1 KB to 10 KB and +13 ms at 100 KB: mount/first-paint
-dominated, parse is not the driver.
-
+Cost is flat across all sizes (sub-40ms): 100 KB p50 is 36.40 ms (down from
+56.30 ms, -35.3%) and p95 is 38.60 ms (down from 62.80 ms, -38.5%). Mount reflow
+and React scheduling delays eliminated via `useLayoutEffect`, deferred
+`setActiveNote`, explicit block widget `estimatedHeight`, and single-pass
+`EditorState.create`.
 ---
 
 ## 3. Search Modal (`search`)

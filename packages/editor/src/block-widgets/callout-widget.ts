@@ -26,6 +26,12 @@ export class CalloutBlockWidget extends WidgetType {
     super();
   }
 
+  get estimatedHeight(): number {
+    if (this.model.fold === "-") return 36;
+    const lines = this.model.bodyText ? this.model.bodyText.split("\n").length : 1;
+    return Math.max(56, 36 + lines * 24);
+  }
+
   eq(other: CalloutBlockWidget): boolean {
     return (
       other.model.type === this.model.type &&

@@ -154,7 +154,7 @@ const baseTheme = EditorView.theme({
   ".cm-line.HyperMD-table-row, .cm-table-widget, .cm-table-block": {
     maxWidth: "100%",
   },
-  ".cm-table-widget, .cm-table-block, .cm-math-block, .cm-mermaid-container": {
+  ".cm-table-widget, .cm-table-block, .cm-math-block, .cm-mermaid-container, .cm-callout, .cm-callout-widget, .cm-frontmatter-properties, .cm-code-block": {
     contain: "layout style",
   },
   ".cm-selectionLayer": {

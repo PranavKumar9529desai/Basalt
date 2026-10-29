@@ -7,6 +7,9 @@ export class HorizontalRuleWidget extends WidgetType {
   eq() {
     return true;
   }
+  get estimatedHeight(): number {
+    return 10;
+  }
   toDOM() {
     const hr = document.createElement("hr");
     hr.className = "cm-live-hr";

@@ -144,6 +144,8 @@ export class EditorController {
   private foldRef = new Map<string, FoldInfo>();
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
+  private sharedExtensions: Extension[] = [];
+  private updateListener?: Extension;
   /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
   private loadToken = 0;
   private hoverPopoverManager: HoverPopoverManager;
@@ -255,13 +257,14 @@ export class EditorController {
     const pluginExtensions =
       (this.services.getPluginExtensions?.() as Extension[]) ?? [];
 
+    this.sharedExtensions = sharedExtensions;
+    this.updateListener = updateListener;
     this.extensions = [
       ...sharedExtensions,
       this.modeCompartment.of(editExtensions),
       this.pluginCompartment.of(pluginExtensions),
       updateListener,
     ];
-
     if (this.services.onEditorSettingsChanged) {
       this.settingsUnsubscribe = this.services.onEditorSettingsChanged(
         (settings) => this.applyEditorSettings(settings),
@@ -277,7 +280,7 @@ export class EditorController {
     this.initialState = EditorState.create({
       doc: "",
       extensions: this.extensions,
-    }).update({ effects: this.settingsEffects() }).state;
+    });
   }
 
   /** Edit-mode extension groups. The constructor wires two callback-only
@@ -507,11 +510,16 @@ export class EditorController {
     ];
   }
 
-  /** Settings reconfigure effect for this controller's current values. */
-  private settingsEffects() {
-    return editorSettingsCompartment.reconfigure(
-      editorSettingsExtensions(this.editorSettings),
-    );
+  private rebuildExtensions(): void {
+    const editExtensions = this.editModeExtensions();
+    const pluginExtensions =
+      (this.services.getPluginExtensions?.() as Extension[]) ?? [];
+    this.extensions = [
+      ...this.sharedExtensions,
+      this.modeCompartment.of(editExtensions),
+      this.pluginCompartment.of(pluginExtensions),
+      ...(this.updateListener ? [this.updateListener] : []),
+    ];
   }
 
   /** Apply the opening tab's view mode. Skips the reconfigure + forced preview
@@ -937,7 +945,7 @@ export class EditorController {
       const state = EditorState.create({
         doc: text,
         extensions: this.extensions,
-      }).update({ effects: this.settingsEffects() }).state;
+      });
       noteOpenTrace.mark("EditorState.create done");
       this.docs.set(docKey, state);
       if (isLiveDirty) this.dirtyDocs.add(docKey);
@@ -1323,7 +1331,7 @@ export class EditorController {
       const state = EditorState.create({
         doc: text,
         extensions: this.extensions,
-      }).update({ effects: this.settingsEffects() }).state;
+      });
       this.docs.set(t.path, state);
       view.setState(state);
       this.appliedDoc = { tabId: t.id, docKey: t.path };
@@ -1405,6 +1413,7 @@ export class EditorController {
       return;
     }
     this.editorSettings = settings;
+    this.rebuildExtensions();
     const effects = editorSettingsCompartment.reconfigure(
       editorSettingsExtensions(settings),
     );

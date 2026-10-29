@@ -45,6 +45,11 @@ export class FrontmatterWidget extends WidgetType {
   ) {
     super();
   }
+  get estimatedHeight(): number {
+    const count = this.model?.entries?.length ?? 1;
+    return Math.max(64, 40 + count * 32);
+  }
+
 
   /** Dispatch a frontmatter edit through the view captured at toDOM. No-ops
    * safely if toDOM hasn't run (defensive; the widget is only visible once a

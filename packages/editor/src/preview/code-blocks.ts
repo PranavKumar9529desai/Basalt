@@ -17,9 +17,12 @@ export class CodeHeaderWidget extends WidgetType {
   ) {
     super();
   }
-
   eq(other: CodeHeaderWidget) {
     return other.lang === this.lang;
+  }
+
+  get estimatedHeight(): number {
+    return 36;
   }
 
   toDOM(view: EditorView) {
