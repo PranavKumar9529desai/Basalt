@@ -114,16 +114,32 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     const v = ctx.viewRef.current;
     const sim = ctx.simRef.current;
     const hovered = ctx.hoverRef.current >= 0;
+    const isDragging = ctx.dragRef.current !== null;
     const labelsActive =
       (hovered || count < LABEL_CAP) &&
       shouldSyncLivePositions(
         v.scale,
         ctx.controls.current.textFadeMult,
         hovered,
-        ctx.dragRef.current !== null,
+        isDragging,
       );
-    if (sim?.ready && !sim.settled && labelsActive) {
+    const now = performance.now();
+    // Invariant (Obsidian zoom-driven label model):
+    // 1. Zoomed OUT (v.scale < 0.65 && !hovered): No labels exist on screen
+    //    (drawOverlayLabels returns early). Dragging runs 100% on the GPU
+    //    (vertex shaders sample simTexture directly in VRAM) with zero
+    //    gl.readPixels stalls, keeping 25k WebKitGTK completely smooth.
+    // 2. Zoomed IN (v.scale >= 0.65 || hovered): Labels are actively visible
+    //    on screen. readPositions() syncs live coordinates (throttled to ~30ms)
+    //    so 2D overlay labels stay locked to their moving nodes and spring-connected
+    //    neighbors in real time without lag.
+    const isZoomedInForLabels = v.scale >= 0.65 || hovered;
+    const canReadLivePositions =
+      isZoomedInForLabels &&
+      (now - lastCpuReadAt > 30 || (sim?.settled && !lastReadSettled));
+    if (sim?.ready && !sim.settled && labelsActive && canReadLivePositions) {
       const positions = sim.readPositions();
+      lastCpuReadAt = now;
       ctx.frameRef.current = {
         positions,
         nodeCount: count,
@@ -151,34 +167,37 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         renderer.setEdgeFlags(ctx.edgeFlagsRef.current);
         ctx.edgeFlagsDirtyRef.current = false;
       }
-      // Arrowheads depend on positions AND zoom; rebuild only when either
-      // changed. Camera pan (same frame + scale) can't change the
-      // world-space arrow geometry, so it's skipped here.
-      if (
-        f !== ctx.lastArrowFrameRef.current ||
-        v.scale !== ctx.lastArrowScaleRef.current
-      ) {
-        const n = Math.min(
-          ctx.activeEdgesRef.current.length / 2,
-          ARROW_EDGE_CAP,
-        );
-        if (ctx.arrowOutRef.current.length !== n * 6) {
-          ctx.arrowOutRef.current = new Float32Array(n * 6);
+      // Arrowheads: only build and upload when arrows are explicitly enabled.
+      // Quantize zoom updates so continuous camera easing does not upload
+      // 480KB via gl.bufferSubData on every micro-fraction of scale change.
+      const showArrows = !!ctx.controls.current.showArrows;
+      renderer.setShowArrows(showArrows);
+      if (showArrows) {
+        const lastScale = ctx.lastArrowScaleRef.current;
+        const scaleDelta =
+          lastScale > 0 ? Math.abs(Math.log2(v.scale) - Math.log2(lastScale)) : 1;
+        if (f !== ctx.lastArrowFrameRef.current || scaleDelta > 0.15) {
+          const n = Math.min(
+            ctx.activeEdgesRef.current.length / 2,
+            ARROW_EDGE_CAP,
+          );
+          if (ctx.arrowOutRef.current.length !== n * 6) {
+            ctx.arrowOutRef.current = new Float32Array(n * 6);
+          }
+          buildArrows(
+            p,
+            ctx.activeEdgesRef.current,
+            ctx.activeEdgesRef.current.length / 2,
+            v.scale,
+            ctx.arrowOutRef.current,
+            ctx.sizesRef.current,
+            ctx.controls.current.nodeSizeMult ?? 1,
+          );
+          renderer.setArrows(ctx.arrowOutRef.current);
+          ctx.lastArrowFrameRef.current = f;
+          ctx.lastArrowScaleRef.current = v.scale;
         }
-        buildArrows(
-          p,
-          ctx.activeEdgesRef.current,
-          ctx.activeEdgesRef.current.length / 2,
-          v.scale,
-          ctx.arrowOutRef.current,
-          ctx.sizesRef.current,
-          ctx.controls.current.nodeSizeMult ?? 1,
-        );
-        renderer.setArrows(ctx.arrowOutRef.current);
-        ctx.lastArrowFrameRef.current = f;
-        ctx.lastArrowScaleRef.current = v.scale;
       }
-      renderer.setShowArrows(!!ctx.controls.current.showArrows);
       renderer.render();
     }
     // Labels on the transparent 2D overlay (only when zoomed past

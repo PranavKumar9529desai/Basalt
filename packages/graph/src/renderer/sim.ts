@@ -63,6 +63,7 @@ export class GraphSim {
   private alpha = 1;
   private pinIndex = -1;
   private pinPos: [number, number] = [0, 0];
+  private readonly setPosBuf = new Float32Array(4);
   private stateA: WebGLTexture | null = null;
   private stateB: WebGLTexture | null = null;
   private front = 0; // 0 = stateA is the latest state
@@ -431,13 +432,16 @@ export class GraphSim {
 
   setPosition(index: number, x: number, y: number): void {
     const gl = this.gl;
-    const t = new Float32Array([x, y, 0, 0]);
+    this.setPosBuf[0] = x;
+    this.setPosBuf[1] = y;
+    this.setPosBuf[2] = 0;
+    this.setPosBuf[3] = 0;
     const ix = index % this.tw;
     const iy = Math.floor(index / this.tw);
     for (const tex of [this.stateA, this.stateB]) {
       if (!tex) continue;
       gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, ix, iy, 1, 1, gl.RGBA, gl.FLOAT, t);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, ix, iy, 1, 1, gl.RGBA, gl.FLOAT, this.setPosBuf);
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
@@ -446,13 +450,14 @@ export class GraphSim {
     this.pinIndex = index;
     this.pinPos[0] = x;
     this.pinPos[1] = y;
-    this.setPosition(index, x, y);
   }
 
   unpin(): void {
-    this.pinIndex = -1;
+    if (this.pinIndex >= 0) {
+      this.setPosition(this.pinIndex, this.pinPos[0], this.pinPos[1]);
+      this.pinIndex = -1;
+    }
   }
-
   dispose(): void {
     this.disposeResources();
     const gl = this.gl;

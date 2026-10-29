@@ -369,14 +369,20 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         ctx.drag.current.moved = true;
       }
       const [wx, wy] = ctx.toWorld(mx, my);
+      const dragIdx = ctx.drag.current.index;
+      const p = ctx.frame.current?.positions;
+      if (p && dragIdx * 2 + 1 < p.length) {
+        p[dragIdx * 2] = wx;
+        p[dragIdx * 2 + 1] = wy;
+      }
       if (ctx.sim.current) {
-        ctx.sim.current.pin(ctx.drag.current.index, wx, wy);
+        ctx.sim.current.pin(dragIdx, wx, wy);
         ctx.sim.current.reheat();
         ctx.dirty.current = true;
       } else {
         ctx.worker.current?.postMessage({
           action: "pin",
-          index: ctx.drag.current.index,
+          index: dragIdx,
           x: wx,
           y: wy,
         });
@@ -430,7 +436,21 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       }
       if (ctx.sim.current) {
         ctx.sim.current.unpin();
-        if (moved) ctx.sim.current.reheat();
+        if (moved) {
+          ctx.sim.current.reheat();
+          const freshPositions = ctx.sim.current.readPositions();
+          if (ctx.frame.current) {
+            ctx.frame.current.positions = freshPositions;
+            ctx.frame.current.alpha = ctx.sim.current.alphaValue;
+          }
+          if (ctx.spatialGrid?.current) {
+            ctx.spatialGrid.current.build(
+              freshPositions,
+              undefined,
+              ctx.activeMap.current.length,
+            );
+          }
+        }
       } else if (moved) {
         ctx.worker.current?.postMessage({ action: "unpin" });
       }

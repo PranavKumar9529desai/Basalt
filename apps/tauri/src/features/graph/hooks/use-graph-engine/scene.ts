@@ -37,7 +37,11 @@ export function initScene(ctx: EngineContext): Scene | null {
   const glCanvas = ctx.glRef.current;
   const labelCanvas = ctx.labelRef.current;
   if (!glCanvas || !labelCanvas) return null;
-  const gl = glCanvas.getContext("webgl2");
+  const gl =
+    glCanvas.getContext("webgl2", {
+      powerPreference: "high-performance",
+      desynchronized: true,
+    }) ?? glCanvas.getContext("webgl2");
   if (!gl) {
     console.error("[graph] WebGL2 unavailable — graph requires WebGL2");
     return null;

@@ -25,7 +25,11 @@ export class ContextTracker {
   resourcesNeedRebuild = false;
 
   constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2");
+    const gl =
+      canvas.getContext("webgl2", {
+        powerPreference: "high-performance",
+        desynchronized: true,
+      }) ?? canvas.getContext("webgl2");
     if (!gl) throw new Error("GraphRenderer: WebGL2 is not available");
     this.gl = gl;
     this.canvas = canvas;
