@@ -24,6 +24,7 @@ export type { CreateNoteResult } from "./types";
 export { useVaultMutations } from "./hooks/useVaultMutations";
 export { useVaultTree } from "./hooks/useVaultTree";
 export { decodeBinaryTree } from "./lib/binaryTree";
+export { VaultTreeIndex } from "./lib/treeIndex";
 export { refreshVaultTree } from "./lib/refreshTree";
 export type { VaultSelectionApi } from "./hooks/useVaultSelection";
 export { findLinkTarget } from "./lib/links";

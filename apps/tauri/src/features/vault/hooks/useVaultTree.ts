@@ -100,6 +100,11 @@ export function useVaultTree(
   }, [initialOpenFolders, openFolders.size]);
 
   const sortedTreeNodes = useMemo(() => {
+    // Rust emits the tree pre-sorted in natural case-insensitive name-asc DFS order.
+    // Avoid running O(N log N) re-sort of 25k nodes on the main thread when name-asc is active.
+    if (sortOrder === "name-asc") {
+      return treeNodes as FlatTreeNode[];
+    }
     return sortFlatTree(treeNodes, sortOrder);
   }, [treeNodes, sortOrder]);
   const visibleNodes = useMemo<FlatTreeNode[]>(() => {

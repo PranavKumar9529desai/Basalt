@@ -11,7 +11,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { isMarkdownPath, label } from "@workspace/ui";
 import type { OpenNoteOptions } from "@workspace/views";
 import {
-  findLinkTarget as findLinkTargetIn,
   refreshVaultTree,
   useVaultTreeStore,
 } from "../features/vault";
@@ -39,9 +38,8 @@ export async function openNote(
       ? { line: lineOrOptions }
       : (lineOrOptions ?? {});
   const { line, subpath, split = false, mode = "preview" } = opts;
-
-  const treeNodes = useVaultTreeStore.getState().treeNodes;
-  const route = await routeEntry(path, buildTreeNodeMap(treeNodes));
+  const { treeIndex } = useVaultTreeStore.getState();
+  const route = await routeEntry(path, treeIndex.byPath);
   if (route.kind === "system") {
     await openInSystem(path);
     return null;
@@ -66,20 +64,9 @@ export async function openNote(
   tabs.setTabTitle(tabId, title);
   return tabId;
 }
-
-function buildTreeNodeMap(
-  nodes: readonly { kind: string; path: string }[],
-): Map<string, never> {
-  const map = new Map<string, never>();
-  for (const node of nodes) {
-    if (node.kind === "file") map.set(node.path, node as never);
-  }
-  return map;
-}
-
-/** Resolve a wikilink target (note or folder) against the current tree. */
-export function findLinkTarget(name: string) {
-  return findLinkTargetIn(useVaultTreeStore.getState().treeNodes, name);
+/** Resolve a wikilink target (note or folder) against the current tree in O(1). */
+export function findLinkTarget(name: string, sourcePath?: string) {
+  return useVaultTreeStore.getState().treeIndex.findLinkTarget(name, sourcePath);
 }
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */

@@ -1,48 +1,17 @@
 import type { FlatTreeNode, LinkTarget } from "../types";
+import { VaultTreeIndex } from "./treeIndex";
 
+/**
+ * Resolve a wikilink target against tree nodes or an indexed tree.
+ * Delegates to VaultTreeIndex for O(1) resolution.
+ */
 export function findLinkTarget(
-  treeNodes: FlatTreeNode[],
+  treeNodesOrIndex: readonly FlatTreeNode[] | VaultTreeIndex,
   name: string,
+  sourcePath?: string,
 ): LinkTarget | undefined {
-  const wanted = name.toLowerCase().trim();
-  if (!wanted) return undefined;
-
-  const isExplicitFolder = wanted.endsWith("/");
-  const folderTarget = isExplicitFolder ? wanted.slice(0, -1) : wanted;
-  const markdown = wanted.endsWith(".md") ? wanted : `${wanted}.md`;
-
-  if (!isExplicitFolder) {
-    const note = treeNodes.find(
-      (node) =>
-        node.kind === "file" &&
-        (node.name.toLowerCase() === wanted ||
-          node.name.toLowerCase() === markdown ||
-          node.path.toLowerCase() === wanted ||
-          node.path.toLowerCase() === markdown),
-    );
-    if (note) {
-      return {
-        type: "note",
-        path: note.path,
-        name: note.name,
-      };
-    }
+  if (treeNodesOrIndex instanceof VaultTreeIndex) {
+    return treeNodesOrIndex.findLinkTarget(name, sourcePath);
   }
-
-  for (let index = treeNodes.length - 1; index >= 0; index -= 1) {
-    const node = treeNodes[index];
-    if (
-      node.kind === "folder" &&
-      (node.name.toLowerCase() === folderTarget ||
-        node.path.toLowerCase() === folderTarget)
-    ) {
-      return {
-        type: "folder",
-        path: node.path,
-        name: node.name,
-      };
-    }
-  }
-
-  return undefined;
+  return VaultTreeIndex.from(treeNodesOrIndex).findLinkTarget(name, sourcePath);
 }
