@@ -1,11 +1,14 @@
 //! Intercepts raw keyboard events before CEF's browser accelerator table consumes them.
 
+#[cfg(feature = "cef")]
 use tauri::{AppHandle, Emitter};
+#[cfg(feature = "cef")]
 use tauri_runtime_cef::cef::{self, sys::cef_event_flags_t, sys::cef_key_event_type_t};
 
 /// Intercepts Chromium-swallowed browser accelerators and dispatches them via Tauri IPC.
 ///
 /// Returns `true` if the event was handled and should be swallowed by CEF.
+#[cfg(feature = "cef")]
 pub fn handle_pre_key(event: &cef::KeyEvent, app: &AppHandle) -> bool {
     let keydown_type: cef::KeyEventType = cef_key_event_type_t::KEYEVENT_RAWKEYDOWN.into();
     if event.type_ != keydown_type {

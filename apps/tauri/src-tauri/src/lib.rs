@@ -7,6 +7,7 @@ mod commands;
 mod core;
 mod error;
 mod platform;
+mod runtime_adapter;
 
 // Re-export the backend modules at the crate root so the long-established
 // `crate::cache` / `crate::config` / `crate::watcher` / `crate::workspace` /
@@ -129,7 +130,7 @@ pub fn process_uptime_ms() -> Option<u64> {
 }
 
 use commands::{
-    autocomplete_links, autocomplete_tags, boot, calendar_activity, cleanup_assets, create_folder,
+    autocomplete_links, autocomplete_tags, boot, calendar_activity, cleanup_assets, copy_attachment_from_path, create_folder,
     create_new_vault, create_note, create_untitled_calendar, create_untitled_canvas,
     create_untitled_drawing, create_untitled_kanban, create_untitled_note, delete_file,
     delete_named_workspace, delete_paths, dev_console, dispatch_plugin_event, get_asset_audit,
@@ -151,9 +152,6 @@ use commands::{
     set_plugin_enabled, set_setting, set_snippet_enabled, set_vault, tag_delete, tag_rename, toggle_task, update_task,
     write_dev_report, get_clock_anchor,
 };
-
-use commands::copy_attachment_from_path;
-use tauri_runtime_cef::WebviewWindowBuilderCefExt;
 
 
 #[cfg(debug_assertions)]
@@ -221,42 +219,13 @@ pub fn run() {
     // the native window and Chromium's pre-document clear can never disagree.
     let (splash_r, splash_g, splash_b) = config::splash_rgb_from_disk();
 
-    // X11 backend never reads the compositor's fractional scale; forward it so
-    // 1 CSS px == 1 logical px. Rationale + measurement: docs/CURRENT_WORK.md.
-    let scale_arg = platform::scale_factor().map(|f| f.to_string());
-    let mut runtime = tauri_runtime_cef::Cef::default();
-    // Single-origin SPA: Chromium's spare renderer is pure idle overhead here.
-    // Obsidian disables the same feature on its desktop client.
-    runtime = runtime.disable_features(["SpareRendererForSitePerProcess"]);
-    // Pre-document Chromium clear colour: the active theme's
-    // `--sat-surface-1`. `CefSettings.background_color` is the process-wide
-    // value CEF clears to "before a document is loaded";
-    // `BrowserSettings.background_color` (set on the webview builder in
-    // setup below) is the per-browser half. Tauri maps
-    // `WindowConfig.background_color` onto the window only, never into CEF,
-    // so both halves have to be set by hand.
-    runtime = runtime.with_settings(move |s| {
-        s.background_color = 0xFF00_0000
-            | (u32::from(splash_r) << 16)
-            | (u32::from(splash_g) << 8)
-            | u32::from(splash_b);
-    });
-    if let Some(scale) = scale_arg {
-        runtime = runtime.command_line_arg("force-device-scale-factor", Some(scale));
-    }
-    // CDP for chrome://inspect and scripted profiling. Loopback-only and
-    // unauthenticated: any local process can read and rewrite every page this app
-    // shows. Debug builds expose it unconditionally; a release build exposes it only
-    // when `BASALT_CDP=1` is set, so a shipped binary never opens the port by default.
-    if cfg!(debug_assertions) || std::env::var_os("BASALT_CDP").is_some() {
-        runtime = runtime.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
-            port: 9222,
-            allowed_origins: Vec::new(),
-        });
-    }
+    let builder = tauri::Builder::default();
+    let builder = runtime_adapter::Adapter::configure_builder(
+        builder,
+        (splash_r, splash_g, splash_b),
+    );
     let _ = RUNTIME_CONFIGURED.set(std::time::Instant::now());
-    let app = tauri::Builder::default()
-        .runtime(runtime)
+    let app = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -333,45 +302,13 @@ pub fn run() {
                     .find(|w| w.label == "main")
                     .cloned();
                 if let Some(config) = config {
-                    let key_app_handle = app.handle().clone();
-                    tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-                        .background_color(tauri::utils::config::Color(
-                            splash_r, splash_g, splash_b, 0xff,
-                        ))
-                        .on_pre_key_event(move |event| {
-                            core::keyboard::handle_pre_key(event, &key_app_handle)
-                        })
-                        // TTI instrumentation (ADR-017): the earliest real
-                        // app-navigation signal. `PAGE_LOAD_STARTED` is CEF's
-                        // OnLoadStart, which lands after the renderer already
-                        // began the document fetch — `NavigationStarted`
-                        // (on_before_browse) and LoadingStateChanged{true} pin
-                        // the actual navigation start. The runtime loads an
-                        // internal `data:` placeholder first, so those events
-                        // are skipped to keep the marks on the app document.
-                        .on_frame_event(|event| {
-                            if !event.is_main {
-                                return;
-                            }
-                            let now = std::time::Instant::now();
-                            match event.kind {
-                                tauri_runtime_cef::FrameEventKind::NavigationStarted { url }
-                                    if url.scheme() != "data" =>
-                                {
-                                    let _ = NAV_STARTED.set(now);
-                                }
-                                tauri_runtime_cef::FrameEventKind::LoadingStateChanged {
-                                    is_loading: true,
-                                } if NAV_STARTED.get().is_some() => {
-                                    let _ = PAGE_NAV_BEGAN.set(now);
-                                }
-                                _ => {}
-                            }
-                        })
-                        .build()?;
+                    runtime_adapter::Adapter::create_main_window(
+                        app,
+                        &config,
+                        (splash_r, splash_g, splash_b),
+                    )?;
                 }
             } else {
-                // setup() never gets another chance to create the window: a
                 // missing "main" entry (or an already-taken label) means the
                 // app runs with no window, WINDOW_READY is never set, and the
                 // reveal/navigate failsafes below silently skip. Say so.
@@ -380,24 +317,7 @@ pub fn run() {
                      or one already exists"
                 );
             }
-            // TEMP EXPERIMENT: tauri-runtime-cef defers the real initial
-            // navigation until CEF acknowledges the CDP document-start message
-            // it sends for the IPC initialization script. That acknowledgment
-            // never arrives for custom-protocol documents, so the browser sits
-            // on its inert placeholder forever (blank window, no page_load or
-            // nav marks). Kick the load ourselves on standalone builds; dev
-            // (devUrl present) loads fine and is left alone.
-            if app.config().build.dev_url.is_none() {
-                if let Some(webview) = app.get_webview_window("main") {
-                    match "http://tauri.localhost/index.html".parse::<tauri::Url>() {
-                        Ok(url) => match webview.navigate(url) {
-                            Ok(()) => eprintln!("[temp] manual navigate issued"),
-                            Err(error) => eprintln!("[temp] navigate failed: {error}"),
-                        },
-                        Err(error) => eprintln!("[temp] url parse failed: {error}"),
-                    }
-                }
-            }
+            runtime_adapter::Adapter::kick_initial_navigation(app);
             // The window starts hidden (`visible: false` in tauri.conf.json)
             // and the frontend reveals it once the themed splash has painted
             // (main.tsx: first rAF → `getCurrentWindow().show()`).
@@ -541,14 +461,7 @@ pub fn run() {
         // contract says that process should exit — not die.
         .run(tauri::generate_context!())
         .unwrap_or_else(|error| {
-            let reason = match &error {
-                tauri::Error::Runtime(tauri_runtime::Error::WebviewRuntimeNotInstalled) => {
-                    "the CEF runtime could not start (another Basalt instance is running, \
-                     or the Chromium profile is stale)"
-                        .to_owned()
-                }
-                _ => error.to_string(),
-            };
+            let reason = runtime_adapter::Adapter::format_startup_error(&error);
             #[cfg(target_os = "windows")]
             platform::show_startup_error(&reason);
             eprintln!("Basalt failed to start: {reason}");

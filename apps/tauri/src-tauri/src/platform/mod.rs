@@ -42,11 +42,13 @@ pub fn show_startup_error(reason: &str) {
 /// Applies under Wayland too: this runtime pins Ozone to X11, so a Wayland
 /// session still presents an X11/XWayland surface. Rationale and measurement:
 /// docs/CURRENT_WORK.md.
+#[allow(dead_code)]
 #[cfg(target_os = "linux")]
 pub fn scale_factor() -> Option<f32> {
     linux::compositor_scale()
 }
 
+#[allow(dead_code)]
 #[cfg(not(target_os = "linux"))]
 pub fn scale_factor() -> Option<f32> {
     None
