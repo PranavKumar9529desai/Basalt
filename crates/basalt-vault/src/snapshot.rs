@@ -462,44 +462,16 @@ fn pad_to_8(buf: &mut Vec<u8>) {
     }
 }
 
-/// Encode graph snapshot into compact version 1 envelope with JSON node metadata (legacy).
-pub fn encode_graph_snapshot_binary_v1(snap: &GraphSnapshot) -> Result<Vec<u8>, GraphSnapshotError> {
-    let json_bytes = serde_json::to_vec(&snap.nodes)
-        .map_err(|e| GraphSnapshotError::Serialize(e.to_string()))?;
-    let edge_count = (snap.edges.len() / 2) as u32;
-
-    let mut buf = Vec::with_capacity(24 + json_bytes.len() + edge_count as usize * 12);
-    buf.extend_from_slice(b"BGRP");
-    buf.extend_from_slice(&1u32.to_le_bytes());
-    buf.extend_from_slice(&(snap.node_count).to_le_bytes());
-    buf.extend_from_slice(&edge_count.to_le_bytes());
-    buf.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
-    let pad_bytes = ((4 - (json_bytes.len() % 4)) % 4) as u32;
-    buf.extend_from_slice(&pad_bytes.to_le_bytes());
-    buf.extend_from_slice(&json_bytes);
-    buf.extend(std::iter::repeat_n(0u8, pad_bytes as usize));
-    for e in &snap.edges {
-        buf.extend_from_slice(&e.to_le_bytes());
-    }
-    for w in &snap.edge_weights {
-        buf.extend_from_slice(&w.to_le_bytes());
-    }
-    Ok(buf)
-}
-
-/// Encode graph snapshot into zero-copy version 2 columnar envelope with precomputed CSR and dictionary tables.
-pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, GraphSnapshotError> {
-    let n = snap.node_count as usize;
-    let edge_count = (snap.edges.len() / 2) as u32;
-
-    // 1. Collect unique tags and build node-to-tag mappings
+fn build_tag_dictionary(
+    nodes: &[GraphNodeMeta],
+) -> (Vec<u32>, Vec<u8>, Vec<u32>, Vec<u32>, u32, u32) {
     let mut unique_tags: Vec<String> = Vec::new();
     let mut tag_to_id: FastHashMap<String, u32> = FastHashMap::default();
-    let mut node_tag_offsets = Vec::with_capacity(n + 1);
+    let mut node_tag_offsets = Vec::with_capacity(nodes.len() + 1);
     let mut node_tag_ids = Vec::new();
 
     node_tag_offsets.push(0u32);
-    for node in &snap.nodes {
+    for node in nodes {
         for tag in &node.tags {
             let id = match tag_to_id.get(tag) {
                 Some(&id) => id,
@@ -517,7 +489,6 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
     let unique_tag_count = unique_tags.len() as u32;
     let total_node_tags = node_tag_ids.len() as u32;
 
-    // Tag string dictionary
     let mut tag_offsets = Vec::with_capacity(unique_tags.len() + 1);
     let mut tag_payload = Vec::new();
     tag_offsets.push(0u32);
@@ -525,87 +496,79 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
         tag_payload.extend_from_slice(tag.as_bytes());
         tag_offsets.push(tag_payload.len() as u32);
     }
+    (tag_offsets, tag_payload, node_tag_offsets, node_tag_ids, unique_tag_count, total_node_tags)
+}
 
-    // Path string table
+fn build_path_table(nodes: &[GraphNodeMeta], n: usize) -> (Vec<u32>, Vec<u8>) {
     let mut path_offsets = Vec::with_capacity(n + 1);
     let mut path_payload = Vec::new();
     path_offsets.push(0u32);
-    for node in &snap.nodes {
+    for node in nodes {
         path_payload.extend_from_slice(node.path.as_bytes());
         path_offsets.push(path_payload.len() as u32);
     }
+    (path_offsets, path_payload)
+}
 
-    // 2. Precompute CSR adjacency:
-    // Undirected CSR:
-    let mut adj_offsets = vec![0u32; n + 1];
-    for pair in snap.edges.chunks_exact(2) {
+fn build_directed_csr(n: usize, edges: &[u32], is_forward: bool) -> (Vec<u32>, Vec<u32>) {
+    let mut offsets = vec![0u32; n + 1];
+    for pair in edges.chunks_exact(2) {
+        let node = if is_forward { pair[0] } else { pair[1] } as usize;
+        if node < n { offsets[node + 1] += 1; }
+    }
+    for i in 0..n {
+        offsets[i + 1] += offsets[i];
+    }
+    let mut targets = vec![0u32; offsets[n] as usize];
+    let mut cur = offsets.clone();
+    for pair in edges.chunks_exact(2) {
+        let (src, dst) = if is_forward { (pair[0], pair[1]) } else { (pair[1], pair[0]) };
+        if (src as usize) < n {
+            let slot = cur[src as usize] as usize;
+            targets[slot] = dst;
+            cur[src as usize] += 1;
+        }
+    }
+    (offsets, targets)
+}
+
+fn build_undirected_csr(n: usize, edges: &[u32]) -> (Vec<u32>, Vec<u32>) {
+    let mut offsets = vec![0u32; n + 1];
+    for pair in edges.chunks_exact(2) {
         let (u, v) = (pair[0] as usize, pair[1] as usize);
-        if u < n { adj_offsets[u + 1] += 1; }
-        if v < n { adj_offsets[v + 1] += 1; }
+        if u < n { offsets[u + 1] += 1; }
+        if v < n { offsets[v + 1] += 1; }
     }
     for i in 0..n {
-        adj_offsets[i + 1] += adj_offsets[i];
+        offsets[i + 1] += offsets[i];
     }
-    let mut adj_targets = vec![0u32; adj_offsets[n] as usize];
-    let mut cur_adj = adj_offsets.clone();
-    for pair in snap.edges.chunks_exact(2) {
+    let mut targets = vec![0u32; offsets[n] as usize];
+    let mut cur = offsets.clone();
+    for pair in edges.chunks_exact(2) {
         let (u, v) = (pair[0], pair[1]);
         if (u as usize) < n {
-            let slot = cur_adj[u as usize] as usize;
-            adj_targets[slot] = v;
-            cur_adj[u as usize] += 1;
+            let slot = cur[u as usize] as usize;
+            targets[slot] = v;
+            cur[u as usize] += 1;
         }
         if (v as usize) < n {
-            let slot = cur_adj[v as usize] as usize;
-            adj_targets[slot] = u;
-            cur_adj[v as usize] += 1;
+            let slot = cur[v as usize] as usize;
+            targets[slot] = u;
+            cur[v as usize] += 1;
         }
     }
+    (offsets, targets)
+}
 
-    // Forward directed CSR:
-    let mut fwd_offsets = vec![0u32; n + 1];
-    for pair in snap.edges.chunks_exact(2) {
-        let u = pair[0] as usize;
-        if u < n { fwd_offsets[u + 1] += 1; }
-    }
-    for i in 0..n {
-        fwd_offsets[i + 1] += fwd_offsets[i];
-    }
-    let mut fwd_targets = vec![0u32; fwd_offsets[n] as usize];
-    let mut cur_fwd = fwd_offsets.clone();
-    for pair in snap.edges.chunks_exact(2) {
-        let (u, v) = (pair[0], pair[1]);
-        if (u as usize) < n {
-            let slot = cur_fwd[u as usize] as usize;
-            fwd_targets[slot] = v;
-            cur_fwd[u as usize] += 1;
-        }
-    }
-
-    // Backward directed CSR:
-    let mut bwd_offsets = vec![0u32; n + 1];
-    for pair in snap.edges.chunks_exact(2) {
-        let v = pair[1] as usize;
-        if v < n { bwd_offsets[v + 1] += 1; }
-    }
-    for i in 0..n {
-        bwd_offsets[i + 1] += bwd_offsets[i];
-    }
-    let mut bwd_targets = vec![0u32; bwd_offsets[n] as usize];
-    let mut cur_bwd = bwd_offsets.clone();
-    for pair in snap.edges.chunks_exact(2) {
-        let (u, v) = (pair[0], pair[1]);
-        if (v as usize) < n {
-            let slot = cur_bwd[v as usize] as usize;
-            bwd_targets[slot] = u;
-            cur_bwd[v as usize] += 1;
-        }
-    }
-
-    // 3. Precompute scale_inputs (sizing degree = count of note neighbors)
+fn compute_scale_inputs(
+    nodes: &[GraphNodeMeta],
+    adj_offsets: &[u32],
+    adj_targets: &[u32],
+) -> Vec<f32> {
+    let n = nodes.len();
     let mut scale_inputs = Vec::with_capacity(n);
     for i in 0..n {
-        if snap.nodes[i].is_unresolved {
+        if nodes[i].is_unresolved {
             scale_inputs.push(1.0f32);
             continue;
         }
@@ -613,17 +576,19 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
         let end = adj_offsets[i + 1] as usize;
         let mut d = 0;
         for &neighbor in &adj_targets[start..end] {
-            if (neighbor as usize) < n && !snap.nodes[neighbor as usize].is_tag {
+            if (neighbor as usize) < n && !nodes[neighbor as usize].is_tag {
                 d += 1;
             }
         }
         scale_inputs.push(d as f32);
     }
+    scale_inputs
+}
 
-    // 4. Node flags and clusters
-    let mut flags = Vec::with_capacity(n);
-    let mut clusters = Vec::with_capacity(n);
-    for node in &snap.nodes {
+fn encode_flags_and_clusters(nodes: &[GraphNodeMeta]) -> (Vec<u8>, Vec<u32>) {
+    let mut flags = Vec::with_capacity(nodes.len());
+    let mut clusters = Vec::with_capacity(nodes.len());
+    for node in nodes {
         let mut f = 0u8;
         if node.is_tag { f |= 1 << 0; }
         if node.is_folder { f |= 1 << 1; }
@@ -641,62 +606,66 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
         flags.push(f);
         clusters.push(node.cluster);
     }
+    (flags, clusters)
+}
 
-    // 5. Serialize into 64-byte aligned columnar buffer
+/// Encode graph snapshot into zero-copy version 2 columnar envelope with precomputed CSR and dictionary tables.
+pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, GraphSnapshotError> {
+    let n = snap.node_count as usize;
+    let edge_count = (snap.edges.len() / 2) as u32;
+
+    let (tag_offsets, tag_payload, node_tag_offsets, node_tag_ids, unique_tag_count, total_node_tags) =
+        build_tag_dictionary(&snap.nodes);
+    let (path_offsets, path_payload) = build_path_table(&snap.nodes, n);
+    let (adj_offsets, adj_targets) = build_undirected_csr(n, &snap.edges);
+    let (fwd_offsets, fwd_targets) = build_directed_csr(n, &snap.edges, true);
+    let (bwd_offsets, bwd_targets) = build_directed_csr(n, &snap.edges, false);
+    let scale_inputs = compute_scale_inputs(&snap.nodes, &adj_offsets, &adj_targets);
+    let (flags, clusters) = encode_flags_and_clusters(&snap.nodes);
+
     let mut buf = Vec::with_capacity(80 + n * 32 + (edge_count as usize) * 24 + path_payload.len());
-    // Reserve 80-byte header
     buf.resize(80, 0u8);
 
-    // Section 1: Flags (u8)
     pad_to_8(&mut buf);
     let offset_flags = buf.len() as u32;
     buf.extend_from_slice(&flags);
 
-    // Section 2: Clusters (u32)
     pad_to_8(&mut buf);
     let offset_clusters = buf.len() as u32;
     for c in clusters { buf.extend_from_slice(&c.to_le_bytes()); }
 
-    // Section 3: Scale inputs (f32)
     pad_to_8(&mut buf);
     let offset_scale_inputs = buf.len() as u32;
     for s in scale_inputs { buf.extend_from_slice(&s.to_le_bytes()); }
 
-    // Section 4: Edges (u32 pairs)
     pad_to_8(&mut buf);
     let offset_edges = buf.len() as u32;
     for e in &snap.edges { buf.extend_from_slice(&e.to_le_bytes()); }
 
-    // Section 5: Edge weights (f32)
     pad_to_8(&mut buf);
     let offset_edge_weights = buf.len() as u32;
     for w in &snap.edge_weights { buf.extend_from_slice(&w.to_le_bytes()); }
 
-    // Section 6: Undirected CSR (offsets + targets)
     pad_to_8(&mut buf);
     let offset_adj = buf.len() as u32;
     for o in &adj_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
     for t in &adj_targets { buf.extend_from_slice(&t.to_le_bytes()); }
 
-    // Section 7: Forward CSR (offsets + targets)
     pad_to_8(&mut buf);
     let offset_fwd = buf.len() as u32;
     for o in &fwd_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
     for t in &fwd_targets { buf.extend_from_slice(&t.to_le_bytes()); }
 
-    // Section 8: Backward CSR (offsets + targets)
     pad_to_8(&mut buf);
     let offset_bwd = buf.len() as u32;
     for o in &bwd_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
     for t in &bwd_targets { buf.extend_from_slice(&t.to_le_bytes()); }
 
-    // Section 9: Node-to-Tag mapping (offsets + ids)
     pad_to_8(&mut buf);
     let offset_node_tags = buf.len() as u32;
     for o in &node_tag_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
     for id in &node_tag_ids { buf.extend_from_slice(&id.to_le_bytes()); }
 
-    // Section 10: Tag Dictionary (offsets + payload)
     pad_to_8(&mut buf);
     let offset_tag_dict = buf.len() as u32;
     for o in &tag_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
@@ -704,7 +673,6 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
     buf.extend_from_slice(&tag_payload_len.to_le_bytes());
     buf.extend_from_slice(&tag_payload);
 
-    // Section 11: Path Strings Table (offsets + payload)
     pad_to_8(&mut buf);
     let offset_paths = buf.len() as u32;
     for o in &path_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
@@ -712,7 +680,6 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
     buf.extend_from_slice(&path_payload_len.to_le_bytes());
     buf.extend_from_slice(&path_payload);
 
-    // Write the 80-byte header
     buf[0..4].copy_from_slice(b"BGRP");
     buf[4..8].copy_from_slice(&2u32.to_le_bytes());
     buf[8..12].copy_from_slice(&(snap.node_count).to_le_bytes());
@@ -733,11 +700,6 @@ pub fn encode_graph_snapshot_binary_v2(snap: &GraphSnapshot) -> Result<Vec<u8>, 
 
     Ok(buf)
 }
-
-pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, GraphSnapshotError> {
-    encode_graph_snapshot_binary_v2(snap)
-}
-
 // ---------------------------------------------------------------------------
 // Connected components (union-find)
 // ---------------------------------------------------------------------------
@@ -884,44 +846,7 @@ mod tests {
     }
 
     #[test]
-    fn test_encode_graph_snapshot_binary_v1() {
-        let snap = GraphSnapshot {
-            node_count: 2,
-            nodes: vec![
-                GraphNodeMeta {
-                    path: "a.md".to_string(),
-                    tags: vec![],
-                    is_attachment: false,
-                    is_tag: false,
-                    is_folder: false,
-                    is_unresolved: false,
-                    cluster: 0,
-                    leaf_kind: Some(DocumentKind::Markdown),
-                },
-                GraphNodeMeta {
-                    path: "folder".to_string(),
-                    tags: vec![],
-                    is_attachment: false,
-                    is_tag: false,
-                    is_folder: true,
-                    is_unresolved: false,
-                    cluster: 0,
-                    leaf_kind: None,
-                },
-            ],
-            edges: vec![0, 1],
-            edge_weights: vec![1.0],
-        };
-        let bytes = encode_graph_snapshot_binary_v1(&snap).unwrap();
-        assert_eq!(&bytes[0..4], b"BGRP");
-        let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
-        assert_eq!(version, 1);
-        let node_count = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
-        assert_eq!(node_count, 2);
-    }
-
-    #[test]
-    fn test_encode_graph_snapshot_binary_v2() {
+    fn test_encode_graph_snapshot_binary() {
         let snap = GraphSnapshot {
             node_count: 2,
             nodes: vec![

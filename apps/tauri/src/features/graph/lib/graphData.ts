@@ -1,31 +1,6 @@
 import type { GraphData, GraphNodeMeta, GraphSnapshot } from "../types";
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
-function decodeBinaryGraphSnapshotV1(buffer: ArrayBuffer): GraphSnapshot {
-  const u32Header = new Uint32Array(buffer, 0, 6);
-  const nodeCount = u32Header[2];
-  const edgeCount = u32Header[3];
-  const jsonMetaLen = u32Header[4];
-  const padBytes = u32Header[5];
-
-  const jsonBytes = new Uint8Array(buffer, 24, jsonMetaLen);
-  const jsonStr = new TextDecoder().decode(jsonBytes);
-  const nodes = JSON.parse(jsonStr) as GraphNodeMeta[];
-
-  const edgesStart = 24 + jsonMetaLen + padBytes;
-  const edges = new Uint32Array(buffer, edgesStart, edgeCount * 2);
-
-  const weightsStart = edgesStart + edgeCount * 8;
-  const edgeWeights = new Float32Array(buffer, weightsStart, edgeCount);
-
-  return {
-    node_count: nodeCount,
-    nodes,
-    edges,
-    edge_weights: edgeWeights,
-  };
-}
-
 function decodeBinaryGraphSnapshotV2(buffer: ArrayBuffer): GraphSnapshot {
   const u32Header = new Uint32Array(buffer, 0, 20);
   const nodeCount = u32Header[2];
@@ -67,17 +42,14 @@ function decodeBinaryGraphSnapshotV2(buffer: ArrayBuffer): GraphSnapshot {
   const tagPayloadLen = new Uint32Array(buffer, offsetTagDict + (uniqueTagCount + 1) * 4, 1)[0];
   const tagPayload = new Uint8Array(buffer, offsetTagDict + (uniqueTagCount + 2) * 4, tagPayloadLen);
   const utf8Decoder = new TextDecoder();
-  const tagPayloadStr = utf8Decoder.decode(tagPayload);
   const uniqueTags = Array.from({ length: uniqueTagCount }, (_, t) =>
-    tagPayloadStr.slice(tagOffsets[t], tagOffsets[t + 1]),
+    utf8Decoder.decode(tagPayload.subarray(tagOffsets[t], tagOffsets[t + 1])),
   );
-
   const pathOffsets = new Uint32Array(buffer, offsetPaths, nodeCount + 1);
   const pathPayloadLen = new Uint32Array(buffer, offsetPaths + (nodeCount + 1) * 4, 1)[0];
   const pathPayload = new Uint8Array(buffer, offsetPaths + (nodeCount + 2) * 4, pathPayloadLen);
-  const pathPayloadStr = utf8Decoder.decode(pathPayload);
   const paths = Array.from({ length: nodeCount }, (_, i) =>
-    pathPayloadStr.slice(pathOffsets[i], pathOffsets[i + 1]),
+    utf8Decoder.decode(pathPayload.subarray(pathOffsets[i], pathOffsets[i + 1])),
   );
 
   const tags: string[][] = [];
@@ -166,7 +138,7 @@ function decodeBinaryGraphSnapshotV2(buffer: ArrayBuffer): GraphSnapshot {
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
 export function decodeBinaryGraphSnapshot(buffer: ArrayBuffer): GraphSnapshot {
-  if (buffer.byteLength < 24) {
+  if (buffer.byteLength < 64) {
     throw new Error("Invalid graph snapshot binary format (buffer too small)");
   }
   const u8 = new Uint8Array(buffer, 0, 4);
@@ -177,13 +149,10 @@ export function decodeBinaryGraphSnapshot(buffer: ArrayBuffer): GraphSnapshot {
 
   const u32Header = new Uint32Array(buffer, 0, 2);
   const version = u32Header[1];
-  if (version === 1) {
-    return decodeBinaryGraphSnapshotV1(buffer);
+  if (version !== 2) {
+    throw new Error(`Unsupported graph snapshot binary version ${version}`);
   }
-  if (version === 2) {
-    return decodeBinaryGraphSnapshotV2(buffer);
-  }
-  throw new Error(`Unsupported graph snapshot binary version ${version}`);
+  return decodeBinaryGraphSnapshotV2(buffer);
 }
 
 /** Shape the `get_graph` snapshot into the engine's full-graph arrays. */

@@ -29,13 +29,20 @@ export function Graph({ tab }: ViewProps) {
     else services.openNote(target?.path ?? path);
   };
 
-  const controls = useGraphControlsStore();
+  const controlsOpen = useGraphControlsStore((s) => s.controlsOpen);
+  const setControlsOpen = useGraphControlsStore((s) => s.setControlsOpen);
+  const setQuery = useGraphControlsStore((s) => s.setQuery);
+  const setControls = useGraphControlsStore((s) => s.setControls);
+  const setLocal = useGraphControlsStore((s) => s.setLocal);
+  const setLocalRoot = useGraphControlsStore((s) => s.setLocalRoot);
+  const setLocalDepth = useGraphControlsStore((s) => s.setLocalDepth);
+
   const controlsRef = useRef<GraphEngineControls>({
-    ...controls,
+    ...useGraphControlsStore.getState(),
     activeNotePath: activeNotePath ?? null,
   });
   controlsRef.current = {
-    ...controls,
+    ...useGraphControlsStore.getState(),
     activeNotePath: activeNotePath ?? null,
   };
 
@@ -61,17 +68,17 @@ export function Graph({ tab }: ViewProps) {
     updateForces,
   } = useGraphEngine({
     openNoteRef,
-    setQuery: controls.setQuery,
+    setQuery,
     controls: controlsRef,
     onFileChanged: services.onFileChanged,
   });
 
   usePersistedGraphState(
     tab.path,
-    controls,
+    useGraphControlsStore.getState(),
     viewRef,
     (saved) => {
-      controls.setControls({
+      setControls({
         query: saved.query ?? "",
         local: false,
         localDepth: Math.max(1, Math.min(5, saved.localDepth ?? 2)),
@@ -106,52 +113,59 @@ export function Graph({ tab }: ViewProps) {
   );
 
   useEffect(() => {
-    updateForces({
-      repelStrength: controls.repelStrength,
-      linkDistance: controls.linkDistance,
-      linkStrength: controls.linkStrength,
-      centerStrength: controls.centerStrength,
+    return useGraphControlsStore.subscribe((state, prev) => {
+      if (
+        state.repelStrength !== prev.repelStrength ||
+        state.linkDistance !== prev.linkDistance ||
+        state.linkStrength !== prev.linkStrength ||
+        state.centerStrength !== prev.centerStrength
+      ) {
+        updateForces({
+          repelStrength: state.repelStrength,
+          linkDistance: state.linkDistance,
+          linkStrength: state.linkStrength,
+          centerStrength: state.centerStrength,
+        });
+      }
+      if (state.colorMode !== prev.colorMode) {
+        recolor();
+      }
     });
-  }, [
-    controls.repelStrength,
-    controls.linkDistance,
-    controls.linkStrength,
-    controls.centerStrength,
-    updateForces,
-  ]);
+  }, [updateForces, recolor]);
 
-  useEffect(() => {
-    recolor();
-  }, [controls.colorMode, recolor]);
-
-  const rebuildOnActiveNote = controls.local ? activeNotePath : null;
   const rebuildScheduler = useMemo(
     () => new RunOnceScheduler(() => rebuild(), 120),
     [rebuild],
   );
   useEffect(() => {
-    rebuildScheduler.schedule();
-    return () => rebuildScheduler.cancel();
-  }, [
-    controls.query,
-    controls.showOrphans,
-    controls.showTags,
-    controls.showFolders,
-    controls.showAttach,
-    controls.hideUnresolved,
-    controls.local,
-    controls.localDepth,
-    controls.localRoot,
-    rebuildOnActiveNote,
-    rebuildScheduler,
-    rebuild,
-    controls.colorGroups,
-    controls.localForelinks,
-    controls.localBacklinks,
-    controls.localInterlinks,
-    controls.nodeSizeMult,
-    controls.lineSizeMult,
-  ]);
+    return useGraphControlsStore.subscribe((state, prev) => {
+      if (
+        state.query !== prev.query ||
+        state.showOrphans !== prev.showOrphans ||
+        state.showTags !== prev.showTags ||
+        state.showFolders !== prev.showFolders ||
+        state.showAttach !== prev.showAttach ||
+        state.hideUnresolved !== prev.hideUnresolved ||
+        state.local !== prev.local ||
+        state.localDepth !== prev.localDepth ||
+        state.localRoot !== prev.localRoot ||
+        state.colorGroups !== prev.colorGroups ||
+        state.localForelinks !== prev.localForelinks ||
+        state.localBacklinks !== prev.localBacklinks ||
+        state.localInterlinks !== prev.localInterlinks ||
+        state.nodeSizeMult !== prev.nodeSizeMult ||
+        state.lineSizeMult !== prev.lineSizeMult
+      ) {
+        rebuildScheduler.schedule();
+      }
+    });
+  }, [rebuildScheduler]);
+
+  useEffect(() => {
+    if (useGraphControlsStore.getState().local && activeNotePath) {
+      rebuildScheduler.schedule();
+    }
+  }, [activeNotePath, rebuildScheduler]);
 
   const centerActive = () => {
     if (!activeNotePath) return;
@@ -176,15 +190,15 @@ export function Graph({ tab }: ViewProps) {
   };
   const handleMenuLocalGraph = (full: number) => {
     const path = pathsRef.current[full];
-    if (path) controls.setLocalRoot(path);
-    controls.setLocal(true);
+    if (path) setLocalRoot(path);
+    setLocal(true);
     closeMenu();
   };
   const handleMenuExpand = (full: number) => {
     const path = pathsRef.current[full];
-    if (path) controls.setLocalRoot(path);
-    controls.setLocal(true);
-    controls.setLocalDepth(Math.min(controls.localDepth + 1, 4));
+    if (path) setLocalRoot(path);
+    setLocal(true);
+    setLocalDepth(Math.min(useGraphControlsStore.getState().localDepth + 1, 4));
     closeMenu();
   };
 
@@ -199,7 +213,7 @@ export function Graph({ tab }: ViewProps) {
         backgroundColor: "var(--sat-graph-background)",
       }}
     >
-      {controls.controlsOpen && (
+      {controlsOpen && (
         <GraphControls onCenter={centerActive} onFit={refit} />
       )}
       <div
@@ -212,12 +226,12 @@ export function Graph({ tab }: ViewProps) {
           backgroundColor: "var(--sat-graph-background)",
         }}
       >
-        {!controls.controlsOpen && (
+        {!controlsOpen && (
           <Button
             variant="outline"
             size="sm"
             style={{ position: "absolute", top: 12, right: 12, zIndex: 10 }}
-            onClick={() => controls.setControlsOpen(true)}
+            onClick={() => setControlsOpen(true)}
           >
             Graph settings
           </Button>
@@ -337,7 +351,7 @@ export function Graph({ tab }: ViewProps) {
           onOpenLocalGraph={handleMenuLocalGraph}
           onExpand={handleMenuExpand}
           onFilter={(full) => {
-            controls.setQuery(`tag:${pathsRef.current[full]}`);
+            setQuery(`tag:${pathsRef.current[full]}`);
             closeMenu();
           }}
         />

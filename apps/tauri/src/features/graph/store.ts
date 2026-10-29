@@ -111,3 +111,7 @@ export const useGraphControlsStore = create<GraphControlsState>((set) => ({
   setControls: (patch) => set((s) => ({ ...s, ...patch })),
   resetControls: () => set(DEFAULT_GRAPH_CONTROLS),
 }));
+
+export const selectControlsOpen = (s: GraphControlsState) => s.controlsOpen;
+export const selectQuery = (s: GraphControlsState) => s.query;
+export const selectColorMode = (s: GraphControlsState) => s.colorMode;

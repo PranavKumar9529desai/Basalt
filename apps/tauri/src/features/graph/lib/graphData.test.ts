@@ -9,50 +9,211 @@ describe("decodeBinaryGraphSnapshot", () => {
     edges: number[],
     edgeWeights: number[],
   ): ArrayBuffer {
-    const jsonStr = JSON.stringify(nodes);
-    const jsonBytes = new TextEncoder().encode(jsonStr);
+    const nodeCount = nodes.length;
     const edgeCount = Math.floor(edges.length / 2);
-    const padBytes = (4 - (jsonBytes.length % 4)) % 4;
-    const totalSize =
-      24 +
-      jsonBytes.length +
-      padBytes +
-      edges.length * 4 +
-      edgeWeights.length * 4;
 
-    const buffer = new ArrayBuffer(totalSize);
-    const u8 = new Uint8Array(buffer);
-    const u32 = new Uint32Array(buffer);
-    const f32 = new Float32Array(buffer);
+    const uniqueTags: string[] = [];
+    const tagMap = new Map<string, number>();
+    const nodeTagOffsets = new Uint32Array(nodeCount + 1);
+    const nodeTagIdsList: number[] = [];
 
-    // Magic "BGRP"
-    u8[0] = 66;
-    u8[1] = 71;
-    u8[2] = 82;
-    u8[3] = 80;
+    nodeTagOffsets[0] = 0;
+    for (let i = 0; i < nodeCount; i++) {
+      for (const t of nodes[i].tags) {
+        let tid = tagMap.get(t);
+        if (tid === undefined) {
+          tid = uniqueTags.length;
+          uniqueTags.push(t);
+          tagMap.set(t, tid);
+        }
+        nodeTagIdsList.push(tid);
+      }
+      nodeTagOffsets[i + 1] = nodeTagIdsList.length;
+    }
+    const nodeTagIds = new Uint32Array(nodeTagIdsList);
 
-    u32[1] = 1; // version
-    u32[2] = nodes.length; // node_count
-    u32[3] = edgeCount; // edge_count
-    u32[4] = jsonBytes.length; // json_meta_len
-    u32[5] = padBytes; // pad_bytes
+    const tagOffsets = new Uint32Array(uniqueTags.length + 1);
+    const tagBytesList: number[] = [];
+    tagOffsets[0] = 0;
+    const encoder = new TextEncoder();
+    for (let t = 0; t < uniqueTags.length; t++) {
+      const b = encoder.encode(uniqueTags[t]);
+      for (let j = 0; j < b.length; j++) tagBytesList.push(b[j]);
+      tagOffsets[t + 1] = tagBytesList.length;
+    }
+    const tagPayload = new Uint8Array(tagBytesList);
 
-    u8.set(jsonBytes, 24);
-    // padding bytes are naturally 0
+    const pathOffsets = new Uint32Array(nodeCount + 1);
+    const pathBytesList: number[] = [];
+    pathOffsets[0] = 0;
+    for (let i = 0; i < nodeCount; i++) {
+      const b = encoder.encode(nodes[i].path);
+      for (let j = 0; j < b.length; j++) pathBytesList.push(b[j]);
+      pathOffsets[i + 1] = pathBytesList.length;
+    }
+    const pathPayload = new Uint8Array(pathBytesList);
 
-    const edgesStart = 24 + jsonBytes.length + padBytes;
-    const edgesOffsetU32 = edgesStart / 4;
-    for (let i = 0; i < edges.length; i++) {
-      u32[edgesOffsetU32 + i] = edges[i];
+    const adjOffsets = new Uint32Array(nodeCount + 1);
+    const fwdOffsets = new Uint32Array(nodeCount + 1);
+    const bwdOffsets = new Uint32Array(nodeCount + 1);
+
+    for (let e = 0; e < edges.length; e += 2) {
+      const u = edges[e];
+      const v = edges[e + 1];
+      if (u < nodeCount) { adjOffsets[u + 1]++; fwdOffsets[u + 1]++; }
+      if (v < nodeCount) { adjOffsets[v + 1]++; bwdOffsets[v + 1]++; }
+    }
+    for (let i = 0; i < nodeCount; i++) {
+      adjOffsets[i + 1] += adjOffsets[i];
+      fwdOffsets[i + 1] += fwdOffsets[i];
+      bwdOffsets[i + 1] += bwdOffsets[i];
+    }
+    const adjTargets = new Uint32Array(adjOffsets[nodeCount]);
+    const fwdTargets = new Uint32Array(fwdOffsets[nodeCount]);
+    const bwdTargets = new Uint32Array(bwdOffsets[nodeCount]);
+    const curAdj = new Uint32Array(adjOffsets);
+    const curFwd = new Uint32Array(fwdOffsets);
+    const curBwd = new Uint32Array(bwdOffsets);
+
+    for (let e = 0; e < edges.length; e += 2) {
+      const u = edges[e];
+      const v = edges[e + 1];
+      if (u < nodeCount) {
+        adjTargets[curAdj[u]++] = v;
+        fwdTargets[curFwd[u]++] = v;
+      }
+      if (v < nodeCount) {
+        adjTargets[curAdj[v]++] = u;
+        bwdTargets[curBwd[v]++] = u;
+      }
     }
 
-    const weightsStart = edgesStart + edges.length * 4;
-    const weightsOffsetF32 = weightsStart / 4;
-    for (let i = 0; i < edgeWeights.length; i++) {
-      f32[weightsOffsetF32 + i] = edgeWeights[i];
+    const scaleInputs = new Float32Array(nodeCount);
+    for (let i = 0; i < nodeCount; i++) {
+      if (nodes[i].is_unresolved) {
+        scaleInputs[i] = 1;
+        continue;
+      }
+      let d = 0;
+      for (let k = adjOffsets[i]; k < adjOffsets[i + 1]; k++) {
+        const neighbor = adjTargets[k];
+        if (neighbor < nodeCount && !nodes[neighbor].is_tag) d++;
+      }
+      scaleInputs[i] = d;
     }
 
-    return buffer;
+    const flags = new Uint8Array(nodeCount);
+    const clusters = new Uint32Array(nodeCount);
+    for (let i = 0; i < nodeCount; i++) {
+      let f = 0;
+      if (nodes[i].is_tag) f |= 1;
+      if (nodes[i].is_folder) f |= 2;
+      if (nodes[i].is_attachment) f |= 4;
+      if (nodes[i].is_unresolved) f |= 8;
+      flags[i] = f;
+      clusters[i] = nodes[i].cluster;
+    }
+
+    const buf: number[] = [];
+    const pad8 = () => { while (buf.length % 8 !== 0) buf.push(0); };
+    for (let i = 0; i < 80; i++) buf.push(0);
+
+    pad8();
+    const offsetFlags = buf.length;
+    for (let i = 0; i < flags.length; i++) buf.push(flags[i]);
+
+    pad8();
+    const offsetClusters = buf.length;
+    const clusterBytes = new Uint8Array(clusters.buffer);
+    for (let i = 0; i < clusterBytes.length; i++) buf.push(clusterBytes[i]);
+
+    pad8();
+    const offsetScaleInputs = buf.length;
+    const scaleBytes = new Uint8Array(scaleInputs.buffer);
+    for (let i = 0; i < scaleBytes.length; i++) buf.push(scaleBytes[i]);
+
+    pad8();
+    const offsetEdges = buf.length;
+    const edgesU32 = new Uint32Array(edges);
+    const edgeBytes = new Uint8Array(edgesU32.buffer);
+    for (let i = 0; i < edgeBytes.length; i++) buf.push(edgeBytes[i]);
+
+    pad8();
+    const offsetEdgeWeights = buf.length;
+    const weightsF32 = new Float32Array(edgeWeights);
+    const weightBytes = new Uint8Array(weightsF32.buffer);
+    for (let i = 0; i < weightBytes.length; i++) buf.push(weightBytes[i]);
+
+    pad8();
+    const offsetAdj = buf.length;
+    const adjOffBytes = new Uint8Array(adjOffsets.buffer);
+    for (let i = 0; i < adjOffBytes.length; i++) buf.push(adjOffBytes[i]);
+    const adjTgtBytes = new Uint8Array(adjTargets.buffer);
+    for (let i = 0; i < adjTgtBytes.length; i++) buf.push(adjTgtBytes[i]);
+
+    pad8();
+    const offsetFwd = buf.length;
+    const fwdOffBytes = new Uint8Array(fwdOffsets.buffer);
+    for (let i = 0; i < fwdOffBytes.length; i++) buf.push(fwdOffBytes[i]);
+    const fwdTgtBytes = new Uint8Array(fwdTargets.buffer);
+    for (let i = 0; i < fwdTgtBytes.length; i++) buf.push(fwdTgtBytes[i]);
+
+    pad8();
+    const offsetBwd = buf.length;
+    const bwdOffBytes = new Uint8Array(bwdOffsets.buffer);
+    for (let i = 0; i < bwdOffBytes.length; i++) buf.push(bwdOffBytes[i]);
+    const bwdTgtBytes = new Uint8Array(bwdTargets.buffer);
+    for (let i = 0; i < bwdTgtBytes.length; i++) buf.push(bwdTgtBytes[i]);
+
+    pad8();
+    const offsetNodeTags = buf.length;
+    const nTagOffBytes = new Uint8Array(nodeTagOffsets.buffer);
+    for (let i = 0; i < nTagOffBytes.length; i++) buf.push(nTagOffBytes[i]);
+    const nTagIdBytes = new Uint8Array(nodeTagIds.buffer);
+    for (let i = 0; i < nTagIdBytes.length; i++) buf.push(nTagIdBytes[i]);
+
+    pad8();
+    const offsetTagDict = buf.length;
+    const tagOffBytes = new Uint8Array(tagOffsets.buffer);
+    for (let i = 0; i < tagOffBytes.length; i++) buf.push(tagOffBytes[i]);
+    const tagLenU32 = new Uint32Array([tagPayload.length]);
+    const tagLenBytes = new Uint8Array(tagLenU32.buffer);
+    for (let i = 0; i < tagLenBytes.length; i++) buf.push(tagLenBytes[i]);
+    for (let i = 0; i < tagPayload.length; i++) buf.push(tagPayload[i]);
+
+    pad8();
+    const offsetPaths = buf.length;
+    const pathOffBytes = new Uint8Array(pathOffsets.buffer);
+    for (let i = 0; i < pathOffBytes.length; i++) buf.push(pathOffBytes[i]);
+    const pathLenU32 = new Uint32Array([pathPayload.length]);
+    const pathLenBytes = new Uint8Array(pathLenU32.buffer);
+    for (let i = 0; i < pathLenBytes.length; i++) buf.push(pathLenBytes[i]);
+    for (let i = 0; i < pathPayload.length; i++) buf.push(pathPayload[i]);
+    pad8();
+
+    const arrayBuffer = new Uint8Array(buf).buffer;
+    const u8 = new Uint8Array(arrayBuffer);
+    const u32 = new Uint32Array(arrayBuffer);
+
+    u8[0] = 66; u8[1] = 71; u8[2] = 82; u8[3] = 80;
+    u32[1] = 2; // version 2
+    u32[2] = nodeCount;
+    u32[3] = edgeCount;
+    u32[4] = uniqueTags.length;
+    u32[5] = nodeTagIdsList.length;
+    u32[6] = offsetFlags;
+    u32[7] = offsetClusters;
+    u32[8] = offsetScaleInputs;
+    u32[9] = offsetEdges;
+    u32[10] = offsetEdgeWeights;
+    u32[11] = offsetAdj;
+    u32[12] = offsetFwd;
+    u32[13] = offsetBwd;
+    u32[14] = offsetNodeTags;
+    u32[15] = offsetTagDict;
+    u32[16] = offsetPaths;
+
+    return arrayBuffer;
   }
 
   it("decodes binary graph snapshot correctly", () => {
@@ -63,7 +224,9 @@ describe("decodeBinaryGraphSnapshot", () => {
         is_attachment: false,
         is_tag: false,
         is_folder: false,
+        is_unresolved: false,
         cluster: 0,
+        leaf_kind: null,
       },
       {
         path: "note-b.md",
@@ -71,7 +234,9 @@ describe("decodeBinaryGraphSnapshot", () => {
         is_attachment: false,
         is_tag: false,
         is_folder: false,
+        is_unresolved: false,
         cluster: 0,
+        leaf_kind: null,
       },
       {
         path: "tag1",
@@ -79,7 +244,9 @@ describe("decodeBinaryGraphSnapshot", () => {
         is_attachment: false,
         is_tag: true,
         is_folder: false,
+        is_unresolved: false,
         cluster: 0,
+        leaf_kind: null,
       },
     ];
     const edges = [0, 2, 1, 2, 0, 1];
@@ -137,7 +304,7 @@ describe("decodeBinaryGraphSnapshot", () => {
   });
 
   it("throws error on invalid magic bytes", () => {
-    const buffer = new ArrayBuffer(32);
+    const buffer = new ArrayBuffer(80);
     expect(() => decodeBinaryGraphSnapshot(buffer)).toThrow(
       "Invalid graph snapshot binary format (bad magic)",
     );

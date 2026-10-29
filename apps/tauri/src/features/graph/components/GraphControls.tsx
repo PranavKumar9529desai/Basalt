@@ -132,37 +132,57 @@ export interface GraphControlsProps {
 // Graph settings inspector: collapsible accordion sections for Filters,
 // Scope, Display, and Color. Pure presentational — state lives in useGraphControlsStore.
 export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
-  const store = useGraphControlsStore();
-  const {
-    query,
-    local,
-    localDepth,
-    showOrphans,
-    showTags,
-    showFolders,
-    showAttach,
-    hideUnresolved,
-    showArrows,
-    colorMode,
-    colorGroups,
-    localForelinks,
-    localBacklinks,
-    localInterlinks,
-    nodeSizeMult,
-    lineSizeMult,
-    textFadeMult,
-    repelStrength,
-    linkDistance,
-    linkStrength,
-    centerStrength,
-  } = store;
+  const query = useGraphControlsStore((s) => s.query);
+  const local = useGraphControlsStore((s) => s.local);
+  const localDepth = useGraphControlsStore((s) => s.localDepth);
+  const showOrphans = useGraphControlsStore((s) => s.showOrphans);
+  const showTags = useGraphControlsStore((s) => s.showTags);
+  const showFolders = useGraphControlsStore((s) => s.showFolders);
+  const showAttach = useGraphControlsStore((s) => s.showAttach);
+  const hideUnresolved = useGraphControlsStore((s) => s.hideUnresolved);
+  const showArrows = useGraphControlsStore((s) => s.showArrows);
+  const colorMode = useGraphControlsStore((s) => s.colorMode);
+  const colorGroups = useGraphControlsStore((s) => s.colorGroups);
+  const localForelinks = useGraphControlsStore((s) => s.localForelinks);
+  const localBacklinks = useGraphControlsStore((s) => s.localBacklinks);
+  const localInterlinks = useGraphControlsStore((s) => s.localInterlinks);
+  const nodeSizeMult = useGraphControlsStore((s) => s.nodeSizeMult);
+  const lineSizeMult = useGraphControlsStore((s) => s.lineSizeMult);
+  const textFadeMult = useGraphControlsStore((s) => s.textFadeMult);
+  const repelStrength = useGraphControlsStore((s) => s.repelStrength);
+  const linkDistance = useGraphControlsStore((s) => s.linkDistance);
+  const linkStrength = useGraphControlsStore((s) => s.linkStrength);
+  const centerStrength = useGraphControlsStore((s) => s.centerStrength);
+
+  const setQuery = useGraphControlsStore((s) => s.setQuery);
+  const setLocal = useGraphControlsStore((s) => s.setLocal);
+  const setLocalDepth = useGraphControlsStore((s) => s.setLocalDepth);
+  const setShowOrphans = useGraphControlsStore((s) => s.setShowOrphans);
+  const setShowTags = useGraphControlsStore((s) => s.setShowTags);
+  const setShowFolders = useGraphControlsStore((s) => s.setShowFolders);
+  const setShowAttach = useGraphControlsStore((s) => s.setShowAttach);
+  const setHideUnresolved = useGraphControlsStore((s) => s.setHideUnresolved);
+  const setShowArrows = useGraphControlsStore((s) => s.setShowArrows);
+  const setColorMode = useGraphControlsStore((s) => s.setColorMode);
+  const setColorGroups = useGraphControlsStore((s) => s.setColorGroups);
+  const setLocalForelinks = useGraphControlsStore((s) => s.setLocalForelinks);
+  const setLocalBacklinks = useGraphControlsStore((s) => s.setLocalBacklinks);
+  const setLocalInterlinks = useGraphControlsStore((s) => s.setLocalInterlinks);
+  const setNodeSizeMult = useGraphControlsStore((s) => s.setNodeSizeMult);
+  const setLineSizeMult = useGraphControlsStore((s) => s.setLineSizeMult);
+  const setTextFadeMult = useGraphControlsStore((s) => s.setTextFadeMult);
+  const setRepelStrength = useGraphControlsStore((s) => s.setRepelStrength);
+  const setLinkDistance = useGraphControlsStore((s) => s.setLinkDistance);
+  const setLinkStrength = useGraphControlsStore((s) => s.setLinkStrength);
+  const setCenterStrength = useGraphControlsStore((s) => s.setCenterStrength);
+  const setControlsOpen = useGraphControlsStore((s) => s.setControlsOpen);
   return (
     <div className="absolute top-3 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
       <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] px-3 py-2">
         <span className="text-xs font-semibold text-[var(--sat-text-primary)]">
           Graph Settings
         </span>
-        <Button variant="ghost" size="icon-sm" onClick={() => store.setControlsOpen(false)} aria-label="Close">
+        <Button variant="ghost" size="icon-sm" onClick={() => setControlsOpen(false)} aria-label="Close">
           <IconX className="size-3.5" />
         </Button>
       </div>
@@ -177,14 +197,14 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
             <Input
               placeholder="Search notes…"
               value={query}
-              onChange={(e) => store.setQuery(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
               className="mb-2 h-7 text-xs"
             />
-            <ToggleRow label="Show orphans" checked={showOrphans} onChange={() => store.setShowOrphans(!showOrphans)} />
-            <ToggleRow label="Show tags" checked={showTags} onChange={() => store.setShowTags(!showTags)} />
-            <ToggleRow label="Show folders" checked={showFolders} onChange={() => store.setShowFolders(!showFolders)} />
-            <ToggleRow label="Show attachments" checked={showAttach} onChange={() => store.setShowAttach(!showAttach)} />
-            <ToggleRow label="Hide unresolved" checked={hideUnresolved} onChange={() => store.setHideUnresolved(!hideUnresolved)} />
+            <ToggleRow label="Show orphans" checked={showOrphans} onChange={() => setShowOrphans(!showOrphans)} />
+            <ToggleRow label="Show tags" checked={showTags} onChange={() => setShowTags(!showTags)} />
+            <ToggleRow label="Show folders" checked={showFolders} onChange={() => setShowFolders(!showFolders)} />
+            <ToggleRow label="Show attachments" checked={showAttach} onChange={() => setShowAttach(!showAttach)} />
+            <ToggleRow label="Hide unresolved" checked={hideUnresolved} onChange={() => setHideUnresolved(!hideUnresolved)} />
           </AccordionPanel>
         </AccordionItem>
         {/* ── Scope ── */}
@@ -193,7 +213,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
             <AccordionTrigger>Scope</AccordionTrigger>
           </AccordionHeader>
           <AccordionPanel>
-            <ToggleRow label="Local graph" checked={local} onChange={() => store.setLocal(!local)} />
+            <ToggleRow label="Local graph" checked={local} onChange={() => setLocal(!local)} />
             {local && (
               <>
                 <div className="mt-1 flex items-center gap-2 text-xs text-[var(--sat-text-primary)]">
@@ -202,7 +222,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                     min={1}
                     max={5}
                     value={localDepth}
-                    onValueChange={(v) => store.setLocalDepth(typeof v === "number" ? v : (v[0] ?? 1))}
+                    onValueChange={(v) => setLocalDepth(typeof v === "number" ? v : (v[0] ?? 1))}
                     className="flex-1"
                   >
                     <Slider.Control>
@@ -215,9 +235,9 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>
                 </div>
                 <div className="mt-2 border-t border-[var(--sat-layout-border)] pt-2">
-                  <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => store.setLocalForelinks(!localForelinks)} />
-                  <ToggleRow label="Backlinks" checked={localBacklinks} onChange={() => store.setLocalBacklinks(!localBacklinks)} />
-                  <ToggleRow label="Interlinks" checked={localInterlinks} onChange={() => store.setLocalInterlinks(!localInterlinks)} />
+                  <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => setLocalForelinks(!localForelinks)} />
+                  <ToggleRow label="Backlinks" checked={localBacklinks} onChange={() => setLocalBacklinks(!localBacklinks)} />
+                  <ToggleRow label="Interlinks" checked={localInterlinks} onChange={() => setLocalInterlinks(!localInterlinks)} />
                 </div>
               </>
             )}
@@ -238,14 +258,14 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
             <AccordionTrigger>Display</AccordionTrigger>
           </AccordionHeader>
           <AccordionPanel>
-            <ToggleRow label="Show arrows" checked={showArrows} onChange={() => store.setShowArrows(!showArrows)} />
+            <ToggleRow label="Show arrows" checked={showArrows} onChange={() => setShowArrows(!showArrows)} />
             <SliderRow
               label="Node size"
               value={nodeSizeMult}
               min={0.25}
               max={4}
               step={0.25}
-              onChange={store.setNodeSizeMult}
+              onChange={setNodeSizeMult}
               format={(v) => `${v.toFixed(2)}×`}
             />
             <SliderRow
@@ -254,7 +274,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               min={0.25}
               max={4}
               step={0.25}
-              onChange={store.setLineSizeMult}
+              onChange={setLineSizeMult}
               format={(v) => `${v.toFixed(2)}×`}
             />
             <SliderRow
@@ -263,7 +283,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               min={-2}
               max={4}
               step={0.5}
-              onChange={store.setTextFadeMult}
+              onChange={setTextFadeMult}
               format={(v) => (v === 0 ? "auto" : v > 0 ? `+${v}` : `${v}`)}
             />
           </AccordionPanel>
@@ -281,7 +301,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               min={0}
               max={1}
               step={0.01}
-              onChange={store.setCenterStrength}
+              onChange={setCenterStrength}
               format={(v) => v.toFixed(2)}
             />
             <SliderRow
@@ -290,7 +310,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               min={0}
               max={20}
               step={0.5}
-              onChange={store.setRepelStrength}
+              onChange={setRepelStrength}
               format={(v) => v.toFixed(1)}
             />
             <SliderRow
@@ -299,7 +319,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               min={0}
               max={1}
               step={0.05}
-              onChange={store.setLinkStrength}
+              onChange={setLinkStrength}
               format={(v) => v.toFixed(2)}
             />
             <SliderRow
@@ -308,7 +328,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               min={30}
               max={500}
               step={10}
-              onChange={store.setLinkDistance}
+              onChange={setLinkDistance}
               format={(v) => `${Math.round(v)}`}
             />
           </AccordionPanel>
@@ -322,7 +342,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
           <AccordionPanel>
             <Select.Root
               value={colorMode}
-              onValueChange={(v) => store.setColorMode(v as GraphColorMode)}
+              onValueChange={(v) => setColorMode(v as GraphColorMode)}
               items={COLOR_MODES}
             >
               <Select.Trigger className="h-7 w-full text-xs">
@@ -348,12 +368,12 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                   key={g.id}
                   group={g}
                   onChange={(updated) =>
-                    store.setColorGroups(
+                    setColorGroups(
                       colorGroups.map((x) => (x.id === g.id ? updated : x)),
                     )
                   }
                   onRemove={() =>
-                    store.setColorGroups(colorGroups.filter((x) => x.id !== g.id))
+                    setColorGroups(colorGroups.filter((x) => x.id !== g.id))
                   }
                 />
               ))}
@@ -361,7 +381,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                 variant="ghost"
                 size="xs"
                 onClick={() =>
-                  store.setColorGroups([
+                  setColorGroups([
                     ...colorGroups,
                     { id: crypto.randomUUID(), query: "", color: "#888888" },
                   ])
