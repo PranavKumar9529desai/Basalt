@@ -19,7 +19,8 @@ import type { CopyAsFormat } from "../lib/copyActions";
 import { parseInlineName, resolveRenameName } from "../lib/names";
 import { parentContextFor } from "../lib/parentContext";
 import type { RenameTarget, VaultNoteController } from "../lib/types";
-import { findVaultNode, useVaultNode } from "./useVaultNode";
+import { useVaultNode } from "./useVaultNode";
+import { findVaultNode } from "../lib/findNode";
 
 export type { RenameTarget } from "../lib/types";
 
@@ -164,7 +165,7 @@ export function useVaultController(
   const selectOne = selection.selectOne;
   const selectNode = useCallback(
     (relPath: string) => {
-      const target = findVaultNode(relPath) ?? treeNodes.find((node) => node.path === relPath);
+      const target = findVaultNode(relPath, treeNodes);
       if (!target) return;
       openFolder(relPath);
       selectOne(target.path);

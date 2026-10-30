@@ -16,7 +16,7 @@ import { COLLISION_GAIN } from "./renderer/sim-params";
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
 
 const NODE_TO_CLIP = `
-  int w = int(uPositionsW);
+  int w = max(int(uPositionsW), 1);
   vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -120,7 +120,7 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (!hovered && len < 1.5) {
+  if (!hovered && len < 0.6) {
     gl_Position = ${CULL_POS};
     return;
   }
@@ -180,7 +180,7 @@ out float vEdgeAlpha;
 out float vFolderEdge;
 void main() {
   // Padded 2D texel layout: node i lives at texel (i % w, i / w).
-  int w = int(uPositionsW);
+  int w = max(int(uPositionsW), 1);
   int ia = int(aEdgeNodes.x);
   int ib = int(aEdgeNodes.y);
   vec2 axy = texelFetch(uPositions, ivec2(ia % w, ia / w), 0).xy;
@@ -190,7 +190,7 @@ void main() {
   vec2 dir = sB - sA;
   float len = length(dir);
   bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
-  if (!hovered && len < 1.5) {
+  if (!hovered && len < 0.6) {
     gl_Position = ${CULL_POS};
     return;
   }
@@ -279,7 +279,7 @@ uniform float uNodeSizeMult;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 void main() {
-  int w = int(uPositionsW);
+  int w = max(int(uPositionsW), 1);
   int ia = int(aEdgeNodes.x);
   int ib = int(aEdgeNodes.y);
   vec2 axy = texelFetch(uPositions, ivec2(ia % w, ia / w), 0).xy;

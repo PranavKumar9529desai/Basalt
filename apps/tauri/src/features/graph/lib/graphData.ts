@@ -1,25 +1,23 @@
 import type { GraphData, GraphNodeMeta, GraphSnapshot } from "../types";
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
-function decodeBinaryGraphSnapshotV2(buffer: ArrayBuffer): GraphSnapshot {
-  const u32Header = new Uint32Array(buffer, 0, 20);
+function decodeBinaryGraphSnapshotV2(buffer: ArrayBufferLike, baseOffset = 0): GraphSnapshot {
+  const u32Header = new Uint32Array(buffer, baseOffset, 20);
   const nodeCount = u32Header[2];
   const edgeCount = u32Header[3];
   const uniqueTagCount = u32Header[4];
-  const totalNodeTags = u32Header[5];
 
-  const offsetFlags = u32Header[6];
-  const offsetClusters = u32Header[7];
-  const offsetScaleInputs = u32Header[8];
-  const offsetEdges = u32Header[9];
-  const offsetEdgeWeights = u32Header[10];
-  const offsetAdj = u32Header[11];
-  const offsetFwd = u32Header[12];
-  const offsetBwd = u32Header[13];
-  const offsetNodeTags = u32Header[14];
-  const offsetTagDict = u32Header[15];
-  const offsetPaths = u32Header[16];
-
+  const offsetFlags = baseOffset + u32Header[6];
+  const offsetClusters = baseOffset + u32Header[7];
+  const offsetScaleInputs = baseOffset + u32Header[8];
+  const offsetEdges = baseOffset + u32Header[9];
+  const offsetEdgeWeights = baseOffset + u32Header[10];
+  const offsetAdj = baseOffset + u32Header[11];
+  const offsetFwd = baseOffset + u32Header[12];
+  const offsetBwd = baseOffset + u32Header[13];
+  const offsetNodeTags = baseOffset + u32Header[14];
+  const offsetTagDict = baseOffset + u32Header[15];
+  const offsetPaths = baseOffset + u32Header[16];
   const flags = new Uint8Array(buffer, offsetFlags, nodeCount);
   const cluster = new Uint32Array(buffer, offsetClusters, nodeCount);
   const scaleInputs = new Float32Array(buffer, offsetScaleInputs, nodeCount);
@@ -27,17 +25,20 @@ function decodeBinaryGraphSnapshotV2(buffer: ArrayBuffer): GraphSnapshot {
   const edgeWeights = new Float32Array(buffer, offsetEdgeWeights, edgeCount);
 
   const adjOffsets = new Uint32Array(buffer, offsetAdj, nodeCount + 1);
-  const adjTargets = new Uint32Array(buffer, offsetAdj + (nodeCount + 1) * 4, edgeCount * 2);
+  const adjTargetCount = adjOffsets[nodeCount] ?? 0;
+  const adjTargets = new Uint32Array(buffer, offsetAdj + (nodeCount + 1) * 4, adjTargetCount);
 
   const fwdOffsets = new Uint32Array(buffer, offsetFwd, nodeCount + 1);
-  const fwdTargets = new Uint32Array(buffer, offsetFwd + (nodeCount + 1) * 4, edgeCount);
+  const fwdTargetCount = fwdOffsets[nodeCount] ?? 0;
+  const fwdTargets = new Uint32Array(buffer, offsetFwd + (nodeCount + 1) * 4, fwdTargetCount);
 
   const bwdOffsets = new Uint32Array(buffer, offsetBwd, nodeCount + 1);
-  const bwdTargets = new Uint32Array(buffer, offsetBwd + (nodeCount + 1) * 4, edgeCount);
+  const bwdTargetCount = bwdOffsets[nodeCount] ?? 0;
+  const bwdTargets = new Uint32Array(buffer, offsetBwd + (nodeCount + 1) * 4, bwdTargetCount);
 
   const nodeTagOffsets = new Uint32Array(buffer, offsetNodeTags, nodeCount + 1);
-  const nodeTagIds = new Uint32Array(buffer, offsetNodeTags + (nodeCount + 1) * 4, totalNodeTags);
-
+  const actualNodeTags = nodeTagOffsets[nodeCount] ?? 0;
+  const nodeTagIds = new Uint32Array(buffer, offsetNodeTags + (nodeCount + 1) * 4, actualNodeTags);
   const tagOffsets = new Uint32Array(buffer, offsetTagDict, uniqueTagCount + 1);
   const tagPayloadLen = new Uint32Array(buffer, offsetTagDict + (uniqueTagCount + 1) * 4, 1)[0];
   const tagPayload = new Uint8Array(buffer, offsetTagDict + (uniqueTagCount + 2) * 4, tagPayloadLen);
@@ -137,22 +138,38 @@ function decodeBinaryGraphSnapshotV2(buffer: ArrayBuffer): GraphSnapshot {
 }
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
-export function decodeBinaryGraphSnapshot(buffer: ArrayBuffer): GraphSnapshot {
-  if (buffer.byteLength < 64) {
+export function decodeBinaryGraphSnapshot(input: ArrayBufferLike | ArrayBufferView): GraphSnapshot {
+  let buffer: ArrayBufferLike;
+  let baseOffset = 0;
+  let byteLength = 0;
+
+  if (input instanceof ArrayBuffer) {
+    buffer = input;
+    baseOffset = 0;
+    byteLength = input.byteLength;
+  } else if (ArrayBuffer.isView(input)) {
+    buffer = input.buffer;
+    baseOffset = input.byteOffset;
+    byteLength = input.byteLength;
+  } else {
+    throw new Error("Invalid graph snapshot binary format (expected ArrayBuffer)");
+  }
+
+  if (byteLength < 64) {
     throw new Error("Invalid graph snapshot binary format (buffer too small)");
   }
-  const u8 = new Uint8Array(buffer, 0, 4);
+  const u8 = new Uint8Array(buffer, baseOffset, 4);
   // Magic "BGRP"
   if (u8[0] !== 66 || u8[1] !== 71 || u8[2] !== 82 || u8[3] !== 80) {
     throw new Error("Invalid graph snapshot binary format (bad magic)");
   }
 
-  const u32Header = new Uint32Array(buffer, 0, 2);
+  const u32Header = new Uint32Array(buffer, baseOffset, 2);
   const version = u32Header[1];
   if (version !== 2) {
     throw new Error(`Unsupported graph snapshot binary version ${version}`);
   }
-  return decodeBinaryGraphSnapshotV2(buffer);
+  return decodeBinaryGraphSnapshotV2(buffer, baseOffset);
 }
 
 /** Shape the `get_graph` snapshot into the engine's full-graph arrays. */

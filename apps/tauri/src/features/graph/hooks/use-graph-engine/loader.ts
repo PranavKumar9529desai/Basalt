@@ -26,8 +26,14 @@ export function initLoader(ctx: EngineContext): Loader {
         type: "module",
       });
   ctx.workerRef.current = worker;
-  if (worker) worker.onmessage = (e: MessageEvent) => {
-    const data = e.data;
+  if (worker) {
+    worker.onerror = (err) => {
+      console.error("[graphWorker error]", err);
+      ctx.setError(err.message || "Graph worker error");
+      emitGraphError(err.message || "Graph worker error");
+    };
+    worker.onmessage = (e: MessageEvent) => {
+      const data = e.data;
     if ("action" in data) {
       ctx.setError(data.message);
       emitGraphError(data.message);
@@ -45,8 +51,8 @@ export function initLoader(ctx: EngineContext): Loader {
     ctx.frameRef.current = data;
     emitGraphFrame(data);
     ctx.dirtyRef.current = true;
-  };
-
+    };
+  }
   const loadSnapshot = async () => {
     try {
       const buf = await invoke<ArrayBuffer>("get_graph");

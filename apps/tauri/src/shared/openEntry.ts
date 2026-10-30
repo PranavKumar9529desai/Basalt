@@ -22,10 +22,7 @@ export async function entryFactsFor(
   if (treeNodes && "get" in treeNodes && typeof treeNodes.get === "function") {
     node = treeNodes.get(path);
   } else {
-    node = findVaultNode(path);
-    if (!node && Array.isArray(treeNodes)) {
-      node = treeNodes.find((n) => n.kind === "file" && n.path === path);
-    }
+    node = findVaultNode(path, Array.isArray(treeNodes) ? treeNodes : undefined);
   }
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };

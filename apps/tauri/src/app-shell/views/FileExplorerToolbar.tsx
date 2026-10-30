@@ -27,8 +27,8 @@ import {
   useSetting,
   type FileSortOrder,
 } from "../../features/settings";
-import { SORT_OPTIONS } from "../../features/vault";
-import { useVaultNode, useVaultTree, useVaultUiStore } from "../../shared";
+import { SORT_OPTIONS, useVaultNode } from "../../features/vault";
+import { useVaultTree, useVaultUiStore } from "../../shared";
 import { useActiveNoteStore } from "../../features/editor";
 
 export function FileExplorerToolbar() {

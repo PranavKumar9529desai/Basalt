@@ -2,7 +2,7 @@ import type { FileNode } from "@workspace/ui/components/file-tree";
 import type { FlatTreeNode } from "../types";
 import type { UseVaultMutationsReturn } from "../hooks/useVaultMutations";
 import type { RenameTarget, VaultNoteController } from "./types";
-import { findVaultNode } from "../hooks/useVaultNode";
+import { findVaultNode } from "./findNode";
 
 export interface CommitActionsDeps {
   mutations: UseVaultMutationsReturn;
@@ -94,7 +94,7 @@ export function createCommitActions(deps: CommitActionsDeps): CommitActions {
     newName: string,
   ) => {
     const trimmed = newName.trim();
-    const target = findVaultNode(node.id) ?? treeNodes.find((n) => n.path === node.id);
+    const target = findVaultNode(node.id, treeNodes);
     if (!target || !trimmed) {
       mutations.clearRename();
       return;

@@ -49,7 +49,6 @@ export function buildPersistedState(
 /** Restore a saved snapshot: applies state + camera, then bridges readiness. */
 export function usePersistedGraphState(
   tabPath: string,
-  _values: PersistenceValues,
   viewRef: Ref<ViewTransform & { fitted: boolean }>,
   onRestore: (saved: PersistedGraphState) => void,
   onSave: (tabPath: string, state: unknown | null) => void,
@@ -63,11 +62,9 @@ export function usePersistedGraphState(
   onReadRef.current = onRead;
 
   const [stateReady, setStateReady] = useState(false);
-  const skipNextSaveRef = useRef(true);
 
   // Read the stored snapshot strictly once per tab path (NOT on services re-renders).
   useEffect(() => {
-    skipNextSaveRef.current = true;
     setStateReady(false);
     const saved = onReadRef.current(tabPath);
     if (saved && typeof saved === "object") {
@@ -90,12 +87,7 @@ export function usePersistedGraphState(
       const state = buildPersistedState(currentControls, viewRef.current);
       save(tabPath, state);
     }, 200);
-
     const unsubscribe = useGraphControlsStore.subscribe(() => {
-      if (skipNextSaveRef.current) {
-        skipNextSaveRef.current = false;
-        return;
-      }
       scheduler.schedule();
     });
 

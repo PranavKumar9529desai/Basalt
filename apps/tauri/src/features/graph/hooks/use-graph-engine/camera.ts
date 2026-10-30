@@ -53,6 +53,37 @@ export function advanceCamera(ctx: EngineContext): boolean {
   return !settled;
 }
 
+/** Check if the current camera transform has any visible nodes in or near the canvas. */
+export function isCameraViewingScene(
+  view: { scale: number; ox: number; oy: number },
+  positions: Float32Array,
+  count: number,
+  width: number,
+  height: number,
+): boolean {
+  if (count === 0 || width <= 0 || height <= 0) return true;
+  if (view.scale <= MIN_SCALE * 1.5 && count < 5000) return false;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < count; i++) {
+    const x = positions[i * 2] * view.scale + view.ox;
+    const y = positions[i * 2 + 1] * view.scale + view.oy;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) {
+    return false;
+  }
+  if (maxX < -100 || minX > width + 100 || maxY < -100 || minY > height + 100) {
+    return false;
+  }
+  return true;
+}
+
 /** Auto-fit the visible subset into the canvas (initial graph + Fit action). */
 export function fit(ctx: EngineContext): void {
   const f = ctx.frameRef.current;

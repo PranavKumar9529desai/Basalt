@@ -8,7 +8,8 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
-export const commandInputClassName = "bg-transparent flex-1 w-full text-base outline-hidden border-none focus:ring-0 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50";
+export const commandInputClassName =
+  "bg-transparent flex-1 w-full text-base h-auto rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50";
 export interface PaletteShellProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;

@@ -87,11 +87,12 @@ export function CommandItemRow({
         {onTogglePin && (
           <Button
             type="button"
+            variant="ghost"
             title={isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
             aria-label={isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
             aria-pressed={isPinned}
             className={cn(
-              "p-1 rounded-sm transition-all duration-150 shrink-0 flex items-center justify-center cursor-pointer",
+              "h-6 w-6 p-0 rounded-sm transition-all duration-150 shrink-0 flex items-center justify-center cursor-pointer focus-visible:ring-0",
               isPinned
                 ? "opacity-100 text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-4)]"
                 : isSelected
@@ -105,9 +106,9 @@ export function CommandItemRow({
             }}
           >
             {isPinned ? (
-              <IconPinFilled size={14} aria-hidden="true" />
+              <IconPinFilled size={14} className="size-3.5" aria-hidden="true" />
             ) : (
-              <IconPin size={14} aria-hidden="true" />
+              <IconPin size={14} className="size-3.5" aria-hidden="true" />
             )}
           </Button>
         )}

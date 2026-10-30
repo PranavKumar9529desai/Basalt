@@ -117,9 +117,11 @@ pub extern "C" fn graph_build(node_count: u32, edges_offset: u32, edge_count: u3
         while i + 1 < slice.len() {
             let u = slice[i];
             let v = slice[i + 1];
-            edges.push((u, v));
-            degree[u as usize] += 1;
-            degree[v as usize] += 1;
+            if (u as usize) < (node_count as usize) && (v as usize) < (node_count as usize) {
+                edges.push((u, v));
+                degree[u as usize] += 1;
+                degree[v as usize] += 1;
+            }
             i += 2;
         }
         let layout = LayoutGraph::new(node_count as usize, edges.clone(), degree, vec![0u8; node_count as usize]);

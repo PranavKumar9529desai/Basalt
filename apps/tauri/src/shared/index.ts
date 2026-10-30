@@ -20,7 +20,7 @@ export {
 } from "./activeEditor";
 export { useBacklinkMentions } from "./useBacklinkMentions";
 export { useWorkspace } from "./useWorkspace";
-export { useVaultTree, useVaultNode, findVaultNode } from "../features/vault";
+export { useVaultTree } from "../features/vault";
 export {
   useActiveNoteTab,
   usePublishVaultUi,

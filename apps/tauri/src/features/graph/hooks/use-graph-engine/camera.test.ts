@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EngineContext } from "./context";
-import { advanceCamera, fit } from "./camera";
+import { advanceCamera, fit, isCameraViewingScene } from "./camera";
 
 function makeContext(scale = 1, ox = 0, oy = 0): EngineContext {
   return {
@@ -92,5 +92,19 @@ describe("fit", () => {
     expect(ctx.dirtyRef.current).toBe(true);
     expect(view.ox).toBe(400);
     expect(view.oy).toBe(300);
+  });
+});
+
+describe("isCameraViewingScene", () => {
+  it("returns false when nodes are panned off-screen", () => {
+    const view = { scale: 1 / 128, ox: 122, oy: 1138 };
+    const positions = new Float32Array([-100, -100, 100, 100]);
+    expect(isCameraViewingScene(view, positions, 2, 1200, 800)).toBe(false);
+  });
+
+  it("returns true when nodes overlap the screen viewport", () => {
+    const view = { scale: 1, ox: 400, oy: 300 };
+    const positions = new Float32Array([-100, -100, 100, 100]);
+    expect(isCameraViewingScene(view, positions, 2, 800, 600)).toBe(true);
   });
 });

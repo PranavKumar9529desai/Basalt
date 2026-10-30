@@ -48,7 +48,7 @@ export function InlineEditInput({
   return (
     <Input
       ref={inputRef}
-      className="flex-1 min-w-0 h-[18px] px-1 text-[13px] leading-4 bg-transparent border border-[var(--sat-accent-primary)] rounded-xs text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-muted)]"
+      className="flex-1 min-w-0 h-[18px] px-1 text-[13px] leading-4 bg-transparent border border-[var(--sat-accent-primary)] rounded-xs text-[var(--sat-text-primary)] outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-[var(--sat-accent-primary)] shadow-none placeholder:text-[var(--sat-text-muted)]"
       defaultValue={node.name}
       placeholder={node.isFolder ? "Folder name" : "Note title"}
       onKeyDown={(e) => {

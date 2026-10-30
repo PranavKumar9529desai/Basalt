@@ -133,53 +133,52 @@ self.onmessage = async (
   if (failed) return;
   try {
     await ensureInit();
+    const data = e.data;
+    if ("action" in data && data.action === "recycle") {
+      if (data.buffer && data.buffer.byteLength > 0) {
+        recycledBuffers.push(data.buffer);
+      }
+      return;
+    }
+    if (data.action === "build") {
+      activeNodeCount = data.nodeCount;
+      const edgeCount = Math.floor(data.edges.length / 2);
+      const ptr = ex!.graph_alloc_edges(edgeCount);
+      new Uint32Array(ex!.memory.buffer, ptr, data.edges.length).set(data.edges);
+      ex!.graph_build(data.nodeCount, ptr, edgeCount);
+      // Warmup: pre-simulate 15 ticks synchronously off-thread so the initial point-cloud shockwave settles before first paint
+      for (let w = 0; w < 15; w++) {
+        ex!.graph_step();
+      }
+      start();
+    } else if (data.action === "start") {
+      const n = data.n ?? 2000;
+      ex!.graph_seed(n, data.degree ?? 3, 1);
+      activeNodeCount = ex!.graph_node_count();
+      start();
+    } else if (data.action === "reheat") {
+      ex!.graph_reheat();
+      start();
+    } else if (data.action === "pin") {
+      ex!.graph_set_position(data.index, data.x, data.y);
+      start();
+    } else if (data.action === "unpin") {
+      ex!.graph_unpin();
+      ex!.graph_reheat();
+      start();
+    } else if (data.action === "setParams") {
+      const repel = 1000 * Math.pow(Math.max(0, data.repelStrength) / 10, 3);
+      const dist = Math.max(10, data.linkDistance);
+      const strength = Math.max(0, data.linkStrength);
+      const gravity = Math.max(0, data.centerStrength) * 0.5;
+      ex!.graph_set_params(repel, dist, strength, gravity);
+      start();
+    }
   } catch (err) {
     failed = true;
     self.postMessage({
       action: "error",
       message: err instanceof Error ? err.message : String(err),
     });
-    return;
-  }
-  const data = e.data;
-  if ("action" in data && data.action === "recycle") {
-    if (data.buffer && data.buffer.byteLength > 0) {
-      recycledBuffers.push(data.buffer);
-    }
-    return;
-  }
-  if (data.action === "build") {
-    activeNodeCount = data.nodeCount;
-    const edgeCount = Math.floor(data.edges.length / 2);
-    const ptr = ex!.graph_alloc_edges(edgeCount);
-    new Uint32Array(ex!.memory.buffer, ptr, data.edges.length).set(data.edges);
-    ex!.graph_build(data.nodeCount, ptr, edgeCount);
-    // Warmup: pre-simulate 15 ticks synchronously off-thread so the initial point-cloud shockwave settles before first paint
-    for (let w = 0; w < 15; w++) {
-      ex!.graph_step();
-    }
-    start();
-  } else if (data.action === "start") {
-    const n = data.n ?? 2000;
-    ex!.graph_seed(n, data.degree ?? 3, 1);
-    activeNodeCount = ex!.graph_node_count();
-    start();
-  } else if (data.action === "reheat") {
-    ex!.graph_reheat();
-    start();
-  } else if (data.action === "pin") {
-    ex!.graph_set_position(data.index, data.x, data.y);
-    start();
-  } else if (data.action === "unpin") {
-    ex!.graph_unpin();
-    ex!.graph_reheat();
-    start();
-  } else if (data.action === "setParams") {
-    const repel = 1000 * Math.pow(Math.max(0, data.repelStrength) / 10, 3);
-    const dist = Math.max(10, data.linkDistance);
-    const strength = Math.max(0, data.linkStrength);
-    const gravity = Math.max(0, data.centerStrength) * 0.5;
-    ex!.graph_set_params(repel, dist, strength, gravity);
-    start();
   }
 };

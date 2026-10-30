@@ -15,6 +15,7 @@ import {
   useGraphEngine,
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
+import { MIN_SCALE } from "../lib/geometry";
 import { usePersistedGraphState } from "../lib/persistedState";
 import { useGraphControlsStore } from "../store";
 
@@ -75,7 +76,6 @@ export function Graph({ tab }: ViewProps) {
 
   usePersistedGraphState(
     tab.path,
-    useGraphControlsStore.getState(),
     viewRef,
     (saved) => {
       setControls({
@@ -104,8 +104,12 @@ export function Graph({ tab }: ViewProps) {
         textFadeMult: saved.textFadeMult ?? 0,
       });
       if (saved.camera) {
-        viewRef.current = { ...saved.camera, fitted: true };
-        syncCamera();
+        if (saved.camera.scale > MIN_SCALE * 1.5) {
+          viewRef.current = { ...saved.camera, fitted: true };
+          syncCamera();
+        } else {
+          viewRef.current.fitted = false;
+        }
       }
     },
     services.persistGraphState,
@@ -139,6 +143,10 @@ export function Graph({ tab }: ViewProps) {
   );
   useEffect(() => {
     return useGraphControlsStore.subscribe((state, prev) => {
+      controlsRef.current = {
+        ...state,
+        activeNotePath: activeNotePath ?? null,
+      };
       if (
         state.query !== prev.query ||
         state.showOrphans !== prev.showOrphans ||
@@ -159,7 +167,7 @@ export function Graph({ tab }: ViewProps) {
         rebuildScheduler.schedule();
       }
     });
-  }, [rebuildScheduler]);
+  }, [activeNotePath, rebuildScheduler]);
 
   useEffect(() => {
     if (useGraphControlsStore.getState().local && activeNotePath) {

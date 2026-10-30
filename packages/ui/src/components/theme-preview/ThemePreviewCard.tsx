@@ -56,6 +56,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
     return (
       <Button
         type="button"
+        variant="ghost"
         data-theme={theme.id}
         data-theme-mode={theme.mode}
         onClick={onClick}

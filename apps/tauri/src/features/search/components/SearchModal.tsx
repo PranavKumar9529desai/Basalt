@@ -247,7 +247,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             aria-autocomplete="list"
             placeholder="Search in vault…"
             spellCheck={false}
-            className="bg-transparent flex-1 w-full text-[14px] outline-hidden border-none focus-visible:ring-0 text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]"
+            className="bg-transparent flex-1 w-full text-[14px] h-auto rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]"
           />
           {isSearchLoading ? (
             <span className="shrink-0 text-[11px] text-[var(--sat-text-muted)] animate-pulse">

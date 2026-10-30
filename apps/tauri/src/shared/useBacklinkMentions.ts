@@ -53,9 +53,8 @@ export function useBacklinkMentions({
     if (!targetPath || !mention.matchText) return false;
     const controller = resolveActiveController();
     if (!controller) return false;
-    const target = findVaultNode(targetPath) ?? treeNodes.find(
-      (node) => node.kind === "file" && node.path === targetPath,
-    );
+    const candidate = findVaultNode(targetPath, treeNodes);
+    const target = candidate?.kind === "file" ? candidate : undefined;
     if (!target) return false;
 
     const linked = controller.linkMention(

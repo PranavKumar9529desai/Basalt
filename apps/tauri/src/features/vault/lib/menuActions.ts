@@ -6,15 +6,16 @@ import type { VaultSelectionApi } from "../hooks/useVaultSelection";
 import type { CopyAsFormat } from "./copyActions";
 import { copyNodeAs } from "./copyActions";
 import type { VaultNoteController } from "./types";
-import { findVaultNode } from "../hooks/useVaultNode";
+import { findVaultNode } from "./findNode";
 
 function getSelectedNodes(selectedIds: ReadonlySet<string>, fallbackTree: FlatTreeNode[]): FlatTreeNode[] {
+  if (selectedIds.size === 0) return [];
   const result: FlatTreeNode[] = [];
   for (const id of selectedIds) {
-    const node = findVaultNode(id);
+    const node = findVaultNode(id, fallbackTree);
     if (node) result.push(node);
   }
-  return result.length > 0 ? result : fallbackTree.filter((n) => selectedIds.has(n.path));
+  return result;
 }
 
 export interface MenuActionsDeps {

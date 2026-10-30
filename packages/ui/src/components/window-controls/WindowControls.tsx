@@ -37,12 +37,13 @@ export function WindowControls({
     >
       <Button
         type="button"
+        variant="ghost"
         tabIndex={-1}
         aria-label="Minimize"
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onMinimize}
-        className="flex h-full w-[46px] items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
+        className="flex h-full w-[46px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
       >
         <svg aria-hidden="true" width="10" height="1" viewBox="0 0 10 1">
           <path fill="currentColor" d="M0 0h10v1H0z" />
@@ -51,12 +52,13 @@ export function WindowControls({
 
       <Button
         type="button"
+        variant="ghost"
         tabIndex={-1}
         aria-label={isMaximized ? "Restore" : "Maximize"}
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onMaximize}
-        className="flex h-full w-[46px] items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
+        className="flex h-full w-[46px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
       >
         {isMaximized ? (
           <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
@@ -81,12 +83,13 @@ export function WindowControls({
 
       <Button
         type="button"
+        variant="ghost"
         tabIndex={-1}
         aria-label="Close"
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onClose}
-        className="flex h-full w-[46px] items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-state-danger)] hover:text-[var(--sat-text-inverse)] active:bg-[var(--sat-state-danger)] active:text-[var(--sat-text-inverse)]"
+        className="flex h-full w-[46px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-state-danger)] hover:text-[var(--sat-text-inverse)] active:bg-[var(--sat-state-danger)] active:text-[var(--sat-text-inverse)]"
       >
         <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
           <path
