@@ -117,10 +117,68 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       my - (my - motion.targetOy) * (nextScale / motion.targetScale);
     motion.targetScale = nextScale;
   };
+  // Frame-aligned input coalescing (Chromium/Zed pattern):
+  // High-frequency pointer and wheel bursts (up to 1000Hz on Wayland/gaming mice)
+  // coalesce to one camera/pin update per display frame, eliminating event backlogs.
+  let wheelRaf = 0;
+  let accumulatedZoomDelta = 0;
+  let accumulatedPanX = 0;
+  let accumulatedPanY = 0;
+  let lastWheelX = 0;
+  let lastWheelY = 0;
 
-  // Hover gate: mousemove bursts coalesce to one pick + sweep per frame.
-  // A pan gesture fires hundreds of moves/sec; each currently costs a GPU
-  // pick (full pick-FBO redraw + readPixels) plus O(n + E) flag sweeps.
+  const flushWheel = () => {
+    wheelRaf = 0;
+    if (accumulatedZoomDelta !== 0) {
+      zoomAt(lastWheelX, lastWheelY, accumulatedZoomDelta);
+      accumulatedZoomDelta = 0;
+    }
+    if (accumulatedPanX !== 0 || accumulatedPanY !== 0) {
+      const v = ctx.view.current;
+      v.ox -= accumulatedPanX;
+      v.oy -= accumulatedPanY;
+      const motion = ctx.cameraMotion.current;
+      if (motion) {
+        motion.targetOx -= accumulatedPanX;
+        motion.targetOy -= accumulatedPanY;
+      }
+      accumulatedPanX = 0;
+      accumulatedPanY = 0;
+    }
+    ctx.dirty.current = true;
+  };
+
+  const cancelWheel = () => {
+    if (wheelRaf !== 0) {
+      cancelAnimationFrame(wheelRaf);
+      wheelRaf = 0;
+    }
+    accumulatedZoomDelta = 0;
+    accumulatedPanX = 0;
+    accumulatedPanY = 0;
+  };
+
+  let dragRaf = 0;
+  let pendingPin: { index: number; x: number; y: number } | null = null;
+  const flushDragPin = () => {
+    dragRaf = 0;
+    if (pendingPin) {
+      if (ctx.sim.current) {
+        ctx.sim.current.pin(pendingPin.index, pendingPin.x, pendingPin.y);
+        ctx.sim.current.reheat();
+      } else {
+        ctx.worker.current?.postMessage({
+          action: "pin",
+          index: pendingPin.index,
+          x: pendingPin.x,
+          y: pendingPin.y,
+        });
+      }
+      ctx.dirty.current = true;
+      pendingPin = null;
+    }
+  };
+
   let hoverRaf = 0;
   let hoverX = -1;
   let hoverY = -1;
@@ -313,27 +371,27 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const [mx, my] = canvasCoords(e);
+    lastWheelX = mx;
+    lastWheelY = my;
+    ctx.lastWheel.current = performance.now();
+
     if (e.ctrlKey) {
       // Pinch-to-zoom on trackpad (or Ctrl + mouse wheel)
-      zoomAt(mx, my, e.deltaY);
+      accumulatedZoomDelta += e.deltaY;
     } else if (Math.abs(e.deltaX) > 0 || e.shiftKey) {
       // Two-finger trackpad pan or Shift + wheel horizontal scroll
       const dx = e.shiftKey ? e.deltaY : e.deltaX;
       const dy = e.shiftKey ? 0 : e.deltaY;
-      const v = ctx.view.current;
-      v.ox -= dx;
-      v.oy -= dy;
-      const motion = ctx.cameraMotion.current;
-      if (motion) {
-        motion.targetOx -= dx;
-        motion.targetOy -= dy;
-      }
+      accumulatedPanX += dx;
+      accumulatedPanY += dy;
     } else {
       // Standard mouse wheel notch -> Zoom at pointer
-      zoomAt(mx, my, e.deltaY);
+      accumulatedZoomDelta += e.deltaY;
     }
-    ctx.lastWheel.current = performance.now();
-    ctx.dirty.current = true;
+
+    if (wheelRaf === 0) {
+      wheelRaf = requestAnimationFrame(flushWheel);
+    }
   };
 
   const onDown = (e: MouseEvent) => {
@@ -381,12 +439,10 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
         ctx.sim.current.reheat();
         ctx.dirty.current = true;
       } else {
-        ctx.worker.current?.postMessage({
-          action: "pin",
-          index: dragIdx,
-          x: wx,
-          y: wy,
-        });
+        pendingPin = { index: dragIdx, x: wx, y: wy };
+        if (dragRaf === 0) {
+          dragRaf = requestAnimationFrame(flushDragPin);
+        }
       }
       return;
     }
@@ -422,6 +478,10 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onUp = (e: MouseEvent) => {
     const [mx, my] = canvasCoords(e);
     cachedRect = null;
+    if (dragRaf !== 0) {
+      cancelAnimationFrame(dragRaf);
+      flushDragPin();
+    }
     if (ctx.drag.current) {
       const moved = ctx.drag.current.moved;
       const down = ctx.down.current;
@@ -537,6 +597,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     onLeave,
     onContext,
     onKeyDown,
-    destroy: cancelHover,
+    destroy: () => {
+      cancelHover();
+      cancelWheel();
+      if (dragRaf !== 0) {
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
+      }
+    },
   };
 }

@@ -19,6 +19,7 @@
     "check:asset-formats": "cargo run -q -p basalt-types --bin gen-asset-formats && oxfmt packages/ui/src/lib/asset-formats.generated.ts && git ls-files --error-unmatch packages/ui/src/lib/asset-formats.generated.ts >/dev/null && git diff --exit-code -- packages/ui/src/lib/asset-formats.generated.ts",
     "check": "bun run lint && bun run format",
     "clear-cache": "bash scripts/clear-cache.sh",
+    "install:local": "bash scripts/install-local.sh",
     "build:wasm": "bash scripts/build-graph-wasm.sh && bash scripts/build-frontmatter-wasm.sh",
     "build:wasm:frontmatter": "bash scripts/build-frontmatter-wasm.sh",
     "verify:wasm": "node crates/basalt-wasm/graph-wasm/verify.mjs",
