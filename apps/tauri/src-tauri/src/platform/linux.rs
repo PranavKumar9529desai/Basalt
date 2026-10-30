@@ -11,22 +11,34 @@ pub fn configure_graphics() {
 /// Detects active display controller and configures EGL/DMABUF to avoid
 /// hybrid GPU stalls while keeping full hardware acceleration enabled.
 fn configure_hybrid_graphics() {
-    // Honor explicit user/environment overrides unconditionally
+    let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let has_nvidia = Path::new("/proc/driver/nvidia").exists();
+
+    // Prevent Wayland explicit-sync protocol crash (Error 71) on NVIDIA drivers (Tauri #10702)
+    // Must be set even when __NV_PRIME_RENDER_OFFLOAD is set.
+    if has_nvidia && is_wayland && std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
+        std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+    }
+
+    // WebKitGTK's DMABUF renderer on Hyprland has a known upstream protocol deadlock / crash (WebKitGTK Bug 280210, Tauri #9394).
+    #[cfg(feature = "native")]
+    {
+        let is_hyprland = std::env::var("XDG_CURRENT_DESKTOP")
+            .map(|d| d.to_lowercase().contains("hyprland"))
+            .unwrap_or(false);
+        if is_wayland && is_hyprland && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+
+    // Honor explicit user/environment overrides unconditionally for EGL vendor routing
     if std::env::var_os("__EGL_VENDOR_LIBRARY_FILENAMES").is_some()
         || std::env::var_os("__NV_PRIME_RENDER_OFFLOAD").is_some()
     {
         return;
     }
 
-    let is_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
-    let has_nvidia = Path::new("/proc/driver/nvidia").exists();
-
     if has_nvidia {
-        // Prevent Wayland explicit-sync protocol crash (Error 71) on NVIDIA drivers (Tauri #10702)
-        if is_wayland && std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none() {
-            std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
-        }
-
         // Query kernel DRM to see which driver physically owns the connected monitor
         let active_driver = detect_active_display_driver();
 

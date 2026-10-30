@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { pathWithoutExt } from "@workspace/ui";
 import { useEffect, useState } from "react";
-import type {
-  BacklinkEntry,
-  BacklinkMention,
-  FlatTreeNode,
+import {
+  findVaultNode,
+  type BacklinkEntry,
+  type BacklinkMention,
+  type FlatTreeNode,
 } from "../features/vault";
 import { resolveActiveController } from "./activeEditor";
 
@@ -52,7 +53,7 @@ export function useBacklinkMentions({
     if (!targetPath || !mention.matchText) return false;
     const controller = resolveActiveController();
     if (!controller) return false;
-    const target = treeNodes.find(
+    const target = findVaultNode(targetPath) ?? treeNodes.find(
       (node) => node.kind === "file" && node.path === targetPath,
     );
     if (!target) return false;

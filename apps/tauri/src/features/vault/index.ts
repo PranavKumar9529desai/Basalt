@@ -23,6 +23,7 @@ export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
 export type { CreateNoteResult } from "./types";
 export { useVaultMutations } from "./hooks/useVaultMutations";
 export { useVaultTree } from "./hooks/useVaultTree";
+export { useVaultNode, findVaultNode } from "./hooks/useVaultNode";
 export { decodeBinaryTree } from "./lib/binaryTree";
 export { VaultTreeIndex } from "./lib/treeIndex";
 export { refreshVaultTree } from "./lib/refreshTree";

@@ -6,6 +6,16 @@ import type { VaultSelectionApi } from "../hooks/useVaultSelection";
 import type { CopyAsFormat } from "./copyActions";
 import { copyNodeAs } from "./copyActions";
 import type { VaultNoteController } from "./types";
+import { findVaultNode } from "../hooks/useVaultNode";
+
+function getSelectedNodes(selectedIds: ReadonlySet<string>, fallbackTree: FlatTreeNode[]): FlatTreeNode[] {
+  const result: FlatTreeNode[] = [];
+  for (const id of selectedIds) {
+    const node = findVaultNode(id);
+    if (node) result.push(node);
+  }
+  return result.length > 0 ? result : fallbackTree.filter((n) => selectedIds.has(n.path));
+}
 
 export interface MenuActionsDeps {
   contextMenu: VaultContextMenuApi;
@@ -146,7 +156,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
       selection.selectedIds.size > 1 &&
       selection.selectedIds.has(target.node.path);
     const sourceNodes = includeSelection
-      ? treeNodes.filter((n) => selection.selectedIds.has(n.path))
+      ? getSelectedNodes(selection.selectedIds, treeNodes)
       : [target.node];
     clipboard.setCutItems(
       sourceNodes.map((node) => ({
@@ -187,7 +197,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
       selection.selectedIds.size > 1 &&
       selection.selectedIds.has(target.node.path);
     if (shouldUseSelection) {
-      const nodes = treeNodes.filter((n) => selection.selectedIds.has(n.path));
+      const nodes = getSelectedNodes(selection.selectedIds, treeNodes);
       if (nodes.length > 0) {
         mutations.requestDeleteMany(
           nodes.map((node) => ({ path: node.path, name: node.name })),
@@ -203,7 +213,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
 
   const handleDeleteFromCommands = () => {
     if (selection.selectedIds.size > 0) {
-      const nodes = treeNodes.filter((n) => selection.selectedIds.has(n.path));
+      const nodes = getSelectedNodes(selection.selectedIds, treeNodes);
       if (nodes.length > 0) {
         mutations.requestDeleteMany(
           nodes.map((node) => ({ path: node.path, name: node.name })),

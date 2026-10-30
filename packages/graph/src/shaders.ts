@@ -119,9 +119,13 @@ void main() {
   vec2 sB = aEndpoints.zw * uScale + uOffset;
   vec2 dir = sB - sA;
   float len = length(dir);
+  bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
+  if (!hovered && len < 1.5) {
+    gl_Position = ${CULL_POS};
+    return;
+  }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
-  bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
   if (hovered) wpx *= 1.8;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
@@ -185,9 +189,13 @@ void main() {
   vec2 sB = bxy * uScale + uOffset;
   vec2 dir = sB - sA;
   float len = length(dir);
+  bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
+  if (!hovered && len < 1.5) {
+    gl_Position = ${CULL_POS};
+    return;
+  }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
-  bool hovered = uHasHover > 0.5 && aEdgeFlag > 0.5;
   if (hovered) wpx *= 1.8;
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);

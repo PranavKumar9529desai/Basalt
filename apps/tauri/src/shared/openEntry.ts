@@ -10,7 +10,7 @@ import {
   type EntryFacts,
   type Route,
 } from "@workspace/views";
-import type { FlatTreeNode } from "../features/vault";
+import { findVaultNode, type FlatTreeNode } from "../features/vault";
 import { getSetting } from "../features/settings";
 
 /** Indexed kind is trusted only when the path can actually be a document. */
@@ -21,8 +21,11 @@ export async function entryFactsFor(
   let node: FlatTreeNode | undefined;
   if (treeNodes && "get" in treeNodes && typeof treeNodes.get === "function") {
     node = treeNodes.get(path);
-  } else if (Array.isArray(treeNodes)) {
-    node = treeNodes.find((n) => n.kind === "file" && n.path === path);
+  } else {
+    node = findVaultNode(path);
+    if (!node && Array.isArray(treeNodes)) {
+      node = treeNodes.find((n) => n.kind === "file" && n.path === path);
+    }
   }
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };

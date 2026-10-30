@@ -19,6 +19,7 @@ import type { CopyAsFormat } from "../lib/copyActions";
 import { parseInlineName, resolveRenameName } from "../lib/names";
 import { parentContextFor } from "../lib/parentContext";
 import type { RenameTarget, VaultNoteController } from "../lib/types";
+import { findVaultNode, useVaultNode } from "./useVaultNode";
 
 export type { RenameTarget } from "../lib/types";
 
@@ -115,12 +116,11 @@ export function useVaultController(
 
   const [focusedNode, setFocusedNode] = useState<FlatTreeNode | null>(null);
   const lastFileClickRef = useRef<{ path: string; atMs: number } | null>(null);
-
+  const indexedNode = useVaultNode(editor.selected?.path);
   const selectedNode = useMemo(
-    () => treeNodes.find((n) => n.path === editor.selected?.path),
-    [treeNodes, editor.selected],
+    () => indexedNode ?? treeNodes.find((n) => n.path === editor.selected?.path),
+    [indexedNode, treeNodes, editor.selected],
   );
-
   const deriveParentContext = useCallback(
     (target?: FlatTreeNode) => {
       const node = target ?? focusedNode ?? selectedNode;
@@ -164,7 +164,7 @@ export function useVaultController(
   const selectOne = selection.selectOne;
   const selectNode = useCallback(
     (relPath: string) => {
-      const target = treeNodes.find((node) => node.path === relPath);
+      const target = findVaultNode(relPath) ?? treeNodes.find((node) => node.path === relPath);
       if (!target) return;
       openFolder(relPath);
       selectOne(target.path);

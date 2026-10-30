@@ -28,14 +28,15 @@ import {
   type FileSortOrder,
 } from "../../features/settings";
 import { SORT_OPTIONS } from "../../features/vault";
-import { useVaultTree, useVaultUiStore } from "../../shared";
+import { useVaultNode, useVaultTree, useVaultUiStore } from "../../shared";
 import { useActiveNoteStore } from "../../features/editor";
 
 export function FileExplorerToolbar() {
   const controller = useVaultUiStore((s) => s.controller);
   const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
-  const { openFolders, expandAll, collapseAll, treeNodes, openFolder, sortOrder, setSortOrder } =
+  const { openFolders, expandAll, collapseAll, openFolder, sortOrder, setSortOrder } =
     useVaultTree();
+  const activeNode = useVaultNode(activeNotePath);
 
   const currentSortOrder = (useSetting("fileSortOrder") ??
     sortOrder ??
@@ -43,16 +44,14 @@ export function FileExplorerToolbar() {
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
 
   const revealActiveFile = useCallback(() => {
-    if (!activeNotePath || !controller) return;
-    const node = treeNodes.find((n) => n.path === activeNotePath);
-    if (!node) return;
+    if (!activeNode || !controller) return;
 
-    const parentDir = dirname(node.path);
+    const parentDir = dirname(activeNode.path);
     if (parentDir) {
       openFolder(parentDir);
     }
-    controller.selectNode(node.path);
-  }, [activeNotePath, treeNodes, openFolder, controller]);
+    controller.selectNode(activeNode.path);
+  }, [activeNode, openFolder, controller]);
 
   // Keep tree node revealed when auto-reveal mode is active
   useEffect(() => {

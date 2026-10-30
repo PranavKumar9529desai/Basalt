@@ -145,7 +145,8 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const hitTest = (sx: number, sy: number): number => {
-    if (ctx.spatialGrid?.current && ctx.spatialGrid.current.count > 0) {
+    if (ctx.spatialGrid?.current) {
+      if (ctx.spatialGrid.current.count === 0) return -1;
       const [wx, wy] = ctx.toWorld(sx, sy);
       return ctx.spatialGrid.current.pick(
         wx,

@@ -1,5 +1,7 @@
 // Store/snapshot persistence for the graph leaf (ADR-031 §3 graph split).
 import { useEffect, useRef, useState } from "react";
+import { RunOnceScheduler } from "@workspace/utils";
+import { useGraphControlsStore } from "../store";
 import type {
   PersistableCamera,
   PersistedGraphState,
@@ -47,7 +49,7 @@ export function buildPersistedState(
 /** Restore a saved snapshot: applies state + camera, then bridges readiness. */
 export function usePersistedGraphState(
   tabPath: string,
-  values: PersistenceValues,
+  _values: PersistenceValues,
   viewRef: Ref<ViewTransform & { fitted: boolean }>,
   onRestore: (saved: PersistedGraphState) => void,
   onSave: (tabPath: string, state: unknown | null) => void,
@@ -55,39 +57,19 @@ export function usePersistedGraphState(
 ): void {
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
-  const {
-    query,
-    local,
-    localDepth,
-    localRoot,
-    showOrphans,
-    showTags,
-    showFolders,
-    showAttach,
-    hideUnresolved,
-    showArrows,
-    colorMode,
-    colorGroups,
-    localForelinks,
-    localBacklinks,
-    localInterlinks,
-    nodeSizeMult,
-    lineSizeMult,
-    textFadeMult,
-    repelStrength,
-    linkDistance,
-    linkStrength,
-    centerStrength,
-    controlsOpen,
-  } = values;
+  const onSaveRef = useRef(onSave);
+  onSaveRef.current = onSave;
+  const onReadRef = useRef(onRead);
+  onReadRef.current = onRead;
+
   const [stateReady, setStateReady] = useState(false);
   const skipNextSaveRef = useRef(true);
 
-  // Read the stored snapshot once per tab path, then surface the controls.
+  // Read the stored snapshot strictly once per tab path (NOT on services re-renders).
   useEffect(() => {
     skipNextSaveRef.current = true;
     setStateReady(false);
-    const saved = onRead(tabPath);
+    const saved = onReadRef.current(tabPath);
     if (saved && typeof saved === "object") {
       const state = saved as PersistedGraphState;
       if (state.camera && isDefaultCamera(state.camera)) {
@@ -96,71 +78,35 @@ export function usePersistedGraphState(
       onRestoreRef.current(state);
     }
     setStateReady(true);
-  }, [tabPath, onRead]);
+  }, [tabPath]);
 
-  // Debounced snapshot write whenever a control or the camera changes.
+  // Debounced snapshot write: subscribe directly to useGraphControlsStore
+  // so any query edit, tag toggle, or slider adjustment saves reliably.
   useEffect(() => {
     if (!stateReady) return;
-    if (skipNextSaveRef.current) {
-      skipNextSaveRef.current = false;
-      return;
-    }
-    const state = buildPersistedState(
-      {
-        query,
-        local,
-        localDepth,
-        localRoot,
-        showOrphans,
-        showTags,
-        showFolders,
-        showAttach,
-        hideUnresolved,
-        showArrows,
-        colorMode,
-        controlsOpen,
-        colorGroups,
-        localForelinks,
-        localBacklinks,
-        localInterlinks,
-        nodeSizeMult,
-        lineSizeMult,
-        textFadeMult,
-        repelStrength,
-        linkDistance,
-        linkStrength,
-        centerStrength,
-      },
-      viewRef.current,
-    );
-    onSave(tabPath, state);
-  }, [
-    stateReady,
-    tabPath,
-    query,
-    local,
-    localDepth,
-    localRoot,
-    showOrphans,
-    showTags,
-    showFolders,
-    showAttach,
-    hideUnresolved,
-    showArrows,
-    colorMode,
-    controlsOpen,
-    colorGroups,
-    localForelinks,
-    localBacklinks,
-    localInterlinks,
-    nodeSizeMult,
-    lineSizeMult,
-    textFadeMult,
-    repelStrength,
-    linkDistance,
-    linkStrength,
-    centerStrength,
-    viewRef,
-    onSave,
-  ]);
+    const save = onSaveRef.current;
+    const scheduler = new RunOnceScheduler(() => {
+      const currentControls = useGraphControlsStore.getState();
+      const state = buildPersistedState(currentControls, viewRef.current);
+      save(tabPath, state);
+    }, 200);
+
+    const unsubscribe = useGraphControlsStore.subscribe(() => {
+      if (skipNextSaveRef.current) {
+        skipNextSaveRef.current = false;
+        return;
+      }
+      scheduler.schedule();
+    });
+
+    return () => {
+      unsubscribe();
+      scheduler.cancel();
+      // Flush final state on tab switch / unmount
+      const currentControls = useGraphControlsStore.getState();
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- viewRef is a stable engine ref
+      const state = buildPersistedState(currentControls, viewRef.current);
+      save(tabPath, state);
+    };
+  }, [stateReady, tabPath, viewRef]);
 }
