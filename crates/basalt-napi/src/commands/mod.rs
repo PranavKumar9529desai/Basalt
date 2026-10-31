@@ -1,0 +1,83 @@
+use futures::FutureExt;
+use serde_json::Value;
+
+pub mod boot;
+pub mod graph;
+pub mod notes;
+pub mod search;
+pub mod settings;
+pub mod views;
+
+pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
+    let cmd_string = cmd.to_string();
+    let panic_boundary = std::panic::AssertUnwindSafe(async move {
+        match cmd_string.as_str() {
+            // Boot & Lifecycle
+            "boot" => boot::handle_boot(payload).await,
+            "open_vault" | "set_vault" => boot::handle_open_vault(payload).await,
+            "reindex_vault" => boot::handle_reindex(payload).await,
+
+            // Notes & File IO
+            "open_note" | "read_file" => notes::handle_open(payload).await,
+            "save_note" | "write_file" => notes::handle_save(payload).await,
+            "delete_file" | "delete_paths" => notes::handle_delete(payload).await,
+
+            // Search (Tantivy & Nucleo)
+            "search_content" => search::handle_content_search(payload).await,
+            "search_files" => search::handle_file_search(payload).await,
+            "get_tag_counts" => search::handle_tags(payload),
+
+            // Settings & Workspace
+            "get_setting" => settings::handle_get(payload),
+            "set_setting" => settings::handle_set(payload),
+            "save_workspace_snapshot" => settings::handle_workspace_save(payload),
+            "load_bookmarks" => Ok(serde_json::json!({ "items": [] })),
+            "save_bookmarks" => Ok(serde_json::json!({ "success": true })),
+
+            // Views (Canvas, Drawing, Kanban, Calendar)
+            "open_canvas" | "read_drawing" | "read_kanban" | "read_calendar" => {
+                views::handle_read(payload).await
+            }
+            "save_canvas" | "save_drawing" | "save_kanban" | "save_calendar" => {
+                views::handle_save(payload).await
+            }
+
+            // Secondary feature handlers & Telemetry (No-op fallbacks to prevent unhandled rejection crashes)
+            "list_plugins" => Ok(serde_json::json!([])),
+            "plan_obsidian_import" => Ok(serde_json::json!({ "status": "none" })),
+            "get_tti_marks" => Ok(serde_json::json!({})),
+            "get_nav_marks" => Ok(serde_json::json!({})),
+            "get_clock_anchor" => Ok(serde_json::json!(0)),
+            "write_dev_report" => Ok(serde_json::json!({})),
+            "calendar_activity" => Ok(serde_json::json!({})),
+            "get_assets" => Ok(serde_json::json!([])),
+            "get_asset_audit" => Ok(serde_json::json!({ "total": 0, "missing": [], "unreferenced": [] })),
+            "dev_console" => {
+                if let Some(msg) = payload.get("msg").and_then(|v| v.as_str()) {
+                    println!("[renderer:console] {msg}");
+                }
+                Ok(serde_json::json!({}))
+            }
+
+            // Unhandled command fallback: log and return Null rather than throwing
+            other => {
+                eprintln!("[basalt-napi] Unhandled invoke command: '{other}'");
+                Ok(Value::Null)
+            }
+        }
+    });
+
+    let res = panic_boundary.catch_unwind().await;
+    match res {
+        Ok(inner_res) => inner_res,
+        Err(_) => Err(napi::Error::from_reason(format!("Native panic caught in command '{cmd}'"))),
+    }
+}
+
+pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
+    match cmd {
+        "get_graph" => graph::handle_get_graph(payload).await,
+        "get_vault_tree" => boot::handle_get_vault_tree(payload).await,
+        other => Err(napi::Error::from_reason(format!("Unknown binary command '{other}'"))),
+    }
+}

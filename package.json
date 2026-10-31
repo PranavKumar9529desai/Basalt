@@ -9,7 +9,8 @@
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
     "test": "bash scripts/with-limits.sh light bunx vitest run",
-    "dev": "bun run dev:cef",
+    "dev": "bun run dev:electron",
+    "dev:electron": "node scripts/dev-electron.mjs",
     "dev:cef": "bun run --cwd apps/tauri tauri dev",
     "dev:native": "bun run --cwd apps/tauri tauri dev -- --no-default-features --features native",
     "lint": "oxlint",

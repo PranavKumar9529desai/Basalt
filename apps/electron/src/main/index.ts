@@ -1,0 +1,60 @@
+import { app, BrowserWindow } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { createApplicationWindow } from './window';
+import { setupRpcRouter } from './rpc';
+
+// 1. Hardware & Engine Optimization Flags (Obsidian & VS Code Parity)
+app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer,NetworkServiceInProcess');
+app.commandLine.appendSwitch('use-gl', 'angle');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
+
+// 2. Single-Instance Lock
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+  process.exit(0);
+}
+
+let mainWindow: BrowserWindow | null = null;
+
+app.on('second-instance', () => {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  }
+});
+
+async function bootApplication() {
+  mainWindow = createApplicationWindow();
+
+  // Forward renderer console logs to stdout for full terminal observability
+  mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
+    console.log(`[Renderer Console] ${message} (${sourceId}:${line})`);
+  });
+
+  // Wire universal RPC router
+  setupRpcRouter(() => mainWindow);
+
+  // Connect to Vite dev server or production bundle
+  const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
+  try {
+    await mainWindow.loadURL(devUrl);
+  } catch {
+    const indexPath = path.resolve(__dirname, '../../../apps/tauri/dist/index.html');
+    if (fs.existsSync(indexPath)) {
+      await mainWindow.loadFile(indexPath);
+    } else {
+      await mainWindow.loadURL(`data:text/html,<h2>Waiting for Vite dev server at ${devUrl}...</h2>`);
+    }
+  }
+}
+
+app.whenReady().then(bootApplication);
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

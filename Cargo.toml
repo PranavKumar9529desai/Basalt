@@ -17,6 +17,7 @@ members = [
   "plugins/host",
   "plugins/sdk",
   "apps/tauri/src-tauri",
+  "crates/basalt-napi",
 ]
 
 [profile.dev]

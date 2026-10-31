@@ -1,0 +1,37 @@
+[package]
+name = "basalt-napi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[build-dependencies]
+napi-build = "2"
+
+[dependencies]
+napi = { version = "2.16", default-features = false, features = ["napi8", "async", "tokio_rt", "serde-json"] }
+napi-derive = "2.16"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+parking_lot = "0.12"
+mimalloc = { version = "0.1", default-features = false }
+libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
+thiserror = "2"
+chrono = "0.4"
+dunce = "1.0"
+futures = "0.3"
+# Basalt domain crates
+basalt-types = { path = "../basalt-types" }
+basalt-vault = { path = "../basalt-vault" }
+basalt-search = { path = "../basalt-search" }
+basalt-graph = { path = "../basalt-graph" }
+basalt-parser = { path = "../basalt-parser" }
+basalt-tables = { path = "../basalt-tables" }
+basalt-canvas = { path = "../basalt-canvas" }
+basalt-drawing = { path = "../basalt-drawing" }
+basalt-kanban = { path = "../basalt-kanban" }
+basalt-calendar = { path = "../basalt-calendar" }
+basalt-onboarding = { path = "../basalt-onboarding" }
+redb = "2"

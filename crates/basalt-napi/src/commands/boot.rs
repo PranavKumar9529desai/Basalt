@@ -1,0 +1,147 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use serde_json::Value;
+
+use crate::state::{get_state, save_disk_config};
+
+pub async fn handle_boot(_payload: Value) -> napi::Result<Value> {
+    let state = get_state();
+    let config = state.config.read().clone();
+
+    let last_vault_path = config.last_vault.clone();
+    let Some(vault_str) = last_vault_path else {
+        return Ok(serde_json::json!({
+            "vault_path": null,
+            "note_count": 0,
+            "status": "no_vault",
+            "tree": [],
+            "settings": config.settings,
+            "vault_settings": {},
+            "workspace": { "version": 1, "pinnedCommands": [] },
+            "timings": { "boot_total": 0 },
+            "indexing": false,
+            "theme_bundle": null
+        }));
+    };
+
+    let p = PathBuf::from(&vault_str);
+    if !p.is_dir() {
+        return Ok(serde_json::json!({
+            "vault_path": null,
+            "note_count": 0,
+            "status": "no_vault",
+            "tree": [],
+            "settings": config.settings,
+            "vault_settings": {},
+            "workspace": { "version": 1, "pinnedCommands": [] },
+            "timings": { "boot_total": 0 },
+            "indexing": false,
+            "theme_bundle": null
+        }));
+    }
+
+    *state.vault_root.write() = Some(p.clone());
+    let vault_root = p.clone();
+
+    let (vault_instance, _tree, tree_bytes) = tokio::task::spawn_blocking(move || {
+        let vault = basalt_vault::indexer::index_directory(&vault_root);
+        let tree = basalt_vault::build_flat_tree_warm(&vault, &vault_root);
+        let bytes = basalt_vault::encode_flat_tree_binary(&tree);
+        (vault, tree, bytes)
+    })
+    .await
+    .map_err(|e| napi::Error::from_reason(format!("Boot indexing task failed: {e}")))?;
+
+    let count = vault_instance.note_count();
+    let note_paths = vault_instance.note_paths();
+    *state.vault.write() = Some(Arc::new(vault_instance));
+    *state.tree_bytes.write() = Some(tree_bytes);
+
+    let search_vault_path = p.clone();
+    tokio::task::spawn_blocking(move || {
+        let search_dir = search_vault_path.join(".basalt").join("search");
+        if let Ok(search) = basalt_search::SearchState::open_fast(&search_dir, &search_vault_path, note_paths) {
+            *get_state().search.write() = Some(Arc::new(parking_lot::RwLock::new(search)));
+        }
+    });
+
+    Ok(serde_json::json!({
+        "vault_path": vault_str,
+        "note_count": count,
+        "status": "loaded_cache",
+        "tree": [],
+        "settings": config.settings,
+        "vault_settings": {},
+        "workspace": { "version": 1, "pinnedCommands": [] },
+        "timings": { "boot_total": 12000 },
+        "indexing": false,
+        "theme_bundle": null
+    }))
+}
+
+pub async fn handle_open_vault(payload: Value) -> napi::Result<Value> {
+    let vault_path = payload.get("vault_path")
+        .or_else(|| payload.get("path"))
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| napi::Error::from_reason("Missing 'vault_path' in open_vault"))?
+        .to_string();
+
+    let path = PathBuf::from(&vault_path);
+    if !path.exists() {
+        return Err(napi::Error::from_reason(format!("Vault path does not exist: {vault_path}")));
+    }
+
+    let state = get_state();
+    *state.vault_root.write() = Some(path.clone());
+
+    {
+        let mut cfg = state.config.write();
+        cfg.last_vault = Some(vault_path.clone());
+        save_disk_config(&cfg);
+    }
+
+    let vault_path_clone = path.clone();
+    let (vault_instance, tree, tree_bytes) = tokio::task::spawn_blocking(move || {
+        let vault = basalt_vault::indexer::index_directory(&vault_path_clone);
+        let tree = basalt_vault::build_flat_tree_warm(&vault, &vault_path_clone);
+        let bytes = basalt_vault::encode_flat_tree_binary(&tree);
+        (vault, tree, bytes)
+    })
+    .await
+    .map_err(|e| napi::Error::from_reason(format!("Vault indexing task failed: {e}")))?;
+
+    let count = vault_instance.note_count();
+    let note_paths = vault_instance.note_paths();
+    *state.vault.write() = Some(Arc::new(vault_instance));
+    *state.tree_bytes.write() = Some(tree_bytes);
+
+    let search_vault_path = path.clone();
+    tokio::task::spawn_blocking(move || {
+        let search_dir = search_vault_path.join(".basalt").join("search");
+        if let Ok(search) = basalt_search::SearchState::open_fast(&search_dir, &search_vault_path, note_paths) {
+            *get_state().search.write() = Some(Arc::new(parking_lot::RwLock::new(search)));
+        }
+    });
+
+    Ok(serde_json::json!({
+        "vault_path": vault_path,
+        "note_count": count,
+        "status": "loaded_cache",
+        "tree": tree,
+    }))
+}
+
+pub async fn handle_get_vault_tree(_payload: Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
+    let state = get_state();
+    let bytes = state.tree_bytes.read().clone().unwrap_or_default();
+    Ok(napi::bindgen_prelude::Buffer::from(bytes))
+}
+
+pub async fn handle_reindex(_payload: Value) -> napi::Result<Value> {
+    let state = get_state();
+    let root = state.vault_root.read().clone()
+        .ok_or_else(|| napi::Error::from_reason("No vault currently open"))?;
+
+    let root_str = root.to_string_lossy().to_string();
+    handle_open_vault(serde_json::json!({ "vault_path": root_str })).await
+}

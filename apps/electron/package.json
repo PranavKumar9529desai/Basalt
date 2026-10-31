@@ -1,0 +1,20 @@
+{
+  "name": "electron-app",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "build:main": "bun build src/main/index.ts --target=node --format=cjs --outfile=dist/main/index.cjs --external=electron",
+    "build:preload": "bun build src/preload/index.ts --target=node --format=cjs --outfile=dist/preload/index.cjs --external=electron",
+    "build": "bun run build:main && bun run build:preload",
+    "dev": "bun run build && electron ."
+  },
+  "dependencies": {
+    "@workspace/platform": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^45.2.1",
+    "typescript": "^5.0.0"
+  }
+}
