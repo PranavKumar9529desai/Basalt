@@ -151,3 +151,29 @@ pub fn handle_autocomplete_tags(payload: Value) -> napi::Result<Value> {
         .collect();
     Ok(serde_json::json!(tags))
 }
+
+pub async fn handle_get_tasks(payload: Value) -> napi::Result<Value> {
+    let state = get_state();
+    let vault_opt = state.vault.read().clone();
+    let Some(vault_arc) = vault_opt else {
+        return Ok(serde_json::json!({ "columns": [], "rows": [] }));
+    };
+
+    let query: Option<basalt_tables::TaskQuery> = payload.get("query")
+        .and_then(|v| serde_json::from_value(v.clone()).ok());
+
+    tokio::task::spawn_blocking(move || {
+        let plan = basalt_tables::TaskPlan::from_query(query.as_ref())
+            .map_err(|e| napi::Error::from_reason(format!("Task plan error: {e}")))?;
+        let tasks = {
+            let guard = vault_arc.read();
+            basalt_tables::collect_matching_tasks(&guard, &plan)
+        };
+        let res = basalt_tables::execute_collected_tasks(tasks, &plan)
+            .map_err(|e| napi::Error::from_reason(format!("Task execution error: {e}")))?;
+        serde_json::to_value(&res)
+            .map_err(|e| napi::Error::from_reason(format!("Task serialization error: {e}")))
+    })
+    .await
+    .map_err(|e| napi::Error::from_reason(format!("Task query task failed: {e}")))?
+}

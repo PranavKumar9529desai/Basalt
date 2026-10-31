@@ -2,6 +2,7 @@ use futures::FutureExt;
 use serde_json::Value;
 
 pub mod boot;
+pub mod create;
 pub mod graph;
 pub mod notes;
 pub mod search;
@@ -21,7 +22,15 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "open_note" | "read_file" => notes::handle_open(payload).await,
             "save_note" | "write_file" => notes::handle_save(payload).await,
             "delete_file" | "delete_paths" => notes::handle_delete(payload).await,
-
+            "create_note" => create::handle_create_note(payload).await,
+            "create_untitled_note" => create::handle_create_untitled("md", payload).await,
+            "create_untitled_canvas" => create::handle_create_untitled("canvas", payload).await,
+            "create_untitled_drawing" => create::handle_create_untitled("drawing", payload).await,
+            "create_untitled_kanban" => create::handle_create_untitled("kanban", payload).await,
+            "create_untitled_calendar" => create::handle_create_untitled("calendar", payload).await,
+            "create_folder" => create::handle_create_folder(payload).await,
+            "rename_file" | "rename_note" | "rename_path" => create::handle_rename(payload).await,
+            "move_paths" => create::handle_move_paths(payload).await,
             // Search (Tantivy & Nucleo)
             "search_content" => search::handle_content_search(payload).await,
             "search_files" => search::handle_file_search(payload).await,
@@ -29,7 +38,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "run_query" => search::handle_dql_query(payload).await,
             "autocomplete_links" => search::handle_autocomplete_links(payload),
             "autocomplete_tags" => search::handle_autocomplete_tags(payload),
-
+            "get_tasks" => search::handle_get_tasks(payload).await,
             // Settings & Workspace
             "get_setting" => settings::handle_get(payload),
             "set_setting" => settings::handle_set(payload),
