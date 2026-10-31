@@ -73,8 +73,7 @@ pub async fn handle_save(payload: Value) -> napi::Result<Value> {
             let _ = search.update_document(&rel_path, &content_clone, "");
         }
     });
-
-    Ok(Value::String(path))
+    Ok(Value::String(content))
 }
 
 pub async fn handle_delete(payload: Value) -> napi::Result<Value> {

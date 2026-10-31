@@ -26,6 +26,9 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "search_content" => search::handle_content_search(payload).await,
             "search_files" => search::handle_file_search(payload).await,
             "get_tag_counts" => search::handle_tags(payload),
+            "run_query" => search::handle_dql_query(payload).await,
+            "autocomplete_links" => search::handle_autocomplete_links(payload),
+            "autocomplete_tags" => search::handle_autocomplete_tags(payload),
 
             // Settings & Workspace
             "get_setting" => settings::handle_get(payload),
@@ -35,12 +38,14 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "save_bookmarks" => Ok(serde_json::json!({ "success": true })),
 
             // Views (Canvas, Drawing, Kanban, Calendar)
-            "open_canvas" | "read_drawing" | "read_kanban" | "read_calendar" => {
-                views::handle_read(payload).await
-            }
-            "save_canvas" | "save_drawing" | "save_kanban" | "save_calendar" => {
-                views::handle_save(payload).await
-            }
+            "open_canvas" => views::handle_open_canvas(payload).await,
+            "save_canvas" => views::handle_save_canvas(payload).await,
+            "read_kanban" => views::handle_read_kanban(payload).await,
+            "save_kanban" => views::handle_save_kanban(payload).await,
+            "read_calendar" => views::handle_read_calendar(payload).await,
+            "save_calendar" => views::handle_save_calendar(payload).await,
+            "read_drawing" => views::handle_read_drawing(payload).await,
+            "save_drawing" => views::handle_save_drawing(payload).await,
 
             // Secondary feature handlers & Telemetry (Graceful fallbacks)
             "list_plugins" => Ok(serde_json::json!([])),
