@@ -70,12 +70,13 @@ if [[ -f "$CONFIG_FILE" ]]; then
   REMOVED=$((REMOVED+1))
 fi
 
-INSTANCE_FILE="$DATA_DIR/instance.json"
-if [[ -f "$INSTANCE_FILE" ]]; then
-  echo "  Removing instance socket: instance.json"
-  rm -f "$INSTANCE_FILE"
-  REMOVED=$((REMOVED+1))
-fi
+for INSTANCE_FILE in "$DATA_DIR"/instance*.json; do
+  if [[ -f "$INSTANCE_FILE" ]]; then
+    echo "  Removing instance socket: $(basename "$INSTANCE_FILE")"
+    rm -f "$INSTANCE_FILE"
+    REMOVED=$((REMOVED+1))
+  fi
+done
 
 for D in "$DATA_DIR/CacheStorage" "$DATA_DIR/WebKitCache"; do
   if [[ -d "$D" ]]; then

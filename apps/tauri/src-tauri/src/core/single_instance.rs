@@ -19,7 +19,8 @@ use crate::config::app_data_dir_from_disk;
 /// frontend raises its window in response (see `main.tsx`).
 pub const FOCUS_EVENT: &str = "app://instance-focus";
 
-const ENDPOINT_FILE: &str = "instance.json";
+/// Relay endpoint file prefix. Scoped per runtime so CEF and Native editions can run side-by-side.
+const ENDPOINT_FILE_PREFIX: &str = "instance";
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(400);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -172,9 +173,14 @@ impl Endpoint {
 }
 
 fn endpoint_path() -> PathBuf {
+    let filename = format!(
+        "{}-{}.json",
+        ENDPOINT_FILE_PREFIX,
+        crate::runtime_adapter::Adapter::runtime_name()
+    );
     app_data_dir_from_disk()
         .unwrap_or_else(std::env::temp_dir)
-        .join(ENDPOINT_FILE)
+        .join(filename)
 }
 
 /// Two-line format: the loopback port, then the token a relaunch must echo. A
