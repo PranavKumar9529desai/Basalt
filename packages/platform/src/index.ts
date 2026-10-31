@@ -1,6 +1,7 @@
 /**
  * @workspace/platform
- * Unified platform transport seam between UI and native desktop host (Electron vs Tauri).
+ * Abstract platform transport seam between UI and native desktop host (Electron vs Tauri).
+ * Strictly decoupled from any desktop framework SDK (CONVENTIONS.md §2.5).
  */
 
 export type UnlistenFn = () => void;
@@ -18,11 +19,10 @@ declare global {
       listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<() => void>;
       platform?: string;
     };
-    __TAURI_INTERNALS__?: unknown;
   }
 }
 
-class ElectronPlatformAdapter implements PlatformBridge {
+class ElectronBridgeAdapter implements PlatformBridge {
   readonly runtime = "electron" as const;
 
   async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -40,50 +40,36 @@ class ElectronPlatformAdapter implements PlatformBridge {
   }
 }
 
-class TauriPlatformAdapter implements PlatformBridge {
-  readonly runtime = "tauri" as const;
-
-  // Platform exception: @tauri-apps/api modules are dynamically imported on demand
-  // only when running within a Tauri host to avoid bundling or runtime errors in Electron.
-  async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<T>(cmd, args);
-  }
-
-  async listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
-    const { listen } = await import("@tauri-apps/api/event");
-    return listen<T>(event, (e) => handler(e.payload));
-  }
-}
-
-class WebFallbackAdapter implements PlatformBridge {
+class FallbackBridgeAdapter implements PlatformBridge {
   readonly runtime = "web" as const;
 
   async invoke<T = unknown>(cmd: string): Promise<T> {
-    console.warn(`[Platform:WebFallback] invoke("${cmd}") called without native host.`);
+    console.warn(`[Platform:Fallback] invoke("${cmd}") called without active desktop bridge.`);
     return null as unknown as T;
   }
 
   async listen(_event: string): Promise<UnlistenFn> {
-    console.warn(`[Platform:WebFallback] listen("${_event}") called without native host.`);
+    console.warn(`[Platform:Fallback] listen("${_event}") called without active desktop bridge.`);
     return () => {};
   }
 }
 
-let activePlatform: PlatformBridge | null = null;
+let activeBridge: PlatformBridge | null = null;
+
+export function setPlatformBridge(bridge: PlatformBridge): void {
+  activeBridge = bridge;
+}
 
 export function getPlatform(): PlatformBridge {
-  if (activePlatform) return activePlatform;
+  if (activeBridge) return activeBridge;
 
+  // Auto-detect Electron environment via window.basalt
   if (typeof window !== "undefined" && window.basalt) {
-    activePlatform = new ElectronPlatformAdapter();
-  } else if (typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window)) {
-    activePlatform = new TauriPlatformAdapter();
-  } else {
-    activePlatform = new WebFallbackAdapter();
+    activeBridge = new ElectronBridgeAdapter();
+    return activeBridge;
   }
 
-  return activePlatform;
+  return new FallbackBridgeAdapter();
 }
 
 export const platform = {

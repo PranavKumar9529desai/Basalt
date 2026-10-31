@@ -42,7 +42,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 views::handle_save(payload).await
             }
 
-            // Secondary feature handlers & Telemetry (No-op fallbacks to prevent unhandled rejection crashes)
+            // Secondary feature handlers & Telemetry (Graceful fallbacks)
             "list_plugins" => Ok(serde_json::json!([])),
             "plan_obsidian_import" => Ok(serde_json::json!({ "status": "none" })),
             "get_tti_marks" => Ok(serde_json::json!({})),
@@ -75,9 +75,18 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
 }
 
 pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
-    match cmd {
-        "get_graph" => graph::handle_get_graph(payload).await,
-        "get_vault_tree" => boot::handle_get_vault_tree(payload).await,
-        other => Err(napi::Error::from_reason(format!("Unknown binary command '{other}'"))),
+    let cmd_string = cmd.to_string();
+    let panic_boundary = std::panic::AssertUnwindSafe(async move {
+        match cmd_string.as_str() {
+            "get_graph" => graph::handle_get_graph(payload).await,
+            "get_vault_tree" => boot::handle_get_vault_tree(payload).await,
+            other => Err(napi::Error::from_reason(format!("Unknown binary command '{other}'"))),
+        }
+    });
+
+    let res = panic_boundary.catch_unwind().await;
+    match res {
+        Ok(inner_res) => inner_res,
+        Err(_) => Err(napi::Error::from_reason(format!("Native panic caught in binary command '{cmd}'"))),
     }
 }

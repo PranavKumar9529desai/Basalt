@@ -28,7 +28,16 @@ pub fn handle_set(payload: Value) -> napi::Result<Value> {
     Ok(serde_json::json!({ "success": true }))
 }
 
-pub fn handle_workspace_save(_payload: Value) -> napi::Result<Value> {
-    // Workspace state saved cleanly
+pub fn handle_workspace_save(payload: Value) -> napi::Result<Value> {
+    let state = get_state();
+    if let Some(root) = state.vault_root.read().as_ref() {
+        let basalt_dir = root.join(".basalt");
+        let _ = std::fs::create_dir_all(&basalt_dir);
+        let path = basalt_dir.join("workspace.json");
+        let snapshot = payload.get("snapshot").unwrap_or(&payload);
+        if let Ok(json) = serde_json::to_string_pretty(snapshot) {
+            let _ = std::fs::write(path, json);
+        }
+    }
     Ok(serde_json::json!({ "success": true }))
 }

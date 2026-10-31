@@ -1,4 +1,5 @@
 use serde_json::Value;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::state::{get_state, resolve_in_vault};
 
@@ -47,11 +48,26 @@ pub async fn handle_save(payload: Value) -> napi::Result<Value> {
         .await
         .map_err(|e| napi::Error::from_reason(format!("Failed to save note '{path}': {e}")))?;
 
-    // Update search index asynchronously
+    let now_mtime = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    // Canonical write choke-point: update in-memory Vault graph and SearchIndex synchronously
+    let vault_opt = state.vault.read().clone();
     let search_opt = state.search.read().clone();
     let rel_path = path.clone();
     let content_clone = content.clone();
+
     tokio::task::spawn_blocking(move || {
+        // 1. In-memory Vault metadata and graph links
+        if let Some(vault_arc) = vault_opt {
+            let mut vault = vault_arc.write();
+            vault.add_note(&rel_path, &content_clone);
+            vault.set_mtime(&rel_path, now_mtime);
+        }
+
+        // 2. Full-text Tantivy search index
         if let Some(search_arc) = search_opt {
             let mut search = search_arc.write();
             let _ = search.update_document(&rel_path, &content_clone, "");
@@ -79,9 +95,16 @@ pub async fn handle_delete(payload: Value) -> napi::Result<Value> {
         if abs.exists() {
             let _ = tokio::fs::remove_file(&abs).await;
         }
+
+        let vault_opt = state.vault.read().clone();
         let search_opt = state.search.read().clone();
         let rel_p = p.clone();
+
         tokio::task::spawn_blocking(move || {
+            if let Some(vault_arc) = vault_opt {
+                let mut vault = vault_arc.write();
+                vault.remove_note(&rel_p);
+            }
             if let Some(search_arc) = search_opt {
                 let mut search = search_arc.write();
                 let _ = search.remove_document(&rel_p);

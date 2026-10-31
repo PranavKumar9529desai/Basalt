@@ -72,11 +72,12 @@ pub async fn handle_file_search(payload: Value) -> napi::Result<Value> {
 pub fn handle_tags(_payload: Value) -> napi::Result<Value> {
     let state = get_state();
     let vault_opt = state.vault.read().clone();
-    let Some(vault) = vault_opt else {
+    let Some(vault_arc) = vault_opt else {
         return Ok(serde_json::json!([]));
     };
 
-    let counts: Vec<serde_json::Value> = vault
+    let counts: Vec<serde_json::Value> = vault_arc
+        .read()
         .tag_counts()
         .into_iter()
         .map(|(tag, count)| serde_json::json!({ "tag": tag, "count": count }))

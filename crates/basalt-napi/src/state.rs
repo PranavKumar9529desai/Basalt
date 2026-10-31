@@ -16,7 +16,7 @@ pub struct AppConfig {
 
 pub struct NapiState {
     pub vault_root: RwLock<Option<PathBuf>>,
-    pub vault: RwLock<Option<Arc<basalt_vault::Vault>>>,
+    pub vault: RwLock<Option<Arc<RwLock<basalt_vault::Vault>>>>,
     pub search: RwLock<Option<Arc<RwLock<basalt_search::SearchState>>>>,
     pub tree_bytes: RwLock<Option<Vec<u8>>>,
     pub graph_bytes: RwLock<Option<Vec<u8>>>,

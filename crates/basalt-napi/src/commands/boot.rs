@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use parking_lot::RwLock;
 use serde_json::Value;
 
 use crate::state::{get_state, save_disk_config};
@@ -54,16 +55,27 @@ pub async fn handle_boot(_payload: Value) -> napi::Result<Value> {
 
     let count = vault_instance.note_count();
     let note_paths = vault_instance.note_paths();
-    *state.vault.write() = Some(Arc::new(vault_instance));
+    *state.vault.write() = Some(Arc::new(RwLock::new(vault_instance)));
     *state.tree_bytes.write() = Some(tree_bytes);
 
     let search_vault_path = p.clone();
     tokio::task::spawn_blocking(move || {
         let search_dir = search_vault_path.join(".basalt").join("search");
         if let Ok(search) = basalt_search::SearchState::open_fast(&search_dir, &search_vault_path, note_paths) {
-            *get_state().search.write() = Some(Arc::new(parking_lot::RwLock::new(search)));
+            *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
+
+    // Restore workspace layout from .basalt/workspace.json if present
+    let workspace_path = p.join(".basalt").join("workspace.json");
+    let workspace_val = if workspace_path.exists() {
+        std::fs::read_to_string(&workspace_path)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_else(|| serde_json::json!({ "version": 1, "pinnedCommands": [] }))
+    } else {
+        serde_json::json!({ "version": 1, "pinnedCommands": [] })
+    };
 
     Ok(serde_json::json!({
         "vault_path": vault_str,
@@ -72,7 +84,7 @@ pub async fn handle_boot(_payload: Value) -> napi::Result<Value> {
         "tree": [],
         "settings": config.settings,
         "vault_settings": {},
-        "workspace": { "version": 1, "pinnedCommands": [] },
+        "workspace": workspace_val,
         "timings": { "boot_total": 12000 },
         "indexing": false,
         "theme_bundle": null
@@ -112,14 +124,14 @@ pub async fn handle_open_vault(payload: Value) -> napi::Result<Value> {
 
     let count = vault_instance.note_count();
     let note_paths = vault_instance.note_paths();
-    *state.vault.write() = Some(Arc::new(vault_instance));
+    *state.vault.write() = Some(Arc::new(RwLock::new(vault_instance)));
     *state.tree_bytes.write() = Some(tree_bytes);
 
     let search_vault_path = path.clone();
     tokio::task::spawn_blocking(move || {
         let search_dir = search_vault_path.join(".basalt").join("search");
         if let Ok(search) = basalt_search::SearchState::open_fast(&search_dir, &search_vault_path, note_paths) {
-            *get_state().search.write() = Some(Arc::new(parking_lot::RwLock::new(search)));
+            *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
 
