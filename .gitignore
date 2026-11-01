@@ -31,3 +31,4 @@ omp-session-*.html
 # Electron packaging outputs (electron-builder) and the staged renderer copy
 /apps/electron/dist-packages/
 /apps/electron/renderer/
+/apps/electron/libbasalt.node

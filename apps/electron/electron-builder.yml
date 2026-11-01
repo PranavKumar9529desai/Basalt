@@ -27,9 +27,12 @@ extraResources:
   - from: ../../target/release/libbasalt.node
     to: native/libbasalt.node
 linux:
+  # AppImage is the default shipping target: it builds on any host.
+  # The deb target needs fpm, whose bundled ruby links libcrypt.so.1 — present
+  # on Debian/Ubuntu, absent on Arch (install libxcrypt-compat). Build deb on
+  # Ubuntu CI or after installing that package via `bun run package:deb`.
   target:
     - AppImage
-    - deb
   category: Utility
   maintainer: Basalt
   icon: build/icon.png
