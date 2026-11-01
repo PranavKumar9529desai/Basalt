@@ -64,6 +64,34 @@ async function bootApplication() {
     console.log(`[Renderer Console] ${message} (${sourceId}:${line})`);
   });
 
+  // A failed top-level load renders Chromium's bare "Not Found" page, which is
+  // indistinguishable from a broken bundle. Log the cause and replace the page
+  // with a self-describing diagnostic so the missing path is visible on screen.
+  mainWindow.webContents.on(
+    'did-fail-load',
+    (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+      if (!isMainFrame) return;
+      console.error(
+        `[Renderer] did-fail-load code=${errorCode} desc=${errorDescription} url=${validatedURL}`,
+      );
+      const detail = [
+        'Basalt could not load its UI.',
+        `URL: ${validatedURL}`,
+        `Error: ${errorCode} ${errorDescription}`,
+        `app.isPackaged: ${app.isPackaged}`,
+        `app.getAppPath(): ${app.getAppPath()}`,
+        `resourcesPath: ${process.resourcesPath}`,
+      ].join('\n');
+      const html =
+        '<body style="font:14px monospace;background:#111;color:#eee;padding:24px;white-space:pre-wrap">' +
+        detail +
+        '</body>';
+      void mainWindow.webContents.loadURL(
+        'data:text/html;charset=utf-8,' + encodeURIComponent(html),
+      );
+    },
+  );
+
   // Wire universal RPC router and streaming asset protocol
   setupRpcRouter(() => mainWindow);
   setupAssetProtocol(getActiveVaultRoot);
@@ -84,6 +112,7 @@ async function bootApplication() {
     // `src/main` directory, which does not exist on an installed machine.
     // `app.getAppPath()` is the asar root in a packaged build.
     const packagedIndex = path.join(app.getAppPath(), 'renderer/index.html');
+    console.log(`[Renderer] packaged index: ${packagedIndex} (exists=${fs.existsSync(packagedIndex)})`);
     await mainWindow.loadFile(packagedIndex);
   } else {
     const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
@@ -93,10 +122,26 @@ async function bootApplication() {
       // `app.getAppPath()` is `apps/electron`; the renderer build lives beside it.
       // Avoids counting `..` levels, which silently resolved to apps/apps/tauri.
       const indexPath = path.join(app.getAppPath(), '../tauri/dist/index.html');
-      if (fs.existsSync(indexPath)) {
+      const indexExists = fs.existsSync(indexPath);
+      console.log(`[Renderer] dev fallback: ${indexPath} (exists=${indexExists}), devUrl=${devUrl}`);
+      if (indexExists) {
         await mainWindow.loadFile(indexPath);
       } else {
-        await mainWindow.loadURL(`data:text/html,<h2>Waiting for Vite dev server at ${devUrl}...</h2>`);
+        const missing = [
+          `Basalt could not find a renderer bundle.`,
+          `Dev server: ${devUrl} (not reachable)`,
+          `Expected bundle: ${indexPath}`,
+          ``,
+          `Build it with: bun run build:frontend`,
+        ].join('\n');
+        await mainWindow.loadURL(
+          'data:text/html;charset=utf-8,' +
+            encodeURIComponent(
+              '<body style="font:14px monospace;background:#111;color:#eee;padding:24px;white-space:pre-wrap">' +
+                missing +
+                '</body>',
+            ),
+        );
       }
     }
   }
