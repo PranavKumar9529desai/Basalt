@@ -256,8 +256,8 @@ export function triggerCircularThemeReveal(
 }
 
 /**
- * Run the root clone/WAAPI reveal; `onComplete` applies and persists the theme.
- * Reduced-motion, unsupported-animation, and setup failures complete immediately.
+ * Run the native View Transition reveal; `onComplete` applies and persists the theme.
+ * Reduced-motion, unsupported environments, or failures complete immediately without cloning.
  */
 export function runThemeTransition(
   themeId: ThemeId,
@@ -285,13 +285,6 @@ export function runThemeTransition(
   const supportsReducedMotion =
     typeof window !== "undefined" &&
     Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  const rootEl =
-    typeof document !== "undefined" ? document.getElementById("root") : null;
-  const supportsAnimate =
-    typeof document !== "undefined" &&
-    typeof document.body?.animate === "function" &&
-    !supportsReducedMotion &&
-    Boolean(rootEl);
 
   // Hide modal DOM immediately so neither snapshot nor live view shows the picker.
   const modalEl =
@@ -306,7 +299,7 @@ export function runThemeTransition(
     return;
   }
 
-  // 1. Native Chromium CEF View Transitions API (Zero DOM cloning)
+  // 1. Native View Transitions API (Zero DOM cloning)
   type ViewTransitionDoc = Document & {
     startViewTransition?: (callback: () => Promise<void> | void) => {
       ready?: Promise<void>;
@@ -344,53 +337,6 @@ export function runThemeTransition(
     }
   }
 
-  // 2. DOM-cloning Fallback (for environments without startViewTransition, e.g. jsdom)
-  if (supportsAnimate && rootEl) {
-    try {
-      const clone = rootEl.cloneNode(true) as HTMLElement;
-      clone.id = "basalt-theme-reveal-clone";
-      applyThemeAttributes(clone, themeId);
-
-      // Remove modal from clone if present.
-      const clonedModal = clone.querySelector(`#${THEME_PICKER_MODAL_ID}`);
-      if (clonedModal) {
-        clonedModal.remove();
-      }
-
-      Object.assign(clone.style, {
-        position: "fixed",
-        inset: "0",
-        zIndex: "99990",
-        pointerEvents: "none",
-        overflow: "hidden",
-        clipPath: startClip,
-        willChange: "clip-path",
-      });
-
-      document.body.appendChild(clone);
-
-      const anim = clone.animate(
-        [{ clipPath: startClip }, { clipPath: endClip }],
-        { duration, easing, fill: "forwards" },
-      );
-
-      let finalized = false;
-      const finalize = () => {
-        if (finalized) return;
-        finalized = true;
-        onComplete();
-        if (clone.parentNode) {
-          clone.parentNode.removeChild(clone);
-        }
-      };
-
-      anim.onfinish = finalize;
-      setTimeout(finalize, duration + 50);
-    } catch {
-      onComplete();
-    }
-  } else {
-    // Synchronous fallback (reduced motion or test environments).
-    onComplete();
-  }
+  // 2. Instant fallback (for environments without startViewTransition, e.g. older WebKitGTK, jsdom)
+  onComplete();
 }

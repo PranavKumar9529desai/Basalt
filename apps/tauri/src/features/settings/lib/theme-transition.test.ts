@@ -33,6 +33,12 @@ import {
   THEME_TRANSITION_DURATION_MS,
   triggerCircularThemeReveal,
 } from "./theme-transition";
+type TestViewTransitionDoc = Omit<Document, "startViewTransition"> & {
+  startViewTransition?: ((callback: () => Promise<void> | void) => {
+    ready?: Promise<void>;
+    finished?: Promise<void>;
+  }) | undefined;
+};
 
 function resetStore() {
   useLiveThemePreviewStore.setState({
@@ -41,7 +47,7 @@ function resetStore() {
     candidateThemeId: null,
   });
   document.documentElement.removeAttribute("data-theme");
-  delete document.documentElement.dataset.themeMode;
+  delete (document.documentElement.dataset as Record<string, string | undefined>).themeMode;
 }
 
 function appendRoot() {
@@ -76,15 +82,11 @@ describe("theme transition", () => {
     expect(document.documentElement.dataset.themeMode).toBe("light");
   });
 
-  it("commits the theme after the root clone reveal finishes", () => {
+  it("commits the theme synchronously without DOM cloning when startViewTransition is unsupported", () => {
     const root = appendRoot();
     const modal = document.createElement("div");
     modal.id = THEME_PICKER_MODAL_ID;
     root.appendChild(modal);
-
-    const mockAnimate = vi.fn().mockReturnValue({ onfinish: null });
-    const originalAnimate = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = mockAnimate;
 
     try {
       const { open, setCandidate, commit } =
@@ -94,44 +96,104 @@ describe("theme transition", () => {
 
       commit({ x: 200, y: 150 });
 
-      const clone = document.getElementById("basalt-theme-reveal-clone");
-      expect(clone).toBeTruthy();
-      expect(clone?.getAttribute("data-theme")).toBe("catppuccin-mocha");
-      expect(clone?.querySelector(`#${THEME_PICKER_MODAL_ID}`)).toBeNull();
+      // Zero DOM clone allocated
+      expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
       expect(modal.style.display).toBe("none");
-      expect(mockAnimate).toHaveBeenCalled();
-      expect(setSetting).not.toHaveBeenCalled();
       expect(useLiveThemePreviewStore.getState().isOpen).toBe(false);
 
-      const animation = mockAnimate.mock.results[0]?.value;
-      if (animation && typeof animation.onfinish === "function") {
-        animation.onfinish();
-      }
-
+      // Commits synchronously
       expect(setSetting).toHaveBeenCalledWith("theme", "catppuccin-mocha");
       expect(document.documentElement.getAttribute("data-theme")).toBe(
         "catppuccin-mocha",
       );
-      expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
     } finally {
-      HTMLElement.prototype.animate = originalAnimate;
       root.remove();
     }
   });
 
-  it("uses linear easing when commit selects the star reveal shape", () => {
+  it("delegates to document.startViewTransition and animates root when supported", async () => {
+    const root = appendRoot();
+    const modal = document.createElement("div");
+    modal.id = THEME_PICKER_MODAL_ID;
+    root.appendChild(modal);
+
+    const { promise: readyPromise, resolve: transitionReadyResolve } =
+      Promise.withResolvers<void>();
+    const startViewTransitionSpy = vi.fn((cb: () => void) => {
+      cb();
+      return {
+        ready: readyPromise,
+        finished: Promise.resolve(),
+      };
+    });
+    const testDoc = document as unknown as TestViewTransitionDoc;
+    testDoc.startViewTransition = startViewTransitionSpy;
+    const mockAnimate = vi.fn().mockReturnValue({ onfinish: null });
+    const originalAnimate = document.documentElement.animate;
+    document.documentElement.animate = mockAnimate;
+
+    try {
+      const { open, setCandidate, commit } =
+        useLiveThemePreviewStore.getState();
+      open("dark" as ThemeId);
+      setCandidate("catppuccin-mocha" as ThemeId);
+
+      commit({ x: 200, y: 150 });
+
+      expect(startViewTransitionSpy).toHaveBeenCalled();
+      expect(setSetting).toHaveBeenCalledWith("theme", "catppuccin-mocha");
+      expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
+
+      transitionReadyResolve();
+      await readyPromise;
+
+      expect(mockAnimate).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            clipPath: expect.stringContaining("circle("),
+          }),
+        ]),
+        expect.objectContaining({
+          duration: THEME_TRANSITION_DURATION_MS,
+          pseudoElement: "::view-transition-new(root)",
+        }),
+      );
+    } finally {
+      testDoc.startViewTransition = undefined;
+      document.documentElement.animate = originalAnimate;
+      root.remove();
+    }
+  });
+
+  it("uses linear easing when native view transition selects the star reveal shape", async () => {
     vi.mocked(getSetting).mockImplementation((key: string) =>
       key === "themeTransitionShape" ? "star" : "",
     );
     const root = appendRoot();
+
+    const { promise: readyPromise, resolve: transitionReadyResolve } =
+      Promise.withResolvers<void>();
+    const startViewTransitionSpy = vi.fn((cb: () => void) => {
+      cb();
+      return {
+        ready: readyPromise,
+        finished: Promise.resolve(),
+      };
+    });
+    const testDoc = document as unknown as TestViewTransitionDoc;
+    testDoc.startViewTransition = startViewTransitionSpy;
     const mockAnimate = vi.fn().mockReturnValue({ onfinish: null });
-    const originalAnimate = HTMLElement.prototype.animate;
-    HTMLElement.prototype.animate = mockAnimate;
+    const originalAnimate = document.documentElement.animate;
+    document.documentElement.animate = mockAnimate;
 
     try {
       const { open, commit } = useLiveThemePreviewStore.getState();
       open("dark" as ThemeId);
       commit({ x: 300, y: 200 });
+
+      expect(startViewTransitionSpy).toHaveBeenCalled();
+      transitionReadyResolve();
+      await readyPromise;
 
       expect(mockAnimate).toHaveBeenCalledWith(
         expect.arrayContaining([
@@ -142,15 +204,12 @@ describe("theme transition", () => {
         expect.objectContaining({
           easing: "linear",
           duration: THEME_TRANSITION_DURATION_MS,
+          pseudoElement: "::view-transition-new(root)",
         }),
       );
-
-      const animation = mockAnimate.mock.results[0]?.value;
-      if (animation && typeof animation.onfinish === "function") {
-        animation.onfinish();
-      }
     } finally {
-      HTMLElement.prototype.animate = originalAnimate;
+      testDoc.startViewTransition = undefined;
+      document.documentElement.animate = originalAnimate;
       root.remove();
       vi.mocked(getSetting).mockImplementation((key: string) =>
         key === "themeTransitionShape" ? "circle" : "",
@@ -186,36 +245,19 @@ describe("theme transition", () => {
     }
   });
 
-  it("completes synchronously when WAAPI is unavailable", () => {
+  it("completes synchronously when setting up startViewTransition throws", () => {
     const root = appendRoot();
-    const originalAnimate = HTMLElement.prototype.animate;
+    const testDoc = document as TestViewTransitionDoc;
+    testDoc.startViewTransition = vi.fn(() => {
+      throw new Error("startViewTransition rejected");
+    });
     const complete = vi.fn();
-    HTMLElement.prototype.animate =
-      undefined as unknown as typeof HTMLElement.prototype.animate;
-
     try {
       runThemeTransition("dark" as ThemeId, "circle", undefined, complete);
       expect(complete).toHaveBeenCalledOnce();
       expect(document.getElementById("basalt-theme-reveal-clone")).toBeNull();
     } finally {
-      HTMLElement.prototype.animate = originalAnimate;
-      root.remove();
-    }
-  });
-
-  it("completes synchronously when setting up the animation throws", () => {
-    const root = appendRoot();
-    const originalAnimate = HTMLElement.prototype.animate;
-    const complete = vi.fn();
-    HTMLElement.prototype.animate = vi.fn(() => {
-      throw new Error("animation setup failed");
-    });
-
-    try {
-      runThemeTransition("dark" as ThemeId, "circle", undefined, complete);
-      expect(complete).toHaveBeenCalledOnce();
-    } finally {
-      HTMLElement.prototype.animate = originalAnimate;
+      delete testDoc.startViewTransition;
       root.remove();
     }
   });
