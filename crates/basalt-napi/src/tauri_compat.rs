@@ -41,8 +41,14 @@ pub struct AppPathResolver;
 
 impl AppPathResolver {
     #[inline]
+    /// Mirrors Tauri's `app_data_dir()` on Linux: `$XDG_DATA_HOME/<identifier>`.
+    /// The identifier MUST match `core::config::APP_IDENTIFIER`, otherwise the
+    /// persisted vault list is looked for in the wrong directory and boot
+    /// silently reports `no_vault` even though a vault was opened before.
     pub fn app_data_dir(&self) -> Result<std::path::PathBuf, String> {
-        dirs::data_dir().map(|d| d.join("basalt")).ok_or_else(|| "no data dir".to_string())
+        dirs::data_dir()
+            .map(|d| d.join(crate::core::config::APP_IDENTIFIER))
+            .ok_or_else(|| "no data dir".to_string())
     }
     #[inline]
     pub fn home_dir(&self) -> Result<std::path::PathBuf, String> {
@@ -57,9 +63,40 @@ impl AppPathResolver {
     }
 }
 
+/// Event emission across the N-API seam.
+///
+/// Tauri delivered `app.emit(...)` to the renderer through its own IPC. In
+/// Electron the equivalent is `webContents.send`. This holds the JS callback
+/// registered from the main process; every `emit()` serializes the payload and
+/// hands it over on the Node thread.
+static EVENT_EMITTER: std::sync::Mutex<
+    Option<napi::threadsafe_function::ThreadsafeFunction<String>>,
+> = std::sync::Mutex::new(None);
+
+/// Register the renderer-facing event sink. Called once from Electron main.
+pub fn set_event_emitter(cb: napi::threadsafe_function::ThreadsafeFunction<String>) {
+    *EVENT_EMITTER.lock().unwrap_or_else(|e| e.into_inner()) = Some(cb);
+}
+
+/// Deliver one event to the renderer. No-op until an emitter is registered,
+/// which keeps headless tests and the boot path before window creation safe.
+pub fn emit_event<S: serde::Serialize>(event: &str, payload: S) {
+    let payload = serde_json::to_value(payload).unwrap_or(serde_json::Value::Null);
+    let envelope = serde_json::json!({ "event": event, "payload": payload }).to_string();
+    if let Some(cb) = EVENT_EMITTER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        // `ThreadsafeFunction` defaults to `ErrorStrategy::CalleeHandled`, so
+        // the argument is a `Result`; the JS sink receives `(err, envelope)`.
+        let _ = cb.call(
+            Ok(envelope),
+            napi::threadsafe_function::ThreadsafeFunctionCallMode::NonBlocking,
+        );
+    }
+}
+
 pub trait Emitter {
     #[inline]
-    fn emit<S: serde::Serialize>(&self, _event: &str, _payload: S) -> Result<(), String> {
+    fn emit<S: serde::Serialize>(&self, event: &str, payload: S) -> Result<(), String> {
+        emit_event(event, payload);
         Ok(())
     }
 }
@@ -105,7 +142,10 @@ impl Window {
     #[inline]
     pub fn close(&self) -> Result<(), String> { Ok(()) }
     #[inline]
-    pub fn emit<S: serde::Serialize>(&self, _event: &str, _payload: S) -> Result<(), String> { Ok(()) }
+    pub fn emit<S: serde::Serialize>(&self, event: &str, payload: S) -> Result<(), String> {
+        emit_event(event, payload);
+        Ok(())
+    }
 }
 
 pub mod ipc {

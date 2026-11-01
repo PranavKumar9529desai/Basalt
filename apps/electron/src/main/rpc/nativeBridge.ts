@@ -2,11 +2,14 @@ import { app } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 
+type EventSink = (err: Error | null, envelopeJson: string) => void;
+
 interface BasaltNativeAddon {
   initApp(): string;
   trimMemory(): void;
   invoke(command: string, payload: unknown): Promise<unknown>;
   invokeBinary(command: string, payload: unknown): Promise<Buffer>;
+  setEventEmitter(callback: EventSink): void;
 }
 
 function resolveNativeBinary(): BasaltNativeAddon {
@@ -54,6 +57,27 @@ class NativeBridge {
 
   trimMemory(): void {
     this.getAddon().trimMemory();
+  }
+
+  /**
+   * Install the Rust-to-renderer event sink. The N-API threadsafe function
+   * uses `ErrorStrategy::CalleeHandled`, so the callback receives `(err, json)`.
+   */
+  setEventEmitter(
+    sink: (event: string, payload: unknown) => void,
+  ): void {
+    this.getAddon().setEventEmitter((err, envelopeJson) => {
+      if (err) {
+        console.error('[NativeBridge] event emitter error:', err);
+        return;
+      }
+      try {
+        const { event, payload } = JSON.parse(envelopeJson);
+        sink(event, payload);
+      } catch (parseError) {
+        console.error('[NativeBridge] bad event envelope:', parseError);
+      }
+    });
   }
 }
 

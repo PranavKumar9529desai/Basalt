@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createApplicationWindow } from './window';
 import { setupRpcRouter } from './rpc';
+import { nativeBridge } from './rpc/nativeBridge';
 import { registerAssetSchemes, setupAssetProtocol } from './protocol';
 
 // Register custom schemes as privileged before app.whenReady()
@@ -66,6 +67,15 @@ async function bootApplication() {
   // Wire universal RPC router and streaming asset protocol
   setupRpcRouter(() => mainWindow);
   setupAssetProtocol(getActiveVaultRoot);
+
+  // Forward Rust-emitted events (`vault://*`) to the renderer. Replaces the
+  // Tauri emitter; the preload exposes `basalt.listen(event, handler)` which
+  // is backed by `ipcRenderer.on`.
+  nativeBridge.setEventEmitter((event, payload) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(event, payload);
+    }
+  });
   // Connect to Vite dev server or production bundle
   const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
   try {

@@ -67,6 +67,12 @@ pub fn init_app() -> napi::Result<String> {
         let _ = PROCESS_EPOCH_MS.set(epoch.as_millis() as u64);
     }
     let state = get_state();
+    // The persisted vault list lives in `config.json` under the app data dir.
+    // Without this load `AppState::default()` keeps an empty vault list and
+    // `boot` reports `no_vault` even when a vault was opened in a prior run.
+    let app = tauri_compat::AppHandle::default();
+    let initial_config = core::config::load_config(&app);
+    *state.config.write() = initial_config;
     core::watcher::start_search_flusher(state);
     Ok("Basalt native engine initialized".to_string())
 }
@@ -77,6 +83,17 @@ pub fn trim_memory() -> napi::Result<()> {
     unsafe {
         libc::malloc_trim(0);
     }
+    Ok(())
+}
+
+/// Register the renderer event sink. Electron main calls this once with a
+/// callback that forwards each envelope to `webContents.send`, replacing the
+/// Tauri emitter that used to deliver `vault://*` events.
+#[napi]
+pub fn set_event_emitter(
+    callback: napi::threadsafe_function::ThreadsafeFunction<String>,
+) -> napi::Result<()> {
+    tauri_compat::set_event_emitter(callback);
     Ok(())
 }
 

@@ -180,6 +180,23 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 let res = get_unresolved_links(st)?;
                 Ok(serde_json::to_value(res)?)
             }
+            "get_tti_marks" => {
+                let res = get_tti_marks();
+                Ok(serde_json::to_value(res)?)
+            }
+            "get_nav_marks" => {
+                let res = get_nav_marks();
+                Ok(serde_json::to_value(res)?)
+            }
+            "get_clock_anchor" => {
+                let res = get_clock_anchor();
+                Ok(serde_json::to_value(res)?)
+            }
+            "save_workspace_snapshot" => {
+                let snapshot: basalt_types::WorkspaceSnapshot = serde_json::from_value(payload).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+                save_workspace_snapshot(snapshot, st)?;
+                Ok(serde_json::json!({ "success": true }))
+            }
             "classify_entry" => {
                 let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
                 let res = classify_entry(path.to_string(), st)?;
@@ -284,13 +301,22 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 let res = create_untitled_canvas(parent, st)?;
                 Ok(serde_json::to_value(res)?)
             }
-            "get_graph" => {
-                let res = get_graph(st).await?;
-                Ok(serde_json::json!({ "data": res.0 }))
+            "get_tti_marks" => {
+                let res = get_tti_marks();
+                Ok(serde_json::to_value(res)?)
             }
-            "get_vault_tree" => {
-                let res = get_vault_tree(st)?;
-                Ok(serde_json::json!({ "data": res.0 }))
+            "get_nav_marks" => {
+                let res = get_nav_marks();
+                Ok(serde_json::to_value(res)?)
+            }
+            "get_clock_anchor" => {
+                let res = get_clock_anchor();
+                Ok(serde_json::to_value(res)?)
+            }
+            "save_workspace_snapshot" => {
+                let snapshot: basalt_types::WorkspaceSnapshot = serde_json::from_value(payload).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+                save_workspace_snapshot(snapshot, st)?;
+                Ok(serde_json::json!({ "success": true }))
             }
             "classify_entry" => {
                 let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
@@ -317,6 +343,144 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 dev_console(msg.to_string());
                 Ok(serde_json::json!({ "success": true }))
             }
+            // ── Settings, snippets, bookmarks ──
+            "set_setting" => {
+                let key = payload.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                let value = payload.get("value").cloned().unwrap_or(Value::Null);
+                set_setting(key.to_string(), value, st, crate::tauri::AppHandle::default())?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+            "list_snippets" => {
+                let res = list_snippets(st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "set_snippet_enabled" => {
+                let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                let enabled = payload.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
+                let res = set_snippet_enabled(id.to_string(), enabled, st, crate::tauri::AppHandle::default())?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "load_bookmarks" => {
+                let res = load_bookmarks(st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "save_bookmarks" => {
+                let data = payload.get("data").cloned().unwrap_or(Value::Null);
+                save_bookmarks(st, data)?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+
+            // ── Obsidian import (onboarding) ──
+            "plan_obsidian_import" => {
+                let force = payload.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+                let res = plan_obsidian_import(st, force).await?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "apply_obsidian_import" => {
+                let expected_generation = payload.get("expectedGeneration").or_else(|| payload.get("expected_generation")).and_then(|v| v.as_u64()).unwrap_or(0);
+                let force = payload.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
+                let res = apply_obsidian_import(st, crate::tauri::AppHandle::default(), expected_generation, force).await?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "revert_obsidian_import" => {
+                let expected_generation = payload.get("expectedGeneration").or_else(|| payload.get("expected_generation")).and_then(|v| v.as_u64()).unwrap_or(0);
+                let res = revert_obsidian_import(st, crate::tauri::AppHandle::default(), expected_generation)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "dismiss_obsidian_import" => {
+                let expected_generation = payload.get("expectedGeneration").or_else(|| payload.get("expected_generation")).and_then(|v| v.as_u64()).unwrap_or(0);
+                dismiss_obsidian_import(st, expected_generation)?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+
+            // ── Assets ──
+            "get_assets" => { let res = get_assets(st)?; Ok(serde_json::to_value(res)?) }
+            "get_asset_audit" => { let res = get_asset_audit(st)?; Ok(serde_json::to_value(res)?) }
+            "cleanup_assets" => { let res = cleanup_assets(st)?; Ok(serde_json::to_value(res)?) }
+            "reorganize_assets" => { let res = reorganize_assets(st)?; Ok(serde_json::to_value(res)?) }
+            "save_attachment" => {
+                let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let data: Vec<u8> = serde_json::from_value(payload.get("data").cloned().unwrap_or(Value::Array(vec![]))).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+                let note_path = payload.get("notePath").or_else(|| payload.get("note_path")).and_then(|v| v.as_str()).map(str::to_string);
+                let rgba: Option<crate::commands::assets::save::RgbaSize> = payload.get("rgba").and_then(|v| serde_json::from_value(v.clone()).ok());
+                let res = save_attachment(name.to_string(), data, note_path, rgba, st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "copy_attachment_from_path" => {
+                let source_path = payload.get("sourcePath").or_else(|| payload.get("source_path")).and_then(|v| v.as_str()).unwrap_or("");
+                let note_path = payload.get("notePath").or_else(|| payload.get("note_path")).and_then(|v| v.as_str()).map(str::to_string);
+                let res = copy_attachment_from_path(source_path.to_string(), note_path, st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+
+            // ── Deleted-file recovery ──
+            "list_deleted_files" => {
+                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                let res = list_deleted_files(path.to_string(), st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "get_deleted_file" => {
+                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                let timestamp = payload.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0);
+                let res = get_deleted_file(path.to_string(), timestamp, st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "restore_deleted_file" => {
+                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                let timestamp = payload.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0);
+                restore_deleted_file(crate::tauri::AppHandle::default(), path.to_string(), timestamp, st)?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+            "list_all_deleted_file_paths" => { let res = list_all_deleted_file_paths(st)?; Ok(serde_json::to_value(res)?) }
+            "purge_expired_deleted_files" => {
+                let max_age_secs = payload.get("maxAgeSecs").or_else(|| payload.get("max_age_secs")).and_then(|v| v.as_u64());
+                let res = purge_expired_deleted_files(max_age_secs, st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+
+            // ── Workspace snapshots & named workspaces ──
+            "get_workspace_snapshot" => { let res = get_workspace_snapshot(st)?; Ok(serde_json::to_value(res)?) }
+            "list_named_workspaces" => { let res = list_named_workspaces(st)?; Ok(serde_json::to_value(res)?) }
+            "load_named_workspace" => {
+                let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let res = load_named_workspace(name.to_string(), st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "save_named_workspace" => {
+                let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let value = payload.get("value").cloned().unwrap_or(Value::Null);
+                save_named_workspace(name.to_string(), value, st)?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+            "delete_named_workspace" => {
+                let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let res = delete_named_workspace(name.to_string(), st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+
+            // ── Templates & periodic notes ──
+            "list_templates" => { let res = list_templates(st)?; Ok(serde_json::to_value(res)?) }
+            "read_template" => {
+                let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let res = read_template(name.to_string(), st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "open_daily_note" => {
+                let parent = payload.get("parent").and_then(|v| v.as_str()).map(str::to_string);
+                let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let content = payload.get("content").and_then(|v| v.as_str()).unwrap_or("");
+                let res = open_daily_note(parent, name.to_string(), content.to_string(), st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+
+            // ── Notes ──
+            "rename_note" => {
+                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+                let new_name = payload.get("newName").or_else(|| payload.get("new_name")).and_then(|v| v.as_str()).unwrap_or("");
+                let res = rename_note(path.to_string(), new_name.to_string(), st)?;
+                Ok(serde_json::to_value(res)?)
+            }
+
             _ => Err(napi::Error::from_reason(format!("Unknown command: {}", cmd))),
         }
     });
@@ -324,5 +488,16 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
 }
 
 pub async fn route_invoke_binary(cmd: &str, _payload: Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
-    Err(napi::Error::from_reason(format!("invoke_binary not implemented: {}", cmd)))
+    let st = crate::State(crate::get_state());
+    match cmd {
+        "get_graph" => {
+            let res = get_graph(st).await?;
+            Ok(napi::bindgen_prelude::Buffer::from(res.0))
+        }
+        "get_vault_tree" => {
+            let res = get_vault_tree(st)?;
+            Ok(napi::bindgen_prelude::Buffer::from(res.0))
+        }
+        _ => Err(napi::Error::from_reason(format!("Unknown binary command: {}", cmd))),
+    }
 }

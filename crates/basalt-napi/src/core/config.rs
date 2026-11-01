@@ -42,7 +42,7 @@ pub fn load_config(app: &crate::tauri::AppHandle) -> AppConfig {
 
 
 /// Must stay in sync with the `identifier` in tauri.conf.json.
-const APP_IDENTIFIER: &str = "com.basalt.desktop";
+pub(crate) const APP_IDENTIFIER: &str = "com.basalt.desktop";
 
 /// Pre-handle app data directory, resolved exactly as `config_path()` resolves
 /// it: the pre-paint splash colour (`theme_from_disk`) and the single-instance

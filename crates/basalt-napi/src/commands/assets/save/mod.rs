@@ -5,7 +5,7 @@ mod commands;
 mod dates;
 mod pipeline;
 
-pub use commands::{copy_attachment_from_path, save_attachment};
+pub use commands::{copy_attachment_from_path, save_attachment, RgbaSize};
 pub(crate) use dates::file_mtime_date;
 
 // Keep the pipeline internals nameable from the shared test module below.
