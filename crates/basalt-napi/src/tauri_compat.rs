@@ -1,4 +1,4 @@
-use std::future::Future;
+
 
 #[derive(Clone, Copy)]
 pub struct State<'r, T: ?Sized>(pub &'r T);
@@ -19,25 +19,18 @@ impl<'r, T> State<'r, T> {
 }
 
 #[derive(Clone, Default)]
-pub struct AppHandle;
+pub struct AppHandle {}
 
 impl AppHandle {
-    #[inline]
-    fn path(&self) -> AppPathResolver {
-        AppPathResolver
-    }
     #[inline]
     pub fn dialog(&self) -> DialogExt {
         DialogExt
     }
-    #[inline]
-    fn state<T: 'static>(&self) -> State<'static, crate::AppState> {
-        State(crate::get_state())
-    }
 }
 
 #[derive(Clone, Default)]
-pub struct AppPathResolver;
+pub struct AppPathResolver {}
+
 
 impl AppPathResolver {
     #[inline]
@@ -81,15 +74,22 @@ pub fn set_event_emitter(cb: napi::threadsafe_function::ThreadsafeFunction<Strin
 /// Deliver one event to the renderer. No-op until an emitter is registered,
 /// which keeps headless tests and the boot path before window creation safe.
 pub fn emit_event<S: serde::Serialize>(event: &str, payload: S) {
-    let payload = serde_json::to_value(payload).unwrap_or(serde_json::Value::Null);
-    let envelope = serde_json::json!({ "event": event, "payload": payload }).to_string();
-    if let Some(cb) = EVENT_EMITTER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        // `ThreadsafeFunction` defaults to `ErrorStrategy::CalleeHandled`, so
-        // the argument is a `Result`; the JS sink receives `(err, envelope)`.
-        let _ = cb.call(
-            Ok(envelope),
-            napi::threadsafe_function::ThreadsafeFunctionCallMode::NonBlocking,
-        );
+    #[cfg(not(test))]
+    {
+        let payload = serde_json::to_value(payload).unwrap_or(serde_json::Value::Null);
+        let envelope = serde_json::json!({ "event": event, "payload": payload }).to_string();
+        if let Some(cb) = EVENT_EMITTER.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            // `ThreadsafeFunction` defaults to `ErrorStrategy::CalleeHandled`, so
+            // the argument is a `Result`; the JS sink receives `(err, envelope)`.
+            let _ = cb.call(
+                Ok(envelope),
+                napi::threadsafe_function::ThreadsafeFunctionCallMode::NonBlocking,
+            );
+        }
+    }
+    #[cfg(test)]
+    {
+        let _ = (event, payload);
     }
 }
 
@@ -102,21 +102,24 @@ pub trait Emitter {
 }
 impl Emitter for AppHandle {}
 
-pub trait Manager {
-    #[inline]
-    fn app_handle(&self) -> &AppHandle {
-        &AppHandle
-    }
+pub trait Manager: 'static {
+    fn app_handle(&self) -> &AppHandle;
     #[inline]
     fn path(&self) -> AppPathResolver {
-        AppPathResolver
+        AppPathResolver {}
     }
     #[inline]
     fn state<T: 'static>(&self) -> State<'static, crate::AppState> {
         State(crate::get_state())
     }
 }
-impl Manager for AppHandle {}
+
+impl Manager for AppHandle {
+    #[inline]
+    fn app_handle(&self) -> &AppHandle {
+        self
+    }
+}
 
 pub struct DialogExt;
 impl DialogExt {

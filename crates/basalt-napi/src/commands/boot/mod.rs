@@ -217,21 +217,9 @@ fn stamp_ui_marks(timings: &mut std::collections::HashMap<String, u64>) {
 /// Current spawn-relative UI marks (µs since PROCESS_START). Safe to call
 /// again at report-write time — page_load/focus can land after `boot` returns.
 pub fn collect_ui_marks() -> Vec<(String, u64)> {
-    let mut out = Vec::new();
-    for (key, mark) in [
-        ("rust:setup_enter", &crate::SETUP_ENTER),
-        ("rust:setup_exit", &crate::SETUP_EXIT),
-        ("rust:runtime_configured", &crate::RUNTIME_CONFIGURED),
-        ("rust:builder_ready", &crate::BUILDER_READY),
-        ("rust:window_ready", &crate::WINDOW_READY),
-        ("rust:page_load_started", &crate::PAGE_LOAD_STARTED),
-        ("rust:page_load_finished", &crate::PAGE_LOAD_FINISHED),
-        ("rust:window_mapped", &crate::WINDOW_MAPPED),
-        ("rust:window_shown", &crate::WINDOW_SHOWN),
-    ] {
-        // TTI marks are Tauri-specific; no-op in Electron
-    }
-    out
+    // Rust window lifecycle marks were Tauri-specific; in Electron,
+    // window creation and renderer load timings are measured in the host/renderer process.
+    Vec::new()
 }
 
 /// TTI report helper: re-read UI marks after first paint so late events

@@ -1,4 +1,3 @@
-use futures::FutureExt;
 use serde_json::Value;
 
 use super::*;
@@ -281,55 +280,13 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 let existing_markdown = payload.get("existingMarkdown").or_else(|| payload.get("existing_markdown")).and_then(|v| v.as_str()).map(str::to_string);
                 Ok(Value::String(serialize_drawing(data_json.to_string(), existing_markdown)))
             }
-            "create_untitled_drawing" => {
-                let parent = payload.get("parent").and_then(|v| v.as_str()).map(str::to_string);
-                let res = create_untitled_drawing(parent, st)?;
-                Ok(serde_json::to_value(res)?)
-            }
-            "create_untitled_kanban" => {
-                let parent = payload.get("parent").and_then(|v| v.as_str()).map(str::to_string);
-                let res = create_untitled_kanban(parent, st)?;
-                Ok(serde_json::to_value(res)?)
-            }
-            "create_untitled_calendar" => {
-                let parent = payload.get("parent").and_then(|v| v.as_str()).map(str::to_string);
-                let res = create_untitled_calendar(parent, st)?;
-                Ok(serde_json::to_value(res)?)
-            }
-            "create_untitled_canvas" => {
-                let parent = payload.get("parent").and_then(|v| v.as_str()).map(str::to_string);
-                let res = create_untitled_canvas(parent, st)?;
-                Ok(serde_json::to_value(res)?)
-            }
-            "get_tti_marks" => {
-                let res = get_tti_marks();
-                Ok(serde_json::to_value(res)?)
-            }
-            "get_nav_marks" => {
-                let res = get_nav_marks();
-                Ok(serde_json::to_value(res)?)
-            }
-            "get_clock_anchor" => {
-                let res = get_clock_anchor();
-                Ok(serde_json::to_value(res)?)
-            }
-            "save_workspace_snapshot" => {
-                let snapshot: basalt_types::WorkspaceSnapshot = serde_json::from_value(payload).map_err(|e| napi::Error::from_reason(e.to_string()))?;
-                save_workspace_snapshot(snapshot, st)?;
-                Ok(serde_json::json!({ "success": true }))
-            }
-            "classify_entry" => {
-                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                let res = classify_entry(path.to_string(), st)?;
-                Ok(serde_json::to_value(res)?)
-            }
             "open_in_system" => {
                 let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
                 open_in_system(path.to_string(), crate::tauri::AppHandle::default(), st)?;
                 Ok(serde_json::json!({ "success": true }))
             }
             "get_system_fonts" => {
-                let res = get_system_fonts().await.map_err(|e| napi::Error::from_reason(e))?;
+                let res = get_system_fonts().await.map_err(napi::Error::from_reason)?;
                 Ok(serde_json::to_value(res)?)
             }
             "write_dev_report" => {

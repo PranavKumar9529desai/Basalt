@@ -66,9 +66,9 @@ mod tests {
     use basalt_types::GenerationSource;
     use std::path::PathBuf;
 
-    #[test]
-    fn get_graph_impl_caches_snapshot_and_serves_repeat_calls() {
-        tokio::runtime::Handle::current().block_on(async {
+    #[tokio::test]
+    async fn get_graph_impl_caches_snapshot_and_serves_repeat_calls() {
+        {
             let dir = tempfile::tempdir().unwrap();
             let token = GenerationSource::new(0).token();
             let session = Arc::new(VaultSession::new(PathBuf::from(dir.path()), token));
@@ -89,12 +89,12 @@ mod tests {
                 .await
                 .expect("second get_graph_impl");
             assert_eq!(first, second);
-        });
+        }
     }
 
-    #[test]
-    fn get_graph_impl_rejects_stale_session_token() {
-        tokio::runtime::Handle::current().block_on(async {
+    #[tokio::test]
+    async fn get_graph_impl_rejects_stale_session_token() {
+        {
             let dir = tempfile::tempdir().unwrap();
             let source = GenerationSource::new(0);
             let token = source.token();
@@ -106,6 +106,6 @@ mod tests {
 
             let result = get_graph_impl(session, tree_cache).await;
             assert!(result.is_err());
-        });
+        }
     }
 }
