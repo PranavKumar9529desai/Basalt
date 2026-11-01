@@ -19,6 +19,16 @@ declare global {
       listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<() => void>;
       platform?: string;
     };
+    __TAURI_INTERNALS__?: {
+      invoke?: <T>(cmd: string, args?: unknown) => Promise<T>;
+      transformCallback?: (callback: (payload: unknown) => void) => number;
+      unregisterCallback?: (id: number) => void;
+    };
+    __TAURI__?: {
+      core?: {
+        invoke?: <T>(cmd: string, args?: unknown) => Promise<T>;
+      };
+    };
   }
 }
 
@@ -37,6 +47,31 @@ class ElectronBridgeAdapter implements PlatformBridge {
       throw new Error(`[Platform] Electron bridge 'window.basalt' not available for '${event}'`);
     }
     return window.basalt.listen<T>(event, handler);
+  }
+}
+class TauriInternalsAdapter implements PlatformBridge {
+  readonly runtime = "tauri" as const;
+
+  async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+    const invokeFn = window.__TAURI_INTERNALS__?.invoke ?? window.__TAURI__?.core?.invoke;
+    if (invokeFn) {
+      return invokeFn<T>(cmd, args);
+    }
+    throw new Error(`[Platform:Tauri] Tauri invoke unavailable for '${cmd}'`);
+  }
+
+  async listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
+    const internals = window.__TAURI_INTERNALS__;
+    if (internals?.invoke && internals.transformCallback) {
+      const id = internals.transformCallback((payload) => handler(payload as T));
+      void internals.invoke('plugin:event|listen', { event, handler: id });
+      return () => {
+        if (id && internals.unregisterCallback) {
+          internals.unregisterCallback(id);
+        }
+      };
+    }
+    return () => {};
   }
 }
 
@@ -66,6 +101,12 @@ export function getPlatform(): PlatformBridge {
   // Auto-detect Electron environment via window.basalt
   if (typeof window !== "undefined" && window.basalt) {
     activeBridge = new ElectronBridgeAdapter();
+    return activeBridge;
+  }
+
+  // Auto-detect Tauri environment via __TAURI_INTERNALS__ or __TAURI__
+  if (typeof window !== "undefined" && (window.__TAURI_INTERNALS__ || window.__TAURI__)) {
+    activeBridge = new TauriInternalsAdapter();
     return activeBridge;
   }
 

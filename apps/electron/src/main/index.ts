@@ -3,7 +3,10 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createApplicationWindow } from './window';
 import { setupRpcRouter } from './rpc';
+import { registerAssetSchemes, setupAssetProtocol } from './protocol';
 
+// Register custom schemes as privileged before app.whenReady()
+registerAssetSchemes();
 // 1. Hardware & Engine Optimization Flags (Obsidian & VS Code Parity)
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer,NetworkServiceInProcess');
 app.commandLine.appendSwitch('use-gl', 'angle');
@@ -38,6 +41,20 @@ app.on('second-instance', () => {
   }
 });
 
+function getActiveVaultRoot(): string | null {
+  try {
+    const configPath = path.join(
+      process.env.HOME || '',
+      '.local/share/com.basalt.desktop/config.json',
+    );
+    if (fs.existsSync(configPath)) {
+      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      return cfg.last_vault || null;
+    }
+  } catch {}
+  return null;
+}
+
 async function bootApplication() {
   mainWindow = createApplicationWindow();
 
@@ -46,9 +63,9 @@ async function bootApplication() {
     console.log(`[Renderer Console] ${message} (${sourceId}:${line})`);
   });
 
-  // Wire universal RPC router
+  // Wire universal RPC router and streaming asset protocol
   setupRpcRouter(() => mainWindow);
-
+  setupAssetProtocol(getActiveVaultRoot);
   // Connect to Vite dev server or production bundle
   const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
   try {

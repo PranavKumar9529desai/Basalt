@@ -70,10 +70,19 @@ pub async fn handle_boot(_payload: Value) -> napi::Result<Value> {
             *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
-    // Restore workspace layout from .basalt/workspace.json if present
-    let workspace_path = p.join(".basalt").join("workspace.json");
-    let workspace_val = if workspace_path.exists() {
-        std::fs::read_to_string(&workspace_path)
+    // Restore workspace layout from .basalt/workspace.redb (CONVENTIONS.md §3.4)
+    let redb_path = p.join(".basalt").join("workspace.redb");
+    let json_path = p.join(".basalt").join("workspace.json");
+    let workspace_val = if redb_path.exists() {
+        redb::Database::open(&redb_path)
+            .ok()
+            .and_then(|db| db.begin_read().ok())
+            .and_then(|txn| txn.open_table(redb::TableDefinition::<&str, &[u8]>::new("workspace_snapshot")).ok())
+            .and_then(|table| table.get("active").ok().flatten().map(|b| b.value().to_vec()))
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .unwrap_or_else(|| serde_json::json!({ "version": 1, "pinnedCommands": [] }))
+    } else if json_path.exists() {
+        std::fs::read_to_string(&json_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_else(|| serde_json::json!({ "version": 1, "pinnedCommands": [] }))
