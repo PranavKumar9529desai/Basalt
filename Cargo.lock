@@ -206,6 +206,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "basalt-macros"
+version = "0.1.0"
+
+[[package]]
 name = "basalt-napi"
 version = "0.1.0"
 dependencies = [
@@ -214,6 +218,7 @@ dependencies = [
  "basalt-drawing",
  "basalt-graph",
  "basalt-kanban",
+ "basalt-macros",
  "basalt-onboarding",
  "basalt-parser",
  "basalt-plugin-host",

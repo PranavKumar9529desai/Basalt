@@ -1,0 +1,151 @@
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use crate::tauri::State;
+
+use super::common::{
+    canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,
+    relative_vault_path, resolve_parent_dir, resolve_vault_path, rollback_self_write,
+};
+use crate::app_state::AppState;
+use crate::error::{AppError, AppResult};
+use basalt_canvas::CanvasDocument;
+
+#[derive(Serialize)]
+pub struct CreateCanvasResult {
+    /// Vault-relative path of the newly created file.
+    pub path: String,
+    pub name: String,
+}
+
+fn resolve_canvas_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
+    if Path::new(path).is_absolute() {
+        return Err(AppError::Validation(
+            "path must be vault-relative".to_string(),
+        ));
+    }
+    if Path::new(path).extension().and_then(|e| e.to_str()) != Some("canvas") {
+        return Err(AppError::Validation(
+            "only .canvas files are supported".to_string(),
+        ));
+    }
+    resolve_vault_path(path, state)
+}
+
+/// Read a .canvas file from disk.
+pub fn open_canvas(path: String, state: State<AppState>) -> AppResult<String> {
+    let abs = resolve_canvas_path(&path, &state)?;
+    std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
+}
+
+/// Resolve which canvas card owns a flattened search line.
+///
+/// The search index stores `extract_text_with_anchors`'s lines in order, and a
+/// hit's 1-based `lineNumber` (same convention as `tab.line`) indexes that list,
+/// so this maps a hit to the card a surface must reveal. Takes the document text
+/// the caller already read — no second disk read. `None` for edge labels (no
+/// card), out-of-range lines, and a zero line.
+pub fn canvas_anchor(content: String, line: usize) -> Option<String> {
+    let index = line.checked_sub(1)?;
+    basalt_canvas::extract_text_with_anchors(&content)
+        .get(index)
+        .and_then(|anchor| anchor.node_id.as_deref().map(str::to_string))
+}
+
+/// Write validated canvas JSON to disk.
+pub fn save_canvas(path: String, content: String, state: State<AppState>) -> AppResult<()> {
+    let doc: CanvasDocument =
+        serde_json::from_str(&content).map_err(|e| AppError::Validation(e.to_string()))?;
+    basalt_canvas::validate(&doc).map_err(|e| AppError::Validation(e.to_string()))?;
+    let abs = resolve_canvas_path(&path, &state)?;
+    let vault_root = canonical_vault_path(&state)?;
+    let relative_path = relative_vault_path(&abs, &vault_root)?;
+
+    // 1. Self-write marker BEFORE disk (ADR-063).
+    register_self_writes(&state, std::slice::from_ref(&abs));
+    // 2. Disk write; roll back the marker on failure.
+    if let Err(e) = std::fs::write(&abs, &content) {
+        rollback_self_write(&state, &abs);
+        return Err(AppError::Io(format!("failed to write file: {e}")));
+    }
+
+    // 3. Vault cache + search index + VaultDb follow the write.
+    let session = state.session()?;
+    let saved_meta = {
+        let mut vault = session.vault.write();
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
+    };
+    index_upsert(&state, &relative_path, &content);
+    if let Some(meta) = saved_meta {
+        state.sync_note_to_db(&relative_path, &abs, &meta);
+    }
+    Ok(())
+}
+
+/// Create a new untitled .canvas file under the given parent directory.
+pub fn create_untitled_canvas(
+    parent: Option<String>,
+    state: State<AppState>,
+) -> AppResult<CreateCanvasResult> {
+    let vault_root = canonical_vault_path(&state)?;
+    let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
+
+    let name = first_available_untitled_name(&parent_dir, |dir, name| {
+        Ok(dir.join(format!("{name}.canvas")).exists())
+    })?;
+
+    let file_path = parent_dir.join(format!("{name}.canvas"));
+
+    if !parent_dir.exists() {
+        std::fs::create_dir_all(&parent_dir)
+            .map_err(|e| AppError::Io(format!("failed to create directory: {e}")))?;
+    }
+
+    let content = "{}".to_string();
+
+    register_self_writes(&state, std::slice::from_ref(&file_path));
+    if let Err(e) = std::fs::write(&file_path, &content) {
+        rollback_self_write(&state, &file_path);
+        return Err(AppError::Io(format!("failed to write file: {e}")));
+    }
+
+    let abs_path = basalt_types::path_utils::canonicalize(&file_path)
+        .map_err(|e| AppError::Io(format!("canonicalize failed: {e}")))?;
+    let relative_path = relative_vault_path(&abs_path, &vault_root)?;
+
+    let session = state.session()?;
+    let saved_meta = {
+        let mut vault = session.vault.write();
+        vault.add_note(&relative_path, &content);
+        vault.metadata(&relative_path).cloned()
+    };
+    index_upsert(&state, &relative_path, &content);
+    if let Some(meta) = saved_meta {
+        state.sync_note_to_db(&relative_path, &abs_path, &meta);
+    }
+
+    Ok(CreateCanvasResult {
+        path: relative_path,
+        name,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::common::tests::temp_vault;
+    use super::*;
+
+    #[test]
+    fn canvas_paths_must_be_vault_relative() {
+        let (root, state) = temp_vault();
+        assert_eq!(
+            resolve_canvas_path("Boards/page.canvas", &state).unwrap(),
+            root.join("Boards/page.canvas")
+        );
+        assert!(resolve_canvas_path("../outside.canvas", &state).is_err());
+        assert!(
+            resolve_canvas_path(&root.join("outside.canvas").to_string_lossy(), &state).is_err()
+        );
+    }
+}

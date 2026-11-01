@@ -1,0 +1,258 @@
+//! Note rename: file move and wikilink rewriting (attachment relocation lives in `rename_attachments`).
+
+use std::path::PathBuf;
+
+use tauri::State;
+
+use crate::app_state::AppState;
+use crate::error::{AppError, AppResult};
+
+use super::rename_attachments::rename_attachments_for_note;
+use super::RenameNoteResult;
+use crate::commands::common::{
+    canonical_vault_path, index_remove, index_upsert, register_self_write,
+    register_self_writes, resolve_md_path, rollback_self_write, rollback_self_writes,
+    validate_name,
+};
+use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
+use basalt_types::VaultPath;
+
+/// Normalize and validate a user-supplied note name (a stem — no path).
+/// Strips a trailing `.md`/`.markdown`, trims, and rejects directory
+/// separators and empty/`.`/`..` names.
+fn sanitize_name(raw: &str) -> AppResult<String> {
+    let mut name = raw.trim().to_string();
+    for ext in [
+        ".excalidraw.md",
+        ".drawing.md",
+        ".kanban.md",
+        ".calendar.md",
+        ".excalidraw",
+        ".kanban",
+        ".canvas",
+        ".md",
+        ".markdown",
+    ] {
+        if name.len() > ext.len() && name.to_ascii_lowercase().ends_with(ext) {
+            let cut = name.len() - ext.len();
+            name.truncate(cut);
+            break;
+        }
+    }
+    validate_name(name.trim_end())
+}
+
+/// Rename a note in place (same folder) and keep the vault consistent with
+/// itself: the note file moves, every other note that wikilinks it gets its
+/// links rewritten, the graph + search index follow, and the watcher stays
+/// silent for the whole operation.
+///
+/// Follows the write choke point contract (see the module header):
+///   1. Self-write markers for the old and new path BEFORE touching disk; each
+///      candidate rewrite registers its own at its write site (step 4).
+///   2. Rewritten files are written directly (markers cover them).
+///   3. Vault cache + search index updated directly.
+///   4. Emits NOTHING — the frontend initiated this and refreshes its own
+///      tree; `vault://file-changed` stays "external change only".
+#[tauri::command]
+pub fn rename_note(
+    path: String,
+    new_name: String,
+    state: State<AppState>,
+) -> AppResult<RenameNoteResult> {
+    let settings = state.effective_settings();
+    rename_note_impl(&path, &new_name, &state, Some(&settings))
+}
+
+/// Testable core of [`rename_note`] — separated from the Tauri `State` wrapper
+/// so a unit test can drive a real `AppState` over a temp vault.
+/// `settings`: when `Some`, enables rename-with-note (moving assets on by_note org).
+/// Tests pass `None` to use in-memory defaults.
+fn rename_note_impl(
+    path: &str,
+    new_name: &str,
+    state: &AppState,
+    settings: Option<&std::collections::HashMap<String, serde_json::Value>>,
+) -> AppResult<RenameNoteResult> {
+    let old_abs = resolve_md_path(path, state)?;
+
+    let new_stem = sanitize_name(new_name)?;
+    let (suffix, old_stem_owned) = {
+        let file_name = old_abs
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| AppError::Validation("invalid old file name".to_string()))?;
+        let lower = file_name.to_ascii_lowercase();
+        if lower.ends_with(".excalidraw.md") {
+            (
+                ".excalidraw.md",
+                file_name[..file_name.len() - 14].to_string(),
+            )
+        } else if lower.ends_with(".drawing.md") {
+            (".drawing.md", file_name[..file_name.len() - 11].to_string())
+        } else if lower.ends_with(".kanban.md") {
+            (".kanban.md", file_name[..file_name.len() - 10].to_string())
+        } else if lower.ends_with(".calendar.md") {
+            (
+                ".calendar.md",
+                file_name[..file_name.len() - 12].to_string(),
+            )
+        } else if lower.ends_with(".excalidraw") {
+            (".excalidraw", file_name[..file_name.len() - 11].to_string())
+        } else if lower.ends_with(".kanban") {
+            (".kanban", file_name[..file_name.len() - 7].to_string())
+        } else if lower.ends_with(".canvas") {
+            (".canvas", file_name[..file_name.len() - 7].to_string())
+        } else {
+            let stem = old_abs
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .ok_or_else(|| AppError::Validation("invalid old file name".to_string()))?;
+            (".md", stem.to_string())
+        }
+    };
+    let old_stem = &old_stem_owned;
+    if new_stem.eq_ignore_ascii_case(old_stem) {
+        return Err(AppError::Validation(
+            "the note already has that name".to_string(),
+        ));
+    }
+
+    let parent = old_abs
+        .parent()
+        .ok_or_else(|| AppError::Validation("invalid parent directory".to_string()))?;
+    let new_abs = parent.join(format!("{new_stem}{suffix}"));
+    if new_abs.exists() {
+        return Err(AppError::Validation(format!(
+            "a note named '{new_stem}' already exists"
+        )));
+    }
+
+    let rename = NoteRename::new(old_stem, &new_stem);
+    let old_path_str = old_abs.to_string_lossy().to_string();
+    let new_path_str = new_abs.to_string_lossy().to_string();
+    let vault_root = canonical_vault_path(state)?;
+    let old_rel = VaultPath::from_fs_path(&vault_root, &old_abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| old_path_str.clone());
+    let new_rel = VaultPath::from_fs_path(&vault_root, &new_abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| new_path_str.clone());
+
+    // 1. Candidate notes: every cached note whose links resolve to the old
+    //    note (mirrors the graph resolver's normalized forms), plus the note
+    //    itself so self-links are rewritten too.
+    let mut candidates: Vec<String> = Vec::new();
+    let preferred_key = {
+        let session = state.session()?;
+        let vault = session.vault.read();
+        let is_relative_in_vault = vault.note_paths().iter().any(|p| p == &old_rel);
+        for path_str in vault.note_paths() {
+            if !basalt_types::is_note_path(std::path::Path::new(&path_str)) {
+                continue;
+            }
+            let links_match = vault
+                .metadata(&path_str)
+                .map(|meta| meta.links.iter().any(|t| rename.matches(t)))
+                .unwrap_or(false);
+            if path_str == old_path_str || path_str == old_rel || links_match {
+                candidates.push(path_str);
+            }
+        }
+        if is_relative_in_vault {
+            new_rel
+        } else {
+            new_path_str.clone()
+        }
+    };
+
+    // 2. Self-writes BEFORE the rename so the watcher observes no transitions
+    //    for the move itself. Candidate rewrites register their own marker at
+    //    the write site (step 4): a candidate whose text does not change never
+    //    produces an event, so a marker here would leak forever and silently
+    //    swallow the NEXT external edit to that note.
+    let self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
+    register_self_writes(state, &self_write_paths);
+
+    // 3. Actually move the file. The markers exist for the transition itself,
+    //    so a failed move must take them back — a leftover marker here would
+    //    swallow the next EXTERNAL edit to either path.
+    if let Err(e) = std::fs::rename(&old_abs, &new_abs) {
+        rollback_self_writes(state, &self_write_paths);
+        return Err(AppError::Io(format!("failed to rename: {e}")));
+    }
+
+    // 4. Read + rewrite each candidate's content (no vault lock held).
+    //    `rewritten` maps final on-disk path -> content to re-index.
+    let mut rewritten: Vec<(String, String)> = Vec::new();
+    let mut updated_files: Vec<String> = Vec::new();
+    for c in &candidates {
+        let is_target = *c == old_path_str || *c == old_rel;
+        let (disk, key) = if is_target {
+            (new_abs.clone(), preferred_key.clone())
+        } else {
+            let fs = match VaultPath::new(c) {
+                Ok(vp) => vp.to_fs_path(&vault_root),
+                Err(_) => PathBuf::from(c),
+            };
+            (fs, c.clone())
+        };
+        let Ok(content) = std::fs::read_to_string(&disk) else {
+            continue;
+        };
+        let next = rewrite_markdown_links(&rewrite_wikilinks(&content, &rename), &rename);
+        if next != content {
+            register_self_write(state, &disk);
+            if let Err(e) = std::fs::write(&disk, &next) {
+                rollback_self_write(state, &disk);
+                return Err(AppError::Io(format!("failed to update '{c}': {e}")));
+            }
+        }
+        if next != content {
+            updated_files.push(key.clone());
+        }
+        // Re-index the renamed note even when its text is untouched (new
+        // path); only re-index other candidates when they actually changed.
+        if is_target || next != content {
+            rewritten.push((key, next));
+        }
+    }
+    // 5. Rename attachments when `renameAttachmentsWithNote` is on.
+    //    Run BEFORE the vault cache update so the old note's embeds_by
+    //    references are still present in the asset index. Updates index paths;
+    //    step 6 re-registers references against the renamed note.
+    rename_attachments_for_note(state, settings, &old_abs, &new_abs)?;
+
+    // 6. Vault cache: drop the old node, (re)insert rewritten contents.
+    {
+        let session = state.session()?;
+        session.invalidate_cached_note(&old_path_str);
+        session.invalidate_cached_note(&old_rel);
+        for (p, content) in &rewritten {
+            session.cache_note(p.clone(), content);
+        }
+        let mut vault = session.vault.write();
+        vault.remove_note(&old_path_str);
+        vault.remove_note(&old_rel);
+        for (p, content) in &rewritten {
+            vault.add_note(p, content);
+        }
+    }
+
+    // 7. Search index: remove the old path, upsert every rewritten doc.
+    index_remove(state, &old_path_str);
+    index_remove(state, &old_rel);
+    for (p, content) in &rewritten {
+        index_upsert(state, p, content);
+    }
+
+    Ok(RenameNoteResult {
+        path: preferred_key,
+        name: new_stem,
+        updated_files,
+    })
+}
+
+#[path = "rename_tests.rs"]
+#[cfg(test)]
+mod tests;

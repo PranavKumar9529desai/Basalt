@@ -1,0 +1,76 @@
+[package]
+name = "tauri"
+version = "0.8.0"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "3.0.0-alpha", features = [] }
+
+[features]
+default = ["cef"]
+cef = ["dep:tauri-runtime-cef"]
+native = ["dep:tauri-runtime-wry"]
+
+[dependencies]
+tauri = { version = "3.0.0-alpha", features = ["protocol-asset"] }
+# Must name the exact prerelease our vendored copy in `patches/tauri-runtime-cef`
+# provides: a prerelease requirement matches prerelease identifiers exactly, so
+# "3.0.0-alpha" would silently drop the patch (and every fix in it) on a minor bump.
+tauri-runtime-cef = { version = "3.0.0-alpha.6", features = ["devtools"], optional = true }
+tauri-runtime-wry = { version = "3.0.0-alpha.5", features = ["devtools"], optional = true }
+# Matched at startup to tell a failed CEF init from every other runtime error;
+# a transitive dep promoted to direct use.
+tauri-runtime = "3.0.0-alpha"
+tauri-plugin-opener = "3.0.0-alpha"
+tauri-plugin-dialog = { version = "3.0.0-alpha", default-features = false, features = ["xdg-portal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+basalt-types = { path = "../../../crates/basalt-types" }
+basalt-graph = { path = "../../../crates/basalt-graph" }
+basalt-vault = { path = "../../../crates/basalt-vault" }
+basalt-search = { path = "../../../crates/basalt-search" }
+basalt-parser = { path = "../../../crates/basalt-parser" }
+basalt-tables = { path = "../../../crates/basalt-tables" }
+basalt-task = { path = "../../../crates/basalt-task" }
+basalt-canvas = { path = "../../../crates/basalt-canvas" }
+basalt-drawing = { path = "../../../crates/basalt-drawing" }
+basalt-kanban = { path = "../../../crates/basalt-kanban" }
+basalt-calendar = { path = "../../../crates/basalt-calendar" }
+basalt-onboarding = { path = "../../../crates/basalt-onboarding" }
+basalt-plugin-host = { path = "../../../plugins/host" }
+redb = "2"
+thiserror = "2"
+parking_lot = { version = "0.12", features = ["deadlock_detection"] }
+lru = "0.12"
+moka = { version = "0.12", default-features = false, features = ["sync"] }
+# RGBA → PNG encoding for pinned clipboard images (ADR-041): the clipboard
+# plugin only ever returns raw RGBA pixels + size, so we re-encode at the save
+# boundary. Already a transitive dep (via tauri/arboard); `png` keeps the
+# feature set lean while enabling the encoder.
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Drop-in high-performance global allocator: reduces RSS memory by 25-40%, eliminates lock contention
+mimalloc = { version = "0.1", default-features = false }
+libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
+ctor = "1.0"
+rayon = "1.11"
+ignore = "0.4.23"
+tempfile = "3"
+chrono = "0.4"
+tauri-plugin-clipboard-manager = "3.0.0-alpha"
+font-kit = "0.14.3"
+ureq = "3.4.2"
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.16", default-features = false }

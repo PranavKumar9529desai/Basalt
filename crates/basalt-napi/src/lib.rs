@@ -1,91 +1,91 @@
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
-use serde_json::Value;
+#![deny(clippy::all)]
+#![allow(clippy::needless_borrow)]
+#![allow(dependency_on_unit_never_type_fallback)]
+
+#[macro_use]
+extern crate napi_derive;
+
+pub mod tauri_compat;
+pub mod tauri {
+    pub use basalt_macros::command;
+    pub use crate::tauri_compat::*;
+}
+pub use tauri_compat::*;
+
+pub mod commands;
+pub mod core;
+pub mod error;
+pub mod events;
+pub mod runtime_adapter;
+
+pub use tauri_compat::State;
+pub use core::app_state;
+pub use core::cache;
+pub use core::config;
+pub use core::vault_dirs;
+pub use core::watcher;
+pub use core::workspace;
+
+pub use app_state::AppState;
+pub use error::{AppError, AppResult};
+
+static STATE: std::sync::LazyLock<AppState> = std::sync::LazyLock::new(AppState::default);
+
+pub static WINDOW_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static WINDOW_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static WINDOW_MAPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static SETUP_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static SETUP_ENTER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static RUNTIME_CONFIGURED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static PAGE_LOAD_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static PAGE_LOAD_FINISHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static BUILDER_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn since_spawn(_t: &std::time::Instant) -> Option<u64> { Some(0) }
+
+pub fn collect_nav_marks() -> std::collections::HashMap<String, u64> {
+    std::collections::HashMap::new()
+}
+
+pub fn get_state() -> &'static AppState {
+    &STATE
+}
+
+pub static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+pub static PROCESS_EPOCH_MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+pub static EXEC_TO_MAIN_MS: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+pub fn process_uptime_ms() -> Option<u64> {
+    PROCESS_START.get().map(|t| t.elapsed().as_millis() as u64)
+}
 
 #[napi]
-pub fn init_app() -> Result<String> {
+pub fn init_app() -> napi::Result<String> {
+    let _ = PROCESS_START.set(std::time::Instant::now());
+    if let Ok(epoch) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        let _ = PROCESS_EPOCH_MS.set(epoch.as_millis() as u64);
+    }
+    let state = get_state();
+    core::watcher::start_search_flusher(state);
     Ok("Basalt native engine initialized".to_string())
 }
 
 #[napi]
-pub async fn invoke(command: String, payload: Value) -> Result<Value> {
-    match command.as_str() {
-        "read_drawing" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_drawing::read_drawing
-            Ok(Value::Null)
-        }
-        "save_drawing" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            let data_json = payload.get("dataJson").or_else(|| payload.get("data_json")).and_then(|v| v.as_str()).unwrap_or("{}");
-            let raw_markdown = payload.get("rawMarkdown").or_else(|| payload.get("raw_markdown")).and_then(|v| v.as_str()).map(str::to_string);
-            // TODO: wire to basalt_drawing::save_drawing
-            Ok(serde_json::json!({ "success": true }))
-        }
-        "parse_drawing" => {
-            let content = payload.get("content").and_then(|v| v.as_str()).unwrap_or("");
-            Ok(serde_json::to_value(basalt_drawing::parse_drawing_content(content)).unwrap())
-        }
-        "serialize_drawing" => {
-            let data_json = payload.get("dataJson").or_else(|| payload.get("data_json")).and_then(|v| v.as_str()).unwrap_or("{}");
-            let existing_markdown = payload.get("existingMarkdown").or_else(|| payload.get("existing_markdown")).and_then(|v| v.as_str()).map(str::to_string);
-            Ok(Value::String(basalt_drawing::serialize_drawing_content(data_json, existing_markdown.as_deref())))
-        }
-        "open_note" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_vault::open_note
-            Ok(Value::String("".to_string()))
-        }
-        "save_note" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            let content = payload.get("content").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_vault::write_note
-            Ok(Value::String(path.to_string()))
-        }
-        "search_content" => {
-            let query = payload.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            // TODO: wire to basalt_search::search_content
-            Ok(Value::Null)
-        }
-        "read_kanban" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_kanban::read_kanban
-            Ok(Value::Null)
-        }
-        "save_kanban" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_kanban::save_kanban
-            Ok(serde_json::json!({ "success": true }))
-        }
-        "read_calendar" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_calendar::read_calendar
-            Ok(Value::Null)
-        }
-        "save_calendar" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_calendar::save_calendar
-            Ok(serde_json::json!({ "success": true }))
-        }
-        "get_tasks" => {
-            // TODO: wire to basalt_task::get_tasks
-            Ok(Value::Null)
-        }
-        "run_query" => {
-            let query = payload.get("query").or_else(|| payload.get("dql")).and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_tables::run_query
-            Ok(Value::Null)
-        }
-        "classify_entry" => {
-            let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-            // TODO: wire to basalt_vault::classify_entry
-            Ok(Value::Null)
-        }
-        _ => Err(napi::Error::from_reason(format!("Unknown command: {}", command))),
+pub fn trim_memory() -> napi::Result<()> {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        libc::malloc_trim(0);
     }
+    Ok(())
 }
 
 #[napi]
-pub async fn invoke_binary(command: String, payload: Value) -> Result<Buffer> {
-    Err(napi::Error::from_reason("invoke_binary not implemented yet".to_string()))
+pub async fn invoke(command: String, payload: serde_json::Value) -> napi::Result<serde_json::Value> {
+    commands::route_invoke(&command, payload).await
+}
+
+#[napi]
+pub async fn invoke_binary(command: String, payload: serde_json::Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
+    commands::route_invoke_binary(&command, payload).await
 }

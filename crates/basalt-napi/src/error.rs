@@ -118,3 +118,10 @@ impl Serialize for AppError {
 
 /// Convenience alias for command results.
 pub type AppResult<T> = Result<T, AppError>;
+
+impl From<AppError> for napi::Error {
+    fn from(e: AppError) -> Self {
+        napi::Error::from_reason(e.to_string())
+    }
+}
+

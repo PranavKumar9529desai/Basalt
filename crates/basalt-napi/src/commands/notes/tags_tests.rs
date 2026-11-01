@@ -1,0 +1,138 @@
+use super::*;
+use std::fs;
+use std::path::Path;
+
+/// Build a state over `root` with one note per (path, content) pair,
+/// populated the way the notes test suite already builds test vaults.
+fn state_with_notes(root: &Path, notes: &[(&str, &str)]) -> crate::app_state::AppState {
+    let state = crate::app_state::AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
+    for (rel, content) in notes {
+        let p = root.join(rel);
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&p, content).unwrap();
+        let path = p.to_string_lossy().to_string();
+        session.vault.write().add_note(&path, content);
+    }
+    *state.session.write() = Some(session);
+    state
+}
+
+#[test]
+fn rename_updates_inline_and_frontmatter() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(
+        root,
+        &[(
+            "a.md",
+            "---\ntags:\n  - old\n---\n#old\nsee #old/child and #other\n",
+        )],
+    );
+
+    let n = tag_rename_impl("old", "new", &state).unwrap();
+    assert_eq!(n, 1);
+    let written = fs::read_to_string(root.join("a.md")).unwrap();
+    assert_eq!(
+        written,
+        "---\ntags:\n  - new\n---\n#new\nsee #new/child and #other\n"
+    );
+    let a_str = root.join("a.md").to_string_lossy().to_string();
+    let tags = state
+        .session()
+        .unwrap()
+        .vault
+        .read()
+        .metadata(&a_str)
+        .unwrap()
+        .tags
+        .clone();
+    assert!(tags.contains(&basalt_types::CompactString::from("new")));
+    assert!(tags.contains(&basalt_types::CompactString::from("other")));
+}
+
+#[test]
+fn nested_child_tags_follow_parent_rename() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(root, &[("a.md", "#foo/bar and #foo/baz and #other\n")]);
+
+    tag_rename_impl("foo", "bar", &state).unwrap();
+    let written = fs::read_to_string(root.join("a.md")).unwrap();
+    assert_eq!(written, "#bar/bar and #bar/baz and #other\n");
+}
+
+#[test]
+fn deleting_tag_removes_it_everywhere() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(
+        root,
+        &[("a.md", "---\ntags:\n  - old\n---\n#old\n#other\n")],
+    );
+
+    let n = tag_delete_impl("old", &state).unwrap();
+    assert_eq!(n, 1);
+    let written = fs::read_to_string(root.join("a.md")).unwrap();
+    assert!(!written.contains("#old"));
+    assert!(!written.contains("- old"));
+    assert!(written.contains("#other"));
+}
+
+#[test]
+#[cfg(unix)]
+fn rollback_removes_self_write_markers_on_write_failure() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(root, &[("a.md", "#old\n")]);
+    let note = root.join("a.md");
+    std::fs::set_permissions(&note, fs::Permissions::from_mode(0o444)).unwrap();
+
+    let err = tag_rename_impl("old", "new", &state).unwrap_err();
+    assert!(err.to_string().contains("failed to write"));
+    let markers = state.session().unwrap().self_writes.lock().clone();
+    assert!(markers.is_empty());
+}
+
+#[test]
+fn no_op_when_tag_absent() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(root, &[("a.md", "#other\n")]);
+
+    let n = tag_rename_impl("old", "new", &state).unwrap();
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn rename_with_vault_relative_path_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let p = root.join("notes/daily.md");
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(&p, "# Note\n#old\n").unwrap();
+
+    let state = crate::app_state::AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
+    session.vault.write().add_note("notes/daily.md", "# Note\n#old\n");
+    *state.session.write() = Some(session);
+
+    let n = tag_rename_impl("old", "new", &state).unwrap();
+    assert_eq!(n, 1);
+    let written = fs::read_to_string(&p).unwrap();
+    assert_eq!(written, "# Note\n#new\n");
+    let tags = state
+        .session()
+        .unwrap()
+        .vault
+        .read()
+        .metadata("notes/daily.md")
+        .unwrap()
+        .tags
+        .clone();
+    assert!(tags.contains(&basalt_types::CompactString::from("new")));
+}

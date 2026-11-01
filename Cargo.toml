@@ -16,6 +16,7 @@ members = [
   "crates/basalt-onboarding",
   "plugins/host",
   "plugins/sdk",
+  "crates/basalt-macros",
   "crates/basalt-napi",
 ]
 

@@ -1,0 +1,69 @@
+//! `MetadataPort` adapter.
+
+use basalt_plugin_host::MetadataPort;
+use basalt_types::TypedValue;
+
+use super::PluginPorts;
+
+/// Real `MetadataPort` (ADR-048) backed by the in-memory `Vault`.
+pub struct AppMetadataPort {
+    ports: PluginPorts,
+}
+
+impl AppMetadataPort {
+    pub fn new(ports: PluginPorts) -> Self {
+        Self { ports }
+    }
+}
+
+fn format_typed_value(tv: &TypedValue) -> String {
+    match tv {
+        TypedValue::Text { value } => value.clone(),
+        TypedValue::Number { value } => value.to_string(),
+        TypedValue::Date { value } => value.clone(),
+        TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Checkbox { value } => value.to_string(),
+        TypedValue::Link { name, .. } => name.clone(),
+        TypedValue::List { items } => items
+            .iter()
+            .map(format_typed_value)
+            .collect::<Vec<_>>()
+            .join(", "),
+        TypedValue::Null => String::new(),
+    }
+}
+
+impl MetadataPort for AppMetadataPort {
+    fn frontmatter(&self, path: &str) -> std::result::Result<Vec<(String, String)>, String> {
+        let vault = self.ports.vault.read();
+        let Some(meta) = vault.metadata(path) else {
+            return Err(format!("note not found: {path}"));
+        };
+        let pairs = match &meta.frontmatter {
+            Some(blob) => vault
+                .frontmatter_pairs(blob)
+                .map_err(|error| error.to_string())?,
+            None => Vec::new(),
+        }
+        .into_iter()
+        .map(|(key, value)| (key, format_typed_value(&value)))
+        .collect();
+        Ok(pairs)
+    }
+
+    fn all_tags(&self) -> Vec<String> {
+        self.ports.vault.read().all_tags()
+    }
+
+    fn backlinks(&self, path: &str) -> Vec<String> {
+        self.ports.vault.read().backlink_sources(path)
+    }
+
+    fn outgoing_links(&self, path: &str) -> Vec<String> {
+        let vault = self.ports.vault.read();
+        let Some(meta) = vault.metadata(path) else {
+            return Vec::new();
+        };
+        basalt_types::to_string_vec(&meta.links)
+    }
+}
