@@ -28,4 +28,8 @@ opt-level = 3 # Optimize for maximum execution speed, auto-vectorization and loo
 lto = "fat" # Full Link-Time Optimization across all crates and dependencies
 codegen-units = 1 # Single unit = better cross-crate inlining and optimization
 strip = true # Strip debug symbols from the final binary
-panic = "abort" # Removes stack-unwinding code, saves size and branch overhead
+# NOT `abort`: this workspace ships an N-API addon (`basalt-napi`) loaded into
+# Electron's Node process. napi-rs turns a Rust panic into a JS `Error` only
+# when unwinding is available; under `abort` any panic SIGABRTs the whole
+# Electron app instead of rejecting the one IPC call.
+panic = "unwind"

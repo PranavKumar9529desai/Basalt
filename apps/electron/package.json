@@ -1,12 +1,21 @@
 {
-  "name": "electron-app",
-  "version": "0.1.0",
+  "name": "basalt",
+  "version": "0.8.0",
   "private": true,
+  "description": "Basalt - an Obsidian-class Markdown workspace",
+  "author": "Basalt",
+  "license": "MIT",
+  "homepage": "https://github.com/PranavKumar9529desai/Basalt",
   "main": "dist/main/index.cjs",
   "scripts": {
     "build:main": "bun build src/main/index.ts --target=node --format=cjs --outfile=dist/main/index.cjs --external=electron",
     "build:preload": "bun build src/preload/index.ts --target=node --format=cjs --outfile=dist/preload/index.cjs --external=electron",
     "build": "bun run build:main && bun run build:preload",
+    "build:prod:main": "bun build src/main/index.ts --target=node --format=cjs --outfile=dist/main/index.cjs --external=electron --minify",
+    "build:prod:preload": "bun build src/preload/index.ts --target=node --format=cjs --outfile=dist/preload/index.cjs --external=electron --minify",
+    "build:prod": "bun run build:prod:main && bun run build:prod:preload",
+    "prep:package": "rm -rf renderer && cp -R ../tauri/dist renderer",
+    "package:linux": "bun run prep:package && electron-builder --linux AppImage deb",
     "dev": "bun run build && electron ."
   },
   "dependencies": {
@@ -15,6 +24,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "electron": "^45.2.1",
+    "electron-builder": "^25.1.8",
     "typescript": "^5.0.0"
   }
 }

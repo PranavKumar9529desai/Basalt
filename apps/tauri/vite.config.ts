@@ -14,6 +14,10 @@ import {
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig(async () => ({
+  // Relative asset URLs: the packaged Electron app loads `index.html` over
+  // `file://`, where an absolute `/assets/...` would resolve to the filesystem
+  // root. `./` keeps every emitted URL relative to the document.
+  base: "./",
   plugins: [
     severEntryPreloadEdges(),
     assertCleanEntryPreload(),

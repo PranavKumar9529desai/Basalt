@@ -27,3 +27,7 @@ plugins/**/ui/dist/
 plugins/**/ui/bun.lock
 omp-session-*.html
 .commandcode/
+
+# Electron packaging outputs (electron-builder) and the staged renderer copy
+/apps/electron/dist-packages/
+/apps/electron/renderer/

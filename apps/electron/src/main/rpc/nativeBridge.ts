@@ -23,6 +23,8 @@ function resolveNativeBinary(): BasaltNativeAddon {
     path.resolve(appPath, '../../target/release/basalt.node'),
     path.resolve(appPath, '../../target/debug/libbasalt.node'),
     path.resolve(appPath, '../../target/debug/basalt.node'),
+    path.join(process.resourcesPath ?? '', 'native/libbasalt.node'),
+    path.join(process.resourcesPath ?? '', 'native/basalt.node'),
     path.join(process.resourcesPath ?? '', 'app.asar.unpacked/native/libbasalt.node'),
     path.join(process.resourcesPath ?? '', 'app.asar.unpacked/native/basalt.node'),
   ];

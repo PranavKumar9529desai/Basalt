@@ -76,16 +76,28 @@ async function bootApplication() {
       mainWindow.webContents.send(event, payload);
     }
   });
-  // Connect to Vite dev server or production bundle
-  const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
-  try {
-    await mainWindow.loadURL(devUrl);
-  } catch {
-    const indexPath = path.resolve(__dirname, '../../../apps/tauri/dist/index.html');
-    if (fs.existsSync(indexPath)) {
-      await mainWindow.loadFile(indexPath);
-    } else {
-      await mainWindow.loadURL(`data:text/html,<h2>Waiting for Vite dev server at ${devUrl}...</h2>`);
+  // Renderer entry: packaged builds load the bundled assets directly.
+  // Development keeps the dev-server-first behaviour (HMR) with a
+  // built-bundle fallback, and never probes the network in a packaged app.
+  if (app.isPackaged) {
+    // NOT `__dirname`: bun's bundler keeps `__dirname` pointing at the original
+    // `src/main` directory, which does not exist on an installed machine.
+    // `app.getAppPath()` is the asar root in a packaged build.
+    const packagedIndex = path.join(app.getAppPath(), 'renderer/index.html');
+    await mainWindow.loadFile(packagedIndex);
+  } else {
+    const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
+    try {
+      await mainWindow.loadURL(devUrl);
+    } catch {
+      // `app.getAppPath()` is `apps/electron`; the renderer build lives beside it.
+      // Avoids counting `..` levels, which silently resolved to apps/apps/tauri.
+      const indexPath = path.join(app.getAppPath(), '../tauri/dist/index.html');
+      if (fs.existsSync(indexPath)) {
+        await mainWindow.loadFile(indexPath);
+      } else {
+        await mainWindow.loadURL(`data:text/html,<h2>Waiting for Vite dev server at ${devUrl}...</h2>`);
+      }
     }
   }
 }
