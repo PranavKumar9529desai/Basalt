@@ -61,8 +61,12 @@ pub async fn handle_boot(_payload: Value) -> napi::Result<Value> {
     let search_vault_path = p.clone();
     tokio::task::spawn_blocking(move || {
         let search_dir = search_vault_path.join(".basalt").join("search");
-        let empty_mtimes = std::collections::HashMap::new();
-        if let Ok(search) = basalt_search::SearchState::open_or_create(&search_dir, &search_vault_path, &vault_for_search, &empty_mtimes) {
+        let known_mtimes: std::collections::HashMap<String, u64> = vault_for_search
+            .note_paths()
+            .into_iter()
+            .filter_map(|path| vault_for_search.get_mtime(&path).map(|m| (path, m)))
+            .collect();
+        if let Ok(search) = basalt_search::SearchState::open_or_create(&search_dir, &search_vault_path, &vault_for_search, &known_mtimes) {
             *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
@@ -130,8 +134,12 @@ pub async fn handle_open_vault(payload: Value) -> napi::Result<Value> {
     let search_vault_path = path.clone();
     tokio::task::spawn_blocking(move || {
         let search_dir = search_vault_path.join(".basalt").join("search");
-        let empty_mtimes = std::collections::HashMap::new();
-        if let Ok(search) = basalt_search::SearchState::open_or_create(&search_dir, &search_vault_path, &vault_for_search, &empty_mtimes) {
+        let known_mtimes: std::collections::HashMap<String, u64> = vault_for_search
+            .note_paths()
+            .into_iter()
+            .filter_map(|path| vault_for_search.get_mtime(&path).map(|m| (path, m)))
+            .collect();
+        if let Ok(search) = basalt_search::SearchState::open_or_create(&search_dir, &search_vault_path, &vault_for_search, &known_mtimes) {
             *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
@@ -166,9 +174,12 @@ pub fn handle_list_vaults(_payload: Value) -> napi::Result<Value> {
 }
 
 pub fn handle_get_default_vault_parent(_payload: Value) -> napi::Result<Value> {
-    let docs = std::env::var_os("HOME")
-        .map(|h| PathBuf::from(h).join("Documents"))
-        .unwrap_or_else(|| PathBuf::from("."));
+    let docs = if cfg!(target_os = "windows") {
+        std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Documents"))
+    } else {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Documents"))
+    }
+    .unwrap_or_else(|| PathBuf::from("."));
     Ok(serde_json::json!(docs.to_string_lossy().to_string()))
 }
 
@@ -178,9 +189,10 @@ pub async fn handle_create_new_vault(payload: Value) -> napi::Result<Value> {
         .ok_or_else(|| napi::Error::from_reason("Missing 'path' argument"))?;
 
     let root = PathBuf::from(path);
-    let _ = tokio::fs::create_dir_all(&root).await;
-    let _ = tokio::fs::create_dir_all(root.join(".basalt")).await;
-
+    tokio::fs::create_dir_all(&root).await
+        .map_err(|e| napi::Error::from_reason(format!("Failed to create vault directory: {e}")))?;
+    tokio::fs::create_dir_all(root.join(".basalt")).await
+        .map_err(|e| napi::Error::from_reason(format!("Failed to create .basalt directory: {e}")))?;
     let name = root.file_name().and_then(|n| n.to_str()).unwrap_or("vault").to_string();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

@@ -56,12 +56,14 @@ pub async fn handle_open_daily_note(_payload: Value) -> napi::Result<Value> {
         .ok_or_else(|| napi::Error::from_reason("No vault currently open"))?;
 
     let daily_dir = root.join("Daily Notes");
-    let _ = tokio::fs::create_dir_all(&daily_dir).await;
+    tokio::fs::create_dir_all(&daily_dir).await
+        .map_err(|e| napi::Error::from_reason(format!("Failed to create daily notes directory: {e}")))?;
 
     let file_path = daily_dir.join(&note_name);
     if !file_path.exists() {
         let initial_header = format!("# {date_str}\n\n");
-        let _ = tokio::fs::write(&file_path, initial_header.as_bytes()).await;
+        tokio::fs::write(&file_path, initial_header.as_bytes()).await
+            .map_err(|e| napi::Error::from_reason(format!("Failed to create daily note file: {e}")))?;
     }
 
     let rel_path = format!("Daily Notes/{note_name}");
@@ -90,7 +92,8 @@ pub async fn handle_save_attachment(payload: Value) -> napi::Result<Value> {
 
     let abs = resolve_in_vault(path, &root);
     if let Some(parent) = abs.parent() {
-        let _ = tokio::fs::create_dir_all(parent).await;
+        tokio::fs::create_dir_all(parent).await
+            .map_err(|e| napi::Error::from_reason(format!("Failed to create attachment directory: {e}")))?;
     }
 
     let bytes: Vec<u8> = if let Some(arr) = payload.get("data").and_then(|v| v.as_array()) {

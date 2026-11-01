@@ -1,8 +1,13 @@
-import { BrowserWindow, clipboard, ClipboardItem, dialog, shell } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, shell } from 'electron';
+
+interface StoredClipboardImage {
+  data: Buffer;
+  width: number;
+  height: number;
+}
 
 let imageRidCounter = 0;
-const imageResources = new Map<number, Buffer>();
-
+const imageResources = new Map<number, StoredClipboardImage>();
 export function isHostCommand(command: string): boolean {
   return (
     command === 'open_vault_dialog' ||
@@ -105,8 +110,14 @@ export async function handleHostCommand(
               if ('arrayBuffer' in blob && typeof blob.arrayBuffer === 'function') {
                 const arrayBuffer = await blob.arrayBuffer();
                 const buf = Buffer.from(arrayBuffer);
+                const nativeImg = nativeImage.createFromBuffer(buf);
+                const size = nativeImg.getSize();
                 const rid = ++imageRidCounter;
-                imageResources.set(rid, buf);
+                imageResources.set(rid, {
+                  data: nativeImg.toBitmap(),
+                  width: size.width || 800,
+                  height: size.height || 600,
+                });
                 return { rid };
               }
             }
@@ -120,15 +131,17 @@ export async function handleHostCommand(
 
     case 'plugin:image|rgba': {
       const rid = args.rid as number;
-      const buf = imageResources.get(rid);
-      if (!buf) throw new Error(`Invalid image rid: ${rid}`);
-      return Array.from(buf);
+      const img = imageResources.get(rid);
+      if (!img) throw new Error(`Invalid image rid: ${rid}`);
+      return Array.from(img.data);
     }
 
     case 'plugin:image|size': {
-      return { width: 800, height: 600 };
+      const rid = args.rid as number;
+      const img = imageResources.get(rid);
+      if (!img) throw new Error(`Invalid image rid: ${rid}`);
+      return { width: img.width, height: img.height };
     }
-
     default:
       return null;
   }

@@ -16,6 +16,18 @@ if (!hasSingleInstanceLock) {
   app.quit();
   process.exit(0);
 }
+process.on('uncaughtException', (err) => {
+  console.error('[Electron:UncaughtException]', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[Electron:UnhandledRejection]', reason);
+});
+app.on('render-process-gone', (_event, _webContents, details) => {
+  console.error('[Electron:RenderProcessGone]', details);
+});
+app.on('child-process-gone', (_event, details) => {
+  console.error('[Electron:ChildProcessGone]', details);
+});
 
 let mainWindow: BrowserWindow | null = null;
 

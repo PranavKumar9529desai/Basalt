@@ -20,7 +20,17 @@ pub async fn handle_content_search(payload: Value) -> napi::Result<Value> {
         .unwrap_or(20) as usize;
 
     let state = get_state();
-    let search_opt = state.search.read().clone();
+    let mut search_opt = state.search.read().clone();
+    if search_opt.is_none() {
+        for _ in 0..20 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            search_opt = state.search.read().clone();
+            if search_opt.is_some() {
+                break;
+            }
+        }
+    }
+
     let Some(search_arc) = search_opt else {
         return Ok(serde_json::json!({
             "totalHits": 0,
@@ -54,7 +64,17 @@ pub async fn handle_file_search(payload: Value) -> napi::Result<Value> {
         .unwrap_or(10) as usize;
 
     let state = get_state();
-    let search_opt = state.search.read().clone();
+    let mut search_opt = state.search.read().clone();
+    if search_opt.is_none() {
+        for _ in 0..20 {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            search_opt = state.search.read().clone();
+            if search_opt.is_some() {
+                break;
+            }
+        }
+    }
+
     let Some(search_arc) = search_opt else {
         return Ok(serde_json::json!([]));
     };
