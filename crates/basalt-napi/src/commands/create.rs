@@ -56,9 +56,13 @@ pub async fn handle_create_untitled(ext: &str, payload: Value) -> napi::Result<V
     let _ = tokio::fs::create_dir_all(&parent_dir).await;
 
     let base_prefix = "Untitled";
-    let is_canvas = ext == "canvas";
-    let extension = if is_canvas { "canvas" } else { "md" };
-
+    let extension = match ext {
+        "canvas" => "canvas",
+        "drawing" => "excalidraw.md",
+        "kanban" => "kanban.md",
+        "calendar" => "calendar.md",
+        _ => "md",
+    };
     let mut candidate_name = format!("{base_prefix}.{extension}");
     let mut candidate_clean_name = base_prefix.to_string();
 
@@ -70,15 +74,14 @@ pub async fn handle_create_untitled(ext: &str, payload: Value) -> napi::Result<V
     }
 
     let file_path = parent_dir.join(&candidate_name);
-    let initial_content: &[u8] = if is_canvas {
-        b"{\"nodes\":[],\"edges\":[]}"
-    } else if ext == "drawing" {
-        b"---\nexcalidraw-plugin: parsed\n---\n# Text Elements\n%%\n# Excalidraw Data\n## Drawing\n```json\n{\"type\":\"excalidraw\",\"version\":2,\"source\":\"https://excalidraw.com\",\"elements\":[],\"appState\":{\"viewBackgroundColor\":\"#1e1e1e\",\"gridSize\":20},\"files\":{}}\n```\n%%\n"
-    } else if ext == "kanban" {
-        b"---\nkanban-plugin: basic\n---\n\n## Todo\n\n## In Progress\n\n## Done\n"
-    } else {
-        b""
+    let initial_content_string = match ext {
+        "canvas" => "{\"nodes\":[],\"edges\":[]}".to_string(),
+        "drawing" => basalt_drawing::create_drawing_file(basalt_drawing::EMPTY_DRAWING_JSON),
+        "kanban" => basalt_kanban::create_untitled_board(),
+        "calendar" => basalt_calendar::create_untitled_calendar(),
+        _ => String::new(),
     };
+    let initial_content = initial_content_string.as_bytes();
 
     tokio::fs::write(&file_path, initial_content)
         .await
