@@ -13,6 +13,7 @@ export function isHostCommand(command: string): boolean {
     command === 'open_vault_dialog' ||
     command === 'open_path' ||
     command === 'open_url' ||
+    command === 'open_in_system' ||
     command === 'flush_and_close' ||
     command.startsWith('plugin:window|') ||
     command.startsWith('plugin:opener|') ||
@@ -50,6 +51,12 @@ export async function handleHostCommand(
     case 'plugin:opener|open_url': {
       const url = args.url as string;
       if (url) return shell.openExternal(url);
+      return;
+    }
+
+    case 'open_in_system': {
+      const target = args.path as string;
+      if (target) return shell.openPath(target);
       return;
     }
 
@@ -118,7 +125,7 @@ export async function handleHostCommand(
                   width: size.width || 800,
                   height: size.height || 600,
                 });
-                return { rid };
+                return rid;
               }
             }
           }
@@ -130,14 +137,20 @@ export async function handleHostCommand(
     }
 
     case 'plugin:image|rgba': {
-      const rid = args.rid as number;
+      const rawRid = args.rid;
+      const rid = typeof rawRid === 'object' && rawRid !== null
+        ? Number((rawRid as Record<string, unknown>).rid)
+        : Number(rawRid);
       const img = imageResources.get(rid);
       if (!img) throw new Error(`Invalid image rid: ${rid}`);
       return Array.from(img.data);
     }
 
     case 'plugin:image|size': {
-      const rid = args.rid as number;
+      const rawRid = args.rid;
+      const rid = typeof rawRid === 'object' && rawRid !== null
+        ? Number((rawRid as Record<string, unknown>).rid)
+        : Number(rawRid);
       const img = imageResources.get(rid);
       if (!img) throw new Error(`Invalid image rid: ${rid}`);
       return { width: img.width, height: img.height };

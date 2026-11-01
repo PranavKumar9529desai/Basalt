@@ -67,9 +67,12 @@ pub async fn handle_classify_entry(payload: Value) -> napi::Result<Value> {
 
     let abs = resolve_in_vault(path, &root);
     let content = tokio::fs::read_to_string(&abs).await.unwrap_or_default();
-    let kind = basalt_vault::classify_document(std::path::Path::new(path), Some(&content));
+    let doc_kind = basalt_vault::classify_document(std::path::Path::new(path), Some(&content));
+    let facts = basalt_types::EntryFacts {
+        document: doc_kind,
+        content: basalt_types::sniff_content(content.as_bytes()),
+    };
 
-    Ok(serde_json::json!({
-        "kind": kind
-    }))
+    serde_json::to_value(&facts)
+        .map_err(|e| napi::Error::from_reason(format!("Serialization error: {e}")))
 }
