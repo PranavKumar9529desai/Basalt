@@ -182,19 +182,18 @@ pub fn decompress_from_base64(input: &str) -> Option<String> {
             num_bits += 1;
         }
 
-        let first_char: u16;
-        if (c as usize) < dict.len() {
+        let first_char: u16 = if (c as usize) < dict.len() {
             emit_entry(&dict, c as usize, &mut result);
-            first_char = dict[c as usize].first_char;
+            dict[c as usize].first_char
         } else if c as usize == dict_size as usize {
             // c === dictSize: entry is w + first code unit of w.
             let w_first = dict[w_idx].first_char;
             emit_entry(&dict, w_idx, &mut result);
             result.push(w_first);
-            first_char = w_first;
+            w_first
         } else {
             return None;
-        }
+        };
 
         let w_len = dict[w_idx].len;
         let w_first = dict[w_idx].first_char;

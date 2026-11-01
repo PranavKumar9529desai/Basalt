@@ -12,10 +12,15 @@ interface BasaltNativeAddon {
 function resolveNativeBinary(): BasaltNativeAddon {
   const appPath = app.getAppPath();
   const candidates = [
+    path.resolve(__dirname, '../../../../../target/release/libbasalt.node'),
     path.resolve(__dirname, '../../../../../target/release/basalt.node'),
+    path.resolve(__dirname, '../../../../../target/debug/libbasalt.node'),
     path.resolve(__dirname, '../../../../../target/debug/basalt.node'),
+    path.resolve(appPath, '../../target/release/libbasalt.node'),
     path.resolve(appPath, '../../target/release/basalt.node'),
+    path.resolve(appPath, '../../target/debug/libbasalt.node'),
     path.resolve(appPath, '../../target/debug/basalt.node'),
+    path.join(process.resourcesPath ?? '', 'app.asar.unpacked/native/libbasalt.node'),
     path.join(process.resourcesPath ?? '', 'app.asar.unpacked/native/basalt.node'),
   ];
 

@@ -73,35 +73,26 @@ export class AppEventBridge {
 
     // 3. File Watcher Events (ADR-070 coalesced batch sink)
     this.disposables.add(
-      listen<BatchFileChangeEvent>(
-        "vault://batch-file-changed",
-        (event) => {
-          for (const change of event.payload.changes) {
-            this.queueFileChange(change);
-          }
-        },
-      ),
+      listen<BatchFileChangeEvent>("vault://batch-file-changed", (event) => {
+        for (const change of event.payload.changes) {
+          this.queueFileChange(change);
+        }
+      }),
     );
 
     // 4. Indexing Progress Sinks
     this.disposables.add(
-      listen<IndexingProgressPayload>(
-        "vault://indexing-progress",
-        (event) => {
-          useIndexingStore.getState().setProgress(event.payload);
-          this.emit("vault:indexing-progress", event.payload);
-        },
-      ),
+      listen<IndexingProgressPayload>("vault://indexing-progress", (event) => {
+        useIndexingStore.getState().setProgress(event.payload);
+        this.emit("vault:indexing-progress", event.payload);
+      }),
     );
 
     this.disposables.add(
-      listen<IndexingCompletePayload>(
-        "vault://indexing-complete",
-        (event) => {
-          useIndexingStore.getState().setComplete(event.payload);
-          this.emit("vault:indexing-complete", event.payload);
-        },
-      ),
+      listen<IndexingCompletePayload>("vault://indexing-complete", (event) => {
+        useIndexingStore.getState().setComplete(event.payload);
+        this.emit("vault:indexing-complete", event.payload);
+      }),
     );
 
     // 5. Host-accelerated keybindings
@@ -222,11 +213,9 @@ export class AppEventBridge {
     }
 
     if (this.timerId === null) {
-      this.timerId = (
-        typeof requestAnimationFrame !== "undefined"
-          ? requestAnimationFrame(() => this.flushFileChanges())
-          : setTimeout(() => this.flushFileChanges(), 16)
-      ) as unknown as number;
+      this.timerId = (typeof requestAnimationFrame !== "undefined"
+        ? requestAnimationFrame(() => this.flushFileChanges())
+        : setTimeout(() => this.flushFileChanges(), 16)) as unknown as number;
     }
   }
 

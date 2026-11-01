@@ -512,8 +512,8 @@ fn build_path_table(nodes: &[GraphNodeMeta], n: usize) -> (Vec<u32>, Vec<u8>) {
 
 fn build_directed_csr(n: usize, edges: &[u32], is_forward: bool) -> (Vec<u32>, Vec<u32>) {
     let mut offsets = vec![0u32; n + 1];
-    for pair in edges.chunks_exact(2) {
-        let node = if is_forward { pair[0] } else { pair[1] } as usize;
+    for &[u, v] in edges.as_chunks::<2>().0 {
+        let node = if is_forward { u } else { v } as usize;
         if node < n { offsets[node + 1] += 1; }
     }
     for i in 0..n {
@@ -521,8 +521,8 @@ fn build_directed_csr(n: usize, edges: &[u32], is_forward: bool) -> (Vec<u32>, V
     }
     let mut targets = vec![0u32; offsets[n] as usize];
     let mut cur = offsets.clone();
-    for pair in edges.chunks_exact(2) {
-        let (src, dst) = if is_forward { (pair[0], pair[1]) } else { (pair[1], pair[0]) };
+    for &[u, v] in edges.as_chunks::<2>().0 {
+        let (src, dst) = if is_forward { (u, v) } else { (v, u) };
         if (src as usize) < n {
             let slot = cur[src as usize] as usize;
             targets[slot] = dst;
@@ -534,8 +534,8 @@ fn build_directed_csr(n: usize, edges: &[u32], is_forward: bool) -> (Vec<u32>, V
 
 fn build_undirected_csr(n: usize, edges: &[u32]) -> (Vec<u32>, Vec<u32>) {
     let mut offsets = vec![0u32; n + 1];
-    for pair in edges.chunks_exact(2) {
-        let (u, v) = (pair[0] as usize, pair[1] as usize);
+    for &[u, v] in edges.as_chunks::<2>().0 {
+        let (u, v) = (u as usize, v as usize);
         if u < n { offsets[u + 1] += 1; }
         if v < n { offsets[v + 1] += 1; }
     }
@@ -544,8 +544,7 @@ fn build_undirected_csr(n: usize, edges: &[u32]) -> (Vec<u32>, Vec<u32>) {
     }
     let mut targets = vec![0u32; offsets[n] as usize];
     let mut cur = offsets.clone();
-    for pair in edges.chunks_exact(2) {
-        let (u, v) = (pair[0], pair[1]);
+    for &[u, v] in edges.as_chunks::<2>().0 {
         if (u as usize) < n {
             let slot = cur[u as usize] as usize;
             targets[slot] = v;

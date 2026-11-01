@@ -33,26 +33,24 @@ await new Promise((resolve, reject) => {
 });
 
 // 2. Ensure native binary is available
+const fs = await import("node:fs");
+const binDevNode = path.join(root, "target/debug/libbasalt.node");
 const binDev = path.join(root, "target/debug/basalt.node");
+const binRelNode = path.join(root, "target/release/libbasalt.node");
 const binRel = path.join(root, "target/release/basalt.node");
-if (!fsExists(binDev) && !fsExists(binRel)) {
-  console.log("[dev:electron] Building native basalt.node binary...");
+if (!fs.existsSync(binDevNode) && !fs.existsSync(binDev) && !fs.existsSync(binRelNode) && !fs.existsSync(binRel)) {
+  console.log("[dev:electron] Building native libbasalt.node binary...");
   const cargoProc = spawn("cargo", ["build", "-p", "basalt-napi"], { cwd: root, stdio: "inherit" });
   await new Promise((resolve) => cargoProc.on("exit", resolve));
-  const soPath = path.join(root, "target/debug/libbasalt_napi.so");
-  if (fsExists(soPath)) {
-    const fs = await import("node:fs");
-    fs.copyFileSync(soPath, binDev);
+  const soPath = path.join(root, "target/debug/libbasalt.so");
+  const soAlt = path.join(root, "target/debug/libbasalt_napi.so");
+  const src = fs.existsSync(soPath) ? soPath : (fs.existsSync(soAlt) ? soAlt : null);
+  if (src) {
+    fs.copyFileSync(src, binDevNode);
+    fs.copyFileSync(src, binDev);
   }
 }
 
-function fsExists(p) {
-  try {
-    return Boolean(import.meta.resolve(p));
-  } catch {
-    return false;
-  }
-}
 
 // 3. Start Vite dev server if not already running
 let viteChild = null;

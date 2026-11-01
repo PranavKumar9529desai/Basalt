@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
+name = "basalt"
 crate-type = ["cdylib"]
 
 [build-dependencies]
@@ -15,13 +16,24 @@ napi-derive = "2.16"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-parking_lot = "0.12"
-mimalloc = { version = "0.1", default-features = false }
-libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
+libc = "0.2"
+regex = "1"
+parking_lot = { version = "0.12", features = ["deadlock_detection"] }
 thiserror = "2"
 chrono = "0.4"
 dunce = "1.0"
 futures = "0.3"
+dirs = "5.0"
+lru = "0.12"
+moka = { version = "0.12", default-features = false, features = ["sync"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rayon = "1.11"
+ignore = "0.4.23"
+tempfile = "3"
+font-kit = "0.14.3"
+ureq = "3.4.2"
+ctor = "1.0"
+
 # Basalt domain crates
 basalt-types = { path = "../basalt-types" }
 basalt-vault = { path = "../basalt-vault" }
@@ -29,9 +41,11 @@ basalt-search = { path = "../basalt-search" }
 basalt-graph = { path = "../basalt-graph" }
 basalt-parser = { path = "../basalt-parser" }
 basalt-tables = { path = "../basalt-tables" }
+basalt-task = { path = "../basalt-task" }
 basalt-canvas = { path = "../basalt-canvas" }
 basalt-drawing = { path = "../basalt-drawing" }
 basalt-kanban = { path = "../basalt-kanban" }
 basalt-calendar = { path = "../basalt-calendar" }
 basalt-onboarding = { path = "../basalt-onboarding" }
+basalt-plugin-host = { path = "../../plugins/host" }
 redb = "2"

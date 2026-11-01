@@ -16,12 +16,11 @@ members = [
   "crates/basalt-onboarding",
   "plugins/host",
   "plugins/sdk",
-  "apps/tauri/src-tauri",
   "crates/basalt-napi",
 ]
 
 [profile.dev]
-debug = "line-tables-only" # shrink debug test binaries; wasmtime+tauri links OOM the CI runner tmpfs
+debug = "line-tables-only" # shrink debug test binaries
 
 [profile.release]
 opt-level = 3 # Optimize for maximum execution speed, auto-vectorization and loop unrolling
@@ -29,6 +28,3 @@ lto = "fat" # Full Link-Time Optimization across all crates and dependencies
 codegen-units = 1 # Single unit = better cross-crate inlining and optimization
 strip = true # Strip debug symbols from the final binary
 panic = "abort" # Removes stack-unwinding code, saves size and branch overhead
-
-[patch.crates-io]
-tauri-runtime-cef = { path = "patches/tauri-runtime-cef" }
