@@ -85,6 +85,15 @@ pub fn resolve_in_vault(path_str: &str, root: &Path) -> PathBuf {
     }
 }
 
+pub fn update_tree_cache() {
+    let state = get_state();
+    if let (Some(vault_arc), Some(root)) = (state.vault.read().clone(), state.vault_root.read().clone()) {
+        let vault = vault_arc.read();
+        let tree = basalt_vault::build_flat_tree_warm(&vault, &root);
+        let bytes = basalt_vault::encode_flat_tree_binary(&tree);
+        *state.tree_bytes.write() = Some(bytes);
+    }
+}
 pub fn trim_memory() -> napi::Result<()> {
     let state = get_state();
     // 1. Invalidate transient cached snapshot bytes

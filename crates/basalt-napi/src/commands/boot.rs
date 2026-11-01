@@ -54,18 +54,18 @@ pub async fn handle_boot(_payload: Value) -> napi::Result<Value> {
     .map_err(|e| napi::Error::from_reason(format!("Boot indexing task failed: {e}")))?;
 
     let count = vault_instance.note_count();
-    let note_paths = vault_instance.note_paths();
+    let vault_for_search = vault_instance.clone();
     *state.vault.write() = Some(Arc::new(RwLock::new(vault_instance)));
     *state.tree_bytes.write() = Some(tree_bytes);
 
     let search_vault_path = p.clone();
     tokio::task::spawn_blocking(move || {
         let search_dir = search_vault_path.join(".basalt").join("search");
-        if let Ok(search) = basalt_search::SearchState::open_fast(&search_dir, &search_vault_path, note_paths) {
+        let empty_mtimes = std::collections::HashMap::new();
+        if let Ok(search) = basalt_search::SearchState::open_or_create(&search_dir, &search_vault_path, &vault_for_search, &empty_mtimes) {
             *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
-
     // Restore workspace layout from .basalt/workspace.json if present
     let workspace_path = p.join(".basalt").join("workspace.json");
     let workspace_val = if workspace_path.exists() {
@@ -123,14 +123,15 @@ pub async fn handle_open_vault(payload: Value) -> napi::Result<Value> {
     .map_err(|e| napi::Error::from_reason(format!("Vault indexing task failed: {e}")))?;
 
     let count = vault_instance.note_count();
-    let note_paths = vault_instance.note_paths();
+    let vault_for_search = vault_instance.clone();
     *state.vault.write() = Some(Arc::new(RwLock::new(vault_instance)));
     *state.tree_bytes.write() = Some(tree_bytes);
 
     let search_vault_path = path.clone();
     tokio::task::spawn_blocking(move || {
         let search_dir = search_vault_path.join(".basalt").join("search");
-        if let Ok(search) = basalt_search::SearchState::open_fast(&search_dir, &search_vault_path, note_paths) {
+        let empty_mtimes = std::collections::HashMap::new();
+        if let Ok(search) = basalt_search::SearchState::open_or_create(&search_dir, &search_vault_path, &vault_for_search, &empty_mtimes) {
             *get_state().search.write() = Some(Arc::new(RwLock::new(search)));
         }
     });
@@ -156,4 +157,57 @@ pub async fn handle_reindex(_payload: Value) -> napi::Result<Value> {
 
     let root_str = root.to_string_lossy().to_string();
     handle_open_vault(serde_json::json!({ "vault_path": root_str })).await
+}
+
+pub fn handle_list_vaults(_payload: Value) -> napi::Result<Value> {
+    let state = get_state();
+    let cfg = state.config.read();
+    Ok(serde_json::to_value(&cfg.vaults).unwrap_or_else(|_| serde_json::json!([])))
+}
+
+pub fn handle_get_default_vault_parent(_payload: Value) -> napi::Result<Value> {
+    let docs = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join("Documents"))
+        .unwrap_or_else(|| PathBuf::from("."));
+    Ok(serde_json::json!(docs.to_string_lossy().to_string()))
+}
+
+pub async fn handle_create_new_vault(payload: Value) -> napi::Result<Value> {
+    let path = payload.get("path")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| napi::Error::from_reason("Missing 'path' argument"))?;
+
+    let root = PathBuf::from(path);
+    let _ = tokio::fs::create_dir_all(&root).await;
+    let _ = tokio::fs::create_dir_all(root.join(".basalt")).await;
+
+    let name = root.file_name().and_then(|n| n.to_str()).unwrap_or("vault").to_string();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let entry = serde_json::json!({
+        "id": format!("{now:x}"),
+        "path": path,
+        "name": name,
+        "last_opened": now
+    });
+
+    let state = get_state();
+    {
+        let mut cfg = state.config.write();
+        cfg.vaults.push(entry);
+        save_disk_config(&cfg);
+    }
+
+    handle_open_vault(serde_json::json!({ "vault_path": path })).await
+}
+
+pub fn handle_remove_vault(payload: Value) -> napi::Result<Value> {
+    let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+    let state = get_state();
+    let mut cfg = state.config.write();
+    cfg.vaults.retain(|v| v.get("path").and_then(|p| p.as_str()) != Some(path));
+    save_disk_config(&cfg);
+    Ok(serde_json::json!({ "success": true }))
 }

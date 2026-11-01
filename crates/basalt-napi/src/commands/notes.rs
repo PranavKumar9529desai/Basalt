@@ -110,6 +110,6 @@ pub async fn handle_delete(payload: Value) -> napi::Result<Value> {
             }
         });
     }
-
+    crate::state::update_tree_cache();
     Ok(serde_json::json!({ "success": true }))
 }

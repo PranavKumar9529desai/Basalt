@@ -1,4 +1,7 @@
-import { BrowserWindow, dialog, shell } from 'electron';
+import { BrowserWindow, clipboard, ClipboardItem, dialog, shell } from 'electron';
+
+let imageRidCounter = 0;
+const imageResources = new Map<number, Buffer>();
 
 export function isHostCommand(command: string): boolean {
   return (
@@ -8,7 +11,9 @@ export function isHostCommand(command: string): boolean {
     command === 'flush_and_close' ||
     command.startsWith('plugin:window|') ||
     command.startsWith('plugin:opener|') ||
-    command.startsWith('plugin:event|')
+    command.startsWith('plugin:event|') ||
+    command.startsWith('plugin:clipboard-manager|') ||
+    command.startsWith('plugin:image|')
   );
 }
 
@@ -75,6 +80,54 @@ export async function handleHostCommand(
       return 1;
     case 'plugin:event|unlisten':
       return;
+
+    // Tauri Clipboard Compatibility (Electron W3C Async API)
+    case 'plugin:clipboard-manager|read_text':
+      return clipboard.readText();
+
+    case 'plugin:clipboard-manager|write_text': {
+      const text = (args.text as string) ?? '';
+      await clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+      return;
+    }
+
+    case 'plugin:clipboard-manager|clear':
+      clipboard.clear();
+      return;
+
+    case 'plugin:clipboard-manager|read_image': {
+      try {
+        const items = await clipboard.read();
+        for (const item of items) {
+          for (const type of item.types) {
+            if (type.startsWith('image/')) {
+              const blob = await item.getType(type);
+              if ('arrayBuffer' in blob && typeof blob.arrayBuffer === 'function') {
+                const arrayBuffer = await blob.arrayBuffer();
+                const buf = Buffer.from(arrayBuffer);
+                const rid = ++imageRidCounter;
+                imageResources.set(rid, buf);
+                return { rid };
+              }
+            }
+          }
+        }
+      } catch {
+        // Empty or non-image clipboard
+      }
+      throw new Error('Clipboard does not contain an image');
+    }
+
+    case 'plugin:image|rgba': {
+      const rid = args.rid as number;
+      const buf = imageResources.get(rid);
+      if (!buf) throw new Error(`Invalid image rid: ${rid}`);
+      return Array.from(buf);
+    }
+
+    case 'plugin:image|size': {
+      return { width: 800, height: 600 };
+    }
 
     default:
       return null;

@@ -33,7 +33,7 @@ pub async fn handle_create_note(payload: Value) -> napi::Result<Value> {
     if let Some(vault_arc) = state.vault.read().clone() {
         vault_arc.write().add_note(&rel_path, "");
     }
-
+    crate::state::update_tree_cache();
     Ok(serde_json::json!({
         "path": rel_path,
         "name": clean_name
@@ -92,7 +92,7 @@ pub async fn handle_create_untitled(ext: &str, payload: Value) -> napi::Result<V
         let content_str = String::from_utf8_lossy(initial_content);
         vault_arc.write().add_note(&rel_path, &content_str);
     }
-
+    crate::state::update_tree_cache();
     Ok(serde_json::json!({
         "path": rel_path,
         "name": candidate_clean_name
@@ -120,7 +120,7 @@ pub async fn handle_create_folder(payload: Value) -> napi::Result<Value> {
     let rel_path = file.strip_prefix(&root)
         .map(|p| p.to_string_lossy().to_string().replace('\\', "/"))
         .unwrap_or_else(|_| clean_name);
-
+    crate::state::update_tree_cache();
     Ok(serde_json::json!(rel_path))
 }
 
@@ -166,6 +166,7 @@ pub async fn handle_rename(payload: Value) -> napi::Result<Value> {
             vault.add_note(&new_rel_path, &content);
         }
     }
+    crate::state::update_tree_cache();
 
     Ok(serde_json::json!({
         "old_path": old_path_str,
