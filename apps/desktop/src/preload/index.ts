@@ -29,3 +29,32 @@ const bridge = {
 };
 
 contextBridge.exposeInMainWorld('basalt', bridge);
+
+/**
+ * Core port relay.
+ *
+ * Main creates the `MessageChannelMain` and sends one end here; the renderer
+ * asks for it by posting `basalt:core-ready` to its own window. `window.postMessage`
+ * does not queue for a listener that has not attached, so both sides record
+ * their state and the transfer happens on whichever arrives second.
+ */
+let pendingPort: MessagePort | null = null;
+let rendererReady = false;
+
+function transferPortIfReady(): void {
+  if (!pendingPort || !rendererReady) return;
+  const port = pendingPort;
+  pendingPort = null;
+  window.postMessage('basalt:core-port', '*', [port]);
+}
+
+ipcRenderer.on('basalt:core-port', (event) => {
+  pendingPort = event.ports?.[0] ?? null;
+  transferPortIfReady();
+});
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window || event.data !== 'basalt:core-ready') return;
+  rendererReady = true;
+  transferPortIfReady();
+});

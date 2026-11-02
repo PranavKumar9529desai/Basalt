@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { coreBulk, invoke } from "@workspace/platform";
 import { normalizePath, stemOf } from "@workspace/ui";
 import { getSetting } from "../features/settings";
 import {
@@ -183,7 +183,7 @@ export async function navigatePeriodicNote(
   let nodes = treeNodes;
   if (!nodes || nodes.length === 0) {
     try {
-      const raw = await invoke<ArrayBuffer>("get_vault_tree");
+      const raw = await coreBulk("get_vault_tree");
       nodes = decodeBinaryTree(raw);
     } catch {
       nodes = [];

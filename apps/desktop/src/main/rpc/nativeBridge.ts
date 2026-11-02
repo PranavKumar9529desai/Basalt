@@ -9,6 +9,7 @@ interface BasaltNativeAddon {
   trimMemory(): void;
   invoke(command: string, payload: unknown): Promise<unknown>;
   invokeBinary(command: string, payload: unknown): Promise<Buffer>;
+  cachedBinary(command: string): Buffer | null;
   setEventEmitter(callback: EventSink): void;
   eventQueueStats(): string;
 }
@@ -56,6 +57,11 @@ class NativeBridge {
 
   async invokeBinary(command: string, payload: unknown = {}): Promise<Buffer> {
     return this.getAddon().invokeBinary(command, payload);
+  }
+
+  /** Cached snapshot bytes, or null on a miss. */
+  cachedBinary(command: string): Buffer | null {
+    return this.getAddon().cachedBinary(command) ?? null;
   }
 
   trimMemory(): void {

@@ -14,7 +14,7 @@ use crate::error::{AppError, AppResult};
 pub async fn get_graph_impl(
     session: Arc<VaultSession>,
     tree_cache: Arc<parking_lot::Mutex<Option<CachedTree>>>,
-) -> AppResult<Vec<u8>> {
+) -> AppResult<Arc<[u8]>> {
     tokio::task::spawn_blocking(move || {
         if session.token.is_stale() {
             return Err(AppError::Other("vault changed while loading graph".into()));
@@ -46,12 +46,12 @@ pub async fn get_graph_impl(
         };
 
         // Release vault read lock before encoding snapshot to unblock concurrent writers
-        let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
+        let bytes: Arc<[u8]> = basalt_vault::encode_graph_snapshot_binary(&snapshot)?.into();
         if session.token.is_stale() {
             return Err(AppError::Other("vault changed while loading graph".into()));
         }
         if session.graph_snapshot_revision(&session.vault.read()) == revision {
-            session.cache_graph_snapshot(revision, bytes.clone());
+            session.cache_graph_snapshot(revision, Arc::clone(&bytes));
         }
         Ok(bytes)
     })

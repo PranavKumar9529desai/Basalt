@@ -78,6 +78,7 @@ pub mod commands;
 pub mod core;
 pub mod error;
 pub mod events;
+pub mod ipc_stats;
 pub mod runtime_adapter;
 
 pub use host_compat::State;
@@ -184,10 +185,55 @@ pub fn set_event_emitter(
 
 #[napi]
 pub async fn invoke(command: String, payload: serde_json::Value) -> napi::Result<serde_json::Value> {
-    commands::route_invoke(&command, payload).await
+    ipc_stats::record_call(&payload, false);
+    let result = commands::route_invoke(&command, payload).await;
+    if ipc_stats::enabled() {
+        if let Ok(value) = &result {
+            if let Ok(encoded) = serde_json::to_vec(value) {
+                ipc_stats::record_result(encoded.len());
+            }
+        }
+    }
+    result
 }
 
+/// Miss path for a binary command. Allowed to copy: the cache is cold, so the
+/// bytes were just built and the clone is proportional to the build, not to a
+/// per-frame refresh. Cache hits go through [`cached_binary`].
 #[napi]
-pub async fn invoke_binary(command: String, payload: serde_json::Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
-    commands::route_invoke_binary(&command, payload).await
+pub async fn invoke_binary(
+    command: String,
+    payload: serde_json::Value,
+) -> napi::Result<napi::bindgen_prelude::Buffer> {
+    let bytes = commands::route_invoke_binary(&command, payload).await?;
+    ipc_stats::record_cache_clone(bytes.len());
+    Ok(napi::bindgen_prelude::Buffer::from(bytes.to_vec()))
+}
+
+/// Cache-hit fast path.
+///
+/// Returns `None` on a miss so the caller falls back to `invoke_binary`.
+/// Electron's V8 memory cage rejects external buffers, so this pays the one
+/// unavoidable Rust→V8 copy; what it avoids is the extra `Arc → Vec` clone the
+/// old path paid before napi copied again.
+#[napi]
+pub fn cached_binary(command: String) -> napi::Result<Option<napi::bindgen_prelude::Buffer>> {
+    let Some(bytes) = commands::cached_binary(&command)? else {
+        return Ok(None);
+    };
+    ipc_stats::record_boundary_copy(bytes.len());
+    Ok(Some(napi::bindgen_prelude::Buffer::from(bytes.to_vec())))
+}
+
+/// Enable byte accounting (off by default: measuring a payload costs a
+/// serialization, which must never happen on the success path).
+#[napi]
+pub fn set_ipc_stats_enabled(enabled: bool) {
+    ipc_stats::set_enabled(enabled);
+}
+
+/// Transport counters for the behavioral probes.
+#[napi]
+pub fn ipc_stats() -> String {
+    ipc_stats::snapshot_json()
 }

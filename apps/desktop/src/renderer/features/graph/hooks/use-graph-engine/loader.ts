@@ -2,7 +2,7 @@ import { CancellationTokenSource, RunOnceScheduler } from "@workspace/utils";
 // Loader: creates the worker, fetches the initial graph snapshot over binary
 // IPC, and subscribes to vault changes. The worker stays a dynamic
 // `new Worker(new URL(...))` import so main-thread code never statically
-import { invoke } from "@workspace/platform";
+import { coreBulk } from "@workspace/platform";
 import {
   decodeBinaryGraphSnapshot,
   snapshotToGraphData,
@@ -55,7 +55,7 @@ export function initLoader(ctx: EngineContext): Loader {
   }
   const loadSnapshot = async () => {
     try {
-      const buf = await invoke<ArrayBuffer>("get_graph");
+      const buf = await coreBulk("get_graph");
       if (cts.token.isCancellationRequested) return;
       if (!buf || buf.byteLength < 24) {
         throw new Error("No graph data returned from vault");

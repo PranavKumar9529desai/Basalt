@@ -123,14 +123,14 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Res
     let source_graph_revision = vault.graph_revision();
     drop(vault);
 
-    let bytes = basalt_vault::encode_flat_tree_binary(&tree);
+    let bytes: Arc<[u8]> = basalt_vault::encode_flat_tree_binary(&tree).into();
     // Republish so the next refresh serves bytes instead of re-deriving rows
     // (ADR-054 invariant 5). Guarded inside: a vault switch mid-derive must
     // not poison the cache with the old vault's bytes.
     state.publish_tree_bytes(
         &session.token,
         &vault_path,
-        bytes.clone(),
+        Arc::clone(&bytes),
         source_graph_revision,
     );
     Ok(crate::host::ipc::Response::new(bytes))

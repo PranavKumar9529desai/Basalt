@@ -478,17 +478,43 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     panic_boundary.await
 }
 
-pub async fn route_invoke_binary(cmd: &str, _payload: Value) -> napi::Result<napi::bindgen_prelude::Buffer> {
+pub async fn route_invoke_binary(
+    cmd: &str,
+    payload: Value,
+) -> napi::Result<std::sync::Arc<[u8]>> {
+    crate::ipc_stats::record_call(&payload, true);
     let st = crate::State(crate::get_state());
     match cmd {
         "get_graph" => {
             let res = get_graph(st).await?;
-            Ok(napi::bindgen_prelude::Buffer::from(res.0))
+            Ok(res.0)
         }
         "get_vault_tree" => {
             let res = get_vault_tree(st)?;
-            Ok(napi::bindgen_prelude::Buffer::from(res.0))
+            Ok(res.0)
         }
-        _ => Err(napi::Error::from_reason(format!("Unknown binary command: {}", cmd))),
+        _ => Err(napi::Error::from_reason(format!("Unknown binary command: {cmd}"))),
+    }
+}
+
+/// Serve a cached snapshot without touching the builder.
+///
+/// The data-plane fast path: a hit hands V8 an external view over the cached
+/// `Arc<[u8]>` (zero copies) instead of cloning it into a fresh `Buffer`.
+/// `None` means "miss — call `invoke_binary`", which is allowed to copy.
+pub fn cached_binary(cmd: &str) -> napi::Result<Option<std::sync::Arc<[u8]>>> {
+    let state = crate::get_state();
+    let session = state
+        .session()
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+    match cmd {
+        "get_vault_tree" => {
+            let vault = session.vault.read();
+            Ok(session
+                .cached_tree(&state.cached_tree, &vault)
+                .map(|(_, bytes)| bytes))
+        }
+        "get_graph" => Ok(session.current_cached_graph_snapshot()),
+        _ => Ok(None),
     }
 }

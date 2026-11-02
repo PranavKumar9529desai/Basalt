@@ -134,10 +134,12 @@ impl Window {
 }
 
 pub mod ipc {
-    pub struct Response(pub Vec<u8>);
+    /// Binary command result. `Arc` so a cache hit can hand the same bytes to
+    /// V8 as an external buffer instead of cloning them per request.
+    pub struct Response(pub std::sync::Arc<[u8]>);
     impl Response {
         #[inline]
-        pub fn new(data: Vec<u8>) -> Self { Self(data) }
+        pub fn new(data: impl Into<std::sync::Arc<[u8]>>) -> Self { Self(data.into()) }
     }
 }
 

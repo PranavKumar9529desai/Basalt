@@ -140,7 +140,8 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
 
 /// Generation-keyed pre-encoded binary flat tree and the vault graph revision
 /// from which its file/folder inventory was derived.
-pub type CachedTree = basalt_types::GenerationKeyed<(String, Vec<u8>, basalt_vault::VaultGraphRevision)>;
+pub type CachedTree =
+    basalt_types::GenerationKeyed<(String, std::sync::Arc<[u8]>, basalt_vault::VaultGraphRevision)>;
 
 /// Boot readiness (ADR-054): one generation-stamped state replacing the
 /// `PREBOOT` slot, the one-shot `cached_tree`, the `vault://cache-ready`
@@ -420,7 +421,7 @@ impl AppState {
         &self,
         token: &basalt_types::GenerationToken,
         vault_path: &str,
-        bytes: Vec<u8>,
+        bytes: impl Into<std::sync::Arc<[u8]>>,
         source_graph_revision: impl Into<basalt_vault::VaultGraphRevision>,
     ) {
         if token.is_stale() {
@@ -437,17 +438,17 @@ impl AppState {
         }
         *guard = Some(basalt_types::GenerationKeyed::new(
             token,
-            (vault_path.to_string(), bytes, source_graph_revision.into()),
+            (vault_path.to_string(), bytes.into(), source_graph_revision.into()),
         ));
     }
 
     /// Retrieve the pre-encoded flat tree published for the CURRENT generation.
-    pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<Vec<u8>> {
+    pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<std::sync::Arc<[u8]>> {
         let current_token = self.generation_token();
         let guard = self.cached_tree.lock();
         let (cached_path, bytes, _) = guard.as_ref()?.get(&current_token)?;
         if cached_path == vault_path {
-            Some(bytes.clone())
+            Some(std::sync::Arc::clone(bytes))
         } else {
             None
         }

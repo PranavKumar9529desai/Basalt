@@ -72,6 +72,14 @@ export function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>)
   return bridge.invoke<T>(cmd, args);
 }
 
+/**
+ * Fetch a binary snapshot over the core port.
+ *
+ * Resolves with a view into the received buffer: no copy and no main-process
+ * hop. Use this for snapshots (tree, graph); use `invoke` for control calls.
+ */
+export { coreBulk } from "./corePort";
+
 /** Subscribe to a host event. The handler receives the payload, not an envelope. */
 export function listen<T = unknown>(
   event: string,

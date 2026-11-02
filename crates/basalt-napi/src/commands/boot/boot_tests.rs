@@ -142,9 +142,9 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
     let token = state.generation_token();
     state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3], (0, 0));
 
-    assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![1, 2, 3]));
+    assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), Some(vec![1, 2, 3]));
     assert_eq!(
-        state.cached_tree_bytes("/vault"),
+        state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
         Some(vec![1, 2, 3]),
         "served repeatedly — the one-shot consume is gone"
     );
@@ -159,17 +159,17 @@ fn stale_generation_tree_bytes_are_not_served() {
     let token1 = state.generation_source.bump();
 
     assert_eq!(
-        state.cached_tree_bytes("/vault"),
+        state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
         None,
         "invariant 1: stale-vault serving is structurally impossible"
     );
 
     // A superseded lane cannot poison the cache for the newer generation.
     state.publish_tree_bytes(&token0, "/vault", vec![7], (0, 0));
-    assert_eq!(state.cached_tree_bytes("/vault"), None);
+    assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), None);
 
     state.publish_tree_bytes(&token1, "/vault", vec![8], (0, 0));
-    assert_eq!(state.cached_tree_bytes("/vault"), Some(vec![8]));
+    assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), Some(vec![8]));
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn session_generation_remains_current_across_indexing_jobs() {
 
     // Cache tree is published for the session
     state.publish_tree_bytes(&session_token, "/test-vault", vec![42], (0, 0));
-    assert_eq!(state.cached_tree_bytes("/test-vault"), Some(vec![42]));
+    assert_eq!(state.cached_tree_bytes("/test-vault").map(|b| b.to_vec()), Some(vec![42]));
 
     // Worker gets initial indexing token
     let index_token_0 = session.indexing_source.token();
@@ -249,7 +249,7 @@ fn session_generation_remains_current_across_indexing_jobs() {
     assert!(!session.token.is_stale());
     assert_eq!(state.generation_token().id(), session.token.id());
     assert_eq!(
-        state.cached_tree_bytes("/test-vault"),
+        state.cached_tree_bytes("/test-vault").map(|b| b.to_vec()),
         Some(vec![42]),
         "Tree cache must remain servable across reindexes"
     );

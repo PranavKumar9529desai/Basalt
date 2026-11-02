@@ -1,5 +1,5 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
-import { invoke } from "@workspace/platform";
+import { coreBulk, invoke } from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { ttiMark } from "../app-shell/tti";
 import { WorkspaceShell } from "../app-shell";
@@ -19,14 +19,14 @@ export interface LoaderData {
  * vault the same invoke walks. */
 async function loadTreeSeed(
   bootPromise: Promise<BootResult>,
-  earlyRawPromise?: Promise<ArrayBuffer | null>,
+  earlyRawPromise?: Promise<ArrayBuffer | ArrayBufferView | null>,
 ): Promise<FlatTreeNode[]> {
   try {
     const boot = await bootPromise;
     if (!boot.vault_path) return [];
     const raw = earlyRawPromise
-      ? (await earlyRawPromise) ?? (await invoke<ArrayBuffer>("get_vault_tree"))
-      : await invoke<ArrayBuffer>("get_vault_tree");
+      ? (await earlyRawPromise) ?? (await coreBulk("get_vault_tree"))
+      : await coreBulk("get_vault_tree");
     if (!raw) return [];
     const tree = decodeBinaryTree(raw);
     useVaultTreeStore.getState().setTreeNodes(tree);
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/")({
       window as unknown as {
         __BASALT_EARLY_IPC__?: {
           bootPromise: Promise<BootResult | null>;
-          treePromise: Promise<ArrayBuffer | null>;
+          treePromise: Promise<ArrayBuffer | ArrayBufferView | null>;
         };
       }
     ).__BASALT_EARLY_IPC__;

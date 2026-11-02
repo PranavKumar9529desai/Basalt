@@ -27,6 +27,7 @@ export default defineConfig({
       "packages/graph",
       "packages/ui",
       "packages/keybindings",
+      "packages/platform",
       "packages/views",
       "packages/utils",
     ],

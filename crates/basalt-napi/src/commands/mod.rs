@@ -81,4 +81,4 @@ pub use workspace::{
     delete_named_workspace, flush_and_close, get_workspace_snapshot, list_named_workspaces,
     load_named_workspace, save_named_workspace, save_workspace_snapshot,
 };
-pub use router::{route_invoke, route_invoke_binary};
+pub use router::{cached_binary, route_invoke, route_invoke_binary};

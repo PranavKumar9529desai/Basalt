@@ -59,7 +59,7 @@ pub struct VaultSession {
     pub content_search: CancelSeq,
     pub unlinked_search: CancelSeq,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
-    graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Vec<u8>)>>,
+    graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Arc<[u8]>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
@@ -108,16 +108,20 @@ impl VaultSession {
     pub(crate) fn invalidate_cached_note(&self, path: &str) {
         self.body_cache.invalidate(path);
     }
-    pub(crate) fn cached_graph_snapshot(&self, revision: GraphSnapshotRevision) -> Option<Vec<u8>> {
+    pub(crate) fn cached_graph_snapshot(&self, revision: GraphSnapshotRevision) -> Option<Arc<[u8]>> {
         let cache = self.graph_snapshot_cache.lock();
         let (cached_revision, bytes) = cache.as_ref()?;
-        (*cached_revision == revision).then(|| bytes.clone())
+        (*cached_revision == revision).then(|| Arc::clone(bytes))
     }
 
-    pub(crate) fn cache_graph_snapshot(&self, revision: GraphSnapshotRevision, bytes: Vec<u8>) {
-        *self.graph_snapshot_cache.lock() = Some((revision, bytes));
+    pub(crate) fn cache_graph_snapshot(
+        &self,
+        revision: GraphSnapshotRevision,
+        bytes: impl Into<Arc<[u8]>>,
+    ) {
+        *self.graph_snapshot_cache.lock() = Some((revision, bytes.into()));
     }
-    pub(crate) fn current_cached_graph_snapshot(&self) -> Option<Vec<u8>> {
+    pub(crate) fn current_cached_graph_snapshot(&self) -> Option<Arc<[u8]>> {
         let vault = self.vault.read();
         let revision = self.graph_snapshot_revision(&vault);
         self.cached_graph_snapshot(revision)
@@ -134,7 +138,7 @@ impl VaultSession {
         &self,
         cache: &Mutex<Option<crate::app_state::CachedTree>>,
         vault: &Vault,
-    ) -> Option<(u64, Vec<u8>)> {
+    ) -> Option<(u64, Arc<[u8]>)> {
         let guard = cache.lock();
         let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&self.token)?;
         if vault_path != self.path.to_string_lossy().as_ref()
@@ -142,7 +146,7 @@ impl VaultSession {
         {
             return None;
         }
-        Some((self.graph_tree_revision(), bytes.clone()))
+        Some((self.graph_tree_revision(), Arc::clone(bytes)))
     }
 
     pub(crate) fn graph_tree_revision(&self) -> u64 {
@@ -190,7 +194,10 @@ mod tests {
 
         session.cache_graph_snapshot(revision, vec![1, 2, 3]);
 
-        assert_eq!(session.cached_graph_snapshot(revision), Some(vec![1, 2, 3]));
+        assert_eq!(
+            session.cached_graph_snapshot(revision).map(|b| b.to_vec()),
+            Some(vec![1, 2, 3])
+        );
         session.bump_graph_tree_revision();
         assert_eq!(
             session.cached_graph_snapshot(session.graph_snapshot_revision(&vault)),

@@ -2,7 +2,7 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createApplicationWindow } from './window';
-import { setupRpcRouter } from './rpc';
+import { setupCorePort, setupRpcRouter } from './rpc';
 import { nativeBridge } from './rpc/nativeBridge';
 import { registerAssetSchemes, setupAssetProtocol } from './protocol';
 
@@ -97,6 +97,12 @@ async function bootApplication() {
   // Wire universal RPC router and streaming asset protocol
   setupRpcRouter(() => mainWindow);
   setupAssetProtocol(getActiveVaultRoot);
+
+  // The preload registers its relay before page scripts run; the channel is
+  // created per navigation because the renderer's port dies with the document.
+  mainWindow.webContents.on('dom-ready', () => {
+    if (mainWindow) setupCorePort(mainWindow);
+  });
 
   // Forward Rust-emitted events (`vault://*`) to the renderer. Registration of
   // the actual listener happens in the preload (`plugin:event|listen` is
