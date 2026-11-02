@@ -454,6 +454,7 @@ Verified against the running app on a 25,034-note vault, not from compilation.
 | Crash supervision | ✅ (observed) | a stale-addon crash respawned the child; boot then succeeded |
 | Trim in the core | ✅ | `coreHost.trim()` on blur and post-index; `mi_collect` runs in the child |
 | Sync `config.json` read removed | ✅ | `getActiveVaultRoot` returns `coreHost.activeVaultPath` |
+| Watcher/flusher panic guards | ✅ | search flusher, notify batch, and folder refresh catch, log, and continue (`core/watcher.rs`) |
 | BGRP node metadata → columns (1e) | ❌ deferred | graph still carries its JSON metadata block |
 | Generated TS command map (3b) | ❌ deferred | `typeshare` not yet wired; typed args are Rust-only |
 | Method ids (3c) | ❌ deferred | frames carry a command name, not a `u16` |
