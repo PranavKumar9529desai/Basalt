@@ -26,7 +26,7 @@ The codebase moved between audit passes. Two claims from the earlier review are 
 
 | Earlier claim | Current reality |
 |---|---|
-| `route_invoke_binary` is an unimplemented stub | Implemented for `get_graph` and `get_vault_tree` — `crates/basalt-napi/src/commands/router.rs:447` |
+| `route_invoke_binary` is an unimplemented stub | Implemented for `get_graph` and `get_vault_tree` — `crates/basalt-napi/src/commands/router.rs:481` |
 | `Emitter::emit` is a silent no-op | Wired through `ThreadsafeFunction` → `webContents.send` — `crates/basalt-napi/src/host_compat.rs:66-100`, `apps/desktop/src/main/index.ts:104` |
 
 Everything below was re-verified against the current working tree.
@@ -243,6 +243,10 @@ Add a test that asserts the dispatch table and the generated TS command map are 
 
 ## 3. Event bus — split-brain: two transports, neither subscribed
 
+> **Status: fixed 2026-11-02** (real preload subscription, bounded transport).
+> The "Current" section below records the pre-fix state and is kept as the
+> reasoning, not as a description of the tree.
+
 > **This is the most severe finding and it is silent.**
 
 ### Theory
@@ -385,6 +389,9 @@ Assert (inside the renderer console): the file-tree row re-renders within ~150 m
 
 ## 4. Binary path — the copies nobody counted
 
+> Implementation accounting with current line references:
+> [`docs/electron-data-plane-plan.md` §1.2](../electron-data-plane-plan.md).
+
 ### Theory
 
 "Zero-copy" holds only until the next process boundary. Chromium's structured clone **always** copies `ArrayBuffer`/`Buffer` between processes unless you use shared memory. So the achievable optimum for a snapshot is
@@ -446,6 +453,11 @@ On the 25k fixture:
 ---
 
 ## 5. Allocator — ADR says mimalloc, the shipping addon uses glibc
+
+> **Status: fixed 2026-11-02** — `mimalloc` is the global allocator
+> (`crates/basalt-napi/Cargo.toml:22`) and `trimMemory()` is wired on blur and
+> post-indexing (`apps/desktop/src/main/index.ts:113,124`). The "Current"
+> section below records the pre-fix state.
 
 ### Theory
 

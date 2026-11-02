@@ -21,16 +21,21 @@ independently shippable and independently provable.
 
 | Fact | Value | Source |
 |---|---|---|
-| Vault tree, JSON payload at 25k notes | ~8 MB, ~198 ms on the invoke path | `apps/desktop/src/renderer/features/vault/types.ts:132` |
+| Vault tree, JSON payload at 25k notes | ~5–8 MB, ~198 ms on the invoke path (the two in-repo notes disagree on size) | `apps/desktop/src/renderer/features/vault/types.ts:132` (5 MB), `apps/desktop/src/renderer/features/vault/lib/binaryTree.ts:15` (8 MB) |
 | Vault tree, BTRE binary at 25k notes | ~550 KB typed-array scan | `apps/desktop/src/renderer/features/vault/lib/binaryTree.ts:15` |
-| Graph snapshot | BGRP binary, already columnar | `crates/basalt-vault/src/snapshot.rs:447` |
+| Graph snapshot | BGRP: raw `u32`/`f32` edge and weight arrays **plus a JSON node-metadata block** | `crates/basalt-vault/src/snapshot.rs:447-457` |
 | 1 MB JSON over `MessagePort` | 21.5 ms p50 | [electron-bench](https://github.com/ZacWalk/electron-bench) |
 | 1 MB `ArrayBuffer` transferred | 3.2 ms p50 | same |
 | `invoke` vs direct `utilityProcess` port, 10k msgs | 1672 ms vs 140 ms main-process CPU | same |
 
 The tree and graph are already binary. The remaining cost is **copies**, not
 encoding, for those two paths; encoding is still the cost for every JSON command
-and every event.
+and every event. The benchmark numbers below are external and directional:
+Phase 0 records Basalt's own baseline before any format decision is finalized.
+
+The copy counts in §1.2 are copies **the application controls**. Chromium's
+IPC serialization copy at a process boundary is not observable from application
+code and is budgeted separately (see §4.3).
 
 ### 1.2 Copy budget today (`get_vault_tree`, ~550 KB)
 
@@ -44,10 +49,13 @@ and every event.
 
 Three to four copies per refresh. The Rust-side clone (1) and the main-side
 slice (3) are pure waste; (4) is the floor until the core owns a port directly.
+The audit §4 records the same finding; this table is the implementation
+accounting and is authoritative for current line numbers.
 
 ### 1.3 Non-goals
 
-- No change to the write choke-point, cache format, index format, or plugin WIT.
+- No change to the write choke-point, the on-disk cache (redb) or index (Tantivy)
+  formats, or plugin WIT. Wire formats may change; storage formats do not.
 - No shared-memory ring buffer in this plan (evaluated in Phase 1 only if the
   measured copy dominates; see §7).
 - No FlatBuffers/Cap'n Proto adoption. The benchmarks show a decode win paid for
@@ -77,14 +85,14 @@ flowchart LR
   UI --> P
   P -- "P0 control: invoke (JSON)" --> H
   H -- "forward" --> N
-  P == "P1/P2/P3: MessagePort (binary frames, transfer)" ==> N
+  P == "P1/P2/P3: MessagePort (binary frames)" ==> N
 ```
 
 | Plane | Traffic | Format | Transport |
 |---|---|---|---|
 | **P0 control** | dialogs, settings, window chrome, plugin enable | JSON | `ipcRenderer.invoke` → main |
 | **P1 query** | note body, search page, backlinks, calendar | 16-byte envelope + MessagePack | `MessagePort` request/response |
-| **P2 bulk** | vault tree, graph, result sets, tag index | columnar block in one `ArrayBuffer` | `MessagePort`, transfer list |
+| **P2 bulk** | vault tree, graph, result sets, tag index | columnar block in one `ArrayBuffer` | `MessagePort` (one IPC copy) |
 | **P3 events** | watcher, indexing, plugin notices | `u16` method id + MessagePack | `MessagePort`, fire-and-forget |
 
 ### 2.1 Frame format (little-endian)
@@ -94,25 +102,58 @@ u32 magic "BAST" | u8 version | u8 kind | u16 method | u32 requestId | u32 paylo
 kind: 1=request 2=response 3=error 4=event 5=cancel
 ```
 
-### 2.2 Columnar block (P2)
+### 2.2 Bulk encoding (P2)
 
-```
-u32 magic "BTC1" | u16 version | u16 kind | u32 generation
-u32 rowCount | u32 colCount | u32 colOffsets[colCount+1] | columns | string blob
-```
+P2 does not invent a third format. The tree keeps BTRE
+(`encode_flat_tree_binary` / `decodeBinaryTree`) and the graph keeps BGRP
+(`crates/basalt-vault/src/snapshot.rs`); both already cross as bytes. Two
+changes:
 
-The renderer builds `Uint32Array`/`Float32Array`/`Uint8Array` views over the
-received buffer. No parse step, no per-row object allocation, except where a
-consumer genuinely needs objects (see §7, tree materialization).
+- BGRP's node-metadata block is JSON between the header and the edge arrays
+  (`snapshot.rs:447-457`). Phase 1 moves those fields into columns so the whole
+  snapshot is parse-free.
+- New bulk results (search page, tag index) reuse the same discipline: fixed
+  header, column offsets, raw arrays, one string blob.
+
+A generic shared header is introduced only when a third bulk result exists. No
+speculative container format.
 
 ### 2.3 Ownership
 
-- Rust owns snapshot bytes as `Arc<[u8]>`; a `Buffer` is created as an external
-  buffer with a finalizer that drops the leaked `Arc`.
+Phases 1–3 run the core in main, so Rust↔V8 is in-process:
+
+- Rust owns snapshot bytes as `Arc<[u8]>`; the `Buffer` is an external buffer
+  whose finalizer drops the leaked `Arc`.
 - Every external buffer calls `napi_adjust_external_memory(+bytes)` on creation
   and `-bytes` in the finalizer (ADR-091 Invariant 2).
-- A buffer carries its `generation`; a newer generation invalidates old views.
-  Rust must not free an `Arc` while a view exists — the refcount is the guard.
+- A buffer carries its `generation`; a newer generation invalidates old views,
+  and the `Arc` refcount keeps the bytes alive while a view exists.
+
+Phase 4 changes this. Once the core is a separate process, the renderer never
+holds Rust memory: the snapshot is serialized into the IPC transport. The
+`generation` then guards **staleness only** — a view is discarded when a newer
+snapshot supersedes it — and is no longer a memory-lifetime mechanism.
+
+### 2.4 Standards reused from the Tauri-era codebase
+
+This migration extends the existing conventions; it does not establish a second
+set. The reference implementation is the pre-migration command layer at
+`d7856167^` (`apps/tauri/src-tauri` and the old `crates/basalt-napi`): module
+split, command names, and error serialization are carried over unchanged. The
+transport is the only thing that changes.
+
+- `crates/basalt-napi/commands/*.rs` stays one file per concern and every
+  command stays reachable through the single router (`docs/conventions/rust.md`
+  §11.5).
+- Errors keep the documented wire contract: `AppError` serializes to its
+  `Display` string (`docs/conventions/rust.md` §11.3). A binary error frame
+  carries that same string, not a new error object.
+- Typed arguments follow audit §2: one `#[derive(Deserialize)]` struct per
+  command family, `deny_unknown_fields`, one canonical casing.
+- Command names stay as they are; nothing is renamed as part of the transport
+  change.
+- UI and state rules are unchanged (`CONVENTIONS.md` §3, §7); this plan touches
+  only the transport seam and the Rust command layer.
 
 ---
 
@@ -136,15 +177,23 @@ sufficient evidence.
 `docs/benchmark-stats.md` with the fixture path and commit SHA. Re-run after
 each phase; the plan is only complete when the same script shows the deltas.
 
-**Exit:** numbers exist for all four planes; no behavior change.
+**Exit:** the report emits a fixed row set for all four planes (boot, tree,
+graph, search) and re-running it reproduces those rows within noise; no
+behavior change.
 
 ### Phase 1 — Bulk plane (P2)
 
-**1a. Spike (half day): external-buffer transfer.**
-Verify whether a napi external `Buffer` can be posted over `MessagePortMain`
-with itself in the transfer list, or whether Electron detaches/copies it.
-Fallback if unsupported: one copy in main, documented. This decides the
-expected copy floor before code is written.
+**1a. Measure the floor (half day).**
+`MessagePortMain.postMessage(message, transfer)` accepts only
+`MessagePortMain[]` in `transfer` (Electron API docs), so an `ArrayBuffer`
+cannot be transferred across the main↔renderer process boundary. Cross-process
+payloads are structured-cloned: one IPC copy is the floor, whatever we do on
+the JS side. The spike records two numbers before 1b lands:
+
+- whether the napi external `Buffer` is copied when posted (expected: yes, once);
+- the structured-clone cost for 550 KB and 5 MB frames on this machine.
+
+The result sets the expected counter value; it does not change the design.
 
 **1b. `Arc<[u8]>` snapshots.**
 - `core/session.rs`: `cached_tree` / `cached_graph_snapshot` return
@@ -158,7 +207,9 @@ expected copy floor before code is written.
   the renderer via `webContents.postMessage('basalt:core-port', null, [port])`.
 - Preload: forward the port to the main world with
   `window.postMessage('basalt:core-port', '*', event.ports)` — `contextBridge`
-  cannot pass ports.
+  cannot pass ports. The message is not queued for an absent listener, so the
+  renderer posts `basalt:core-ready` first and the preload transfers only after
+  receiving it.
 - `packages/platform/src/corePort.ts`: `connectCore()` resolves once and
   exposes `request(frame)` / `bulk(frame)`.
 - Main holds the other end and calls the addon until Phase 4 moves it.
@@ -170,19 +221,30 @@ expected copy floor before code is written.
 - `refreshTree.ts`, `routes/index.tsx`, `usePeriodicNotes.ts`,
   `graphData.ts` switch to `core.bulk(...)`.
 
-**Probe:** byte-identical output to the old path; copy counter equals the
-expected floor from 1a; tree refresh and graph open timings recorded.
+**1e. BGRP node metadata (same phase, separate commit).**
+Replace the JSON block (`snapshot.rs:452`) with columns — ids, kinds, tag
+offsets, label blob — and bump the BGRP version. `decodeBinaryGraphSnapshot`
+reads the new version; the old version stays readable for one release. Without
+this, C2 cannot hold: the 25k node metadata is a JSON payload above 16 KB.
 
-**Exit:** at most one copy from Rust into the renderer, and `tsc` + lint green.
+**Probe:** tree bytes are byte-identical to the old path; the graph renders
+identically under the new BGRP version; the app-controlled copy counter is zero
+on a cache hit; frame bytes show exactly one IPC serialization copy; tree
+refresh and graph open timings are recorded.
+
+**Exit:** zero app-controlled copies on a cache hit, one IPC copy at the
+boundary, no JSON block in either bulk payload, and `tsc` + lint green.
 
 ### Phase 2 — Compact codec (P1 + P3)
 
 - `crates/basalt-napi/src/wire/`: frame encode/decode, `rmp-serde` payloads.
 - `packages/platform/src/wire/`: `@msgpack/msgpack` encode/decode.
-- Command arguments become typed structs on the hot methods, decoded from
-  MessagePack, replacing `serde_json::Value` on those paths.
-- Events: intern event names to `u16` at handshake; `events.rs` emits a frame
-  instead of a JSON `String`; the preload dispatches by id.
+- Payloads are MessagePack end to end; argument structs land in Phase 3a, not
+  here.
+- Events: `events.rs` emits a frame instead of a JSON `String`; the preload
+  dispatches it. Intern event names to `u16` only if the Phase 0 event numbers
+  say the string key matters — otherwise keep the name and skip the handshake
+  table.
 - Watcher delta events carry `{generation, changed_ids[]}`, not the tree.
 
 **Probe:** event wire size and delivery latency before/after; plugin registry
@@ -192,25 +254,41 @@ events still reach `usePluginBridge`; `dropped_count` still bounded.
 
 ### Phase 3 — Typed contract
 
-- `crates/basalt-napi/src/commands/registry.rs`: one table —
-  `{ id, name, kind, decode, dispatch }`.
-- Generator: `scripts/gen-ipc.mjs` reads the table (or a small Rust bin emits
-  JSON) and writes `packages/platform/src/generated/commands.ts`.
-- `router.rs` dispatches through the table; the 460-line `match` is deleted
-  module by module as each command moves.
-- `packages/platform` exposes `invoke` typed against the generated union.
+Follows audit §2 in the audit's order, with no shadow dispatcher.
 
-**Probe:** adding a command on one side only fails `tsc`; unknown method id
-returns a structured error, not a stringly `Unknown command`.
+**3a. Typed arguments.** One `#[derive(Deserialize)]` struct per command
+family, `#[serde(rename_all = "camelCase", deny_unknown_fields)]`, one parse in
+the existing arm. The string router stays authoritative.
 
-**Exit:** zero hand-written command strings in app code.
+**3b. Generated client types.** `typeshare` (or `ts-rs`) over those structs,
+emitting into `packages/platform`; `invoke` becomes generic over a generated
+command map, so a wrong key or type is a `tsc` error.
+
+**3c. Method ids (binary plane only).** Once Phase 2 frames exist, replace the
+string key with a `u16` id from one table. This is a single atomic switch of
+the dispatcher: the table becomes the only router, with no period where two
+dispatchers coexist. `typeshare` cannot emit a dispatch table, so a small
+generator emits the Rust table and the TS union from one source.
+
+**Probe:** the command-set test compares the Rust table against the generated
+union and fails on drift; adding a command on one side only fails `tsc`.
+
+**Exit:** zero hand-written command strings in app code, one dispatcher.
 
 ### Phase 4 — Utility process
 
 - `apps/desktop/src/main/coreHost.ts`: `utilityProcess.fork` with the addon
   entry; supervisor on `exit`/`crash`.
 - `apps/desktop/src/core/index.ts`: loads `libbasalt.node`, receives the port,
-  starts the dispatcher.
+  starts the dispatcher. Builds to JS — `utilityProcess.fork` cannot run
+  TypeScript — and resolves the addon from `process.resourcesPath/native/`
+  (ADR-091 Invariant 1's `extraResources`, not ASAR unpacking).
+- Trim after the move: `mimalloc` lives in the child, so window blur must send
+  `core.trim()` over the port; the current main-side `trimMemory()` call no
+  longer reaches the allocator.
+- Delete `getActiveVaultRoot()`'s synchronous `config.json` read in main
+  (audit §1 fix 5): the core owns the active vault and publishes it in the boot
+  payload.
 - Main brokers the port and stops touching domain data.
 - A core crash resets the generation and emits `core://restarted`; the renderer
   rehydrates from disk/cache. Unsaved CM6 buffers live in the renderer and
@@ -218,11 +296,14 @@ returns a structured error, not a stringly `Unknown command`.
 - Wrap the two raw watcher threads (`core/watcher.rs:53`, `:316`) in the same
   panic boundary the router uses (audit §1 "background threads").
 
-**Probe:** kill the core process mid-session; the window stays alive, the core
-restarts, and the tree/search work again without an app restart.
+**Probe:** (1) start a full reindex and hold a window resize drag for 3 s;
+sample `process.cpuUsage()` every 100 ms in main and assert no sample exceeds
+16 ms of domain work. (2) `kill -SEGV` the core; the window stays alive, the
+core restarts, and tree/search work again without an app restart.
 
-**Exit:** main-process CPU no longer scales with domain traffic; crash of the
-core is recoverable.
+**Exit:** those two probes pass, and blur still trims the child's allocator
+(after-trim PSS below the pre-index baseline, same probe as the allocator
+conformance row in ADR-091 §8.3).
 
 ### Phase 5 — Cleanup and records
 
@@ -231,6 +312,12 @@ core is recoverable.
 - Update ADR-091 §8, the audit header, and `docs/benchmark-stats.md`.
 - `bun run lint`, `bunx tsc --noEmit`, `cargo clippy -D warnings`,
   `cargo test --workspace`.
+
+**Probe:** re-run the Phase 0 report and assert C1–C7 on the 25k fixture;
+`grep` finds no `basalt:rpc_binary`, `BINARY_COMMANDS`, or JSON event envelope.
+Build commands alone are not evidence.
+
+**Exit:** all seven contracts hold in the report, and the grep set is empty.
 
 ---
 
@@ -259,23 +346,30 @@ Revisit only if Phase 2 measurements show decode cost dominating.
 
 ### 4.3 Why the copy floor is one, not zero
 
-A `MessagePort` transfer avoids the JS-heap copy **within** a process; crossing
-a process boundary still serializes the bytes into the IPC transport. True
-zero-copy across processes needs shared memory, which brings manual lifetime
-management and COOP/COEP constraints. ADR-091 Invariant 3's "zero-copy" applies
-to Rust↔V8 **in-process**; this plan does not extend it across processes.
+A `MessagePort` transfer moves an `ArrayBuffer` without a JS-heap copy only
+between two `MessagePort`s in the same process. `MessagePortMain`'s transfer
+list accepts only `MessagePortMain[]` (Electron API docs), so an `ArrayBuffer`
+cannot be transferred across the main↔renderer boundary at all; it is
+structured-cloned. The floor is **one serialization copy per cross-process
+result**, which no application-side technique removes without shared memory
+(`SharedArrayBuffer` brings manual lifetime management and COOP/COEP
+constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
+**in-process**; this plan does not extend it across processes.
 
 ---
 
 ## 5. Contracts
 
-1. **C1 — Copy floor.** At most one cross-process copy per bulk result; zero
-   in-process copies on a cache hit. A debug counter asserts it.
+1. **C1 — Copy floor.** Zero application-controlled copies on a cache hit; one
+   IPC serialization copy per cross-process result, budgeted from frame bytes
+   (the transport copy is not observable from app code).
 2. **C2 — No JSON over 16 KB.** Enforced at the transport seam in debug builds.
 3. **C3 — Self-describing buffers.** `{magic, version, kind, generation}`;
    mismatch is a hard error, never a silent fallback to an empty result.
-4. **C4 — Generation discipline.** A consumer drops views before requesting a
-   newer generation; Rust never frees an `Arc` that V8 still holds.
+4. **C4 — Generation discipline.** A consumer discards views built from an
+   older generation. In-process (Phases 1–3) the `Arc` refcount also guarantees
+   the bytes outlive the view; after Phase 4 the generation is a staleness
+   guard only.
 5. **C5 — One command table.** RPC names and argument shapes exist once, in
    Rust; TypeScript is generated.
 6. **C6 — Bounded in both directions.** Events: coalesce-by-key ring, drop
@@ -304,20 +398,23 @@ to Rust↔V8 **in-process**; this plan does not extend it across processes.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| External buffer cannot be transferred over `MessagePortMain` | Copy floor becomes 2 in main | Phase 1a spike decides before 1b lands; fallback documented, not hidden |
-| `contextBridge` cannot expose a `MessagePort` | Handshake fails | Use the documented `window.postMessage(..., [port])` transfer from preload |
-| utilityProcess cannot load the ASAR-unpacked addon | Phase 4 blocks | Verify `process.resourcesPath/native/libbasalt.node` inside the child before moving commands |
-| Generation race: snapshot replaced while a view is live | Use-after-free | `Arc` refcount + generation check (C4); probe with forced refresh during a graph read |
-| Tree decoder materializes 25k objects | Remaining 20–40 ms on refresh | Out of scope here; measure in Phase 1 and open a separate plan if it dominates |
+| `MessagePortMain` cannot transfer `ArrayBuffer`s | One IPC copy is unavoidable | Treated as the floor (§4.3) and budgeted in Phase 1a, not worked around |
+| `contextBridge` cannot expose a `MessagePort` | Handshake fails | `window.postMessage(..., [port])` from the preload after a `core-ready` signal |
+| The renderer is not listening when the port is transferred | Port silently dropped | Readiness handshake (Phase 1c); probe from a cold start, not a warm reload |
+| utilityProcess cannot load the addon from `extraResources` | Phase 4 blocks | Verify the child can require `process.resourcesPath/native/libbasalt.node` and receive the port before moving commands |
+| Generation race while a view is live (in-process only) | Use-after-free | `Arc` refcount + generation check (C4); probe a forced refresh during a graph read |
+| Tree decoder materializes 25k objects | Remaining refresh cost | Measure in Phase 1; open a separate plan if it dominates |
 
 ---
 
 ## 8. Definition of done
 
 1. All four planes exist and are the only paths for their traffic (C7).
-2. The copy counter shows the Phase 1a floor on a 25k vault, on a cache hit.
+2. The copy report shows zero application-controlled copies on a cache hit and
+   exactly one IPC serialization copy per frame on a 25k vault.
 3. No JSON envelope above 16 KB remains in the hot paths.
-4. Commands are typed by generation; the stringly router is gone.
+4. Commands and argument shapes are generated from one Rust source; one
+   dispatcher remains.
 5. The core runs in a `utilityProcess`; killing it does not kill the window.
 6. ADR-091 §8, the audit header, and `benchmark-stats.md` reflect measured
    numbers, not targets.
