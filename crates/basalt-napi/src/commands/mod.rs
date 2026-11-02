@@ -1,3 +1,4 @@
+pub mod args;
 pub mod router;
 pub mod assets;
 pub mod bookmarks;

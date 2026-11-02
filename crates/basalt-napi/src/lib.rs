@@ -177,7 +177,7 @@ pub fn event_queue_stats() -> napi::Result<String> {
 /// host emitter that used to deliver `vault://*` events.
 #[napi]
 pub fn set_event_emitter(
-    callback: napi::threadsafe_function::ThreadsafeFunction<String>,
+    callback: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>,
 ) -> napi::Result<()> {
     host_compat::set_event_emitter(callback);
     Ok(())

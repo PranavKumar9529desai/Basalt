@@ -106,27 +106,24 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 Ok(serde_json::json!({ "success": true }))
             }
             "search_content" => {
-                let query = payload.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let limit = payload.get("limit").and_then(|v| v.as_u64()).map(|n| n as usize);
-                let res = search_content(st, query, limit, None).await?;
+                let args: args::SearchContentArgs = args::parse(payload)?;
+                let res = search_content(st, args.query, args.limit, None).await?;
                 Ok(serde_json::to_value(res)?)
             }
             "search_files" => {
-                let query = payload.get("query").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let limit = payload.get("limit").and_then(|v| v.as_u64()).map(|n| n as usize);
-                let res = search_files(st, query, limit).await?;
+                let args: args::SearchFilesArgs = args::parse(payload)?;
+                let res = search_files(st, args.query, args.limit).await?;
                 Ok(serde_json::to_value(res)?)
             }
             "get_tag_counts" => { let res = get_tag_counts(st)?; Ok(serde_json::to_value(res)?) }
             "tag_rename" => {
-                let old_tag = payload.get("oldTag").or_else(|| payload.get("old_tag")).and_then(|v| v.as_str()).unwrap_or("");
-                let new_tag = payload.get("newTag").or_else(|| payload.get("new_tag")).and_then(|v| v.as_str()).unwrap_or("");
-                let count = tag_rename(old_tag.to_string(), new_tag.to_string(), st)?;
+                let args: args::TagRenameArgs = args::parse(payload)?;
+                let count = tag_rename(args.old_tag, args.new_tag, st)?;
                 Ok(serde_json::json!({ "count": count }))
             }
             "tag_delete" => {
-                let tag = payload.get("tag").and_then(|v| v.as_str()).unwrap_or("");
-                let count = tag_delete(tag.to_string(), st)?;
+                let args: args::TagDeleteArgs = args::parse(payload)?;
+                let count = tag_delete(args.tag, st)?;
                 Ok(serde_json::json!({ "count": count }))
             }
             "run_query" => {
@@ -139,9 +136,8 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 Ok(serde_json::to_value(res)?)
             }
             "toggle_task" => {
-                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                let line_number = payload.get("lineNumber").or_else(|| payload.get("line_number")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                let res = toggle_task(path.to_string(), line_number, None, None, st).await?;
+                let args: args::LineArgs = args::parse(payload)?;
+                let res = toggle_task(args.path, args.line_number, None, None, st).await?;
                 Ok(Value::String(res))
             }
             "update_task" => {
@@ -150,29 +146,28 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 Ok(serde_json::json!({ "success": true }))
             }
             "get_task_line" => {
-                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                let line_number = payload.get("lineNumber").or_else(|| payload.get("line_number")).and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-                let res = get_task_line(path.to_string(), line_number).await?;
+                let args: args::LineArgs = args::parse(payload)?;
+                let res = get_task_line(args.path, args.line_number).await?;
                 Ok(serde_json::to_value(res)?)
             }
             "autocomplete_links" => {
-                let prefix = payload.get("prefix").and_then(|v| v.as_str()).unwrap_or("");
-                let res = autocomplete_links(prefix.to_string(), None, st)?;
+                let args: args::PrefixArgs = args::parse(payload)?;
+                let res = autocomplete_links(args.prefix, None, st)?;
                 Ok(serde_json::to_value(res)?)
             }
             "autocomplete_tags" => {
-                let prefix = payload.get("prefix").and_then(|v| v.as_str()).unwrap_or("");
-                let res = autocomplete_tags(prefix.to_string(), st)?;
+                let args: args::PrefixArgs = args::parse(payload)?;
+                let res = autocomplete_tags(args.prefix, st)?;
                 Ok(serde_json::to_value(res)?)
             }
             "get_backlinks" => {
-                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                let res = get_backlinks(path.to_string(), st)?;
+                let args: args::PathArgs = args::parse(payload)?;
+                let res = get_backlinks(args.path, st)?;
                 Ok(serde_json::to_value(res)?)
             }
             "get_unlinked_mentions" => {
-                let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                let res = get_unlinked_mentions(path.to_string(), st)?;
+                let args: args::PathArgs = args::parse(payload)?;
+                let res = get_unlinked_mentions(args.path, st)?;
                 Ok(serde_json::to_value(res)?)
             }
             "get_unresolved_links" => {

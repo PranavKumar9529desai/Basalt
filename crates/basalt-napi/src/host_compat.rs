@@ -65,7 +65,9 @@ impl AppPathResolver {
 ///
 /// Kept as a free function because the host-compatibility facade and the
 /// watcher call `app_handle.emit(...)`.
-pub fn set_event_emitter(cb: napi::threadsafe_function::ThreadsafeFunction<String>) {
+pub fn set_event_emitter(
+    cb: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>,
+) {
     crate::events::install(cb);
 }
 

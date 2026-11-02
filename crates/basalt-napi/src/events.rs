@@ -32,7 +32,7 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 /// only absorbs renderer backpressure, never a normal file-system burst.
 pub const MAX_QUEUE: usize = 64;
 
-static SENDER: OnceLock<SyncSender<String>> = OnceLock::new();
+static SENDER: OnceLock<SyncSender<serde_json::Value>> = OnceLock::new();
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 
 pub fn is_installed() -> bool {
@@ -48,11 +48,11 @@ pub fn dropped_count() -> u64 {
 ///
 /// Called once from Electron main with a callback that forwards each envelope
 /// to `webContents.send`.
-pub fn install(tsfn: ThreadsafeFunction<String>) {
+pub fn install(tsfn: ThreadsafeFunction<serde_json::Value>) {
     if SENDER.get().is_some() {
         return;
     }
-    let (tx, rx) = sync_channel::<String>(MAX_QUEUE);
+    let (tx, rx) = sync_channel::<serde_json::Value>(MAX_QUEUE);
     if SENDER.set(tx).is_err() {
         return;
     }
@@ -77,7 +77,7 @@ pub fn emit<S: serde::Serialize>(event: &str, payload: S) {
         return;
     };
     let payload = serde_json::to_value(payload).unwrap_or(serde_json::Value::Null);
-    let envelope = serde_json::json!({ "event": event, "payload": payload }).to_string();
+    let envelope = serde_json::json!({ "event": event, "payload": payload });
     match tx.try_send(envelope) {
         Ok(()) => {}
         Err(TrySendError::Full(_)) => {
