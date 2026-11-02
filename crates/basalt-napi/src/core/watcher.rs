@@ -52,16 +52,23 @@ pub fn start_search_flusher(state: &AppState) {
         let app_handle_slot = Arc::clone(&state.app_handle);
         std::thread::spawn(move || loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
-            if let Some(app) = app_handle_slot.read().as_ref() {
-                let state = app.state::<AppState>();
-                if let Ok(session) = state.session() {
-                    if !session.is_cancelled.load(Ordering::Relaxed) && session.token.is_current() {
-                        let mut guard = session.search.write();
-                        if let Some(search) = &mut *guard {
-                            let _ = search.flush_if_due();
+            // A panic here used to end the flusher thread for the rest of the
+            // session with no signal. Keep the loop alive and report it.
+            let tick = std::panic::AssertUnwindSafe(|| {
+                if let Some(app) = app_handle_slot.read().as_ref() {
+                    let state = app.state::<AppState>();
+                    if let Ok(session) = state.session() {
+                        if !session.is_cancelled.load(Ordering::Relaxed) && session.token.is_current() {
+                            let mut guard = session.search.write();
+                            if let Some(search) = &mut *guard {
+                                let _ = search.flush_if_due();
+                            }
                         }
                     }
                 }
+            });
+            if std::panic::catch_unwind(tick).is_err() {
+                eprintln!("[search] flusher tick panicked; continuing");
             }
         });
     });
@@ -305,7 +312,15 @@ pub fn start_watcher_for_session(
                 return;
             }
 
-            apply_watcher_batch(&ctx, batch);
+            // The watcher callback runs on the notify worker; a panic must not
+            // take that worker down for the rest of the session.
+            let applied = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                apply_watcher_batch(&ctx, batch);
+            }));
+            if applied.is_err() {
+                eprintln!("[watcher] batch panicked; continuing");
+                return;
+            }
 
             if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
                 && !folder_refresh_active.swap(true, Ordering::SeqCst)
@@ -314,9 +329,17 @@ pub fn start_watcher_for_session(
                 let vault_path_for_refresh = vault_path_owned.clone();
                 let done = Arc::clone(&folder_refresh_active);
                 std::thread::spawn(move || {
-                    let state = app_for_refresh.state::<AppState>();
-                    crate::app_state::republish_tree_cache(&state, &vault_path_for_refresh);
+                    let refresh = std::panic::AssertUnwindSafe(|| {
+                        let state = app_for_refresh.state::<AppState>();
+                        crate::app_state::republish_tree_cache(&state, &vault_path_for_refresh);
+                    });
+                    let refreshed = std::panic::catch_unwind(refresh);
+                    // Reset even on panic: a stuck `true` would disable folder
+                    // refreshes for the rest of the session.
                     done.store(false, Ordering::SeqCst);
+                    if refreshed.is_err() {
+                        eprintln!("[watcher] folder refresh panicked; continuing");
+                    }
                 });
             }
         },
