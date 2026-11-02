@@ -14,16 +14,16 @@ from pathlib import Path
 SOURCE_PATH = Path("/home/pranav/Downloads/basalt.png")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_BRANDING = REPO_ROOT / "assets" / "branding"
-TAURI_ICONS = REPO_ROOT / "apps" / "tauri" / "src-tauri" / "icons"
-TAURI_PUBLIC = REPO_ROOT / "apps" / "tauri" / "public"
-TAURI_SRC_ASSETS = REPO_ROOT / "apps" / "tauri" / "src" / "assets" / "branding"
+APP_ICONS = REPO_ROOT / "apps" / "desktop" / "build"
+RENDERER_PUBLIC = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "public"
+RENDERER_ASSETS = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "assets" / "branding"
 SCRATCH = REPO_ROOT / "scratch"
 
 DARK_BG = "#0d0e12"
 STONE_WHITE = "#f2f4f8"
 
 def ensure_dirs():
-    for d in [ASSETS_BRANDING, TAURI_ICONS, TAURI_PUBLIC, TAURI_SRC_ASSETS, SCRATCH]:
+    for d in [ASSETS_BRANDING, APP_ICONS, RENDERER_PUBLIC, RENDERER_ASSETS, SCRATCH]:
         d.mkdir(parents=True, exist_ok=True)
 
 def read_ppm(path):
@@ -195,7 +195,7 @@ def generate_svgs():
 </svg>
 """
     (ASSETS_BRANDING / "basalt-wordmark.svg").write_text(wordmark_svg_content)
-    (TAURI_SRC_ASSETS / "basalt-wordmark.svg").write_text(wordmark_svg_content)
+    (RENDERER_ASSETS / "basalt-wordmark.svg").write_text(wordmark_svg_content)
 
     # 2. Emblem SVG — embedded raster, same artwork as basalt-mark-transparent.png.
     #    The mark is an illustration (rendered rock, not geometry), so it ships
@@ -204,8 +204,8 @@ def generate_svgs():
     favicon_mark = raster_svg(mark_png, 64, "Basalt Emblem")
     emblem_svg_content = raster_svg(mark_png, 512, "Basalt Emblem")
     (ASSETS_BRANDING / "basalt-mark.svg").write_text(emblem_svg_content)
-    (TAURI_SRC_ASSETS / "basalt-mark.svg").write_text(emblem_svg_content)
-    (TAURI_PUBLIC / "favicon.svg").write_text(favicon_mark)
+    (RENDERER_ASSETS / "basalt-mark.svg").write_text(emblem_svg_content)
+    (RENDERER_PUBLIC / "favicon.svg").write_text(favicon_mark)
 
 def generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light):
     print("Generating Lockups & Banners...")
@@ -267,13 +267,13 @@ def generate_icons(emblem):
     # made the taskbar/launcher icon look wrong on Linux and Windows.
     print("Generating Desktop & Web Icons...")
     # Master icon: 512x512
-    icon_512 = TAURI_ICONS / "icon.png"
+    icon_512 = APP_ICONS / "icon.png"
     subprocess.run(['magick', str(emblem), '-resize', '512x512', str(icon_512)], check=True)
 
     # 128x128 and 128x128@2x (256x256)
-    subprocess.run(['magick', str(emblem), '-resize', '128x128', str(TAURI_ICONS / "128x128.png")], check=True)
-    subprocess.run(['magick', str(emblem), '-resize', '256x256', str(TAURI_ICONS / "128x128@2x.png")], check=True)
-    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(TAURI_ICONS / "32x32.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '128x128', str(APP_ICONS / "128x128.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '256x256', str(APP_ICONS / "128x128@2x.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(APP_ICONS / "32x32.png")], check=True)
 
     # Windows Store tiles:
     tiles = {
@@ -289,10 +289,10 @@ def generate_icons(emblem):
         "StoreLogo.png": "50x50"
     }
     for name, size in tiles.items():
-        subprocess.run(['magick', str(emblem), '-resize', size, str(TAURI_ICONS / name)], check=True)
+        subprocess.run(['magick', str(emblem), '-resize', size, str(APP_ICONS / name)], check=True)
 
     # Multi-resolution ICO (16, 24, 32, 48, 64, 128, 256)
-    ico_path = TAURI_ICONS / "icon.ico"
+    ico_path = APP_ICONS / "icon.ico"
     subprocess.run([
         'magick', str(emblem),
         '-define', 'icon:auto-resize=256,128,64,48,32,24,16',
@@ -300,21 +300,21 @@ def generate_icons(emblem):
     ], check=True)
 
     # ICNS for macOS:
-    icns_path = TAURI_ICONS / "icon.icns"
+    icns_path = APP_ICONS / "icon.icns"
     if subprocess.run(['which', 'png2icns'], capture_output=True).returncode == 0:
         subprocess.run(['png2icns', str(icns_path), str(icon_512)], check=True)
     else:
         subprocess.run(['magick', str(icon_512), str(icns_path)], check=True)
 
     # Web public favicons:
-    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(TAURI_PUBLIC / "favicon.png")], check=True)
-    subprocess.run(['magick', str(emblem), '-resize', '180x180', str(TAURI_PUBLIC / "apple-touch-icon.png")], check=True)
-    subprocess.run(['cp', str(ico_path), str(TAURI_PUBLIC / "favicon.ico")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(RENDERER_PUBLIC / "favicon.png")], check=True)
+    subprocess.run(['magick', str(emblem), '-resize', '180x180', str(RENDERER_PUBLIC / "apple-touch-icon.png")], check=True)
+    subprocess.run(['cp', str(ico_path), str(RENDERER_PUBLIC / "favicon.ico")], check=True)
 
 def copy_to_surfaces():
     print("Copying key assets to app and branding directories...")
     for f in ASSETS_BRANDING.glob("*.*"):
-        subprocess.run(['cp', str(f), str(TAURI_SRC_ASSETS / f.name)], check=True)
+        subprocess.run(['cp', str(f), str(RENDERER_ASSETS / f.name)], check=True)
 
 def main():
     ensure_dirs()

@@ -3,7 +3,7 @@
 //! [`Request`] to [`resolve_at`] and get a [`Placement`] back.
 //!
 //! Pure: no clock, no IO, no config reads. The caller supplies `now` — the
-//! Tauri adapter passes `Local::now()`, tests pass a fixed timestamp.
+//! host adapter passes `Local::now()`, tests pass a fixed timestamp.
 
 mod import;
 mod naming;

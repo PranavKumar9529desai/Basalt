@@ -4,7 +4,7 @@
 **Scope:** `crates/basalt-parser` plus the four call sites that pay its cost —
 `crates/basalt-vault` (indexer / db), `crates/basalt-kanban` (classification),
 `crates/basalt-types` + `crates/basalt-tables` (comparison and query execution),
-`apps/tauri/src-tauri` (rename / asset commands).
+`crates/basalt-napi` (rename / asset commands).
 
 This document only sequences work and records the evidence behind each item. It does not
 decide architecture: two items below (frontmatter parse unification, the tag contract)
@@ -38,7 +38,7 @@ from them.
    (`target/criterion/parse_metadata_25k/*/new/estimates.json` and
    `target/criterion/query_execution/sort_limit/25000/new/estimates.json`). Ratios are stable,
    absolutes are only comparable at one machine state. Re-baseline before quoting numbers.
-4. **Every step ends with the repo gate:** `bun run lint && (cd apps/tauri && bunx tsc --noEmit)`
+4. **Every step ends with the repo gate:** `bun run lint && (cd apps/desktop && bunx tsc --noEmit)`
    and `cargo clippy --workspace --all-targets -- -D warnings`. Steps that touch
    `basalt-types`/`basalt-tables`/`basalt-vault` additionally run the targeted `cargo test`.
 
@@ -53,19 +53,19 @@ Rules applied, in priority order:
 | One pass per file where possible | Steps are grouped by crate/file, not by severity alone. |
 | Cached data changes batch together | B1/B2/B3/B4/C8 all change what `FileMetadata` contains → **one** `DB_VERSION` bump and **one** user reindex, in step 2. Doing them separately costs three reindexes for no benefit. |
 | Crash and parse-error fixes before performance | Step 1 ships before any benchmark work: an abort loses unsaved editor state, and a common valid query failing to parse outranks a 30 % speedup. |
-| Changes with app-side callers are grouped | Step 5 keeps `link_rewrite.rs` and the Tauri rename command in one commit. |
+| Changes with app-side callers are grouped | Step 5 keeps `link_rewrite.rs` and the native rename command in one commit. |
 | Contract changes last | Step 6 changes the frontmatter grammar contract; it needs an ADR-015 amendment and a differential test harness first. |
 
 Sequence overview:
 
 | Step | Theme | Crates/files | Cache impact | User-visible effect |
 |---|---|---|---|---|
-| 0 | Land ADR-080 | `basalt-types`, `basalt-parser`, `basalt-vault`, `apps/tauri` | version bump (ADR-080) | none beyond one reindex |
+| 0 | Land ADR-080 | `basalt-types`, `basalt-parser`, `basalt-vault`, `apps/desktop` | version bump (ADR-080) | none beyond one reindex |
 | 1 | DQL dialect + crash hardening | `basalt-parser/src/query/*` | none | valid queries stop failing; no more process abort |
 | 2 | Metadata semantics (B1/B2/B3/B4/C8) | `basalt-parser/src/{metadata.rs,frontmatter.rs,walk.rs}`, `basalt-vault/src/db.rs` | **one** `DB_VERSION` bump | phantom tags/links disappear; one tag node per tag |
 | 3 | Classification guard | `basalt-kanban/src/lib.rs` | none | cold index ~40 % faster |
 | 4 | Deterministic read path + date compare | `basalt-types/src/value/compare.rs`, `basalt-tables/src/engine.rs`, bench | none | stable row order; date sorts 31× |
-| 5 | Wikilink rewrite batch | `basalt-parser/src/{link_rewrite.rs,metadata/links.rs}`, Tauri rename | none | rename stops hanging on malformed notes; markdown links stop rotting |
+| 5 | Wikilink rewrite batch | `basalt-parser/src/{link_rewrite.rs,metadata/links.rs}`, native rename | none | rename stops hanging on malformed notes; markdown links stop rotting |
 | 6 | Frontmatter parse unification | `basalt-parser/src/frontmatter*` | contract change | editor and DQL finally agree on block scalars / nested maps |
 
 ---
@@ -129,7 +129,7 @@ truncating on 32-bit; use `usize::try_from` with a documented ceiling.
 
 **Evidence:** 6 000 nested parens parse on an 8 MB main stack; 8 000 abort with
 `fatal runtime error: stack overflow` (exit 134, uncatchable). DQL execution runs in
-`spawn_blocking` (`apps/tauri/src-tauri/src/commands/query.rs`), i.e. a ~2 MB stack, so the real
+`spawn_blocking` (`crates/basalt-napi/src/commands/query.rs`), i.e. a ~2 MB stack, so the real
 threshold is roughly **1 200–1 600 parens ≈ 2.5 KB of query text** — and query text comes from
 note content, so a pasted note aborts the app and any unsaved editor state with it.
 
@@ -208,7 +208,7 @@ is ~0 and the coupling is not worth it.
 keys tag nodes by the raw string (`basalt-graph/src/graph.rs:94`) → **two nodes for one tag**.
 Nine defensive `trim_start_matches('#')` sites exist across the repo (`basalt-tables/src/page_row.rs:233`,
 `task_query/filter.rs:129`, `basalt-vault/src/snapshot.rs:192,234`, `basalt-search/.../search.rs:221`,
-`basalt-task/src/serializer.rs:71`, `apps/tauri/.../tasks/mod.rs:393`, …).
+`basalt-task/src/serializer.rs:71`, `apps/desktop/.../tasks/mod.rs:393`, …).
 
 **Change:** normalise at the source — `extract_tag_like`
 (`crates/basalt-parser/src/frontmatter/walk.rs:46-58`) strips a leading `#` (and drops entries
@@ -222,7 +222,7 @@ display, alone.
 - `crates/basalt-parser/src/metadata/tests.rs`: BOM, malformed-YAML steering, fence-in-frontmatter,
   embed/alias ordering, `tags: ["#work"]` + body `#work` collapsing to one tag.
 - `crates/basalt-vault`: one test asserting a single tag node after both spellings.
-- Sweep after normalisation: tags pane (`apps/tauri/src/features/vault/components/TagsView.tsx`),
+- Sweep after normalisation: tags pane (`apps/desktop/src/renderer/features/vault/components/TagsView.tsx`),
   `vault.all_tags()` / `tag_counts()`, and the Tantivy `tags` field.
 
 **Verification:** `cargo test -p basalt-parser -p basalt-vault -p basalt-tables -p basalt-graph`,
@@ -316,7 +316,7 @@ mutating the existing fixture invalidates every stored baseline.
 
 ## 7. Step 5 — Wikilink rewrite batch
 
-One parser module pair plus the Tauri rename path, in one commit because the new API is used
+One parser module pair plus the native rename path, in one commit because the new API is used
 immediately.
 
 ### 7.1 Unclosed `[[` makes both scanners quadratic
@@ -348,7 +348,7 @@ the old filename.
 
 **Change:** add `rewrite_markdown_links(text, &NoteRename) -> Cow<str>` in `link_rewrite.rs`
 sharing the same target matcher as `rewrite_wikilinks`, and call it from the rename command
-(`apps/tauri/src-tauri/src/commands/notes/rename.rs`) next to the existing rewrite. Cover label
+(`crates/basalt-napi/src/commands/notes/rename.rs`) next to the existing rewrite. Cover label
 spans, `<...>` destinations, titles (`"..."`), and preserved `#anchor`.
 **Out of scope:** markdown *image* links to assets (`![](img.png)`) are not indexed as embeds at
 all; fixing that is an asset-index change, not a parser change. Record it as a known limitation
@@ -358,7 +358,7 @@ rather than widening this step.
 linearity test (a 64 KB unclosed-`[[` document must rewrite without a timeout-class pause).
 
 **Verification:** `cargo test -p basalt-parser -p basalt-vault`,
-`cargo test -p basalt-tauri` (rename tests), and one manual rename of a note referenced by both
+`cargo test -p basalt-napi` (rename tests), and one manual rename of a note referenced by both
 link styles.
 
 ---
@@ -373,7 +373,7 @@ value) and the indexer path (one `serde_yaml_ng::from_str` per block) diverge on
 `desc: |` becomes `Text{""}`, `meta:\n  a: 1` becomes `Null`, keys containing a space or `.` are
 dropped — all silently, with no diagnostic. Worse, the block-scalar `value_span` covers only the
 `|`, so a properties-panel edit produces invalid YAML (the panel at
-`apps/tauri/src/features/editor/lib/frontmatter.ts:100-104` is a live consumer of those spans).
+`apps/desktop/src/renderer/features/editor/lib/frontmatter.ts:100-104` is a live consumer of those spans).
 
 **Shape of the work (one plan, one ADR update, not incremental patches):**
 1. One entry point used by both paths: parse the block once, derive typed entries + spans by line
@@ -424,7 +424,7 @@ Every file below appears in exactly one step, except the two marked.
 | `crates/basalt-tables/benches/query_execution.rs` | 4 |
 | `crates/basalt-parser/src/link_rewrite.rs` (+ tests) | 5 |
 | `crates/basalt-parser/src/metadata/links.rs` | 5 |
-| `apps/tauri/src-tauri/src/commands/notes/rename.rs` (+ tests) | 5 |
+| `crates/basalt-napi/src/commands/notes/rename.rs` (+ tests) | 5 |
 | `crates/basalt-parser/src/frontmatter*`, `frontmatter-wasm`, editor `frontmatter.ts` | 6 |
 
 The second `frontmatter.rs` touch is accepted: 4.2 is a live bug that should not wait for step 6,
@@ -439,7 +439,7 @@ Run after every step (repo rule):
 
 ```
 bun run lint
-cd apps/tauri && bunx tsc --noEmit
+cd apps/desktop && bunx tsc --noEmit
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 

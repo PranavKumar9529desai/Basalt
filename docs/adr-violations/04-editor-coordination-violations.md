@@ -13,7 +13,7 @@ flushPathIfDirty(path) → Rust disk command → editorControllerRegistry.reload
 ```
 
 That is exactly what the task-widget path does
-(`apps/tauri/src/shared/useViewServices.ts:116-135`), and `reloadPath` fans out to
+(`apps/desktop/src/renderer/shared/useViewServices.ts:116-135`), and `reloadPath` fans out to
 every controller holding the path (`features/editor/lib/registry.ts:49-53`),
 re-reading disk and dispatching a whole-document replacement
 (`lib/controller/controller.ts:820-840`).

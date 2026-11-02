@@ -33,7 +33,7 @@ rendering — no per-frame serialization.
 
 ## Build & verify
 
-The built artifact becomes `apps/tauri/src/features/graph/components/graph_sim.wasm`.
+The built artifact becomes `apps/desktop/src/renderer/features/graph/components/graph_sim.wasm`.
 The crate's real output name is `graph_wasm.wasm`; `scripts/build-graph-wasm.sh`
 copies it to `graph_sim.wasm` to match the `?init` import in `graph/lib/graphWorker.ts`.
 

@@ -176,7 +176,7 @@ Done:
 - The initial WebGL2 viewport attempt (`@workspace/canvas-viewport`) is
   deprecated and **removed entirely** — there is no `packages/canvas` package
   and no `@workspace/canvas-viewport` workspace member. The board lives
-  entirely in `apps/tauri/src/features/canvas` on the `@xyflow/react`
+  entirely in `apps/desktop/src/renderer/features/canvas` on the `@xyflow/react`
   (`^12.11.6`) node/edge layer.
 - The imperative geometry/overlay files are gone
   (`features/canvas/lib/scene.ts`, `interaction.ts`, `spatial.ts`,
@@ -191,7 +191,7 @@ Done:
 
 - Unit tests for `lib/mapper.ts` asserting lossless round-trip conversion:
   `JSON Canvas document -> XYFlow nodes/edges -> JSON Canvas document`.
-- Type check: `bunx tsc --noEmit` from `apps/tauri/`.
+- Type check: `bunx tsc --noEmit` from `apps/desktop/`.
 - Lint: `bun run lint` clean across workspace.
 
 ### Manual UX Verification

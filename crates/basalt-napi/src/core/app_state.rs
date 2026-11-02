@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
-use crate::tauri::Emitter;
+use crate::host::Emitter;
 
 use crate::commands::boot::BootResult;
 use crate::core::session::VaultSession;
@@ -175,7 +175,7 @@ pub struct BootStageEvent {
 /// published, so `get_vault_tree` serves them.
 pub const STAGE_READY: &str = "ready";
 
-/// Global application state shared across Tauri COMMANDS.
+/// Global application state shared across host COMMANDS.
 pub struct AppState {
     /// Active vault session managed via Atomic Pointer Swap (RCU / ADR-065).
     pub session: RwLock<Option<Arc<VaultSession>>>,
@@ -183,8 +183,8 @@ pub struct AppState {
     pub generation_source: basalt_types::GenerationSource,
     /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
-    /// Tauri app handle for emitting events from background tasks or ports.
-    pub app_handle: Arc<RwLock<Option<crate::tauri::AppHandle>>>,
+    /// host app handle for emitting events from background tasks or ports.
+    pub app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     /// In-flight `ui::prompt` requests.
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     /// Vault-scoped settings cache (Tier 2 per ADR-030 §6, added by ADR-083).

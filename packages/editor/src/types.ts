@@ -88,7 +88,7 @@ export interface FrontmatterFetch {
  * file (e.g. `"_attachments/image.png"`) or `null` to cancel the insert.
  *
  * `rgba` carries raw-pixel dimensions when the clipboard delivered the image
- * as RGBA (Tauri plugin on Linux) instead of encoded bytes — the host must
+ * as RGBA (host clipboard on Linux) instead of encoded bytes — the host must
  * re-encode to PNG at the save boundary or a corrupt file is written.
  */
 export type OnPasteImageFn = (
@@ -146,7 +146,7 @@ export type UrlLinkFormatterFn = (
 ) => string | null;
 
 /** Open an external (http/https) URL in the system browser. Injected by the
- * feature layer (Tauri `openUrl`); `packages/editor` stays pure — links are
+ * feature layer (`openUrl` host command); `packages/editor` stays pure — links are
  * never opened with `window.open`, which behaves wrongly inside a WebView
  * (no default browser routing, loses `noreferrer` guarantees per platform). */
 export type OpenExternalLinkFn = (url: string) => void;
@@ -217,11 +217,11 @@ export interface EditorConfig {
   /**
    * Execute a DQL query against the vault and return its result. Injected
    * so `packages/editor` stays pure; the feature layer routes it to the
-   * `run_query` Tauri IPC command (basalt-tables engine).
+   * `run_query` IPC command (basalt-tables engine).
    */
   runQuery?: RunQueryFn;
   /**
-   * Execute a TASK query against the vault (`get_tasks` Tauri IPC). Injected
+   * Execute a TASK query against the vault (`get_tasks` IPC). Injected
    * so `packages/editor` stays pure — the feature layer owns the IPC call.
    * Unlike `runQuery` (DQL text), this takes a structured TaskQuery.
    */
@@ -232,7 +232,7 @@ export interface EditorConfig {
   onEditTask?: TaskRowActionFn;
   /**
    * Resolve an embed target (`![[file]]`) to a loadable asset URL (e.g. via
-   * Tauri's `convertFileSrc`). Return `null` when the target is not a
+   * `convertFileSrc`). Return `null` when the target is not a
    * resolvable file. Injected so `packages/editor` stays pure.
    */
   resolveAsset?: (target: string) => string | null;

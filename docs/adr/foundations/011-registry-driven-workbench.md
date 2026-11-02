@@ -85,7 +85,7 @@ registry:
    - Declarative capabilities: `canRename`, `canToggleMode`, `canPin`, `keepAlive`, `closable`, `defaultOpen`, `dockable`. The shell consults descriptor flags directly rather than hardcoding component-type switches.
 3. **Companion `previewRegistry`**: maps view types to rich card preview components for search and switcher modals (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`).
 4. **Decoupled view services**: `ViewServicesContext` / `ViewServicesProvider` / `useViewServices` exposes workspace actions (`openNote`, `renameNote`, `markTabDirty`, `findNote`) without importing feature stores into views.
-5. **Deterministic boot registration**: `apps/tauri/src/app-shell/registrations.ts` registers all core dock and pane views once at boot. WASM plugins register dynamically via `usePluginBridge` (ADR-048).
+5. **Deterministic boot registration**: `apps/desktop/src/renderer/app-shell/registrations.ts` registers all core dock and pane views once at boot. WASM plugins register dynamically via `usePluginBridge` (ADR-048).
 
 ### Completed implementation phases
 
@@ -110,6 +110,6 @@ registry:
 - Registries must be import-side-effect safe (same pattern as
   `shared/tabCommands.ts`) or registration must be explicit at boot;
   prefer explicit boot-time registration lists for determinism.
-- `packages/views` is a leaf dependency: no imports from `apps/tauri`
+- `packages/views` is a leaf dependency: no imports from `apps/desktop`
   features, mirroring `packages/commands`.
 - See [ADR-089](089-hierarchical-scopes-and-dual-phase-commands.md) for the command execution and keybinding scope architecture.

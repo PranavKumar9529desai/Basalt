@@ -36,7 +36,7 @@ Search performance is evaluated through both native Rust Criterion benches and a
 - **`index_docs.rs`**: Measures Tantivy `IndexWriter` document ingestion throughput.
 - **`search_reindex.rs`**: Measures full index rebuild cycles.
 
-### 2. Frontend In-App Benchmark (`apps/tauri/src/features/search/lib/benchmark/`)
+### 2. Frontend In-App Benchmark (`apps/desktop/src/renderer/features/search/lib/benchmark/`)
 
 - **`dev:search-benchmark`**: Measures React modal mount (`open-cold`), result installation (`install`), keyboard arrow navigation (`nav-same-file`, `nav-cross-file`), and keystroke input latency against the 16.67ms 60 FPS frame budget.
 

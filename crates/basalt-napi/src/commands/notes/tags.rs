@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use regex::Regex;
 use serde::Serialize;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{index_upsert_on, register_self_writes_on};

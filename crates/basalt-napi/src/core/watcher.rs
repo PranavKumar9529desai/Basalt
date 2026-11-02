@@ -5,7 +5,7 @@ use std::sync::Arc;
 use basalt_types::{is_searchable_path, FileMetadata, VaultPath};
 use basalt_vault::watcher::VaultWatcher;
 use serde::Serialize;
-use crate::tauri::{Emitter, Manager};
+use crate::host::{Emitter, Manager};
 
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
@@ -70,7 +70,7 @@ pub fn start_search_flusher(state: &AppState) {
 pub fn start_watcher(
     state: &AppState,
     vault_path: &str,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
 ) -> Result<(), String> {
     let session = state.session().map_err(|e| e.to_string())?;
     start_watcher_for_session(&session, state, vault_path, app)
@@ -78,7 +78,7 @@ pub fn start_watcher(
 
 struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
-    app_handle: crate::tauri::AppHandle,
+    app_handle: crate::host::AppHandle,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
 }
 
@@ -280,7 +280,7 @@ pub fn start_watcher_for_session(
     session: &Arc<VaultSession>,
     state: &AppState,
     vault_path: &str,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
 ) -> Result<(), String> {
     let vault_arc = Arc::clone(&session.vault);
     let is_cancelled = Arc::clone(&session.is_cancelled);

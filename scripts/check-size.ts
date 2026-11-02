@@ -17,7 +17,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
-const TARGET = join(ROOT, "apps/tauri/src");
+const TARGET = join(ROOT, "apps/desktop/src/renderer");
 
 const BUDGETS = { component: 200, hook: 150 } as const;
 type Kind = keyof typeof BUDGETS | "skip";

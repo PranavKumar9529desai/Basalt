@@ -302,6 +302,45 @@
   flex-shrink: 0;
 }
 
+.cm-wikilink-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cm-wikilink-preview-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--sat-text-muted);
+  border-radius: var(--sat-radius-sm, 4px);
+  cursor: pointer;
+  transition: color 100ms ease, background-color 100ms ease;
+  flex-shrink: 0;
+}
+
+.cm-wikilink-preview-open:hover {
+  color: var(--sat-text-primary);
+  background-color: var(--sat-surface-3);
+}
+
+.cm-wikilink-preview-open:focus-visible {
+  outline: 2px solid var(--sat-accent-primary);
+  outline-offset: 1px;
+}
+
+.cm-wikilink-preview-open-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
 .cm-wikilink-preview-body {
   height: 320px;
   max-height: min(340px, 50vh);

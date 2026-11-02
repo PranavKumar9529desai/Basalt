@@ -192,7 +192,7 @@ impl Settings {
 }
 
 /// Turn a [`Request`] into a [`Placement`]. Takes the timestamp explicitly so
-/// this crate stays clock-free (no `Local::now()` in library code); the Tauri
+/// this crate stays clock-free (no `Local::now()` in library code); the host
 /// adapter passes `Local::now()`, tests pass a fixed timestamp.
 pub fn resolve_at(
     settings: &Settings,

@@ -15,8 +15,7 @@
     "crates/**",
     "target/**",
     "**/dist/**",
-    "**/.tauri/**",
-    "apps/tauri/src/routeTree.gen.ts",
+    "apps/desktop/src/renderer/routeTree.gen.ts",
     "packages/theme/src/generated/**"
   ]
 }

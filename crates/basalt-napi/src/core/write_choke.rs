@@ -27,14 +27,14 @@ pub(crate) struct WriteState {
     pub(crate) self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub(crate) vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
-    pub(crate) app_handle: Arc<RwLock<Option<crate::tauri::AppHandle>>>,
+    pub(crate) app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub(crate) vault_path: PathBuf,
 }
 
 impl WriteState {
     pub(crate) fn from_session(
         session: &VaultSession,
-        app_handle: Arc<RwLock<Option<crate::tauri::AppHandle>>>,
+        app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     ) -> Self {
         Self {
             vault: Arc::clone(&session.vault),
@@ -76,7 +76,7 @@ impl WriteState {
 
 pub(crate) fn resolve_or_open_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    app_handle: &RwLock<Option<crate::tauri::AppHandle>>,
+    app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
 ) -> Option<basalt_vault::VaultDb> {
     let cached = vault_db.read().clone();
@@ -95,7 +95,7 @@ pub(crate) fn resolve_or_open_vault_db(
 
 pub(crate) fn sync_note_to_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    app_handle: &RwLock<Option<crate::tauri::AppHandle>>,
+    app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
     path_str: &str,
     abs: &Path,
@@ -115,7 +115,7 @@ pub(crate) fn sync_note_to_vault_db(
 
 pub(crate) fn remove_note_from_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    app_handle: &RwLock<Option<crate::tauri::AppHandle>>,
+    app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
     path_str: &str,
 ) {

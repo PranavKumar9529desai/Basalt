@@ -23,4 +23,4 @@ Basalt has TagsView side-dock and Tantivy tag index in crates/basalt-search. No 
 
 ## Resolution
 
-Implemented `tag_rename` and `tag_delete` IPC commands in `apps/tauri/src-tauri/src/commands/notes/mod.rs` following the write choke-point contract (self-write markers, upsert, rollback on failure). TagsView context menu provides inline rename input and delete confirmation with clash-merge ConfirmDialog. 5 Rust tag_wrangler tests + 3 TagsView characterization tests pass.
+Implemented `tag_rename` and `tag_delete` IPC commands in `crates/basalt-napi/src/commands/notes/mod.rs` following the write choke-point contract (self-write markers, upsert, rollback on failure). TagsView context menu provides inline rename input and delete confirmation with clash-merge ConfirmDialog. 5 Rust tag_wrangler tests + 3 TagsView characterization tests pass.

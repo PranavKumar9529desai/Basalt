@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use crate::tauri::{AppHandle, Manager, State};
+use crate::host::{AppHandle, Manager, State};
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
@@ -77,7 +77,7 @@ fn phase(timings: &mut HashMap<String, u64>, name: &str, start: Instant) {
 fn phase_duration(timings: &mut HashMap<String, u64>, name: &str, duration: Duration) {
     timings.insert(name.to_string(), duration.as_micros() as u64);
 }
-/// One-line boot timeline to stdout (the `tauri dev` terminal). Prints every
+/// One-line boot timeline to stdout (the `bun run dev` terminal). Prints every
 /// `rust:*` phase; `status` is the boot mode (loaded_cache / cold_boot / …).
 fn log_boot_timeline(status: &str, timings: &HashMap<String, u64>) {
     let mut phases: Vec<String> = timings
@@ -217,7 +217,7 @@ fn stamp_ui_marks(timings: &mut std::collections::HashMap<String, u64>) {
 /// Current spawn-relative UI marks (µs since PROCESS_START). Safe to call
 /// again at report-write time — page_load/focus can land after `boot` returns.
 pub fn collect_ui_marks() -> Vec<(String, u64)> {
-    // Rust window lifecycle marks were Tauri-specific; in Electron,
+    // Rust window lifecycle marks were host-specific; in Electron,
     // window creation and renderer load timings are measured in the host/renderer process.
     Vec::new()
 }

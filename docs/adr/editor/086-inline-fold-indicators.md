@@ -72,5 +72,5 @@ Line-number gutters render in the interface font at `0.75em` with tabular digits
 - `packages/editor/src/preview/fold-indicator.ts` — indicator widget, decorations, atomic ranges, unfold-on-edit filter.
 - `packages/editor/src/editor-groups.ts` — shared extension placement and fold keymap.
 - `packages/editor/src/styling/base.ts` — indicator and gutter styling.
-- `apps/tauri/src/shared/commands/editorCommands.tsx` — document-wide Fold all / Unfold all.
+- `apps/desktop/src/renderer/shared/commands/editorCommands.tsx` — document-wide Fold all / Unfold all.
 - `packages/editor/tests/integration/fold-indicator.test.ts`, `gutter-reparent.test.ts` — invariants.

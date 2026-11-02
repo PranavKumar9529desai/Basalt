@@ -5,7 +5,7 @@
 //! parse the calendar markdown into a typed model ([`types`]), serialize the
 //! model back with round-trip fidelity ([`serialize`]).
 //!
-//! Self-contained: no Tauri, no business state, no vault access. Storage is
+//! Self-contained: no host runtime, no business state, no vault access. Storage is
 //! an `.md` file whose frontmatter carries `calendar-plugin: calendar` plus
 //! one fenced ` ```ics ` block holding the `VCALENDAR` text; the `VEVENT`
 //! engine is the former calendar guest's ICS subset moved verbatim.

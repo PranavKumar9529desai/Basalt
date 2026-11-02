@@ -3,7 +3,7 @@
 CodeMirror 6 markdown editing surface for Basalt: live preview, reading
 mode, read-only preview panes, and block widgets, all driven by **one
 registry-assembled Lezer grammar**. The package is pure CM6 primitives —
-**no React, no Tauri IPC, no business state** (ADR-005 layer rule; no source
+**no React, no host IPC, no business state** (ADR-005 layer rule; no source
 file imports React). Two deliberate guarantees shape everything below:
 
 1. **Block widgets render DOM-only** — one HTML emitter per widget, no React
@@ -430,9 +430,9 @@ The package is pure; the app injects behavior through facets
 (frontmatter) — all wired from `EditorConfig` callbacks.
 
 App-side consumers of the package surfaces: the `<Host>` wrapper with
-`onViewReady` (`apps/tauri/src/features/editor/components/Host.tsx`), the
+`onViewReady` (`apps/desktop/src/renderer/features/editor/components/Host.tsx`), the
 `useEditorCommands` command-palette hook
-(`apps/tauri/src/shared/commands/editorCommands.tsx`), the
+(`apps/desktop/src/renderer/shared/commands/editorCommands.tsx`), the
 `EditorController.setMode("edit" | "reading")` compartment swap, and Vault
 reindex → `clearQueryCache`/`refreshBlockWidgets`.
 
@@ -449,4 +449,4 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 - ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/editor/016-inline-title-rename.md`)
 - ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/native-features/040-native-task-management-system.md`)
 - ADR-024 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/editor/024-pdf-export-snapshot-reading-mode.md`)
-- ADR-005 TS/Rust responsibilities — no Tauri/IPC in `packages/` (`docs/adr/foundations/005-typescript-rust-responsibilities.md`)
+- ADR-005 TS/Rust responsibilities — no host IPC in `packages/` (`docs/adr/foundations/005-typescript-rust-responsibilities.md`)

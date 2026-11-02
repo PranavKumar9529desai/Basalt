@@ -40,7 +40,7 @@ engine:
 | --------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `crates/basalt-vault/src/asset_index/file_type.rs`  | `infer_file_type_by_ext`, `infer_mime_type` — index facts                            |
 | `packages/ui/src/lib/media.ts`                      | `MEDIA_EXTENSION_GROUPS` → `ASSET_VIEW_EXTENSIONS` — the only list that opens in-app |
-| `apps/tauri/src-tauri/src/commands/assets/infer.rs` | save-side extension inference, consumed by `save/pipeline.rs:44`                     |
+| `crates/basalt-napi/src/commands/assets/infer.rs` | save-side extension inference, consumed by `save/pipeline.rs:44`                     |
 
 Two measured facts decide the plan:
 
@@ -139,9 +139,9 @@ reported rather than implied.
 
 - Re-point the existing seams at it and delete their own tables:
   - `crates/basalt-vault/src/asset_index/file_type.rs` → `FileType` derived from `kind`, `infer_mime_type` → `lookup(ext).mime`.
-  - `apps/tauri/src-tauri/src/commands/assets/infer.rs` → `extension_for_name`; magic-byte sniff expanded to AVIF (`ftyp avif`), FLAC (`fLaC`), Ogg (`OggS`), TIFF (`II*\0`/`MM\0*`), WebP already present.
+  - `crates/basalt-napi/src/commands/assets/infer.rs` → `extension_for_name`; magic-byte sniff expanded to AVIF (`ftyp avif`), FLAC (`fLaC`), Ogg (`OggS`), TIFF (`II*\0`/`MM\0*`), WebP already present.
   - `packages/ui/src/lib/media.ts` → `classifyMediaExtension` reads a generated table.
-- **Codegen, not IPC.** `packages/ui` and `packages/editor` must never import Tauri
+- **Codegen, not IPC.** `packages/ui` and `packages/editor` must never import the host runtime
   (AGENTS §2–3), so the table is emitted to
   `packages/ui/src/lib/asset-formats.generated.ts` by a small bin
   (`cargo run -p basalt-types --bin gen-asset-formats`), checked in, with
@@ -163,14 +163,14 @@ reported rather than implied.
 - `packages/ui/src/components/asset-viewer/AssetViewer.tsx`: add
   `onOpenSystem?: () => void`; the existing `failed` state renders that action
   instead of only `Could not load {name}`.
-- `apps/tauri/src/app-shell/views/AssetView.tsx`: pass the action; drop the
+- `apps/desktop/src/renderer/app-shell/views/AssetView.tsx`: pass the action; drop the
   `kind === "other"` bail-out (unreachable once the registry only claims `InApp`).
 - `packages/editor/src/input/embed-media.ts`: `mediaKind()` currently defaults
   `other → image`, so `![[clip.mp4]]` renders an `<img>` pointing at video bytes —
   a broken-image icon. Unknown or non-`InApp` targets must produce
   `EmbedFallbackWidget` (already exists, with the `⚠ target` chip) rather than a
   media element.
-- `apps/tauri/src/shared/useViewServices.ts`: `resolveAsset` stops returning `null`
+- `apps/desktop/src/renderer/shared/useViewServices.ts`: `resolveAsset` stops returning `null`
   for unknown extensions and instead returns `null` **plus** the caller knows the
   surface; keep one predicate (`isInAppAsset(path)`) so the editor facet and the
   view registry cannot drift.

@@ -35,7 +35,7 @@ Extension surfaces are divided strictly by their operational nature:
 
 ### 2. Deep Shared Orchestrator (`shared/pluginBridge.ts`)
 
-Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`, and `commandService` is owned entirely by `apps/tauri/src/shared/pluginBridge.ts`:
+Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`, and `commandService` is owned entirely by `apps/desktop/src/renderer/shared/pluginBridge.ts`:
 
 - **Boot Snapshot Reconciliation:** On startup or vault switch, loads `list_plugins()` snapshot and registers all declared commands and dock views before layout rendering.
 - **Tauri Event Dispatch:** Subscribes to backend IPC events (`plugin://notice`, `plugin://registry/*`, `plugin://modal`, `plugin://event`, `plugin://editor/extension`) and routes payloads directly to store slices, registries, or the event bus.
@@ -96,7 +96,7 @@ A plugin may claim a **free fence info token** (e.g. ` ```x-name ```` ) and rend
 └──────────────────────────────┬──────────────────────────────┘
                                │ Tauri IPC (plugin://*)
 ┌──────────────────────────────▼──────────────────────────────┐
-│                  apps/tauri/src/shared/                     │
+│                  apps/desktop/src/renderer/shared/                     │
 │  • pluginBridge (Snapshot sync, Tauri listener routing)     │
 │  • pluginEventBus (Two-way pub/sub broker)                  │
 │  • PluginViewHost (Reactive guest container)                │

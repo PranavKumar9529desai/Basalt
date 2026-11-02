@@ -3,7 +3,7 @@
 
 
 use serde::Serialize;
-use crate::tauri::State;
+use crate::host::State;
 
 use basalt_kanban::{
     create_untitled_board, is_kanban_content, parse_kanban, serialize_kanban, KanbanBoard,

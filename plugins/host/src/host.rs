@@ -619,7 +619,7 @@ mod tests {
     use super::*;
 
     /// The app holds `PluginHost` behind a mutex in managed state, so it must
-    /// be `Send` across the Tauri command/app threads (ADR-046 threading).
+    /// be `Send` across the command/app threads (ADR-046 threading).
     #[test]
     fn host_is_send() {
         fn assert_send<T: Send>() {}

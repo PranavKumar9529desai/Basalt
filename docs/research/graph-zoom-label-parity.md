@@ -8,16 +8,16 @@ This note compares Basalt's graph camera/label pipeline with the supplied Obsidi
 
 ### Basalt's renderer and labels do not consume the same position source
 
-- In `apps/tauri/src/features/graph/hooks/use-graph-engine/draw.ts:36-74`, `pumpSim()` advances the simulation every animation frame. With a simulation texture (`usesSimTexture`), it performs one CPU `sim.readPositions()` only to seed the initial frame, then keeps `ctx.frameRef.current.positions` unchanged while the GPU simulation continues. The source comment explicitly says the per-frame path is the sim state texture, not the CPU mirror (`draw.ts:50-54`).
+- In `apps/desktop/src/renderer/features/graph/hooks/use-graph-engine/draw.ts:36-74`, `pumpSim()` advances the simulation every animation frame. With a simulation texture (`usesSimTexture`), it performs one CPU `sim.readPositions()` only to seed the initial frame, then keeps `ctx.frameRef.current.positions` unchanged while the GPU simulation continues. The source comment explicitly says the per-frame path is the sim state texture, not the CPU mirror (`draw.ts:50-54`).
 - In `draw.ts:101-147`, the renderer receives the CPU `p` array via `renderer.setPositions(p)` only when its array identity changes, while `renderer.render()` runs every repaint. The renderer therefore draws from its live GPU simulation state when that mode is enabled, whereas the CPU array remains a snapshot.
 - In `draw.ts:148-169`, `drawOverlayLabels()` receives that same CPU `p` array and projects each label through the current camera. Thus labels are intentionally fed the stale CPU mirror during live GPU simulation. This is the exact stale-readback seam: **GPU nodes advance every frame; labels read `ctx.frameRef.current.positions`, which is not refreshed until settle**. The result is a strong, code-supported explanation for label drift while nodes are moving.
 - `collectSettledFrame()` (`draw.ts:76-90`) reads positions once after `sim.settled`, replacing the frame and marking the loop dirty. That should eventually restore parity after motion, but cannot prevent transient drift.
 
 ### Basalt camera motion is a velocity spring
 
-`apps/tauri/src/features/graph/hooks/use-graph-engine/camera.ts:34-69` uses `spring = 0.18` and `damping = 0.74`. Each frame it adds the target error to accumulated velocity, damps the velocity, then updates scale and offsets. Settlement requires both positional and velocity tolerances (`camera.ts:53-59`). This is a second, independent animation loop from graph simulation.
+`apps/desktop/src/renderer/features/graph/hooks/use-graph-engine/camera.ts:34-69` uses `spring = 0.18` and `damping = 0.74`. Each frame it adds the target error to accumulated velocity, damps the velocity, then updates scale and offsets. Settlement requires both positional and velocity tolerances (`camera.ts:53-59`). This is a second, independent animation loop from graph simulation.
 
-Wheel zoom computes a multiplicative target. In `apps/tauri/src/features/graph/lib/interactions.ts:309-333`, standard wheel and Ctrl/pinch input call `zoomAt`; the supplied implementation's target-scale formula is `Math.pow(1.5, -deltaY / 120)` (repository search/evidence supplied with this assignment). Pan updates both the view and any active camera target (`interactions.ts:317-325`, `375-387`).
+Wheel zoom computes a multiplicative target. In `apps/desktop/src/renderer/features/graph/lib/interactions.ts:309-333`, standard wheel and Ctrl/pinch input call `zoomAt`; the supplied implementation's target-scale formula is `Math.pow(1.5, -deltaY / 120)` (repository search/evidence supplied with this assignment). Pan updates both the view and any active camera target (`interactions.ts:317-325`, `375-387`).
 
 ### Obsidian bundle's documented comparison behavior
 
@@ -66,9 +66,9 @@ The evidence identifies a narrow data-consistency seam and a separately paramete
 
 ## Sources
 
-- Basalt `apps/tauri/src/features/graph/hooks/use-graph-engine/draw.ts:36-74,76-90,92-169` (simulation stepping, readback, renderer upload, labels).
-- Basalt `apps/tauri/src/features/graph/hooks/use-graph-engine/camera.ts:34-69` (spring, damping, settlement).
-- Basalt `apps/tauri/src/features/graph/lib/interactions.ts:309-333,375-387` (wheel/pan interaction and target updates).
+- Basalt `apps/desktop/src/renderer/features/graph/hooks/use-graph-engine/draw.ts:36-74,76-90,92-169` (simulation stepping, readback, renderer upload, labels).
+- Basalt `apps/desktop/src/renderer/features/graph/hooks/use-graph-engine/camera.ts:34-69` (spring, damping, settlement).
+- Basalt `apps/desktop/src/renderer/features/graph/lib/interactions.ts:309-333,375-387` (wheel/pan interaction and target updates).
 - Local reverse-engineered artifact: `/home/pranav/Projects/obsidian-bundle/graph/README.md:1-3,52-84`.
 - Local options artifact: `/home/pranav/Projects/obsidian-bundle/graph/options-schema.json:32-42`.
 - REA project and evidence-oriented workflow: <https://github.com/morluto/rea>.

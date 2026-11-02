@@ -10,9 +10,9 @@ All visual components that pass the three-layer litmus test:
 
 Components in this package MUST NOT:
 
-- Call `invoke()` or any Tauri IPC
-- Import from `@tauri-apps/*`
-- Import from `apps/tauri/`
+- Call `window.basalt.invoke()` or any host IPC
+- Import from `electron`
+- Import from `apps/desktop/`
 - Manage business state (no Zustand stores, no data fetching)
 - Import from feature-level packages
 
@@ -36,7 +36,7 @@ src/
 │   └── <feature>/      # Feature-group components — folder with an index.ts barrel
 ├── lib/                # cn, path utils, media classification
 └── styles/             # globals.css + editor.css (theme tokens, editor chrome)
-        ── imported once by apps/tauri/src/main.tsx; do not import per-component
+        ── imported once by apps/desktop/src/renderer/main.tsx; do not import per-component
 ```
 
 ### Convention: Folder vs Flat
@@ -151,7 +151,7 @@ import { cn, basename, classifyMediaExtension } from "@workspace/ui";
 ```
 
 The package ships no hooks — stateful tab/tree behaviour lives in the app
-layer (`apps/tauri/src/`) on top of these primitives.
+layer (`apps/desktop/src/renderer/`) on top of these primitives.
 
 Don't import `@workspace/ui`-internal modules by relative path from outside
 this package — use the exports map above (`./components/*`, `./lib/*`, and
@@ -182,7 +182,7 @@ the folder barrels).
 
 This package ships the _chrome_ for these concepts; the registries and state
 (`viewRegistry`, `leafRegistry`, tab stores) live in the shell
-(`apps/tauri`).
+(`apps/desktop`).
 
 ## Footnotes
 

@@ -3,7 +3,7 @@
 > Extracted from CONVENTIONS.md §9 (2026-09-14). Compact tree lives in AGENTS.md.
 
 ```
-apps/tauri/src/
+apps/desktop/src/renderer/
 ├── app-shell/                     # Layout composition (thin glue, no orchestration)
 │   ├── Boot.tsx                   # One-time boot: settings seed + tab hydration (ADR-038)
 │   ├── Shell.tsx                  # Workspace grid + header band

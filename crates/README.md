@@ -1,6 +1,6 @@
 # Basalt Crates
 
-Domain libraries for the Basalt backend. Pure Rust compute — no Tauri, no IPC, no
+Domain libraries for the Basalt backend. Pure Rust compute — no host runtime, no IPC, no
 business state. Each crate owns one concern; dependencies flow downward only.
 
 ## Crate Map
@@ -30,7 +30,7 @@ basalt-types ─────────────────── leaf: sha
 ### Workspace membership
 
 `crates/` holds the 11 domain crates, all members of the root `[workspace]`
-(which also includes `plugins/host`, `plugins/sdk`, and `apps/tauri/src-tauri`).
+(which also includes `plugins/host`, `plugins/sdk`, and `crates/basalt-napi`).
 `crates/basalt-wasm/` is a **standalone directory** containing two bridge
 crates, each with its own `[workspace]` — `cargo build
 --target wasm32-unknown-unknown` inside a bridge does not pull the host

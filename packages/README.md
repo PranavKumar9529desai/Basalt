@@ -1,11 +1,11 @@
 # Basalt Packages
 
 Shared TypeScript libraries for the Basalt workspace app. This is the
-primitives layer — no Tauri IPC, no business state.
+primitives layer — no host IPC, no business state.
 
 ## Package Overview
 
-| Package                                   | Responsibility                                                                                         | Tauri? |
+| Package                                   | Responsibility                                                                                         | Host runtime? |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------ |
 | [`@workspace/ui`](./ui)                   | Visual components. Props in, DOM out.                                                                  | Never  |
 | [`@workspace/editor`](./editor)           | CodeMirror 6 markdown surface — live preview, reading mode, block widgets (one Lezer grammar, ADR-026) | Never  |
@@ -13,7 +13,7 @@ primitives layer — no Tauri IPC, no business state.
 | [`@workspace/commands`](./commands)       | CommandService — global command registry (commands.json metadata + runtime callbacks)                  | Never  |
 | [`@workspace/keybindings`](./keybindings) | KeybindingService — hotkey rules, when-clause evaluation, dispatch to command or action                | Never  |
 | [`@workspace/theme`](./theme)             | SAT token pipeline — tokens/ → `--sat-*` CSS vars + theme registry (`./manifest` only)                 | Never  |
-| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/Tauri (ADR-014, ADR-036)              | Never  |
+| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/host runtime (ADR-014, ADR-036)              | Never  |
 | [`@workspace/benchmarks`](./benchmarks)   | Frontend benchmark framework — SurfaceSpec contract + restoration kernel (ADR-045)                     | Never  |
 
 ## Dependency Map
@@ -41,8 +41,8 @@ Runtime `dependencies` only (per `package.json`); arrows flow downward:
 All packages follow the [architecture rules](../CONVENTIONS.md):
 
 ```
-packages/         ← Primitives layer (no Tauri, no business state)
-apps/tauri/src/
+packages/         ← Primitives layer (no host runtime, no business state)
+apps/desktop/src/renderer/
 ├── features/     ← Business logic, state, IPC
 ├── shared/       ← Cross-feature orchestration
 └── app-shell/    ← Layout composition (thin glue)
@@ -64,13 +64,13 @@ apps/tauri/src/
 
 Create a package when:
 
-1. The code passes the primitives litmus test (no Tauri, no business state)
+1. The code passes the primitives litmus test (no host runtime, no business state)
 2. It will be used by multiple features or other packages
 3. It has a clear single responsibility
 
 Do NOT create a package for:
 
-- Something that only one feature uses (keep it in `apps/tauri/src/features/`)
+- Something that only one feature uses (keep it in `apps/desktop/src/renderer/features/`)
 - Something that manages business state (that belongs in features)
 
 ## Naming

@@ -109,7 +109,7 @@ app-shell/registrations.ts       one-line contribution, no shell surgery
    renders in an empty `index.html` given position buffers (passes the
    `packages/` litmus). **Zero React per frame.** No WebGPU path is used;
    WebGL2 is the shipped renderer.
-4. **Feature tier — `apps/tauri/src/features/graph`.** The React view: filter
+4. **Feature tier — `apps/desktop/src/renderer/features/graph`.** The React view: filter
    bar (`tag:`/`path:` operators), color groups (tag, then folder), local-graph
    mode with depth control, directional arrows, display toggles (orphans /
    attachments / text-fade), hover/selection, context menu, click-to-open.
@@ -178,7 +178,7 @@ on. No binary IPC (`tauri::ipc::Response` bytes), no slice-level paging, and no
 - Graph compute leaves the webview; the GPU draws. Matches ADR-005 (Rust bulk
   work) and ADR-013.
 - Two locations: `packages/graph` (WebGL2 renderer primitive) and
-  `apps/tauri/src/features/graph` (React feature + `GraphWorker`). Both obey
+  `apps/desktop/src/renderer/features/graph` (React feature + `GraphWorker`). Both obey
   layer rules; the graph leaf is lazy-loaded out of the startup bundle.
 - Build pipeline must compile `basalt-graph` → WASM and bundle the worker
   (`graph_sim.wasm?init`, vite-plugin-wasm).

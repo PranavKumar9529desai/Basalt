@@ -1,4 +1,4 @@
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
@@ -47,7 +47,7 @@ pub fn set_setting(
     key: String,
     value: serde_json::Value,
     state: State<AppState>,
-    app: crate::tauri::AppHandle,
+    app: crate::host::AppHandle,
 ) -> AppResult<()> {
     set_setting_impl(&key, value, &state, &app)?;
     Ok(())
@@ -58,7 +58,7 @@ pub(super) fn set_setting_impl(
     key: &str,
     value: serde_json::Value,
     state: &AppState,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
 ) -> AppResult<()> {
     match SettingScope::of_key(key) {
         SettingScope::App => {
@@ -110,9 +110,9 @@ pub fn set_snippet_enabled(
     id: String,
     enabled: bool,
     state: State<AppState>,
-    app: crate::tauri::AppHandle,
+    app: crate::host::AppHandle,
 ) -> AppResult<crate::core::workspace::ThemeBundle> {
-    use crate::tauri::Emitter;
+    use crate::host::Emitter;
 
     let bundle = set_snippet_enabled_impl(&id, enabled, &state)?;
     let _ = app.emit("theme:bundle-updated", &bundle);

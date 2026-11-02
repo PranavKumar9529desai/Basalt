@@ -30,7 +30,8 @@ plugins/
 ├── host              Wasmtime plugin host, sandboxing, capability enforcement
 └── sdk               Guest Rust SDK for compiling WebAssembly plugins
 
-apps/tauri/src-tauri  Tauri 2.0 shell, window management, and typed IPC commands
+apps/desktop      Electron host: window management, asset protocol, typed IPC dispatch
+crates/basalt-napi  Node-API addon: command router over the domain crates
 ```
 
 ---

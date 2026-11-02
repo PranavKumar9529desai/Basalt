@@ -328,9 +328,9 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               {/* Prose Content (matches editor.css headings & typography) */}
               <div className="flex flex-col gap-1 text-[11.5px] leading-relaxed text-[var(--sat-text-muted)]">
                 <p>
-                  Obsidian-class desktop Markdown workspace powered by Tauri &
-                  Rust. Engineered for sub-16ms typing latency and instant
-                  search on 25k+ notes.
+                  Obsidian-class desktop Markdown workspace powered by
+                  Electron &amp; Rust. Engineered for sub-16ms typing latency
+                  and instant search on 25k+ notes.
                 </p>
                 <h2 className="text-xs font-semibold text-[var(--sat-editor-heading2,var(--sat-text-primary))] mt-0.5">
                   Core Architectural Features

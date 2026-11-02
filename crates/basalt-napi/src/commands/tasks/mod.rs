@@ -1,4 +1,4 @@
-//! Task management Tauri commands (ADR-040).
+//! Task management host commands (ADR-040).
 //!
 //! Thin IPC wrappers over the task domain. Read-modify-write (file I/O,
 //! vault cache, reindex) stays here — it is `AppState`/`index_upsert`
@@ -18,7 +18,7 @@ use basalt_types::TaskStatus;
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};

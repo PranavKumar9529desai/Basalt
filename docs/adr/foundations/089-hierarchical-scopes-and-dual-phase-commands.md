@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-Basalt's command dispatch and keyboard shortcut architecture (`packages/commands`, `packages/keybindings`, `apps/tauri/src/shared/commands/`) contained severe structural flaws that degraded the typing feel and broke user customizations:
+Basalt's command dispatch and keyboard shortcut architecture (`packages/commands`, `packages/keybindings`, `apps/desktop/src/renderer/shared/commands/`) contained severe structural flaws that degraded the typing feel and broke user customizations:
 
 1. **Conflation of Commands and Ad-Hoc Actions:**
    Core operations (`openCommandPalette`, `saveActiveFile`, `renameActiveNote`, `closeTopModal`) were registered as unmanaged "actions" in `KeybindingService` rather than first-class commands in `CommandService`. Consequently, they were excluded from `commands.json`, invisible in the Command Palette, and non-rebindable in the Hotkeys settings UI.

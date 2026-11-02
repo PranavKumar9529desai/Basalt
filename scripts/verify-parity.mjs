@@ -8,7 +8,7 @@ const root = resolve(__dirname, "..");
 const obsidianWasmPath =
   process.env.OBSIDIAN_SIM_WASM ||
   "/home/pranav/Projects/obsidian-bundle/raw/sim.wasm";
-const rustWasmPath = resolve(root, "apps/tauri/src/features/graph/components/graph_sim.wasm");
+const rustWasmPath = resolve(root, "apps/desktop/src/renderer/features/graph/components/graph_sim.wasm");
 
 console.log("============================================================");
 console.log("   BASALT GRAPH ENGINE — DIFFERENTIAL PARITY TEST HARNESS   ");

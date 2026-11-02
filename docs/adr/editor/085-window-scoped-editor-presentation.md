@@ -92,5 +92,5 @@ The separate `tagMarksPlugin` read another plugin's `codeBlockRanges` and could 
 - `packages/editor/src/preview/collector/walk.ts` — `buildPreviewWindow` / `buildPreviewState`.
 - `packages/editor/src/preview/live-preview.ts` — field, `setPreviewWindow` bridge, `previewBuildModeFacet`.
 - `packages/editor/src/block-widgets/registry.ts` — `BlockWidgetEnv`.
-- `apps/tauri/src/features/export/lib/pdf.ts` — the document-mode consumer.
+- `apps/desktop/src/renderer/features/export/lib/pdf.ts` — the document-mode consumer.
 - Obsidian 1.14.4 recovered bundle: `entry.js:184566-184570` (map when the viewport isn't parsed), `184852-184879` (visibleRanges walk for inline/line decorations), `185516-185628` (block widgets in a StateField with `EditorView.decorations.from`), `185866-185880` (atomic ranges derived from visible decorations).

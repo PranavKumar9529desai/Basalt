@@ -11,10 +11,10 @@ echo "== pre-push: lint =="
 bun run lint
 
 echo "== pre-push: type-check =="
-(cd apps/tauri && bunx tsc --noEmit)
+(cd apps/desktop && bun run typecheck)
 
 echo "== pre-push: build =="
-(cd apps/tauri && bun run build)
+(cd apps/desktop && bun run build)
 
 echo "== pre-push: vitest =="
 bun run test

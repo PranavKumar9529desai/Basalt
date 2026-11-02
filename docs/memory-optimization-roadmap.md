@@ -62,7 +62,7 @@ This document outlines the 4 concrete architectural hotspots to investigate.
 ---
 
 ### Area D: Rayon Worker & Allocator Retention Post-Index
-- **Primary Sources:** `crates/basalt-vault/src/indexer.rs`, `apps/tauri/src-tauri/src/main.rs`
+- **Primary Sources:** `crates/basalt-vault/src/indexer.rs`, `crates/basalt-napi/src/main.rs`
 - **The Issue:**
   During cold indexing, Rayon spins up threads across all available CPU cores. Thread call stacks (2–4 MB each) and `mimalloc` thread-local free pages are retained in process memory after the indexing phase finishes.
 - **Direction to Explore:**

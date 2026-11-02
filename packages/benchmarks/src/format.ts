@@ -1,7 +1,7 @@
 /**
  * Report formatting for frontend benchmarks — every driver writes the same
  * markdown shape so reports are comparable and `dev:bench:all` can fold them
- * into one summary. Pure, no Tauri (writing happens in the app layer).
+ * into one summary. Pure, no host I/O (writing happens in the app layer).
  */
 import type { StatRow } from "./harness";
 

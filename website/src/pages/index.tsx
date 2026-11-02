@@ -31,7 +31,7 @@ function HomepageHeader() {
 
 export default function Home(): ReactNode {
   return (
-    <Layout description="Basalt — an Obsidian-class desktop Markdown workspace. Tauri (Rust) backend, React frontend.">
+    <Layout description="Basalt — an Obsidian-class desktop Markdown workspace. Electron host, Rust engine, React frontend.">
       <HomepageHeader />
     </Layout>
   );

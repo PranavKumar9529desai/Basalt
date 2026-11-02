@@ -64,11 +64,11 @@ crates/basalt-onboarding/src/
 ├── plan.rs       # plan_import(files, is_default, scope_of) -> Plan
 └── sources/      # appearance, app, attachments, daily_notes, templates, core_plugins
 
-apps/tauri/src-tauri/src/commands/onboarding.rs   # read seam + 4 commands + *_impl
-apps/tauri/src/features/onboarding/               # hook, toast, palette commands, summary
-apps/tauri/src-tauri/src/core/workspace.rs        # + vault_settings table (schema v2, migration from v1)
-apps/tauri/src-tauri/src/core/vault_settings.rs   # typed accessor over the table (read/write per key)
-apps/tauri/src-tauri/src/core/config.rs           # + app-tier precedence helper
+crates/basalt-napi/src/commands/onboarding.rs   # read seam + 4 commands + *_impl
+apps/desktop/src/renderer/features/onboarding/               # hook, toast, palette commands, summary
+crates/basalt-napi/src/core/workspace.rs        # + vault_settings table (schema v2, migration from v1)
+crates/basalt-napi/src/core/vault_settings.rs   # typed accessor over the table (read/write per key)
+crates/basalt-napi/src/core/config.rs           # + app-tier precedence helper
 ```
 
 Adding a source = one `sources/` file + one `OBSIDIAN_FILES` entry. `plan.rs`, the commands, and the toast never grow.

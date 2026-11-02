@@ -10,7 +10,7 @@
 
 The vault sidebar file tree in Basalt displays up to 25,000+ notes and folders using a flat virtualized list (`@tanstack/react-virtual` in `packages/ui/components/file-tree`).
 
-In `apps/tauri/src/features/vault/hooks/useVaultTree.ts` (lines 113–124), the derivation of visible rows was historically implemented as:
+In `apps/desktop/src/renderer/features/vault/hooks/useVaultTree.ts` (lines 113–124), the derivation of visible rows was historically implemented as:
 ```typescript
 const visibleNodes = useMemo<FlatTreeNode[]>(() => {
   return sortedTreeNodes.filter((node) => {

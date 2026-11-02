@@ -153,7 +153,7 @@ Cross the §2.4 module budget and split by role — never by growing the folder.
 
 ### 1.8 Standard Feature Layout
 
-Every feature directory in `apps/tauri/src/features/<name>/` follows the canonical structure:
+Every feature directory in `apps/desktop/src/renderer/features/<name>/` follows the canonical structure:
 
 ```
 features/<name>/
@@ -177,15 +177,15 @@ Rules:
 
 ```
 packages/ui/              ← Primitives: props in, DOM out.
-                           🚫 No Tauri, no business state
+                           🚫 No host runtime, no business state
 
-apps/tauri/src/features/  ← Business logic: hooks, stores, IPC calls.
+apps/desktop/src/renderer/features/  ← Business logic: hooks, stores, IPC calls.
                            🚫 No cross-feature imports (exception: types)
 
-apps/tauri/src/shared/    ← Cross-feature orchestration.
+apps/desktop/src/renderer/shared/    ← Cross-feature orchestration.
                            Imports from 2+ features. NOT in either feature.
 
-apps/tauri/src/app-shell/ ← Thin glue: wires features into layout.
+apps/desktop/src/renderer/app-shell/ ← Thin glue: wires features into layout.
                            ✅ Only renders chrome + mounts providers
 ```
 
@@ -194,9 +194,9 @@ apps/tauri/src/app-shell/ ← Thin glue: wires features into layout.
 > "Can this render in an empty `index.html` with zero backend?"
 
 - **Yes** → `packages/ui/`
-- **No, it needs Tauri/IPC/state** → `apps/tauri/src/features/`
-- **No, it wires 2+ features** → `apps/tauri/src/shared/`
-- **It's layout/chrome** → `apps/tauri/src/app-shell/`
+- **No, it needs host IPC/state** → `apps/desktop/src/renderer/features/`
+- **No, it wires 2+ features** → `apps/desktop/src/renderer/shared/`
+- **It's layout/chrome** → `apps/desktop/src/renderer/app-shell/`
 
 ### 2.2 Cross-Feature Import Rule
 
@@ -272,7 +272,7 @@ routes/            (TanStack Router routes)
 
 - 🚫 `features/` MUST NEVER import from `shared/`, `app-shell/`, or `routes/`.
 - 🚫 `shared/` MUST NEVER import from `app-shell/` or `routes/`.
-- 🚫 `packages/` MUST NEVER import from `apps/` (no Tauri API, no Zustand stores, no app-level logic).
+- 🚫 `packages/` MUST NEVER import from `apps/` (no host API, no Zustand stores, no app-level logic).
 - Pure utilities that cut across features or packages belong in `@workspace/ui` (`packages/ui/src/lib/`), NEVER in `shared/`.
 
 #### Lazy Leaf Boundaries & Pure Constants (Startup TTI Protection)
@@ -296,12 +296,12 @@ future agents, so it is enforced, not recommended.
 | `basalt/no-cross-feature-imports`                      | `features/A` importing `features/B` internals                                                                            | In any `features/<name>/` file whose relative import resolves into another feature (type-only `types.ts` exempt)                |
 | `basalt/no-upward-layer-imports`                       | `features/` importing `shared/`, `app-shell/`, `routes/`                                                                 | In any `features/<name>/` file whose relative import resolves upward                                                            |
 | `basalt/no-deep-feature-imports`                       | Consumers outside a feature importing its internals (`hooks/`, `lib/`, `components/`, `store/`, …) instead of its barrel | In any file outside `features/` whose relative import resolves into `features/<name>/<internal>/` (type-only `types.ts` exempt) |
-| `basalt/packages-no-tauri`                             | `packages/*` importing `@tauri-apps/*`                                                                                   | In any `packages/` file with a `@tauri-apps/*` import                                                                           |
-| `basalt/no-base-ui-imports-in-apps`                    | Direct `@base-ui/react/*` in the app                                                                                     | In `apps/tauri/src/`                                                                                                            |
-| `basalt/no-raw-button-in-apps`                         | Raw `<button>` where shadcn `Button` is required                                                                         | In `apps/tauri/src/` (inline-disable comments for the documented exempt chrome)                                                 |
+| `basalt/packages-no-host-imports`                      | `packages/*` importing `electron`                                                                                        | In any `packages/` file with an `electron` import                                                                               |
+| `basalt/no-base-ui-imports-in-apps`                    | Direct `@base-ui/react/*` in the app                                                                                     | In `apps/desktop/src/renderer/`                                                                                                            |
+| `basalt/no-raw-button-in-apps`                         | Raw `<button>` where shadcn `Button` is required                                                                         | In `apps/desktop/src/renderer/` (inline-disable comments for the documented exempt chrome)                                                 |
 | `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6)                                                                                           | Any identifier matching the banned patterns, minus data-compat exemptions                                                       |
-| `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes        | In `apps/tauri/src/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                              |
-| `basalt/no-adhoc-path-parsing`                         | Manual path parsing (`.split("/").pop()`, `.lastIndexOf("/")`)                           | In `apps/tauri/src/` (use `basename`, `dirname`, `stemOf` from `@workspace/ui` instead)                                        |
+| `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes        | In `apps/desktop/src/renderer/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                              |
+| `basalt/no-adhoc-path-parsing`                         | Manual path parsing (`.split("/").pop()`, `.lastIndexOf("/")`)                           | In `apps/desktop/src/renderer/` (use `basename`, `dirname`, `stemOf` from `@workspace/ui` instead)                                        |
 | `import/no-cycle`                                      | Module cycle > 20 hops                                                                                                   | Project module graph, multi-file                                                                                                |
 
 **Implication for agents:** never "fix" an architecture violation in code-only
@@ -365,7 +365,7 @@ Basalt is a desktop application with native transactional storage engines (`Work
 
 ### 4.1 UI Components (packages/ui/)
 
-- Props in, DOM out. No Tauri, no IPC, no business logic.
+- Props in, DOM out. No host runtime, no IPC, no business logic.
 - Internal state allowed: hover, open/close, animation.
 - Ref allowed for DOM measurement.
 - Event handlers call prop callbacks — never call `invoke()`.
@@ -385,7 +385,7 @@ Basalt is a desktop application with native transactional storage engines (`Work
 
 ### 4.4 Component Named Exports
 
-All React components across `packages/` and `apps/tauri/` MUST use named exports. Default exports (`export default`) are forbidden for components and modules.
+All React components across `packages/` and `apps/desktop/` MUST use named exports. Default exports (`export default`) are forbidden for components and modules.
 
 ```tsx
 // ❌ WRONG — default export
@@ -441,7 +441,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 <button className="px-4 py-2 ...">Save</button>
 ```
 
-**Migration mandate:** the shadcn migration of hand-rolled UI in `apps/tauri/`
+**Migration mandate:** the shadcn migration of hand-rolled UI in `apps/desktop/`
 onto `packages/ui/src/components/ui/` primitives is **complete** (ADR-002).
 The mandate below is permanent and machine-checked (oxlint plugin
 `oxlint-plugins/basalt-architecture.mjs`, wired as errors in `.oxlintrc.json` —
@@ -654,7 +654,7 @@ Full Rust conventions — thiserror placement, error-variant granularity, wire
 contract, `Vault` method naming, module layout, file/function budgets,
 newtypes, macros, perf, DRY, dependency direction, pre-implementation
 checklist — live in [`docs/conventions/rust.md`](./docs/conventions/rust.md).
-Load on demand when working in `apps/tauri/src-tauri/` or `crates/`.
+Load on demand when working in `crates/basalt-napi/` or `crates/`.
 
 ## 13. Shared Frontend Utilities (`@workspace/ui`)
 

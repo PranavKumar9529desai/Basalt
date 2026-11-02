@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-`apps/tauri/src-tauri/src/commands/media/server.rs` implements a loopback HTTP server (`127.0.0.1:port`) to serve images, audio, and video embeds to the webview.
+`crates/basalt-napi/src/commands/media/server.rs` implements a loopback HTTP server (`127.0.0.1:port`) to serve images, audio, and video embeds to the webview.
 
 ### Why Loopback HTTP is Mandatory (ADR-027 Re-affirmation)
 1. **Linux WebKitGTK / GStreamer Architecture:** On Linux, WebKit delegates HTML5 `<video>` and `<audio>` decoding directly to system GStreamer (`uridecodebin`). GStreamer's network backend (`souphttpsrc`) only supports standard `http://` and `file://` schemes (WebKit Bug 146351, Tauri #3725). Custom URI schemes (`asset://` or `tauri://`) fail completely for media playback.
@@ -88,7 +88,7 @@ We replace unpooled `std::thread::spawn` with a **Bounded Worker Pool with Manda
 ## Implementation Notes
 
 Implemented in commits `c4285402` and `21c4a93a`:
-1. **Worker Pool Architecture (`apps/tauri/src-tauri/src/commands/media/server.rs`):**
+1. **Worker Pool Architecture (`crates/basalt-napi/src/commands/media/server.rs`):**
    - Bounded thread pool sized to `std::cmp::max(8, available_parallelism * 2)` worker threads named `media-worker-{i}`.
    - Decoupled `media-server-accept` thread dispatching bare `TcpStream`s via an internal `mpsc::channel`.
    - Concurrent worker-side 5-second socket read and write timeouts applied on dequeue, eliminating `setsockopt` serialization bottlenecks on the accept thread.

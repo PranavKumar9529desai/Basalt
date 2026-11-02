@@ -1,6 +1,6 @@
 //! ADR-054 boot-stage transition tests. Command-level: the stage, its
 //! generation guards, the bounded wait, and the generation-keyed tree bytes.
-//! The Tauri command wrappers over these are thin by design.
+//! The host command wrappers over these are thin by design.
 
 use std::sync::Arc;
 use std::time::Duration;

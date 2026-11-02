@@ -7,9 +7,8 @@ const root = process.cwd();
 const out = process.argv[2] ?? "/tmp/basalt-chunk-graph.json";
 const { config } = await loadConfigFromFile(
   { command: "build", mode: "production" },
-  path.join(root, "apps/tauri/vite.config.ts"),
+  path.join(root, "apps/desktop/vite.config.ts"),
 );
-config.root = path.join(root, "apps/tauri");
 config.logLevel = "warn";
 
 config.plugins.push({
@@ -34,13 +33,13 @@ config.plugins.push({
         isDynamicEntry: chunk.isDynamicEntry,
         facadeModuleId: chunk.facadeModuleId
           ?.replace(/.*\/node_modules\//, "node_modules/")
-          ?.replace(/.*\/apps\/tauri\/src\//, "src/"),
+          ?.replace(/.*\/apps\/desktop\/src\/renderer\//, "src/"),
       };
       const mods = Object.entries(chunk.modules ?? {})
         .map(([id, m]) => ({
           id: id
             .replace(/.*\/node_modules\//, "node_modules/")
-            .replace(/.*\/apps\/tauri\/src\//, "src/"),
+            .replace(/.*\/apps\/desktop\/src\/renderer\//, "src/"),
           size: m.renderedLength,
         }))
         .sort((a, b) => b.size - a.size);

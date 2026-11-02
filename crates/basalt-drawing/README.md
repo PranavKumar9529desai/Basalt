@@ -6,7 +6,7 @@ always writes plain `json` scene blocks; the LZString
 `compressed-json` variant is supported for reading only. Drawings render as
 embeds in every surface per ADR-027.
 
-The crate is self-contained: no Tauri, no business state.
+The crate is self-contained: no host runtime, no business state.
 
 Depends on `basalt-types` (the `## Drawing` fence marker), `serde`,
 `serde_json`, `chrono`, and `thiserror`.

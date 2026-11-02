@@ -3,7 +3,7 @@
 The calendar's "StateManager": parse a calendar note's markdown into a typed
 model and serialize it back (ADR-051). A dedicated crate mirroring the house
 layout (`basalt-kanban`, `basalt-task`, `basalt-drawing`) — self-contained
-Rust core, no Tauri, no business state, no vault access. The
+Rust core, no host runtime, no business state, no vault access. The
 `features/calendar/` leaf owns the UI and drives this crate.
 
 Storage is an `.md` file: `calendar-plugin: calendar` frontmatter plus one

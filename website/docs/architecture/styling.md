@@ -49,7 +49,7 @@ Basalt relies on headless **Radix UI** primitives styled with Tailwind and expor
 
 - **Never Hand-Roll Core Primitives**: Always use standard components (`Button`, `Dialog`, `DropdownMenu`, `Tooltip`, `Select`, `Input`) from `@workspace/ui/components/ui/*`.
 - **Dumb Presentational Rule**: Components in `packages/ui/` must remain pure presentational elements. They:
-  - 🚫 Must NOT import from `@tauri-apps/*`
+  - 🚫 Must NOT import from `electron`
   - 🚫 Must NOT invoke backend IPC commands
   - 🚫 Must NOT access business Zustand stores
   - ✅ Receive props, emit DOM callbacks, and manage internal UI state (e.g., open/close, hover) only.

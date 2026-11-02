@@ -30,7 +30,7 @@ JSON result so the JS side can copy them in/out via `fm_ptr`/`fm_len`.
 The editor's frontmatter decoration state invokes this synchronously on each
 keystroke, pulls the JSON `FrontmatterModel`, and renders the frontmatter
 widget without a round-trip to the main process. See
-`apps/tauri/src/features/editor/lib/frontmatter-wasm.ts`.
+`apps/desktop/src/renderer/features/editor/lib/frontmatter-wasm.ts`.
 
 ## Documentation
 

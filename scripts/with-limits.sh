@@ -5,7 +5,7 @@
 #   with-limits.sh <light|heavy> <command...>
 #
 #   light — tests, clippy:        4 cores,  5G high,  7G max,  1G swap
-#   heavy — tauri/vite builds:    6 cores,  8G high, 11G max,  2G swap
+#   heavy — cargo/vite builds:    6 cores,  8G high, 11G max,  2G swap
 #
 # MemoryHigh throttles + reclaims at the high watermark; MemoryMax is the
 # backstop that OOM-kills *inside this scope* instead of swap-thrashing the

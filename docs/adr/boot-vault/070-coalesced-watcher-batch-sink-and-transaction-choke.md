@@ -10,7 +10,7 @@
 
 When external filesystem changes occur (such as a `git checkout`, git branch switch, bulk folder drag-and-drop, or cloud file sync), the filesystem watcher emits a batch of modified and deleted file paths.
 
-In `apps/tauri/src-tauri/src/core/watcher.rs` (lines 140–149), the handling was historically implemented as:
+In `crates/basalt-napi/src/core/watcher.rs` (lines 140–149), the handling was historically implemented as:
 ```rust
 for (path, _content, _tags) in &upserts {
     let abs = vault_root.join(path);

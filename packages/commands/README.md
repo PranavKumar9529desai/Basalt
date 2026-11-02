@@ -105,7 +105,7 @@ plain call, not a returned disposer.
 
 ## Integration
 
-- **CommandPalette** — `apps/tauri/src/features/editor/components/CommandPalette.tsx`
+- **CommandPalette** — `apps/desktop/src/renderer/features/editor/components/CommandPalette.tsx`
   reads `commandService.getCommands()` fresh each time the palette opens and
   dispatches `commandService.execute(id)` on select.
 - **Keybindings** — `@workspace/keybindings` binds hotkeys to command ids.

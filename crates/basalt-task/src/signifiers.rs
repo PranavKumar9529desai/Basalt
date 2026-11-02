@@ -3,7 +3,7 @@
 //! (ADR-040 §2).
 //!
 //! This is the typed home for logic that previously lived (in divergent,
-//! string-based copies) in `src-tauri/commands/tasks/signifiers.rs` and
+//! string-based copies) in `crates/basalt-napi/src/commands/tasks/signifiers.rs` and
 //! `packages/editor/src/input/task-signifiers.ts`. The Rust scanner
 //! (`basalt-parser::task_scan`) runs its own byte-level fused pass over
 //! whole files and stays where it is; every *line*-level grammar decision
@@ -358,7 +358,7 @@ fn is_iso_date(s: &str) -> bool {
 }
 
 /// Owned, IPC-ready projection of [`Signifiers`] — the wire shape used by
-/// the Tauri task command layer (single definition: field names and value
+/// the host task command layer (single definition: field names and value
 /// forms live here, not mirrored in the app crate). All date/id/text fields
 /// are plain strings; priority serializes as its canonical name.
 #[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]

@@ -100,7 +100,7 @@ const svgCache = createBoundedCache<string>(128, {
   contentKeyed: true,
 });
 
-/** Exported so apps/tauri can clear on theme change or vault reload. */
+/** Exported so apps/desktop can clear on theme change or vault reload. */
 export function clearMermaidCache(): void {
   svgCache.clear();
 }

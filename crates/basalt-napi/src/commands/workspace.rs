@@ -1,6 +1,6 @@
 use basalt_types::WorkspaceSnapshot;
 use std::path::Path;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -107,7 +107,7 @@ pub fn delete_named_workspace(name: String, state: State<'_, AppState>) -> AppRe
 /// The window's first close request is prevented by `lib.rs` and re-broadcast as
 /// `app://request-close`; the UI writes its dirty documents, then calls this. The
 /// flag makes the second close request pass through.
-pub fn flush_and_close(window: crate::tauri::Window) -> AppResult<()> {
+pub fn flush_and_close(window: crate::host::Window) -> AppResult<()> {
     crate::QUIT_FLUSHED.store(true, std::sync::atomic::Ordering::SeqCst);
     window
         .close()

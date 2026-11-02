@@ -2,19 +2,27 @@
 //! section lists plugins, toggles them, and routes palette commands back.
 
 use basalt_plugin_host::PluginId;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::core::plugins::{
-    dispatch_event_unlocked, ensure_booted, execute_command_unlocked, with_host, with_host_mut,
+    current_vault, dispatch_event_unlocked, ensure_booted, execute_command_unlocked,
+    vault_has_plugins, with_host, with_host_mut,
 };
 use crate::error::{AppError, AppResult};
 
 /// Every installed plugin's status, in dependency order.
+///
+/// A vault with no plugins is a valid state, not an error: `ensure_booted`
+/// defers host construction and there is nothing to report, so return an empty
+/// list rather than failing the manager UI's boot request.
 pub async fn list_plugins(
     state: State<'_, AppState>,
 ) -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
     ensure_booted(&state).await?;
+    if !vault_has_plugins(&current_vault(&state)?) {
+        return Ok(Vec::new());
+    }
     with_host(&state, |host| Ok(host.plugins())).await
 }
 

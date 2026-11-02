@@ -37,14 +37,19 @@ function arg(name: string): string | undefined {
   return i >= 0 ? args[i + 1] : undefined;
 }
 function findRoot(): number {
-  const out = Bun.spawnSync(["pgrep", "-f", "target/debug/tauri"]);
+  // Electron: the browser (main) process is the one whose cmdline has no
+  // `--type=` helper switch. Renderer/GPU/utility children all carry one.
+  const out = Bun.spawnSync(["pgrep", "-f", "electron/dist/electron"]);
   for (const line of out.stdout.toString().trim().split("\n")) {
     const pid = Number(line);
     if (!pid) continue;
     const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
-    if (!cmd.includes("--type=")) return pid;
+    // Renderer/GPU/utility children carry `--type=`; the browser process does not.
+    if (cmd.includes("--type=")) continue;
+    if (!cmd.includes("electron/dist/electron")) continue;
+    return pid;
   }
-  throw new Error("no running Basalt main process; pass --pid");
+  throw new Error("no running Basalt Electron main process; pass --pid");
 }
 function readProc(pid: number): Proc | null {
   try {

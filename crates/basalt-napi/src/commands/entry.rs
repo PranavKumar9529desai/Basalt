@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::tauri::{AppHandle, State};
+use crate::host::{AppHandle, State};
 
 
 use basalt_types::{is_md_path, sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};

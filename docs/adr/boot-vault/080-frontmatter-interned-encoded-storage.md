@@ -4,7 +4,7 @@
   and DQL filtering are in place; fixture parity, memory, and crash-window
   checks remain.
 - **Deciders:** Basalt Core
-- **Consulted:** `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`, `basalt-tables`, `apps/tauri`
+- **Consulted:** `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`, `basalt-tables`, `apps/desktop`
 - **Extends:** ADR-079 (which shrank the `FileMetadata` struct; this addresses the heap behind one of its fields)
 - **Supersedes:** —
 
@@ -57,7 +57,7 @@ flatten it to a list of pairs**:
 | consumer | what it builds |
 |---|---|
 | `basalt-tables/src/page_row.rs:193` (`extract_projected_frontmatter`) | `Vec<(String, TypedValue)>` |
-| `apps/tauri/src-tauri/src/core/plugins/ports/metadata.rs:43` (`yaml_to_typed_pairs`) | `Vec<(String, String)>` |
+| `crates/basalt-napi/src/core/plugins/ports/metadata.rs:43` (`yaml_to_typed_pairs`) | `Vec<(String, String)>` |
 
 The parser walks the tree once during extraction (tags/links/aliases) and never
 looks again. Projection is a filter + key rename over the top-level mapping. No

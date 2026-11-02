@@ -5,12 +5,74 @@
 #[macro_use]
 extern crate napi_derive;
 
-pub mod tauri_compat;
-pub mod tauri {
-    pub use basalt_macros::command;
-    pub use crate::tauri_compat::*;
+/// ADR-091 §3: dedicated allocator for the native engine.
+///
+/// glibc malloc keeps freed pages in per-arena free lists; after a 25k-note
+/// parallel index the RSS plateau is much higher than the live set. mimalloc
+/// returns pages on `mi_collect`, which `trim_memory()` exposes to Electron.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+/// mimalloc 3.x `mi_option_purge_delay`: 0 = purge freed pages immediately.
+/// `libmimalloc_sys` does not export this experimental option as a constant.
+const MI_OPTION_PURGE_DELAY: libmimalloc_sys::mi_option_t = 15;
+
+/// Runs at `dlopen`, before the addon allocates anything long-lived.
+#[ctor::ctor(unsafe)]
+fn configure_mimalloc() {
+    unsafe {
+        libmimalloc_sys::mi_option_set(MI_OPTION_PURGE_DELAY, 0);
+    }
 }
-pub use tauri_compat::*;
+
+/// Background compute pool (ADR-091 Invariant 5).
+///
+/// Rayon's default pool takes every core at normal priority, which starves the
+/// renderer and the Node event loop during a 25k-note index. This pool keeps one
+/// core free and runs at nice 10, so indexing is invisible to input latency.
+fn init_worker_pool() {
+    static POOL: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(2);
+        let threads = cores.saturating_sub(1).max(1);
+        let built = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("basalt-rayon-{i}"))
+            .spawn_handler(|thread| {
+                let mut builder = std::thread::Builder::new();
+                if let Some(name) = thread.name() {
+                    builder = builder.name(name.to_string());
+                }
+                if let Some(size) = thread.stack_size() {
+                    builder = builder.stack_size(size);
+                }
+                builder.spawn(move || {
+                    #[cfg(unix)]
+                    {
+                        // who = 0 → the calling thread; ignore failure (EPERM under
+                        // restrictive RLIMIT_NICE just leaves default priority).
+                        unsafe {
+                            libc::setpriority(libc::PRIO_PROCESS, 0, 10);
+                        }
+                    }
+                    thread.run()
+                })?;
+                Ok(())
+            })
+            .build_global();
+        if let Err(e) = built {
+            eprintln!("[pool] rayon global pool already initialised: {e}");
+        }
+    });
+}
+
+pub mod host_compat;
+pub mod host {
+    pub use crate::host_compat::*;
+}
+pub use host_compat::*;
 
 pub mod commands;
 pub mod core;
@@ -18,7 +80,7 @@ pub mod error;
 pub mod events;
 pub mod runtime_adapter;
 
-pub use tauri_compat::State;
+pub use host_compat::State;
 pub use core::app_state;
 pub use core::cache;
 pub use core::config;
@@ -70,30 +132,53 @@ pub fn init_app() -> napi::Result<String> {
     // The persisted vault list lives in `config.json` under the app data dir.
     // Without this load `AppState::default()` keeps an empty vault list and
     // `boot` reports `no_vault` even when a vault was opened in a prior run.
-    let app = tauri_compat::AppHandle::default();
+    let app = host_compat::AppHandle::default();
     let initial_config = core::config::load_config(&app);
     *state.config.write() = initial_config;
+    // Pool before any work is dispatched, so the first vault scan already runs
+    // off the renderer-facing cores (ADR-091 Invariant 5).
+    init_worker_pool();
     core::watcher::start_search_flusher(state);
-    Ok("Basalt native engine initialized".to_string())
+    Ok(format!(
+        "Basalt native engine initialized (rayon threads: {})",
+        rayon::current_num_threads()
+    ))
 }
 
+/// Release allocator-retained pages back to the OS.
+///
+/// Electron main calls this on window blur, after `vault://indexing-complete`,
+/// and on vault switch — never on an interactive path.
 #[napi]
 pub fn trim_memory() -> napi::Result<()> {
-    #[cfg(target_os = "linux")]
     unsafe {
+        libmimalloc_sys::mi_collect(true);
+        #[cfg(target_os = "linux")]
         libc::malloc_trim(0);
     }
     Ok(())
 }
 
+/// Renderer-event transport health as JSON (`installed` / `capacity` /
+/// `dropped`). Exists so a behavioral probe can assert the queue is bounded.
+#[napi]
+pub fn event_queue_stats() -> napi::Result<String> {
+    Ok(serde_json::json!({
+        "installed": events::is_installed(),
+        "capacity": events::MAX_QUEUE,
+        "dropped": events::dropped_count(),
+    })
+    .to_string())
+}
+
 /// Register the renderer event sink. Electron main calls this once with a
 /// callback that forwards each envelope to `webContents.send`, replacing the
-/// Tauri emitter that used to deliver `vault://*` events.
+/// host emitter that used to deliver `vault://*` events.
 #[napi]
 pub fn set_event_emitter(
     callback: napi::threadsafe_function::ThreadsafeFunction<String>,
 ) -> napi::Result<()> {
-    tauri_compat::set_event_emitter(callback);
+    host_compat::set_event_emitter(callback);
     Ok(())
 }
 

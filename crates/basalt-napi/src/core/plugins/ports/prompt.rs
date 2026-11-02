@@ -2,7 +2,7 @@
 //! modal and resolves the WIT call when the frontend replies.
 
 use basalt_plugin_host::PromptPort;
-use crate::tauri::Emitter;
+use crate::host::Emitter;
 
 use super::PluginPorts;
 

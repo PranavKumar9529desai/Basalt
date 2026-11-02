@@ -3,7 +3,7 @@
 Container crate for the two **wasm32-unknown-unknown C-ABI bridge crates**:
 parts of Basalt's Rust compute compile to WASM and run inside the webview /
 Web Worker, so interactive paths (per-keystroke frontmatter parsing, force
-layout) never round-trip through Tauri IPC. Each member is a raw
+layout) never round-trip through host IPC. Each member is a raw
 `#[no_mangle] extern "C"` surface loaded via `vite-plugin-wasm` `?init`; each is
 its own **standalone workspace** so `cargo build --target wasm32-unknown-unknown`
 does not pull the host workspace (which cannot build for wasm) — see
@@ -60,7 +60,7 @@ cargo build --target wasm32-unknown-unknown --release   # from inside a member c
 
 `scripts/build-frontmatter-wasm.sh` and `scripts/build-graph-wasm.sh` drive the
 two builds; the graph artifact is copied to
-`apps/tauri/src/features/graph/components/graph_sim.wasm` to match the
+`apps/desktop/src/renderer/features/graph/components/graph_sim.wasm` to match the
 `?init` import in `graph/lib/graphWorker.ts`. No benches live here — these are thin shims
 ([crates/README.md](../README.md)).
 

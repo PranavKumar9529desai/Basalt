@@ -4,7 +4,7 @@
  *
  * Prevents redundant in-flight reads, queries, and network roundtrips:
  * If 5 components or Markdown query blocks request the same note or Dataview task query
- * simultaneously, only 1 Tauri IPC request is dispatched. All 5 callers await the same Promise.
+ * simultaneously, only 1 host IPC request is dispatched. All 5 callers await the same Promise.
  */
 export class SingleFlight<T> {
   private _map = new Map<string, Promise<T>>();

@@ -4,8 +4,9 @@ sidebar_position: 1
 
 # Basalt
 
-Basalt is an Obsidian-class desktop Markdown workspace: a Tauri (Rust) backend
-with a React frontend, built for power users with huge vaults. The bar is
+Basalt is an Obsidian-class desktop Markdown workspace: an Electron host with a
+Rust engine loaded in-process (Node-API), React frontend, built for power users
+with huge vaults. The bar is
 sub-16ms input latency, &lt;800ms TTI, and &lt;150ms search on 5k notes — every
 change is measured against that feel.
 
@@ -30,9 +31,9 @@ fits together_, and link back rather than copy. Feature ship status lives in
 
 ```bash
 bun install        # workspace deps (includes this website)
-bun run dev        # Tauri dev server
+bun run dev        # Electron dev harness (vite + window)
 bun run lint       # oxlint
-cd apps/tauri && bunx tsc --noEmit
+cd apps/desktop && bun run typecheck
 ```
 
 Full rules live in the repo's `AGENTS.md` and `CONVENTIONS.md`.

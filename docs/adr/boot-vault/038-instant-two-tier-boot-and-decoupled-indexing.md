@@ -7,7 +7,7 @@ The readiness handshake in §2/§5 (PREBOOT slot, one-shot `cached_tree`, `cache
 **Date:** 2026-09-09
 **Extends:** [ADR-013](../ui-layout/013-desktop-tier-performance.md) (Desktop-Tier Performance), [ADR-044](../foundations/044-leaf-kind-resolution.md) (Leaf-Kind Resolution), [ADR-052](052-vault-indexing-and-acid-cache.md) (Incremental ACID Vault Cache)
 **Extended by:** [ADR-054](054-boot-stage-readiness.md) (Boot-Stage Readiness), [ADR-056](../cache-storage/056-workspace-database-redb.md) (Transactional Workspace Persistence with `redb`)
-**Layer:** `apps/tauri/src-tauri/src/commands/boot/mod.rs`, `core/cache.rs`, `core/indexing.rs`, `apps/tauri/src/routes/index.tsx`, `apps/tauri/src/app-shell/Boot.tsx`
+**Layer:** `crates/basalt-napi/src/commands/boot/mod.rs`, `core/cache.rs`, `core/indexing.rs`, `apps/desktop/src/renderer/routes/index.tsx`, `apps/desktop/src/renderer/app-shell/Boot.tsx`
 
 ---
 
@@ -141,5 +141,5 @@ One run on the CEF branch (25,024 notes, debug bin, 2026-10-09, `/tmp/basalt-rep
 
 ## 7. Frontend Startup & Reveal Optimization (2026-10-13)
 
-- **Synchronous Window Reveal at JS Entry**: In `apps/tauri/src/main.tsx`, `currentWindow.show()` was previously deferred inside `requestAnimationFrame`. Because the window starts hidden (`visible: false` in `tauri.conf.json`), Chromium suspends/throttles `requestAnimationFrame` on hidden webviews, creating a deadlock that added **~1.5 seconds** of idle latency between document load and window mapping. Calling `void currentWindow.show();` directly on `js_entry` maps the window immediately after the static DOM and inline `#startup-splash` style are ready, cutting TTI by ~1.5s.
-- **Lazy-Loaded Dock Views**: In `apps/tauri/src/app-shell/registrations.ts`, non-initial left-dock views (`SearchView`, `BookmarksView`, `RecentFilesView`) are now loaded with `React.lazy()`. Only `FileExplorerView` is loaded on initial render, dropping non-critical feature graphs (Tantivy bindings, bookmarks store) from the entry bundle.
+- **Synchronous Window Reveal at JS Entry**: In `apps/desktop/src/renderer/main.tsx`, `currentWindow.show()` was previously deferred inside `requestAnimationFrame`. Because the window starts hidden (`visible: false` in `tauri.conf.json`), Chromium suspends/throttles `requestAnimationFrame` on hidden webviews, creating a deadlock that added **~1.5 seconds** of idle latency between document load and window mapping. Calling `void currentWindow.show();` directly on `js_entry` maps the window immediately after the static DOM and inline `#startup-splash` style are ready, cutting TTI by ~1.5s.
+- **Lazy-Loaded Dock Views**: In `apps/desktop/src/renderer/app-shell/registrations.ts`, non-initial left-dock views (`SearchView`, `BookmarksView`, `RecentFilesView`) are now loaded with `React.lazy()`. Only `FileExplorerView` is loaded on initial render, dropping non-critical feature graphs (Tantivy bindings, bookmarks store) from the entry bundle.

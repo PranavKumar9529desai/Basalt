@@ -71,7 +71,7 @@ Timings recorded under `release` profile on Linux x86_64:
   `build_flat_tree` runs 25,000 synchronous `std::fs::metadata` (`stat()`) syscalls serially on the thread, plus `insert_disk_dirs` (`read_dir` on every folder). This directly violates the zero-I/O warm boot contract established in ADR-038 and ADR-052.
 - **The Naive Blind Spot (Disproven):**
   A naive optimization would simply strip timestamps from `build_flat_tree` or pass `None, None` like `fast_scan_flat_tree`.
-  However, checking `apps/tauri/src/features/vault/lib/sortTree.ts`:
+  However, checking `apps/desktop/src/renderer/features/vault/lib/sortTree.ts`:
   - The frontend File Explorer supports 6 sorting modes: `name-asc`, `name-desc`, `mtime-desc`, `mtime-asc`, `ctime-desc`, `ctime-asc`.
   - Setting `mtime` and `ctime` to `None` causes date-based comparisons to evaluate as 0, **silently breaking user sorting by modified or created date.**
 - **The Valid Architecture Fix:**
@@ -90,7 +90,7 @@ Timings recorded under `release` profile on Linux x86_64:
   - `TAGS_DOCS_TABLE`
   and executes `clear_multimap_pair` and `clear_note_tags` on every row.
 - **Codebase Consumer Audit:**
-  A comprehensive search across `apps/tauri`, `plugins/`, and `crates/` confirms:
+  A comprehensive search across `apps/desktop`, `plugins/`, and `crates/` confirms:
   - `get_forward_links`, `get_backlinks`, `get_local_graph`, and `get_notes_with_tag` on `VaultDb` have **0 callers in the entire application runtime**.
   - `populate_vault` never touches these 3 tables; it reconstructs the graph in memory directly from deserialized `FileMetadata` (`links`, `embeds`, `tags`).
   - Graph views and local graph queries are served entirely from in-memory `Vault` state.
@@ -148,7 +148,7 @@ The audit identified three proposals that yield impressive micro-benchmarks in i
    - *Measurement:* 587 ms on 25k notes across 181,480 edges.
    - *Allocation Bottleneck:* Lines 216–232 in `snapshot.rs` currently execute three separate heap allocations per edge lookup: `raw.to_lowercase()`, `raw.trim_end_matches(".md").to_lowercase()`, and `file_stem().to_lowercase()`. Across 181,480 edges, this burns ~300,000 temporary string allocations.
    - *Hasher Overhead:* Edge deduplication in `pair_counts: HashMap<u64, u32>` uses standard SipHash on 181,480 `u64` keys, adding ~60 ms of cryptographic hashing overhead to a temporary map discarded at the end of the build.
-   - *Runtime Context:* In `apps/tauri/src-tauri/src/commands/vault/graph.rs`, snapshot builds run in `spawn_blocking` (off the UI thread), are protected by a single-flight mutex, and are memoized in `session.current_cached_graph_snapshot()`.
+   - *Runtime Context:* In `crates/basalt-napi/src/commands/vault/graph.rs`, snapshot builds run in `spawn_blocking` (off the UI thread), are protected by a single-flight mutex, and are memoized in `session.current_cached_graph_snapshot()`.
    - *Verdict:* While not on the critical typing path, replacing heap string allocations with a reusable stack scratch buffer (`[u8; 256]` with in-place ASCII lowercasing) and using `FxHashMap` / `nohash_hasher` for `pair_counts` is a low-risk, self-contained win that eliminates unnecessary allocator pressure during graph opening.
 
 ---

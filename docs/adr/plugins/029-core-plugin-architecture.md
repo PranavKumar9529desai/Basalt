@@ -21,7 +21,7 @@ Today those surfaces exist as separate, uncoordinated seams:
 - `viewRegistry` / `leafRegistry` in `app-shell/registrations.ts`
 - Ribbon item arrays in `app-shell/Ribbon.tsx`
 - Settings sections in `features/settings/store.ts` `CORE_SECTIONS`
-- Rust command modules in `src-tauri/src/commands/`
+- Rust command modules in `crates/basalt-napi/src/commands/`
 
 The settings modal already groups sections under `"core-plugins"` (the
 Obsidian lexicon) and currently shows "No core plugin settings yet" — the
@@ -62,7 +62,7 @@ the set of files it actually needs, not a mandated directory):
 | Settings section         | `features/settings/store.ts` (id `"x"`, group `"core-plugins"`) + a section component                           | section renders the declarative `SETTING_SPECS` entries for its id via the generic `SettingsFields` component — no hand-written forms |
 | Settings keys            | `DEFAULTS` in `features/settings/settings-data.ts`, namespaced `x*` (e.g. `templateFolder`, `dailyNotesFolder`) | read via `useSetting`/`getSetting`, written via `setSetting` → Rust `config.json` (flat KV, no schema)                                |
 | Views (optional)         | `app-shell/registrations.ts`                                                                                    | `viewRegistry` / `leafRegistry` only                                                                                                  |
-| Rust commands (optional) | `src-tauri/src/commands/<x>/mod.rs` + `generate_handler` in `lib.rs`                                            | one command module dir per plugin that needs backend work; shared mutation contract lives in `commands/common.rs`                     |
+| Rust commands (optional) | `crates/basalt-napi/src/commands/<x>/mod.rs` + `generate_handler` in `lib.rs`                                            | one command module dir per plugin that needs backend work; shared mutation contract lives in `commands/common.rs`                     |
 
 ### Conventions
 

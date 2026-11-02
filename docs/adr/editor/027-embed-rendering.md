@@ -12,11 +12,11 @@ All five parts shipped on `feat/adr34-embed-rendering` (base branch `main`):
 
 | Part | What shipped                                                                                                                | Key files                                                                                                                                                         |
 | ---- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A    | Loopback HTTP media server (random port, Range/206, path-traversal guard, 64 KiB streaming) + platform-aware `resolveAsset` | `apps/tauri/src-tauri/src/commands/media/` (`mod.rs`, `server.rs`, `http.rs`), `apps/tauri/src/shared/mediaServer.ts`, `apps/tauri/src/shared/useLeafServices.ts` |
+| A    | Loopback HTTP media server (random port, Range/206, path-traversal guard, 64 KiB streaming) + platform-aware `resolveAsset` | `crates/basalt-napi/src/commands/media/` (`mod.rs`, `server.rs`, `http.rs`), `apps/desktop/src/renderer/shared/mediaServer.ts`, `apps/desktop/src/renderer/shared/useLeafServices.ts` |
 | B    | Table cells render `![[…]]` as real `<img>/<video>/<audio>`; `.cm-table-link[data-name]` on links + media                   | `packages/editor/src/block-widgets/table-widget.ts`                                                                                                               |
 | C    | Live preview renders real media in every caret state (Obsidian parity)                                                      | `packages/editor/src/preview/embeds.ts`, `packages/editor/src/input/embed-media.ts` (`buildEmbedWidget`)                                                          |
 | D    | Reading-mode link clicks slice `[[…]]` via syntax offsets; table links navigate                                             | `packages/editor/src/editor.ts`, `packages/editor/src/syntax/wiki-links.ts` (`targetFromWikiLinkNode`)                                                            |
-| E    | Extension-less stems resolve via unique case-insensitive filename match                                                     | `apps/tauri/src/shared/useLeafServices.ts`                                                                                                                        |
+| E    | Extension-less stems resolve via unique case-insensitive filename match                                                     | `apps/desktop/src/renderer/shared/useLeafServices.ts`                                                                                                                        |
 
 Deliberate deviations from the plan above — documented for future readers:
 
@@ -71,7 +71,7 @@ exposed **five distinct failures**:
    by filename across the vault) fails; `resolveAsset` only joins the path
    verbatim.
 
-Read-only research: codebase tracing (`packages/editor`, `apps/tauri`),
+Read-only research: codebase tracing (`packages/editor`, `apps/desktop`),
 GStreamer/WebKitGTK probing on the dev machine, and web research into the Tauri
 asset-protocol limitations.
 
@@ -87,7 +87,7 @@ protocols. Result: valid files, installed codecs, and still a blank/black
 player. This is a decade-old WebKit bug
 ([bugs.webkit.org 146351](https://bugs.webkit.org/show_bug.cgi?id=146351),
 open since 2015), tracked in Tauri as
-[tauri#3725](https://github.com/tauri-apps/tauri/issues/3725).
+[tauri#3725](https://github.com/tauri-apps/desktop/issues/3725).
 
 Obsidian (Electron/Chromium) is immune because Chromium's media stack handles
 `file://` and custom protocols natively, which is also why it plays far more
@@ -140,7 +140,7 @@ path (`syntax/wiki-links.ts` `clickableLinksPlugin`) correctly slices
 
 ### 5. `resolveAsset` is a naive path join
 
-`resolveAsset` (`apps/tauri/src/shared/useLeafServices.ts:55`) returns
+`resolveAsset` (`apps/desktop/src/renderer/shared/useLeafServices.ts:55`) returns
 `convertFileSrc(vaultPath + "/" + target)` with no file-system lookup, so
 extension-less stems and case-insensitive matches (both supported by Obsidian)
 fail.
@@ -176,7 +176,7 @@ support.** `resolveAsset` returns those URLs for Linux; `convertFileSrc`
 `resolveAsset` becomes platform-aware:
 
 ```ts
-// apps/tauri/src/shared/useLeafServices.ts
+// apps/desktop/src/renderer/shared/useLeafServices.ts
 resolveAsset: ws.vaultPath
   ? (target) => {
       const absPath = target.startsWith("/") ? target : `${ws.vaultPath}/${target}`;
@@ -264,7 +264,7 @@ against the vault tree (case-insensitive, extension-less stems):
 
 - **New Rust surface:** a TCP listener + media serving command equals a new
   Tauri concern (AGENTS.md "ask first" list) — new files under
-  `src-tauri/src/commands/` + `lib.rs` registration.
+  `crates/basalt-napi/src/commands/` + `lib.rs` registration.
 - **Security:** the server must restrict to vault paths (never arbitrary disk
   reads), bind loopback-only, and use a random port. Documented in the file
   plan; a path-traversal guard (`target` must stay under `vaultPath`) is
@@ -288,16 +288,16 @@ against the vault tree (case-insensitive, extension-less stems):
 
 ## Implementation plan (file-level)
 
-1. `apps/tauri/src-tauri/src/commands/media/` (new — now split into
-   `mod.rs` / `server.rs` / `http.rs`) + `src-tauri/src/lib.rs`:
+1. `crates/basalt-napi/src/commands/media/` (new — now split into
+   `mod.rs` / `server.rs` / `http.rs`) + `crates/basalt-napi/src/lib.rs`:
    `media_server_url` command → start loopback TCP listener, return
    `http://127.0.0.1:{port}`; `register` in `commands/mod.rs`. Tokio or
    `std::net` thread + `http-range` crate for Range/206 and
    `Content-Type`/`Content-Length`. Path-traversal guard against `vaultPath`.
-2. `apps/tauri/src/shared/useLeafServices.ts`: platform-aware `resolveAsset`
+2. `apps/desktop/src/renderer/shared/useLeafServices.ts`: platform-aware `resolveAsset`
    (http URL on Linux, `convertFileSrc` elsewhere) + stem fallback; `mediaKind`
    guard to route `other` (`asset-txt.txt`) to the fallback chip.
-3. `apps/tauri/src/app-shell/Shell.tsx`: pass `resolveAsset` (already wired via
+3. `apps/desktop/src/renderer/app-shell/Shell.tsx`: pass `resolveAsset` (already wired via
    `leafServices`); no change needed beyond A/E — verify `previewDeps.resolveAsset`
    picks up the new resolver.
 4. `packages/editor/src/preview/embeds.ts`: `handleEmbedNode` emits

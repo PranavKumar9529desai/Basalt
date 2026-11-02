@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_vault::fast_scan_flat_tree;
-use crate::tauri::State;
+use crate::host::State;
 
 /// Full rebuild: walk the vault, then hand the paths to the fused indexer
 /// (parse once → NoteGraph + Tantivy), which owns the generation, the redb
@@ -25,7 +25,7 @@ use crate::tauri::State;
 /// must never block the main thread to push UI progress, and the frontend
 /// reads the same generation counter to know which run's progress it is
 /// looking at. This is what makes a mid-reindex vault switch safe.
-pub fn reindex_vault(state: State<AppState>, app: crate::tauri::AppHandle) -> AppResult<()> {
+pub fn reindex_vault(state: State<AppState>, app: crate::host::AppHandle) -> AppResult<()> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
     let token = session.indexing_source.bump();
@@ -101,13 +101,13 @@ pub fn reindex_vault(state: State<AppState>, app: crate::tauri::AppHandle) -> Ap
 /// index (repeat calls, structural changes) and walks disk only while the
 /// index is still empty (cold vault indexing in flight); every fallback
 /// republishes so the next call is served from the cache.
-pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::tauri::ipc::Response> {
+pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Response> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
 
     let vault = session.vault.read();
     if let Some((_, bytes)) = session.cached_tree(&state.cached_tree, &vault) {
-        return Ok(crate::tauri::ipc::Response::new(bytes));
+        return Ok(crate::host::ipc::Response::new(bytes));
     }
     let tree = if vault.note_count() > 0 {
         basalt_vault::build_flat_tree(&vault, Path::new(&vault_path))
@@ -133,11 +133,11 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::tauri::ipc::Re
         bytes.clone(),
         source_graph_revision,
     );
-    Ok(crate::tauri::ipc::Response::new(bytes))
+    Ok(crate::host::ipc::Response::new(bytes))
 }
 
 /// Open the native folder-picker dialog and return the chosen path (or null).
-pub async fn open_vault_dialog(app: crate::tauri::AppHandle, title: Option<String>) -> Option<String> {
+pub async fn open_vault_dialog(app: crate::host::AppHandle, title: Option<String>) -> Option<String> {
 
     let dialog_title = title.unwrap_or_else(|| "Choose your Basalt vault folder".to_string());
     app.dialog()
@@ -147,9 +147,9 @@ pub async fn open_vault_dialog(app: crate::tauri::AppHandle, title: Option<Strin
         .map(|p| p.to_string_lossy().to_string())
 }
 
-pub async fn get_graph(state: State<'_, AppState>) -> AppResult<crate::tauri::ipc::Response> {
+pub async fn get_graph(state: State<'_, AppState>) -> AppResult<crate::host::ipc::Response> {
     let session = state.session()?;
     let tree_cache = Arc::clone(&state.cached_tree);
     let bytes = graph::get_graph_impl(session, tree_cache).await?;
-    Ok(crate::tauri::ipc::Response::new(bytes))
+    Ok(crate::host::ipc::Response::new(bytes))
 }

@@ -1,9 +1,9 @@
 //! `RegistryAdapter` adapter (T9): routes WIT ui calls to the webview via
-//! Tauri events.
+//! host events.
 
 use basalt_plugin_host::{PluginId, RegistryAdapter};
 use std::path::PathBuf;
-use crate::tauri::Emitter;
+use crate::host::Emitter;
 
 use super::PluginPorts;
 #[derive(Clone, serde::Serialize)]
@@ -74,7 +74,7 @@ pub struct PluginOpenLeafPayload {
     pub leaf_type: String,
 }
 
-/// Real `RegistryAdapter` (T9): routes WIT ui calls to the webview via Tauri events.
+/// Real `RegistryAdapter` (T9): routes WIT ui calls to the webview via host events.
 pub struct AppRegistryAdapter {
     ports: PluginPorts,
 }

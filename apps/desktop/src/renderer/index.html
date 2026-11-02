@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d0e12" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Basalt</title>
+    <script>
+      // Earliest webview-side timestamp: evaluates before ANY module fetch/eval.
+      // tti.ts compares it against ttiMark("js_entry") — which runs after the
+      // module graph imports hoist/evaluate — to get the true bundle fetch+eval
+      // cost, i.e. exactly how long the "Loading Basalt…" splash is visible.
+      window.__basaltStart = performance.now();
+      // Pre-paint theme seed: set both attributes from the cached id before
+      // module eval so first paint carries the right theme. Id→mode pairs are
+      // hardcoded here; the runtime twin is themeMode() in
+      // @workspace/theme/manifest (ThemeProvider overwrites authoritatively
+      // on mount, so drift only costs one frame).
+      try {
+        var __id = window.localStorage.getItem("basalt.theme") || "dark";
+        var __mode =
+          __id === "light" ||
+          __id === "catppuccin-latte" ||
+          __id === "solarized-light"
+            ? "light"
+            : "dark";
+        document.documentElement.setAttribute("data-theme", __id);
+        document.documentElement.dataset.themeMode = __mode;
+        document.documentElement.classList.add(__mode === "dark" ? "theme-dark" : "theme-light");
+      } catch (e) {
+        /* private-mode: provider falls back on mount */
+      }
+      try {
+        var __ua = navigator.userAgent || "";
+        var __plat = navigator.platform || "";
+        var __isMac = /Mac|iPhone|iPod|iPad/i.test(__ua) || /Mac/i.test(__plat);
+        if (__isMac) {
+          document.documentElement.setAttribute("data-platform", "macos");
+        } else if (/Win/i.test(__ua) || /Win/i.test(__plat)) {
+          document.documentElement.setAttribute("data-platform", "windows");
+        } else if (/Linux/i.test(__ua) || /Linux/i.test(__plat)) {
+          document.documentElement.setAttribute("data-platform", "linux");
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      try {
+        // The preload's `window.basalt` bridge is the only host surface
+        // (apps/desktop/src/preload/index.ts). Warming `boot` here keeps the
+        // first paint-to-data hop off the React critical path.
+        var __host = window.basalt;
+        if (__host && __host.invoke) {
+          var __bp = __host.invoke("boot").catch(function() { return null; });
+          window.__BASALT_EARLY_IPC__ = {
+            bootPromise: __bp,
+            treePromise: __bp.then(function(res) {
+              return res && res.vault_path ? __host.invoke("get_vault_tree") : null;
+            }).catch(function() { return null; }),
+          };
+        }
+      } catch (e) {
+        /* ignore fallback */
+      }
+    </script>
+    <style>
+      html,
+      body,
+      #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        background: var(--sat-surface-1);
+      }
+
+      /* No `--sat-surface-1` here on purpose: until the generated stylesheet
+         loads, an undefined var leaves the page transparent so the native
+         window shows through, and that is already cleared to the active
+         theme's surface (see crates/basalt-napi/src/core/theme_surface.rs). Hardcoding
+         a colour here would flash it for every non-dark theme. */
+      :root {
+        --sat-text-muted: #8f93a3;
+      }
+
+      #startup-splash {
+        display: grid;
+        width: 100%;
+        height: 100%;
+        place-items: center;
+        color: var(--sat-text-muted);
+        font:
+          13px system-ui,
+          sans-serif;
+      }
+
+      #startup-splash::after {
+        content: "Loading Basalt…";
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root">
+      <div id="startup-splash" aria-label="Loading Basalt"></div>
+    </div>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

@@ -23,7 +23,7 @@ conventions say the opposite.** Verbatim:
 > - One store per feature. Not one store per slice.
 
 ADR-004 agrees explicitly: *"Each feature's store lives in
-`apps/tauri/src/features/<name>/store/` or `store.ts`."*
+`apps/desktop/src/renderer/features/<name>/store/` or `store.ts`."*
 
 So `store.ts` is **allowed**, and the two-file budget governs *roles* (core vs
 persistence), not names. The oxlint architecture plugin does not enforce store
@@ -58,5 +58,5 @@ splits by concern. The action is not a rename — it is either a documented
 exception in §3.2 ("a feature may own a second, non-overlapping store when the
 lifetime differs") or merging the extra stores into the feature's core store.
 
-`apps/tauri/src/features/onboarding/store.ts` is a new instance the audit missed,
+`apps/desktop/src/renderer/features/onboarding/store.ts` is a new instance the audit missed,
 and it is **not** a violation.

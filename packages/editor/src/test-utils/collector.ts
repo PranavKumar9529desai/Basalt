@@ -4,7 +4,7 @@
  * exact decoration calls without building a real DecorationSet (which needs
  * `@codemirror/view`'s DOM types).
  *
- * Public via `@workspace/editor/test-utils` so any package (e.g. apps/tauri
+ * Public via `@workspace/editor/test-utils` so any package (e.g. apps/desktop
  * feature tests) shares one implementation instead of re-stubbing the
  * collector interface inline.
  *

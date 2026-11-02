@@ -16,17 +16,17 @@ Close the note-embedding gap with `zsviczian/obsidian-excalidraw-plugin` (8.46M 
 
 **Basalt reality (verified 2026-10-13).** `.excalidraw.md` shell read/write interop already works; note transclusion frames are missing:
 - `crates/basalt-drawing/` — full Obsidian shell support ALREADY implemented and verified: `parse_drawing_content` (shell vs raw dispatch), `obsidian::decompress_from_base64` (LZString `compressed-json`), `serialize_obsidian_markdown` (surgical in-place `## Drawing` block replacement that preserves frontmatter, `EXCALIDRAW VIEW` notice, `# Excalidraw Data`, `## Text Elements`, and custom sections byte-for-byte — covered by `test_serialize_obsidian_replaces_drawing_block_only`), `create_drawing_file` (canonical shell), `is_drawing_content` classifier, `extract_text_elements_from_json` for search. No `crates/basalt-drawing` changes needed.
-- `apps/tauri/src-tauri/src/commands/drawing.rs` — `parse_drawing`, `serialize_drawing`, `read_drawing` (marker-authoritative), atomic writes.
-- `apps/tauri/src/features/drawing/` — `@excalidraw/excalidraw` wrapper with transparent-canvas theming (`lib/scene.ts`), PNG/SVG export (`lib/export.ts`), bundled shape libraries (`lib/libraries/*.json`), image paste/drop.
+- `crates/basalt-napi/src/commands/drawing.rs` — `parse_drawing`, `serialize_drawing`, `read_drawing` (marker-authoritative), atomic writes.
+- `apps/desktop/src/renderer/features/drawing/` — `@excalidraw/excalidraw` wrapper with transparent-canvas theming (`lib/scene.ts`), PNG/SVG export (`lib/export.ts`), bundled shape libraries (`lib/libraries/*.json`), image paste/drop.
 - Extensions registered (`packages/ui/src/lib/paths.ts`): `.excalidraw.md`, `.drawing.md`, `.excalidraw`.
 - Missing: NO note-transclusion frame element (`![[note#heading]]` live markdown embed inside drawings + export rasterization); NO script engine; NO auto-export sync.
 
 ## Architecture — new files, not bloat
 
-Keep `crates/basalt-drawing/` untouched (already Obsidian-compliant). Isolate transclusion frames in `apps/tauri/src/features/drawing/transclusion/`:
+Keep `crates/basalt-drawing/` untouched (already Obsidian-compliant). Isolate transclusion frames in `apps/desktop/src/renderer/features/drawing/transclusion/`:
 
 ```
-apps/tauri/src/features/drawing/
+apps/desktop/src/renderer/features/drawing/
   transclusion/
     types.ts             # NEW: TransclusionFrame element { notePath, subpath?, width, height }
     loader.ts            # NEW: resolve note -> markdown -> rendered frame content + export text synthesis
@@ -47,7 +47,7 @@ Script engine + auto-export-sync + presentation mode are explicitly OUT (record 
 - Docs tree (API, embeds, scripts, releases): https://github.com/zsviczian/obsidian-excalidraw-plugin/tree/master/docs
 - API intro: https://github.com/zsviczian/obsidian-excalidraw-plugin/blob/master/docs/API/introduction.md
 - Excalidraw upstream: https://github.com/excalidraw/excalidraw
-- Basalt seams: `crates/basalt-drawing/README.md`, `crates/basalt-drawing/src/obsidian/`, `apps/tauri/src-tauri/src/commands/drawing.rs`, `apps/tauri/src/features/drawing/lib/scene.ts`, `apps/tauri/src/features/drawing/lib/export.ts`, `packages/ui/src/lib/paths.ts`
+- Basalt seams: `crates/basalt-drawing/README.md`, `crates/basalt-drawing/src/obsidian/`, `crates/basalt-napi/src/commands/drawing.rs`, `apps/desktop/src/renderer/features/drawing/lib/scene.ts`, `apps/desktop/src/renderer/features/drawing/lib/export.ts`, `packages/ui/src/lib/paths.ts`
 
 ## Search terms for the agent
 
@@ -63,4 +63,4 @@ Script engine + auto-export-sync + presentation mode are explicitly OUT (record 
 
 ## Resolution
 
-Resolved in `Basalt-wt3` (`feat/obsidian-parity`, commit `166e2128`): verified `crates/basalt-drawing/src/obsidian/serialize.rs` already preserves non-`## Drawing` sections in-place; implemented Note Transclusion Frames in `apps/tauri/src/features/drawing/transclusion/` (`types.ts`, `loader.ts`, `FrameNode.tsx`), wired live overlay + `![[note#subpath]]` decoration in `ExcalidrawWrapper.tsx`, and added export text synthesis in `lib/export.ts` with 10 unit/component tests in `transclusion.test.tsx`. Script engine, auto-export-sync, and presentation mode remain out of scope.
+Resolved in `Basalt-wt3` (`feat/obsidian-parity`, commit `166e2128`): verified `crates/basalt-drawing/src/obsidian/serialize.rs` already preserves non-`## Drawing` sections in-place; implemented Note Transclusion Frames in `apps/desktop/src/renderer/features/drawing/transclusion/` (`types.ts`, `loader.ts`, `FrameNode.tsx`), wired live overlay + `![[note#subpath]]` decoration in `ExcalidrawWrapper.tsx`, and added export text synthesis in `lib/export.ts` with 10 unit/component tests in `transclusion.test.tsx`. Script engine, auto-export-sync, and presentation mode remain out of scope.

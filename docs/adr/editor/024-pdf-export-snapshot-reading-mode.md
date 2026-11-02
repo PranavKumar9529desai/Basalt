@@ -91,7 +91,7 @@ render as a clean document.
 ### Where code lives
 
 ```
-apps/tauri/src/features/export/       ← feature (business logic, own layer)
+apps/desktop/src/renderer/features/export/       ← feature (business logic, own layer)
 ├── index.ts
 ├── commands.ts                       ← export:note — grabs active CM state + H1 name
 ├── store.ts                          ← useExportStore (open/closed, options, content features)
@@ -139,7 +139,7 @@ re-parsing would re-introduce a second renderer and break the invariant.
 ## Phased implementation
 
 Verification invariant per phase: `bun run lint && bunx tsc --noEmit` from
-`apps/tauri/`, plus existing feature/editor tests remain green.
+`apps/desktop/`, plus existing feature/editor tests remain green.
 
 ### Phase 1 — Snapshot through the reading-mode renderer (implemented)
 

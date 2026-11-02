@@ -17,6 +17,14 @@ tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libc = "0.2"
+# ADR-091 §3: mimalloc keeps RSS bounded after parallel indexing bursts.
+# `extended` exposes `mi_option_set`/`mi_collect`, which the stock API omits.
+mimalloc = { version = "0.1", default-features = false, features = ["local_dynamic_tls"] }
+# `local_dynamic_tls` is REQUIRED for an addon: the default `initial-exec`
+# model makes the whole TLS image demand a static block, and `dlopen` fails with
+# "cannot allocate memory in static TLS block" once the image exceeds glibc's
+# surplus (measured: 1776 B vs ~1.6 KB surplus).
+libmimalloc-sys = { version = "0.1.49", features = ["extended", "local_dynamic_tls"] }
 regex = "1"
 parking_lot = { version = "0.12", features = ["deadlock_detection"] }
 thiserror = "2"
@@ -47,6 +55,5 @@ basalt-drawing = { path = "../basalt-drawing" }
 basalt-kanban = { path = "../basalt-kanban" }
 basalt-calendar = { path = "../basalt-calendar" }
 basalt-onboarding = { path = "../basalt-onboarding" }
-basalt-macros = { path = "../basalt-macros" }
 basalt-plugin-host = { path = "../../plugins/host" }
 redb = "2"

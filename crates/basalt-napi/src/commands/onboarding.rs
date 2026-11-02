@@ -9,7 +9,7 @@ use basalt_onboarding::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -76,7 +76,7 @@ pub async fn plan_obsidian_import(
 
 pub async fn apply_obsidian_import(
     state: State<'_, AppState>,
-    app: crate::tauri::AppHandle,
+    app: crate::host::AppHandle,
     expected_generation: u64,
     force: bool,
 ) -> AppResult<AppliedReport> {
@@ -104,7 +104,7 @@ pub async fn apply_obsidian_import(
 
 pub fn revert_obsidian_import(
     state: State<'_, AppState>,
-    app: crate::tauri::AppHandle,
+    app: crate::host::AppHandle,
     expected_generation: u64,
 ) -> AppResult<RevertReport> {
     let session = session_for_generation(state.inner(), expected_generation)?;

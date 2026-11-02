@@ -337,7 +337,7 @@ exceptions from crashing the widget.
 | `docs/adr/editor/032-mermaid-math-rendering.md`              | **NEW**    | This document                                                                                               |
 | `AGENTS.md`                                           | **MODIFY** | Status table row for Mermaid + Math                                                                         |
 
-**No Rust files. No IPC commands. No `apps/tauri` feature/shared changes.**
+**No Rust files. No IPC commands. No `apps/desktop` feature/shared changes.**
 
 ---
 

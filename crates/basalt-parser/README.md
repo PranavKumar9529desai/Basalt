@@ -16,7 +16,7 @@ frontmatter spans, which the editor does consume.
 
 Dependencies: `basalt-types`, `memchr`, `serde_yaml_ng`, `nom`, `thiserror`,
 `chrono`. Pure native Rust (no wasm); consumed by `basalt-vault` (indexing),
-`basalt-tables` (DQL execution), the Tauri backend (frontmatter commands,
+`basalt-tables` (DQL execution), the native command layer (frontmatter commands,
 asset reorganize), and `frontmatter-wasm` (wasm bridge).
 
 | Module         | Provides                                                                                                    |

@@ -2,7 +2,7 @@
 //! and dispatches to other subscribed WASM plugins on a blocking task.
 
 use basalt_plugin_host::{EventsPort, PluginId};
-use crate::tauri::Emitter;
+use crate::host::Emitter;
 
 use super::PluginPorts;
 
@@ -28,7 +28,7 @@ impl AppEventsPort {
 
 impl EventsPort for AppEventsPort {
     fn emit(&self, plugin_id: &PluginId, name: &str, payload: &str) {
-        // (a) Forward to webview via Tauri event
+        // (a) Forward to webview via host event
         self.ports.with_handle(|app| {
             let _ = app.emit(
                 "plugin://event",

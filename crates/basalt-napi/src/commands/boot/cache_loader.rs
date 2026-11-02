@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use basalt_vault::fast_scan_flat_tree;
-use crate::tauri::{AppHandle, Emitter, Manager};
+use crate::host::{AppHandle, Emitter, Manager};
 
 use super::BootResult;
 use crate::app_state::AppState;

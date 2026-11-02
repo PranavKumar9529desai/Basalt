@@ -6,7 +6,7 @@
 //! the app core, not behind the platform seam.
 use std::path::PathBuf;
 
-use crate::tauri::{AppHandle, Manager};
+use crate::host::{AppHandle, Manager};
 
 use crate::error::AppError;
 

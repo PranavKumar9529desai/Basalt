@@ -1,0 +1,131 @@
+# AGENTS.md — Basalt app layer (`apps/desktop`)
+
+> Scope: this directory, `apps/desktop/` — the Electron desktop app: `src/main`
+> and `src/preload` are the host, `src/renderer` is the React frontend, and the
+> engine is the `crates/basalt-napi` Node-API addon loaded in-process.
+>
+> Organization-wide conventions live in the **repo root**
+> [`../../AGENTS.md`](../../AGENTS.md) and [`../../CONVENTIONS.md`](../../CONVENTIONS.md) —
+> read those for the standards. This file is the app-layer-specific extras an
+> agent needs to work here; it points to depth rather than restating it.
+>
+> Human-facing orientation map: [`./README.md`](./README.md).
+
+## Commands
+
+Run from `apps/desktop/` unless noted:
+
+```bash
+bun run vite              # Vite dev server only (renderer, no Electron window)
+bunx tsc --noEmit         # TypeScript type-check
+bun run test              # Vitest unit tests
+bun run build             # renderer + host bundles (dist/main, dist/preload, dist/renderer)
+bun run package           # electron-builder package for this OS
+```
+
+From the **repo root**:
+
+```bash
+bun run dev               # full dev loop: build host, start vite, open Electron
+bun run lint              # Oxlint
+cargo test --workspace    # Rust unit tests (crates/basalt-napi + crates)
+cargo build               # Rust build
+bun run build:wasm        # regenerate graph_sim.wasm + frontmatter WASM (after Rust crate changes)
+```
+
+Always run `bun run lint && bunx tsc --noEmit` after completing an
+implementation step, and `cargo test --workspace` for any Rust change.
+
+## Architecture (app layer)
+
+Dependencies flow downward only. See `../../AGENTS.md` and `../../CONVENTIONS.md`
+for the full rules.
+
+```
+routes/       TanStack Router — exactly 1 route ("/"), never more
+app-shell/    Thin layout composition; the ONLY place cross-feature wiring renders
+shared/       Cross-feature orchestration; the ONLY place to import 2+ features
+features/     Business logic, one directory per domain — zero cross-feature imports
+crates/basalt-napi/    Rust engine: lib.rs + commands/* (all IPC) + core/ (state, config,
+              watcher, cache, indexing, plugin port adapters)
+```
+
+Two rules that trip up most contributors:
+
+- **Features never import each other** — all 15 folders under
+  `apps/desktop/src/renderer/features/` (assets, calendar, canvas, drawing, editor, export,
+  graph, kanban, plugins, search, settings, tabs, tasks, templates, vault) have
+  no imports between them. Cross-feature wiring lives in `shared/` or
+  `app-shell/`. The one exception is type-only imports via a feature's
+  `types.ts`.
+- **The shell renders from registries, not hardcoded imports** — new panels and
+  leaves register in `app-shell/registrations.ts` (ADR-011). Never edit
+  `SideDock.tsx` or the tab renderers to add a view.
+
+Each feature has an `index.ts` barrel — the only legal import surface for other
+layers. Depth: `./README.md#2-directory-map`.
+
+## Boundaries
+
+**Always**
+
+- Register new views/leaves (docks, tab types, graph leaf) in
+  `app-shell/registrations.ts`; that single registration is the wiring step.
+- Register commands/actions **once** at boot (side-effect imports in `shared/`),
+  resolving the active editor at execution time via `editorControllerRegistry`
+  - `tabsStore.activePaneId`. Never register per-pane — the CommandService
+    "already registered. Overwriting." warning is the dev guard against it.
+- Put anything needing 2+ features in `shared/`.
+- Put feature commands in `features/<name>/lib/commands.ts`.
+- Use named exports for all React components and feature modules (`export const Component = ...`).
+- Use `@workspace/ui` path helpers (`basename`, `stemOf`, `isMarkdownPath`, `isCanvasPath`, `isDrawingPath`, `normalizePath`) instead of ad-hoc path parsing.
+- Batch related `invoke(...)` calls into one (`save_files`/`open_files` exist).
+- Virtualize lists over ~100 items (`@tanstack/react-virtual`).
+- Use `--sat-*` theme tokens for all colors; Tailwind only for layout/spacing.
+
+**Ask first**
+
+- Adding a new native command (touches the `route_invoke` router in
+  `crates/basalt-napi/src/commands/router.rs` + a feature hook).
+- Changes to the write contract in `crates/basalt-napi/src/commands/files.rs`
+  (self-write markers → cache → search index → emit nothing).
+- Changing tab persistence format `features/tabs/store/persistence.ts` (v1
+  snapshot, structural-change-only persistence key).
+
+**Never**
+
+- ✗ Import one feature from another (type-only via `types.ts` allowed).
+- ✗ Import upward layers (`features/` must NEVER import `shared/` or `app-shell/`).
+- ✗ Use `export default` for React components or feature modules.
+- ✗ Write ad-hoc `.split("/").pop()` or regex extension checks (use `@workspace/ui`).
+- ✗ Add per-keystroke React re-renders in the editor — typing path is
+  React-free; CM6 swaps state via `view.setState()` on `Host.tsx`.
+- ✗ Edit `routeTree.gen.ts` (generated by TanStack Router).
+- ✗ Add a route for something that should be a tab or panel (graph, settings,
+  backlinks are all leaves/docks, not routes).
+- ✗ Store note _content_ in React state — `useActiveNoteStore` holds stats only.
+- ✗ Banner/box comments or bare ADR name-drops (CONVENTIONS §8).
+
+## Key seams / where things are
+
+| Area                            | Read first                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Add a sidebar dock / tab leaf   | `app-shell/registrations.ts` + `packages/views`                                                  |
+| Wire two features together      | `shared/` (never inside a feature)                                                               |
+| Note open → editor → save       | `shared/useWorkspace.ts` → `useEditor` → `features/editor/lib/saveManager.ts`                    |
+| Editor typing path              | `packages/editor` (CM6 extensions) — keep it React-free                                          |
+| Add / trace IPC commands        | `crates/basalt-napi/src/lib.rs` + `crates/basalt-napi/src/commands/*`                                              |
+| Boot flow / TTI                 | `app-shell/Boot.tsx`, `routes/index.tsx`, `crates/basalt-napi/src/commands/boot/`                       |
+| Frontend↔backend event contract | `vault://file-changed` (external changes only); reconcile via `features/editor/lib/reconcile.ts` |
+
+Depth for boot, state, seams, and the registry spine:
+[`./README.md`](./README.md#5-frontend--backend-rust-seams).
+
+## Notes for agents
+
+- This is a large, convention-heavy codebase; when in doubt, follow the
+  existing pattern in the nearest sibling file rather than inventing a new one.
+- Read `../../CONVENTIONS.md` at the repo root when you start a session — it
+  tracks the mandatory naming, layer, and styling standards.
+- Keep this file lean; if a rule is repo-wide (not app-layer-specific), put it
+  in `../../AGENTS.md` instead of here.

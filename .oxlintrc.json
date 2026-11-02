@@ -19,7 +19,7 @@
     // Architecture enforcement (AGENTS.md four-layer model).
     "basalt/no-cross-feature-imports": "error",
     "basalt/no-upward-layer-imports": "error",
-    "basalt/packages-no-tauri": "error",
+    "basalt/packages-no-host-imports": "error",
     // UI policy enforcement (CONVENTIONS §5.3 / ADR-002).
     // All headless primitives must flow through @workspace/ui wrappers;
     // raw <button> must be replaced with shadcn Button.
@@ -59,8 +59,7 @@
     "crates/**",
     "target/**",
     "**/dist/**",
-    "**/.tauri/**",
-    "apps/tauri/src/routeTree.gen.ts",
+    "apps/desktop/src/renderer/routeTree.gen.ts",
     "packages/theme/src/generated/**",
     "website/**"
   ]

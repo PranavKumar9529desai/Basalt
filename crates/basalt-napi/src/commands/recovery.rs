@@ -1,4 +1,4 @@
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -28,7 +28,7 @@ pub fn get_deleted_file(
 }
 
 pub fn restore_deleted_file(
-    _app: crate::tauri::AppHandle,
+    _app: crate::host::AppHandle,
     path: String,
     timestamp: u64,
     state: State<'_, AppState>,

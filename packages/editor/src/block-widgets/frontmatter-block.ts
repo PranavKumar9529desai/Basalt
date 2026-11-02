@@ -12,7 +12,7 @@ import { blockWidgetSpecsFacet, type BlockWidgetSpec } from "./registry";
 
 /**
  * Dependency facets injected by the feature layer via `EditorConfig`, so
- * `packages/editor` never imports WASM/IPC/Tauri.
+ * `packages/editor` never imports WASM/IPC/host runtime.
  */
 
 /** Injected synchronous frontmatter parser (WASM-backed). */

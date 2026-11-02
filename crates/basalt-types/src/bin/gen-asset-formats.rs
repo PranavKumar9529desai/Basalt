@@ -1,6 +1,6 @@
 //! Generates the TypeScript copy of the asset format table.
 //!
-//! `packages/ui` and `packages/editor` must never import Tauri (layer rule), so
+//! `packages/ui` and `packages/editor` must never import host (layer rule), so
 //! they cannot read the table over IPC. Instead the table is emitted as a
 //! checked-in TypeScript module, and `--check` fails the build when the two
 //! copies drift.

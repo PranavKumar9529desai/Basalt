@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -63,7 +63,7 @@ pub fn rename_note(
     rename_note_impl(&path, &new_name, &state, Some(&settings))
 }
 
-/// Testable core of [`rename_note`] — separated from the Tauri `State` wrapper
+/// Testable core of [`rename_note`] — separated from the host `State` wrapper
 /// so a unit test can drive a real `AppState` over a temp vault.
 /// `settings`: when `Some`, enables rename-with-note (moving assets on by_note org).
 /// Tests pass `None` to use in-memory defaults.

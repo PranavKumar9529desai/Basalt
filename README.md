@@ -1,6 +1,7 @@
 # Basalt
 
-Obsidian-class desktop Markdown workspace — Tauri (Rust) backend, React frontend.
+Obsidian-class desktop Markdown workspace — Electron host + Rust core loaded
+in-process via Node-API (`napi-rs`), React frontend.
 
 ## Architecture
 
@@ -8,7 +9,7 @@ Four layers, dependencies flow downward only. See [`AGENTS.md`](./AGENTS.md) and
 [`CONVENTIONS.md`](./CONVENTIONS.md) for the authoritative standards.
 
 ```
-packages/              ← Primitives (no Tauri, no business state, no IPC)
+packages/              ← Primitives (no host runtime, no business state, no IPC)
 ├── ui/                 ← Visual component primitives + shadcn components (ADR-002)
 ├── editor/            ← CodeMirror 6 markdown editor extensions & theme
 ├── views/             ← View & leaf registries + leaf services (ADR-011)
@@ -18,7 +19,7 @@ packages/              ← Primitives (no Tauri, no business state, no IPC)
 ├── graph/             ← WebGL2 graph renderer (ADR-014)
 └── benchmarks/        ← Unified benchmark kernel + declarative specs (ADR-045)
 
-apps/tauri/src/
+apps/desktop/src/renderer/
 ├── features/          ← Business logic (vault, tabs, editor, search, settings, graph,
 │                          canvas, drawing, kanban, tasks, templates, calendar, …)
 ├── shared/            ← Cross-feature orchestration
@@ -56,36 +57,37 @@ plugins/              ← WASM plugin ecosystem (see plugins/README.md)
 
 ```bash
 bun install
-bun run dev          # start the Tauri dev server (vite on apps/tauri)
+bun run dev          # build the host, start vite, open the Electron window
 ```
 
-Requires a working Tauri toolchain (see the [Tauri prerequisites](https://tauri.app/start/prerequisites/)).
+Requires Node/Bun plus a Rust toolchain for the native addon; Electron itself is
+a dev dependency (`bun install` fetches its Chromium).
 `bun run build:wasm` is needed only after Rust changes to the graph or
 frontmatter WASM crates.
 
 ## Commands
 
 ```bash
-bun run dev               # Start the Tauri dev server (root)
+bun run dev               # Electron dev harness (vite + main/preload build + window)
 bun run lint              # Oxlint (root)
 bun run lint:fix          # Oxlint autofix
 bun run lint:typed        # Oxlint type-aware
 bun run format            # Oxfmt (format all files)
 bun run check:size        # Bundle-size check
-cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
-cd apps/tauri && bun run test        # Vitest unit tests
-cd apps/tauri && bun run build       # Production build (tsc + vite build)
+cd apps/desktop && bunx tsc --noEmit   # TypeScript type-check
+cd apps/desktop && bun run test        # Vitest unit tests
+cd apps/desktop && bun run build       # Production build (renderer + host bundles)
 bun run build:debug:quick            # Fast native debug binary; no installer
 bun run build:debug:quick:bench      # Same, with benchmark commands baked in (VITE_BENCH=1)
-bun run build:app                    # Optimized native binary; no installer
-bun run build:bench                  # Release binary with benchmark commands baked in
+bun run build:app                    # Optimized addon + renderer + host, then package
+bun run build:bench                  # Same with benchmark commands baked in (VITE_BENCH=1)
 bun run build:wasm        # Regenerate graph_sim.wasm + frontmatter wasm
 bun run verify:wasm       # Verify the graph-wasm C-ABI surface
 ```
 
-`build:debug:quick` is for feature checks on the local machine. It uses
-Tauri/Cargo's debug profile, skips bundling, and therefore avoids the release
-profile's fat LTO, single-codegen-unit build. Append `:bench` to also bake in
+`build:debug:quick` is for feature checks on the local machine. It uses Cargo's
+debug profile for the addon and skips electron-builder packaging, and therefore
+avoids the release profile's fat LTO, single-codegen-unit build. Append `:bench` to also bake in
 the benchmark commands (`dev:watchdog`, `dev:editor-benchmark`, the ADR-045
 surface suite) on a quick build. Debug Rust timings are not representative —
 use `build:bench` for release-like performance numbers, and a bundled Linux

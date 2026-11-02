@@ -67,7 +67,7 @@ export function readingLinkHandler(): Extension {
         const href = anchor.getAttribute("href");
         if (href?.startsWith("#")) return false; // internal anchor, don't intercept
         if (href?.startsWith("http")) {
-          // Routed through the injected opener (Tauri system browser) — never
+          // Routed through the injected opener (host system browser) — never
           // window.open inside the WebView.
           view.state.facet(openExternalLinkFacet)?.(href);
           return true;

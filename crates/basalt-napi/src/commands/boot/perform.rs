@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::tauri::{AppHandle, Manager};
+use crate::host::{AppHandle, Manager};
 
 use super::{
     cache_loader::{spawn_background_cache_load, CacheLoadMode},

@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-Basalt's entry points (`apps/tauri/src/routes/index.tsx`, `apps/tauri/src/app-shell/Boot.tsx`, `apps/tauri/src/app-shell/Shell.tsx`, and `apps/tauri/src/shared/AppProvider.tsx`) suffered from architectural erosion and layered indirection:
+Basalt's entry points (`apps/desktop/src/renderer/routes/index.tsx`, `apps/desktop/src/renderer/app-shell/Boot.tsx`, `apps/desktop/src/renderer/app-shell/Shell.tsx`, and `apps/desktop/src/renderer/shared/AppProvider.tsx`) suffered from architectural erosion and layered indirection:
 
 1. **Procedural Route Loader Pollution (`routes/index.tsx:47-61`):**
    The TanStack Router loader acted as an imperative scripting sandbox rather than a pure data loader. It manually imported and mutated 6 separate Zustand stores across 8 procedural lines (`initSettings`, `restoreTabWorkspace`, `initWorkspaceSnapshot`, `normalizePathsForVault`, `useWorkspaceToggleStore`, `initWorkspacePins`). This violated single-responsibility boundaries, created implicit cross-feature store ordering hazards, and prevented isolated unit testing.
@@ -42,11 +42,11 @@ To maintain absolute stability and prevent cross-subsystem regressions, entry mo
 │    • Streams treePromise via TanStack defer(loadTreeSeed()).           │
 │    • Consumed directly via Route.useLoaderData() (0 prop-drilling).    │
 ├────────────────────────────────────────────────────────────────────────┤
-│ 2. bootstrapSession(boot) (apps/tauri/src/shared/session/)             │
+│ 2. bootstrapSession(boot) (apps/desktop/src/renderer/shared/session/)             │
 │    • Encapsulates the 8 store hydration steps in strict order.         │
 │    • Standalone unit-testable domain orchestrator.                     │
 ├────────────────────────────────────────────────────────────────────────┤
-│ 3. WorkspaceShell.tsx (apps/tauri/src/app-shell/)                      │
+│ 3. WorkspaceShell.tsx (apps/desktop/src/renderer/app-shell/)                      │
 │    • Deletes Boot.tsx entirely.                                        │
 │    • Merges Shell.tsx outer and inner layers into WorkspaceShell.      │
 │    • Renders Layout Grid, Ribbon, and HeaderBand.                      │
@@ -66,7 +66,7 @@ To maintain absolute stability and prevent cross-subsystem regressions, entry mo
 ## Technical Specifications
 
 ### 1. `bootstrapSession(boot)` Domain Hydrator
-Located in `apps/tauri/src/shared/session/bootstrapSession.ts`:
+Located in `apps/desktop/src/renderer/shared/session/bootstrapSession.ts`:
 - Accepts the immutable `BootResult` from Rust.
 - Executes store hydration in guaranteed topological order:
   1. `initSettings(boot.settings)`
@@ -77,7 +77,7 @@ Located in `apps/tauri/src/shared/session/bootstrapSession.ts`:
 - Eliminates all store mutation imports from `routes/index.tsx`.
 
 ### 2. Streaming Router Seed (`defer` + React 19 `use`)
-In `apps/tauri/src/routes/index.tsx`:
+In `apps/desktop/src/renderer/routes/index.tsx`:
 ```ts
 export const Route = createFileRoute("/")({
   loader: async (): Promise<LoaderData> => {
@@ -114,7 +114,7 @@ Dynamic command imports (`editorCommands`, `tableCommands`, `devBenchmarks`) and
 Beyond streaming entry points, core workspace surfaces utilize native React 19 primitives to achieve sub-16ms latency under SUPER-LARGE vault scale (≥25k notes):
 
 1. **`use(Promise)` Resource Reading:**
-   `apps/tauri/src/app-shell/views/FileTreeContainer.tsx` consumes TanStack Router's deferred `treePromise` synchronously within the component render body wrapped in a declarative `<Suspense fallback={<FileTreeSkeleton />}>` boundary. Immediate un-suspend visible node projection eliminates multi-pass empty list flashes.
+   `apps/desktop/src/renderer/app-shell/views/FileTreeContainer.tsx` consumes TanStack Router's deferred `treePromise` synchronously within the component render body wrapped in a declarative `<Suspense fallback={<FileTreeSkeleton />}>` boundary. Immediate un-suspend visible node projection eliminates multi-pass empty list flashes.
 
 2. **`useDeferredValue` for Sub-16ms Input Latency:**
    Integrated across Basalt's primary search and execution surfaces:
@@ -123,10 +123,10 @@ Beyond streaming entry points, core workspace surfaces utilize native React 19 p
    - **`SearchModal` (`SearchModal.tsx`):** Regex matching, AST highlight extraction, and Markdown preview rendering consume `deferredQuery`, isolating the typing thread from Tantivy/Nucleo AST highlights.
 
 3. **`useOptimistic` for Instant File Operations:**
-   `apps/tauri/src/features/vault/hooks/useVaultTree.ts` introduces `useOptimistic` with an internal `startTransition` wrapper. `useWorkspace.ts` wires `applyOptimisticAction` into `renameNode`, projecting directory and file renames on Frame 0 before awaiting asynchronous backend disk writes and index updates.
+   `apps/desktop/src/renderer/features/vault/hooks/useVaultTree.ts` introduces `useOptimistic` with an internal `startTransition` wrapper. `useWorkspace.ts` wires `applyOptimisticAction` into `renameNode`, projecting directory and file renames on Frame 0 before awaiting asynchronous backend disk writes and index updates.
 
 4. **`useActionState` for Declarative Dialog Actions:**
-   `apps/tauri/src/features/vault/components/CreateVaultDialog.tsx` uses `useActionState` to encapsulate form actions, submission pending state, and error handling without manual `try/catch/finally` or auxiliary boolean loading flags. Pure path/device name validation is isolated into `features/vault/lib/vaultValidation.ts`.
+   `apps/desktop/src/renderer/features/vault/components/CreateVaultDialog.tsx` uses `useActionState` to encapsulate form actions, submission pending state, and error handling without manual `try/catch/finally` or auxiliary boolean loading flags. Pure path/device name validation is isolated into `features/vault/lib/vaultValidation.ts`.
 
 ---
 

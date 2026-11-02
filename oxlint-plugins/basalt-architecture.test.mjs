@@ -4,10 +4,10 @@ import plugin from "./basalt-architecture.mjs";
 describe("basalt/no-adhoc-path-parsing", () => {
   const rule = plugin.rules["no-adhoc-path-parsing"];
 
-  it("reports .split('/').pop() in apps/tauri/src file", () => {
+  it("reports .split('/').pop() in apps/desktop/src/renderer file", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/tauri/src/features/notes/note.ts",
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -33,10 +33,10 @@ describe("basalt/no-adhoc-path-parsing", () => {
     expect(reported[0].message).toContain("basename()");
   });
 
-  it("reports .lastIndexOf('/') in apps/tauri/src file", () => {
+  it("reports .lastIndexOf('/') in apps/desktop/src/renderer file", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/tauri/src/features/notes/note.ts",
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -58,7 +58,7 @@ describe("basalt/no-adhoc-path-parsing", () => {
   it("ignores test files", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/tauri/src/features/notes/note.test.ts",
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.test.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 

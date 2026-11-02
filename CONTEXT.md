@@ -1,7 +1,7 @@
 # Basalt Context
 
-Basalt is an Obsidian-class desktop Markdown workspace: Tauri (Rust) backend,
-React frontend. One concept = one word; the terms below are reserved — do not
+Basalt is an Obsidian-class desktop Markdown workspace: Electron host + a Rust
+core loaded in-process via Node-API (`napi-rs`), React frontend. One concept = one word; the terms below are reserved — do not
 introduce synonyms. The machine-checked lexicon table lives in
 [`CONVENTIONS.md`](./CONVENTIONS.md) §1.6; this file is the full domain
 glossary (glossary only — no implementation detail).
@@ -206,7 +206,7 @@ carry commit + paint stats; async rows are paint-only.
 **stat row**: Per-phase numbers (`StatRow`: n, commitP50/mean/p50/p95/max);
 the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
 
-**benchServices**: The only Tauri-touching seam in the framework
+**benchServices**: The only host-touching seam in the framework
 (`shared/benchmarks/services.ts`); kernel + specs stay pure.
 
 ## Plugin model (ADR-046)
@@ -243,9 +243,9 @@ plugin API.
 `StoragePort`, `NetPort`, `EventsPort`, etc.) that decouples the `PluginHost` from the app
 environment. Avoid: host interface, backend seam.
 
-**plugin adapter**: A concrete app-side implementation in `apps/tauri/src-tauri/src/core/plugins/`
+**plugin adapter**: A concrete app-side implementation in `crates/basalt-napi/src/core/plugins/`
 (`AppVaultPort`, `AppStoragePort`, etc.) that satisfies a plugin port seam without leaking
-Tauri or app internals into the host crate. Avoid: port impl, plugin bridge.
+host-runtime or app internals into the host crate. Avoid: port impl, plugin bridge.
 
 **CM6 extension bridge**: The path from a plugin's declarative JSON spec
 (exported via `editor::register_extension`) to a real CM6 `Extension` object
@@ -285,7 +285,7 @@ reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring
   lives in shared/ (types-only exception via `types.ts`).
-- packages/ NEVER touch Tauri, IPC, or Zustand (ADR-002/007).
-- crates/ are pure compute — the Tauri command layer
-  (`apps/tauri/src-tauri/src/commands/`) is the only place that binds them to
+- packages/ NEVER touch the host runtime (`electron`), IPC, or Zustand (ADR-002/007).
+- crates/ are pure compute — the native command layer
+  (`crates/basalt-napi/src/commands/`) is the only place that binds them to
   the app.

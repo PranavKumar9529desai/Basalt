@@ -149,10 +149,10 @@ Drawing` code fence. Only this shell is ever written by Basalt.
 
 Conforming strictly to the repo's four-layer architecture (`packages/` → `features/` → `shared/` → `app-shell/`):
 
-### A. Frontend Feature Domain (`apps/tauri/src/features/drawing/`)
+### A. Frontend Feature Domain (`apps/desktop/src/renderer/features/drawing/`)
 
 ```
-apps/tauri/src/features/drawing/
+apps/desktop/src/renderer/features/drawing/
 ├── components/
 │   ├── ExcalidrawWrapper.tsx         # Lazy-loaded wrapper with CSS & theme overrides
 │   ├── DrawingHeaderActions.tsx      # Leaf header bar (Mode toggle, Export, Zoom)
@@ -168,10 +168,10 @@ apps/tauri/src/features/drawing/
 └── index.ts                          # Public feature barrel export
 ```
 
-### B. Rust Core & Commands Layer (`src-tauri/`)
+### B. Rust Core & Commands Layer (`crates/basalt-napi/`)
 
 ```
-apps/tauri/src-tauri/src/
+crates/basalt-napi/src/
 ├── core/
 │   └── drawing.rs                    # Fast SIMD parser, atomic file serializer (tempfile+rename)
 └── commands/

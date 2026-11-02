@@ -10,7 +10,7 @@
 
 The vault sidebar file tree renders up to 25,000+ files and folders using `@tanstack/react-virtual` in `packages/ui/components/file-tree`.
 
-In `apps/tauri/src/features/vault/lib/binaryTree.ts` and `FileTree.tsx`:
+In `apps/desktop/src/renderer/features/vault/lib/binaryTree.ts` and `FileTree.tsx`:
 1. `binaryTree.ts:99-101` used conditional object spread syntax inside loop literals (`{ ...(leafKind ? { leafKind } : {}) }`), allocating **75,000 throwaway objects** on V8's nursery heap during initial IPC decoding.
 2. In `FileTree.tsx:70-85`:
    ```ts

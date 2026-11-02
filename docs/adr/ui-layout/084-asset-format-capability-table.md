@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-10-22); branch `feat/asset-formats`
 - **Layer:** `crates/basalt-types` (table), `packages/ui` (generated copy),
-  `crates/basalt-vault`, `apps/tauri/src-tauri/src/commands/assets`
+  `crates/basalt-vault`, `crates/basalt-napi/src/commands/assets`
 - **Related:** ADR-082 (document entry routing — this ADR replaces the ad-hoc
   extension claim it references), ADR-027 (embed rendering), ADR-053 (CEF
   migration — its codec claim is corrected here), ADR-023 §2.5 (allocation-free
@@ -17,7 +17,7 @@ Three tables answered "what is this extension" and disagreed with each other:
 | --------------------------------------------------- | ----------------------------------------------------------- |
 | `crates/basalt-vault/src/asset_index/file_type.rs`  | index facts (`FileType`, MIME)                              |
 | `packages/ui/src/lib/media.ts`                      | `MEDIA_EXTENSION_GROUPS` → the only list that opened in-app |
-| `apps/tauri/src-tauri/src/commands/assets/infer.rs` | save-side extension inference                               |
+| `crates/basalt-napi/src/commands/assets/infer.rs` | save-side extension inference                               |
 
 Measured consequences:
 

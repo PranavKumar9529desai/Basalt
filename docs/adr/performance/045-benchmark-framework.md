@@ -6,7 +6,7 @@
 **Date:** 2026-09-15
 **Extends:** ADR-010 (Criterion infra for Rust), ADR-012 (metric gating), ADR-013 (desktop-tier perf budget), ADR-031 (file decomposition), ADR-044 (leaf-kind resolution — bench fixtures open via the same resolution the user's opens route through)
 **Supersedes:** the editor-only `formatBenchmarkReport` spread and the per-surface ad-hoc runners (search `runner.ts`, graph's manual "can it boot" checks)
-**Sources:** Google Chrome DevTools performance recipes (paint-gated measurement), React Compiler / concurrent-rendering measurement practice (flushSync + rAF), Obsidian perf threads (25k-vault feel). Internal audit: `apps/tauri/src/shared/commands/devBenchmarks.ts`, pre-existing `packages/benchmarks` prototype.
+**Sources:** Google Chrome DevTools performance recipes (paint-gated measurement), React Compiler / concurrent-rendering measurement practice (flushSync + rAF), Obsidian perf threads (25k-vault feel). Internal audit: `apps/desktop/src/renderer/shared/commands/devBenchmarks.ts`, pre-existing `packages/benchmarks` prototype.
 
 ---
 

@@ -15,8 +15,8 @@ Bring Basalt from daily-notes-only to full `liamcain/obsidian-periodic-notes` pa
 **Upstream behavior.** Periodic Notes extends daily notes into 5 granularities (daily/weekly/monthly/quarterly/yearly), each with independent Folder + Template + Format settings. Weekly format defaults to `gggg-[W]ww`; weekly templates support per-day tags (`{{sunday:YYYY-MM-DD}}` … `{{saturday:YYYY-MM-DD}}`); commands exist for Open/Next/Previous per period (next/prev skip missing files chronologically); the Calendar plugin's week-number column opens the weekly note.
 
 **Basalt reality (verified 2026-10-12).** Only Daily Notes exist:
-- Rust `open_daily_note` (`apps/tauri/src-tauri/src/commands/dailies/mod.rs`) is ALREADY generic — takes `(parent, name, content)`, resolves path, creates-if-missing. No date logic inside; zero backend changes needed.
-- TS `openDailyNoteAt` (`apps/tauri/src/shared/useCalendar.ts`) reads `dailyNotesFolder` / `dailyNoteDateFormat` / `dailyNoteTemplate`, renders filename via `formatDate`, expands `{{title}}/{{date}}/{{time}}` only (`features/templates/lib/expand-template.ts` regex).
+- Rust `open_daily_note` (`crates/basalt-napi/src/commands/dailies/mod.rs`) is ALREADY generic — takes `(parent, name, content)`, resolves path, creates-if-missing. No date logic inside; zero backend changes needed.
+- TS `openDailyNoteAt` (`apps/desktop/src/renderer/shared/useCalendar.ts`) reads `dailyNotesFolder` / `dailyNoteDateFormat` / `dailyNoteTemplate`, renders filename via `formatDate`, expands `{{title}}/{{date}}/{{time}}` only (`features/templates/lib/expand-template.ts` regex).
 - Settings specs live in `features/settings/lib/specs/dailies.ts`. No weekly/monthly/quarterly/yearly keys.
 - `CalendarView.tsx` (`features/calendar/components/`) has month grid + word-count/unfinished-task dots, NO week-number column.
 
@@ -25,13 +25,13 @@ Bring Basalt from daily-notes-only to full `liamcain/obsidian-periodic-notes` pa
 Do NOT bolt 5 periods onto `useCalendar.ts`. Create a `features/templates/periodic/` sub-package + one shared hook:
 
 ```
-apps/tauri/src/features/templates/periodic/
+apps/desktop/src/renderer/features/templates/periodic/
   types.ts        # Periodicity = "daily"|"weekly"|"monthly"|"quarterly"|"yearly"; PeriodicConfig; PeriodicContext
   expand.ts       # expandPeriodicTemplate(): date/time/title + sunday..saturday offsets from anchor
   step.ts         # stepDate(date, period, ±1) — day / ±7d / month / quarter / year
-apps/tauri/src/shared/
+apps/desktop/src/renderer/shared/
   usePeriodicNotes.ts  # openPeriodicNoteAt(period, date) — generalizes openDailyNoteAt; reuses open_daily_note IPC
-apps/tauri/src/features/settings/lib/specs/
+apps/desktop/src/renderer/features/settings/lib/specs/
   periodicNotes.ts     # NEW: weekly*/monthly*/quarterly*/yearly* folder+format+template keys
 ```
 
@@ -54,7 +54,7 @@ Rust backend untouched (`open_or_create_note_impl` already accepts arbitrary par
 - Calendar plugin README (week numbers, dots, weekly-note home): https://raw.githubusercontent.com/liamcain/obsidian-calendar-plugin/master/README.md
 - Calendar wiki (tips, usage): https://github.com/liamcain/obsidian-calendar-plugin/wiki
 - Daily-notes interface pkg (how dates/folders resolve): https://github.com/liamcain/obsidian-daily-notes-interface
-- Basalt seams: `apps/tauri/src/shared/useCalendar.ts`, `apps/tauri/src-tauri/src/commands/dailies/mod.rs`, `apps/tauri/src/features/templates/lib/expand-template.ts`, `features/templates/lib/date-format.ts`, `features/calendar/components/CalendarView.tsx`, `features/settings/lib/specs/dailies.ts`
+- Basalt seams: `apps/desktop/src/renderer/shared/useCalendar.ts`, `crates/basalt-napi/src/commands/dailies/mod.rs`, `apps/desktop/src/renderer/features/templates/lib/expand-template.ts`, `features/templates/lib/date-format.ts`, `features/calendar/components/CalendarView.tsx`, `features/settings/lib/specs/dailies.ts`
 
 ## Search terms for the agent
 

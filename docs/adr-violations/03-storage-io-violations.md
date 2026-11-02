@@ -30,7 +30,7 @@ since the audit; the other five were misread.
 
 ADR-063 invariant 2 ("ad-hoc mirror structs such as `TaskWriteState` /
 `DrawingWriteState` are prohibited") is also satisfied — neither symbol exists in
-`apps/tauri/src-tauri/`.
+`crates/basalt-napi/`.
 
 ## 1. ADR-063 — Write Choke-Point
 

@@ -3,10 +3,10 @@
 Framework-agnostic **WebGL2** renderer for the Basalt note-link graph. It is
 the lowest layer of the graph stack: given a canvas and flat typed-array scene
 buffers it draws nodes, edges, and directional arrowheads. It contains **no
-React, no Tauri, no business state** — it renders purely from position buffers
+React, no host runtime, no business state** — it renders purely from position buffers
 (the `packages/` litmus from `AGENTS.md`). The simulation, label overlay,
 hover state, and dirty-gating that feed it live one layer up, in
-`apps/tauri/src/features/graph/`.
+`apps/desktop/src/renderer/features/graph/`.
 
 Exported surface: `GraphRenderer` and the `GraphTransform` type
 (`src/index.ts`). Source is split into small modules per ADR-031 (`context.ts`,
@@ -17,12 +17,12 @@ Exported surface: `GraphRenderer` and the `GraphTransform` type
 ```
 crates/basalt-graph            force sim (Rust, native + WASM)
   │  graph-wasm C-ABI          (graph_step, graph_positions_ptr, …)
-apps/tauri/src/features/graph/lib/graphWorker.ts
+apps/desktop/src/renderer/features/graph/lib/graphWorker.ts
   │                            Web Worker ticks the sim; posts a Float32Array
   │                            of flat [x0,y0,x1,y1,…] positions per frame
   │                            (double-buffered transferables, zero-alloc)
 packages/graph                 THIS package: draws from typed-array buffers
-apps/tauri/src/features/graph  React leaf: scene setup, camera, hover, filters
+apps/desktop/src/renderer/features/graph  React leaf: scene setup, camera, hover, filters
 ```
 
 The renderer's input contract is a set of flat typed arrays, each fed by a
@@ -181,7 +181,7 @@ draw pass:
   `a = clamp(0.14 + 0.07·w, 0.14, 0.38)`. There is no per-endpoint directional
   gradient — the whole edge is treated uniformly.
 
-> **Gotcha (feature wiring):** `apps/tauri/src/features/graph/lib/interactions.ts`
+> **Gotcha (feature wiring):** `apps/desktop/src/renderer/features/graph/lib/interactions.ts`
 > currently uploads flags as `hovered = 1, neighbor = 2` (comment at
 > `interactions.ts:147`). The scene shader's accent+ring branch triggers at
 > `flag > 1.5`, so as wired today the accent+ring visually lands on the

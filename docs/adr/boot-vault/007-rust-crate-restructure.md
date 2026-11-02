@@ -64,5 +64,5 @@ basalt-types → basalt-parser → basalt-vault → basalt-search
 
 - All `use basalt_core::` imports replaced with targeted imports from `basalt-types`, `basalt-parser`, or `basalt-graph`
 - `use basalt_fs::` replaced with `use basalt_vault::`
-- `src-tauri` Cargo.toml updated with new dependency names
+- `crates/basalt-napi` Cargo.toml updated with new dependency names
 - Pre-existing tree builder test failures (4 tests using synthetic paths that failed a `.exists()` guard) were fixed as part of this work by using `tempfile::TempDir`

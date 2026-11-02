@@ -1,7 +1,7 @@
 # Guardrail 3: Cold-Boot End-to-End Deadlock Integration Test (Future Scope)
 
 > **Status:** Planned / Future Scope  
-> **Target Subsystem:** `apps/tauri/src-tauri/tests/`  
+> **Target Subsystem:** `crates/basalt-napi/tests/`  
 > **Class of Defect:** Asynchronous lock-order inversion & self-deadlock in background indexing pipelines.
 
 ---
@@ -11,7 +11,7 @@
 ### The Blind Spot
 Basalt maintains extensive test coverage across unit tests (1,600+ Vitest tests, 68+ search crate tests). However, the deadlock in `start_fused_indexing` escaped detection because:
 1. **Unit tests use in-memory fixtures:** `crates/basalt-search` tests run against `Index::create_in_ram`, bypassing background threadpools and `AppState` session management.
-2. **Frontend tests mock Tauri IPC:** Vitest tests in `apps/tauri` mock `invoke("set_vault")` and `invoke("boot")`.
+2. **Frontend tests mock the platform seam:** Vitest tests in `apps/desktop` mock `@workspace/platform` for `invoke("set_vault")` and `invoke("boot")`.
 3. **Daily developer runs use warm cache:** Development sessions operate in **Mode 1 (Warm Boot)**, reading cached notes from `redb` in <20ms and running `start_background_mtime_sync`.
 4. **Mode 2 (Cold Boot) only runs on fresh vaults:** The `start_fused_indexing` pathway is only reached on a brand new vault or immediately after running `./scripts/clear-cache.sh`.
 
@@ -21,7 +21,7 @@ If an un-scoped write lock or lock cycle is introduced into `start_fused_indexin
 
 ## 2. Proposed Architecture for the Test
 
-A dedicated integration test under `apps/tauri/src-tauri/tests/cold_boot_indexing.rs` should exercise the exact cold-boot indexing pipeline under a hard timeout.
+A dedicated integration test under `crates/basalt-napi/tests/cold_boot_indexing.rs` should exercise the exact cold-boot indexing pipeline under a hard timeout.
 
 ### Key Requirements
 1. **Isolated Temp Vault:** Create a `tempfile::tempdir()` populated with 100 markdown files (with frontmatter, wikilinks, and mixed casing).

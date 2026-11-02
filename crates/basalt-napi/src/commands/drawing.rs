@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::write_choke::WriteState;
 use serde::Serialize;
-use crate::tauri::State;
+use crate::host::State;
 
 use super::common::{
     canonical_vault_path, first_available_untitled_name, index_upsert, index_upsert_on,

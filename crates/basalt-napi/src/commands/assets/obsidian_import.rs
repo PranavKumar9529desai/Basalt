@@ -14,7 +14,7 @@ use crate::app_state::AppState;
 pub(crate) fn import_attachment_management(
     state: &AppState,
     vault_root: &Path,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
 ) {
     let path = vault_root.join(PLUGIN_DATA_PATH);
     let text = match std::fs::read_to_string(&path) {

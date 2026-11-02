@@ -3,14 +3,14 @@ node_modules/
 .env
 *.log
 .cococinde_code_mcp_server.log
-apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
+apps/desktop/.tmp/
 .claude/settings.local.json
 .superpowers/
 .worktrees/
 .omp/
 
 # Orphan lockfile — apps/* are root-workspace members, root bun.lock is authoritative
-/apps/tauri/bun.lock
+/apps/desktop/bun.lock
 
 # Local scratch vaults (test data, not part of the repo)
 /local/
@@ -22,13 +22,13 @@ apps/tauri/.tmp/.f896fdffefef933b-00000000.hm
 
 # Throwaway wasmtime plugin-host bench (T5) — still cited in docs/research
 /tmp-bench/
-apps/electron/dist/
+apps/desktop/dist/
 plugins/**/ui/dist/
 plugins/**/ui/bun.lock
 omp-session-*.html
 .commandcode/
 
 # Electron packaging outputs (electron-builder) and the staged renderer copy
-/apps/electron/dist-packages/
-/apps/electron/renderer/
-/apps/electron/libbasalt.node
+/apps/desktop/dist-packages/
+
+/apps/desktop/libbasalt.node

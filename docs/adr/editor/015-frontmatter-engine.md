@@ -197,7 +197,7 @@ diagnostics, block_span }` in `basalt-types`. The vault indexer and the live
    schemas** — the gap Obsidian cannot close (point 1). A **link-aware value
    type** round-trips `"[[Note]]"` on disk ↔ `[[Note]]` in the UI, and is always
    treated as a graph/backlink edge.
-6. **First-class downstream.** `apps/tauri/src/shared` feeds the live frontmatter
+6. **First-class downstream.** `apps/desktop/src/renderer/shared` feeds the live frontmatter
    model into the search index, the graph (links), and backlinks. Native, not
    plugin-render-only (closes point 8).
 7. **Properties live inline at the top of the note, Obsidian-style.** The

@@ -11,7 +11,7 @@ DQL query AST (`FieldRef`, `QueryField`, `Expr`, `QueryPlan`) lives in
 (ADR-034). Markdown is scanned zero-AST into the metadata types below — there
 is no markdown AST type in the codebase.
 `basalt-types` defines only the serializable types those crates produce and
-consume across the Tauri ↔ frontend wire.
+consume across the host ↔ frontend wire.
 
 Dependencies: `serde` (derive), `thiserror`, `serde_yaml_ng`, `serde_json`,
 `chrono` (serde/std only). Pure native Rust (no wasm). This is the leaf

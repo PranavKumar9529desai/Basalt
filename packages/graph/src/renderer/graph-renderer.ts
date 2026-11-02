@@ -3,7 +3,7 @@
 // Framework-agnostic: given a canvas + typed-array scene buffers it draws
 // nodes (gl.POINTS), edges (instanced gl.TRIANGLES quads) and directional
 // arrowheads (cpu-built triangle fans) and is expected to sustain >=60fps at
-// >=25k nodes. No React, no Tauri, no business state — it renders purely from
+// >=25k nodes. No React, no host runtime, no business state — it renders purely from
 // position buffers (the packages/ litmus). The simulation positions are
 // uploaded every frame; colors/edges on rebuild; flags on hover.
 //

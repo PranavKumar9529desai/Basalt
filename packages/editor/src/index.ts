@@ -4,7 +4,7 @@
  *   import { createEditorExtensions } from "@workspace/editor"
  *
  * Surface rule — every name in this file is imported from the barrel by an
- * external consumer (apps/tauri or packages/views); zero-consumer internals
+ * external consumer (apps/desktop or packages/views); zero-consumer internals
  * live in their home modules and are reachable only via relative imports or
  * a documented subpath (see package.json exports). `public-api.test.ts`
  * pins this list — a new external import must update both. Each name has

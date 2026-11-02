@@ -40,7 +40,7 @@ pub struct PluginPorts {
     pub vault: Arc<RwLock<Vault>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
-    pub app_handle: Arc<RwLock<Option<crate::tauri::AppHandle>>>,
+    pub app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub vault_path: PathBuf,
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     pub plugins: super::HostSlot,
@@ -104,7 +104,7 @@ impl PluginPorts {
     }
     /// Run `f` with the app handle if a window is available; `None` otherwise.
     /// Guards are dropped before `f` returns, so no lock is held across work.
-    pub fn with_handle<T>(&self, f: impl FnOnce(&crate::tauri::AppHandle) -> T) -> Option<T> {
+    pub fn with_handle<T>(&self, f: impl FnOnce(&crate::host::AppHandle) -> T) -> Option<T> {
         self.app_handle.read().as_ref().map(f)
     }
 }

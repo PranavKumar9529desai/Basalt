@@ -6,9 +6,9 @@ codebase with the `jevify` classification workflow.
 ## Methodology
 
 - **Engine:** `judge_batch` with frozen classification rubrics per cluster.
-- **Scope:** 1,335 candidate units across frontend (`apps/tauri/src`,
+- **Scope:** 1,335 candidate units across frontend (`apps/desktop/src/renderer`,
   `packages/ui/src`, `packages/editor/src`) and backend
-  (`apps/tauri/src-tauri/`, `crates/`, `plugins/`).
+  (`crates/basalt-napi/`, `crates/`, `plugins/`).
 - **Escalation:** flagged units were read directly and exact lines verified
   against ADR contracts and `CONVENTIONS.md`.
 

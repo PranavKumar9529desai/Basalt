@@ -8,15 +8,15 @@
  *     except type-only imports from Y/types.ts.
  *  2. no-upward-layer-imports   features/ must not import upward into
  *     shared/, app-shell/, or routes/.
- *  3. packages-no-tauri         packages/ primitives must never import
- *     @tauri-apps/* (ui/ stays backend-free).
+ *  3. packages-no-host-imports  packages/ primitives must never import the
+ *     host runtime (electron) — ui/ stays backend-free.
  */
 
-const SRC_FEATURES = "/apps/tauri/src/features/";
+const SRC_FEATURES = "/apps/desktop/src/renderer/features/";
 const FORBIDDEN_UPWARD = [
-  "/apps/tauri/src/shared/",
-  "/apps/tauri/src/app-shell/",
-  "/apps/tauri/src/routes/",
+  "/apps/desktop/src/renderer/shared/",
+  "/apps/desktop/src/renderer/app-shell/",
+  "/apps/desktop/src/renderer/routes/",
 ];
 const JS_EXT = /\.[cm]?[jt]sx?$/;
 
@@ -199,25 +199,19 @@ const noDeepFeatureImports = {
   },
 };
 
-const packagesNoTauri = {
+const packagesNoHostImports = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    const packagesIdx = file.indexOf("/packages/");
-    if (packagesIdx === -1) return {};
-    const withinPackages = file.slice(packagesIdx);
+    if (!file.includes("/packages/")) return {};
 
     return {
       ImportDeclaration(node) {
         const source = node.source.value;
-        if (typeof source !== "string" || !source.startsWith("@tauri-apps"))
-          return;
-        // Generated theme tokens legitimately reference nothing Tauri; this
-        // guards the whole packages/ tree regardless of subpackage.
-        if (withinPackages.startsWith("/packages/theme/src/generated/")) return;
+        if (typeof source !== "string" || source !== "electron") return;
         context.report({
           node,
-          message: `packages/ must not import "${source}" — primitives stay free of Tauri/business state (AGENTS.md layer table).`,
+          message: `packages/ must not import "electron" — primitives stay free of host-runtime/business state (AGENTS.md layer table).`,
         });
       },
     };
@@ -227,11 +221,11 @@ const packagesNoTauri = {
 /**
  * Rule: no-base-ui-imports-in-apps
  *
- * apps/tauri/src must never import @base-ui/react/* directly — all
+ * apps/desktop/src/renderer must never import @base-ui/react/* directly — all
  * headless primitives must flow through @workspace/ui/components/ui/*.
  * This prevents styling drift (CONVENTIONS §5.3 / ADR-002).
  */
-const SRC_APPS = "/apps/tauri/src/";
+const SRC_APPS = "/apps/desktop/src/renderer/";
 const BASE_UI_IMPORT = /^@base-ui\/react/;
 
 const noBaseUiImportsInApps = {
@@ -260,7 +254,7 @@ const noBaseUiImportsInApps = {
 /**
  * Rule: no-raw-button-in-apps
  *
- * Raw <button> elements in apps/tauri/src/ must use the shadcn Button
+ * Raw <button> elements in apps/desktop/src/renderer/ must use the shadcn Button
  * primitive instead (CONVENTIONS §5.3 / ADR-002).
  *
  * Exempt (add inline eslint-disable-next-line for these):
@@ -393,9 +387,9 @@ const noStripVocabulary = {
  * Type-only imports (import type ...) are exempt because they are elided at build time.
  */
 const FORBIDDEN_SHELL_LAYERS = [
-  "/apps/tauri/src/shared/",
-  "/apps/tauri/src/app-shell/",
-  "/apps/tauri/src/routes/",
+  "/apps/desktop/src/renderer/shared/",
+  "/apps/desktop/src/renderer/app-shell/",
+  "/apps/desktop/src/renderer/routes/",
 ];
 const HEAVY_VENDOR_PATTERNS = [
   /^@excalidraw\//,
@@ -446,7 +440,7 @@ const noHeavyVendorInShell = {
 /**
  * Rule: no-adhoc-path-parsing
  *
- * Catches ad-hoc path parsing in apps/tauri/src/ such as:
+ * Catches ad-hoc path parsing in apps/desktop/src/renderer/ such as:
  *  - `.split("/").pop()` or `.split("\\").pop()`
  *  - `.lastIndexOf("/")` or `.lastIndexOf("\\")`
  *
@@ -520,7 +514,7 @@ export default {
   rules: {
     "no-cross-feature-imports": noCrossFeatureImports,
     "no-upward-layer-imports": noUpwardLayerImports,
-    "packages-no-tauri": packagesNoTauri,
+    "packages-no-host-imports": packagesNoHostImports,
     "no-base-ui-imports-in-apps": noBaseUiImportsInApps,
     "no-raw-button-in-apps": noRawButtonInApps,
     "no-sidebar-vocabulary": noSidebarVocabulary,

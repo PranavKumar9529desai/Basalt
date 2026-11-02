@@ -58,7 +58,7 @@ Current components mix **stateful store mutations** (updating file tree nodes, c
 
 ## Decision Matrix & Target Architecture
 
-We introduce **`AppEventBridge`** in `apps/tauri/src/shared/events/` as the single authoritative IPC hub and event orchestrator between Tauri and the webview.
+We introduce **`AppEventBridge`** in `apps/desktop/src/renderer/shared/events/` as the single authoritative IPC hub and event orchestrator between Tauri and the webview.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -68,7 +68,7 @@ We introduce **`AppEventBridge`** in `apps/tauri/src/shared/events/` as the sing
                                     │ Single Tauri listen() per channel
 ┌───────────────────────────────────▼────────────────────────────────────┐
 │                  AppEventBridge (Singleton Broker)                     │
-│  apps/tauri/src/shared/events/AppEventBridge.ts                       │
+│  apps/desktop/src/renderer/shared/events/AppEventBridge.ts                       │
 │                                                                        │
 │  1. Generation Guard: Drops events where generation < activeSession    │
 │  2. Path Normalization: Strips non-vault paths                         │
@@ -106,7 +106,7 @@ We introduce **`AppEventBridge`** in `apps/tauri/src/shared/events/` as the sing
 
 ## Technical Specifications
 
-### 1. Event Types & Interfaces (`apps/tauri/src/shared/events/types.ts`)
+### 1. Event Types & Interfaces (`apps/desktop/src/renderer/shared/events/types.ts`)
 
 ```ts
 import type { FileChangeEvent, IndexingProgressPayload, IndexingCompletePayload, BootStageEvent } from "../../features/vault/types";
@@ -138,7 +138,7 @@ export type EventPayloadMap = {
 export type AppEventHandler<T extends EventTopic> = (payload: EventPayloadMap[T]) => void;
 ```
 
-### 2. The `AppEventBridge` Engine (`apps/tauri/src/shared/events/AppEventBridge.ts`)
+### 2. The `AppEventBridge` Engine (`apps/desktop/src/renderer/shared/events/AppEventBridge.ts`)
 
 ```ts
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -326,7 +326,7 @@ export class AppEventBridge {
 export const appEventBridge = AppEventBridge.getInstance();
 ```
 
-### 3. The `useAppEvent` React Hook (`apps/tauri/src/shared/events/useAppEvent.ts`)
+### 3. The `useAppEvent` React Hook (`apps/desktop/src/renderer/shared/events/useAppEvent.ts`)
 
 ```ts
 import { useEffect, useEffectEvent } from "react";
@@ -350,7 +350,7 @@ export function useAppEvent<T extends EventTopic>(
 }
 ```
 
-### 4. Centralized Indexing Progress Store (`apps/tauri/src/shared/events/indexingStore.ts`)
+### 4. Centralized Indexing Progress Store (`apps/desktop/src/renderer/shared/events/indexingStore.ts`)
 
 ```ts
 import { create } from "zustand";
@@ -420,7 +420,7 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
 
 ## Migration Strategy: All 15+ Caller Files
 
-Every direct `listen()` call across `apps/tauri/src/` is migrated to `AppEventBridge`, `useAppEvent`, `useIndexingStore`, or the in-memory `pluginEventBus`:
+Every direct `listen()` call across `apps/desktop/src/renderer/` is migrated to `AppEventBridge`, `useAppEvent`, `useIndexingStore`, or the in-memory `pluginEventBus`:
 
 | Caller File | Original Event / Pattern | Migrated Pattern | Benefit |
 | :--- | :--- | :--- | :--- |
@@ -444,7 +444,7 @@ Every direct `listen()` call across `apps/tauri/src/` is migrated to `AppEventBr
 
 ### Concrete Code Transformations
 
-#### 1. `apps/tauri/src/main.tsx` & Session Hydration
+#### 1. `apps/desktop/src/renderer/main.tsx` & Session Hydration
 ```tsx
 // BEFORE (main.tsx:28-31)
 void listen<void>("app://instance-focus", () => {
@@ -461,7 +461,7 @@ appEventBridge.subscribe("app:focus", () => {
 });
 ```
 
-#### 2. `apps/tauri/src/features/vault/hooks/useIndexingProgress.ts`
+#### 2. `apps/desktop/src/renderer/features/vault/hooks/useIndexingProgress.ts`
 ```tsx
 // BEFORE: 106 lines, 2 listen() calls, local timers, mounted flags, state duplication
 export function useIndexingProgress() {
@@ -483,7 +483,7 @@ export function useIndexingProgress() {
 }
 ```
 
-#### 3. `apps/tauri/src/features/editor/hooks/useEditor.ts`
+#### 3. `apps/desktop/src/renderer/features/editor/hooks/useEditor.ts`
 ```tsx
 // BEFORE: Every split pane registers an IPC listener, redundantly reading files and clearing caches
 useEffect(() => {
@@ -532,7 +532,7 @@ useAppEvent("vault:files-changed", async (batch) => {
 });
 ```
 
-#### 4. `apps/tauri/src/features/plugins/components/PluginViewHost.tsx` & Leaf Hosts
+#### 4. `apps/desktop/src/renderer/features/plugins/components/PluginViewHost.tsx` & Leaf Hosts
 ```tsx
 // BEFORE: Raw Tauri listen() with null unlistenFn drop bug
 useEffect(() => {

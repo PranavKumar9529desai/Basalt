@@ -1,16 +1,16 @@
-//! Typed error type for the Tauri command layer.
+//! Typed error type for the host command layer.
 //!
 //! Commands return `Result<T, AppError>` instead of `Result<T, String>` so
 //! every failure mode is explicit and matchable. On the wire, `AppError`
 //! serializes to its human-readable `Display` string — preserving the exact
 //! shape the frontend already consumes via `catch (err) { String(err) }` — so
 //! switching from `String` errors to this type is a zero-change upgrade for
-//! the frontend (see the official Tauri error-handling pattern).
+//! the frontend (see the official host error-handling pattern).
 
 use serde::ser::Serializer;
 use serde::Serialize;
 
-/// All errors a Tauri command can return.
+/// All errors a host command can return.
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     /// The vault has not been configured/opened yet.

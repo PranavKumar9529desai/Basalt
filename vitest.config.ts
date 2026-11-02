@@ -2,14 +2,14 @@ import { defineConfig } from "vitest/config";
 
 /**
  * Root test runner — one command runs every JavaScript/TypeScript suite in
- * the monorepo (editor, ui, keybindings, tauri app) as separate Vitest
+ * the monorepo (editor, ui, keybindings, desktop app) as separate Vitest
  * projects. Each project keeps its own vitest.config.ts (environment,
  * setup files, timeout) and remain runnable individually:
  *
  *   bun run test                 # all projects
  *   bunx vitest run --project @workspace/editor
  *
- * CI runs `bun run test` from the repo root so suites outside apps/tauri
+ * CI runs `bun run test` from the repo root so suites outside apps/desktop
  * (editor grammar/preview/widgets, ui primitives, keybindings) can never
  * regress unseen.
  */
@@ -20,7 +20,7 @@ export default defineConfig({
     // one suite fast with headroom for concurrent agents.
     maxWorkers: 4,
     projects: [
-      "apps/tauri",
+      "apps/desktop",
       "packages/benchmarks",
       "packages/commands",
       "packages/editor",

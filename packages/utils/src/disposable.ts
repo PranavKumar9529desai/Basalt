@@ -22,10 +22,10 @@ export function toDisposable(fn: () => void): IDisposable {
 /**
  * Production-grade DisposableStore inspired by VS Code and HeadlessUI.
  *
- * Solves the desktop React / Tauri lifecycle problem:
+ * Solves the desktop React / host lifecycle problem:
  * - Synchronous cleanup functions: `() => void`
  * - Disposable objects: `{ dispose(): void }`
- * - Asynchronous unlisteners (e.g. Tauri `listen()` returning `Promise<UnlistenFn>`):
+ * - Asynchronous unlisteners (e.g. host `listen()` returning `Promise<UnlistenFn>`):
  *   automatically handles the unmount-before-resolve race condition without boilerplate.
  * - DOM event listener helper: `addEventListener(target, type, listener, options)`
  * - Safe error handling: one throwing cleanup never halts remaining cleanups.
@@ -42,13 +42,13 @@ export class DisposableStore implements IDisposable {
   }
 
   /**
-   * Register a cleanup function, an IDisposable object, OR a Promise (such as Tauri's `listen()`).
+   * Register a cleanup function, an IDisposable object, OR a Promise (such as the host `listen()`).
    * Returns a function that disposes this specific item early if called.
    */
   add(item: DisposableItem): () => void {
     if (!item) return () => {};
 
-    // 1. Handle Tauri Promises: Promise<UnlistenFn> or Promise<IDisposable>
+    // 1. Handle host Promises: Promise<UnlistenFn> or Promise<IDisposable>
     if (item instanceof Promise) {
       let cancelled = false;
       let resolvedCleanup: (() => void) | null = null;

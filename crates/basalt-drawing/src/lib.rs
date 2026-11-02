@@ -7,7 +7,7 @@
 //!   `compressed-json`. Basalt always writes plain `json`.
 //! - **Raw Excalidraw JSON** (`.excalidraw`): direct JSON scene file.
 //!
-//! The crate is self-contained: no Tauri, no business state.
+//! The crate is self-contained: no host runtime, no business state.
 
 pub mod obsidian;
 pub mod payload;

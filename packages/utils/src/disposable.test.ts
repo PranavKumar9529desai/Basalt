@@ -37,11 +37,11 @@ describe("DisposableStore", () => {
     expect(fn2).toHaveBeenCalledTimes(1);
   });
 
-  it("handles async promise unlisteners (simulating Tauri listen())", async () => {
+  it("handles async promise unlisteners (simulating host listen())", async () => {
     const store = new DisposableStore();
     const unlisten = vi.fn();
 
-    // Simulate async Tauri listen()
+    // Simulate async host listen()
     const listenPromise = Promise.resolve(unlisten);
     store.add(listenPromise);
 

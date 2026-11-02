@@ -3,10 +3,10 @@
 - **Status:** Accepted 2026-10-10 — implemented 2026-10-10.
 - **Date:** 2026-10-10
 - **Extends:** ADR-053 (Tauri 3-alpha + CEF Migration)
-- **Layer:** `apps/tauri/src-tauri/src/core/single_instance.rs` (new),
-  `apps/tauri/src-tauri/src/lib.rs`, `apps/tauri/src-tauri/src/core/mod.rs`,
-  `apps/tauri/src-tauri/src/core/config.rs`;
-  `apps/tauri/src/main.tsx` (frontend relay handler)
+- **Layer:** `crates/basalt-napi/src/core/single_instance.rs` (new),
+  `crates/basalt-napi/src/lib.rs`, `crates/basalt-napi/src/core/mod.rs`,
+  `crates/basalt-napi/src/core/config.rs`;
+  `apps/desktop/src/renderer/main.tsx` (frontend relay handler)
 
 ---
 
@@ -14,7 +14,7 @@
 
 Basalt died with SIGABRT whenever it was launched while another Basalt was
 already running. The coredump named the site: `thread 'main' panicked at
-apps/tauri/src-tauri/src/lib.rs:381: error while running tauri application:
+crates/basalt-napi/src/lib.rs:381: error while running tauri application:
 Runtime(WebviewRuntimeNotInstalled)` — the `.expect()` on
 `Builder::run(...)`, and the release profile's `panic = "abort"` turns that
 into a core dump with no visible message when launched from a desktop entry.

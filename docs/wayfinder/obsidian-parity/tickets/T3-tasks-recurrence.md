@@ -18,7 +18,7 @@ Bring Basalt's task engine to `obsidian-tasks-group/obsidian-tasks` parity (4.39
 - `crates/basalt-task/src/signifiers.rs` (lines ~219-241) parses recurrence text + `when done` suffix into `out.recurrence: Option<String>` + `out.recurrence_when_done: bool`. Dates/priorities are first-wins.
 - `crates/basalt-task/src/urgency.rs` — composite urgency score (priority + due proximity + scheduled + recurring).
 - `crates/basalt-tables/src/task_query/` (`types.rs`, `filter.rs`, `exec.rs`, `dql.rs`) — AND-combined `TaskFilter { field, op, value }`, sorts, groups, limit.
-- `toggle_task_blocking` (`apps/tauri/src-tauri/src/commands/tasks/mod.rs:139-182`) flips the checkbox char via `next_in_cycle` + `build_task_line` + `write_and_reindex` — and STOPS. No recurrence clone, no next-date math, no line insertion.
+- `toggle_task_blocking` (`crates/basalt-napi/src/commands/tasks/mod.rs:139-182`) flips the checkbox char via `next_in_cycle` + `build_task_line` + `write_and_reindex` — and STOPS. No recurrence clone, no next-date math, no line insertion.
 - `id` / `depends on` are stored signifiers but no query predicate resolves the DAG.
 
 ## Architecture — new files, not bloat
@@ -50,7 +50,7 @@ crates/basalt-tables/src/task_query/
 - Introduction: https://github.com/obsidian-tasks-group/obsidian-tasks/blob/main/docs/Introduction.md
 - Recurring tasks guide: https://publish.obsidian.md/tasks/Getting+Started/Recurring+Tasks
 - Grouping / Layout / Combining-filters guides: https://publish.obsidian.md/tasks/Queries/Grouping
-- Basalt seams: `crates/basalt-task/src/signifiers.rs`, `crates/basalt-task/src/urgency.rs`, `crates/basalt-tables/src/task_query/types.rs`, `apps/tauri/src-tauri/src/commands/tasks/mod.rs`, `apps/tauri/src/features/tasks/lib/rowActions.ts`, `apps/tauri/src/features/tasks/components/create-task-modal/`
+- Basalt seams: `crates/basalt-task/src/signifiers.rs`, `crates/basalt-task/src/urgency.rs`, `crates/basalt-tables/src/task_query/types.rs`, `crates/basalt-napi/src/commands/tasks/mod.rs`, `apps/desktop/src/renderer/features/tasks/lib/rowActions.ts`, `apps/desktop/src/renderer/features/tasks/components/create-task-modal/`
 
 ## Search terms for the agent
 

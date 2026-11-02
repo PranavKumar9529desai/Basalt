@@ -147,6 +147,6 @@ When styling CM6 elements (like `.cm-scroller`, `.cm-content`, `.cm-line`, `.cm-
 
 After inspecting and implementing a style or widget change:
 1. `bun run lint` — verify 0 errors and no hardcoded color rule violations.
-2. `cd apps/tauri && bunx tsc --noEmit` — verify TypeScript types.
+2. `cd apps/desktop && bunx tsc --noEmit` — verify TypeScript types.
 3. `bunx vitest run packages/editor/tests/` — verify that widget DOM tests and parsing pass.
 4. Test in both **Dark Mode** and **Light Mode** to guarantee `--sat-*` token adaptability.

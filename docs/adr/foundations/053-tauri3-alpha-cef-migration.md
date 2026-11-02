@@ -3,8 +3,8 @@
 - **Status:** Accepted & In Progress (2026-10-08); branch `exp/tauri3-cef`
 - **Supersedes:** the WebKitGTK-based rendering stack (no prior ADR — the
   stack was inherited from project start; this ADR is the first record of it)
-- **Layer:** `apps/tauri/src-tauri` (`lib.rs`, `platform.rs`),
-  `apps/tauri/tauri.conf.json`, `apps/tauri/src/main.tsx`
+- **Layer:** `crates/basalt-napi` (`lib.rs`, `platform.rs`),
+  `apps/desktop/tauri.conf.json`, `apps/desktop/src/renderer/main.tsx`
 - **Companion evidence:** `docs/performance-baseline.md`, `docs/CURRENT_WORK.md`
 
 ---
@@ -149,7 +149,7 @@ Symptom: ~1 s of white before the dark splash. Known class, not Basalt-specific:
 **Fix (this branch):**
 
 1. `tauri.conf.json`: main window is created `visible: false`.
-2. `apps/tauri/src/main.tsx`: after the dark inline splash in `index.html`
+2. `apps/desktop/src/renderer/main.tsx`: after the dark inline splash in `index.html`
    has painted (one rAF), `getCurrentWindow().show()`. The native and CEF
    white first frames are composited behind `visible: false` (the Electron
    pattern, made effective by our dark inline splash).
@@ -194,7 +194,7 @@ Or merge forward when the branch's release bench suite matches
    (regression 1).
 4. Overlay backdrop blur sampling CEF's white default background — the
    document paints an explicit root background (`:root { background-color:
-var(--sat-surface-1) }` in `apps/tauri/src/App.css`, plus `html, body,
+var(--sat-surface-1) }` in `apps/desktop/src/renderer/App.css`, plus `html, body,
 #root` in the `index.html` splash style), so blur samples theme surface,
    not the browser default.
 

@@ -20,7 +20,7 @@ Bring Basalt's markdown table editing to parity with `tgrosinger/advanced-tables
 - `table-columns.ts` — insert/delete column only. NO move-column.
 - `table-navigation.ts` — CM6 keymap Tab/Shift-Tab/Enter, Mod-Shift-Up/Down row move, Mod-Shift-L/C/R alignment.
 - `table-chrome.ts` — Live Preview ghost `+` buttons.
-- `apps/tauri/src/shared/commands/tableCommands.tsx` — 6 palette commands (insert/delete row/col only).
+- `apps/desktop/src/renderer/shared/commands/tableCommands.tsx` — 6 palette commands (insert/delete row/col only).
 - Missing entirely: formula parser/evaluator, numeric/natural column sort, column reorder, CSV serializer.
 
 ## Architecture — new files, not bloat
@@ -58,7 +58,7 @@ Keep every function pure (`string -> MutationResult | null`), zero CM6 imports b
 - Formula engine library: https://github.com/tgrosinger/md-advanced-tables
 - Formula syntax doc: https://github.com/tgrosinger/md-advanced-tables/blob/main/docs/formulas.md
 - npm package: https://www.npmjs.com/package/@tgrosinger/md-advanced-tables
-- Basalt seams: `packages/editor/src/input/table-source.ts`, `table-columns.ts`, `table-mutations.ts`, `table-navigation.ts`, `apps/tauri/src/shared/commands/tableCommands.tsx`
+- Basalt seams: `packages/editor/src/input/table-source.ts`, `table-columns.ts`, `table-mutations.ts`, `table-navigation.ts`, `apps/desktop/src/renderer/shared/commands/tableCommands.tsx`
 
 ## Search terms for the agent
 

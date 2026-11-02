@@ -1,0 +1,27 @@
+import { openUrl } from "@workspace/platform";
+import type { ViewServices } from "@workspace/views";
+
+export function openLinkedNote(
+  linkName: string,
+  services: Pick<ViewServices, "findLinkTarget" | "openNote" | "revealFolder">,
+  setStatus: (status: string | null) => void,
+  options?: { split?: boolean; subpath?: string },
+): void {
+  const target = services.findLinkTarget(linkName);
+  if (!target) {
+    setStatus(`Could not find linked note or folder: "${linkName}"`);
+    return;
+  }
+  if (target.type === "folder") services.revealFolder(target.path);
+  else
+    services.openNote(target.path, {
+      split: options?.split,
+      subpath: options?.subpath,
+    });
+}
+
+/** Open an external http(s) link in the system browser (Tauri opener plugin) —
+ * never `window.open` in the WebView. */
+export function openExternalUrl(url: string): void {
+  void openUrl(url);
+}

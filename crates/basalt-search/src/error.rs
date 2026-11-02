@@ -1,7 +1,7 @@
 /// Errors from the search/codex index layer.
 ///
 /// Library-internal typed error (per ADR-023 §2.2): callers can match variants
-/// instead of string-matching. The Tauri app boundary wraps this in `AppError`.
+/// instead of string-matching. The host app boundary wraps this in `AppError`.
 #[derive(Debug, thiserror::Error)]
 pub enum SearchError {
     /// An I/O operation (index dir management, schema wipe) failed.

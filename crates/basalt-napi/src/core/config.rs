@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use crate::tauri::Manager;
+use crate::host::Manager;
 
 /// Three-tier storage:
 ///   Tier 1 – app_data_dir()/config.json    → global prefs, vault list (NOT portable)
@@ -28,25 +28,25 @@ pub struct AppConfig {
 }
 
 
-fn config_path(app: &crate::tauri::AppHandle) -> PathBuf {
+fn config_path(app: &crate::host::AppHandle) -> PathBuf {
     app.path()
         .app_data_dir()
         .expect("app data dir unavailable")
         .join("config.json")
 }
 
-pub fn load_config(app: &crate::tauri::AppHandle) -> AppConfig {
+pub fn load_config(app: &crate::host::AppHandle) -> AppConfig {
     let path = config_path(app);
     read_config_at(&path)
 }
 
 
-/// Must stay in sync with the `identifier` in tauri.conf.json.
+/// Must stay in sync with `appId` in `apps/desktop/electron-builder.yml`.
 pub(crate) const APP_IDENTIFIER: &str = "com.basalt.desktop";
 
 /// Pre-handle app data directory, resolved exactly as `config_path()` resolves
 /// it: the pre-paint splash colour (`theme_from_disk`) and the single-instance
-/// slot (`single_instance`) both run before the Tauri builder exists, so neither
+/// slot (`single_instance`) both run before the host builder exists, so neither
 /// has an `AppHandle` to ask.
 pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
     let base = if cfg!(target_os = "macos") {
@@ -63,7 +63,7 @@ pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
     Some(base.join(APP_IDENTIFIER))
 }
 
-/// Pre-paint window background RGB, read before the Tauri builder exists so the
+/// Pre-paint window background RGB, read before the host builder exists so the
 /// main window can be created already carrying the right clear colour.
 /// Prefers `cached_splash_rgb`, otherwise derives from `settings["theme"]`.
 pub fn splash_rgb_from_disk() -> (u8, u8, u8) {
@@ -82,7 +82,7 @@ pub fn splash_rgb_from_disk() -> (u8, u8, u8) {
     crate::core::theme_surface::surface_rgb(theme_id)
 }
 
-/// Theme id for the pre-paint window colour, read before the Tauri builder
+/// Theme id for the pre-paint window colour, read before the host builder
 /// exists so the main window can be created already carrying the right clear
 /// colour. `config.json` is written by `set_setting`, so the key is the
 /// frontend's `DEFAULTS.theme` name; anything absent, unreadable or not a
@@ -107,7 +107,7 @@ fn read_config_at(path: &std::path::Path) -> AppConfig {
 }
 
 pub fn save_config_checked(
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
     config: &AppConfig,
 ) -> Result<(), String> {
     save_config_at(&config_path(app), config)
@@ -129,12 +129,12 @@ fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), Stri
     Ok(())
 }
 
-pub fn save_config(app: &crate::tauri::AppHandle, config: &AppConfig) {
+pub fn save_config(app: &crate::host::AppHandle, config: &AppConfig) {
     if let Err(error) = save_config_checked(app, config) {
         eprintln!("[config] failed to save config: {error}");
     }
 }
-pub fn register_vault_entry(app: &crate::tauri::AppHandle, path: &str) {
+pub fn register_vault_entry(app: &crate::host::AppHandle, path: &str) {
     let mut config = load_config(app);
     let name = std::path::Path::new(path)
         .file_name()
@@ -171,7 +171,7 @@ pub fn register_vault_entry(app: &crate::tauri::AppHandle, path: &str) {
     save_config(app, &config);
 }
 
-pub fn remove_vault_entry(app: &crate::tauri::AppHandle, id: &str) -> bool {
+pub fn remove_vault_entry(app: &crate::host::AppHandle, id: &str) -> bool {
     let mut config = load_config(app);
     let len_before = config.vaults.len();
     config.vaults.retain(|v| v.id != id);

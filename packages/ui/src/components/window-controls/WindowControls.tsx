@@ -17,7 +17,7 @@ const noDragStyle = {
  * Window caption buttons (Minimize, Maximize / Restore, Close).
  *
  * Conforms to ADR-002: dumb, presentational component in packages/ui.
- * Zero Tauri imports; event callbacks are passed from the owning shell container.
+ * Zero host imports; event callbacks are passed from the owning shell container.
  * Buttons explicitly set `-webkit-app-region: no-drag` so window dragging
  * never swallows click events.
  */

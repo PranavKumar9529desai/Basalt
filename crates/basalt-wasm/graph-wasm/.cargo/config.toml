@@ -1,4 +1,4 @@
-# The committed artifact contract: apps/tauri/src/features/graph/components/
+# The committed artifact contract: apps/desktop/src/renderer/features/graph/components/
 # graph_sim.wasm is always the SIMD128 build. This used to live only in
 # scripts/build-graph-wasm.sh's RUSTFLAGS, so a bare `cargo build` in this crate
 # produced a scalar binary (this crate's target/ still holds fingerprints of one).

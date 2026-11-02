@@ -2,7 +2,7 @@
 
 
 use serde::Serialize;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
@@ -72,7 +72,7 @@ pub fn cleanup_assets(state: State<AppState>) -> AppResult<CleanupResult> {
     cleanup_assets_impl(state.inner())
 }
 
-/// Testable core of `cleanup_assets` (no `crate::tauri::State`).
+/// Testable core of `cleanup_assets` (no `crate::host::State`).
 fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
     let session = state.session()?;
     let vault_root = session.path.clone();

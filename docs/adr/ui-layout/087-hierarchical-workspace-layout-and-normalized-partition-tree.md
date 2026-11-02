@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-Basalt's workspace layout subsystem (`apps/tauri/src/app-shell/WorkspaceLayout.tsx`, `apps/tauri/src/features/tabs/`, and `packages/ui/src/components/dock/`) was constructed through layered iterations that introduced severe performance degradation, state synchronization bugs, and layout thrashing:
+Basalt's workspace layout subsystem (`apps/desktop/src/renderer/app-shell/WorkspaceLayout.tsx`, `apps/desktop/src/renderer/features/tabs/`, and `packages/ui/src/components/dock/`) was constructed through layered iterations that introduced severe performance degradation, state synchronization bugs, and layout thrashing:
 
 1. **High-Frequency Mousemove State Thrashing on Sash Resizing (`SplitPane.tsx:54-72`, `DockPanel.tsx:32-53`):**
    Every single `mousemove` event during split or dock sash dragging invoked `resizeSplit` or `dockSetWidth` in Zustand. This executed an immutable tree traversal (`mapSplit`), mutated state, and incremented `persistVersion`. At 60–144 Hz, the entire React virtual DOM tree recursively re-rendered, while the workspace snapshot debounce timer continuously reset. This produced visible sash stutter and dropped frames.

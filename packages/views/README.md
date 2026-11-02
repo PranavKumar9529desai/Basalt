@@ -9,7 +9,7 @@ The package exports:
 - **ViewServices** — `ViewServicesProvider` / `useViewServices`, the decoupled seam through which views read workbench state without importing feature stores
 
 Registration happens in the shell's explicit boot-time list
-(`apps/tauri/src/app-shell/registrations.ts`), making the set of live views
+(`apps/desktop/src/renderer/app-shell/registrations.ts`), making the set of live views
 deterministic.
 
 ## Architecture
@@ -121,7 +121,7 @@ function useViewServices(): ViewServices {
 ```
 
 The shell builds the stable `ViewServices` bag in
-`apps/tauri/src/shared/useViewServices.ts`; identity is memoized so views
+`apps/desktop/src/renderer/shared/useViewServices.ts`; identity is memoized so views
 never re-render on keystrokes.
 
 ## useDebouncedDocument — shared document-leaf persistence (ADR-028)
@@ -141,14 +141,14 @@ document leaf (canvas ADR-028, kanban ADR-042, drawing) used to hand-copy:
    clean only after a successful save.
 
 The leaf supplies only the two leaf-shaped callbacks; the policy itself is
-Tauri-free — `persist` is the injected seam:
+Host-boundary-free — `persist` is the injected seam:
 
 ```ts
 const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument({
   tab,
   debounceMs = 500, // canvas 500, kanban 450, drawing 400
   serialize: () => /* read leaf refs, not React state */,
-  persist: (payload) => /* the leaf's Tauri invoke */,
+  persist: (payload) => /* the leaf's host invoke */,
 });
 ```
 
@@ -159,7 +159,7 @@ works without a provider. See
 ## Adding a new panel or leaf
 
 1. Implement the component (view: `ComponentType<ViewProps>` or `ComponentType<Record<string, never>>`).
-2. Register it in `apps/tauri/src/app-shell/registrations.ts`:
+2. Register it in `apps/desktop/src/renderer/app-shell/registrations.ts`:
    `viewRegistry.register(...)` (lazy-load heavy leaves via `React.lazy`).
 3. Done — no shell surgery. First-party features and future plugins use the
    identical registration path.

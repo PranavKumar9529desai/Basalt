@@ -185,8 +185,8 @@ pub fn plugins_dir(vault_path: &str) -> PathBuf {
 /// Wasmtime compilation-cache config (ADR-075 §6): one shared cache under the
 /// app cache dir, not per vault. Returns the config-file path when the file is
 /// in place; callers fall back to `PluginConfig::default()` when it is not.
-fn wasm_cache_config(app: &crate::tauri::AppHandle) -> Option<PathBuf> {
-    use crate::tauri::Manager;
+fn wasm_cache_config(app: &crate::host::AppHandle) -> Option<PathBuf> {
+    use crate::host::Manager;
     let cache_dir = app.path().app_cache_dir().ok()?.join("wasm_cache");
     std::fs::create_dir_all(&cache_dir).ok()?;
     let config_path = cache_dir.join("wasmtime.toml");
@@ -200,7 +200,7 @@ fn wasm_cache_config(app: &crate::tauri::AppHandle) -> Option<PathBuf> {
     Some(config_path)
 }
 
-/// Severity-prefixed plugin log lines to the `tauri dev` terminal. Host crate
+/// Severity-prefixed plugin log lines to the `bun run dev` terminal. Host crate
 /// noise (boot failures, per-plugin init results) is already prefixed with the
 /// plugin id; a `[plugin]` banner keeps it greppable while the app owns no log
 /// service to route through.
@@ -238,7 +238,7 @@ fn build_context(plugins_dir: &Path, vault_root: &str, ports: &PluginPorts) -> P
     }
 }
 
-fn current_vault(state: &AppState) -> AppResult<String> {
+pub fn current_vault(state: &AppState) -> AppResult<String> {
     state.vault_path_str().ok_or(AppError::NoVault)
 }
 
@@ -307,7 +307,7 @@ fn boot_blocking(
 /// Wasmtime engine even for an empty plugin directory; checking the directory
 /// first keeps that cost off the idle path. `ensure_booted` still boots on the
 /// first plugin command if a plugin is installed later.
-fn vault_has_plugins(vault_path: &str) -> bool {
+pub fn vault_has_plugins(vault_path: &str) -> bool {
     let dir = plugins_dir(vault_path);
     let Ok(entries) = std::fs::read_dir(dir) else {
         return false;

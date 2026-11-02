@@ -15,7 +15,7 @@ export { DQL_WIDGET_THEME } from "./dql-theme";
 
 // ---------------------------------------------------------------------------
 // Dependency facet — injected by the feature layer so this package stays pure
-// (ADR-015 rule 2 / ADR-005: no Tauri, no IPC in packages/ui).
+// (ADR-015 rule 2 / ADR-005: no host runtime, no IPC in packages/ui).
 // ---------------------------------------------------------------------------
 
 export const runQueryFacet = Facet.define<

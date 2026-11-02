@@ -20,7 +20,7 @@ function isPortOpen(port, host) {
 
 // 1. Build Electron main & preload bundles
 console.log("[dev:electron] Bundling Electron main and preload scripts...");
-const buildProc = spawn("bun", ["run", "--cwd", "apps/electron", "build"], {
+const buildProc = spawn("bun", ["run", "--cwd", "apps/desktop", "build:host"], {
   cwd: root,
   stdio: "inherit",
 });
@@ -34,33 +34,34 @@ await new Promise((resolve, reject) => {
 
 // 2. Ensure native binary is available
 const fs = await import("node:fs");
-const binDevNode = path.join(root, "target/debug/libbasalt.node");
-const binDev = path.join(root, "target/debug/basalt.node");
-const binRelNode = path.join(root, "target/release/libbasalt.node");
-const binRel = path.join(root, "target/release/basalt.node");
-if (!fs.existsSync(binDevNode) && !fs.existsSync(binDev) && !fs.existsSync(binRelNode) && !fs.existsSync(binRel)) {
-  console.log("[dev:electron] Building native libbasalt.node binary...");
-  const cargoProc = spawn("cargo", ["build", "-p", "basalt-napi"], { cwd: root, stdio: "inherit" });
+const addonCandidates = [
+  path.join(root, "target/debug/libbasalt.node"),
+  path.join(root, "target/debug/basalt.node"),
+  path.join(root, "target/release/libbasalt.node"),
+  path.join(root, "target/release/basalt.node"),
+];
+if (!addonCandidates.some((candidate) => fs.existsSync(candidate))) {
+  console.log("[dev:electron] Building native addon (basalt-napi)...");
+  const cargoProc = spawn("bun", ["run", "build:addon:debug"], {
+    cwd: root,
+    stdio: "inherit",
+  });
   await new Promise((resolve) => cargoProc.on("exit", resolve));
-  const soPath = path.join(root, "target/debug/libbasalt.so");
-  const soAlt = path.join(root, "target/debug/libbasalt_napi.so");
-  const src = fs.existsSync(soPath) ? soPath : (fs.existsSync(soAlt) ? soAlt : null);
-  if (src) {
-    fs.copyFileSync(src, binDevNode);
-    fs.copyFileSync(src, binDev);
-  }
 }
-
 
 // 3. Start Vite dev server if not already running
 let viteChild = null;
 const isOpen = await isPortOpen(PORT, HOST);
 if (!isOpen) {
   console.log(`[dev:electron] Starting Vite dev server on port ${PORT}...`);
-  viteChild = spawn("bun", ["run", "--cwd", "apps/tauri", "vite", "--port", String(PORT)], {
-    cwd: root,
-    stdio: "inherit",
-  });
+  viteChild = spawn(
+    "bun",
+    ["run", "--cwd", "apps/desktop", "vite", "--port", String(PORT)],
+    {
+      cwd: root,
+      stdio: "inherit",
+    },
+  );
 
   // Wait for port to become active
   for (let i = 0; i < 30; i++) {
@@ -68,13 +69,15 @@ if (!isOpen) {
     if (await isPortOpen(PORT, HOST)) break;
   }
 } else {
-  console.log(`[dev:electron] Reusing active Vite dev server on http://${HOST}:${PORT}`);
+  console.log(
+    `[dev:electron] Reusing active Vite dev server on http://${HOST}:${PORT}`,
+  );
 }
 
 // 4. Launch Electron
 console.log("[dev:electron] Launching Electron...");
 const electronBin = path.join(root, "node_modules/.bin/electron");
-const electronProc = spawn(electronBin, ["apps/electron"], {
+const electronProc = spawn(electronBin, ["apps/desktop"], {
   cwd: root,
   stdio: "inherit",
   env: {

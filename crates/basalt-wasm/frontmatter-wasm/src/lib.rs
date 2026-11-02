@@ -10,7 +10,7 @@
 //! This is the **synchronous keystroke-path** parser: the editor calls
 //! `fm_parse` synchronously inside the decoration state field, so the per-view
 //! model is always fresh on the very same transaction that changed the
-//! frontmatter. The async IPC parser (`parse_frontmatter` Tauri command) is
+//! frontmatter. The async IPC parser (`parse_frontmatter` host command) is
 //! reserved for the indexer / cold paths (ADR-015 rule 2).
 
 use std::cell::RefCell;

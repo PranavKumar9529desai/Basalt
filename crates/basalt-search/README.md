@@ -48,7 +48,7 @@ filesystem operations; Tantivy and Nucleo keys never contain absolute paths.
 Writes are **batched**, never committed per save: `update_document` /
 `remove_document` mark the index pending, `flush_if_due()` commits after 10s
 idle, and `flush_pending()` forces a commit before any query so results are
-always current. A background flusher thread (started from boot in src-tauri) drains pending
+always current. A background flusher thread (started from boot in crates/basalt-napi) drains pending
 changes. This is deliberate — a Tantivy commit + fsync per autosave would stall
 typing.
 

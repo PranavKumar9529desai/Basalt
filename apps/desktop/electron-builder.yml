@@ -1,0 +1,43 @@
+# Electron packaging for the single-engine build.
+#
+# The addon is shipped as an `extraResource` (outside the asar) because a
+# `.node` binary cannot be `dlopen`ed from inside an asar archive. All three
+# bundles — `dist/main`, `dist/preload`, `dist/renderer` — are produced by this
+# package (`bun run build`), so packaging never copies across packages.
+appId: com.basalt.desktop
+productName: Basalt
+# Electron is hoisted to the workspace root by bun, so electron-builder cannot
+# discover it from this package. Pin the version explicitly instead.
+electronVersion: 45.2.1
+directories:
+  output: dist-packages
+  buildResources: build
+compression: maximum
+# No node_modules native deps need rebuilding: the only native binary is our
+# own addon, shipped as an extraResource. electron-builder otherwise shells out
+# to the detected package manager (bun) through Node and fails.
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+asar: true
+files:
+  - dist/**/*
+  - package.json
+  # The renderer and the host bundles are self-contained: vite and bun inline
+  # every import, and the only native artifact ships via `extraResources`.
+  # Without this, electron-builder packs the whole workspace node_modules
+  # (300 MB+) into the asar for dependencies the app never loads at runtime.
+  - "!node_modules/**/*"
+extraResources:
+  - from: ../../target/release/libbasalt.node
+    to: native/libbasalt.node
+linux:
+  # AppImage is the default shipping target: it builds on any host.
+  # The deb target needs fpm, whose bundled ruby links libcrypt.so.1 — present
+  # on Debian/Ubuntu, absent on Arch (install libxcrypt-compat). Build deb on
+  # Ubuntu CI or after installing that package via `bun run package:deb`.
+  target:
+    - AppImage
+  category: Utility
+  maintainer: Basalt
+  icon: build/icon.png

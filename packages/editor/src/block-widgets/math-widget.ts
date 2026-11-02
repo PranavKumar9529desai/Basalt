@@ -198,7 +198,7 @@ const mathBlockCache = createBoundedCache<string>(256, { contentKeyed: true });
 /** Inline math HTML cache. Key = latex source string. */
 const mathInlineCache = createBoundedCache<string>(256, { contentKeyed: true });
 
-/** Exported so apps/tauri can clear on vault reload or theme change. */
+/** Exported so apps/desktop can clear on vault reload or theme change. */
 export function clearMathCache(): void {
   mathBlockCache.clear();
   mathInlineCache.clear();

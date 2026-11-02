@@ -1,0 +1,59 @@
+import { useState, useCallback, useEffect } from "react";
+import { invoke } from "@workspace/platform";
+import { getSetting } from "../features/settings";
+import type { DayActivity } from "../features/calendar";
+import { openPeriodicNoteAt } from "./usePeriodicNotes";
+/**
+ * Calendar orchestration (cross-feature seam — lives in shared/, ADR-011):
+ * merges settings (dailies folder/format/template), the template engine,
+ * and the workspace `openNote` jump so the presentational CalendarView stays
+ * feature-pure.
+ *
+ * Mirrors `dailies:open-today` (useShellCommands) but for an arbitrary date.
+ */
+export function useCalendar(openNote: (path: string, line?: number) => void) {
+  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [month, setMonth] = useState(() => new Date().getMonth() + 1); // 1-12
+
+  const folder = getSetting("dailyNotesFolder");
+  const dateFormat = getSetting("dailyNoteDateFormat");
+
+  // Activity data for the currently displayed month (fetched from Rust).
+  const [activityMap, setActivityMap] = useState<Record<string, DayActivity>>(
+    {},
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    invoke<Record<string, DayActivity>>("calendar_activity", {
+      parent: folder,
+      dateFormat,
+      year,
+      month,
+    })
+      .then((data) => {
+        if (!cancelled) setActivityMap(data);
+      })
+      .catch((err) => {
+        console.warn(`calendar_activity failed (${year}-${month}):`, err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [folder, dateFormat, year, month]);
+
+  // Open (or create) the daily note for a specific date.
+  const openDate = useCallback(
+    (date: Date) => void openPeriodicNoteAt("daily", date, openNote),
+    [openNote],
+  );
+
+  return {
+    year,
+    month,
+    setYear,
+    setMonth,
+    openDate,
+    activityMap,
+  };
+}

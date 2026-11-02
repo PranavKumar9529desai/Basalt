@@ -6,7 +6,7 @@
 **Date:** 2026-10-14
 **Extends:** [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle and session restore), [ADR-025](../ui-layout/025-split-pane-layout-tree.md) (serializable split layout), [ADR-052](../boot-vault/052-vault-indexing-and-acid-cache.md) (redb cache precedent)
 **Relates to:** [ADR-043](../ui-layout/043-obsidian-style-side-dock.md), [ADR-048](../plugins/048-plugin-workbench-integration-and-runtime.md), [ADR-049](../plugins/049-dynamic-plugin-leaf-types.md), [ADR-054](../boot-vault/054-boot-stage-readiness.md)
-**Layer:** `apps/tauri/src-tauri/src/core/workspace.rs`, `AppState`, tabs persistence, and the per-vault `.basalt/` state directory
+**Layer:** `crates/basalt-napi/src/core/workspace.rs`, `AppState`, tabs persistence, and the per-vault `.basalt/` state directory
 
 ---
 
@@ -21,7 +21,7 @@ load .basalt/workspace.json
 → rewrite the entire document
 ```
 
-`apps/tauri/src-tauri/src/core/workspace.rs::save_workspace` ignores directory and write failures and writes directly to the final path. A crash or competing writer can therefore leave a truncated snapshot or lose an update.
+`crates/basalt-napi/src/core/workspace.rs::save_workspace` ignores directory and write failures and writes directly to the final path. A crash or competing writer can therefore leave a truncated snapshot or lose an update.
 
 Basalt already uses `redb` successfully for `VaultDb` (`ADR-052`). That database is intentionally derived cache data stored outside the vault. `VaultDb::open_or_create` may delete and recreate a corrupt or incompatible database, which is correct for an index that can be rebuilt but is unsafe for user-owned workspace state.
 

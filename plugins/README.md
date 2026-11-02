@@ -29,7 +29,7 @@ plugins/
 ```
 
 `plugins/sdk` and `plugins/host` are members of the root `[workspace]` (alongside
-`crates/basalt-*` and `apps/tauri/src-tauri`); a `cargo test --workspace` /
+`crates/basalt-*` and `crates/basalt-napi`); a `cargo test --workspace` /
 `cargo clippy --workspace` covers them. The guest crates (template/examples/
 harness) are **standalone workspaces** — each has its own `Cargo.lock` and is
 built for `wasm32-wasip2`, so they are NOT part of the root workspace and need
@@ -44,7 +44,7 @@ their own lint/test pass (see Verification).
 - **Capabilities:** each plugin declares needed capabilities in `manifest.json`
   (`vault:read`, `vault:write`, `storage:kv`, `net:http`, `ui:register`, …);
   the host enforces them at the seam (plugin ports in `plugins/host` →
-  `App*Port` adapters in `apps/tauri/src-tauri`). A plugin never gets what it
+  `App*Port` adapters in `crates/basalt-napi`). A plugin never gets what it
   did not declare.
 - **Discovery:** the host finds plugins only under `<vault>/.basalt/plugins/<id>/`
   where the directory name MUST equal the manifest `id`. Version + capability

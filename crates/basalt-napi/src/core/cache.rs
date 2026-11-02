@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use basalt_vault::VaultDb;
-use crate::tauri::Manager;
+use crate::host::Manager;
 
 use crate::app_state::AppState;
 use crate::config::{load_config, save_config};
@@ -25,7 +25,7 @@ fn db_filename(vault_path: &str) -> String {
     format!("{}_{:08x}.redb", folder_name, djb2_hash(vault_path))
 }
 
-pub(crate) fn db_path(app: &crate::tauri::AppHandle, vault_path: &str) -> PathBuf {
+pub(crate) fn db_path(app: &crate::host::AppHandle, vault_path: &str) -> PathBuf {
     app.path()
         .app_cache_dir()
         .expect("app cache dir unavailable")
@@ -36,7 +36,7 @@ pub(crate) fn db_path(app: &crate::tauri::AppHandle, vault_path: &str) -> PathBu
 /// Boot-path cache probe: the cached note count when the redb cache is
 /// readable, `None` otherwise (missing/corrupt → cold boot). One open; the
 /// full populate stays on the background lane.
-pub fn cached_note_count(app: &crate::tauri::AppHandle, vault_path: &str) -> Option<u64> {
+pub fn cached_note_count(app: &crate::host::AppHandle, vault_path: &str) -> Option<u64> {
     VaultDb::cached_note_count(&db_path(app, vault_path))
 }
 
@@ -46,7 +46,7 @@ pub fn cached_note_count(app: &crate::tauri::AppHandle, vault_path: &str) -> Opt
 pub fn load_cached_vault(
     vault_path: &str,
     state: &AppState,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
     let redb_file = db_path(app, vault_path);
     if !VaultDb::is_valid_database(&redb_file) {
@@ -66,7 +66,7 @@ pub fn load_cached_vault(
     Err("cache missing or invalid".to_string())
 }
 
-pub fn update_last_vault(app: &crate::tauri::AppHandle, vault_path: &str) {
+pub fn update_last_vault(app: &crate::host::AppHandle, vault_path: &str) {
     let mut config = load_config(app);
     config.last_vault = Some(vault_path.to_string());
     save_config(app, &config);
@@ -74,7 +74,7 @@ pub fn update_last_vault(app: &crate::tauri::AppHandle, vault_path: &str) {
 }
 /// Returns the directory where the tantivy search index for `vault_path` is stored.
 /// Uses the same djb2 hash as `db_filename` so the index lives alongside the redb cache.
-pub(crate) fn search_index_dir(app: &crate::tauri::AppHandle, vault_path: &str) -> std::path::PathBuf {
+pub(crate) fn search_index_dir(app: &crate::host::AppHandle, vault_path: &str) -> std::path::PathBuf {
     app.path()
         .app_cache_dir()
         .expect("app cache dir unavailable")

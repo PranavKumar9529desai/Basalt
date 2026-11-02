@@ -99,7 +99,7 @@ modeCompartment.reconfigure(readingModeExtras({...})) → reading mode
 ```
 
 The `EditorView` is never hidden or destroyed (see
-`apps/tauri/src/features/editor/lib/controller/controller.ts` — `setMode()`
+`apps/desktop/src/renderer/features/editor/lib/controller/controller.ts` — `setMode()`
 dispatches `modeCompartment.reconfigure` with `readingModeExtras`). The
 `<Reading>` React component is never mounted. One CM6 view, two extension
 configurations.
@@ -183,7 +183,7 @@ exists.
 
 ### Phase 8: Search preview parity (implemented)
 
-The search-result preview (`apps/tauri/src/features/search/components/PreviewView/`)
+The search-result preview (`apps/desktop/src/renderer/features/search/components/PreviewView/`)
 switched from `previewExtensions()` (dim-mode frontmatter, no DQL/embed/link
 extras) to `readingExtensions()` so it renders with **full reading-mode
 parity**: the interactive frontmatter Properties panel, executing DQL blocks,

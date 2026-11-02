@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from "vitest";
+
+const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
+vi.mock("@workspace/platform", () => ({ invoke: invokeMock }));
+
+// Dynamic import: the module stamps `inline_script`/fonts marks at import
+// time, so the performance spy below must exist first.
+let now = 0;
+vi.spyOn(performance, "now").mockImplementation(() => now);
+// jsdom has no navigation timing; the webview always does, and the
+// responseEnd split is what makes the composite row detectable.
+const NAV_TIMING = {
+  responseEnd: 158.1,
+  domContentLoadedEventEnd: 431,
+  loadEventEnd: 433,
+} as unknown as PerformanceNavigationTiming;
+vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
+  type === "navigation" ? [NAV_TIMING] : [],
+);
+const { buildTtiReportData, ttiMark } = await import("./tti");
+
+/**
+ * Regression cover for the three defects the 2026-10-20 prod report exposed:
+ * - `nav → js_entry` was `js_entry - __basaltStart` (99.5) instead of the
+ *   nav-relative 423.3 — the inline script is not navigation start;
+ * - the bottleneck table ranked `page_load_finished → window_mapped`, a
+ *   composite that re-labelled JS eval + React as a compositor stall;
+ * - `TTI (process est.)` was inferred from an IPC duration, 127 ms off.
+ */
+const ANCHOR_EPOCH_OFFSET = 120;
+
+describe("buildTtiReportData", () => {
+  it("uses nav-relative marks, leaf bottlenecks and an anchored process TTI", async () => {
+    for (const [name, at] of Object.entries({
+      inline_script: 320,
+      js_entry: 423.3,
+      loader_start: 452.5,
+      boot_resolved: 453.7,
+      shell_committed: 594.2,
+      workspace_painted: 629,
+    })) {
+      now = at;
+      ttiMark(name);
+    }
+
+    invokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_tti_marks")
+        return {
+          "rust:setup_enter": 322_960,
+          "rust:page_load_started": 554_580,
+          "rust:page_load_finished": 590_180,
+          "rust:window_mapped": 1_025_420,
+        };
+      if (cmd === "get_nav_marks") return { "rust:nav_started": 545_950 };
+      if (cmd === "get_clock_anchor")
+        return {
+          process_epoch_ms: performance.timeOrigin - ANCHOR_EPOCH_OFFSET,
+          // Same instant seen by Rust: spawn-relative uptime includes the
+          // offset the epoch already carries.
+          uptime_ms: now + ANCHOR_EPOCH_OFFSET,
+          exec_to_main_ms: 120,
+        };
+      throw new Error(`unexpected invoke ${cmd}`);
+    });
+
+    const { md } = await buildTtiReportData({
+      status: "loaded_cache",
+      note_count: 889,
+      timings: {},
+    });
+
+    // Nav-relative truth: 423.3 from responseEnd → js_entry, and the inline
+    // script keeps its own (later) origin.
+    expect(md).toContain("| webview: nav → js_entry (fetch + eval) | 423.3 |");
+    expect(md).toContain(
+      "| webview: inline script → js_entry (module graph eval) | 103.3 |",
+    );
+
+    // The bottleneck table ranks the entry-eval segment, not the composite.
+    const critical = md.slice(
+      md.indexOf("## Critical Path"),
+      md.indexOf("## End-to-end"),
+    );
+    expect(critical).toContain("| nav: responseEnd → js_entry");
+    expect(critical).not.toContain("page_load_finished → window_mapped");
+    expect(critical).not.toContain("nav → js_entry");
+
+    // Spawn timeline puts both domains on one clock (js marks shifted by the
+    // anchor offset used above).
+    expect(md).toContain(
+      `| ${(423.3 + ANCHOR_EPOCH_OFFSET).toFixed(1)} | js_entry | js |`,
+    );
+    expect(md).toContain("| 546.0 | nav_started | rust |");
+
+    // Process TTI is the anchor conversion, not an IPC extrapolation.
+    expect(md).toContain(
+      `| TTI (process, anchored): spawn → painted | ${(629 + ANCHOR_EPOCH_OFFSET).toFixed(1)} |`,
+    );
+
+    // Clock noise never reaches the report as a negative duration.
+    expect(md).not.toContain("| -");
+  });
+});

@@ -1,6 +1,6 @@
 /**
  * Reading-mode link handling (ADR-022). External http(s) links must route
- * through the injected `openExternalLinkFacet` (Tauri system browser) — never
+ * through the injected `openExternalLinkFacet` (host system browser) — never
  * `window.open`, which behaves wrongly inside a WebView. Internal/anchor links
  * and wikilinks keep their existing paths.
  */

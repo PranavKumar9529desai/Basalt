@@ -4,7 +4,7 @@
  * Two surfaces, pinned differently:
  * 1. Barrel — the exact runtime value exports consumers import from
  *    `@workspace/editor`. This is a consumer contract, not an inventory
- *    copy: names are kept when apps/tauri (or packages/views) import them,
+ *    copy: names are kept when apps/desktop (or packages/views) import them,
  *    dropped when no external consumer touches them (they stay reachable
  *    via their home modules for internal tests).
  * 2. Subpaths — each documented `exports` entry must resolve and expose the
@@ -17,7 +17,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as editor from "../../src/index";
 // Type-only subpath surfaces — compile-time proof these specifiers resolve
-// and carry the types apps/tauri imports.
+// and carry the types apps/desktop imports.
 import type { FrontmatterModel as TypesFrontmatter } from "@workspace/editor/types";
 import type { PasteRichChoice as PasteChoiceType } from "@workspace/editor/paste-extension";
 const EXPECTED_VALUE_EXPORTS = [
@@ -85,7 +85,7 @@ describe("@workspace/editor barrel — consumer contract", () => {
   });
 
   it("keeps consumer-facing type exports (compile-time)", () => {
-    // apps/tauri imports these types from the barrel — a rename or drop
+    // apps/desktop imports these types from the barrel — a rename or drop
     // here fails this check at build time, not at runtime.
     expectTypeOf<editor.EditorConfig>().toBeObject();
     expectTypeOf<editor.EditorSettings>().toBeObject();
@@ -119,13 +119,13 @@ describe("@workspace/editor/pure subpath — consumer contract", () => {
 
 describe("@workspace/editor subpath contract — documented entry points", () => {
   it("keeps each documented subpath resolvable", async () => {
-    // Compile-time: apps/tauri imports these types from the subpaths.
+    // Compile-time: apps/desktop imports these types from the subpaths.
     expectTypeOf<TypesFrontmatter>().toBeObject();
     expectTypeOf<PasteChoiceType>().toEqualTypeOf<
       "keep-formatting" | "plain-text"
     >();
 
-    // Watchdog / perf tooling (apps/tauri devBenchmarks).
+    // Watchdog / perf tooling (apps/desktop devBenchmarks).
     const watchdog = await import("@workspace/editor/watchdog");
     expect(watchdog.startWatchdog).toBeTypeOf("function");
     expect(watchdog.stopWatchdog).toBeTypeOf("function");
@@ -141,7 +141,7 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(benchmark.runDeleteHoldIsolationBenchmark).toBeTypeOf("function");
     expect(benchmark.formatBenchmarkReport).toBeTypeOf("function");
 
-    // Table mutations (apps/tauri table controls).
+    // Table mutations (apps/desktop table controls).
     const tables = await import("@workspace/editor/tables");
     expect(tables.insertRowAbove).toBeTypeOf("function");
     expect(tables.insertRowBelow).toBeTypeOf("function");
@@ -157,14 +157,14 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     const navigation = await import("@workspace/editor/table-navigation");
     expect(navigation.tablePositionAtCursor).toBeTypeOf("function");
 
-    // Task signifiers (apps/tauri task markers + create-task modal).
+    // Task signifiers (apps/desktop task markers + create-task modal).
     const signifiers = await import("@workspace/editor/task-signifiers");
     expect(signifiers.parseTaskSignifiers).toBeTypeOf("function");
     expect(signifiers.cycleStatus).toBeTypeOf("function");
     expect(signifiers.statusToCheckboxChar).toBeTypeOf("function");
     expect(signifiers.statusFromCheckboxChar).toBeTypeOf("function");
 
-    // Paste extension (apps/tauri PasteAsPicker + controller types).
+    // Paste extension (apps/desktop PasteAsPicker + controller types).
     const paste = await import("@workspace/editor/paste-extension");
     expect(paste.RGBA_PASTE_DIMS_TYPE).toBeDefined();
     expect(paste.FORMAT_PASTE_MARKER).toBe("application/x-basalt-format-paste");

@@ -57,7 +57,7 @@ fi
 
 # Auto-detect the newest AppImage when none was given.
 if [[ -z "$APPIMAGE" ]]; then
-  APPIMAGE=$(ls -t apps/electron/dist-packages/*.AppImage 2>/dev/null | head -n 1 || true)
+  APPIMAGE=$(ls -t apps/desktop/dist-packages/*.AppImage 2>/dev/null | head -n 1 || true)
 fi
 if [[ -z "$APPIMAGE" || ! -f "$APPIMAGE" ]]; then
   cat >&2 <<EOF

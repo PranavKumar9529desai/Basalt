@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* v4 auto-detects app sources from the CSS location dir; workspace packages
+   are outside that scope and need explicit @source (resolved to absolute
+   paths by the resolve-tailwind-sources vite plugin — relative @source
+   strings are silently dropped by the compiler). */
+@source "../../../../packages/ui/src";
+@source "../../../../packages/editor/src";
+
+/* shadcn color/radius bridge (was tailwind.config.js theme.extend). The
+   --sat-* surface tokens come from the ThemeProvider at runtime. */
+@theme inline {
+  --font-sans: var(--sat-font-sans);
+  --font-mono: var(--sat-font-mono);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+:root {
+  color: var(--sat-text-primary);
+  background-color: var(--sat-surface-1);
+  font-family: var(--sat-font-sans);
+}
+
+/* Window-chrome drag surface for the frameless title bar (Windows/macOS;
+   Linux keeps the native frame, where the property is inert). Replaces the
+   pre-migration toolkit attribute on the header band and mac traffic-light
+   spacer. */
+.basalt-drag-region {
+  -webkit-app-region: drag;
+}
+
+/* ADR-076: Platform window frame clearance (macOS frameless traffic light inset) */
+[data-platform="macos"] .sat-ribbon {
+  padding-top: 36px;
+}
+[data-platform="macos"] .sat-header-band {
+  padding-left: 78px;
+}
+
+/* Native View Transitions (theme change wipe): disable cross-fade so clip-path animates smoothly */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

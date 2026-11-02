@@ -1,122 +1,243 @@
 /**
- * @workspace/platform
- * Abstract platform transport seam between UI and native desktop host (Electron vs Tauri).
- * Strictly decoupled from any desktop framework SDK (CONVENTIONS.md §2.5).
+ * @workspace/platform — the only transport AI features may use to reach the
+ * desktop host.
+ *
+ * Direction of dependency: **apps import packages**, never the reverse. This
+ * module therefore knows nothing about the app: no `apps/` imports, no desktop
+ * framework SDK. It speaks to the preload's `window.basalt` bridge and degrades
+ * to browser APIs when no host is present (tests, web preview).
+ *
+ * Capability groups:
+ * - `invoke` / `listen` — domain commands and push events (Rust core).
+ * - `openUrl` / `openPath` — OS shell escape hatches.
+ * - `clipboard` — text, HTML and image read/write.
+ * - `getCurrentWindow` — window chrome (caption buttons, focus).
  */
 
 export type UnlistenFn = () => void;
 
 export interface PlatformBridge {
+  readonly runtime: "electron" | "web";
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
   listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn>;
-  readonly runtime: "electron" | "tauri" | "web";
 }
 
 declare global {
   interface Window {
     basalt?: {
       invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-      listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<() => void>;
+      listen<T = unknown>(event: string, handler: (payload: unknown) => void): () => void;
       platform?: string;
-    };
-    __TAURI_INTERNALS__?: {
-      invoke?: <T>(cmd: string, args?: unknown) => Promise<T>;
-      transformCallback?: (callback: (payload: unknown) => void) => number;
-      unregisterCallback?: (id: number) => void;
-    };
-    __TAURI__?: {
-      core?: {
-        invoke?: <T>(cmd: string, args?: unknown) => Promise<T>;
-      };
     };
   }
 }
 
-class ElectronBridgeAdapter implements PlatformBridge {
+class ElectronBridge implements PlatformBridge {
   readonly runtime = "electron" as const;
 
   async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-    if (!window.basalt) {
-      throw new Error(`[Platform] Electron bridge 'window.basalt' not available for '${cmd}'`);
-    }
-    return window.basalt.invoke<T>(cmd, args);
+    const bridge = window.basalt;
+    if (!bridge) throw new Error(`[Platform] host bridge unavailable for '${cmd}'`);
+    return bridge.invoke<T>(cmd, args);
   }
 
   async listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
-    if (!window.basalt) {
-      throw new Error(`[Platform] Electron bridge 'window.basalt' not available for '${event}'`);
-    }
-    return window.basalt.listen<T>(event, handler);
-  }
-}
-class TauriInternalsAdapter implements PlatformBridge {
-  readonly runtime = "tauri" as const;
-
-  async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-    const invokeFn = window.__TAURI_INTERNALS__?.invoke ?? window.__TAURI__?.core?.invoke;
-    if (invokeFn) {
-      return invokeFn<T>(cmd, args);
-    }
-    throw new Error(`[Platform:Tauri] Tauri invoke unavailable for '${cmd}'`);
-  }
-
-  async listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
-    const internals = window.__TAURI_INTERNALS__;
-    if (internals?.invoke && internals.transformCallback) {
-      const id = internals.transformCallback((payload) => handler(payload as T));
-      void internals.invoke('plugin:event|listen', { event, handler: id });
-      return () => {
-        if (id && internals.unregisterCallback) {
-          internals.unregisterCallback(id);
-        }
-      };
-    }
-    return () => {};
+    const bridge = window.basalt;
+    if (!bridge) throw new Error(`[Platform] host bridge unavailable for '${event}'`);
+    return bridge.listen(event, handler as (payload: unknown) => void);
   }
 }
 
-class FallbackBridgeAdapter implements PlatformBridge {
+class WebBridge implements PlatformBridge {
   readonly runtime = "web" as const;
 
   async invoke<T = unknown>(cmd: string): Promise<T> {
-    console.warn(`[Platform:Fallback] invoke("${cmd}") called without active desktop bridge.`);
-    return null as unknown as T;
+    throw new Error(`[Platform] no host bridge; cannot invoke '${cmd}'`);
   }
 
-  async listen(_event: string): Promise<UnlistenFn> {
-    console.warn(`[Platform:Fallback] listen("${_event}") called without active desktop bridge.`);
+  async listen<T = unknown>(_event: string, _handler: (payload: T) => void): Promise<UnlistenFn> {
     return () => {};
   }
 }
 
-let activeBridge: PlatformBridge | null = null;
-
-export function setPlatformBridge(bridge: PlatformBridge): void {
-  activeBridge = bridge;
-}
+const bridge: PlatformBridge =
+  typeof window !== "undefined" && window.basalt ? new ElectronBridge() : new WebBridge();
 
 export function getPlatform(): PlatformBridge {
-  if (activeBridge) return activeBridge;
-
-  // Auto-detect Electron environment via window.basalt
-  if (typeof window !== "undefined" && window.basalt) {
-    activeBridge = new ElectronBridgeAdapter();
-    return activeBridge;
-  }
-
-  // Auto-detect Tauri environment via __TAURI_INTERNALS__ or __TAURI__
-  if (typeof window !== "undefined" && (window.__TAURI_INTERNALS__ || window.__TAURI__)) {
-    activeBridge = new TauriInternalsAdapter();
-    return activeBridge;
-  }
-
-  return new FallbackBridgeAdapter();
+  return bridge;
 }
 
-export const platform = {
-  invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => getPlatform().invoke<T>(cmd, args),
-  listen: <T = unknown>(event: string, handler: (payload: T) => void) => getPlatform().listen<T>(event, handler),
-  get runtime() {
-    return getPlatform().runtime;
+/** Invoke a domain command on the native core. */
+export function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return bridge.invoke<T>(cmd, args);
+}
+
+/** Subscribe to a host event. The handler receives the payload, not an envelope. */
+export function listen<T = unknown>(
+  event: string,
+  handler: (payload: T) => void,
+): Promise<UnlistenFn> {
+  return bridge.listen<T>(event, handler);
+}
+
+/**
+ * Convert a vault-relative or absolute path into a URL the renderer can load.
+ * Backed by the privileged `asset://` protocol registered in the host.
+ */
+export function convertFileSrc(filePath: string, protocol = "asset"): string {
+  return `${protocol}://${encodeURIComponent(filePath)}`;
+}
+
+export async function openUrl(url: string): Promise<void> {
+  if (bridge.runtime === "electron") {
+    await bridge.invoke("host_open_url", { url });
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+export async function openPath(path: string): Promise<void> {
+  if (bridge.runtime === "electron") {
+    await bridge.invoke("host_open_path", { path });
+    return;
+  }
+  window.open(`file://${path}`, "_blank", "noopener,noreferrer");
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function fromBase64(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+/** RGBA pixels plus dimensions, normalised by the host's clipboard. */
+export interface ClipboardImage {
+  data: Uint8Array;
+  width: number;
+  height: number;
+}
+
+export const clipboard = {
+  async readText(): Promise<string> {
+    if (bridge.runtime === "electron") {
+      try {
+        return await bridge.invoke<string>("host_clipboard_read_text");
+      } catch {
+        // Image-only clipboard: no text is a valid answer, never an error path
+        // that would surface a native permission prompt.
+        return "";
+      }
+    }
+    try {
+      return await navigator.clipboard.readText();
+    } catch {
+      return "";
+    }
+  },
+
+  async writeText(text: string): Promise<void> {
+    if (bridge.runtime === "electron") {
+      await bridge.invoke("host_clipboard_write_text", { text });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Permission denied; best-effort.
+    }
+  },
+
+  async writeHtml(html: string, fallbackText: string): Promise<void> {
+    if (bridge.runtime === "electron") {
+      await bridge.invoke("host_clipboard_write_html", { html, fallback: fallbackText });
+      return;
+    }
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/html": new Blob([html], { type: "text/html" }),
+          "text/plain": new Blob([fallbackText], { type: "text/plain" }),
+        }),
+      ]);
+    } catch {
+      await this.writeText(fallbackText);
+    }
+  },
+
+  async readImage(): Promise<ClipboardImage | null> {
+    if (bridge.runtime === "electron") {
+      const raw = await bridge.invoke<{ rgba: string; width: number; height: number } | null>(
+        "host_clipboard_read_image",
+      );
+      if (!raw) return null;
+      return { data: fromBase64(raw.rgba), width: raw.width, height: raw.height };
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      const item = items[0];
+      const mime = ["image/png", "image/jpeg", "image/gif", "image/tiff", "image/bmp"].find((t) =>
+        item.types.includes(t),
+      );
+      if (!mime) return null;
+      const bitmap = await createImageBitmap(await item.getType(mime));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0);
+      const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      return {
+        data: new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
+        width: bitmap.width,
+        height: bitmap.height,
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    if (bridge.runtime === "electron") {
+      await bridge.invoke("host_clipboard_write_image", { data: toBase64(bytes) });
+    }
   },
 };
+
+export interface PlatformWindow {
+  show(): Promise<void>;
+  setFocus(): Promise<void>;
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  close(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  /** Window resize (maximize/restore included). Renderer-side, no IPC. */
+  onResized(handler: () => void): Promise<UnlistenFn>;
+}
+
+/** Window chrome for the single workspace window. */
+export function getCurrentWindow(): PlatformWindow {
+  const action = (name: string) => bridge.invoke("host_window", { action: name }).then(() => undefined);
+
+  return {
+    show: () => action("show"),
+    setFocus: () => action("set_focus"),
+    minimize: () => action("minimize"),
+    toggleMaximize: () => action("toggle_maximize"),
+    close: () => action("close"),
+    isMaximized: () => bridge.invoke<boolean>("host_window", { action: "is_maximized" }),
+    onResized: (handler) => {
+      window.addEventListener("resize", handler);
+      return Promise.resolve(() => window.removeEventListener("resize", handler));
+    },
+  };
+}

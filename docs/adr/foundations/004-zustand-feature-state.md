@@ -17,12 +17,12 @@ Use **Zustand** for feature-level state across the app.
 
 Rationale:
 
-- Already the de-facto pattern in every feature store (`apps/tauri/src/features/<name>/store/`) — consistency
+- Already the de-facto pattern in every feature store (`apps/desktop/src/renderer/features/<name>/store/`) — consistency
 - Fine-grained selector subscriptions prevent unnecessary re-renders in large tab sets
 - Low boilerplate: actions and state live in one store definition
 - Works well with the feature folder model — each feature owns its Zustand slice
 
-Each feature's store lives in `apps/tauri/src/features/<name>/store/` or `store.ts`. The store exposes typed slices and selectors. Components subscribe only to the slices they need.
+Each feature's store lives in `apps/desktop/src/renderer/features/<name>/store/` or `store.ts`. The store exposes typed slices and selectors. Components subscribe only to the slices they need.
 
 ## Consequences
 

@@ -3,7 +3,7 @@
 > **Status: refreshed for `da856395`** (`feat(entry): route document opens by content facts`).
 > That change added the native entry layer — `EntryFacts`/`DocumentKind`/`sniff_content`
 > (`crates/basalt-types/src/entry.rs`), `classify_entry`/`open_in_system`
-> (`apps/tauri/src-tauri/src/commands/entry.rs`), the asset leaf (`app-shell/views/AssetView.tsx`,
+> (`crates/basalt-napi/src/commands/entry.rs`), the asset leaf (`app-shell/views/AssetView.tsx`,
 > `packages/ui/src/components/asset-viewer/`), and the display-side extension table
 > `MEDIA_EXTENSION_GROUPS` (`packages/ui/src/lib/media.ts`). It changed **how assets are
 > opened**, not how they are saved, placed or indexed: `commands/assets/**`,
@@ -38,7 +38,7 @@ divergent `match` blocks. The deletion test applies: deleting the legacy `match`
 in `pipeline.rs` and `reorganize.rs` and the `by_note` gate in `rename_attachments.rs`
 removes duplicated rules, and the complexity reappears in exactly one module.
 
-Module wiring, in `apps/tauri/src-tauri/src/commands/assets/mod.rs`:
+Module wiring, in `crates/basalt-napi/src/commands/assets/mod.rs`:
 
 ```rust
 mod naming;
@@ -88,8 +88,8 @@ No caller changes in this step; dedup still uses `all()` until step 3.
 
 ### Step 2 — `naming` module (pure, no IO)
 
-New file `apps/tauri/src-tauri/src/commands/assets/naming.rs`; add `mod naming;` beside
-`mod infer;` in `apps/tauri/src-tauri/src/commands/assets/mod.rs` (L11-14).
+New file `crates/basalt-napi/src/commands/assets/naming.rs`; add `mod naming;` beside
+`mod infer;` in `crates/basalt-napi/src/commands/assets/mod.rs` (L11-14).
 
 ```rust
 pub(crate) const DEFAULT_ATTACHMENT_DATE_FORMAT: &str = "YYYYMMDD";
@@ -141,7 +141,7 @@ from the templates module's `DEFAULT_DATE_FORMAT`.
 `format_date` supports the moment subset `YYYY YY MM M DD D HH H mm m ss s SSS` and
 `[literal]` escapes; every other character is copied through unchanged. It mirrors the
 token set already implemented in TypeScript at
-`apps/tauri/src/features/templates/lib/date-format.ts:67`, restricted to the tokens
+`apps/desktop/src/renderer/features/templates/lib/date-format.ts:67`, restricted to the tokens
 above (no month/day/week names — filenames only).
 
 `type_dir` must not add a third extension table. Extend the existing classifier in
@@ -192,7 +192,7 @@ extensions including an unknown one.
 
 ### Step 3 — `policy` module, and the save pipeline on top of it
 
-New file `apps/tauri/src-tauri/src/commands/assets/policy.rs`; add `mod policy;` in
+New file `crates/basalt-napi/src/commands/assets/policy.rs`; add `mod policy;` in
 `commands/assets/mod.rs`.
 
 ```rust
@@ -288,7 +288,7 @@ a `..` segment, return
 Otherwise return `Ok(Target { dir, stem })`. An empty `stem` after sanitisation is
 impossible (`sanitize_segment` returns `"attachment"`).
 
-Pipeline rewrite — `apps/tauri/src-tauri/src/commands/assets/save/pipeline.rs`:
+Pipeline rewrite — `crates/basalt-napi/src/commands/assets/save/pipeline.rs`:
 
 Scope boundary: do not route placement or naming through `EntryFacts` /
 `classify_entry` (`commands/entry.rs`) — those answer what a file opens as, not where a
@@ -339,7 +339,7 @@ paste lands, and they require reading the file that this pipeline has not writte
 
 ### Step 4 — `reorganize_assets` on the same policy
 
-`apps/tauri/src-tauri/src/commands/assets/reorganize.rs`:
+`crates/basalt-napi/src/commands/assets/reorganize.rs`:
 
 - Delete the local `get` reads, `type_dir_for` (L48-57), `compute_target_dir`
   (L83-110) and `compute_stem` (L112-155); build
@@ -369,7 +369,7 @@ paste lands, and they require reading the file that this pipeline has not writte
 
 ### Step 5 — rename-follow on resolved directories
 
-`apps/tauri/src-tauri/src/commands/notes/rename_attachments.rs`:
+`crates/basalt-napi/src/commands/notes/rename_attachments.rs`:
 
 - Replace the gate at L36-39 (`organization != "by_note"`) with
   `let settings = AttachmentSettings::from_map(settings);`. `renameAttachmentsWithNote`
@@ -393,11 +393,11 @@ paste lands, and they require reading the file that this pipeline has not writte
 
 ### Step 6 — one-time import of the Obsidian plugin's config
 
-New file `apps/tauri/src-tauri/src/commands/assets/obsidian_import.rs`; add
+New file `crates/basalt-napi/src/commands/assets/obsidian_import.rs`; add
 `pub(crate) mod obsidian_import;` in `commands/assets/mod.rs`.
 
 ```rust
-pub(crate) fn import_attachment_management(state: &AppState, vault_root: &Path, app: &tauri::AppHandle);
+pub(crate) fn import_attachment_management(state: &AppState, vault_root: &Path, app: &host::AppHandle);
 pub(crate) fn translate(raw: &serde_json::Value) -> Option<Vec<(String, serde_json::Value)>>;
 ```
 
@@ -432,7 +432,7 @@ pub(crate) fn translate(raw: &serde_json::Value) -> Option<Vec<(String, serde_js
     Otherwise skip it and `eprintln!("[attachments] excludeExtensionPattern not imported: {pattern}")`.
   - Ignore `originalNameStorage`, `excludeSubpaths`, `disableNotification` (no native
     counterpart; documented in step 3 tables).
-- Call site: `apps/tauri/src-tauri/src/commands/boot/set_vault.rs` immediately after
+- Call site: `crates/basalt-napi/src/commands/boot/set_vault.rs` immediately after
   `*state.session.write() = Some(new_session.clone());` (L114), so both the warm
   (`L157`) and cold (`L224`) `settings` clones returned in `BootResult` carry the
   imported values.
@@ -446,14 +446,14 @@ pub(crate) fn translate(raw: &serde_json::Value) -> Option<Vec<(String, serde_js
 
 ### Step 7 — settings surface
 
-- `apps/tauri/src/features/settings/lib/settings-data.ts` DEFAULTS: the attachment block
+- `apps/desktop/src/renderer/features/settings/lib/settings-data.ts` DEFAULTS: the attachment block
   starts at L44 (`attachmentOrganization`, now behind `fileAssociations` at L41); add
   `attachmentPathTemplate: "" as string`, `attachmentNameTemplate: "" as string`,
   `attachmentDateFormat: "YYYYMMDD" as string`,
   `attachmentOverrides: {} as Record<string, { pathTemplate?: string; nameTemplate?: string; dateFormat?: string }>`,
   `attachmentExcludePaths: [] as string[]`,
   `attachmentExcludeExtensions: [] as string[]` directly after `attachmentNaming` (L55).
-- `apps/tauri/src/features/settings/lib/specs/filesLinks.ts` after the
+- `apps/desktop/src/renderer/features/settings/lib/specs/filesLinks.ts` after the
   `attachmentOrganization` row (L47-63): three `type: "text"` rows —
   `attachmentPathTemplate` ("Attachment path template", placeholder
   `${attachmentfolder}/${notename}`), `attachmentNameTemplate` ("Attachment name
@@ -461,7 +461,7 @@ pub(crate) fn translate(raw: &serde_json::Value) -> Option<Vec<(String, serde_js
   date format", placeholder `YYYYMMDD`). Each description lists the tokens from step 2.
   Amend the `attachmentFolder` and `attachmentOrganization` descriptions with "ignored
   while a path template is set".
-- No IPC or call-site changes: both commands keep their Tauri signatures; the frontend
+- No IPC or call-site changes: both commands keep their host signatures; the frontend
   reads the imported values from `BootResult.settings` as today.
 
 ## Critical files & anchors
@@ -470,14 +470,14 @@ pub(crate) fn translate(raw: &serde_json::Value) -> Option<Vec<(String, serde_js
   `rebuild_indices` L83, `upsert` L112, `remove` L173; add the hash bucket here only.
   Its sibling `file_type.rs` gains `FileType::dir_name` and `infer_file_type_by_ext`
   (step 2) so the class list stays in one place.
-- `apps/tauri/src-tauri/src/commands/assets/save/pipeline.rs` — `attachment_policy`
+- `crates/basalt-napi/src/commands/assets/save/pipeline.rs` — `attachment_policy`
   L31-53 and both `match` blocks are the code being replaced; `save_attachment_impl`
   L58 is the single seam every paste path crosses.
-- `apps/tauri/src-tauri/src/commands/assets/reorganize.rs` — the duplicated rule set
+- `crates/basalt-napi/src/commands/assets/reorganize.rs` — the duplicated rule set
   (L48-155) that must be deleted, not kept in parallel.
-- `apps/tauri/src-tauri/src/commands/notes/rename_attachments.rs` — L36-39 gate and
+- `crates/basalt-napi/src/commands/notes/rename_attachments.rs` — L36-39 gate and
   L52-66 asset scan; the lock-across-rename structure is what step 5 changes.
-- `apps/tauri/src-tauri/src/commands/boot/set_vault.rs` — L114 is the only place where
+- `crates/basalt-napi/src/commands/boot/set_vault.rs` — L114 is the only place where
   a vault becomes current, so the import runs there.
 
 ## Verification
@@ -486,16 +486,16 @@ Every step compiles and the existing suite passes before the next begins.
 
 1. `cd /home/pranav/Projects/Basalt && cargo test -p basalt-vault asset_index` — unit
    tests from step 1 (hash lookup, round-trip).
-2. `cd /home/pranav/Projects/Basalt && cargo test -p tauri naming` and
-   `cargo test -p tauri policy` — template/date/precedence tests from steps 2-3.
-3. `cd /home/pranav/Projects/Basalt && cargo test -p tauri save`
+2. `cd /home/pranav/Projects/Basalt && cargo test -p basalt-napi naming` and
+   `cargo test -p basalt-napi policy` — template/date/precedence tests from steps 2-3.
+3. `cd /home/pranav/Projects/Basalt && cargo test -p basalt-napi save`
    — the rewritten `save/mod.rs` tests still assert `_attachments/pic.png`,
    `_attachments/report/scan.pdf`, `notes/report.png`, `projects/_attachments/report.png`,
    `_attachments/cover.png`, `photo.png` for the legacy settings, plus the new
    folder-scoped dedup case: same bytes into `a.md` and `b.md` with `by_note` produce
    two files.
-4. `cd /home/pranav/Projects/Basalt && cargo test -p tauri reorganize`
-   and `cargo test -p tauri rename` — including the new template-based reorganize test
+4. `cd /home/pranav/Projects/Basalt && cargo test -p basalt-napi reorganize`
+   and `cargo test -p basalt-napi rename` — including the new template-based reorganize test
    and the existing `rename` test that asserts `_attachments/b/logo.png` →
    `_attachments/renamedB/logo.png` and the embed rewrite.
 5. `cd /home/pranav/Projects/Basalt && bun run lint:rust` (clippy `-D warnings` + whole
@@ -546,7 +546,7 @@ Every step compiles and the existing suite passes before the next begins.
   first-seen name; the plugin's md5-keyed `originalNameStorage` is not imported. If
   that history is required, import it into an `attachmentOriginalNames` map keyed by
   md5 and resolve `${originalname}` through it in `NamingContext`.
-- **chrono availability**: `apps/tauri/src-tauri/Cargo.toml:57` has `chrono = "0.4"`
+- **chrono availability**: `crates/basalt-napi/Cargo.toml:57` has `chrono = "0.4"`
   with default features, so `Local::now()` is available in the command layer. If a
   test needs a fixed clock, pass `now` explicitly (all resolver functions already take
   it as a parameter). If `Local` resolution panics in a headless CI container, fall

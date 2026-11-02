@@ -2,7 +2,7 @@
 
 - **Status:** Accepted & Implemented (2026-10-06); merged with the indexing half of ADR-042 (2026-10-09)
 - **Extends / Replaces:** ADR-042 (2026-09-09 — its persistence half, the `BSLT` bincode dump, was deleted), [ADR-038](038-instant-two-tier-boot-and-decoupled-indexing.md) (two-tier boot)
-- **Layer:** `crates/basalt-vault` (`indexer.rs`, `db.rs`, `leaf.rs`) + `crates/basalt-graph/src/graph.rs`, and `apps/tauri/src-tauri` (`core/cache.rs`, `core/indexing.rs`, `commands/boot.rs`)
+- **Layer:** `crates/basalt-vault` (`indexer.rs`, `db.rs`, `leaf.rs`) + `crates/basalt-graph/src/graph.rs`, and `crates/basalt-napi` (`core/cache.rs`, `core/indexing.rs`, `commands/boot.rs`)
 
 ---
 

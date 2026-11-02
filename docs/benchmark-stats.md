@@ -285,3 +285,124 @@ Notes and limits:
 - The app-level `dev:bench:all` / `dev:editor-benchmark` run still needs a
   `build:debug:quick:bench` pass in the Tauri shell; this section records the
   engine measurement only.
+
+---
+
+## 12. Electron 25k baseline (2026-11-02, ADR-091)
+
+First measurement of the **Electron + `napi-rs`** build at the target vault size.
+Everything above this section was measured on the Tauri/CEF shell and stays
+historical — do not compare across shells.
+
+- Runtime: Electron `45.2.1`, Chromium in-process Node main, release addon
+  (`cargo build -p basalt-napi --release`, `mimalloc`, `local_dynamic_tls`).
+- Renderer: production bundle (`apps/desktop` `vite build`) served over HTTP — no
+  HMR, no dev-server overhead.
+- Host: Linux x86_64, 16 cores (Rayon pool = 15 threads, niceness 10).
+- Vault: `/home/pranav/Documents/temp_vault_1` — **25,034 notes**, 194 MB,
+  warm (`.redb` + Tantivy index present).
+- Harness: `scripts/bench/resource-report.ts` (process tree PSS/PSS-per-type,
+  CDP counter deltas), `scripts/bench/core-report.mjs` (core-only boot/index/
+  search/RSS), 10 s sampling windows.
+
+### 12.1 Idle footprint — 25k notes, warm cache
+
+| Metric | Value |
+|---|---|
+| **PSS total** | **435.8 MB** (RSS 843.6 MB) |
+| **Processes** | **7** (main, renderer, GPU, network service, 3 Chromium helpers) |
+| CPU during the 10 s window | 0.16 s (1.6 % of one core) |
+| Renderer JS heap | ~74 MB used / ~90 MB total |
+| Renderer DOM nodes | 1,510 |
+
+| Process type | PSS | Share |
+|---|---:|---:|
+| browser (main, incl. Rust core) | 196.1 MB | 45 % |
+| renderer | 112.7 MB | 26 % |
+| GPU | 68.0 MB | 16 % |
+| network service | 28.2 MB | 6 % |
+| Chromium helpers (3) | 31.0 MB | 7 % |
+
+ADR-091 §6 targeted ~280–350 MB idle with **3** processes. Reality at 25k:
+435.8 MB across 7 — Chromium always brings helpers (GPU + network + zygote
+children) regardless of what the app asks for, so the ADR's process count and
+idle target need correcting rather than the app being "over budget".
+
+`GPU` PSS ranged 68–104 MB between runs in the same session; treat that row as
+±20 % unless a run pins the graph view open.
+
+### 12.2 Boot
+
+| Phase | Value |
+|---|---|
+| Rust `boot_total` (warm cache) | 84.7 ms |
+| — `cache_header_check` | 33.1 ms |
+| — `workspace_db_open` | 51.1 ms |
+| Background cache load | 191.4 ms for 25,034 notes |
+| `set_vault` return (warm cache) | 428 ms; tree readable 755 ms later |
+| `set_vault` return (cold, no cache) | 133 ms (indexing runs detached) |
+| **Cold index, 25,034 notes** (cache deleted, release, 15 Rayon threads) | **15.85 s** — measured from `set_vault` return to the indexer's own `vault://indexing-complete` |
+
+**Measurement note (retracted number).** An earlier draft of this section
+reported `7.42 s` for the cold index. That figure was wrong twice over: the
+harness waited for six 1 s "stable tree" samples (~6 s of padding), and its
+`--cold` flag deleted the cache from `~/.cache/com.basalt.desktop` instead of
+the addon's real cache dir `~/.cache/basalt/`, so the run was warm anyway. The
+tree snapshot is also not a completion signal — a cold index mutates it
+batch-by-batch, so a plateau does not mean finished, and searches issued at
+that point measured CPU contention (p95 ≈ 880 ms) rather than the index. The
+only honest signal is the indexer's `vault://indexing-complete` event; it is
+what produced the 15.85 s figure above.
+
+### 12.3 Search — `search_content`, core round-trip (200 queries)
+
+| p50 | p95 | p99 | max |
+|---:|---:|---:|---:|
+| **5.81 ms** | **9.08 ms** | **11.65 ms** | 89.74 ms |
+
+Against ADR-091's `< 15 ms` target and the search section above (Tauri/CEF,
+4–100 KB notes, 23–28 ms for `nav-same-file`): the Rust path is not the
+bottleneck at 25k. The single 89.74 ms outlier is the first query after the
+index commit; steady state stays under 12 ms at p99.
+
+### 12.4 Core memory across the phases
+
+| Phase | Warm cache | Cold (full index) |
+|---|---:|---:|
+| after `initApp` | 68.7 MB | 73.4 MB |
+| after index/load (25,034 notes) | 162.9 MB | 253.7 MB |
+| after 200 searches | 190.9 MB | 277.3 MB |
+| after `trim_memory()` (`mi_collect`) | 190.7 MB | 277.2 MB |
+
+`trim_memory()` is a no-op once the allocator has already returned the indexer's
+scratch pages; the gap that matters is index-scratch (cold 253.7 MB) vs loaded
+state (warm 162.9 MB), i.e. ~90 MB of transient allocation during a full parse
+that is released when the indexer thread exits.
+
+The flat tree snapshot is 1,642,975 B and reads back in **1.86 ms**; event
+transport reported `{"capacity":64,"dropped":0,"installed":true}` throughout.
+
+### 12.5 Not measured in this run
+
+- **Graph FPS at 25k** — needs the graph view foregrounded; the ADR's
+  "60 FPS locked" claim is still unverified.
+- **Webview TTI** (nav start → first painted frame) — the renderer-side
+  `tti` marks exist, but this run only recorded the Rust half of boot.
+- **Typing/editor latency** — see §11 (windowed preview) and the
+  `dev:editor-benchmark` palette command; neither was run here.
+
+### 12.6 Reproduce
+
+```bash
+# app-level PSS (needs a running instance; add --cdp if launched with
+# --remote-debugging-port=9222)
+bun scripts/bench/resource-report.ts --label 25k-idle --seconds 10 --cdp 9222
+
+# core-only boot + index + search + RSS
+# `--cold` deletes ~/.cache/basalt/<vault>_<hash>.redb and search_<hash>/
+node scripts/bench/core-report.mjs --vault "$VAULT_25K" --cold
+node scripts/bench/core-report.mjs --vault "$VAULT_25K"
+```
+
+`core-report.mjs` waits for `vault://indexing-complete`, not for the tree
+snapshot to stop changing — see the measurement note in §12.2.

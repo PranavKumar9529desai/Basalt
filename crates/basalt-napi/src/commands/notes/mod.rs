@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use serde::Serialize;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::{AppState, FolderSuggestionCache};
 use crate::error::AppResult;

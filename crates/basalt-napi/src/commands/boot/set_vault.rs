@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use basalt_vault::fast_scan_flat_tree;
-use crate::tauri::{Manager, State};
+use crate::host::{Manager, State};
 
 use super::{slim, BootResult};
 use crate::app_state::AppState;
@@ -24,7 +24,7 @@ use crate::watcher::{start_search_flusher, start_watcher};
 /// vault, so this builds the tree once and the walk never starts.
 fn warm_switch_from_cache(
     state: &AppState,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
     vault_path: &str,
 ) -> AppResult<(
@@ -75,7 +75,7 @@ fn warm_switch_from_cache(
 pub async fn set_vault(
     path: String,
     state: State<'_, AppState>,
-    app: crate::tauri::AppHandle,
+    app: crate::host::AppHandle,
 ) -> AppResult<BootResult> {
     let clean_path = basalt_types::path_utils::sanitize_path_for_fs(&path);
     let root =
@@ -102,7 +102,7 @@ pub async fn set_vault(
 async fn perform_set_vault(
     root: std::path::PathBuf,
     state: &AppState,
-    app: &crate::tauri::AppHandle,
+    app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
     generation: u64,
 ) -> AppResult<BootResult> {

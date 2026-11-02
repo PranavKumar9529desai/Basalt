@@ -8,7 +8,7 @@
 //! formats dates itself (single template/date implementation lives in TS).
 
 
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{resolve_parent_dir, write_markdown_note};

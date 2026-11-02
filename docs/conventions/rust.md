@@ -1,10 +1,10 @@
 # Rust Conventions
 
-> Extracted from CONVENTIONS.md §11–§12 (2026-09-14). §11: Tauri backend boundary (apps/tauri/src-tauri/); §12: domain crates (crates/). Full rationale: ADR-023.
+> Extracted from CONVENTIONS.md §11–§12 (2026-09-14). §11: native command boundary (crates/basalt-napi/); §12: domain crates (crates/). Full rationale: ADR-023.
 
-The Tauri backend lives in `apps/tauri/src-tauri/` (`src/lib.rs`, `src/commands/`
-for IPC handlers, `src/core/` for shared infrastructure, `src/error.rs` for the
-command error type). Domain crates under `crates/` (`basalt-types`, `basalt-parser`,
+The native engine lives in `crates/basalt-napi/` (`src/lib.rs` for the `#[napi]`
+exports, `src/commands/` for the command router and handlers, `src/core/` for
+shared infrastructure, `src/error.rs` for the command error type). Domain crates under `crates/` (`basalt-types`, `basalt-parser`,
 `basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-task`, `basalt-search`,
 `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-calendar`,
 `basalt-wasm`) hold the compute; the WASM
@@ -68,12 +68,13 @@ Rules that follow from this:
 - If a query recurs in two or more commands, hoist it into a `Vault` method
   with a name describing the INTENT (what it answers), not the mechanism.
 
-### 11.5 src-tauri module layout
+### 11.5 crates/basalt-napi module layout
 
 - `commands/*.rs` — one file per concern (notes, folders, assets, files, vault,
-  boot, query, search, settings, …). Each `#[tauri::command]` is a thin wrapper;
-  heavy logic lives in a `*_impl` sibling so it is unit-testable without a
-  `State`.
+  boot, query, search, settings, …). Every command is reachable through the
+  single router (`commands/router.rs::{route_invoke, route_invoke_binary}`) and
+  stays a thin wrapper; heavy logic lives in a `*_impl` sibling so it is
+  unit-testable without a `State`.
 - `core/` — shared application infrastructure (`app_state`, `cache`, `config`,
   `watcher`, `workspace`). Re-exported at the crate root (`pub use core::*`) so
   established `crate::cache` paths stay stable.

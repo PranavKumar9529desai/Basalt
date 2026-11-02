@@ -4,10 +4,10 @@
   readiness devices are deleted; §6 records the landed shape.
 - **Date:** 2026-10-09
 - **Extends:** ADR-038 (Two-Tier Boot), ADR-052 (Vault Indexing & ACID Cache)
-- **Layer:** `apps/tauri/src-tauri/src/core/app_state.rs`, `commands/boot.rs`,
+- **Layer:** `crates/basalt-napi/src/core/app_state.rs`, `commands/boot.rs`,
   `commands/vault/mod.rs`, `core/watcher.rs`, `lib.rs` (Rust);
-  `apps/tauri/src/features/vault/hooks/useVaultTree.ts`,
-  `apps/tauri/src/routes/index.tsx` (frontend)
+  `apps/desktop/src/renderer/features/vault/hooks/useVaultTree.ts`,
+  `apps/desktop/src/renderer/routes/index.tsx` (frontend)
 
 ---
 

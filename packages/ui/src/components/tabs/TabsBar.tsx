@@ -141,7 +141,6 @@ export function TabsBar({
   return (
     <div
       role="tablist"
-      data-tauri-drag-region=""
       aria-label="Open tabs"
       tabIndex={-1}
       // No z-index here: the bar background must stay BELOW the shell's

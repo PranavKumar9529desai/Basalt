@@ -5,7 +5,7 @@
 //! Obsidian. Nodes are placed in array order by z-index (first = bottom,
 //! last = top). Groups are nodes whose content renders behind other nodes.
 //!
-//! The crate is self-contained: no Tauri, no basalt-types, no business state.
+//! The crate is self-contained: no host runtime, no basalt-types, no business state.
 //! It is the contract between `.canvas` files on disk and every canvas
 //! feature, and doubles as the interoperability surface for files created by
 //! Obsidian or any other JSON Canvas implementation.

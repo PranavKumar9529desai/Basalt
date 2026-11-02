@@ -5,7 +5,7 @@
 //! modules: `notes`, `folders`, `assets`.
 
 use std::path::Path;
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};

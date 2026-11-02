@@ -2,7 +2,7 @@
 
 Lossless round-trip engine for the Obsidian kanban-plugin board format
 (ADR-042): parse a board note's markdown into a typed model and serialize it
-back byte-identical. Self-contained Rust core — no Tauri, no business state,
+back byte-identical. Self-contained Rust core — no host runtime, no business state,
 no vault access; the `features/kanban/` leaf owns the UI and drives this crate
 as the board's "StateManager".
 

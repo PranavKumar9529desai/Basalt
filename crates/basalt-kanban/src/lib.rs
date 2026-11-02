@@ -5,7 +5,7 @@
 //! parse the board markdown into a typed model ([`types`]), serialize the
 //! model back with round-trip fidelity ([`serialize`]).
 //!
-//! Self-contained: no Tauri, no business state, no vault access. Field
+//! Self-contained: no host runtime, no business state, no vault access. Field
 //! parsing is line-based by design — the fused `task_scan` has no
 //! heading/lane concept, so a dedicated parser owns board structure and
 //! `task_scan` output is reused only where applicable (card status/tags

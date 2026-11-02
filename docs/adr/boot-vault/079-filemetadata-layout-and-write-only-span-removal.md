@@ -116,7 +116,7 @@ src/task_scan/{signifiers.rs, tests.rs}, src/frontmatter/walk.rs, src/lib.rs,
 src/utf16.rs, Cargo.toml}` (deleted `src/metadata/block_ids.rs`,
 `src/metadata/headings_tags.rs`, `src/sections.rs`), and consumer adjustments in
 `basalt-vault`, `basalt-graph`, `basalt-tables`, `basalt-task`, and
-`apps/tauri/src-tauri`.
+`crates/basalt-napi`.
 
 Verified: `std::mem::size_of` measurements; bincode and JSON round-trips;
 `cargo clippy --workspace -D warnings`; the full workspace test suite; `oxlint`;

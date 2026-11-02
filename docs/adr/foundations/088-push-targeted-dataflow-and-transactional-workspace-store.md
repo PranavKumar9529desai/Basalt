@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-Basalt's state management and dataflow model (`apps/tauri/src/shared/AppProvider.tsx`, `apps/tauri/src/shared/useWorkspace.ts`, and `apps/tauri/src/features/tabs/store/`) suffered from architectural broadcast anti-patterns that degraded UI responsiveness:
+Basalt's state management and dataflow model (`apps/desktop/src/renderer/shared/AppProvider.tsx`, `apps/desktop/src/renderer/shared/useWorkspace.ts`, and `apps/desktop/src/renderer/features/tabs/store/`) suffered from architectural broadcast anti-patterns that degraded UI responsiveness:
 
 1. **Monolithic `AppContext` Cascade (`AppProvider.tsx:237-254`):**
    `useWorkspaceState` instantiated an un-memoized object literal combining vault `treeNodes`, `visibleNodes`, `activeNote`, `activeNoteTab`, `selection`, `mutations`, `openNote`, and `createNoteFromQuery`. Whenever a user switched tabs, focused an editor, or expanded a folder, `AppContext` distributed a new reference to **every view in the app shell**. This triggered unnecessary virtual DOM reconciliations across `FileExplorerView`, `BacklinksView`, `NoteProperties`, `Overlays`, and `WorkspaceLayout`.

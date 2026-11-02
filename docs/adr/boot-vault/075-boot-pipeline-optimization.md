@@ -19,7 +19,7 @@ In `crates/basalt-vault/src/tree/build.rs:113-178` (`fast_scan_flat_tree`), cold
 - **Total Cold Scan Time:** 340ms–450ms of pure disk wait.
 
 ### 2. Active Note WASM Compile Stalling First Paint (15ms–35ms)
-In `apps/tauri/src/routes/index.tsx`, when restoring a previous session with an open note:
+In `apps/desktop/src/renderer/routes/index.tsx`, when restoring a previous session with an open note:
 - `shouldPrefetchEditor(boot)` called `prefetchEditorChunk()`, pulling the JS chunk.
 - However, `initFrontmatterWasm()` (compiling `frontmatter.wasm`, 384 KB) was only initiated after React mounted `<EditorView>` and called `controller.showTab()` via `Promise.all([readFile, initWasm])`.
 - While reading note markdown from disk took ~1.5–3ms, compiling and instantiating WASM in Chromium/CEF took **15ms–35ms**, directly stalling the first paint of the active note.
@@ -28,7 +28,7 @@ In `apps/tauri/src/routes/index.tsx`, when restoring a previous session with an 
 When `<Shell>` committed on Frame 1, `packages/ui/src/components/dock/DockPanel.tsx` applied `visibility: hidden` and `width: 0` to the collapsed right dock.
 - In Chromium/CEF (Blink LayoutNG), **`visibility: hidden` does not omit elements from layout generation**. Blink traversed 180–320 DOM nodes in the collapsed right dock, shaping text with HarfBuzz, resolving CSS custom properties, and calculating flexbox constraints inside a zero-width container during the synchronous `forceLayoutFlush()`.
 ### 4. CodeMirror & Editor Bundle Leaking into Frame 0 (2.27 MB JS Parsed)
-In `apps/tauri/src/main.tsx:60`, `bundle fetch+eval` currently measures 80ms–150ms.
+In `apps/desktop/src/renderer/main.tsx:60`, `bundle fetch+eval` currently measures 80ms–150ms.
 Auditing the production bundle reveals that `routes/__root.tsx` and `routes/index.tsx` imported barrels from `features/editor`. These barrel re-exports caused Rollup to statically link `editor-controller.js` (425 KB) and `codemirror-vendor.js` (390 KB) directly into the entry evaluation graph. Total uncompressed JS parsed and compiled by V8 before `main.tsx` executes line 1 was **2.27 Megabytes**.
 
 ### 5. Disabled Wasmtime Disk Caching & CPU Saturation
@@ -65,7 +65,7 @@ In `crates/basalt-vault/src/tree/build.rs`:
 - **Parallel Walk Evaluation:** Evaluated `WalkBuilder::build_parallel()`. On real-vault benchmarks with flat directory layouts (e.g. 25,000 notes in root), kernel directory enumeration of a single directory descriptor is single-threaded; work-stealing parallelism provided no speedup (74–78ms parallel vs 68–73ms sequential) while adding thread synchronization overhead. Sequential single-pass traversal keeps the codebase simple, deterministic, and free of concurrency primitives.
 - **Performance:** Cold vault scan time on 25k notes drops from **~140ms down to ~79ms** (~90ms Tier 1 cold boot), and avoids 4.5+ seconds of synchronous disk stalls when page cache is cold.
 ### 2. Gated Parallel Frontmatter WASM Pre-Warming
-In `apps/tauri/src/routes/index.tsx`:
+In `apps/desktop/src/renderer/routes/index.tsx`:
 - Immediately following `boot_resolved`, when `shouldPrefetchEditor(boot)` is true, pre-warm the WASM parser in parallel with React mounting:
   ```ts
   if (shouldPrefetchEditor(boot)) {
@@ -103,7 +103,7 @@ We evaluate and reject fusing `boot` (JSON) and `get_vault_tree` (binary BTRE) i
 - **Performance:** Cuts initial entry JavaScript evaluated on boot from **2.27 MB down to ~1.0 MB (a 56% reduction)**, saving **60ms–100ms** of V8 bytecode parsing and Ignition compilation on startup.
 
 ### 6. Wasmtime Disk Caching & Post-Paint JIT Compilation Pacing
-In `plugins/host/src/engine.rs` and `apps/tauri/src-tauri/src/commands/boot/perform.rs`:
+In `plugins/host/src/engine.rs` and `crates/basalt-napi/src/commands/boot/perform.rs`:
 - Explicitly enable Wasmtime disk caching using the application cache directory (`app_cache_dir().join("wasm_cache")`). On warm boots, compiled machine code loads in **<2ms**, bypassing Cranelift compilation entirely.
 - Defer initial guest plugin host compilation until **after Frame 1 paints** (in the idle window).
 - **Performance:** Frees 100% of CPU core capacity during the 0–300ms window, saving **100ms–250ms of CPU contention on launch**.

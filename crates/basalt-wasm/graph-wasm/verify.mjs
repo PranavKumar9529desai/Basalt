@@ -1,4 +1,4 @@
-// Headless proof: load a wasm artifact directly (no browser/Tauri) and drive the
+// Headless proof: load a wasm artifact directly (no browser/host) and drive the
 // C-ABI surface the web worker uses. Verifies the Rust -> wasm -> JS path for
 // both build modes:
 //  - graph_seed: synthetic graph generated in wasm (fallback path)
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const COMMITTED_ARTIFACT = fileURLToPath(
   new URL(
-    "../../../apps/tauri/src/features/graph/components/graph_sim.wasm",
+    "../../../apps/desktop/src/renderer/features/graph/components/graph_sim.wasm",
     import.meta.url,
   ),
 );

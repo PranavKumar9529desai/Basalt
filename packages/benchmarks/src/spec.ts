@@ -10,7 +10,7 @@
 import type { StatRow } from "./harness";
 
 /** Platform verbs a mount may need. Implemented once in the app layer
- *  (Tauri IPC + useTabsStore), faked in headless tests. The kernel wraps
+ *  (host IPC + useTabsStore), faked in headless tests. The kernel wraps
  *  these to track every resource a tier opens, so cleanup is guaranteed. */
 export interface MountHook {
   /** Vault instant-create + write content + open the tab. Returns the path. */

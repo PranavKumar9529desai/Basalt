@@ -19,7 +19,7 @@ decisions.
 | **`AGENTS.md`** (this file)                    | Every session                                                           | ✅ yes — keep lean  |
 | [`CONVENTIONS.md`](./CONVENTIONS.md)           | **Every session — pre-flight** (mandatory before planning/editing code) | ✅ yes — mandatory  |
 | [`root README.md`](./README.md)                | Human orientation / quick start                                         | ⚠️ on demand        |
-| [`apps/tauri/AGENTS.md`](apps/tauri/AGENTS.md) | Working inside `apps/tauri/` (app-layer rules)                          | ⚠️ auto via nesting |
+| [`apps/desktop/AGENTS.md`](apps/desktop/AGENTS.md) | Working inside `apps/desktop/` (app-layer rules)                          | ⚠️ auto via nesting |
 | [`CONTEXT.md`](./CONTEXT.md)                   | Domain vocabulary — naming anything new                                 | ⚠️ on demand        |
 | [`docs/conventions/`](./docs/conventions/)     | Detailed Rust, frontend utils, file-org, or testing standards           | ⚠️ on demand        |
 
@@ -63,7 +63,8 @@ barrels.
 ---
 ## What We're Building
 
-**Basalt** — an Obsidian-class desktop Markdown workspace. Tauri (Rust) backend, React frontend.
+**Basalt** — an Obsidian-class desktop Markdown workspace. Electron host + Rust core
+(`napi-rs`) backend, React frontend.
 
 The bar is Obsidian, and then beat it: sub-16ms input latency, <800ms TTI, <150ms search on 5k notes. Every change is measured against that feel. When in doubt, prefer the approach that keeps the app fast.
 
@@ -78,7 +79,9 @@ Guiding principles (expanded in `CONVENTIONS.md` §0):
 ## Current State
 
 The core Obsidian-class desktop architecture is established and active:
-- **CEF runtime**: Tauri 3-alpha + CEF runtime across Linux, macOS, and Windows.
+- **Desktop runtime**: Electron (main + preload + renderer) with the Rust engine
+  loaded in-process as a Node-API addon (`crates/basalt-napi` → `libbasalt.node`),
+  across Linux, macOS, and Windows (ADR-091).
 - **4-layer architecture**: Uncontrolled CM6 editor, split layout tree, and registry-driven workbench (`viewRegistry` + `leafRegistry`).
 - **Native search**: Tantivy BM25 full-text + Nucleo fuzzy search in Rust (`crates/basalt-search`).
 - **Knowledge views**: WebGL2/WASM Graph, Infinite Canvas, Native Drawing, Kanban, and Calendar.
@@ -121,29 +124,33 @@ Four layers. Dependencies flow downward only. No cycles.
 │                     keybindings/, theme/, views/,   │
 │                     graph/, benchmarks/             │
 │                     Primitives + registries.        │
-│  🚫 No Tauri, no business state, no IPC (ui/)       │
+│  🚫 No host runtime, no business state, no IPC (ui/) │
 └─────────────────────────────────────────────────────┘
 ```
 
-| Layer          | Location                    | Responsibility                                         | Tauri?   |
-| -------------- | --------------------------- | ------------------------------------------------------ | -------- |
+| Layer          | Location                    | Responsibility                                         | Host I/O? |
+| -------------- | --------------------------- | ------------------------------------------------------ | --------- |
 | **Primitives** | `packages/ui/`              | Visual components. Props in, DOM out.                  | 🚫 Never |
-| **Features**   | `apps/tauri/src/features/`  | State, hooks, business logic, IPC. One per domain.     | ✅ Yes   |
-| **Shared**     | `apps/tauri/src/shared/`    | Cross-feature orchestration. Imports from 2+ features. | ✅ Yes   |
-| **Shell**      | `apps/tauri/src/app-shell/` | Layout composition. Thin glue only.                    | ✅ Yes   |
+| **Features**   | `apps/desktop/src/renderer/features/`  | State, hooks, business logic, IPC. One per domain.     | ✅ Yes   |
+| **Shared**     | `apps/desktop/src/renderer/shared/`    | Cross-feature orchestration. Imports from 2+ features. | ✅ Yes   |
+| **Shell**      | `apps/desktop/src/renderer/app-shell/` | Layout composition. Thin glue only.                    | ✅ Yes   |
 
 **Litmus test:** Can this render in an empty `index.html` with zero backend?
 
 - Yes → `packages/ui/`
-- No, it's one domain → `apps/tauri/src/features/`
-- No, it wires 2+ features → `apps/tauri/src/shared/`
-- It's layout/chrome → `apps/tauri/src/app-shell/`
+- No, it's one domain → `apps/desktop/src/renderer/features/`
+- No, it wires 2+ features → `apps/desktop/src/renderer/shared/`
+- It's layout/chrome → `apps/desktop/src/renderer/app-shell/`
 
 ### Current directory structure
 
 ```
-apps/tauri/src/
-├── app-shell/              ← Layout composition (thin glue)
+apps/desktop/
+├── src/main/               ← Electron host: window, asset protocol, RPC dispatch
+├── src/preload/            ← contextBridge → `window.basalt` (the only host surface)
+├── electron-builder.yml    ← packaging: dist/** + native addon as extraResource
+└── src/renderer/           ← React app (everything below)
+    ├── app-shell/          ← Layout composition (thin glue)
 │   ├── Boot.tsx            ← One-time boot; settings + tab restore run in the
 │   │                          route loader, before the first render (ADR-038)
 │   ├── Ribbon.tsx            (far-left quick-access bar; Obsidian lexicon)
@@ -196,7 +203,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 
 ### 🚫 UI components MUST be dumb (stateless/presentational)
 
-Components in `packages/ui/` MUST NOT: call `invoke()`, fetch data, manage business state, import from `apps/tauri/`, import from `@tauri-apps/*`.
+Components in `packages/ui/` MUST NOT: call `window.basalt.invoke()`, fetch data, manage business state, import from `apps/desktop/`, import from `electron`.
 
 They MAY contain: internal UI state (hover, open/close), refs for DOM measurement, event handlers that call prop callbacks.
 
@@ -213,7 +220,7 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 - **Standard layout**: `lib/commands.ts` for commands; `lib/` for non-component context/helpers; named exports only (no `export default`)
 - **Shared path utilities**: always use `{ basename, dirname, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing (machine-enforced by `basalt/no-adhoc-path-parsing`)
 - **Shared formatting utilities**: use `{ formatSize, formatRelativeTimestamp, formatDateDisplay }` from `@workspace/ui` (`src/lib/format.ts`) rather than hand-rolling timestamp / relative time formats or calling impure `new Date()` directly during render
-- **Lifecycle subscriptions & disposables**: use `useDisposables()` or `DisposableStore` from `@workspace/ui` (`src/lib/disposable.ts`) for registering event listeners and Tauri unlisten callbacks to ensure clean LIFO teardown without memory leaks
+- **Lifecycle subscriptions & disposables**: use `useDisposables()` or `DisposableStore` from `@workspace/ui` (`src/lib/disposable.ts`) for registering event listeners and host event-unsubscribe callbacks to ensure clean LIFO teardown without memory leaks
 
 ---
 
@@ -270,11 +277,11 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
 ## 7. Commands
 
 ```bash
-bun run dev          # Start Tauri dev server (repo root)
+bun run dev          # Electron dev harness: vite + main/preload build + window (repo root)
 bun run lint         # Oxlint (repo root)
 bun run test         # Vitest, all projects (repo root)
 bun run lint:rust    # cargo clippy -D warnings && cargo test --workspace
-cd apps/tauri && bunx tsc --noEmit   # TypeScript type-check
+cd apps/desktop && bun run typecheck   # TypeScript (renderer + host configs)
 bun run build:app    # Production build (release Rust, no bundle)
 bun run build:bench  # Bench-enabled production build (VITE_BENCH=1)
 bun run build:debug:quick  # Fast debug build
@@ -306,9 +313,9 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 - **Plugin host**: WASM Component Model runtime (`plugins/host/`).
 ## 9. Cross-Platform Packaging & Windows Runtime Invariants
 
-- 🚫 NEVER assume the Tauri/Cargo bundler ships non-binary runtime assets (`.dat`, `.pak`, `.bin`, `locales/`). Every native runtime file (e.g. CEF `icudtl.dat`, `v8_context_snapshot.bin`, `*.pak`) MUST be explicitly declared in `tauri.conf.json` → `bundle.resources` or staged by `build.rs` behind `#[cfg(windows)]`.
-- 🚫 Changing backend deps, native libs, or the webview runtime without auditing all 3 targets (Linux, macOS, Windows) is a hard error.
-- On Windows release builds `#![windows_subsystem = "windows"]` detaches stdout/stderr: early-boot failures MUST surface via `platform::show_startup_error` (crash log + native dialog, `platform.rs` seam), never a silent exit.
+- 🚫 NEVER assume the packager ships a runtime file implicitly. Everything the app loads at runtime is either inside `apps/desktop/dist/**` (declared in `apps/desktop/electron-builder.yml` → `files`) or the native addon (declared in `extraResources`, because a `.node` binary cannot be `dlopen`ed from inside an asar). Electron's own Chromium assets are shipped by the `electron` dependency — never vendored by hand.
+- 🚫 Changing backend deps, native libs, or the host runtime version without auditing all 3 targets (Linux, macOS, Windows) is a hard error.
+- Windows release builds have no attached console: early-boot failures MUST surface through the host window (`src/main` logs + an error surface the user can see), never a silent exit.
 - Internal paths (note ids, wikilinks, cache keys) MUST use forward-slash virtual paths; native separators only at the OS fs boundary. Rust code MUST use `basalt_types::path_utils::canonicalize` (dunce-backed, strips `\\?\` UNC prefixes) — never bare `Path::canonicalize`.
 - A task touching build config, packaging, or native runtimes is NOT complete until the Windows bundle/CI job passes.
 
@@ -321,31 +328,33 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 | Shared path operations (`basename`, `dirname`, `stemOf`) | `@workspace/ui` (`src/lib/paths.ts`) |
 | Shared formatting (`formatSize`, `formatRelativeTimestamp`) | `@workspace/ui` (`src/lib/format.ts`) |
 | Lifecycle cleanup (`DisposableStore`, `useDisposables`) | `@workspace/ui` (`src/lib/disposable.ts`) |
-| Add tab/pane business logic           | `apps/tauri/src/features/tabs/`                                             |
-| Add editor business logic             | `apps/tauri/src/features/editor/`                                           |
-| Add graph view/leaf UI + engine       | `apps/tauri/src/features/graph/`                                            |
-| Add vault/file-tree business logic    | `apps/tauri/src/features/vault/`                                            |
-| Add calendar leaf (ADR-051)           | `apps/tauri/src/features/calendar/`                                         |
-| Add kanban board (ADR-042)            | `apps/tauri/src/features/kanban/`                                           |
-| Add task widgets (ADR-040)            | `apps/tauri/src/features/tasks/`                                            |
-| Add drawing leaf (ADR-039)            | `apps/tauri/src/features/drawing/`                                          |
-| Add templates/dailies (ADR-029)       | `apps/tauri/src/features/templates/`                                        |
-| Add PDF export (ADR-024)              | `apps/tauri/src/features/export/`                                           |
-| Add asset health audit                | `apps/tauri/src/features/assets/`                                           |
+| Add Electron host logic (window/RPC)  | `apps/desktop/src/main/`                                                               |
+| Add a renderer↔host method            | `apps/desktop/src/preload/` + `crates/basalt-napi/src/commands/router.rs`              |
+| Add tab/pane business logic           | `apps/desktop/src/renderer/features/tabs/`                                             |
+| Add editor business logic             | `apps/desktop/src/renderer/features/editor/`                                           |
+| Add graph view/leaf UI + engine       | `apps/desktop/src/renderer/features/graph/`                                            |
+| Add vault/file-tree business logic    | `apps/desktop/src/renderer/features/vault/`                                            |
+| Add calendar leaf (ADR-051)           | `apps/desktop/src/renderer/features/calendar/`                                         |
+| Add kanban board (ADR-042)            | `apps/desktop/src/renderer/features/kanban/`                                           |
+| Add task widgets (ADR-040)            | `apps/desktop/src/renderer/features/tasks/`                                            |
+| Add drawing leaf (ADR-039)            | `apps/desktop/src/renderer/features/drawing/`                                          |
+| Add templates/dailies (ADR-029)       | `apps/desktop/src/renderer/features/templates/`                                        |
+| Add PDF export (ADR-024)              | `apps/desktop/src/renderer/features/export/`                                           |
+| Add asset health audit                | `apps/desktop/src/renderer/features/assets/`                                           |
 | Add calendar compute (Rust)           | `crates/basalt-calendar/`                                                   |
-| Wire views + tabs + editor together   | `apps/tauri/src/shared/`                                                    |
+| Wire views + tabs + editor together   | `apps/desktop/src/renderer/shared/`                                                    |
 | Register a global keyboard shortcut   | `packages/keybindings/` (keybindings.json)                                  |
-| Add a Tauri command handler           | `apps/tauri/src-tauri/src/lib.rs`                                           |
+| Add a native command handler          | `crates/basalt-napi/src/lib.rs`                                           |
 | Add markdown parsing logic            | `crates/basalt-parser/`                                                     |
 | Add vault/filesystem operations       | `crates/basalt-vault/`                                                      |
 | Add shared Rust domain types          | `crates/basalt-types/`                                                      |
 | Add graph/backlinks compute           | `crates/basalt-graph/`                                                      |
-| Add canvas business logic / rendering | `apps/tauri/src/features/canvas/`                                           |
+| Add canvas business logic / rendering | `apps/desktop/src/renderer/features/canvas/`                                           |
 | Add canvas compute (Rust)             | `crates/basalt-canvas/`                                                     |
 | Add search/indexing compute           | `crates/basalt-search/`                                                     |
-| Add plugin UI / settings / state      | `apps/tauri/src/features/plugins/`                                          |
+| Add plugin UI / settings / state      | `apps/desktop/src/renderer/features/plugins/`                                          |
 | Add plugin host runtime / lifecycle   | `plugins/host/`                                                             |
-| Add plugin port adapters (Tauri app)  | `apps/tauri/src-tauri/src/core/plugins/`                                    |
+| Add plugin port adapters (host app)   | `crates/basalt-napi/src/core/plugins/`                                    |
 | Add plugin leaf UI (third-party pane) | `<plugin>/ui/` (self-contained bundle, ADR-050 — never `shared/`/`App.css`) |
 
 ---

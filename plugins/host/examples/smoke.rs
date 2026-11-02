@@ -1,7 +1,7 @@
 //! Manual smoke harness for `basalt-plugin-host` (ADR-046).
 //!
 //! Boots a real plugins directory through the full host lifecycle and prints
-//! what the app would see, so the plumbing can be exercised without Tauri.
+//! what the app would see, so the plumbing can be exercised without the desktop host.
 //!
 //! ```text
 //! cargo run -p basalt-plugin-host --example smoke

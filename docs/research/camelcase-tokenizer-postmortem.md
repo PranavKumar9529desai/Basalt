@@ -96,7 +96,7 @@ In Tantivy's inverted index format:
 - Emitting multiple tokens with identical full-span byte offsets and identical positions causes the downstream Tantivy postings writer to stall or trigger internal indexing assertions during segment construction.
 
 #### 3. Write-Lock Choke Point
-`feed_tantivy` in `apps/tauri/src-tauri/src/core/indexing.rs` processes batches of notes under a write lock:
+`feed_tantivy` in `crates/basalt-napi/src/core/indexing.rs` processes batches of notes under a write lock:
 ```rust
 let mut search_guard = search_slot.write();
 if let Some(search) = &mut *search_guard {

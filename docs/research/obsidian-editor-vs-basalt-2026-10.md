@@ -1,7 +1,7 @@
 # Obsidian editor vs Basalt — feature and primitive comparison
 
 Date: 2026-10-23 · Obsidian bundle: 1.14.4 recovered (`entry.js`) ·
-Basalt: `packages/editor`, `apps/tauri/src/features/editor`, plugin SDK
+Basalt: `packages/editor`, `apps/desktop/src/renderer/features/editor`, plugin SDK
 
 Evidence rules: every Obsidian claim cites `entry.js` (recovered bundle) or a
 dossier under `obsidian-bundle-recovered/subsystems/`; every Basalt claim cites
@@ -202,9 +202,9 @@ auto-pair, properties-in-document (`entry.js:160545-160585`).
 
 **Basalt.** The settings UI exposes `defaultViewMode`, `readableLineLength`,
 `strictLineBreaks`, `showLineNumbers`, `foldHeading`, `autoPairBrackets`,
-`tabSize`, `vimMode` (`apps/tauri/src/features/settings/lib/specs/editor.ts`),
+`tabSize`, `vimMode` (`apps/desktop/src/renderer/features/settings/lib/specs/editor.ts`),
 but **none of these keys is read outside settings storage** (grep for each key
-in `apps/tauri/src` and `packages` finds only `settings-data.ts`, specs and
+in `apps/desktop/src/renderer` and `packages` finds only `settings-data.ts`, specs and
 contract tests). Basalt also has no `lineNumbers`/gutter extension at all
 (grep for `lineNumbers` in `packages/editor/src` is empty), so
 `showLineNumbers` is not merely unwired — the primitive is missing. `EditorController` builds the extension list once and never
@@ -362,7 +362,7 @@ Guarded commands disappear from the palette because `listCommands` filters on
 `getCommands()` honour `checkCallback`, and the palette filters on it
 (`packages/commands/src/service.ts:78,86,103`) — but there is exactly one coarse
 guard, `hasActiveEditor`, applied to all editor commands
-(`apps/tauri/src/shared/commands/editorCommands.tsx:403`), plus a runtime
+(`apps/desktop/src/renderer/shared/commands/editorCommands.tsx:403`), plus a runtime
 `isEditorEditable()` check in callbacks. No per-command `allowPreview` /
 `allowProperties` metadata or focus-domain distinction.
 

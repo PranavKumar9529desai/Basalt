@@ -2,7 +2,7 @@
  * packages/benchmarks — shared timing + stats primitives for frontend
  * benchmark harnesses (search modal, graph, canvas, drawing leaves).
  *
- * Pure browser code, no Tauri, no business state: features may import this
+ * Pure browser code, no host runtime, no business state: features may import this
  * package freely (the four-layer rule forbids features importing
  * `shared/`, so the shared harness lives here instead).
  *

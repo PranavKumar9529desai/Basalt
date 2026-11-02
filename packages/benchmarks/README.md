@@ -5,7 +5,7 @@ leaf **surface** (search modal, graph, canvas, drawing, editor typing).
 Contributors write one declarative **spec**; a single restoration **driver**
 (kernel) owns rep pacing, paint-gating, statistics, and cleanup — none of the
 timing bookkeeping is visible to the surface author[^2]. Pure browser code, no
-Tauri, no business state: features may import this package freely (the
+host runtime, no business state: features may import this package freely (the
 four-layer rule forbids features importing `shared/`, so the shared harness
 lives here instead).
 
@@ -127,15 +127,15 @@ effect — covered by the package's unit tests against pure fakes.
 
 ## Integration
 
-- **Entries** — `apps/tauri/src/shared/benchmarks/registrations.ts`: one
+- **Entries** — `apps/desktop/src/renderer/shared/benchmarks/registrations.ts`: one
   `registerBenchmark` per surface — `search` (modal), `note-open` (note),
   `graph` (view), `canvas` (note), `drawing` (note). Each `load()`
   dynamically imports the feature's spec. Graph has no synthetic fixture: it
   measures the live vault, one tier, no `skip()` latch. Editor typing is NOT
   here — it is a package-owned bench (`dev:editor-benchmark`), which also
   covers the extension-isolation variant the kernel has no entry for.
-- **Services** — `apps/tauri/src/shared/benchmarks/services.ts` provides
-  `benchServices`, the only Tauri-touching seam (fixture create/save via
+- **Services** — `apps/desktop/src/renderer/shared/benchmarks/services.ts` provides
+  `benchServices`, the only host-touching seam (fixture create/save via
   vault IPC, tab open/close via `useTabsStore`, view routing via
   `routeEntry`).
 - **Commands** — `dev:bench:<id>` per entry + `dev:bench:all` palette

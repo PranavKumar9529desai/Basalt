@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-In `apps/tauri/src-tauri/src/commands/files.rs` (lines 94–103), the markdown autosave choke point executes:
+In `crates/basalt-napi/src/commands/files.rs` (lines 94–103), the markdown autosave choke point executes:
 ```rust
 pub(crate) fn write_note(...) -> AppResult<String> {
     // ... path resolution ...

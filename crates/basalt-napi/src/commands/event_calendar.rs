@@ -4,7 +4,7 @@
 
 
 use serde::Serialize;
-use crate::tauri::State;
+use crate::host::State;
 
 use super::common::{
     canonical_vault_path, index_upsert, register_self_writes, resolve_parent_dir,

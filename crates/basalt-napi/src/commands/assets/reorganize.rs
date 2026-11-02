@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local, TimeZone};
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::register_self_writes;

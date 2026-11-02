@@ -132,7 +132,7 @@ pub enum ObsidianImportStatus {
     NothingToImport,
 }
 
-#[tauri::command] fn plan_obsidian_import(state, force: bool) -> AppResult<ObsidianImportStatus>;
+// router arm: "plan_obsidian_import" -> commands::onboarding::plan_obsidian_import(state, force)
 ```
 
 Check order (fixed): no vault / no `.obsidian/` → `NothingToImport`; record
@@ -199,9 +199,9 @@ crates/basalt-onboarding/
         ├── templates.rs       # folder
         └── core_plugins.rs    # native leaf visibility
 
-apps/tauri/src-tauri/src/core/vault_settings.rs    # Phase A: overlay read/write, atomic save
-apps/tauri/src-tauri/src/commands/onboarding.rs   # read seam + 4 commands + *_impl
-apps/tauri/src/features/onboarding/
+crates/basalt-napi/src/core/vault_settings.rs    # Phase A: overlay read/write, atomic save
+crates/basalt-napi/src/commands/onboarding.rs   # read seam + 4 commands + *_impl
+apps/desktop/src/renderer/features/onboarding/
 ├── components/ObsidianImportToast.tsx
 ├── hooks/useObsidianImport.ts
 └── lib/{commands.ts, summary.ts, types.ts}

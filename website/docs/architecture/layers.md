@@ -37,7 +37,7 @@ Basalt enforces a strict **four-layer architectural model**. Dependencies flow s
 │                     keybindings/, theme/, views/,      │
 │                     graph/, benchmarks/                │
 │                     Primitives + registries            │
-│  🚫 No Tauri, no business state, no IPC (ui/)          │
+│  🚫 No host runtime, no business state, no IPC (ui/)   │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -45,12 +45,12 @@ Basalt enforces a strict **four-layer architectural model**. Dependencies flow s
 
 ## The Four Layers
 
-| Layer          | Location                          | Responsibility                                                | Tauri / IPC Allowed? |
+| Layer          | Location                          | Responsibility                                                | Host IPC Allowed? |
 | :------------- | :-------------------------------- | :------------------------------------------------------------ | :------------------- |
 | **Primitives** | `packages/ui/`, `packages/theme/` | Visual components, design tokens. Props in, DOM out.          | 🚫 Never             |
-| **Features**   | `apps/tauri/src/features/*`       | Business logic, state, hooks, domain IPC. One per domain.     | ✅ Yes               |
-| **Shared**     | `apps/tauri/src/shared/*`         | Cross-feature orchestration. Coordinates 2+ features.         | ✅ Yes               |
-| **Shell**      | `apps/tauri/src/app-shell/*`      | Layout composition, workbench grid, dock mounting. Thin glue. | ✅ Yes               |
+| **Features**   | `apps/desktop/src/renderer/features/*`       | Business logic, state, hooks, domain IPC. One per domain.     | ✅ Yes               |
+| **Shared**     | `apps/desktop/src/renderer/shared/*`         | Cross-feature orchestration. Coordinates 2+ features.         | ✅ Yes               |
+| **Shell**      | `apps/desktop/src/renderer/app-shell/*`      | Layout composition, workbench grid, dock mounting. Thin glue. | ✅ Yes               |
 
 ### The Layer Litmus Test
 
@@ -58,9 +58,9 @@ When deciding where a new file or component belongs, ask:
 _Can this render in an empty `index.html` with zero backend?_
 
 - **Yes** → `packages/ui/`
-- **No, and it belongs to one domain** → `apps/tauri/src/features/<domain>/`
-- **No, and it coordinates two or more features** → `apps/tauri/src/shared/`
-- **It is window chrome, docks, or workbench layout** → `apps/tauri/src/app-shell/`
+- **No, and it belongs to one domain** → `apps/desktop/src/renderer/features/<domain>/`
+- **No, and it coordinates two or more features** → `apps/desktop/src/renderer/shared/`
+- **It is window chrome, docks, or workbench layout** → `apps/desktop/src/renderer/app-shell/`
 
 ---
 
@@ -78,7 +78,7 @@ Features must remain strictly decoupled:
 
 A lower layer must never import from a higher layer:
 
-- `packages/*` cannot import from `apps/tauri/`.
+- `packages/*` cannot import from `apps/desktop/`.
 - `features/*` cannot import from `shared/` or `app-shell/`.
 
 ### 3. Public Feature API via `index.ts`

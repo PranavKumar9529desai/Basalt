@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::assets::{SaveAttachmentResult, Settings};
@@ -9,7 +9,7 @@ use crate::error::{AppError, AppResult};
 use super::pipeline::{read_external, save_attachment_impl};
 
 /// Optional pixel dimensions for a pasted image delivered as raw RGBA bytes
-/// (Tauri clipboard plugin). When present, `data` is re-encoded to PNG before
+/// (host clipboard bridge). When present, `data` is re-encoded to PNG before
 /// saving so the written file is always a decodable image — the Linux plugin
 /// normalizes clipboard images to RGBA, never to file-encoded bytes.
 #[derive(serde::Deserialize)]

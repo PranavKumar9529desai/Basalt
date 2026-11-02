@@ -48,9 +48,9 @@ Regenerate after editing any token or theme file:
 cd packages/theme && bun run build:tokens
 ```
 
-`apps/tauri/src/main.tsx` imports the generated
+`apps/desktop/src/renderer/main.tsx` imports the generated
 `packages/ui/src/styles/globals.css`; the manifest is consumed by
-`apps/tauri/src/app-shell/ThemeProvider.tsx` and the settings Appearance
+`apps/desktop/src/renderer/app-shell/ThemeProvider.tsx` and the settings Appearance
 section ([ADR-030](../../docs/adr/foundations/030-settings-system-architecture.md)).
 
 ## Token families

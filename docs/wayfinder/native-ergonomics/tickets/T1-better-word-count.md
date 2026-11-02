@@ -12,7 +12,7 @@ Show live selected-text word and char counts in StatusBar, falling back to docum
 
 Source: better-word-count by lukeleppan (620,858 downloads). Inspected src/editor/EditorPlugin.ts (ViewPlugin update on Transaction.userEvent select, iterRange over selection) and src/status/StatusBar.ts (debounced 20ms update, getWordCount and getCharacterCount from src/utils/StatUtils, prefix plus metric rows).
 
-Basalt already shows document totals in apps/tauri/src/app-shell/StatusBar.tsx via useActiveNoteStore docStats. Missing: selection-aware override.
+Basalt already shows document totals in apps/desktop/src/renderer/app-shell/StatusBar.tsx via useActiveNoteStore docStats. Missing: selection-aware override.
 
 ## Deliverable
 
@@ -23,4 +23,4 @@ Basalt already shows document totals in apps/tauri/src/app-shell/StatusBar.tsx v
 
 ## Resolution
 
-Implemented `computeSelectionStats` in `apps/tauri/src/features/editor/lib/selectionStats.ts` matching `better-word-count` whitespace-split semantics. Wired into `useActiveNoteStore` as `selectionStats: SelectionStats | null` with 20ms debounced updates in `EditorController.ts` on selection changes. `StatusBar.tsx` dynamically renders selection counts (`selectionStats ?? docStats`) with full characterization tests passing.
+Implemented `computeSelectionStats` in `apps/desktop/src/renderer/features/editor/lib/selectionStats.ts` matching `better-word-count` whitespace-split semantics. Wired into `useActiveNoteStore` as `selectionStats: SelectionStats | null` with 20ms debounced updates in `EditorController.ts` on selection changes. `StatusBar.tsx` dynamically renders selection counts (`selectionStats ?? docStats`) with full characterization tests passing.

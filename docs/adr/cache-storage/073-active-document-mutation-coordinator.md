@@ -10,7 +10,7 @@
 
 Basalt allows mutating note content from external panels (such as clicking a task checkbox in the sidebar task pane, editing properties in a modal, or cycling task status).
 
-In `apps/tauri/src-tauri/src/commands/tasks/mod.rs` (lines 147–180), task toggles are handled via:
+In `crates/basalt-napi/src/commands/tasks/mod.rs` (lines 147–180), task toggles are handled via:
 ```rust
 fn toggle_task_blocking(path: String, line_number: usize, ...) -> AppResult<String> {
     let abs = canonical_md_path(&path)?;

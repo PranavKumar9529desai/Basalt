@@ -2,7 +2,7 @@
 
 - **Status:** Proposed
 - **Deciders:** Basalt Core
-- **Consulted:** `apps/tauri`, `@workspace/editor`, `@workspace/ui`, `packages/views`, `crates/basalt-vault`
+- **Consulted:** `apps/desktop`, `@workspace/editor`, `@workspace/ui`, `packages/views`, `crates/basalt-vault`
 - **Extends:** ADR-077 (Entry Architecture Modernization)
 - **Supersedes:** —
 
@@ -59,7 +59,7 @@ Simultaneously, `prefetchEditorChunk()` finished and mounted `EditorView`. V8 wa
 - Deep-import stores (`features/export/store`, `features/templates/store`) in `Overlays.tsx` and `workspacePersistence.ts`.
 
 ### 2. Zero-Wait Early IPC at Document Head
-In `apps/tauri/index.html` `<head>`:
+In `apps/desktop/index.html` `<head>`:
 - Dispatch `invoke("boot")` immediately at $t=0$.
 - Safely chain tree retrieval after `boot` resolves to guarantee `state.session` availability without racing:
   ```js
@@ -91,5 +91,5 @@ In `apps/tauri/index.html` `<head>`:
 - **Frame Stability:** Eliminates the 267ms Frame 2 $\to$ 3 freeze, maintaining clean 60fps interaction during boot.
 - **Verification:**
   1. `assertCleanEntryPreload` build gate passes with zero leaked editor chunks.
-  2. `bun run check:size` and `bun run lint && cd apps/tauri && bunx tsc --noEmit`.
+  2. `bun run check:size` and `bun run lint && cd apps/desktop && bunx tsc --noEmit`.
   3. `VITE_BENCH=1` boot report written to `/tmp/basalt-reports/tti-report.md`.

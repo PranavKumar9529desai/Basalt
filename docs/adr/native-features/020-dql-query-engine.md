@@ -44,7 +44,7 @@ FROM → WHERE → FLATTEN → [GROUP BY → aggregates] → SORT → LIMIT → 
 
 ### Tauri command thin wrapper
 
-`apps/tauri/src-tauri/src/commands/query.rs` is a 19-line wrapper that maps
+`crates/basalt-napi/src/commands/query.rs` is a 19-line wrapper that maps
 engine errors into the typed `AppError` variant:
 
 ```rust

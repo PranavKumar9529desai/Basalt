@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{canonical_vault_path, ensure_inside_vault};

@@ -65,7 +65,7 @@ function parseCli(): Cli {
   return {
     vault: resolve(vault),
     label: get("label") ?? `${basename(vault)}-${Date.now()}`,
-    binary: resolve(get("binary") ?? "target/release/tauri"),
+    binary: resolve(get("binary") ?? "node_modules/.bin/electron"),
     out: resolve(get("out") ?? "target/mem-attribution"),
     port: Number(get("port") ?? 9222),
     settle: Number(get("settle") ?? 4),

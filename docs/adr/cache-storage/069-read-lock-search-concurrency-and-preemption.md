@@ -8,7 +8,7 @@
 
 ## Context and Problem Statement
 
-Basalt provides native full-text (Tantivy BM25) and fuzzy file search (Nucleo) in `crates/basalt-search`. In `apps/tauri/src-tauri/src/commands/search.rs` (lines 41–52), search execution was historically structured as:
+Basalt provides native full-text (Tantivy BM25) and fuzzy file search (Nucleo) in `crates/basalt-search`. In `crates/basalt-napi/src/commands/search.rs` (lines 41–52), search execution was historically structured as:
 ```rust
 tauri::async_runtime::spawn_blocking(move || {
     let mut search = search_arc.write()?; // <-- EXCLUSIVE WRITE LOCK
@@ -80,5 +80,5 @@ We decouple dynamic matching working memory from the index and introduce **Read-
 - **Commit:** `42a592b1` (`feat(search): implement ADR-069 read-lock concurrency and sequence preemption`)
 - **Thread-Local Scratchpad:** `crates/basalt-search/src/nucleo_scorer.rs` stores `Matcher` in `thread_local! static MATCHER: RefCell<Matcher>`, removing `&mut self` and allowing `search(&self)` across worker threads.
 - **Sequence Preemption:** `crates/basalt-search/src/search_state.rs` maintains `search_seq: AtomicU64` with `next_search_seq()` and `is_superseded(seq)`. Cooperative checks in candidate filtering abort obsolete queries within <1ms.
-- **Shared Read Lock:** `apps/tauri/src-tauri/src/commands/search.rs` uses `search_arc.read()`, eliminating write lock contention with editor autosaves and watcher flushes.
+- **Shared Read Lock:** `crates/basalt-napi/src/commands/search.rs` uses `search_arc.read()`, eliminating write lock contention with editor autosaves and watcher flushes.
 - **Verification:** Verified via `cargo test -p basalt-search` (62 tests passing, including `test_preemption_aborts_search`, `test_sequence_preemption_on_search_state`, and `test_concurrent_searches_across_threads`).

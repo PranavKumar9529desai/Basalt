@@ -5,13 +5,13 @@
 Vitest (jsdom) for JavaScript/TypeScript, `cargo test` for Rust. Every suite
 runs from the repo root in one command (`bun run test` → root
 `vitest.config.ts` with one project per package); CI runs the same command, so
-a test outside `apps/tauri` can never go green on main unseen.
+a test outside `apps/desktop` can never go green on main unseen.
 
 ### 14.1 Placement
 
 | Surface                | Where tests live                                             | Convention                                                            |
 | ---------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
-| `apps/tauri/` features | Colocated `*.test.ts(x)` next to the module                  | Prefer pure/domain/state tests; avoid React DOM tests by default      |
+| `apps/desktop/` features | Colocated `*.test.ts(x)` next to the module                  | Prefer pure/domain/state tests; avoid React DOM tests by default      |
 | `packages/editor/`     | Centralized `tests/` dirs with `_helpers/`                   | Retain CodeMirror config, extension, and editor-architecture coverage |
 | `packages/ui/`         | Colocated `*.test.ts` next to the module                     | Prefer pure helper tests; avoid component-render tests by default     |
 | Rust domain crates     | `#[cfg(test)]` inline modules; integration tests in `tests/` | standard cargo layout                                                 |

@@ -1,6 +1,6 @@
 /**
  * Kernel contract tests — the restoration staircase, mount-phase
- * choreography, error containment, timing modes. Pure fakes, zero Tauri.
+ * choreography, error containment, timing modes. Pure fakes, zero host I/O.
  */
 import { describe, expect, it, vi } from "vitest";
 import { frame, type BenchServices, type StatRow } from "../src";

@@ -50,7 +50,7 @@ conventions, not being clever.
 - Every library crate has a `#[derive(thiserror::Error)]` enum with
   `#[error("...")]` Display messages and `#[from]`/`#[source]` for wrapped
   sources. Variants exist per caller-branch, not per message.
-- `anyhow` only at the app boundary (`apps/tauri`).
+- `anyhow` only at the app boundary (`apps/desktop`).
 - No silent degradation in library code: indexer read errors and flush
   failures log; `cache.rs` keeps its `Option` `load()` (see remaining items).
 - Panics are a bug or a provable invariant. `expect("...")` with the reason,

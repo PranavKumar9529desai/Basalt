@@ -10,29 +10,29 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
         let st = crate::State(state);
         match cmd_string.as_str() {
             "boot" => {
-                let res = boot(st, crate::tauri::AppHandle::default())?;
+                let res = boot(st, crate::host::AppHandle::default())?;
                 Ok(serde_json::to_value(res)?)
             }
             "open_vault" | "set_vault" => {
                 let path = payload.get("path").and_then(|v| v.as_str()).ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
-                let res = set_vault(path.to_string(), st, crate::tauri::AppHandle::default()).await?;
+                let res = set_vault(path.to_string(), st, crate::host::AppHandle::default()).await?;
                 Ok(serde_json::to_value(res)?)
             }
-            "reindex_vault" => { reindex_vault(st, crate::tauri::AppHandle::default())?; Ok(serde_json::json!({ "success": true })) }
+            "reindex_vault" => { reindex_vault(st, crate::host::AppHandle::default())?; Ok(serde_json::json!({ "success": true })) }
             "list_vaults" => { let res = list_vaults(st); Ok(serde_json::to_value(res)?) }
             "remove_vault" => {
                 let id = payload.get("id").and_then(|v| v.as_str()).ok_or_else(|| napi::Error::from_reason("Missing 'id'"))?;
-                let res = remove_vault(id.to_string(), st, crate::tauri::AppHandle::default());
+                let res = remove_vault(id.to_string(), st, crate::host::AppHandle::default());
                 Ok(serde_json::to_value(res)?)
             }
             "create_new_vault" => {
                 let parent = payload.get("parentPath").or_else(|| payload.get("parent_path")).and_then(|v| v.as_str()).unwrap_or("");
                 let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
-                let res = create_new_vault(parent.to_string(), name.to_string(), st, crate::tauri::AppHandle::default()).await?;
+                let res = create_new_vault(parent.to_string(), name.to_string(), st, crate::host::AppHandle::default()).await?;
                 Ok(serde_json::to_value(res)?)
             }
             "get_default_vault_parent" => {
-                let res = get_default_vault_parent(crate::tauri::AppHandle::default());
+                let res = get_default_vault_parent(crate::host::AppHandle::default());
                 Ok(serde_json::to_value(res)?)
             }
             "open_note" | "read_file" => {
@@ -282,7 +282,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             }
             "open_in_system" => {
                 let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-                open_in_system(path.to_string(), crate::tauri::AppHandle::default(), st)?;
+                open_in_system(path.to_string(), crate::host::AppHandle::default(), st)?;
                 Ok(serde_json::json!({ "success": true }))
             }
             "get_system_fonts" => {
@@ -304,7 +304,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "set_setting" => {
                 let key = payload.get("key").and_then(|v| v.as_str()).unwrap_or("");
                 let value = payload.get("value").cloned().unwrap_or(Value::Null);
-                set_setting(key.to_string(), value, st, crate::tauri::AppHandle::default())?;
+                set_setting(key.to_string(), value, st, crate::host::AppHandle::default())?;
                 Ok(serde_json::json!({ "success": true }))
             }
             "list_snippets" => {
@@ -314,7 +314,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "set_snippet_enabled" => {
                 let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("");
                 let enabled = payload.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
-                let res = set_snippet_enabled(id.to_string(), enabled, st, crate::tauri::AppHandle::default())?;
+                let res = set_snippet_enabled(id.to_string(), enabled, st, crate::host::AppHandle::default())?;
                 Ok(serde_json::to_value(res)?)
             }
             "load_bookmarks" => {
@@ -336,12 +336,12 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "apply_obsidian_import" => {
                 let expected_generation = payload.get("expectedGeneration").or_else(|| payload.get("expected_generation")).and_then(|v| v.as_u64()).unwrap_or(0);
                 let force = payload.get("force").and_then(|v| v.as_bool()).unwrap_or(false);
-                let res = apply_obsidian_import(st, crate::tauri::AppHandle::default(), expected_generation, force).await?;
+                let res = apply_obsidian_import(st, crate::host::AppHandle::default(), expected_generation, force).await?;
                 Ok(serde_json::to_value(res)?)
             }
             "revert_obsidian_import" => {
                 let expected_generation = payload.get("expectedGeneration").or_else(|| payload.get("expected_generation")).and_then(|v| v.as_u64()).unwrap_or(0);
-                let res = revert_obsidian_import(st, crate::tauri::AppHandle::default(), expected_generation)?;
+                let res = revert_obsidian_import(st, crate::host::AppHandle::default(), expected_generation)?;
                 Ok(serde_json::to_value(res)?)
             }
             "dismiss_obsidian_import" => {
@@ -385,7 +385,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
             "restore_deleted_file" => {
                 let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
                 let timestamp = payload.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0);
-                restore_deleted_file(crate::tauri::AppHandle::default(), path.to_string(), timestamp, st)?;
+                restore_deleted_file(crate::host::AppHandle::default(), path.to_string(), timestamp, st)?;
                 Ok(serde_json::json!({ "success": true }))
             }
             "list_all_deleted_file_paths" => { let res = list_all_deleted_file_paths(st)?; Ok(serde_json::to_value(res)?) }
@@ -436,6 +436,40 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
                 let new_name = payload.get("newName").or_else(|| payload.get("new_name")).and_then(|v| v.as_str()).unwrap_or("");
                 let res = rename_note(path.to_string(), new_name.to_string(), st)?;
                 Ok(serde_json::to_value(res)?)
+            }
+
+            // ── Plugins (ADR-046/048) ──
+            // These arms were missing after the Electron cutover: the host
+            // implemented the commands, but the router never exposed them, so
+            // the manager UI booted into "Unknown command: list_plugins".
+            "list_plugins" => {
+                let res = list_plugins(st).await?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "set_plugin_enabled" => {
+                let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let enabled = payload.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
+                let res = set_plugin_enabled(id, enabled, st).await?;
+                Ok(serde_json::to_value(res)?)
+            }
+            "run_plugin_command" => {
+                let command_id = payload.get("commandId").or_else(|| payload.get("command_id"))
+                    .and_then(|v| v.as_str()).unwrap_or("").to_string();
+                run_plugin_command(command_id, st).await?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+            "dispatch_plugin_event" => {
+                let event = payload.get("event").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let data = payload.get("payload").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                dispatch_plugin_event(event, data, st).await?;
+                Ok(serde_json::json!({ "success": true }))
+            }
+            "plugin_ui_prompt_result" => {
+                let prompt_id = payload.get("promptId").or_else(|| payload.get("prompt_id"))
+                    .and_then(|v| v.as_u64()).unwrap_or(0);
+                let value = payload.get("value").and_then(|v| v.as_str()).map(str::to_string);
+                plugin_ui_prompt_result(prompt_id, value, st)?;
+                Ok(serde_json::json!({ "success": true }))
             }
 
             _ => Err(napi::Error::from_reason(format!("Unknown command: {}", cmd))),

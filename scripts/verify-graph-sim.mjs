@@ -6,7 +6,7 @@
 // same shape, so this script runs both on identical graphs and compares the
 // radius distribution:
 //
-//   worker  apps/tauri/src/features/graph/components/graph_sim.wasm  (in-process)
+//   worker  apps/desktop/src/renderer/features/graph/components/graph_sim.wasm  (in-process)
 //   gpu     packages/graph/src/renderer/sim.ts  (headless Chromium, real WebGL2)
 //
 // Exits non-zero when the layouts diverge. Needs a Chromium-family binary:
@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const WASM = join(root, "apps/tauri/src/features/graph/components/graph_sim.wasm");
+const WASM = join(root, "apps/desktop/src/renderer/features/graph/components/graph_sim.wasm");
 const SIM_ENTRY = join(root, "packages/graph/src/renderer/sim.ts");
 
 /** Node counts to compare: a small graph and the ≥25k power-user scale. */

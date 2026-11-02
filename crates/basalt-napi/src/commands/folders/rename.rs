@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use crate::tauri::State;
+use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
