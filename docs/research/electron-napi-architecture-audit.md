@@ -47,6 +47,11 @@ Everything below was re-verified against the current working tree.
 
 ## 1. Process topology — the native core lives in the wrong process
 
+> **Status: fixed 2026-11-02** — the addon runs in a `utilityProcess`
+> (`apps/desktop/src/main/coreHost.ts`, `apps/desktop/src/core/index.ts`) and
+> main brokers a `MessageChannelMain` to the renderer. The "Current" section
+> below records the pre-fix state.
+
 ### Theory
 
 Electron is Chromium with Node.js bolted onto the browser process. Two process roles matter here:
@@ -150,6 +155,11 @@ Concretely:
 ---
 
 ## 2. RPC contract — a 460-line stringly-typed `match`
+
+> **Status: partial 2026-11-02** — step 1 landed for the hot command families
+> (`crates/basalt-napi/src/commands/args.rs`: typed structs,
+> `deny_unknown_fields`, camelCase). Generated client types and method ids are
+> still open; the string router remains the single dispatcher.
 
 ### Theory
 
@@ -389,6 +399,11 @@ Assert (inside the renderer console): the file-tree row re-renders within ~150 m
 
 ## 4. Binary path — the copies nobody counted
 
+> **Status: partial 2026-11-02** — caches are `Arc<[u8]>`, the main-process
+> slice is gone, and snapshots ride a port to the renderer. Electron's V8
+> memory cage still forces one Rust→V8 copy; the unavoidable floor is that copy
+> plus one IPC copy.
+>
 > Implementation accounting with current line references:
 > [`docs/electron-data-plane-plan.md` §1.2](../electron-data-plane-plan.md).
 

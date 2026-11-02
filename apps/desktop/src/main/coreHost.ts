@@ -1,0 +1,207 @@
+import { app, BrowserWindow, MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+
+type CoreEvent = { event: string; payload: unknown };
+type EventSink = (event: string, payload: unknown) => void;
+type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
+
+/**
+ * Supervisor for the native core process (ADR-091 §1).
+ *
+ * Domain compute runs in a `utilityProcess`, so a panic or segfault in the
+ * engine costs a restart, not the window. Main keeps lifecycle, dialogs, the
+ * asset protocol, and this supervisor; it never loads the addon.
+ */
+class CoreHost {
+  private child: UtilityProcess | null = null;
+  private pending = new Map<number, Pending>();
+  private nextRequestId = 1;
+  private readyPromise: Promise<void> | null = null;
+  private readyResolve: (() => void) | null = null;
+  private eventSink: EventSink | null = null;
+  private window: BrowserWindow | null = null;
+  private shuttingDown = false;
+
+  /** Active vault root, maintained from boot / set_vault results for the
+   *  asset protocol. This replaces the old synchronous `config.json` read on
+   *  the window pump. */
+  activeVaultPath: string | null = null;
+
+  setWindow(window: BrowserWindow): void {
+    this.window = window;
+  }
+
+  onEvent(sink: EventSink): void {
+    this.eventSink = sink;
+  }
+
+  start(): void {
+    if (this.child) return;
+    this.spawn();
+  }
+
+  shutdown(): void {
+    this.shuttingDown = true;
+    this.child?.kill();
+    this.child = null;
+  }
+
+  private resolveEntry(): string {
+    const candidates = [
+      path.join(app.getAppPath(), 'dist/core/index.cjs'),
+      path.resolve(__dirname, '../core/index.cjs'),
+    ];
+    const resolved = candidates.find((candidate) => fs.existsSync(candidate));
+    if (!resolved) {
+      throw new Error(`[CoreHost] dist/core/index.cjs not found in:\n${candidates.join('\n')}`);
+    }
+    return resolved;
+  }
+
+  /** Resolve the addon once in main, where `app` and `resourcesPath` are real,
+   *  and hand the path to the child instead of guessing from its bundle dir. */
+  private resolveAddon(): string {
+    const resourcesPath =
+      (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath ?? '';
+    const packaged = [
+      path.join(resourcesPath, 'native/libbasalt.node'),
+      path.join(resourcesPath, 'native/basalt.node'),
+    ].find((candidate) => fs.existsSync(candidate));
+    if (packaged) return packaged;
+
+    // Development: a stale release build must not shadow a fresh debug build
+    // (the two export different N-API surfaces). Pick the newest file.
+    const devCandidates = [
+      app.getAppPath(),
+      path.resolve(app.getAppPath(), '../..'),
+      path.resolve(app.getAppPath(), '..'),
+    ]
+      .flatMap((base) => [
+        path.join(base, 'target/release/libbasalt.node'),
+        path.join(base, 'target/debug/libbasalt.node'),
+      ])
+      .filter((candidate) => fs.existsSync(candidate))
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+    return devCandidates[0] ?? '';
+  }
+
+  private spawn(): void {
+    const child = utilityProcess.fork(this.resolveEntry(), [this.resolveAddon()], {
+      stdio: 'inherit',
+      serviceName: 'Basalt Core',
+    });
+    this.child = child;
+    this.readyPromise = new Promise<void>((resolve) => {
+      this.readyResolve = resolve;
+    });
+
+    child.on('message', (message: unknown) => this.handleMessage(message));
+    child.on('exit', (code) => this.handleExit(code));
+  }
+
+  private handleMessage(message: unknown): void {
+    const data = message as Record<string, unknown> | undefined;
+    if (!data || typeof data.type !== 'string') return;
+
+    switch (data.type) {
+      case 'ready': {
+        this.readyResolve?.();
+        this.readyResolve = null;
+        return;
+      }
+      case 'event': {
+        const event = data.event as CoreEvent['event'] | undefined;
+        if (event) this.eventSink?.(event, data.payload);
+        return;
+      }
+      case 'stats-result':
+      case 'rpc-result':
+      case 'rpc-binary-result': {
+        const id = data.id as number | undefined;
+        if (id === undefined) return;
+        const entry = this.pending.get(id);
+        if (!entry) return;
+        this.pending.delete(id);
+        if (data.ok) entry.resolve(data.result);
+        else entry.reject(new Error(String(data.error)));
+        return;
+      }
+    }
+  }
+
+  private handleExit(code: number): void {
+    console.error(`[CoreHost] core exited with code ${code}`);
+    this.child = null;
+    const failure = new Error(`core exited (${code})`);
+    for (const entry of this.pending.values()) entry.reject(failure);
+    this.pending.clear();
+    this.readyPromise = null;
+    this.readyResolve = null;
+
+    if (this.shuttingDown) return;
+
+    // Respawn: a crash is a recoverable event. The renderer's port died with
+    // the process, so broker a fresh one once the new child is ready.
+    setTimeout(() => {
+      if (this.shuttingDown) return;
+      this.spawn();
+      void this.whenReady().then(() => {
+        if (this.window && !this.window.isDestroyed()) {
+          this.brokerPort(this.window);
+        }
+      });
+    }, 500);
+  }
+
+  whenReady(): Promise<void> {
+    if (!this.child) this.spawn();
+    return this.readyPromise ?? Promise.resolve();
+  }
+
+  async call<T = unknown>(command: string, payload: unknown = {}): Promise<T> {
+    await this.whenReady();
+    const id = this.nextRequestId++;
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+    this.pending.set(id, { resolve, reject });
+    this.child?.postMessage({ type: 'rpc', id, command, payload });
+    return promise as Promise<T>;
+  }
+
+  async callBinary(command: string, payload: unknown = {}): Promise<Buffer> {
+    await this.whenReady();
+    const id = this.nextRequestId++;
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+    this.pending.set(id, { resolve, reject });
+    this.child?.postMessage({ type: 'rpc-binary', id, command, payload });
+    return (await promise) as Buffer;
+  }
+
+  trim(): void {
+    this.child?.postMessage({ type: 'trim' });
+  }
+
+  setStatsEnabled(enabled: boolean): void {
+    this.child?.postMessage({ type: 'set-stats', enabled });
+  }
+
+  async stats(): Promise<string> {
+    await this.whenReady();
+    const id = this.nextRequestId++;
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+    this.pending.set(id, { resolve, reject });
+    this.child?.postMessage({ type: 'stats', id });
+    return (await promise) as string;
+  }
+
+  /** Create the renderer ↔ core channel and hand each end to its peer. */
+  async brokerPort(window: BrowserWindow): Promise<void> {
+    await this.whenReady();
+    if (!this.child) return;
+    const { port1, port2 } = new MessageChannelMain();
+    this.child.postMessage({ type: 'core-port' }, [port2]);
+    window.webContents.postMessage('basalt:core-port', null, [port1]);
+  }
+}
+
+export const coreHost = new CoreHost();

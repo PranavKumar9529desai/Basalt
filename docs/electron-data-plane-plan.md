@@ -134,6 +134,13 @@ holds Rust memory: the snapshot is serialized into the IPC transport. The
 `generation` then guards **staleness only** — a view is discarded when a newer
 snapshot supersedes it — and is no longer a memory-lifetime mechanism.
 
+**Measured constraint (2026-11-02):** Electron's V8 memory cage rejects
+external buffers, so the Rust→V8 boundary is **always one copy** even on the
+`from_external` path (<https://www.electronjs.org/blog/v8-memory-cage>). The
+achievable floor for a cache hit is therefore one Rust→V8 copy plus one IPC
+copy. The port removes the extra `Arc → Vec` clone and the main-process hop;
+it cannot remove the cage copy.
+
 ### 2.4 Standards reused from the Tauri-era codebase
 
 This migration extends the existing conventions; it does not establish a second
@@ -237,20 +244,27 @@ boundary, no JSON block in either bulk payload, and `tsc` + lint green.
 
 ### Phase 2 — Compact codec (P1 + P3)
 
-- `crates/basalt-napi/src/wire/`: frame encode/decode, `rmp-serde` payloads.
-- `packages/platform/src/wire/`: `@msgpack/msgpack` encode/decode.
-- Payloads are MessagePack end to end; argument structs land in Phase 3a, not
-  here.
-- Events: `events.rs` emits a frame instead of a JSON `String`; the preload
-  dispatches it. Intern event names to `u16` only if the Phase 0 event numbers
-  say the string key matters — otherwise keep the name and skip the handshake
-  table.
-- Watcher delta events carry `{generation, changed_ids[]}`, not the tree.
+**Revised after measurement (2026-11-02).** The original plan adopted MessagePack
+for every query payload. That was rejected:
 
-**Probe:** event wire size and delivery latency before/after; plugin registry
-events still reach `usePluginBridge`; `dropped_count` still bounded.
+- VS Code's own IPC uses JSON for arbitrary objects and raw `VSBuffer` for
+  bulk; object-shaped payloads go through V8's optimized `JSON.parse`, which is
+  faster than a MessagePack decode in JS.
+- The bulk plane already avoids serialization entirely (typed arrays).
+- The remaining measurable waste was the **event envelope**: Rust
+  `to_string` → main `JSON.parse` on every event.
 
-**Exit:** no JSON payload above 16 KB on any path (debug assertion at the seam).
+What shipped:
+
+- Frames are a 16-byte binary header plus a UTF-8 command name (request) or raw
+  snapshot bytes (response).
+- Event envelopes cross the N-API seam as `serde_json::Value`, so main forwards
+  the object directly — no `to_string`, no `JSON.parse`.
+- Event-name interning is deferred: event payloads are small and already
+  coalesced upstream.
+
+Not done: MessagePack for P1, watcher delta events. MessagePack can return if a
+future query payload is large, object-shaped, and measured hot.
 
 ### Phase 3 — Typed contract
 
@@ -360,9 +374,10 @@ constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
 
 ## 5. Contracts
 
-1. **C1 — Copy floor.** Zero application-controlled copies on a cache hit; one
-   IPC serialization copy per cross-process result, budgeted from frame bytes
-   (the transport copy is not observable from app code).
+1. **C1 — Copy floor.** On a cache hit: one Rust→V8 copy (V8 memory cage) and
+   one IPC copy, with **zero** cache-materialization clones. `ipc_stats`
+   exposes `boundaryCopies` and `cacheClones` separately so the two are not
+   conflated.
 2. **C2 — No JSON over 16 KB.** Enforced at the transport seam in debug builds.
 3. **C3 — Self-describing buffers.** `{magic, version, kind, generation}`;
    mismatch is a hard error, never a silent fallback to an empty result.
@@ -383,14 +398,14 @@ constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
 
 | Concern | Path |
 |---|---|
-| Frame codec (Rust) | `crates/basalt-napi/src/wire/{frame,codec}.rs` |
-| Command table | `crates/basalt-napi/src/commands/registry.rs` |
-| Generated TS | `packages/platform/src/generated/commands.ts` |
+| Frame codec (single source, both processes) | `packages/platform/src/wire/frame.ts` |
+| Typed command args | `crates/basalt-napi/src/commands/args.rs` |
 | Port client | `packages/platform/src/corePort.ts` |
-| Port broker (main) | `apps/desktop/src/main/rpc/portBroker.ts` |
+| Core supervisor (main) | `apps/desktop/src/main/coreHost.ts` |
 | Core entry (utility process) | `apps/desktop/src/core/index.ts` |
+| Addon resolution | `apps/desktop/src/core/addon.ts` |
 | Preload handoff | `apps/desktop/src/preload/index.ts` |
-| Stats | `crates/basalt-napi/src/ipc_stats.rs`, `scripts/bench/ipc-report.mjs` |
+| Stats | `crates/basalt-napi/src/ipc_stats.rs` |
 
 ---
 
@@ -410,11 +425,56 @@ constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
 ## 8. Definition of done
 
 1. All four planes exist and are the only paths for their traffic (C7).
-2. The copy report shows zero application-controlled copies on a cache hit and
-   exactly one IPC serialization copy per frame on a 25k vault.
+2. The copy report shows zero cache-materialization clones on a cache hit, one
+   Rust→V8 copy (V8 memory cage) and one IPC copy per frame on a 25k vault.
 3. No JSON envelope above 16 KB remains in the hot paths.
 4. Commands and argument shapes are generated from one Rust source; one
    dispatcher remains.
 5. The core runs in a `utilityProcess`; killing it does not kill the window.
 6. ADR-091 §8, the audit header, and `benchmark-stats.md` reflect measured
    numbers, not targets.
+
+---
+
+## 9. Implementation status (2026-11-02)
+
+Verified against the running app on a 25,034-note vault, not from compilation.
+
+| Item | Status | Evidence |
+|---|:---:|---|
+| Counters (`ipc_stats`) | ✅ | `[Core] ipc transport: {"cacheClones":0,"boundaryCopies":0,...}` on a fresh boot |
+| Tree/graph caches as `Arc<[u8]>` | ✅ | `cached_tree` / `cached_graph_snapshot` return `Arc`; tests updated |
+| Cache-hit fast path | ✅ | `[Core] port get_vault_tree 1642975B hit`; renderer received exactly `1642975` |
+| Renderer ↔ core port | ✅ | same probe: frame sent by `coreBulk`, response resolved in the renderer |
+| Main-process slice removed | ✅ | `basalt:rpc_binary` returns the Buffer directly; no `buffer.slice` remains |
+| Boot seed on the legacy channel | ⚠️ by design | `index.html` invokes before the app bundle exists; steady state uses the port |
+| Event envelope as a value | ✅ | `ThreadsafeFunction<serde_json::Value>`; no `to_string`/`JSON.parse` |
+| Typed args (hot families) | ✅ | search, tags, tasks, autocomplete, backlinks, unlinked; `deny_unknown_fields` tests |
+| Core in `utilityProcess` | ✅ | `[Core] addon .../target/debug/libbasalt.node`; main no longer loads the addon |
+| Crash supervision | ✅ (observed) | a stale-addon crash respawned the child; boot then succeeded |
+| Trim in the core | ✅ | `coreHost.trim()` on blur and post-index; `mi_collect` runs in the child |
+| Sync `config.json` read removed | ✅ | `getActiveVaultRoot` returns `coreHost.activeVaultPath` |
+| BGRP node metadata → columns (1e) | ❌ deferred | graph still carries its JSON metadata block |
+| Generated TS command map (3b) | ❌ deferred | `typeshare` not yet wired; typed args are Rust-only |
+| Method ids (3c) | ❌ deferred | frames carry a command name, not a `u16` |
+| MessagePack for P1 (Phase 2) | ❌ rejected | §Phase 2 rationale: JSON for objects, typed arrays for bulk |
+| Event-name interning / watcher deltas | ❌ deferred | small payloads, coalesced upstream |
+
+### 9.1 Probes that must be re-run after any change here
+
+```bash
+# 1. native core still boots and serves the tree over the port
+BASALT_DEBUG_IPC=1 ./node_modules/.bin/electron apps/desktop 2>&1 | grep '\[Core\] port'
+
+# 2. frame codec + port correlation
+bunx vitest run --project @workspace/platform
+
+# 3. typed args
+cargo test -p basalt-napi --lib commands::args
+
+# 4. crash recovery (manual): kill the core pid while the window is open;
+#    the window must survive and the next coreBulk must succeed.
+```
+
+Do not mark this plan complete until 1e, 3b, and 3c land: today the transport is
+single-path, but the command contract is still hand-written on the TS side.

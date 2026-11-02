@@ -15,6 +15,7 @@
     "vitest.config.ts",
     "vite/**/*.ts",
     "src/main/**/*.ts",
-    "src/preload/**/*.ts"
+    "src/preload/**/*.ts",
+    "src/core/**/*.ts"
   ]
 }

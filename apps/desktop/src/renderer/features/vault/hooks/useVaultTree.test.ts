@@ -2,37 +2,37 @@ import { act, renderHook } from "@testing-library/react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { invoke } from "@workspace/platform";
+import { coreBulk } from "@workspace/platform";
 
 import { useVaultTree } from "./useVaultTree";
 import { useVaultTreeStore } from "../store";
 import type { FlatTreeNode } from "../types";
 import { NESTED_TEST_TREE } from "../lib/visibleNodes.test";
 
-vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
+vi.mock("@workspace/platform", () => ({ coreBulk: vi.fn() }));
 vi.mock("../lib/binaryTree", () => ({
   decodeBinaryTree: vi.fn(() => [] as FlatTreeNode[]),
 }));
 
-const invokeMock = vi.mocked(invoke);
+const bulkMock = vi.mocked(coreBulk);
 describe("useVaultTree refreshTree", () => {
   beforeEach(() => {
     useVaultTreeStore.getState().resetTree();
   });
 
   beforeEach(() => {
-    invokeMock.mockReset().mockResolvedValue(new ArrayBuffer(0));
+    bulkMock.mockReset().mockResolvedValue(new Uint8Array(0));
   });
 
-  it("invokes get_vault_tree when refreshTree is called", async () => {
+  it("requests get_vault_tree when refreshTree is called", async () => {
     const { result } = renderHook(() => useVaultTree());
-    expect(invokeMock).not.toHaveBeenCalled();
+    expect(bulkMock).not.toHaveBeenCalled();
 
     await act(async () => {
       await result.current.refreshTree();
     });
 
-    expect(invokeMock).toHaveBeenCalledWith("get_vault_tree");
+    expect(bulkMock).toHaveBeenCalledWith("get_vault_tree");
   });
   it("retains nodes when setTreeNodes is called after initial empty tree", () => {
     const { result } = renderHook(() => useVaultTree());

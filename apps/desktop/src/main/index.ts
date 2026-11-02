@@ -2,8 +2,8 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createApplicationWindow } from './window';
-import { setupCorePort, setupRpcRouter } from './rpc';
-import { nativeBridge } from './rpc/nativeBridge';
+import { setupRpcRouter } from './rpc';
+import { coreHost } from './coreHost';
 import { registerAssetSchemes, setupAssetProtocol } from './protocol';
 
 // Register custom schemes as privileged before app.whenReady()
@@ -42,22 +42,16 @@ app.on('second-instance', () => {
   }
 });
 
+/** The core owns the active vault; main only mirrors the boot result for the
+ *  asset protocol, so the window pump never reads `config.json`. */
 function getActiveVaultRoot(): string | null {
-  try {
-    const configPath = path.join(
-      process.env.HOME || '',
-      '.local/share/com.basalt.desktop/config.json',
-    );
-    if (fs.existsSync(configPath)) {
-      const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      return cfg.last_vault || null;
-    }
-  } catch {}
-  return null;
+  return coreHost.activeVaultPath;
 }
 
 async function bootApplication() {
+  coreHost.start();
   mainWindow = createApplicationWindow();
+  coreHost.setWindow(mainWindow);
 
   // Forward renderer console logs to stdout for full terminal observability
   mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
@@ -101,39 +95,26 @@ async function bootApplication() {
   // The preload registers its relay before page scripts run; the channel is
   // created per navigation because the renderer's port dies with the document.
   mainWindow.webContents.on('dom-ready', () => {
-    if (mainWindow) setupCorePort(mainWindow);
+    if (mainWindow) void coreHost.brokerPort(mainWindow);
   });
 
-  // Forward Rust-emitted events (`vault://*`) to the renderer. Registration of
-  // the actual listener happens in the preload (`plugin:event|listen` is
-  // preload-local), so this side only has to deliver on the channel name.
-  nativeBridge.setEventEmitter((event, payload) => {
+  // Forward core events (`vault://*`) to the renderer. The core process owns
+  // the producer; main only relays, and the preload owns the subscription.
+  coreHost.onEvent((event, payload) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     mainWindow.webContents.send(event, payload);
     // Indexing just finished: the peak allocation is dead weight now. Trimming
     // off the interactive path keeps post-index RSS near the pre-index baseline
     // (ADR-091 allocator invariant).
     if (event === 'vault://indexing-complete') {
-      setTimeout(() => {
-        try {
-          nativeBridge.trimMemory();
-        } catch (e) {
-          console.warn('[NativeBridge] trim after indexing failed:', e);
-        }
-      }, 2000);
+      setTimeout(() => coreHost.trim(), 2000);
     }
   });
 
   // Blur is the only reliably idle moment: trim here instead of on a timer.
-  mainWindow.on('blur', () => {
-    try {
-      nativeBridge.trimMemory();
-    } catch (e) {
-      console.warn('[NativeBridge] trim on blur failed:', e);
-    }
-  });
+  mainWindow.on('blur', () => coreHost.trim());
 
-  console.log('[NativeBridge] event transport:', nativeBridge.eventQueueStats());
+  void coreHost.stats().then((stats) => console.log('[Core] ipc transport:', stats));
   // Renderer entry: packaged builds load the bundled assets directly.
   // Development keeps the dev-server-first behaviour (HMR) with a
   // built-bundle fallback, and never probes the network in a packaged app.
@@ -184,3 +165,5 @@ app.on('window-all-closed', () => {
     app.quit();
   }
 });
+
+app.on('before-quit', () => coreHost.shutdown());
