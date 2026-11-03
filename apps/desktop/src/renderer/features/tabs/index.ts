@@ -28,5 +28,7 @@ export {
   findLeaf,
   findLeafByTab,
   collectLeaves,
+  topEdgeLeaves,
+  bandEdgePaneIds,
 } from "./lib/layoutTree";
 export { computeLayoutPreset, type LayoutPresetId } from "./lib/presets";

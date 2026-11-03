@@ -1,4 +1,5 @@
 import { IconChevronDown, IconStack2 } from "@tabler/icons-react";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -10,6 +11,13 @@ import { FileIcon } from "@workspace/ui/components/file-tree";
 import { cn } from "@workspace/ui/lib/utils";
 import type { TabItemData } from "./types";
 
+export interface OverflowMenuAction {
+  id: string;
+  label: string;
+  icon?: ReactNode;
+  onSelect: () => void;
+}
+
 export interface OverflowMenuProps {
   tabs: TabItemData[];
   /** How many tabs are visible in the strip; the rest live in this menu. */
@@ -17,6 +25,8 @@ export interface OverflowMenuProps {
   onSelectTab?: (tabId: string) => void;
   isStacked?: boolean;
   onToggleStacked?: () => void;
+  /** Pane-scoped actions (split, …) shown above the tab list. */
+  actions?: OverflowMenuAction[];
 }
 
 export function OverflowMenu({
@@ -25,8 +35,10 @@ export function OverflowMenu({
   onSelectTab,
   isStacked,
   onToggleStacked,
+  actions,
 }: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
+  const hasActions = Boolean(actions?.length) || Boolean(onToggleStacked);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -48,20 +60,37 @@ export function OverflowMenu({
         }
       />
       <PopoverContent align="end" sideOffset={4} className="w-72 overflow-hidden rounded-lg p-1">
-        {onToggleStacked && (
+        {hasActions && (
           <div className="border-b border-[var(--sat-layout-border)] p-1 mb-1">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                onToggleStacked();
-                setOpen(false);
-              }}
-              className="w-full justify-start cursor-pointer text-xs"
-            >
-              <IconStack2 size={14} stroke={2} />
-              {isStacked ? "Unstack tabs" : "Stack tabs"}
-            </Button>
+            {(actions ?? []).map((action) => (
+              <Button
+                key={action.id}
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  action.onSelect();
+                  setOpen(false);
+                }}
+                className="w-full justify-start cursor-pointer text-xs"
+              >
+                {action.icon}
+                {action.label}
+              </Button>
+            ))}
+            {onToggleStacked && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onToggleStacked();
+                  setOpen(false);
+                }}
+                className="w-full justify-start cursor-pointer text-xs"
+              >
+                <IconStack2 size={14} stroke={2} />
+                {isStacked ? "Unstack tabs" : "Stack tabs"}
+              </Button>
+            )}
           </div>
         )}
         {tabs.length > 0 ? tabs.map((tab) => (

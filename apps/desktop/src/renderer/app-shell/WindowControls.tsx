@@ -10,12 +10,17 @@ import { WindowControls as UIWindowControls } from "@workspace/ui/components/win
 export const WINDOW_CONTROLS_WIDTH_PX = 126;
 
 /**
- * Inline padding a band cell must carry so its content stops before the
- * caption buttons (126px gutter + 4px breathing room). Single source: the
- * shell and dock strips both use this class rather than a magic number.
+ * Window-owned control docked at the band's trailing edge (the dock toggle).
+ * The frame overlay = [control] gap(8) [captions] pr(4), so the reserved strip
+ * is the caption gutter plus 40px.
  */
-export const CAPTION_GUTTER_CLASS =
-  "pr-[calc(var(--sat-chrome-caption-gutter)+4px)]";
+export const BAND_CONTROL_WIDTH_PX = 28;
+export const BAND_TRAILING_GUTTER_PX = WINDOW_CONTROLS_WIDTH_PX + 4 + 8 + BAND_CONTROL_WIDTH_PX;
+export const BAND_TRAILING_GUTTER_CLASS =
+  "pr-[calc(var(--sat-chrome-caption-gutter)+40px)]";
+/** macOS draws its own traffic lights; only the 40px inset + control is ours. */
+export const BAND_TRAILING_GUTTER_MAC_PX = 40 + 8 + BAND_CONTROL_WIDTH_PX;
+export const BAND_TRAILING_GUTTER_MAC_CLASS = "pr-[76px]";
 
 function platformAttr(): string | null {
   if (typeof document === "undefined") return null;

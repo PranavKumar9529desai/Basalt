@@ -45,5 +45,8 @@
   "dock": {
     "stripHeight": 40,
     "tabWidth": 28
+  },
+  "workspaceControls": {
+    "count": 1
   }
 }

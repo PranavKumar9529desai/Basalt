@@ -509,6 +509,52 @@ const noAdhocPathParsing = {
   },
 };
 
+
+/**
+ * no-window-chrome-in-panes
+ *
+ * Window-scoped chrome (dock toggles, caption gutters) must be rendered once by
+ * the frame. Mounting it inside per-pane chrome multiplies it by the pane count:
+ * a 2-pane split shipped two right-dock toggles and two caption gutters, both
+ * driven by the same `docks.right.collapsed` boolean.
+ *
+ * A pane-level component therefore may not read dock state at all — the state
+ * lives at the frame, and reading it here is what pulls the control in.
+ */
+const PANE_CHROME_SUFFIXES = [
+  "/app-shell/PaneTopBar.tsx",
+  "/features/tabs/components/TabsBar.tsx",
+  "/features/tabs/components/PaneRenderer.tsx",
+  "/shared/LeafHeader.tsx",
+];
+
+const noWindowChromeInPanes = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!PANE_CHROME_SUFFIXES.some((suffix) => file.endsWith(suffix))) return {};
+    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
+
+    const report = (node, what) =>
+      context.report({
+        node,
+        message:
+          `Per-pane chrome must not read window chrome state (${what}). ` +
+          `Render window-owned controls once in WorkspaceFrame — see RightDockToggle / BandTrailingGap.`,
+      });
+
+    return {
+      MemberExpression(node) {
+        const name = node.property?.name;
+        if (name === "docks" || name === "dockSetCollapsed") report(node, "." + name);
+      },
+      Identifier(node) {
+        if (node.name === "dockSetCollapsed") report(node, node.name);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -522,5 +568,6 @@ export default {
     "no-deep-feature-imports": noDeepFeatureImports,
     "no-heavy-vendor-in-shell": noHeavyVendorInShell,
     "no-adhoc-path-parsing": noAdhocPathParsing,
+    "no-window-chrome-in-panes": noWindowChromeInPanes,
   },
 };

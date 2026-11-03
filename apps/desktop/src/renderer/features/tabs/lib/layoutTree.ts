@@ -328,6 +328,36 @@ export function collectLeaves(root: LayoutNode): LeafNode[] {
   return root.children.flatMap(collectLeaves);
 }
 
+/**
+ * Leaves that touch the top of the pane column, ordered left → right.
+ *
+ * A horizontal split lays children side by side (all of them start at the top);
+ * a vertical split stacks rows, so only the first child reaches the top. This is
+ * the basalt form of Obsidian's top-edge walk (`updateFrameless`, entry.js
+ * ~178735), which stamps `mod-top` on exactly these tab groups.
+ */
+export function topEdgeLeaves(root: LayoutNode): LeafNode[] {
+  if (root.type === "leaf") return [root];
+  const band = root.orientation === "horizontal" ? root.children : root.children.slice(0, 1);
+  return band.flatMap(topEdgeLeaves);
+}
+
+/**
+ * Pane sitting at each end of the header band.
+ *
+ * Window chrome belongs to one cell per edge, never to every pane: the caption
+ * buttons, the dock toggle and the frame gutter are reserved here. Mirrors
+ * Obsidian's `mod-top-left-space` / `mod-top-right-space`, which are stamped on
+ * the leftmost/rightmost top tab group rather than on each group.
+ */
+export function bandEdgePaneIds(root: LayoutNode): { left: PaneId | null; right: PaneId | null } {
+  const top = topEdgeLeaves(root);
+  return {
+    left: top[0]?.id ?? null,
+    right: top[top.length - 1]?.id ?? null,
+  };
+}
+
 /** Serialize a layout node for persistence. */
 export function serializeNode(
   node: LayoutNode,

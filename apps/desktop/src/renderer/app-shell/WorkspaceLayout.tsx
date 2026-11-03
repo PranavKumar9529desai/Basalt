@@ -7,6 +7,7 @@ import { EmptyState } from "@workspace/ui/components/empty-state";
 import { WorkspaceFrame } from "@workspace/ui/components/workspace-frame";
 import { commandService } from "@workspace/commands";
 import { CatchBoundary } from "@tanstack/react-router";
+import { useShallow } from "zustand/react/shallow";
 
 import {
   useTabsStore,
@@ -14,6 +15,7 @@ import {
   TabDragGhost,
   findLeaf,
   getTabByPath,
+  bandEdgePaneIds,
 } from "../features/tabs";
 import type { ViewRenderContext } from "../features/tabs";
 
@@ -49,6 +51,7 @@ import { WindowControls } from "./WindowControls";
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 import { PaneTopBar } from "./PaneTopBar";
+import { RightDockToggle } from "./RightDockToggle";
 
 export interface WorkspaceLayoutProps {
   vaultPath: string;
@@ -134,6 +137,13 @@ export function WorkspaceLayout({
   useRecentsTracking();
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
+  // Window chrome belongs to one cell per band edge, not to every pane
+  // (Obsidian stamps mod-top-left-space / mod-top-right-space on the edge
+  // groups). Selected as ids so a split/close re-renders the bars, while dock
+  // collapse or tab churn does not.
+  const bandEdges = useTabsStore(
+    useShallow((s) => bandEdgePaneIds(s.root)),
+  );
 
   const activateTab = useTabsStore((s) => s.activateTab);
   const closeTab = useTabsStore((s) => s.closeTab);
@@ -174,9 +184,17 @@ export function WorkspaceLayout({
         onSelectTab={handleTabSelect}
         onCloseTab={handleTabClose}
         onPinToggle={handleTabPinToggle}
+        isTopLeft={paneId === bandEdges.left}
+        isTopRight={paneId === bandEdges.right}
       />
     ),
-    [handleTabSelect, handleTabClose, handleTabPinToggle],
+    [
+      handleTabSelect,
+      handleTabClose,
+      handleTabPinToggle,
+      bandEdges.left,
+      bandEdges.right,
+    ],
   );
 
   const renderView = useCallback(
@@ -291,6 +309,7 @@ export function WorkspaceLayout({
   return (
     <WorkspaceFrame
       captions={<WindowControls className="h-full flex items-center" />}
+      bandTrailing={<RightDockToggle />}
       ribbon={
         <RenderProbe id="chrome">
           <Ribbon

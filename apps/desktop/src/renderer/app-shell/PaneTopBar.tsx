@@ -7,59 +7,66 @@
  * pane. Closing over `leftCollapsed`/`rightCollapsed` meant toggling a dock
  * changed `renderView`'s identity and re-rendered the whole pane tree.
  *
- * Subscribing here keeps that state local to the one bar that needs it.
+ * Ownership: a tab group owns its tabs, its `+` and its overflow menu — nothing
+ * else. Window chrome (dock toggles, caption gutter) belongs to the frame; it
+ * used to be mounted here, which produced one dock toggle and one gutter per
+ * pane. See `RightDockToggle` and `BandEdgeGaps`.
  */
-import { useCallback, type DragEvent } from "react";
-import {
-  IconLayoutColumns,
-  IconLayoutSidebarRightCollapse,
-  IconLayoutSidebarRightExpand,
-} from "@tabler/icons-react";
+import { useCallback } from "react";
+import { IconLayoutColumns, IconLayoutRows } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
-import { Button } from "@workspace/ui/components/ui/button";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
 import { TabsBar } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
-import { isMacPlatform, isLinuxPlatform, isWindowsPlatform, CAPTION_GUTTER_CLASS } from "./WindowControls";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
 import { useVaultUiStore } from "../shared";
+import { BandLeadingGap, BandTrailingGap } from "./BandEdgeGaps";
 
 export interface PaneTopBarProps {
   paneId: string;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
   onPinToggle: (tabId: string) => void;
-  /** Set by callers that render the bar through `TabsBar`'s own drag wiring. */
-  onTabDragStart?: (tabId: string, event: DragEvent<HTMLElement>) => void;
+  /** This pane is the leftmost cell of the band (`bandEdgePaneIds`). */
+  isTopLeft?: boolean;
+  /** This pane is the rightmost cell of the band (`bandEdgePaneIds`). */
+  isTopRight?: boolean;
 }
+
+/** Pane-scoped split actions: menu items, not permanent chrome. */
+const SPLIT_ACTIONS = [
+  {
+    id: "split-right",
+    label: "Split right",
+    icon: <IconLayoutColumns size={14} stroke={2} />,
+    onSelect: () => commandService.execute("pane:split-right"),
+  },
+  {
+    id: "split-down",
+    label: "Split down",
+    icon: <IconLayoutRows size={14} stroke={2} />,
+    onSelect: () => commandService.execute("pane:split-down"),
+  },
+];
 
 export function PaneTopBar({
   paneId,
   onSelectTab,
   onCloseTab,
   onPinToggle,
+  isTopLeft = false,
+  isTopRight = false,
 }: PaneTopBarProps) {
-  const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
-  const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
-
   const handleTabPointerDown = useCallback((tabId: string) => {
     const tab = useTabsStore.getState().tabs[tabId];
     if (tab?.path && isMarkdownPath(tab.path)) {
       void prefetchNote(tab.path).catch(() => {});
     }
   }, []);
-  /** Caption gutter only; strip controls live inside the bar. */
-  const reservedRight =
-    isWindowsPlatform() || isLinuxPlatform() ? CAPTION_GUTTER_CLASS : "pr-[40px]";
+
   const controller = useVaultUiStore((s) => s.controller);
-  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
   return (
     <div className="relative min-w-0 shrink-0">
       <TabsBar
@@ -68,7 +75,8 @@ export function PaneTopBar({
         onCloseTab={onCloseTab}
         onPinToggle={onPinToggle}
         onTabPointerDown={handleTabPointerDown}
-        className={rightCollapsed ? reservedRight : ""}
+        actions={SPLIT_ACTIONS}
+        trailingGap={<BandTrailingGap enabled={isTopRight} />}
         onCreateTab={
           controller
             ? () => {
@@ -76,63 +84,7 @@ export function PaneTopBar({
               }
             : undefined
         }
-        rightSlot={
-          <>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="sat-ghost"
-                    size="icon-sm"
-                    aria-label="Split right"
-                    onClick={() => commandService.execute("pane:split-right")}
-                    className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                  >
-                    <IconLayoutColumns size={16} stroke={2} />
-                  </Button>
-                }
-              />
-              <TooltipContent side="bottom">
-                <span>Split right</span>
-              </TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="sat-ghost"
-                    size="icon-sm"
-                    aria-label="Toggle right dock"
-                    aria-pressed={!rightCollapsed}
-                    onClick={() => dockSetCollapsed("right", !rightCollapsed)}
-                    className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                  >
-                    {rightCollapsed ? (
-                      <IconLayoutSidebarRightExpand size={16} stroke={2} />
-                    ) : (
-                      <IconLayoutSidebarRightCollapse size={16} stroke={2} />
-                    )}
-                  </Button>
-                }
-              />
-              <TooltipContent side="bottom">
-                <span>
-                  {rightCollapsed ? "Expand right dock" : "Collapse right dock"}
-                </span>
-              </TooltipContent>
-            </Tooltip>
-          </>
-        }
-        leftSlot={
-          isMacPlatform() && leftCollapsed ? (
-            <div
-              className="basalt-drag-region w-[34px] shrink-0"
-              aria-hidden="true"
-            />
-          ) : null
-        }
+        leftSlot={<BandLeadingGap enabled={isTopLeft} />}
       />
       <HeaderBandRule className="absolute inset-x-0 bottom-0" />
     </div>

@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
+  bandEdgePaneIds,
   createLeaf,
   createSplit,
   healLayoutTree,
   normalizeSplitSizes,
+  topEdgeLeaves,
   MIN_PANE_FRACTION,
 } from "./layoutTree";
 import type { TabId } from "../types";
@@ -105,5 +107,55 @@ describe("layoutTree: healLayoutTree", () => {
     if (healed.type === "leaf") {
       expect(healed.tabGroup.tabIds).toEqual([]);
     }
+  });
+});
+
+describe("layoutTree: band edges", () => {
+  it("treats a lone leaf as both band edges", () => {
+    const leaf = createLeaf(["a" as TabId]);
+    expect(topEdgeLeaves(leaf)).toEqual([leaf]);
+    expect(bandEdgePaneIds(leaf)).toEqual({ left: leaf.id, right: leaf.id });
+  });
+
+  it("puts every child of a side-by-side split on the top edge", () => {
+    const left = createLeaf([]);
+    const right = createLeaf([]);
+    const split = createSplit("horizontal", left, right);
+
+    expect(topEdgeLeaves(split).map((l) => l.id)).toEqual([left.id, right.id]);
+    expect(bandEdgePaneIds(split)).toEqual({ left: left.id, right: right.id });
+  });
+
+  it("puts only the first row of a stacked split on the top edge", () => {
+    const top = createLeaf([]);
+    const bottom = createLeaf([]);
+    const split = createSplit("vertical", top, bottom);
+
+    expect(topEdgeLeaves(split).map((l) => l.id)).toEqual([top.id]);
+    expect(bandEdgePaneIds(split)).toEqual({ left: top.id, right: top.id });
+  });
+
+  it("walks nested splits to the real top-left and top-right cells", () => {
+    const a = createLeaf([]);
+    const b = createLeaf([]);
+    const stackedBelow = createLeaf([]);
+    const columns = createSplit("horizontal", a, b);
+    const rows = createSplit("vertical", columns, stackedBelow);
+
+    expect(topEdgeLeaves(rows).map((l) => l.id)).toEqual([a.id, b.id]);
+    expect(bandEdgePaneIds(rows)).toEqual({ left: a.id, right: b.id });
+  });
+
+  it("ignores a top row that is itself stacked across a second column", () => {
+    const a = createLeaf([]);
+    const b = createLeaf([]);
+    const c = createLeaf([]);
+    const d = createLeaf([]);
+    const leftColumn = createSplit("vertical", a, b);
+    const rightColumn = createSplit("vertical", c, d);
+    const root = createSplit("horizontal", leftColumn, rightColumn);
+
+    expect(topEdgeLeaves(root).map((l) => l.id)).toEqual([a.id, c.id]);
+    expect(bandEdgePaneIds(root)).toEqual({ left: a.id, right: c.id });
   });
 });

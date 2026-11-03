@@ -15,6 +15,7 @@ import { useTabChrome } from "./useTabChrome";
 import { useTabDragDrop } from "./useTabDragDrop";
 import { useTabOverflow } from "./useTabOverflow";
 import { OverflowMenu } from "./OverflowMenu";
+import type { OverflowMenuAction } from "./OverflowMenu";
 
 export interface TabsBarProps {
   tabs: TabItemData[];
@@ -40,6 +41,10 @@ export interface TabsBarProps {
   className?: string;
   isStacked?: boolean;
   onToggleStacked?: () => void;
+  /** Pane-scoped actions surfaced in the overflow menu (split right/down). */
+  actions?: OverflowMenuAction[];
+  /** Reserved band space at the trailing edge (frame chrome lives there). */
+  trailingGap?: ReactNode;
 }
 
 // TabItemCell wraps TabItem with a stable elementRef callback so that
@@ -121,6 +126,8 @@ export function TabsBar({
   className,
   isStacked,
   onToggleStacked,
+  actions,
+  trailingGap,
 }: TabsBarProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -340,6 +347,7 @@ export function TabsBar({
           onSelectTab={onSelectTab}
           isStacked={isStacked}
           onToggleStacked={onToggleStacked}
+          actions={actions}
         />
         {rightSlot ? (
           <>
@@ -350,6 +358,7 @@ export function TabsBar({
           </>
         ) : null}
       </div>
+      {trailingGap ?? null}
     </div>
   );
 }

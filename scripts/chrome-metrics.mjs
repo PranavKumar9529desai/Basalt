@@ -162,6 +162,10 @@ const PROBE = String.raw`(() => {
   const dockStrip = document.querySelector('[data-dock-group-id]');
   const dockTab = dockStrip?.querySelector('[data-dock-tab-id]');
 
+  // Window chrome is owned by the frame and must exist exactly once, no matter
+  // how many panes the split holds — a 2-pane split shipped two dock toggles.
+  const workspaceControls = document.querySelectorAll('[data-workspace-control]');
+
   return {
     tokens: {
       headerHeight: token('--sat-chrome-header-height'),
@@ -209,6 +213,8 @@ const PROBE = String.raw`(() => {
             tabWidth: px(rect(dockTab).width),
           }
         : null,
+    workspaceControls:
+      workspaceControls.length > 0 ? { count: workspaceControls.length } : null,
   };
 })()`;
 

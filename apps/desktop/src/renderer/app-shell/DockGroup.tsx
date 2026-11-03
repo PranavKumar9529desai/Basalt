@@ -15,7 +15,12 @@ import type {
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
-import { CAPTION_GUTTER_CLASS, isLinuxPlatform, isWindowsPlatform } from "./WindowControls";
+import {
+  BAND_TRAILING_GUTTER_CLASS,
+  BAND_TRAILING_GUTTER_MAC_CLASS,
+  isLinuxPlatform,
+  isWindowsPlatform,
+} from "./WindowControls";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {
@@ -131,8 +136,8 @@ export function DockGroup({
   // dock tabs out from under the caption buttons.
   const rightPadding = isTopRightGroup
     ? isWindowsPlatform() || isLinuxPlatform()
-      ? CAPTION_GUTTER_CLASS
-      : "pr-[40px]"
+      ? BAND_TRAILING_GUTTER_CLASS
+      : BAND_TRAILING_GUTTER_MAC_CLASS
     : "";
 
   // Left-dock actions sit beside the view icons (Obsidian). Right-dock actions

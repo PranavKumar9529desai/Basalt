@@ -14,6 +14,12 @@ export interface WorkspaceFrameProps {
   rightDock: ReactNode;
   /** Window caption buttons; rendered in the band overlay. */
   captions?: ReactNode;
+  /**
+   * Window-owned control docked at the band's trailing edge, left of the
+   * captions (the dock toggle). Rendered exactly once here — panes must never
+   * mount it, which is why it is a frame slot and not a tab-strip slot.
+   */
+  bandTrailing?: ReactNode;
   /** Full-width status row under the grid. */
   statusBar?: ReactNode;
   /** Extra shell surfaces (overlays, drag ghosts) rendered above the grid. */
@@ -38,14 +44,16 @@ export function WorkspaceFrame({
   panes,
   rightDock,
   captions,
+  bandTrailing,
   statusBar,
   children,
   className,
 }: WorkspaceFrameProps) {
   return (
     <div className={cn("relative flex flex-1 min-h-0 flex-col", className)}>
-      {captions ? (
-        <div className="absolute top-0 right-0 z-30 flex h-[var(--sat-chrome-header-height)] items-center pr-1 pointer-events-auto">
+      {captions || bandTrailing ? (
+        <div className="absolute top-0 right-0 z-30 flex h-[var(--sat-chrome-header-height)] items-center gap-2 pr-1 pointer-events-auto">
+          {bandTrailing}
           {captions}
         </div>
       ) : null}

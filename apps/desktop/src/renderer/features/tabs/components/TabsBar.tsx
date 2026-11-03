@@ -1,4 +1,5 @@
 import { TabsBar as UITabsBar } from "@workspace/ui/components/tabs";
+import type { OverflowMenuAction } from "@workspace/ui/components/tabs/OverflowMenu";
 import { cn } from "@workspace/ui/lib/utils";
 import {
   type DragEvent,
@@ -26,6 +27,10 @@ export interface TabsBarProps {
   rightSlot?: ReactNode;
   /** Obsidian's trailing "+" affordance. */
   onCreateTab?: () => void;
+  /** Pane-scoped actions surfaced in the overflow menu (split right/down). */
+  actions?: OverflowMenuAction[];
+  /** Reserved band space at the trailing edge (frame chrome lives there). */
+  trailingGap?: ReactNode;
   className?: string;
 }
 
@@ -41,6 +46,8 @@ export function TabsBar({
   leftSlot,
   rightSlot,
   onCreateTab,
+  actions,
+  trailingGap,
   className,
 }: TabsBarProps) {
   // Project only the pane-local active status and tab records needed for rendering.
@@ -152,6 +159,8 @@ export function TabsBar({
       onCreateTab={onCreateTab}
       isStacked={isStacked}
       onToggleStacked={onToggleStacked}
+      actions={actions}
+      trailingGap={trailingGap}
     />
   );
 }
