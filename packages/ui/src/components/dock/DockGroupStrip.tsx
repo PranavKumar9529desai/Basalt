@@ -27,7 +27,12 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { TAB_ACTIVE_CLASS, TAB_BAR_CLASS, TAB_IDLE_CLASS, TAB_SHELL_CLASS } from "../tabs/tab-styles";
+import {
+  TAB_ACTIVE_CLASS,
+  TAB_BAR_CLASS,
+  TAB_IDLE_CLASS,
+  TAB_SHELL_CLASS,
+} from "../tabs/tab-styles";
 
 export interface DockTabMenuItem {
   id: string;
@@ -191,10 +196,6 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   const actionsRef = useRef<HTMLDivElement>(null);
   const [fitCount, setFitCount] = useState(maxVisible);
 
-  // Obsidian folds surplus sidebar tabs into a "more" menu instead of letting
-  // them slide under the caption gutter. Measure the real content box (the
-  // gutter arrives as padding on this element) rather than trusting a fixed
-  // maxVisible, which is what produced overlapping tabs at narrow dock widths.
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -211,9 +212,9 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
         (actionsRef.current?.offsetWidth ?? 0);
-      // 28px box + 6px inter-tab gap; counting the box alone under-reports the
+      // 28px box + 2px inter-tab gap; counting the box alone under-reports the
       // row width and lets the last icon slide under the caption gutter.
-      const perTab = 34;
+      const perTab = 30;
       const fits = Math.max(1, Math.floor(available / perTab));
       setFitCount(Math.min(maxVisible, Math.max(1, fits)));
     };
@@ -237,7 +238,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
     <div
       ref={rootRef}
       data-dock-group-id={groupId}
-      className={cn(TAB_BAR_CLASS, "justify-start gap-1.5 px-2", className)}
+      className={cn(TAB_BAR_CLASS, "justify-start gap-0.5 px-2", className)}
     >
       {inline.map((item, index) => (
         <Fragment key={item.id}>
