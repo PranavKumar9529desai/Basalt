@@ -110,7 +110,10 @@ export const DockPanel: React.FC<DockPanelProps> = ({
       ref={panelRef}
       style={collapseStyle}
       className={cn(
-        "group relative flex flex-col shrink-0 h-full min-h-0 overflow-hidden bg-[var(--sat-surface-2)]",
+        // No `group` here: it would leak into every descendant hover rule. The
+        // resize handle owns its own group so only its 4px hit area lights the
+        // divider — an ambient group lit it from anywhere in the panel.
+        "relative flex flex-col shrink-0 h-full min-h-0 overflow-hidden bg-[var(--sat-surface-2)]",
         side === "right"
           ? "border-l border-[var(--sat-layout-divider,var(--sat-layout-border))]"
           : "border-r border-[var(--sat-layout-divider,var(--sat-layout-border))]",

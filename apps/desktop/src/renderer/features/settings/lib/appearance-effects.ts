@@ -42,9 +42,14 @@ export function AppearanceEffects() {
     if (HEX_RE.test(accentColor)) {
       style.setProperty("--sat-accent-primary", accentColor);
       style.setProperty("--sat-accent-strong", shade(accentColor, -15));
+      // The caret is declared as `{accent.primary}`, but the build inlines that
+      // ref into a literal, so a runtime accent override left it on the palette
+      // default. Keep it bound to the user's choice.
+      style.setProperty("--sat-editor-caret", accentColor);
     } else {
       style.removeProperty("--sat-accent-primary");
       style.removeProperty("--sat-accent-strong");
+      style.removeProperty("--sat-editor-caret");
     }
   }, [accentColor]);
 

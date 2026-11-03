@@ -185,7 +185,12 @@ const baseTheme = EditorView.theme({
         "var(--sat-editor-selection-blur, color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent))",
     },
   ".cm-cursor, .cm-dropCursor": {
-    borderLeft: "2px solid var(--sat-editor-caret, var(--sat-text-primary))",
+    borderLeft:
+      "2px solid var(--sat-editor-caret, var(--sat-accent-primary, #6366f1))",
+    // A cursor landing inside a replaced block widget (frontmatter properties,
+    // tables) inherits that widget's height and paints as a full-height bar
+    // down its left edge. A caret is always one line tall — clamp it.
+    maxHeight: "calc(var(--sat-editor-line-height, 1.6) * 1em)",
   },
   ".cm-matchingBracket": {
     backgroundColor:

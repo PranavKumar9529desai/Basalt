@@ -1,6 +1,6 @@
 import { Suspense, useCallback } from "react";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
-import { ViewHeader } from "@workspace/ui/components/view-header";
+import { NavHeader } from "@workspace/ui/components/view-header";
 import { copyPathsAs } from "../../features/vault";
 import { useVaultTree, useVaultUiStore } from "../../shared";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
@@ -40,10 +40,11 @@ export function FileExplorerView() {
       onKeyDownCapture={handleTreeKeyDown}
       className="flex h-full min-h-0 flex-col"
     >
-      {/* Obsidian `.nav-header`: no divider, centered controls, 8px gutters. */}
-      <ViewHeader className="justify-center gap-2 px-2 text-[var(--sat-text-muted)]">
+      {/* Padding-only action row: the pane ViewHeader here painted a second
+          40px band over the sidebar. */}
+      <NavHeader className="text-[var(--sat-text-muted)]">
         <FileExplorerToolbar />
-      </ViewHeader>
+      </NavHeader>
       <Suspense fallback={<FileTreeSkeleton />}>
         <FileTreeContainer />
       </Suspense>

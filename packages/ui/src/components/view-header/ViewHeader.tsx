@@ -31,7 +31,7 @@ export function ViewHeader({
   return (
     <div
       className={cn(
-        "view-header relative flex h-[var(--sat-chrome-header-height)] shrink-0 items-center gap-2 border-b border-transparent bg-[var(--sat-surface-base)] px-3 text-[var(--sat-text-primary)]",
+        "view-header relative flex h-[var(--sat-chrome-header-height)] shrink-0 items-center gap-2 border-b border-transparent bg-[var(--sat-editor-background)] px-3 text-[var(--sat-text-primary)]",
         className,
       )}
       {...props}

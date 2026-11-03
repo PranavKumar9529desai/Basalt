@@ -96,7 +96,7 @@ const DockTabButton = memo(function DockTabButton({
       onClick={() => onActivateTab(item.id)}
       className={cn(
         TAB_SHELL_CLASS,
-        "w-7 shrink-0 justify-center",
+        "w-7 shrink-0 justify-center pb-1.5",
         dragging && "opacity-40",
         item.active ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS,
       )}
@@ -211,7 +211,9 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
         (actionsRef.current?.offsetWidth ?? 0);
-      const perTab = 28;
+      // 28px box + 6px inter-tab gap; counting the box alone under-reports the
+      // row width and lets the last icon slide under the caption gutter.
+      const perTab = 34;
       const fits = Math.max(1, Math.floor(available / perTab));
       setFitCount(Math.min(maxVisible, Math.max(1, fits)));
     };
@@ -235,7 +237,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
     <div
       ref={rootRef}
       data-dock-group-id={groupId}
-      className={cn(TAB_BAR_CLASS, "justify-start px-2", className)}
+      className={cn(TAB_BAR_CLASS, "justify-start gap-1.5 px-2", className)}
     >
       {inline.map((item, index) => (
         <Fragment key={item.id}>
@@ -258,7 +260,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
                       type="button"
                       variant="sat-ghost"
                       size="icon"
-                      className="h-[35px] w-7 rounded-t-[4px]"
+                      className="h-[35px] w-7 rounded-t-[4px] pb-1.5"
                       aria-label="More dock tabs"
                     />
                   }

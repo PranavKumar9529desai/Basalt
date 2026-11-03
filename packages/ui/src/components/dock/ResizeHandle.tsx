@@ -27,6 +27,8 @@ export const ResizeHandle: FC<ResizeHandleProps> = ({
     <div
       onMouseDown={onMouseDown}
       className={cn(
+        // Sole owner of the hover: the panel root no longer carries `group`, so
+        // this 4px hit area is the only thing that can light the divider.
         "group absolute top-0 bottom-0 z-10 w-1 cursor-col-resize pointer-events-auto",
         // Hit zone lives INSIDE the panel: overflow-hidden clips anything
         // straddling the edge, which made the old -2px handle un-hittable.
