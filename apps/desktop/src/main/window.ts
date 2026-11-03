@@ -3,7 +3,6 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 export function createApplicationWindow(): BrowserWindow {
-  const isLinux = process.platform === 'linux';
   const isMac = process.platform === 'darwin';
 
   // 1. Permanently remove the default Chromium OS application menu
@@ -27,16 +26,18 @@ export function createApplicationWindow(): BrowserWindow {
   }
 
   // 3. Create window with platform-specific chrome
+  // Obsidian parity: every platform is frameless with in-app caption buttons
+  // (ADR-076 addendum). `BASALT_NATIVE_FRAME=1` restores the OS frame for
+  // troubleshooting compositor quirks (tiling, shadows, edge resize).
+  const nativeFrame = process.env.BASALT_NATIVE_FRAME === '1';
   const win = new BrowserWindow({
     width: 1280,
     height: 860,
     minWidth: 800,
     minHeight: 600,
     backgroundColor: '#141416', // Dark background eliminates first-paint white flash
-    // Linux: Keep native window frame so compositor resizing, drop shadows & tiling work
-    // macOS/Windows: Frameless with custom window drag regions
-    frame: isLinux,
-    titleBarStyle: isMac ? 'hiddenInset' : (isLinux ? 'default' : 'hidden'),
+    frame: nativeFrame,
+    titleBarStyle: nativeFrame ? 'default' : (isMac ? 'hiddenInset' : 'hidden'),
     autoHideMenuBar: true,       // Never show menu bar on Alt key
     webPreferences: {
       preload: resolvedPreload,

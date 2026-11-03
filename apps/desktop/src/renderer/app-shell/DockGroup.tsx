@@ -14,7 +14,7 @@ import type {
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
-import { isWindowsPlatform } from "./WindowControls";
+import { isLinuxPlatform, isWindowsPlatform } from "./WindowControls";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {
@@ -126,8 +126,8 @@ export function DockGroup({
   const isTopRightGroup =
     side === "right" && dock.groups.indexOf(group) === 0;
   const rightPadding = isTopRightGroup
-    ? isWindowsPlatform()
-      ? "pr-[174px]"
+    ? isWindowsPlatform() || isLinuxPlatform()
+      ? "pr-[166px]"
       : "pr-[40px]"
     : "";
 

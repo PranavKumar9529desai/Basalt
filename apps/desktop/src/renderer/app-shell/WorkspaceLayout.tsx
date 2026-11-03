@@ -277,7 +277,7 @@ export function WorkspaceLayout({
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">
       {/* Permanent top-right window chrome (right sidebar toggle + window controls) */}
-      <div className="absolute top-0 right-0 z-30 flex h-9 items-center pr-1 pointer-events-auto">
+      <div className="absolute top-0 right-0 z-30 flex h-10 items-center pr-1 pointer-events-auto">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -288,7 +288,7 @@ export function WorkspaceLayout({
                 onClick={() => dockSetCollapsed("right", !rightCollapsed)}
                 aria-label="Toggle right dock"
                 aria-pressed={!rightCollapsed}
-                className="h-8 w-8 self-center"
+                className="h-7 w-7 self-center"
               >
                 {rightCollapsed ? (
                   <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
@@ -306,7 +306,7 @@ export function WorkspaceLayout({
         </Tooltip>
         <WindowControls className="h-full flex items-center" />
       </div>
-      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[36px_1fr] pt-1">
+      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[40px_1fr]">
         <RenderProbe id="chrome">
           <div className="col-start-1 row-span-full">
             <Ribbon
@@ -315,7 +315,7 @@ export function WorkspaceLayout({
             />
           </div>
           <HeaderBandRule
-            className="sat-header-band basalt-drag-region col-start-2 -col-end-1 row-start-1 self-end"
+            className="sat-header-band basalt-drag-region col-start-2 col-end-5 row-start-1 self-end"
           />
         </RenderProbe>
 

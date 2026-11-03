@@ -43,9 +43,16 @@ export function WindowControls({
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onMinimize}
-        className="flex h-full w-[46px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
+        className="flex h-full w-[42px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
       >
-        <svg aria-hidden="true" width="10" height="1" viewBox="0 0 10 1">
+        <svg
+          aria-hidden="true"
+          className="size-2.5"
+          style={{ height: 1 }}
+          width="10"
+          height="1"
+          viewBox="0 0 10 1"
+        >
           <path fill="currentColor" d="M0 0h10v1H0z" />
         </svg>
       </Button>
@@ -58,10 +65,10 @@ export function WindowControls({
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onMaximize}
-        className="flex h-full w-[46px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
+        className="flex h-full w-[42px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] active:bg-[var(--sat-surface-3)]/80"
       >
         {isMaximized ? (
-          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
+          <svg aria-hidden="true" className="size-2.5" width="10" height="10" viewBox="0 0 10 10">
             <path
               fill="none"
               stroke="currentColor"
@@ -70,7 +77,7 @@ export function WindowControls({
             />
           </svg>
         ) : (
-          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
+          <svg aria-hidden="true" className="size-2.5" width="10" height="10" viewBox="0 0 10 10">
             <path
               fill="none"
               stroke="currentColor"
@@ -89,9 +96,9 @@ export function WindowControls({
         data-app-region="no-drag"
         style={noDragStyle}
         onClick={onClose}
-        className="flex h-full w-[46px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-state-danger)] hover:text-[var(--sat-text-inverse)] active:bg-[var(--sat-state-danger)] active:text-[var(--sat-text-inverse)]"
+        className="flex h-full w-[42px] rounded-none items-center justify-center text-[var(--sat-text-muted)] transition-colors hover:bg-[var(--sat-state-danger)] hover:text-[var(--sat-text-inverse)] active:bg-[var(--sat-state-danger)] active:text-[var(--sat-text-inverse)]"
       >
-        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
+        <svg aria-hidden="true" className="size-2.5" width="10" height="10" viewBox="0 0 10 10">
           <path
             fill="none"
             stroke="currentColor"

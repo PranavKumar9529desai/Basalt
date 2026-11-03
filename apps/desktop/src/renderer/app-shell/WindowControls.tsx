@@ -3,10 +3,23 @@ import { getCurrentWindow } from "@workspace/platform";
 import { WindowControls as UIWindowControls } from "@workspace/ui/components/window-controls";
 
 /**
- * Returns true if the client environment is Windows (or explicitly forced for testing).
+ * Width reserved on the right of the header band for the caption controls.
+ * Obsidian's `--frame-right-space`: three 42px buttons (`.titlebar-button`
+ * with `padding: 0 16px` around a 10px glyph).
  */
+export const WINDOW_CONTROLS_WIDTH_PX = 126;
+
+/** Right-side header chrome: caption buttons (126px) + right-dock toggle + padding. */
+export const HEADER_RIGHT_RESERVED_PX = WINDOW_CONTROLS_WIDTH_PX + 40;
+
+function platformAttr(): string | null {
+  if (typeof document === "undefined") return null;
+  return document.documentElement.getAttribute("data-platform");
+}
+
 export function isWindowsPlatform(): boolean {
   if (typeof navigator === "undefined") return false;
+  if (platformAttr() === "windows") return true;
   return (
     navigator.userAgent.includes("Windows") ||
     navigator.userAgent.includes("Win32") ||
@@ -15,36 +28,34 @@ export function isWindowsPlatform(): boolean {
   );
 }
 
-/**
- * Returns true if the client environment is macOS.
- */
+export function isLinuxPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return platformAttr() === "linux";
+}
+
 export function isMacPlatform(): boolean {
   if (typeof navigator === "undefined") return false;
+  if (platformAttr() === "macos") return true;
   const hasMacPlatform =
     "platform" in navigator &&
     typeof navigator.platform === "string" &&
     navigator.platform.includes("Mac");
-  return (
-    navigator.userAgent.includes("Mac") ||
-    hasMacPlatform ||
-    (typeof document !== "undefined" &&
-      document.documentElement.getAttribute("data-platform") === "macos")
-  );
+  return navigator.userAgent.includes("Mac") || hasMacPlatform;
 }
 
 /**
  * Shell-layer window caption controls.
  *
  * Connects the dumb `UIWindowControls` to `@workspace/platform`'s window API.
- * Only renders on Windows (frameless window caption controls) or when forced
- * via `VITE_SHOW_WINDOW_CONTROLS=1`.
+ * Renders wherever the window is frameless (Windows, Linux) or forced via
+ * `VITE_SHOW_WINDOW_CONTROLS=1`; macOS keeps its native traffic lights.
  */
 export function WindowControls({ className }: { className?: string } = {}) {
-  const isWindows = isWindowsPlatform();
+  const isFrameless = isWindowsPlatform() || isLinuxPlatform();
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
-    if (!isWindows) return;
+    if (!isFrameless) return;
 
     let mounted = true;
     const win = getCurrentWindow();
@@ -62,9 +73,9 @@ export function WindowControls({ className }: { className?: string } = {}) {
       mounted = false;
       void unlistenPromise.then((unlisten) => unlisten());
     };
-  }, [isWindows]);
+  }, [isFrameless]);
 
-  if (!isWindows) return null;
+  if (!isFrameless) return null;
 
   const win = getCurrentWindow();
 
@@ -80,7 +91,7 @@ export function WindowControls({ className }: { className?: string } = {}) {
       onClose={() => {
         void win.close();
       }}
-      className={className ?? "h-[36px]"}
+      className={className ?? "h-full"}
     />
   );
 }

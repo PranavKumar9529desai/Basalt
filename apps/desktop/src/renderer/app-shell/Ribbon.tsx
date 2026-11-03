@@ -71,67 +71,67 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const topItems = [
     {
       id: "file-tree",
-      icon: <DockToggleIcon size={20} stroke={1.5} />,
+      icon: <DockToggleIcon size={16} stroke={2} />,
       label: dockOpen ? "Collapse file tree" : "Expand file tree",
       onClick: onToggleDock,
     },
     {
       id: "backlinks",
-      icon: <IconLink size={20} stroke={1.5} />,
+      icon: <IconLink size={16} stroke={2} />,
       label: "Backlinks",
       onClick: () => toggleRightDockView("backlinks"),
     },
     {
       id: "tags",
-      icon: <IconTag size={20} stroke={1.5} />,
+      icon: <IconTag size={16} stroke={2} />,
       label: "Tags",
       onClick: () => toggleRightDockView("tags"),
     },
     {
       id: "search",
-      icon: <IconSearch size={20} stroke={1.5} />,
+      icon: <IconSearch size={16} stroke={2} />,
       label: "Search",
       onClick: openSearch,
     },
     {
       id: "canvas",
-      icon: <IconLayoutBoardSplit size={20} stroke={1.5} />,
+      icon: <IconLayoutBoardSplit size={16} stroke={2} />,
       label: "New canvas",
       onClick: () => commandService.execute("app:new-canvas"),
     },
     {
       id: "graph",
-      icon: <IconSitemap size={20} stroke={1.5} />,
+      icon: <IconSitemap size={16} stroke={2} />,
       label: "Open graph view",
       onClick: () => openGraph("graph", { title: "Graph" }),
     },
     {
       id: "templates",
-      icon: <IconTemplate size={20} stroke={1.5} />,
+      icon: <IconTemplate size={16} stroke={2} />,
       label: "Insert template",
       onClick: () => commandService.execute("templates:insert"),
     },
     {
       id: "dailies",
-      icon: <IconCalendarEvent size={20} stroke={1.5} />,
+      icon: <IconCalendarEvent size={16} stroke={2} />,
       label: "Open today's daily note",
       onClick: () => commandService.execute("dailies:open-today"),
     },
     {
       id: "calendar",
-      icon: <IconCalendarMonth size={20} stroke={1.5} />,
+      icon: <IconCalendarMonth size={16} stroke={2} />,
       label: "Open calendar",
       onClick: () => toggleRightDockView("calendar"),
     },
     {
       id: "drawing",
-      icon: <IconPencil size={20} stroke={1.5} />,
+      icon: <IconPencil size={16} stroke={2} />,
       label: "New drawing",
       onClick: () => commandService.execute("app:new-drawing"),
     },
     {
       id: "board",
-      icon: <IconLayoutKanban size={20} stroke={1.5} />,
+      icon: <IconLayoutKanban size={16} stroke={2} />,
       label: "New board",
       onClick: () => commandService.execute("kanban:create-board"),
     },
@@ -140,7 +140,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const pluginRibbonItems = usePluginsStore((s) => s.ribbonItems);
   const pluginItems = pluginRibbonItems.map((item) => ({
     id: `plugin-${item.pluginId}-${item.commandId}`,
-    icon: <IconPlug size={20} stroke={1.5} />,
+    icon: <IconPlug size={16} stroke={2} />,
     label: item.tooltip || item.commandId,
     onClick: () => {
       commandService.execute(item.commandId);
@@ -163,7 +163,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "settings",
-      icon: <IconSettings size={20} stroke={1.5} />,
+      icon: <IconSettings size={16} stroke={2} />,
       label: "Settings",
       onClick: openSettings,
     },

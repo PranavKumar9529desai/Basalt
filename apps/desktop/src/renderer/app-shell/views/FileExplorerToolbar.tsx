@@ -66,16 +66,18 @@ export function FileExplorerToolbar() {
   const isAnyFolderOpen = openFolders.size > 0;
 
   return (
-    <div className="flex items-center justify-center gap-1">
+    <div className="flex items-center justify-start gap-0.5">
       <ToolbarIconButton
+        className="h-6 w-7"
         label="New note"
-        icon={<IconFilePlus size={16} stroke={1.5} />}
+        icon={<IconFilePlus size={16} stroke={2} />}
         onClick={controller.createNoteInstant}
       />
 
       <ToolbarIconButton
+        className="h-6 w-7"
         label="New folder"
-        icon={<IconFolderPlus size={16} stroke={1.5} />}
+        icon={<IconFolderPlus size={16} stroke={2} />}
         onClick={controller.startFolderInline}
       />
 
@@ -90,11 +92,11 @@ export function FileExplorerToolbar() {
                     variant="ghost"
                     size="icon-sm"
                     aria-label="Change sort order"
-                    className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                    className="h-6 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
                   />
                 }
               >
-                <IconArrowsSort size={16} stroke={1.5} />
+                <IconArrowsSort size={16} stroke={2} />
               </DropdownMenuTrigger>
             }
           />
@@ -121,12 +123,13 @@ export function FileExplorerToolbar() {
       </DropdownMenu>
 
       <ToolbarIconButton
+        className="h-6 w-7"
         label={
           autoReveal
             ? "Auto-reveal active file (on)"
             : "Auto-reveal active file"
         }
-        icon={<IconFocus2 size={16} stroke={1.5} />}
+        icon={<IconFocus2 size={16} stroke={2} />}
         onClick={() => {
           revealActiveFile();
           setSetting("autoRevealActiveFile", !autoReveal);
@@ -135,12 +138,13 @@ export function FileExplorerToolbar() {
       />
 
       <ToolbarIconButton
+        className="h-6 w-7"
         label={isAnyFolderOpen ? "Collapse all" : "Expand all"}
         icon={
           isAnyFolderOpen ? (
-            <IconFold size={16} stroke={1.5} />
+            <IconFold size={16} stroke={2} />
           ) : (
-            <IconFoldDown size={16} stroke={1.5} />
+            <IconFoldDown size={16} stroke={2} />
           )
         }
         onClick={isAnyFolderOpen ? collapseAll : expandAll}

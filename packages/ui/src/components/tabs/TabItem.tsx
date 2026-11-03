@@ -69,7 +69,7 @@ export const TabItem = memo(function TabItem({
             data-preview={tab.isPreview ? "true" : "false"}
             style={hidden ? { display: "none" } : undefined}
             className={cn(
-              "group/item relative flex h-[34px] min-w-[70px] max-w-[280px] flex-1 shrink items-center gap-1 rounded-t-[6px] px-2 transition-colors select-none",
+              "group/item relative flex h-[35px] min-w-[70px] max-w-[280px] flex-1 shrink items-center gap-1 rounded-t-[4px] px-1 transition-colors select-none",
               tab.isActive
                 ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
                 : "z-10 border-transparent bg-transparent text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70",
@@ -112,7 +112,7 @@ export const TabItem = memo(function TabItem({
             <div
               data-disabled={tab.disabled ? "true" : undefined}
               className={cn(
-                "flex h-8 min-w-0 flex-1 items-center justify-start gap-1 px-1 transition-colors",
+                "flex h-full min-w-0 flex-1 items-center justify-start gap-0.5 px-1.5 transition-colors",
                 tab.isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)] opacity-85 hover:opacity-100",
@@ -121,7 +121,7 @@ export const TabItem = memo(function TabItem({
               )}
             >
               {tab.icon}
-              <span className="truncate text-xs min-w-0 flex-1">
+              <span className="truncate text-[13px] min-w-0 flex-1">
                 {tab.title}
               </span>
               {tab.isDirty ? (
@@ -150,7 +150,7 @@ export const TabItem = memo(function TabItem({
                 onMouseDown={(event) => event.stopPropagation()}
                 aria-label="Close tab"
               >
-                <IconX size={12} />
+                <IconX size={14} />
               </Button>
             ) : null}
 

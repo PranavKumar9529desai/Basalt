@@ -19,7 +19,7 @@ export const Ribbon: FC<RibbonProps> = ({
   return (
     <div className={`sat-ribbon flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}>
       {firstItem && (
-        <div className="flex h-9 w-full items-center justify-center shrink-0">
+        <div className="flex h-10 w-full items-center justify-center shrink-0">
           <RibbonItem
             key={firstItem.id}
             {...firstItem}
@@ -27,12 +27,12 @@ export const Ribbon: FC<RibbonProps> = ({
           />
         </div>
       )}
-      <div className="flex flex-col items-center mt-1.5 space-y-1">
+      <div className="flex flex-col items-center mt-1 space-y-0.5">
         {restTopItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}
       </div>
-      <div className="flex flex-col items-center mt-auto mb-1.5 space-y-1">
+      <div className="flex flex-col items-center mt-auto mb-1 space-y-0.5">
         {bottomItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}

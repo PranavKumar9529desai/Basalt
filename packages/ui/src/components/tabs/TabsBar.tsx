@@ -1,6 +1,13 @@
+import { IconPlus } from "@tabler/icons-react";
 import { cn } from "@workspace/ui/lib/utils";
 import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { memo, useCallback, useRef } from "react";
+import { Button } from "../ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../ui/tooltip";
 import { TabItem } from "./TabItem";
 import type { TabItemData } from "./types";
 import { useTabChrome } from "./useTabChrome";
@@ -27,6 +34,8 @@ export interface TabsBarProps {
   onTabDragEnd?: (tabId: string, event: DragEvent<HTMLElement>) => void;
   leftSlot?: ReactNode;
   rightSlot?: ReactNode;
+  /** Render Obsidian's trailing "+" affordance when provided. */
+  onCreateTab?: () => void;
   className?: string;
   isStacked?: boolean;
   onToggleStacked?: () => void;
@@ -107,6 +116,7 @@ export function TabsBar({
   onTabDragEnd,
   leftSlot,
   rightSlot,
+  onCreateTab,
   className,
   isStacked,
   onToggleStacked,
@@ -148,7 +158,7 @@ export function TabsBar({
       // carve through it. A z-index on this root would lift the opaque
       // background above the line and hide it.
       className={cn(
-        "relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2",
+        "relative flex h-10 items-end gap-0 bg-[var(--sat-surface-2)] px-2",
         className,
       )}
       onKeyDown={(event) => {
@@ -298,9 +308,30 @@ export function TabsBar({
         // No opaque background: it would chop the HeaderBandRule hairline
         // short of the right edge.
         // self-stretch overrides the root's items-end so buttons center
-        // vertically in the h-9 bar (tabs stay bottom-aligned).
+        // vertically in the h-10 bar (tabs stay bottom-aligned).
         className="shrink-0 self-stretch flex items-center"
       >
+        {onCreateTab ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="sat-ghost"
+                  size="icon-sm"
+                  aria-label="New tab"
+                  onClick={onCreateTab}
+                  className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                >
+                  <IconPlus size={16} stroke={2} />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>New tab</span>
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         <OverflowMenu
           tabs={tabs}
           visibleTabCount={visibleTabCount}

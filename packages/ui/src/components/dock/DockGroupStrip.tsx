@@ -193,7 +193,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   return (
     <div
       data-dock-group-id={groupId}
-      className={cn("flex h-9 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5", className)}
+      className={cn("flex h-10 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5", className)}
     >
       {inline.map((item, index) => (
         <Fragment key={item.id}>

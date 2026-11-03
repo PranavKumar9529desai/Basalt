@@ -30,11 +30,11 @@ export const RibbonItem: FC<RibbonItemProps> = ({
           <Button
             type="button"
             variant="sat-ghost"
-            size="icon"
+            size="icon-sm"
             aria-label={label}
             onClick={() => onClick?.(id)}
             className={cn(
-              "relative flex items-center justify-center py-2.5 w-full",
+              "relative mx-auto flex items-center justify-center",
               isActive
                 ? "text-[var(--sat-text-primary)]"
                 : "text-[var(--sat-text-muted)]",

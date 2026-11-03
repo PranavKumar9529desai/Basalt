@@ -24,6 +24,8 @@ export interface TabsBarProps {
   leftSlot?: ReactNode;
   /** Extra content rendered at the far right of the tab bar (overflow + this). */
   rightSlot?: ReactNode;
+  /** Obsidian's trailing "+" affordance. */
+  onCreateTab?: () => void;
   className?: string;
 }
 
@@ -38,6 +40,7 @@ export function TabsBar({
   onTabPointerDown: onTabPointerDownProp,
   leftSlot,
   rightSlot,
+  onCreateTab,
   className,
 }: TabsBarProps) {
   // Project only the pane-local active status and tab records needed for rendering.
@@ -146,6 +149,7 @@ export function TabsBar({
       onTabPointerDown={onTabPointerDown}
       leftSlot={leftSlot}
       rightSlot={rightSlot}
+      onCreateTab={onCreateTab}
       isStacked={isStacked}
       onToggleStacked={onToggleStacked}
     />

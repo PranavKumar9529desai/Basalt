@@ -20,15 +20,17 @@ describe("WindowControls (app-shell)", () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    document.documentElement.removeAttribute("data-platform");
     Object.defineProperty(navigator, "userAgent", {
       value: originalUserAgent,
       configurable: true,
     });
   });
 
-  it("returns null on non-Windows platforms when not forced", () => {
+  it("returns null on macOS (native traffic lights own the chrome)", () => {
+    document.documentElement.setAttribute("data-platform", "macos");
     Object.defineProperty(navigator, "userAgent", {
-      value: "Mozilla/5.0 (X11; Linux x86_64)",
+      value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
       configurable: true,
     });
 
@@ -36,7 +38,25 @@ describe("WindowControls (app-shell)", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("renders on Windows and wires Tauri window methods", async () => {
+  it("renders on Linux and wires the host window methods", () => {
+    document.documentElement.setAttribute("data-platform", "linux");
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (X11; Linux x86_64)",
+      configurable: true,
+    });
+
+    render(<WindowControls />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Minimize" }));
+    fireEvent.click(screen.getByRole("button", { name: "Maximize" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(mockWin.minimize).toHaveBeenCalledTimes(1);
+    expect(mockWin.toggleMaximize).toHaveBeenCalledTimes(1);
+    expect(mockWin.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders on Windows and wires host window methods", async () => {
     Object.defineProperty(navigator, "userAgent", {
       value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
       configurable: true,

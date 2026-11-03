@@ -10,13 +10,22 @@
  * Subscribing here keeps that state local to the one bar that needs it.
  */
 import { useCallback, type DragEvent } from "react";
+import { IconLayoutColumns } from "@tabler/icons-react";
+import { commandService } from "@workspace/commands";
+import { Button } from "@workspace/ui/components/ui/button";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { TabsBar } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
-import { isMacPlatform, isWindowsPlatform } from "./WindowControls";
+import { isMacPlatform, isLinuxPlatform, isWindowsPlatform } from "./WindowControls";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
+import { useVaultUiStore } from "../shared";
 
 export interface PaneTopBarProps {
   paneId: string;
@@ -42,6 +51,9 @@ export function PaneTopBar({
       void prefetchNote(tab.path).catch(() => {});
     }
   }, []);
+  /** Match Obsidian's `--frame-right-space`: caption buttons + right-dock toggle. */
+  const reservedRight = isWindowsPlatform() || isLinuxPlatform() ? "pr-[166px]" : "pr-[40px]";
+  const controller = useVaultUiStore((s) => s.controller);
   return (
     <div className="relative min-w-0 shrink-0">
       <TabsBar
@@ -50,8 +62,34 @@ export function PaneTopBar({
         onCloseTab={onCloseTab}
         onPinToggle={onPinToggle}
         onTabPointerDown={handleTabPointerDown}
-        className={
-          rightCollapsed ? (isWindowsPlatform() ? "pr-[174px]" : "pr-[40px]") : ""
+        className={rightCollapsed ? reservedRight : ""}
+        onCreateTab={
+          controller
+            ? () => {
+                void controller.createNoteInstant();
+              }
+            : undefined
+        }
+        rightSlot={
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="sat-ghost"
+                  size="icon-sm"
+                  aria-label="Split right"
+                  onClick={() => commandService.execute("pane:split-right")}
+                  className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                >
+                  <IconLayoutColumns size={16} stroke={2} />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>Split right</span>
+            </TooltipContent>
+          </Tooltip>
         }
         leftSlot={
           isMacPlatform() && leftCollapsed ? (

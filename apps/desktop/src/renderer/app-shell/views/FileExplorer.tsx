@@ -39,7 +39,8 @@ export function FileExplorerView() {
       onKeyDownCapture={handleTreeKeyDown}
       className="flex h-full min-h-0 flex-col"
     >
-      <div className="flex h-8 shrink-0 items-center justify-center border-b border-[var(--sat-layout-border)]/40 px-2 py-0.5 text-[var(--sat-text-muted)]">
+      {/* Obsidian `.nav-header`: no divider, left-aligned controls, 8px gutters. */}
+      <div className="flex h-10 shrink-0 items-center justify-start gap-0.5 px-2 text-[var(--sat-text-muted)]">
         <FileExplorerToolbar />
       </div>
       <Suspense fallback={<FileTreeSkeleton />}>

@@ -109,3 +109,25 @@ if (event.kind === "deleted") {
 
 ### Negative / Tradeoffs
 - Rapid continuous scrolling through 50 consecutive heavy math/diagram blocks instantiates widgets on-demand as they enter the visible viewport.
+
+---
+
+## Addendum (2026-11-03): Linux goes frameless
+
+Obsidian parity was chosen over the original "keep the native Linux frame"
+tradeoff, so every platform now runs a frameless window with in-app caption
+controls.
+
+- `apps/desktop/src/main/window.ts` creates the window with `frame: false`
+  everywhere; `titleBarStyle` stays `hiddenInset` on macOS, `hidden` elsewhere.
+- `WindowControls` renders on Windows **and** Linux. macOS keeps its native
+  traffic lights (no in-app buttons), so there is exactly one caption
+  component with a platform gate, not one per OS.
+- Caption geometry follows Obsidian's `--frame-right-space`: three 42px
+  buttons with 10px glyphs inside the 40px header band; the tab strip and the
+  right dock reserve 166px so nothing slides under the buttons.
+- The workspace hairline (`HeaderBandRule`) now spans the right dock column
+  too, so the header band stays one continuous line with sidebars open.
+- Escape hatch: `BASALT_NATIVE_FRAME=1` restores the OS frame for
+  troubleshooting (compositor tiling, shadows, edge resize). If a Linux
+  compositor loses edge resizing, that env var is the documented fallback.
