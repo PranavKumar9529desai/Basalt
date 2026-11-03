@@ -64,43 +64,50 @@ accounting and is authoritative for current line numbers.
 
 ---
 
-## 2. Target model
+## 2. Shipped model
 
-Four planes over one `MessagePort`, one control path over `invoke`.
+Three planes, two transports. This is what is in the tree today; the
+four-plane design with a binary query codec was evaluated and rejected
+(§Phase 2).
 
 ```mermaid
 flowchart LR
   subgraph R["Renderer"]
     UI["features · stores · views"]
   end
-  subgraph S["Transport seam: packages/platform"]
-    P["invoke() · listen() · core.request() · core.bulk()"]
+  subgraph S["packages/platform"]
+    P["invoke() · listen() · coreBulk()"]
   end
   subgraph M["Electron main"]
-    H["lifecycle · dialogs · protocol.handle<br/>port broker at boot"]
+    H["lifecycle · dialogs · host commands"]
   end
-  subgraph C["Rust core"]
+  subgraph C["utilityProcess: basalt core"]
     N["libbasalt.node"]
   end
   UI --> P
-  P -- "P0 control: invoke (JSON)" --> H
-  H -- "forward" --> N
-  P == "P1/P2/P3: MessagePort (binary frames)" ==> N
+  P -- "P0/P1: JSON invoke" --> M
+  M -- "process.parentPort RPC" --> N
+  P == "P2: binary frames over MessagePort" ==> N
+  N -. "P3: events → parentPort → webContents.send" .-> R
 ```
 
-| Plane | Traffic | Format | Transport |
-|---|---|---|---|
-| **P0 control** | dialogs, settings, window chrome, plugin enable | JSON | `ipcRenderer.invoke` → main |
-| **P1 query** | note body, search page, backlinks, calendar | 16-byte envelope + MessagePack | `MessagePort` request/response |
-| **P2 bulk** | vault tree, graph, result sets, tag index | columnar block in one `ArrayBuffer` | `MessagePort` (one IPC copy) |
-| **P3 events** | watcher, indexing, plugin notices | `u16` method id + MessagePack | `MessagePort`, fire-and-forget |
+| Plane | Traffic | Format | Transport | Status |
+|---|---|---|---|---|
+| **P0/P1 control + query** | dialogs, settings, note body, search, backlinks, calendar | JSON | `ipcRenderer.invoke` → main → core RPC | shipped |
+| **P2 bulk** | vault tree, graph | BTRE / BGRP bytes | `MessagePort` (one IPC copy) | shipped |
+| **P3 events** | watcher, indexing, plugin notices | `serde_json::Value` envelope | core → main → `webContents.send` | shipped |
 
 ### 2.1 Frame format (little-endian)
 
+```text
+u32 magic "BAST" | u8 version | u8 kind | u16 reserved | u32 requestId | u32 payloadLen | payload
+kind: 1=request 2=response 3=error
 ```
-u32 magic "BAST" | u8 version | u8 kind | u16 method | u32 requestId | u32 payloadLen | payload
-kind: 1=request 2=response 3=error 4=event 5=cancel
-```
+
+Request payload is a UTF-8 command name; response payload is the snapshot
+bytes; error payload is a UTF-8 message. There are no event or cancel frames:
+events stay on the IPC event channel, and cancellation is not implemented
+(§10).
 
 ### 2.2 Bulk encoding (P2)
 
@@ -120,7 +127,7 @@ speculative container format.
 
 ### 2.3 Ownership
 
-Phases 1–3 run the core in main, so Rust↔V8 is in-process:
+Before Phase 4 the core ran in main, so Rust↔V8 was in-process:
 
 - Rust owns snapshot bytes as `Arc<[u8]>`; the `Buffer` is an external buffer
   whose finalizer drops the leaked `Arc`.
@@ -206,11 +213,12 @@ The result sets the expected counter value; it does not change the design.
 - `core/session.rs`: `cached_tree` / `cached_graph_snapshot` return
   `Arc<[u8]>`, not `Vec<u8>`.
 - `host_compat.rs`: `Response` carries `Arc<[u8]>`.
-- `router.rs` binary arms: `Buffer` from the `Arc`, external + finalizer +
-  `adjust_external_memory`.
+- `router.rs` binary arms return a `Buffer` built from the shared bytes.
+  Electron's V8 memory cage rejects external buffers, so the boundary copies;
+  `cached_binary` copies directly from the `Arc` (no `Vec` materialization).
 
 **1c. Port handshake.**
-- Main, after `did-finish-load`: `new MessageChannelMain()`; send one end to
+- Main, after `dom-ready`: `new MessageChannelMain()`; send one end to
   the renderer via `webContents.postMessage('basalt:core-port', null, [port])`.
 - Preload: forward the port to the main world with
   `window.postMessage('basalt:core-port', '*', event.ports)` — `contextBridge`
@@ -219,12 +227,13 @@ The result sets the expected counter value; it does not change the design.
   receiving it.
 - `packages/platform/src/corePort.ts`: `connectCore()` resolves once and
   exposes `request(frame)` / `bulk(frame)`.
-- Main holds the other end and calls the addon until Phase 4 moves it.
+- Main hands the other end to the core process; since Phase 4 the child owns it.
 
 **1d. Cut over binary commands.**
 - `get_vault_tree` and `get_graph` move to the port.
-- Delete `basalt:rpc_binary`, the `BINARY_COMMANDS` map in the preload, and the
-  `raw.buffer.slice()` line.
+- Delete the `raw.buffer.slice()` line. `basalt:rpc_binary` stays for the
+  inline boot seed only (`index.html` runs before the port exists); steady
+  state does not use it.
 - `refreshTree.ts`, `routes/index.tsx`, `usePeriodicNotes.ts`,
   `graphData.ts` switch to `core.bulk(...)`.
 
@@ -378,7 +387,9 @@ constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
    one IPC copy, with **zero** cache-materialization clones. `ipc_stats`
    exposes `boundaryCopies` and `cacheClones` separately so the two are not
    conflated.
-2. **C2 — No JSON over 16 KB.** Enforced at the transport seam in debug builds.
+2. **C2 — Bulk never goes through a serializer.** Tree and graph use BTRE /
+   BGRP; JSON stays on the control/query plane. There is no size assertion —
+   the rule is structural, not checked at runtime.
 3. **C3 — Self-describing buffers.** `{magic, version, kind, generation}`;
    mismatch is a hard error, never a silent fallback to an empty result.
 4. **C4 — Generation discipline.** A consumer discards views built from an
@@ -387,10 +398,12 @@ constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
    guard only.
 5. **C5 — One command table.** RPC names and argument shapes exist once, in
    Rust; TypeScript is generated.
-6. **C6 — Bounded in both directions.** Events: coalesce-by-key ring, drop
-   oldest, count drops. Queries: max in-flight per method, timeout, cancel frame.
-7. **C7 — `invoke` is control-only.** After the port handshake, no domain data
-   travels through `ipcMain.handle`.
+6. **C6 — Events are bounded; queries are not yet.** The event queue is a
+   64-slot channel with `Blocking` dispatch and a drop counter. Queries have
+   no per-method in-flight cap, timeout, or cancel frame (§10).
+7. **C7 — Bulk uses the port.** `ipcMain.handle` still carries every JSON
+   control/query call; only snapshots bypass it. Making `invoke`
+   control-only required the binary query plane, which was rejected.
 
 ---
 
@@ -424,13 +437,15 @@ constraints). ADR-091 Invariant 3's "zero-copy" applies to Rust↔V8
 
 ## 8. Definition of done
 
-1. All four planes exist and are the only paths for their traffic (C7).
+1. ⚠️ Three planes exist (JSON control/query, bulk port, events); the binary
+   query plane was rejected.
 2. The copy report shows zero cache-materialization clones on a cache hit, one
    Rust→V8 copy (V8 memory cage) and one IPC copy per frame on a 25k vault.
-3. No JSON envelope above 16 KB remains in the hot paths.
+3. ⚠️ No bulk payload uses JSON (BTRE/BGRP), but the graph's node-metadata
+   block is still JSON inside BGRP (item 1e).
 4. Commands and argument shapes are generated from one Rust source; one
    dispatcher remains.
-5. The core runs in a `utilityProcess`; killing it does not kill the window.
+5. ✅ The core runs in a `utilityProcess`; the supervisor respawns it.
 6. ADR-091 §8, the audit header, and `benchmark-stats.md` reflect measured
    numbers, not targets.
 
@@ -479,5 +494,52 @@ cargo test -p basalt-napi --lib commands::args
 #    the window must survive and the next coreBulk must succeed.
 ```
 
-Do not mark this plan complete until 1e, 3b, and 3c land: today the transport is
-single-path, but the command contract is still hand-written on the TS side.
+Do not mark this plan complete until 1e and 3c are decided and the measurements
+in §10 are recorded. 3b (generated contract) is done; 3c (wire ids) is optional.
+
+---
+
+## 10. Handoff — next phase
+
+Testing and the remaining items are deferred here deliberately. This section is
+the pickup point; keep it current instead of leaving stale claims elsewhere.
+
+### 10.1 Measurements (ADR-091 §8.5 gate 5)
+
+Two numbers block "Implemented" for ADR-091. Both run on the 25k fixture.
+
+| Metric | How | Record in |
+|---|---|---|
+| **Graph FPS @ 25k** | Build with `VITE_BENCH=1` (`bun run build:debug:quick:bench`), open the 25k vault, open the graph leaf, run the palette command `dev:bench:all` (the graph entry is registered from `features/graph/lib/benchmark.ts`). Take p50/p95 FPS from the report. | `docs/benchmark-stats.md` §13, then ADR-091 §6.1 |
+| **Webview TTI** | Cold start, capture `ttiMark` marks (`app-shell/tti.ts` → `shared/benchmarks/tti`) and the nav-start timestamp from `index.html`. Define TTI as nav start → first painted frame with the workspace visible. | `docs/benchmark-stats.md` §13, then ADR-091 §6.1 |
+
+While measuring, correct ADR-091 §6's target table: it still says 280–350 MB /
+3 processes while §6.1 measured 435.8 MB / 7. The target is wrong, not the app.
+
+### 10.2 Remaining code
+
+| Item | Where | Notes |
+|---|---|---|
+| **1e** BGRP node metadata → columns | `crates/basalt-vault/src/snapshot.rs`, `apps/desktop/src/renderer/features/graph/lib/graphData.ts` | Version-bump BGRP; keep the old reader for one release; probe that the graph renders identically and the bytes contain no JSON |
+| **3c** `u16` ids on the wire | `packages/platform/src/wire/frame.ts`, `crates/basalt-napi/src/ipc/manifest.rs`, core `serveFrame` | Ids are already frozen in the manifest. Do this only if frame parsing shows up in a profile; names are cheap at current rates |
+| Result types in TS | `crates/basalt-napi/src/commands/*` result structs, `ts-rs` export test | Args are generated; returns are still `<T>` at call sites |
+
+### 10.3 Open decisions
+
+- **C2/C6/C7**: the contracts now describe what shipped. If a real need appears
+  for query timeouts, cancellation, or a binary query plane, write a new plan —
+  do not resurrect §Phase 2's MessagePack design without a measured,
+  object-shaped payload that JSON demonstrably loses on.
+- **Event-name interning / watcher delta events**: only if the event baseline
+  says the string key or payload size matters.
+
+### 10.4 Guardrails
+
+- Do not mark ADR-091 Implemented until both §10.1 numbers exist.
+- Do not add a second dispatcher. `ipc/manifest.rs` is the only table; a new
+  endpoint is one handler plus one manifest row. `bun run lint` fails on drift
+  between it and `packages/platform/src/generated/endpoints.ts`.
+- The boot seed may use `basalt:rpc_binary`; steady state must not.
+- Any new `#[napi]` handler that runs on a background thread needs the same
+  `catch_unwind` treatment as `route_invoke`; a panic must cost a request, not a
+  core restart.

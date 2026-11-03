@@ -1,6 +1,6 @@
 # ADR-091: Desktop Runtime Migration: Tauri CEF / WebKitGTK -> Electron + Node-API (napi-rs)
 
-- **Status:** **Partially Implemented** (accepted 2026-10-31; conformance pass 2026-11-02) — runtime migration, event path, allocator, Rayon isolation, bounded event queue, `packages/platform` adoption (zero Tauri API surface), dead-code cutover, core process in `utilityProcess`, renderer ↔ core port, endpoint table + generated TS contract, and the 25k baseline all landed. **Remaining:** graph FPS and webview TTI on the 25k fixture (§8.5 item 5). See §8.
+- **Status:** **Partially Implemented** (accepted 2026-10-31; conformance pass 2026-11-02) — runtime migration, event path, allocator, Rayon isolation, bounded event queue, `packages/platform` adoption (zero Tauri API surface), dead-code cutover, core process in `utilityProcess`, renderer ↔ core port, endpoint table + generated TS contract, and the 25k baseline all landed. **Remaining:** graph FPS and webview TTI on the 25k fixture (§8.5 item 5). Next-phase pickup: [`docs/electron-data-plane-plan.md` §10](../../electron-data-plane-plan.md#10-handoff--next-phase). See §8.
 - **Conformance:** per-item checklist in [§8](#8-conformance-status-verified-2026-11-02); audit narrative in [`docs/research/electron-napi-architecture-audit.md`](../../research/electron-napi-architecture-audit.md)
 - **Deciders:** Basalt Core
 - **Supersedes:** [ADR-053: WebKitGTK -> Tauri 3-alpha + CEF Migration](053-tauri3-alpha-cef-migration.md)
