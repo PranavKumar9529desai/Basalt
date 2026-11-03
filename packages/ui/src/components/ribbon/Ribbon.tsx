@@ -17,7 +17,9 @@ export const Ribbon: FC<RibbonProps> = ({
 }) => {
   const [firstItem, ...restTopItems] = topItems;
   return (
-    <div className={`sat-ribbon flex flex-col w-[var(--sat-chrome-ribbon-width)] shrink-0 h-full bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}>
+    <div
+      className={`sat-ribbon flex flex-col w-[var(--sat-chrome-ribbon-width)] shrink-0 h-full bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}
+    >
       {firstItem && (
         <div className="flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0">
           <RibbonItem
@@ -27,7 +29,7 @@ export const Ribbon: FC<RibbonProps> = ({
           />
         </div>
       )}
-      <div className="flex flex-col items-center mt-2.5 px-1 gap-2.5">
+      <div className="flex flex-col items-center mt-6 px-1 gap-2.5">
         {restTopItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}
