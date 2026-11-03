@@ -16,6 +16,9 @@ concurrency:
 
 env:
   TAG_NAME: ${{ inputs.tag || github.ref_name }}
+  # Jobs that never check out the repo still call `gh`; without this, gh falls
+  # back to `git remote` and dies with "not a git repository".
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   # Created once, up front: every platform uploads into the same draft, so the
