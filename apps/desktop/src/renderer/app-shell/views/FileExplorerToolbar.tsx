@@ -66,7 +66,7 @@ export function FileExplorerToolbar() {
   const isAnyFolderOpen = openFolders.size > 0;
 
   return (
-    <div className="flex items-center justify-start gap-0.5">
+    <div className="flex items-center justify-center gap-0.5">
       <ToolbarIconButton
         className="h-6 w-7"
         label="New note"

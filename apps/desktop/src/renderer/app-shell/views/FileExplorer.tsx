@@ -40,7 +40,7 @@ export function FileExplorerView() {
       className="flex h-full min-h-0 flex-col"
     >
       {/* Obsidian `.nav-header`: no divider, left-aligned controls, 8px gutters. */}
-      <div className="flex h-10 shrink-0 items-center justify-start gap-0.5 px-2 text-[var(--sat-text-muted)]">
+      <div className="flex h-10 shrink-0 items-center justify-center gap-0.5 px-2 text-[var(--sat-text-muted)]">
         <FileExplorerToolbar />
       </div>
       <Suspense fallback={<FileTreeSkeleton />}>

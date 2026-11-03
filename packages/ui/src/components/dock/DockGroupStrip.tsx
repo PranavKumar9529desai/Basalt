@@ -94,11 +94,11 @@ const DockTabButton = memo(function DockTabButton({
       aria-current={item.active ? "true" : undefined}
       onClick={() => onActivateTab(item.id)}
       className={cn(
-        "relative h-7 w-7 rounded",
+        "relative flex h-[35px] min-w-0 flex-1 items-center justify-center rounded-t-[4px] px-1.5",
         dragging && "opacity-40",
         item.active
-          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-          : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]",
+          ? "bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)]"
+          : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 hover:text-[var(--sat-text-primary)]",
       )}
     >
       {item.icon}
@@ -193,7 +193,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   return (
     <div
       data-dock-group-id={groupId}
-      className={cn("flex h-10 shrink-0 items-center gap-0.5 bg-[var(--sat-surface-2)] px-1.5", className)}
+      className={cn("flex h-10 shrink-0 items-end gap-0 bg-[var(--sat-surface-2)] px-2", className)}
     >
       {inline.map((item, index) => (
         <Fragment key={item.id}>
@@ -216,7 +216,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
                       type="button"
                       variant="sat-ghost"
                       size="icon"
-                      className="h-7 w-7 rounded"
+                      className="h-[35px] w-7 rounded-t-[4px]"
                       aria-label="More dock tabs"
                     />
                   }
@@ -246,11 +246,16 @@ export const DockGroupStrip = memo(function DockGroupStrip({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      <div
-        className={cn("flex items-center", actionsAlign === "end" && "ml-auto")}
-      >
-        {actions}
-      </div>
+      {actions ? (
+        <div
+          className={cn(
+            "flex h-[35px] items-center gap-0.5 px-1",
+            actionsAlign === "end" && "ml-auto",
+          )}
+        >
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 });

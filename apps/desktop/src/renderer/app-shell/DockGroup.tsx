@@ -14,7 +14,7 @@ import type {
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
-import { isLinuxPlatform, isWindowsPlatform } from "./WindowControls";
+import { CAPTION_GUTTER_CLASS, isLinuxPlatform, isWindowsPlatform } from "./WindowControls";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {
@@ -110,7 +110,7 @@ export function DockGroup({
     return {
       id,
       label: view?.name ?? tab?.viewType ?? id,
-      icon: view?.icon ? <view.icon size={14} stroke={1.5} /> : null,
+      icon: view?.icon ? <view.icon size={16} stroke={2} /> : null,
       active: id === group.activeTabId,
       pinned: tab?.pinned ?? false,
       menuItems: tab ? buildMenu(tab) : undefined,
@@ -130,7 +130,7 @@ export function DockGroup({
   // dock tabs out from under the caption buttons.
   const rightPadding = isTopRightGroup
     ? isWindowsPlatform() || isLinuxPlatform()
-      ? "pr-[130px]"
+      ? CAPTION_GUTTER_CLASS
       : "pr-[40px]"
     : "";
 

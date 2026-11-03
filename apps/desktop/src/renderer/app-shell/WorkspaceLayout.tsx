@@ -288,7 +288,7 @@ export function WorkspaceLayout({
             />
           </div>
           <HeaderBandRule
-            className="sat-header-band basalt-drag-region col-start-2 col-end-5 row-start-1 self-end"
+            className="sat-header-band basalt-drag-region col-start-1 col-end-5 row-start-1 self-end"
           />
         </RenderProbe>
 

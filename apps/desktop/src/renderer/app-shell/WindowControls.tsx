@@ -9,8 +9,12 @@ import { WindowControls as UIWindowControls } from "@workspace/ui/components/win
  */
 export const WINDOW_CONTROLS_WIDTH_PX = 126;
 
-/** Right-side header chrome: caption buttons (126px) + right-dock toggle + padding. */
-export const HEADER_RIGHT_RESERVED_PX = WINDOW_CONTROLS_WIDTH_PX + 40;
+/**
+ * Inline padding a band cell must carry so its content stops before the
+ * caption buttons (126px gutter + 4px breathing room). Single source: the
+ * shell and dock strips both use this class rather than a magic number.
+ */
+export const CAPTION_GUTTER_CLASS = "pr-[130px]";
 
 function platformAttr(): string | null {
   if (typeof document === "undefined") return null;

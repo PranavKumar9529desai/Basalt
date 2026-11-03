@@ -22,7 +22,7 @@ import {
 import { TabsBar } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
-import { isMacPlatform, isLinuxPlatform, isWindowsPlatform } from "./WindowControls";
+import { isMacPlatform, isLinuxPlatform, isWindowsPlatform, CAPTION_GUTTER_CLASS } from "./WindowControls";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
 import { useVaultUiStore } from "../shared";
@@ -52,7 +52,8 @@ export function PaneTopBar({
     }
   }, []);
   /** Caption gutter only; strip controls live inside the bar. */
-  const reservedRight = isWindowsPlatform() || isLinuxPlatform() ? "pr-[130px]" : "pr-[40px]";
+  const reservedRight =
+    isWindowsPlatform() || isLinuxPlatform() ? CAPTION_GUTTER_CLASS : "pr-[40px]";
   const controller = useVaultUiStore((s) => s.controller);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
   return (
