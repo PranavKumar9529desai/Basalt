@@ -121,7 +121,6 @@ export const TabItem = memo(function TabItem({
                 tab.isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)] opacity-85 hover:opacity-100",
-                tab.isPreview && "italic",
                 tab.disabled && "cursor-not-allowed opacity-50",
               )}
             >
