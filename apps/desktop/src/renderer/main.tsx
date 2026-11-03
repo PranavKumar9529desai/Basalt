@@ -1,6 +1,10 @@
 import { invoke } from "@workspace/platform";
 import { getCurrentWindow } from "@workspace/platform";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
+import {
+  createHashHistory,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./App.css";
@@ -69,7 +73,15 @@ import {
   isInitialMountComplete,
 } from "./shared/routerInvalidator";
 
-const router = createRouter({ routeTree });
+// Packaged builds load the renderer from a `file://` URL, where the pathname is
+// `/…/app.asar/dist/renderer/index.html` and browser history can never match
+// the single `/` route (the window rendered "Not Found"). Hash history keeps
+// the same route table but resolves against the fragment, so the packaged app
+// boots identically to dev.
+const router = createRouter({
+  routeTree,
+  history: createHashHistory(),
+});
 registerRouterInvalidator(() => router.invalidate());
 
 let routerTransitionFn: ((fn: () => void) => void) | null = null;
