@@ -4,11 +4,13 @@ import { usePluginsStore } from "../features/plugins";
 import { useActiveNoteStore } from "../features/editor";
 
 /**
- * StatusBar — The 24px bottom bar of the workspace (ADR-048).
+ * StatusBar — Obsidian-style floating status pill (ADR-048).
  *
- * Provides a clean status surface with `--sat-*` theme tokens:
- * - Left slot: Workspace and editor status indicators (e.g. Ready, word count, char count).
- * - Right slot: Dynamic plugin status items (e.g., Pomodoro timer, sync indicators).
+ * Recovered `.status-bar`: `position: fixed`, right/bottom 0, width auto,
+ * `min-height: 18px`, padding 4px, `gap: 4px`, `justify-content: flex-end`,
+ * `background: var(--background-secondary)`, top+left borders only,
+ * radius `8px 0 0 0`, font 12px, tabular numerals. It overlays the workspace
+ * rather than consuming a layout row.
  */
 export function StatusBar() {
   const statusBarMap = usePluginsStore((s) => s.statusBarItems);
@@ -22,12 +24,12 @@ export function StatusBar() {
   return (
     <footer
       data-basalt-status-bar=""
-      className="h-6 w-full shrink-0 flex items-center justify-between px-3 bg-[var(--sat-surface-1)] border-t border-[var(--sat-layout-border)] text-xs text-[var(--sat-text-secondary)] select-none z-10"
+      className="fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-layout-radius-md)] border-l border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-1 text-xs tabular-nums text-[var(--sat-text-muted)] select-none"
     >
-      <div className="flex items-center gap-4">
-        <span className="text-[11px] opacity-70">Ready</span>
+      <div className="flex items-center gap-3">
+        <span className="opacity-70">Ready</span>
         {activeNote && stats && (
-          <div className="flex items-center gap-3 text-[11px] text-[var(--sat-text-muted)] font-normal">
+          <div className="flex items-center gap-3 font-normal">
             <span data-testid="status-word-count">
               {stats.words.toLocaleString()}{" "}
               {stats.words === 1 ? "word" : "words"}
@@ -40,26 +42,28 @@ export function StatusBar() {
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        {statusBarItems.map((item) => {
-          return (
-            <Button
-              key={item.pluginId}
-              type="button"
-              variant="sat-ghost"
-              size="xs"
-              title={item.tooltip || item.text}
-              onClick={() => {
-                // Execute plugin status command if associated
-                commandService.execute(`plugin:${item.pluginId}:status`);
-              }}
-              className="h-5 px-1.5 py-0 text-[11px] font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
-            >
-              <span>{item.text}</span>
-            </Button>
-          );
-        })}
-      </div>
+      {statusBarItems.length > 0 && (
+        <div className="flex items-center gap-1">
+          {statusBarItems.map((item) => {
+            return (
+              <Button
+                key={item.pluginId}
+                type="button"
+                variant="sat-ghost"
+                size="xs"
+                title={item.tooltip || item.text}
+                onClick={() => {
+                  // Execute plugin status command if associated
+                  commandService.execute(`plugin:${item.pluginId}:status`);
+                }}
+                className="h-5 px-1.5 py-0 text-xs font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+              >
+                <span>{item.text}</span>
+              </Button>
+            );
+          })}
+        </div>
+      )}
     </footer>
   );
 }

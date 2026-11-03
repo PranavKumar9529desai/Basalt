@@ -176,7 +176,7 @@
   --sat-chrome-ribbon-width: 44px;
   --sat-chrome-caption-button-width: 42px;
   --sat-chrome-caption-gutter: 126px;
-  --sat-chrome-status-bar-height: 24px;
+  --sat-chrome-status-bar-height: 18px;
   /* shadcn bridge vars */
   --background: var(--sat-surface-1);
   --foreground: var(--sat-text-primary);
