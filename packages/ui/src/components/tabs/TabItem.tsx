@@ -120,12 +120,12 @@ export const TabItem = memo(function TabItem({
                 "flex h-full min-w-0 flex-1 items-center justify-start gap-0.5 px-1.5 transition-colors",
                 tab.isActive
                   ? "text-[var(--sat-text-primary)]"
-                  : "text-[var(--sat-text-muted)] opacity-85 hover:opacity-100",
+                  : "text-[var(--sat-text-muted)]",
                 tab.disabled && "cursor-not-allowed opacity-50",
               )}
             >
               {tab.icon}
-              <span className="truncate text-[var(--sat-chrome-tab-font-size)] min-w-0 flex-1">
+              <span className="truncate text-[length:var(--sat-chrome-tab-font-size)] min-w-0 flex-1">
                 {tab.title}
               </span>
               {tab.isDirty ? (
