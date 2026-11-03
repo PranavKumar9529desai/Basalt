@@ -20,11 +20,12 @@ import {
 import { InlineEditInput } from "./InlineEditInput";
 import type { FileNode } from "./types";
 
-/** Pixels of indentation per depth level. */
-const INDENT_PX = 16;
+/** Pixels of indentation per depth level (Obsidian --nav-item-children-margin-start). */
+const INDENT_PX = 12;
 
-/** Fixed row height — must match the virtualizer's estimateSize. */
-export const TREE_ROW_HEIGHT = 24;
+/** Fixed row height — must match the virtualizer's estimateSize.
+    Obsidian nav rows: 13px text (19.5 line box) + 4px padding + 2px margin. */
+export const TREE_ROW_HEIGHT = 26;
 
 interface FileTreeNodeProps<T extends FileNode = FileNode> {
   node: T;
@@ -73,7 +74,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     const isFolder = node.isFolder ?? node.kind === "folder";
     const isCut = isCutProp ?? node.isCut ?? false;
     const isEditing = node.isEditing ?? false;
-    const paddingLeft = node.depth * INDENT_PX + 6;
+    const paddingLeft = node.depth * INDENT_PX + 12;
 
     const isDrawing =
       !isFolder && (node.leafKind === "drawing" || isDrawingPath(node.name));
@@ -136,14 +137,14 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
       <div style={rowStyle} className="px-2">
         <div
           className={cn(
-            "group flex items-center w-full h-full text-left text-[13px] cursor-pointer select-none outline-hidden",
+            "group flex h-[24px] my-[1px] items-center w-full text-left text-[13px] cursor-pointer select-none outline-hidden",
             // Avoid transform transitions causing subpixel antialiasing weirdness on Webkit:
             "transform-gpu transition-colors duration-75",
-            "rounded-md px-1",
+            "rounded-[var(--sat-layout-radius-md)] px-1.5",
             isEditing
               ? "bg-[var(--sat-surface-2)] font-normal"
               : isSelected
-                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_12%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-medium"
+                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_15%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-normal"
                 : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
             isCut ? "opacity-60" : "",
           )}
