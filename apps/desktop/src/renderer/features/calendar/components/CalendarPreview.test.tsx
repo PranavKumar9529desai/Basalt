@@ -39,9 +39,7 @@ describe("CalendarPreview", () => {
     // Calendar notes index their raw text, so a hit arrives as an ICS line.
     render(<CalendarPreview rawContent="ignored" matchText="SUMMARY:Release" />);
 
-    expect(await screen.findByText(/2 events/)).toBeTruthy();
-    expect(screen.getByText("2026-10-21")).toBeTruthy();
-    expect(screen.getByText("Release")).toBeTruthy();
+    expect(await screen.findByText("Release")).toBeTruthy();
     expect(screen.getByText("all day")).toBeTruthy();
     // Monday-first weekday header above the grid.
     expect(screen.getByText("Mon")).toBeTruthy();

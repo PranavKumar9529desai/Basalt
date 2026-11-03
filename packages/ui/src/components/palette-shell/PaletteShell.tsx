@@ -41,13 +41,18 @@ export function PaletteShell({
 }
 
 export interface PaletteShellHeaderProps {
-  value: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  /** Controlled value. Omit both this and `onChange` for an uncontrolled input. */
+  value?: string;
+  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   placeholder?: string;
   isLoading?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   inputProps?: React.InputHTMLAttributes<HTMLInputElement>;
+  /** Leading glyph inside the field (the modal's search icon). */
+  leadingIcon?: React.ReactNode;
+  /** Persistent right-aligned metadata (e.g. hit count), before the spinner. */
+  trailing?: React.ReactNode;
   /** Trailing element after the loading spinner (e.g. PaletteCloseButton). */
   rightAccessory?: React.ReactNode;
 }
@@ -60,19 +65,31 @@ export function PaletteShellHeader({
   isLoading = false,
   inputRef,
   inputProps,
+  leadingIcon,
+  trailing,
   rightAccessory,
 }: PaletteShellHeaderProps) {
+  const controlled =
+    value !== undefined && onChange !== undefined ? { value, onChange } : {};
   return (
     <div className="flex items-center w-full pr-4 border-b border-[var(--sat-layout-border)]">
+      {leadingIcon && (
+        <span className="flex shrink-0 items-center pl-4 text-[var(--sat-text-muted)]">
+          {leadingIcon}
+        </span>
+      )}
       <Input
         ref={inputRef}
-        value={value}
-        onChange={onChange}
+        {...controlled}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         {...inputProps}
-        className={cn(commandInputClassName, "px-4 py-3")}
+        className={cn(
+          commandInputClassName,
+          leadingIcon ? "px-3 py-3" : "px-4 py-3",
+        )}
       />
+      {trailing}
       {isLoading && (
         <div className="w-3 h-3 shrink-0 border-2 border-muted-foreground border-t-primary rounded-full animate-spin" />
       )}

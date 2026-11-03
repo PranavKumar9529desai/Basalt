@@ -91,78 +91,66 @@ export function KanbanPreview({
     );
   }
 
-  const cardTotal = board.lanes.reduce(
-    (sum, lane) => sum + laneCards(lane).length,
-    0,
-  );
-
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[11px] text-[var(--sat-text-muted)]">
-        <div className="flex items-center gap-1.5 font-medium">
-          <IconLayoutKanban
-            size={13}
-            className="text-[var(--sat-accent-primary)]"
-          />
-          <span>Kanban Board</span>
-        </div>
-        <span className="text-[10px] opacity-75">
-          {board.lanes.length} {board.lanes.length === 1 ? "lane" : "lanes"} ·{" "}
-          {cardTotal} {cardTotal === 1 ? "card" : "cards"}
-        </span>
-      </div>
-
-      <div className="flex-1 overflow-x-auto overflow-y-hidden p-3 min-h-0">
-        <div className="flex h-full items-start gap-3">
-          {board.lanes.map((lane, laneIndex) => {
-            const cards = laneCards(lane);
-            const hasFocus = focus?.laneIndex === laneIndex;
-            return (
-              <section
-                key={`${laneIndex}:${lane.heading}`}
-                className="flex h-full w-64 shrink-0 flex-col gap-1.5"
-              >
-                <header
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)] p-3">
+      <div className="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto pb-1">
+        {board.lanes.map((lane, laneIndex) => {
+          const cards = laneCards(lane);
+          const hasFocus = focus?.laneIndex === laneIndex;
+          return (
+            <section
+              key={`${laneIndex}:${lane.heading}`}
+              className={cn(
+                "flex h-full w-64 shrink-0 flex-col overflow-hidden rounded-lg border bg-[var(--sat-surface-2)]",
+                hasFocus
+                  ? "border-[var(--sat-accent-primary)]/50"
+                  : "border-[var(--sat-layout-border)]",
+              )}
+            >
+              {/* Column chrome is the board's only grammar: a bordered lane
+                  with a header and its own scroll, so lanes read as columns. */}
+              <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2.5 py-1.5 text-[11px]">
+                <span
                   className={cn(
-                    "flex items-center justify-between rounded px-1.5 py-1 text-[11px]",
+                    "min-w-0 truncate font-semibold",
                     hasFocus
-                      ? "bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)]"
+                      ? "text-[var(--sat-text-primary)]"
                       : "text-[var(--sat-text-secondary)]",
                   )}
                 >
-                  <span className="truncate font-medium">
-                    <HighlightedText text={lane.title} query={query} />
-                  </span>
-                  <span className="shrink-0 tabular-nums opacity-70">
-                    {cards.length}
-                    {lane.wip_limit !== null && `/${lane.wip_limit}`}
-                  </span>
-                </header>
+                  <HighlightedText text={lane.title} query={query} />
+                </span>
+                <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+                  {cards.length}
+                  {lane.wip_limit !== null &&
+                    lane.wip_limit > 0 &&
+                    `/${lane.wip_limit}`}
+                </span>
+              </header>
 
-                <div className="flex flex-col gap-1.5 overflow-y-auto pb-2 no-scrollbar">
-                  {cards.length === 0 && (
-                    <span className="px-1.5 text-[11px] italic text-[var(--sat-text-muted)]">
-                      Empty lane
-                    </span>
-                  )}
-                  {cards.map((card) => (
-                    <div
-                      key={card.block_id ?? card.title_raw}
-                      className={cn(
-                        "rounded-lg",
-                        focus?.cardId ===
-                          `card:${card.block_id ?? card.title_raw}` &&
-                          "ring-1 ring-[var(--sat-accent-primary)]",
-                      )}
-                    >
-                      <CardPreview card={card} elevated={false} />
-                    </div>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+              <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-hidden p-2 no-scrollbar">
+                {cards.length === 0 && (
+                  <span className="flex h-16 items-center justify-center rounded-md border border-dashed border-[var(--sat-layout-border)] text-[10px] italic text-[var(--sat-text-muted)]">
+                    Empty lane
+                  </span>
+                )}
+                {cards.map((card) => (
+                  <div
+                    key={card.block_id ?? card.title_raw}
+                    className={cn(
+                      "rounded-lg",
+                      focus?.cardId ===
+                        `card:${card.block_id ?? card.title_raw}` &&
+                        "ring-1 ring-[var(--sat-accent-primary)]",
+                    )}
+                  >
+                    <CardPreview card={card} elevated={false} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
     </div>
   );

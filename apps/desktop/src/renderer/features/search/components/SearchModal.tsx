@@ -1,6 +1,7 @@
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { Input } from "@workspace/ui/components/ui/input";
+import { PaletteShellHeader } from "@workspace/ui/components/palette-shell";
+import { basename } from "@workspace/ui";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -8,11 +9,11 @@ import { previewRegistry, viewRegistry } from "@workspace/views";
 
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
-import { MatchRow } from "./SearchResultRows";
+import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
+import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRows";
 import type {
   FileMatch,
-  LineMatch,
   PreviewDeps,
 } from "../types";
 
@@ -73,24 +74,53 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [activeQuery, setActiveQuery] = useState("");
-  // Flatten matching lines directly into a virtualized model (25k-vault safe, 1:1 match index).
-  const flatItems = useMemo(() => {
-    const items: Array<{
-      file: FileMatch;
-      match: LineMatch;
-      gi: number;
-    }> = [];
-    let gi = 0;
-    for (const file of searchResults) {
-      for (const m of file.matches) {
-        items.push({ file, match: m, gi });
-        gi += 1;
-      }
-    }
-    return items;
-  }, [searchResults]);
 
-  const selectedMatch = flatItems[searchSelectedIndex];
+  // One row per unique (path, line); `gi` stays 1:1 with the store selection.
+  const matchRows = useMemo(
+    () => flattenMatchRows(searchResults),
+    [searchResults],
+  );
+  const selectedMatch = matchRows[searchSelectedIndex];
+
+  // Virtual list model: a file header before that file's match rows. File
+  // identity and type are stated once per group, never on every hit.
+  const listRows = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of matchRows) {
+      counts.set(row.file.path, (counts.get(row.file.path) ?? 0) + 1);
+    }
+    const rows: Array<
+      | { kind: "file"; key: string; file: FileMatch; matches: number }
+      | { kind: "match"; key: string; row: MatchRowData }
+    > = [];
+    let path: string | null = null;
+    for (const row of matchRows) {
+      if (row.file.path !== path) {
+        path = row.file.path;
+        rows.push({
+          kind: "file",
+          key: `file:${row.file.path}`,
+          file: row.file,
+          matches: counts.get(row.file.path) ?? 0,
+        });
+      }
+      rows.push({
+        kind: "match",
+        key: `match:${row.file.path}:${row.match.lineNumber}`,
+        row,
+      });
+    }
+    return rows;
+  }, [matchRows]);
+
+  /** Row index of the selected hit — headers shift the visual position. */
+  const selectedRowIndex = useMemo(
+    () =>
+      listRows.findIndex(
+        (item) => item.kind === "match" && item.row.gi === searchSelectedIndex,
+      ),
+    [listRows, searchSelectedIndex],
+  );
 
   const selectedViewType = selectedMatch
     ? selectedMatch.file.leafKind && selectedMatch.file.leafKind !== "markdown"
@@ -102,17 +132,17 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const customPreview = previewRegistry.get(selectedViewType);
 
   const virtualizer = useVirtualizer({
-    count: flatItems.length,
+    count: listRows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 74,
+    estimateSize: (index) => (listRows[index]?.kind === "file" ? 34 : 52),
     overscan: 10,
   });
 
   useEffect(() => {
-    if (searchSelectedIndex >= 0 && searchSelectedIndex < flatItems.length) {
-      virtualizer.scrollToIndex(searchSelectedIndex, { align: "auto" });
+    if (selectedRowIndex >= 0 && selectedRowIndex < listRows.length) {
+      virtualizer.scrollToIndex(selectedRowIndex, { align: "auto" });
     }
-  }, [searchSelectedIndex, flatItems.length, virtualizer]);
+  }, [selectedRowIndex, listRows.length, virtualizer]);
 
   const previewDebounceRef = useRef<number | NodeJS.Timeout | undefined>(
     undefined,
@@ -229,43 +259,44 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         overlayClassName="backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]/40"
         className="sm:max-w-[min(92vw,980px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
       >
-        {/* TOP BAR: Clean, full-width spacious hero input (uncontrolled, 0ms lag) */}
-        <div className="flex items-center gap-3 px-6 py-3.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
-          <IconSearch className="size-4 shrink-0 text-[var(--sat-text-muted)]" />
-          <Input
-            ref={inputRef}
-            defaultValue={useSearchStore.getState().searchQuery}
-            onInput={handleInput}
-            onKeyDown={(e) => handleSearchKeys(e, 0)}
-            aria-expanded={flatItems.length > 0}
-            aria-controls="search-result-list"
-            aria-activedescendant={
-              selectedMatch
-                ? `search-result-${searchSelectedIndex}`
-                : undefined
-            }
-            aria-autocomplete="list"
-            placeholder="Search in vault…"
-            spellCheck={false}
-            className="bg-transparent flex-1 w-full text-[14px] h-auto rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)]"
-          />
-          {isSearchLoading ? (
-            <span className="shrink-0 text-[11px] text-[var(--sat-text-muted)] animate-pulse">
-              Searching…
-            </span>
-          ) : searchTotalHits > 0 ? (
-            <span className="shrink-0 text-[11px] tabular-nums text-[var(--sat-text-muted)]">
-              {searchTotalHits}{" "}
-              {(() => {
-                const scope = resolveScope(activeQuery);
-                return scope
-                  ? searchTotalHits === 1 ? scope.singular : scope.plural
-                  : searchTotalHits === 1 ? "note" : "notes";
-              })()}{" "}
-              matched
-            </span>
-          ) : null}
-        </div>
+        {/* Same field chrome as every other palette: shared spacing, border
+            and type scale. Uncontrolled input — typing costs zero re-renders. */}
+        <PaletteShellHeader
+          inputRef={inputRef}
+          onKeyDown={(e) => handleSearchKeys(e, 0)}
+          placeholder="Search in vault…"
+          leadingIcon={<IconSearch className="size-4" />}
+          isLoading={isSearchLoading}
+          trailing={
+            searchTotalHits > 0 ? (
+              <span className="shrink-0 pr-3 text-[11px] tabular-nums text-[var(--sat-text-muted)]">
+                {searchTotalHits}{" "}
+                {(() => {
+                  const scope = resolveScope(activeQuery);
+                  return scope
+                    ? searchTotalHits === 1
+                      ? scope.singular
+                      : scope.plural
+                    : searchTotalHits === 1
+                      ? "note"
+                      : "notes";
+                })()}{" "}
+                matched
+              </span>
+            ) : null
+          }
+          inputProps={{
+            defaultValue: useSearchStore.getState().searchQuery,
+            onInput: handleInput,
+            spellCheck: false,
+            "aria-expanded": matchRows.length > 0,
+            "aria-controls": "search-result-list",
+            "aria-activedescendant": selectedMatch
+              ? `search-result-${searchSelectedIndex}`
+              : undefined,
+            "aria-autocomplete": "list",
+          }}
+        />
 
         {/* CONTENT: results (left) + preview (right) */}
         <div className="grid grid-cols-[minmax(0,430px)_minmax(0,1fr)] min-h-0">
@@ -285,7 +316,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 icon={<IconFileSearch className="size-8" />}
                 text={searchError}
               />
-            ) : flatItems.length === 0 ? (
+            ) : listRows.length === 0 ? (
               <EmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text={
@@ -305,15 +336,31 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 }}
               >
                 {virtualizer.getVirtualItems().map((vi) => {
-                  const item = flatItems[vi.index];
+                  const item = listRows[vi.index];
+                  if (!item) return null;
+                  if (item.kind === "file") {
+                    return (
+                      <FileRow
+                        key={item.key}
+                        file={item.file}
+                        matches={item.matches}
+                        top={vi.start}
+                        index={vi.index}
+                        measureRef={virtualizer.measureElement}
+                      />
+                    );
+                  }
                   return (
                     <MatchRow
-                      key={`${item.file.path}:${item.match.lineNumber}`}
-                      file={item.file}
-                      match={item.match}
-                      selected={item.gi === searchSelectedIndex}
+                      key={item.key}
+                      file={item.row.file}
+                      match={item.row.match}
+                      selected={item.row.gi === searchSelectedIndex}
                       top={vi.start}
-                      optionId={`search-result-${item.gi}`}
+                      index={vi.index}
+                      measureRef={virtualizer.measureElement}
+                      optionId={`search-result-${item.row.gi}`}
+                      query={activeQuery}
                       onOpen={openItem}
                     />
                   );
@@ -324,7 +371,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
 
           {/* PREVIEW COLUMN */}
           <div className="flex flex-col min-h-0 bg-[var(--sat-surface-1)]">
-            {/* Preview Header Bar with breadcrumbs and action buttons */}
+            {/* One header per pane: the file's identity, stated once. */}
             <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
               <div className="flex items-center gap-1.5 text-[12px] text-[var(--sat-text-muted)] truncate min-w-0">
                 {selectedMatch && (
@@ -336,10 +383,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 )}
                 <span className="truncate">
                   {selectedMatch
-                    ? selectedMatch.file.path
-                        .replace(/\.md$/, "")
-                        .split("/")
-                        .join(" / ")
+                    ? basename(selectedMatch.file.path)
                     : "Preview"}
                 </span>
               </div>

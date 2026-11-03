@@ -24,7 +24,6 @@ describe("CanvasPreview", () => {
       <CanvasPreview query="signup" rawContent={JSON.stringify(DOC)} />,
     );
 
-    expect(screen.getByText(/2 cards · 1 connections/)).toBeTruthy();
     // The matched card is ringed, and its label is the only one legible here.
     expect(container.querySelectorAll("svg rect").length).toBe(3);
     expect(container.querySelector("svg text")?.textContent).toBe("Signup");
@@ -37,7 +36,6 @@ describe("CanvasPreview", () => {
 
     // Two cards, no focus ring, and no card claimed as the match.
     expect(container.querySelectorAll("svg rect").length).toBe(2);
-    expect(screen.getByText("No card matches this hit.")).toBeTruthy();
   });
 
   it("reports unreadable documents instead of showing an empty board", () => {

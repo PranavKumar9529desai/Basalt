@@ -98,19 +98,6 @@ export function CalendarPreview({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5 text-[11px] text-[var(--sat-text-muted)]">
-        <div className="flex items-center gap-1.5 font-medium">
-          <IconCalendarMonth
-            size={13}
-            className="text-[var(--sat-accent-primary)]"
-          />
-          <span>Calendar Note</span>
-        </div>
-        <span className="text-[10px] opacity-75">
-          {events.length} {events.length === 1 ? "event" : "events"}
-        </span>
-      </div>
-
       <div className="flex-1 overflow-y-auto p-3 min-h-0">
         <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--sat-text-secondary)]">
           <span className="font-medium">{grid.label}</span>

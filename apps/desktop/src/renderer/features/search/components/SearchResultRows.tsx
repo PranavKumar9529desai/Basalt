@@ -1,10 +1,11 @@
 import { memo, useMemo, type CSSProperties } from "react";
+import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { FileMatch, LineMatch } from "../types";
-import { getDocumentBadge, LeafIcon } from "./LeafIcon";
+import { LeafIcon } from "./LeafIcon";
 
-/** Absolute position for a virtualized row inside the grid's fixed container. */
+/** Absolute position for a virtualized row inside the list's fixed container. */
 function rowStyle(top: number): CSSProperties {
   return {
     position: "absolute",
@@ -19,7 +20,11 @@ function rowStyle(top: number): CSSProperties {
 export function cleanMarkdownSnippet(raw: string): string {
   return raw
     .replace(/^#{1,6}\s+/, "")
-    .replace(/^[\s*->•\d.]+\s+/, "")
+    .replace(/^\s*[-*+]\s+/, "")
+    .replace(/^\s*\d+[.)]\s+/, "")
+    .replace(/^\s*\[[ xX]\]\s+/, "")
+    .replace(/==([^=]+)==/g, "$1")
+    .replace(/\s+\^[A-Za-z0-9-]{4,}\s*$/, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
@@ -29,89 +34,88 @@ export function cleanMarkdownSnippet(raw: string): string {
     .trim();
 }
 
-/** Find the enclosing section heading for a match line. */
-export function extractSectionHeading(match: LineMatch): string | null {
-  if (/^#{1,6}\s+/.test(match.text)) {
-    return match.text.replace(/^#{1,6}\s+/, "").trim();
-  }
-  if (match.contextBefore && match.contextBefore.length > 0) {
-    for (let i = match.contextBefore.length - 1; i >= 0; i--) {
-      const line = match.contextBefore[i];
-      if (/^#{1,6}\s+/.test(line.text)) {
-        return line.text.replace(/^#{1,6}\s+/, "").trim();
-      }
-    }
-  }
-  return null;
+function rowAriaProps(index: number) {
+  return { "data-index": index } as const;
 }
 
 /**
- * File-group header row.
+ * File-group header row — the file's identity appears once per group, so the
+ * match rows below never repeat the title, the view type or a section badge.
  */
 export const FileRow = memo(function FileRow({
   file,
+  matches,
   top,
+  index,
+  measureRef,
 }: {
   file: FileMatch;
+  /** Rendered match rows for this file (deduplicated). */
+  matches: number;
   top: number;
-  query?: string;
+  index: number;
+  measureRef: (node: HTMLDivElement | null) => void;
 }) {
-  const badge = getDocumentBadge(file.path);
   return (
     <div
-      style={rowStyle(top)}
       role="presentation"
-      className="flex items-center gap-2 px-4 py-2 bg-[var(--sat-surface-2)] border-b border-[var(--sat-layout-border)]"
+      {...rowAriaProps(index)}
+      ref={measureRef}
+      style={rowStyle(top)}
+      className="flex items-center gap-2 px-4 pb-1 pt-2.5"
     >
       <LeafIcon
         path={file.path}
         leafKind={file.leafKind}
         className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
       />
-      <span className="flex-1 truncate text-[11px] font-semibold text-[var(--sat-text-primary)]">
+      <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[var(--sat-text-primary)]">
         {file.title}
       </span>
-      {badge && (
-        <span className="shrink-0 rounded bg-[var(--sat-surface-1)] px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
-          {badge}
-        </span>
-      )}
-      <span className="text-[10px] tabular-nums text-[var(--sat-text-muted)]">
-        {file.matches.length}
+      <span className="shrink-0 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+        {matches}
       </span>
     </div>
   );
 });
 
 /**
- * One search match with a clean callout stripe on active selection and unhighlighted typography.
+ * One search hit: line number + prose snippet, with the query emphasized.
+ * The file name lives in the group header, not here.
  */
 export const MatchRow = memo(function MatchRow({
   file,
   match,
   selected,
   top,
+  index,
+  measureRef,
   onOpen,
   optionId,
+  query,
 }: {
   file: FileMatch;
   match: LineMatch;
   selected: boolean;
   top: number;
+  index: number;
+  measureRef: (node: HTMLDivElement | null) => void;
   onOpen: (path: string, line: number) => void;
   optionId: string;
   query?: string;
 }) {
-  const heading = useMemo(() => match.heading ?? extractSectionHeading(match), [match]);
   const cleaned = useMemo(() => cleanMarkdownSnippet(match.text), [match.text]);
   return (
     <div
       id={optionId}
-      // Virtualized rows cannot use native <option> elements.
+      // Virtualized rows cannot be native <option> elements, and the input owns
+      // focus — the option role lets the listbox expose the active row.
       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="option"
       aria-selected={selected}
       tabIndex={-1}
+      {...rowAriaProps(index)}
+      ref={measureRef}
       style={rowStyle(top)}
       onClick={() => onOpen(file.path, match.lineNumber)}
       onKeyDown={(e) => {
@@ -121,39 +125,25 @@ export const MatchRow = memo(function MatchRow({
         }
       }}
       className={cn(
-        "w-full cursor-pointer flex flex-col gap-1 px-5 py-3 text-left transition-colors duration-100 border-l-[3px]",
+        "flex w-full cursor-pointer items-center gap-3 border-l-[3px] py-2 pl-4 pr-5 text-left transition-colors duration-100",
         selected
-          ? "bg-[var(--sat-surface-2)] border-l-[var(--sat-accent-primary)]"
+          ? "border-l-[var(--sat-accent-primary)] bg-[var(--sat-surface-2)]"
           : "border-l-transparent hover:bg-[var(--sat-surface-2)]",
       )}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-[13px] font-semibold text-[var(--sat-text-primary)]">
-          {file.title}
-        </span>
-        {heading && (
-          <span
-            className={cn(
-              "shrink-0 text-[11px] font-medium truncate max-w-[45%]",
-              selected
-                ? "text-[var(--sat-accent-primary)]"
-                : "text-[var(--sat-text-muted)]",
-            )}
-          >
-            § {heading}
-          </span>
-        )}
-      </div>
-      <p
+      <span className="w-7 shrink-0 text-right text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+        {match.lineNumber}
+      </span>
+      <span
         className={cn(
-          "text-[12px] leading-relaxed line-clamp-2 text-left",
+          "min-w-0 flex-1 truncate text-[12px] leading-relaxed",
           selected
             ? "text-[var(--sat-text-secondary)]"
             : "text-[var(--sat-text-muted)]",
         )}
       >
-        {cleaned || match.text}
-      </p>
+        <HighlightedText text={cleaned || match.text} query={query} />
+      </span>
     </div>
   );
 });

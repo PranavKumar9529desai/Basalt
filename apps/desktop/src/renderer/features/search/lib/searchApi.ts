@@ -1,7 +1,7 @@
 import { invoke } from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
 
-import type { FileMatch, FileResult, SearchContentResult, SearchOptions } from "../types";
+import type { FileResult, SearchContentResult, SearchOptions } from "../types";
 
 /** Per-slice sequence guard for stale async responses. */
 export interface SeqGuard {
@@ -31,10 +31,6 @@ export function createSeqGuard(): SeqGuard {
  * allocated sequence numbers. `createSeqGuard` stays exported as the one
  * factory the store and the preview path construct their guards from.
  */
-
-/** Number of line matches in the bounded result window shown in the modal. */
-export const countMatches = (results: FileMatch[]): number =>
-  results.reduce((n, f) => n + f.matches.length, 0);
 
 /** Offer the "Create new note" row whenever the query names no existing file. */
 export const canCreateSwitcher = (

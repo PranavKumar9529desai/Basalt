@@ -11,14 +11,18 @@ export interface CanvasPreviewMapProps {
  */
 export function CanvasPreviewMap({ map }: CanvasPreviewMapProps) {
   return (
-    <div className="shrink-0 border-b border-[var(--sat-layout-border)] p-2">
-      <div className="h-56 w-full overflow-hidden rounded bg-[var(--sat-surface-1)]">
+    <div className="h-full w-full p-2">
+      <div className="h-full w-full overflow-hidden rounded bg-[var(--sat-surface-1)]">
         <svg
           viewBox={`${map.viewBox.x} ${map.viewBox.y} ${map.viewBox.width} ${map.viewBox.height}`}
           preserveAspectRatio="xMidYMid meet"
           className="h-full w-full"
         >
-          <title>{`Canvas map: ${map.cards} cards, ${map.connections} connections`}</title>
+          <title>{`Canvas map: ${map.cards} ${
+            map.cards === 1 ? "card" : "cards"
+          }, ${map.connections} ${
+            map.connections === 1 ? "connection" : "connections"
+          }`}</title>
           <defs>
             {map.markers.map((marker) => (
               <marker

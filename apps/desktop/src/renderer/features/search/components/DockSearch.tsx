@@ -26,7 +26,7 @@ import { Separator } from "@workspace/ui/components/ui/separator";
 import { cn } from "@workspace/ui/lib/utils";
 import { useCallback, useMemo, useState } from "react";
 import { useSearchStore } from "../store";
-import { countMatches } from "../lib/searchApi";
+import { countMatchRows } from "../lib/resultRows";
 import type { FileMatch } from "../types";
 import { getDocumentBadge, LeafIcon } from "./LeafIcon";
 import { SearchOptionToggles } from "./SearchOptionToggles";
@@ -100,7 +100,7 @@ export function DockSearch({
   }, [dockSearchResults, dockSortOrder]);
 
   const totalLineMatches = useMemo(
-    () => countMatches(dockSearchResults),
+    () => countMatchRows(dockSearchResults),
     [dockSearchResults],
   );
 

@@ -73,24 +73,15 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
-      <div className="flex shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] px-3 py-1.5 text-[11px] text-[var(--sat-text-muted)] bg-[var(--sat-surface-2)]">
-        <div className="flex items-center gap-1.5 font-medium">
-          <IconPencil size={13} className="text-[var(--sat-accent-primary)]" />
-          <span>Excalidraw Vector Preview</span>
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
+      {matchText && (
+        <div className="pointer-events-none absolute left-3 top-2 z-10 flex max-w-[min(100%,360px)] items-center gap-1 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 px-2 py-0.5 text-[10px] text-[var(--sat-text-secondary)] backdrop-blur-sm">
+          <span className="text-[var(--sat-text-muted)]">Matched:</span>
+          <span className="truncate font-semibold text-[var(--sat-text-primary)]">
+            <HighlightedText text={matchText} query={query} />
+          </span>
         </div>
-        <div className="flex items-center gap-2">
-          {matchText && (
-            <div className="flex items-center gap-1 max-w-[260px] truncate text-[10px] bg-[var(--sat-surface-3)] px-2 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
-              <span className="text-[var(--sat-text-muted)]">Matched:</span>
-              <span className="font-semibold text-[var(--sat-text-primary)] truncate">
-                <HighlightedText text={matchText} query={query} />
-              </span>
-            </div>
-          )}
-          <span className="text-[10px] opacity-75">Auto-scaled</span>
-        </div>
-      </div>
+      )}
       <div
         className="flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto"
         // eslint-disable-next-line react/no-danger

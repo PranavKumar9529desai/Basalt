@@ -2,12 +2,12 @@ import { create } from "zustand";
 
 import {
   canCreateSwitcher,
-  countMatches,
   createSeqGuard,
   openFileForPreview,
   searchContent,
   searchFiles,
 } from "./lib/searchApi";
+import { countMatchRows } from "./lib/resultRows";
 import type { FileMatch, FileResult, SearchOptions, SearchSortOrder } from "./types";
 
 interface SearchStore {
@@ -214,7 +214,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       fetch: (q) => searchContent(q, 20, get().searchOptions),
       selection: {
         field: "searchSelectedIndex",
-        count: (s) => countMatches(s.searchResults),
+        count: (s) => countMatchRows(s.searchResults),
         mode: "cycle",
       },
       onSkip: () => ({

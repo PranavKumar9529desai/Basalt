@@ -56,7 +56,7 @@ describe("KanbanPreview", () => {
       <KanbanPreview rawContent="ignored" matchText="signup" />,
     );
 
-    expect(await screen.findByText(/2 lanes · 1 card/)).toBeTruthy();
+    expect(await screen.findByText("To Do")).toBeTruthy();
     expect(screen.getByText("Signup")).toBeTruthy();
     expect(screen.getByText("Empty lane")).toBeTruthy();
     // The matched card is ringed, not the whole lane.
@@ -68,7 +68,7 @@ describe("KanbanPreview", () => {
     const { container } = render(
       <KanbanPreview rawContent="ignored" matchText="Done" />,
     );
-    expect(await screen.findByText(/2 lanes · 1 card/)).toBeTruthy();
+    expect(await screen.findByText("To Do")).toBeTruthy();
     expect(container.querySelector(".ring-1")).toBeNull();
   });
 
@@ -92,7 +92,7 @@ describe("KanbanPreview", () => {
     const { container } = render(
       <KanbanPreview rawContent="ignored" matchText="see the design notes" />,
     );
-    expect(await screen.findByText(/2 lanes · 1 card/)).toBeTruthy();
+    expect(await screen.findByText("To Do")).toBeTruthy();
     expect(container.querySelector(".ring-1")).toBeTruthy();
   });
 
