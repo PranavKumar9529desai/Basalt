@@ -57,7 +57,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.0
+          bun-version: 1.4.2
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -66,8 +66,6 @@ jobs:
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: target
 
       - name: Free disk space
         if: matrix.platform == 'ubuntu-24.04'
@@ -100,8 +98,10 @@ jobs:
       - name: Build host bundles
         run: bun run build:host:prod
 
+      # `--publish never`: the release is assembled by `gh release upload`
+      # below; electron-builder must not race it with its own publisher.
       - name: Package
-        run: bun run --cwd apps/desktop package
+        run: bun run --cwd apps/desktop package -- --publish never
         env:
           # Unsigned artifacts: signing identities are repo secrets, not CI
           # defaults. macOS notarization is deliberately skipped.
