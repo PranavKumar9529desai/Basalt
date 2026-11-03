@@ -43,7 +43,7 @@ export function SettingsModal() {
       }}
     >
       <DialogContent
-        overlayClassName="bg-[color-mix(in_srgb,var(--sat-text-inverse)_40%,transparent)]"
+        overlayClassName="bg-[var(--sat-overlay-scrim)]"
         showCloseButton={false}
         aria-label="Settings"
         className="flex h-[85vh] w-[85vw] min-h-[480px] min-w-[720px] max-h-[85vh] max-w-[1100px] overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-layout-shadow-md)] sm:max-w-none"

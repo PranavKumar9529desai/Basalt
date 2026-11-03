@@ -263,11 +263,11 @@ export const DockGroupStrip = memo(function DockGroupStrip({
                     />
                   }
                 >
-                  <IconDotsVertical size={14} stroke={1.5} />
+                  <IconDotsVertical size={14} stroke={2} />
                 </DropdownMenuTrigger>
               }
             >
-              <IconDotsVertical size={14} stroke={1.5} />
+              <IconDotsVertical size={14} stroke={2} />
             </TooltipTrigger>
             <TooltipContent side="bottom">
               <span className="text-xs">More dock tabs</span>

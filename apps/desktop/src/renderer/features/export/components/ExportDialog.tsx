@@ -105,7 +105,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
       }}
     >
       <DialogContent
-        overlayClassName="bg-[var(--sat-overlay-scrim)]/50"
+        overlayClassName="bg-[var(--sat-overlay-scrim)]"
         showCloseButton={false}
         aria-label="Export as PDF"
         className="flex w-full max-h-[80vh] flex-col overflow-hidden rounded-xl bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-[480px]"

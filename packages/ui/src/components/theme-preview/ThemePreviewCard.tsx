@@ -73,7 +73,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
           <div className="col-start-1 row-span-full flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]">
             {/* Top toggle */}
             <div className="flex h-9 w-full items-center justify-center shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-              <IconLayoutSidebarLeftCollapse size={16} stroke={1.5} />
+              <IconLayoutSidebarLeftCollapse size={16} stroke={2} />
             </div>
 
             {/* Quick access icons */}
@@ -81,22 +81,22 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               {/* Active Search button with accent pill indicator */}
               <div className="relative flex items-center justify-center py-2 w-full text-[var(--sat-text-primary)]">
                 <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-[var(--sat-accent-primary)] rounded-r-md" />
-                <IconSearch size={16} stroke={1.5} />
+                <IconSearch size={16} stroke={2} />
               </div>
               <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconStar size={16} stroke={1.5} />
+                <IconStar size={16} stroke={2} />
               </div>
               <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconSitemap size={16} stroke={1.5} />
+                <IconSitemap size={16} stroke={2} />
               </div>
               <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconLayoutBoardSplit size={16} stroke={1.5} />
+                <IconLayoutBoardSplit size={16} stroke={2} />
               </div>
               <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconCalendarEvent size={16} stroke={1.5} />
+                <IconCalendarEvent size={16} stroke={2} />
               </div>
               <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconPencil size={16} stroke={1.5} />
+                <IconPencil size={16} stroke={2} />
               </div>
             </div>
 
@@ -106,7 +106,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                 <BasaltMark size="xs" className="w-4 h-4 opacity-80" />
               </div>
               <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconSettings size={16} stroke={1.5} />
+                <IconSettings size={16} stroke={2} />
               </div>
             </div>
           </div>
@@ -120,23 +120,23 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             <div className="h-9 shrink-0 flex items-center px-1.5 gap-0.5 bg-[var(--sat-surface-2)]">
               {/* Active Files dock tab */}
               <div className="relative flex h-7 w-7 items-center justify-center rounded bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]">
-                <IconFolder size={14} stroke={1.5} />
+                <IconFolder size={14} stroke={2} />
               </div>
               {/* Inactive Search dock tab */}
               <div className="relative flex h-7 w-7 items-center justify-center rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconSearch size={14} stroke={1.5} />
+                <IconSearch size={14} stroke={2} />
               </div>
               {/* Inactive Bookmarks dock tab */}
               <div className="relative flex h-7 w-7 items-center justify-center rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconBookmark size={14} stroke={1.5} />
+                <IconBookmark size={14} stroke={2} />
               </div>
               {/* Right dock header actions (matches FileExplorerHeaderActions) */}
               <div className="ml-auto flex items-center gap-0.5 text-[var(--sat-text-muted)]">
                 <div className="flex h-7 w-7 items-center justify-center rounded hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]">
-                  <IconFilePlus size={14} stroke={1.5} />
+                  <IconFilePlus size={14} stroke={2} />
                 </div>
                 <div className="flex h-7 w-7 items-center justify-center rounded hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]">
-                  <IconFolderPlus size={14} stroke={1.5} />
+                  <IconFolderPlus size={14} stroke={2} />
                 </div>
               </div>
             </div>
@@ -244,7 +244,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                 <div className="flex h-full items-end gap-0 px-1">
                   {/* Inactive Tab 1 */}
                   <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                    <IconSitemap size={13} stroke={1.5} />
+                    <IconSitemap size={13} stroke={2} />
                     <span className="truncate max-w-[70px]">Graph</span>
                   </div>
 
@@ -253,7 +253,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
 
                   {/* Inactive Tab 2 */}
                   <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                    <IconPencil size={13} stroke={1.5} />
+                    <IconPencil size={13} stroke={2} />
                     <span className="truncate max-w-[90px]">
                       Architecture Drawing
                     </span>
@@ -284,8 +284,8 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
 
               {/* Right Split Controls */}
               <div className="ml-auto self-center flex items-center gap-1.5 text-[var(--sat-text-muted)] opacity-70 pr-1">
-                <IconColumns size={14} stroke={1.5} />
-                <IconDots size={14} stroke={1.5} />
+                <IconColumns size={14} stroke={2} />
+                <IconDots size={14} stroke={2} />
               </div>
             </div>
 
@@ -312,7 +312,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               {/* Right mode toggle + actions */}
               <div className="ml-auto flex items-center gap-1.5 text-[var(--sat-text-muted)]">
                 <BookOpenIcon size={14} />
-                <IconDotsVertical size={14} stroke={1.5} />
+                <IconDotsVertical size={14} stroke={2} />
               </div>
             </div>
 

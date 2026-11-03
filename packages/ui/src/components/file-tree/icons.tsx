@@ -100,7 +100,7 @@ export function CanvasIcon({ className }: { className?: string }) {
   return (
     <IconArtboard
       size={14}
-      stroke={1.5}
+      stroke={2}
       aria-hidden="true"
       className={
         className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
@@ -113,7 +113,7 @@ export function DrawingIcon({ className }: { className?: string }) {
   return (
     <IconPencil
       size={14}
-      stroke={1.5}
+      stroke={2}
       aria-hidden="true"
       className={
         className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
@@ -126,7 +126,7 @@ export function KanbanIcon({ className }: { className?: string }) {
   return (
     <IconLayoutKanban
       size={14}
-      stroke={1.5}
+      stroke={2}
       aria-hidden="true"
       className={
         className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"
@@ -139,7 +139,7 @@ export function CalendarIcon({ className }: { className?: string }) {
   return (
     <IconCalendar
       size={14}
-      stroke={1.5}
+      stroke={2}
       aria-hidden="true"
       className={
         className ?? "shrink-0 text-[var(--sat-accent-primary,#6366f1)]"

@@ -202,8 +202,8 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
 }
 
 ::-webkit-scrollbar {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.75rem;
+  height: 0.75rem;
 }
 ::-webkit-scrollbar-track {
   background: transparent;

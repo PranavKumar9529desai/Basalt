@@ -111,5 +111,5 @@ function ViewIcon({ viewType }: { viewType: string }) {
   const view = viewRegistry.get(viewType);
   if (!view || !view.icon) return null;
   const Icon = view.icon;
-  return <Icon size={14} stroke={1.5} />;
+  return <Icon size={14} stroke={2} />;
 }

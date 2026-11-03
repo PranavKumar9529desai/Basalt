@@ -111,7 +111,7 @@ export function AssetPickerModal({
       }}
     >
       <DialogContent
-        overlayClassName="bg-[var(--sat-overlay-scrim)]/50"
+        overlayClassName="bg-[var(--sat-overlay-scrim)]"
         showCloseButton={false}
         aria-label="Pick asset"
         className="flex w-full max-h-[70vh] flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-lg"
