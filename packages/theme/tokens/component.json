@@ -109,6 +109,22 @@
     "inserted": "{palette.codeString}"
   },
   "control": {
-    "focusRing": "{focus.ring}"
+    "focusRing": "{focus.ring}",
+    "iconSize": "16px",
+    "iconSizeSmall": "14px",
+    "iconSizeLarge": "18px",
+    "iconStroke": "2",
+    "hitArea": "28px",
+    "hitAreaSmall": "24px",
+    "gap": "2px"
+  },
+  "chrome": {
+    "headerHeight": "40px",
+    "tabHeight": "35px",
+    "tabFontSize": "13px",
+    "ribbonWidth": "44px",
+    "captionButtonWidth": "42px",
+    "captionGutter": "126px",
+    "statusBarHeight": "24px"
   }
 }

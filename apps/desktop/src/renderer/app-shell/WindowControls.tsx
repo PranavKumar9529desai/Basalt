@@ -14,7 +14,8 @@ export const WINDOW_CONTROLS_WIDTH_PX = 126;
  * caption buttons (126px gutter + 4px breathing room). Single source: the
  * shell and dock strips both use this class rather than a magic number.
  */
-export const CAPTION_GUTTER_CLASS = "pr-[130px]";
+export const CAPTION_GUTTER_CLASS =
+  "pr-[calc(var(--sat-chrome-caption-gutter)+4px)]";
 
 function platformAttr(): string | null {
   if (typeof document === "undefined") return null;

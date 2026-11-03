@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState, Suspense } 
 import type { ComponentType } from "react";
 import { viewRegistry, ViewServicesProvider } from "@workspace/views";
 import type { ViewProps } from "@workspace/views";
-import { HeaderBandRule } from "@workspace/ui/components/header-band";
 import { Button } from "@workspace/ui/components/ui/button";
+import { WorkspaceFrame } from "@workspace/ui/components/workspace-frame";
 import { CatchBoundary } from "@tanstack/react-router";
 
 import {
@@ -273,40 +273,35 @@ export function WorkspaceLayout({
   const rootId = useTabsStore((s) => s.root.id);
 
   return (
-    <div className="relative flex flex-1 min-h-0 flex-col">
-      {/* Window captions only; the right-dock toggle lives in each pane's tab
-          strip, where Obsidian keeps it (it must not sit over the dock tabs). */}
-      <div className="absolute top-0 right-0 z-30 flex h-10 items-center pr-1 pointer-events-auto">
-        <WindowControls className="h-full flex items-center" />
-      </div>
-      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] grid-rows-[40px_1fr]">
+    <WorkspaceFrame
+      captions={<WindowControls className="h-full flex items-center" />}
+      ribbon={
         <RenderProbe id="chrome">
-          <div className="col-start-1 row-span-full">
-            <Ribbon
-              dockOpen={!leftCollapsed}
-              onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
-            />
-          </div>
-          <HeaderBandRule
-            className="sat-header-band basalt-drag-region col-start-1 col-end-5 row-start-1 self-end"
+          <Ribbon
+            dockOpen={!leftCollapsed}
+            onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
           />
         </RenderProbe>
-
+      }
+      leftDock={
         <RenderProbe id="dock-left">
-          <SideDock side="left" className="col-start-2 row-span-full" />
+          <SideDock side="left" />
         </RenderProbe>
-
+      }
+      panes={
         <RenderProbe id="panes">
-          <div className="workspace-split mod-root col-start-3 row-span-full flex min-h-0 min-w-0 flex-col">
+          <div className="workspace-split mod-root flex min-h-0 min-w-0 flex-col">
             <PaneRenderer nodeId={rootId} renderView={renderView} />
           </div>
         </RenderProbe>
-
+      }
+      rightDock={
         <RenderProbe id="dock-right">
-          <SideDock side="right" className="col-start-4 row-span-full" />
+          <SideDock side="right" />
         </RenderProbe>
-      </div>
-
+      }
+      statusBar={<StatusBar />}
+    >
       {mountOverlays && (
         <Overlays
           contextMenu={ws.contextMenu}
@@ -324,7 +319,6 @@ export function WorkspaceLayout({
       )}
 
       <TabDragGhost />
-      <StatusBar />
-    </div>
+    </WorkspaceFrame>
   );
 }

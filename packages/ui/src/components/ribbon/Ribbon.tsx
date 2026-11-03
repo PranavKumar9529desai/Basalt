@@ -17,9 +17,9 @@ export const Ribbon: FC<RibbonProps> = ({
 }) => {
   const [firstItem, ...restTopItems] = topItems;
   return (
-    <div className={`sat-ribbon flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}>
+    <div className={`sat-ribbon flex flex-col w-[var(--sat-chrome-ribbon-width)] shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}>
       {firstItem && (
-        <div className="flex h-10 w-full items-center justify-center shrink-0">
+        <div className="flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0">
           <RibbonItem
             key={firstItem.id}
             {...firstItem}

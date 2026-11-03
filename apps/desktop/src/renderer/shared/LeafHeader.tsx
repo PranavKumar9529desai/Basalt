@@ -17,6 +17,7 @@ import {
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
 import { BookOpenIcon, PenLineIcon } from "@workspace/ui/components/icons";
+import { ViewHeader } from "@workspace/ui/components/view-header";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -155,7 +156,7 @@ export function LeafHeader({
   };
 
   return (
-    <div className="view-header relative flex h-10 shrink-0 items-center gap-2 border-b border-transparent bg-[var(--sat-surface-base)] px-3 text-[var(--sat-text-primary)]">
+    <ViewHeader>
       <div className="flex shrink-0 items-center gap-1">
         <ContextMenu open={backMenuOpen} onOpenChange={setBackMenuOpen}>
           <Tooltip>
@@ -440,6 +441,6 @@ export function LeafHeader({
           )}
         </ContextMenu>
       </div>
-    </div>
+    </ViewHeader>
   );
 }

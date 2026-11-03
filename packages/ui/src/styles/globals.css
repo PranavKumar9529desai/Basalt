@@ -163,6 +163,20 @@
   --sat-syntax-deleted: #e06c75;
   --sat-syntax-inserted: #98c379;
   --sat-control-focus-ring: #ff6a00;
+  --sat-control-icon-size: 16px;
+  --sat-control-icon-size-small: 14px;
+  --sat-control-icon-size-large: 18px;
+  --sat-control-icon-stroke: 2;
+  --sat-control-hit-area: 28px;
+  --sat-control-hit-area-small: 24px;
+  --sat-control-gap: 2px;
+  --sat-chrome-header-height: 40px;
+  --sat-chrome-tab-height: 35px;
+  --sat-chrome-tab-font-size: 13px;
+  --sat-chrome-ribbon-width: 44px;
+  --sat-chrome-caption-button-width: 42px;
+  --sat-chrome-caption-gutter: 126px;
+  --sat-chrome-status-bar-height: 24px;
   /* shadcn bridge vars */
   --background: var(--sat-surface-1);
   --foreground: var(--sat-text-primary);

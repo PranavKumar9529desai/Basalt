@@ -9,6 +9,7 @@
 import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarRightCollapse } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/ui/tooltip";
+import { ViewHeader } from "@workspace/ui/components/view-header";
 import { viewRegistry, type ViewSide } from "@workspace/views";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import type {
@@ -186,9 +187,7 @@ export function DockGroup({
         className={rightPadding}
       />
       {viewActions ? (
-        <div className="flex h-10 shrink-0 items-center justify-end gap-1 px-2">
-          {viewActions}
-        </div>
+        <ViewHeader actions={viewActions} className="justify-end" />
       ) : null}
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];

@@ -126,7 +126,7 @@ export const TabItem = memo(function TabItem({
               )}
             >
               {tab.icon}
-              <span className="truncate text-[13px] min-w-0 flex-1">
+              <span className="truncate text-[var(--sat-chrome-tab-font-size)] min-w-0 flex-1">
                 {tab.title}
               </span>
               {tab.isDirty ? (
