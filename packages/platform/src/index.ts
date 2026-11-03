@@ -67,8 +67,12 @@ export function getPlatform(): PlatformBridge {
   return bridge;
 }
 
-/** Invoke a domain command on the native core. */
-export function invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+/** Invoke a domain or host command. The union is generated from the Rust
+ *  endpoint manifest and the host adapter, so a typo is a `tsc` error. */
+export function invoke<T = unknown>(
+  cmd: import("./generated/endpoints").TransportEndpoint,
+  args?: Record<string, unknown>,
+): Promise<T> {
   return bridge.invoke<T>(cmd, args);
 }
 

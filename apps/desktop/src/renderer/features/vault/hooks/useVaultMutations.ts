@@ -5,6 +5,13 @@ import { useCallback, useState } from "react";
 import { useDeleteFlow } from "../lib/deleteFlow";
 import type { BootResult, CreateNoteResult } from "../types";
 
+type UntitledEndpoint =
+  | "create_untitled_note"
+  | "create_untitled_canvas"
+  | "create_untitled_drawing"
+  | "create_untitled_kanban"
+  | "create_untitled_calendar";
+
 const GHOST_ID = "__ghost__";
 
 type GhostNode = FileNode & {
@@ -249,7 +256,7 @@ export function useVaultMutations({ onSwitchVault }: UseVaultMutationsOptions): 
   );
 
   const createUntitled = useCallback(
-    (command: string) =>
+    (command: UntitledEndpoint) =>
       async (parent?: string): Promise<CreateNoteResult | null> => {
         setError(null);
         setIsLoading(true);

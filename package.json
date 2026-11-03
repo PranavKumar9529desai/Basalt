@@ -11,7 +11,7 @@
     "test": "bash scripts/with-limits.sh light bunx vitest run",
     "dev": "node scripts/dev-electron.mjs",
     "dev:electron": "node scripts/dev-electron.mjs",
-    "lint": "oxlint",
+    "lint": "oxlint && node scripts/gen-ipc.mjs --check",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",
@@ -37,7 +37,9 @@
     "build:debug:quick:bench": "bun run build:addon:debug && bun run build:renderer:bench && bun run build:host",
     "build:website": "bun run --cwd website build",
     "deploy:website": "bun run --cwd website deploy",
-    "package:deb": "bun run --cwd apps/desktop package:deb"
+    "package:deb": "bun run --cwd apps/desktop package:deb",
+    "gen:ipc": "node scripts/gen-ipc.mjs",
+    "check:ipc": "node scripts/gen-ipc.mjs --check"
   },
   "devDependencies": {
     "oxfmt": "^0.65.0",

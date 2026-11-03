@@ -78,16 +78,17 @@ pub mod commands;
 pub mod core;
 pub mod error;
 pub mod events;
+pub mod ipc;
 pub mod ipc_stats;
 pub mod runtime_adapter;
 
-pub use host_compat::State;
 pub use core::app_state;
 pub use core::cache;
 pub use core::config;
 pub use core::vault_dirs;
 pub use core::watcher;
 pub use core::workspace;
+pub use host_compat::State;
 
 pub use app_state::AppState;
 pub use error::{AppError, AppResult};
@@ -99,13 +100,18 @@ pub static WINDOW_READY: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 pub static WINDOW_MAPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static SETUP_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static SETUP_ENTER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static RUNTIME_CONFIGURED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static RUNTIME_CONFIGURED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 pub static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static PAGE_LOAD_STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static PAGE_LOAD_FINISHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static PAGE_LOAD_STARTED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+pub static PAGE_LOAD_FINISHED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 pub static BUILDER_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-pub fn since_spawn(_t: &std::time::Instant) -> Option<u64> { Some(0) }
+pub fn since_spawn(_t: &std::time::Instant) -> Option<u64> {
+    Some(0)
+}
 
 pub fn collect_nav_marks() -> std::collections::HashMap<String, u64> {
     std::collections::HashMap::new()
@@ -184,8 +190,10 @@ pub fn set_event_emitter(
 }
 
 #[napi]
-pub async fn invoke(command: String, payload: serde_json::Value) -> napi::Result<serde_json::Value> {
-    ipc_stats::record_call(&payload, false);
+pub async fn invoke(
+    command: String,
+    payload: serde_json::Value,
+) -> napi::Result<serde_json::Value> {
     let result = commands::route_invoke(&command, payload).await;
     if ipc_stats::enabled() {
         if let Ok(value) = &result {

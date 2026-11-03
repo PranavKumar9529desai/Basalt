@@ -1,0 +1,1270 @@
+// Per-endpoint handlers, extracted from the pre-table `route_invoke` match
+// during the dispatcher cutover. Maintained by hand.
+
+use crate::commands::*;
+use crate::State;
+use futures::future::BoxFuture;
+use serde_json::Value;
+
+pub fn h_boot<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = boot(st, crate::host::AppHandle::default())?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_open_vault<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
+        let res = set_vault(path.to_string(), st, crate::host::AppHandle::default()).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_reindex_vault<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        reindex_vault(st, crate::host::AppHandle::default())?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_list_vaults<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = list_vaults(st);
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_remove_vault<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let id = payload
+            .get("id")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("Missing 'id'"))?;
+        let res = remove_vault(id.to_string(), st, crate::host::AppHandle::default());
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_new_vault<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parentPath")
+            .or_else(|| payload.get("parent_path"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let res = create_new_vault(
+            parent.to_string(),
+            name.to_string(),
+            st,
+            crate::host::AppHandle::default(),
+        )
+        .await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_default_vault_parent<'a>(
+    _st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_default_vault_parent(crate::host::AppHandle::default());
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_open_note<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
+        let res = open_note(path.to_string(), st)?;
+        Ok(Value::String(res))
+    })
+}
+
+pub fn h_save_note<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = save_note(path.to_string(), content.to_string(), st)?;
+        Ok(Value::String(res))
+    })
+}
+
+pub fn h_delete_file<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
+        delete_file(path.to_string(), st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_delete_paths<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let paths: Vec<String> = serde_json::from_value(
+            payload
+                .get("paths")
+                .cloned()
+                .unwrap_or(Value::Array(vec![])),
+        )
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        delete_paths(paths, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_create_note<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = create_note(name.to_string(), parent, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_untitled_note<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = create_untitled_note(parent, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_untitled_canvas<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = create_untitled_canvas(parent, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_untitled_drawing<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = create_untitled_drawing(parent, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_untitled_kanban<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = create_untitled_kanban(parent, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_untitled_calendar<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = create_untitled_calendar(parent, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_create_folder<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        create_folder(name.to_string(), parent, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_rename_path<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
+        let new_name = payload
+            .get("newName")
+            .or_else(|| payload.get("new_name"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = rename_path(path.to_string(), new_name.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_move_paths<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let source_paths: Vec<String> = serde_json::from_value(
+            payload
+                .get("sourcePaths")
+                .or_else(|| payload.get("source_paths"))
+                .cloned()
+                .unwrap_or(Value::Array(vec![])),
+        )
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        let destination_rel_path = payload
+            .get("destinationRelPath")
+            .or_else(|| payload.get("destination_rel_path"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        move_paths(source_paths, destination_rel_path, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_search_content<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::SearchContentArgs = args::parse(payload)?;
+        let res = search_content(st, args.query, args.limit, None).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_search_files<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::SearchFilesArgs = args::parse(payload)?;
+        let res = search_files(st, args.query, args.limit).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_tag_counts<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_tag_counts(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_tag_rename<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::TagRenameArgs = args::parse(payload)?;
+        let count = tag_rename(args.old_tag, args.new_tag, st)?;
+        Ok(serde_json::json!({ "count": count }))
+    })
+}
+
+pub fn h_tag_delete<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::TagDeleteArgs = args::parse(payload)?;
+        let count = tag_delete(args.tag, st)?;
+        Ok(serde_json::json!({ "count": count }))
+    })
+}
+
+pub fn h_run_query<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let query = payload
+            .get("dql")
+            .or_else(|| payload.get("query"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = run_query(query.to_string(), st).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_tasks<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_tasks(None, st).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_toggle_task<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::LineArgs = args::parse(payload)?;
+        let res = toggle_task(args.path, args.line_number, None, None, st).await?;
+        Ok(Value::String(res))
+    })
+}
+
+pub fn h_update_task<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let input: tasks::UpdateTaskInput =
+            serde_json::from_value(payload).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        update_task(input, st).await?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_get_task_line<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::LineArgs = args::parse(payload)?;
+        let res = get_task_line(args.path, args.line_number).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_autocomplete_links<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::PrefixArgs = args::parse(payload)?;
+        let res = autocomplete_links(args.prefix, None, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_autocomplete_tags<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::PrefixArgs = args::parse(payload)?;
+        let res = autocomplete_tags(args.prefix, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_backlinks<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::PathArgs = args::parse(payload)?;
+        let res = get_backlinks(args.path, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_unlinked_mentions<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::PathArgs = args::parse(payload)?;
+        let res = get_unlinked_mentions(args.path, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_unresolved_links<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_unresolved_links(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_tti_marks<'a>(
+    _st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_tti_marks();
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_nav_marks<'a>(
+    _st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_nav_marks();
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_clock_anchor<'a>(
+    _st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_clock_anchor();
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_workspace_snapshot<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let snapshot: basalt_types::WorkspaceSnapshot =
+            serde_json::from_value(payload).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        save_workspace_snapshot(snapshot, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_classify_entry<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = classify_entry(path.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_open_canvas<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = open_canvas(path.to_string(), st)?;
+        Ok(Value::String(res))
+    })
+}
+
+pub fn h_save_canvas<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        save_canvas(path.to_string(), content.to_string(), st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_canvas_anchor<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let line = payload.get("line").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        let res = canvas_anchor(content.to_string(), line);
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_read_kanban<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = read_kanban(path.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_parse_kanban_content<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = parse_kanban_content(content.to_string())?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_kanban<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let model: basalt_kanban::KanbanBoard = serde_json::from_value(
+            payload
+                .get("board")
+                .or_else(|| payload.get("model"))
+                .cloned()
+                .unwrap_or(Value::Null),
+        )
+        .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        save_kanban(path.to_string(), model, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_read_calendar<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = read_calendar(path.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_parse_calendar_content<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = parse_calendar_content(content.to_string())?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_calendar<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let model: basalt_calendar::CalendarModel =
+            serde_json::from_value(payload.get("model").cloned().unwrap_or(Value::Null))
+                .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        save_calendar(path.to_string(), model, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_calendar_activity<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let date_format = payload
+            .get("dateFormat")
+            .or_else(|| payload.get("date_format"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("YYYY-MM-DD");
+        let year = payload.get("year").and_then(|v| v.as_i64()).unwrap_or(2026) as i32;
+        let month = payload.get("month").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+        let res = calendar_activity(parent, date_format.to_string(), year, month, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_read_drawing<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = read_drawing(path.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_drawing<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let data_json = payload
+            .get("dataJson")
+            .or_else(|| payload.get("data_json"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("{}");
+        let raw_markdown = payload
+            .get("rawMarkdown")
+            .or_else(|| payload.get("raw_markdown"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        save_drawing(path.to_string(), data_json.to_string(), raw_markdown, st).await?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_parse_drawing<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = parse_drawing(content.to_string());
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_serialize_drawing<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let data_json = payload
+            .get("dataJson")
+            .or_else(|| payload.get("data_json"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("{}");
+        let existing_markdown = payload
+            .get("existingMarkdown")
+            .or_else(|| payload.get("existing_markdown"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        Ok(Value::String(serialize_drawing(
+            data_json.to_string(),
+            existing_markdown,
+        )))
+    })
+}
+
+pub fn h_open_in_system<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        open_in_system(path.to_string(), crate::host::AppHandle::default(), st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_get_system_fonts<'a>(
+    _st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_system_fonts().await.map_err(napi::Error::from_reason)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_write_dev_report<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let file_name = payload
+            .get("fileName")
+            .or_else(|| payload.get("file_name"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let contents = payload
+            .get("contents")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = write_dev_report(file_name.to_string(), contents.to_string())?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_dev_console<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let msg = payload.get("msg").and_then(|v| v.as_str()).unwrap_or("");
+        dev_console(msg.to_string());
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_set_setting<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let key = payload.get("key").and_then(|v| v.as_str()).unwrap_or("");
+        let value = payload.get("value").cloned().unwrap_or(Value::Null);
+        set_setting(
+            key.to_string(),
+            value,
+            st,
+            crate::host::AppHandle::default(),
+        )?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_list_snippets<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = list_snippets(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_set_snippet_enabled<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let id = payload.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        let enabled = payload
+            .get("enabled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let res = set_snippet_enabled(
+            id.to_string(),
+            enabled,
+            st,
+            crate::host::AppHandle::default(),
+        )?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_load_bookmarks<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = load_bookmarks(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_bookmarks<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let data = payload.get("data").cloned().unwrap_or(Value::Null);
+        save_bookmarks(st, data)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_plan_obsidian_import<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let force = payload
+            .get("force")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let res = plan_obsidian_import(st, force).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_apply_obsidian_import<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let expected_generation = payload
+            .get("expectedGeneration")
+            .or_else(|| payload.get("expected_generation"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let force = payload
+            .get("force")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let res = apply_obsidian_import(
+            st,
+            crate::host::AppHandle::default(),
+            expected_generation,
+            force,
+        )
+        .await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_revert_obsidian_import<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let expected_generation = payload
+            .get("expectedGeneration")
+            .or_else(|| payload.get("expected_generation"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let res =
+            revert_obsidian_import(st, crate::host::AppHandle::default(), expected_generation)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_dismiss_obsidian_import<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let expected_generation = payload
+            .get("expectedGeneration")
+            .or_else(|| payload.get("expected_generation"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        dismiss_obsidian_import(st, expected_generation)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_get_assets<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_assets(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_asset_audit<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_asset_audit(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_cleanup_assets<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = cleanup_assets(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_reorganize_assets<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = reorganize_assets(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_attachment<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let data: Vec<u8> =
+            serde_json::from_value(payload.get("data").cloned().unwrap_or(Value::Array(vec![])))
+                .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        let note_path = payload
+            .get("notePath")
+            .or_else(|| payload.get("note_path"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let rgba: Option<crate::commands::assets::save::RgbaSize> = payload
+            .get("rgba")
+            .and_then(|v| serde_json::from_value(v.clone()).ok());
+        let res = save_attachment(name.to_string(), data, note_path, rgba, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_copy_attachment_from_path<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let source_path = payload
+            .get("sourcePath")
+            .or_else(|| payload.get("source_path"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let note_path = payload
+            .get("notePath")
+            .or_else(|| payload.get("note_path"))
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let res = copy_attachment_from_path(source_path.to_string(), note_path, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_list_deleted_files<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = list_deleted_files(path.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_deleted_file<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let timestamp = payload
+            .get("timestamp")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let res = get_deleted_file(path.to_string(), timestamp, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_restore_deleted_file<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let timestamp = payload
+            .get("timestamp")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        restore_deleted_file(
+            crate::host::AppHandle::default(),
+            path.to_string(),
+            timestamp,
+            st,
+        )?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_list_all_deleted_file_paths<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = list_all_deleted_file_paths(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_purge_expired_deleted_files<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let max_age_secs = payload
+            .get("maxAgeSecs")
+            .or_else(|| payload.get("max_age_secs"))
+            .and_then(|v| v.as_u64());
+        let res = purge_expired_deleted_files(max_age_secs, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_workspace_snapshot<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_workspace_snapshot(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_list_named_workspaces<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = list_named_workspaces(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_load_named_workspace<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let res = load_named_workspace(name.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_save_named_workspace<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let value = payload.get("value").cloned().unwrap_or(Value::Null);
+        save_named_workspace(name.to_string(), value, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_delete_named_workspace<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let res = delete_named_workspace(name.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_list_templates<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = list_templates(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_read_template<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let res = read_template(name.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_open_daily_note<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let parent = payload
+            .get("parent")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        let name = payload.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        let content = payload
+            .get("content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = open_daily_note(parent, name.to_string(), content.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_rename_note<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let new_name = payload
+            .get("newName")
+            .or_else(|| payload.get("new_name"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let res = rename_note(path.to_string(), new_name.to_string(), st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_list_plugins<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = list_plugins(st).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_set_plugin_enabled<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let id = payload
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let enabled = payload
+            .get("enabled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        let res = set_plugin_enabled(id, enabled, st).await?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_run_plugin_command<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let command_id = payload
+            .get("commandId")
+            .or_else(|| payload.get("command_id"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        run_plugin_command(command_id, st).await?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_dispatch_plugin_event<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let event = payload
+            .get("event")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let data = payload
+            .get("payload")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        dispatch_plugin_event(event, data, st).await?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_plugin_ui_prompt_result<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let prompt_id = payload
+            .get("promptId")
+            .or_else(|| payload.get("prompt_id"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        let value = payload
+            .get("value")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        plugin_ui_prompt_result(prompt_id, value, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
