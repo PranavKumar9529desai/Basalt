@@ -1,0 +1,49 @@
+{
+  "tokens": {
+    "headerHeight": "40px",
+    "tabHeight": "35px",
+    "tabFontSize": "13px",
+    "ribbonWidth": "44px",
+    "captionButtonWidth": "42px",
+    "captionGutter": "126px",
+    "statusBarHeight": "18px",
+    "focusWidth": "1px",
+    "motionFast": "140ms",
+    "motionModerate": "300ms"
+  },
+  "band": {
+    "height": 1,
+    "bottom": 40
+  },
+  "ribbon": {
+    "width": 44,
+    "bandCellHeight": 40
+  },
+  "captions": {
+    "count": 3,
+    "width": 42,
+    "height": 40,
+    "glyphWidth": 10
+  },
+  "statusBar": {
+    "position": "fixed",
+    "minHeight": "18px",
+    "radius": "8px",
+    "fontSize": "12px"
+  },
+  "scrollbarWidth": "0.75rem",
+  "tabs": {
+    "barHeight": 40,
+    "tabHeight": 35,
+    "titleFontSize": 13,
+    "activeRadius": "10px"
+  },
+  "tree": {
+    "rowHeight": 24,
+    "pitch": 26
+  },
+  "dock": {
+    "stripHeight": 40,
+    "tabWidth": 28
+  }
+}

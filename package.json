@@ -17,6 +17,7 @@
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",
     "format": "oxfmt",
     "check:size": "bun scripts/check-size.ts",
+    "chrome:metrics": "node scripts/chrome-metrics.mjs",
     "check:asset-formats": "cargo run -q -p basalt-types --bin gen-asset-formats && oxfmt packages/ui/src/lib/asset-formats.generated.ts && git ls-files --error-unmatch packages/ui/src/lib/asset-formats.generated.ts >/dev/null && git diff --exit-code -- packages/ui/src/lib/asset-formats.generated.ts",
     "check": "bun run lint && bun run format",
     "clear-cache": "bash scripts/clear-cache.sh",
