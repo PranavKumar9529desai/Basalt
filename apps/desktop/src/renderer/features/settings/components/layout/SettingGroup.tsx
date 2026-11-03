@@ -32,7 +32,7 @@ export function SettingGroup({
           )}
         </div>
       )}
-      <div className="divide-y divide-[var(--sat-layout-border)] overflow-hidden rounded-xl bg-[var(--sat-surface-2)]">
+      <div className="space-y-2">
         {children}
       </div>
     </div>
