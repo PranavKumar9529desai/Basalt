@@ -454,10 +454,12 @@ Verified against the running app on a 25,034-note vault, not from compilation.
 | Crash supervision | ✅ (observed) | a stale-addon crash respawned the child; boot then succeeded |
 | Trim in the core | ✅ | `coreHost.trim()` on blur and post-index; `mi_collect` runs in the child |
 | Sync `config.json` read removed | ✅ | `getActiveVaultRoot` returns `coreHost.activeVaultPath` |
+| Endpoint table replaces the `match` | ✅ | `crates/basalt-napi/src/ipc/{manifest,handlers,bulk}.rs`; `route_invoke` is a binary-search lookup |
+| Real panic boundary | ✅ | `FutureExt::catch_unwind` around the handler future; the old `AssertUnwindSafe` wrapper caught nothing |
 | Watcher/flusher panic guards | ✅ | search flusher, notify batch, and folder refresh catch, log, and continue (`core/watcher.rs`) |
 | BGRP node metadata → columns (1e) | ❌ deferred | graph still carries its JSON metadata block |
-| Generated TS command map (3b) | ❌ deferred | `typeshare` not yet wired; typed args are Rust-only |
-| Method ids (3c) | ❌ deferred | frames carry a command name, not a `u16` |
+| Generated TS command map (3b) | ✅ | `scripts/gen-ipc.mjs` emits the endpoint union; `ts-rs` emits arg shapes; `invoke` is typed; `bun run lint` runs `--check` |
+| Method ids (3c) | ❌ deferred | ids exist in the manifest; frames still carry the name |
 | MessagePack for P1 (Phase 2) | ❌ rejected | §Phase 2 rationale: JSON for objects, typed arrays for bulk |
 | Event-name interning / watcher deltas | ❌ deferred | small payloads, coalesced upstream |
 

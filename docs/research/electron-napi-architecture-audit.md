@@ -156,10 +156,12 @@ Concretely:
 
 ## 2. RPC contract — a 460-line stringly-typed `match`
 
-> **Status: partial 2026-11-02** — step 1 landed for the hot command families
-> (`crates/basalt-napi/src/commands/args.rs`: typed structs,
-> `deny_unknown_fields`, camelCase). Generated client types and method ids are
-> still open; the string router remains the single dispatcher.
+> **Status: fixed 2026-11-02 (steps 1–2)** — the string router is gone:
+> `crates/basalt-napi/src/ipc/manifest.rs` is the endpoint table, `handlers.rs`
+> holds one function per endpoint, typed args use `deny_unknown_fields` +
+> camelCase, `ts-rs` emits the TS shapes, and `scripts/gen-ipc.mjs` emits the
+> endpoint union checked by `bun run lint`. Method ids are assigned but not yet
+> on the wire.
 
 ### Theory
 
