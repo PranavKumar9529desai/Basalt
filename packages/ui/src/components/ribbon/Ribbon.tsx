@@ -27,7 +27,7 @@ export const Ribbon: FC<RibbonProps> = ({
           />
         </div>
       )}
-      <div className="flex flex-col items-center mt-1 px-1 gap-2.5">
+      <div className="flex flex-col items-center mt-2.5 px-1 gap-2.5">
         {restTopItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}
