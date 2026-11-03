@@ -63,6 +63,19 @@ export function WorkspaceFrame({
         <HeaderBandRule className="sat-header-band basalt-drag-region col-start-1 col-end-5 row-start-1 self-end" />
       </div>
 
+      {/* Ribbon seam. Obsidian's ribbon paints a 44x40 band cell over its
+          border, so the divider starts below the band instead of running into
+          the window edge. Owned here so no region draws its own vertical rule. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute z-[1] w-px bg-[var(--sat-layout-divider,var(--sat-layout-border))]"
+        style={{
+          left: "calc(var(--sat-chrome-ribbon-width) - 1px)",
+          top: "var(--sat-chrome-header-height)",
+          bottom: 0,
+        }}
+      />
+
       {children}
       {statusBar}
     </div>
