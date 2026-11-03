@@ -58,8 +58,6 @@ export interface DockGroupTabItem {
 
 export interface DockGroupStripProps {
   tabs: DockGroupTabItem[];
-  /** Rendered before the tabs — Obsidian's sidebar toggle when expanded. */
-  leading?: ReactNode;
   /** Rendered at the strip's right edge (active view header actions). */
   actions?: ReactNode;
   onActivateTab: (id: string) => void;
@@ -180,7 +178,6 @@ function CaretMarker() {
 
 export const DockGroupStrip = memo(function DockGroupStrip({
   tabs,
-  leading,
   actions,
   onActivateTab,
   maxVisible = 8,
@@ -191,7 +188,6 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   className,
 }: DockGroupStripProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const leadingRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const [fitCount, setFitCount] = useState(maxVisible);
 
@@ -214,8 +210,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         el.clientWidth -
         parseFloat(style.paddingLeft) -
         parseFloat(style.paddingRight) -
-        (actionsRef.current?.offsetWidth ?? 0) -
-        (leadingRef.current?.offsetWidth ?? 0);
+        (actionsRef.current?.offsetWidth ?? 0);
       const perTab = 28;
       const fits = Math.max(1, Math.floor(available / perTab));
       setFitCount(Math.min(maxVisible, Math.max(1, fits)));
@@ -242,11 +237,6 @@ export const DockGroupStrip = memo(function DockGroupStrip({
       data-dock-group-id={groupId}
       className={cn(TAB_BAR_CLASS, "justify-start px-2", className)}
     >
-      {leading ? (
-        <div ref={leadingRef} className="flex shrink-0 items-center">
-          {leading}
-        </div>
-      ) : null}
       {inline.map((item, index) => (
         <Fragment key={item.id}>
           {index === caretIndex ? <CaretMarker /> : null}
