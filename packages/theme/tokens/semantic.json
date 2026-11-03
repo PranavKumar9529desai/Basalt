@@ -1,17 +1,36 @@
 {
   "surface": {
+    "0": "{palette.surface0}",
     "1": "{palette.surface1}",
     "2": "{palette.surface2}",
-    "3": "{palette.surface3}"
+    "3": "{palette.surface3}",
+    "4": "{palette.surface4}",
+    "base": "{palette.surface1}",
+    "hover": "{palette.surface3}",
+    "active": "{palette.surface3}"
   },
   "text": {
     "primary": "{palette.textPrimary}",
+    "secondary": "{palette.textSecondary}",
     "muted": "{palette.textMuted}",
-    "inverse": "{palette.textInverse}"
+    "tertiary": "{palette.textTertiary}",
+    "faint": "{palette.textFaint}",
+    "inverse": "{palette.textInverse}",
+    "onAccent": "{palette.textInverse}"
   },
   "accent": {
     "primary": "{palette.accent}",
-    "strong": "{palette.accentStrong}"
+    "strong": "{palette.accentStrong}",
+    "hover": "{palette.accentStrong}",
+    "secondary": "{palette.accentPurple}",
+    "primaryMuted": "color-mix(in srgb, var(--sat-accent-primary) 70%, var(--sat-surface-1))",
+    "blue": "{palette.accentBlue}",
+    "cyan": "{palette.accentCyan}",
+    "green": "{palette.accentGreen}",
+    "orange": "{palette.accentOrange}",
+    "purple": "{palette.accentPurple}",
+    "red": "{palette.accentRed}",
+    "yellow": "{palette.accentYellow}"
   },
   "editor": {
     "caret": "{accent.primary}"
@@ -23,9 +42,15 @@
     "success": "{palette.success}",
     "warning": "{palette.warning}",
     "danger": "{palette.danger}",
+    "error": "{palette.danger}",
+    "destructive": "{palette.danger}",
+    "hover": "{palette.surface3}",
     "info": "{palette.info}"
   },
   "focus": {
     "ring": "{palette.focusRing}"
+  },
+  "overlay": {
+    "scrim": "{palette.overlayScrim}"
   }
 }

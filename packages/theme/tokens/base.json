@@ -33,7 +33,20 @@
     "codeFunction": "#f97316",
     "codeType": "#e5c07b",
     "codeVariable": "#e06c75",
-    "codeOperator": "#abb2bf"
+    "codeOperator": "#abb2bf",
+    "textSecondary": "#a8adbb",
+    "textTertiary": "#7b8090",
+    "textFaint": "#636876",
+    "surface0": "#0a0b0e",
+    "surface4": "#252733",
+    "accentBlue": "#38bdf8",
+    "accentCyan": "#22d3ee",
+    "accentGreen": "#22c55e",
+    "accentOrange": "#ff6a00",
+    "accentPurple": "#a78bfa",
+    "accentRed": "#f43f5e",
+    "accentYellow": "#f59e0b",
+    "overlayScrim": "rgba(0, 0, 0, 0.55)"
   },
   "radius": {
     "sm": "4px",

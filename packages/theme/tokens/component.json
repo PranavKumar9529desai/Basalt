@@ -10,7 +10,8 @@
     "shadowLg": "{shadow.lg}",
     "radiusSm": "{radius.sm}",
     "radiusMd": "{radius.md}",
-    "radiusLg": "{radius.lg}"
+    "radiusLg": "{radius.lg}",
+    "borderLight": "color-mix(in srgb, var(--sat-layout-border) 60%, transparent)"
   },
   "editor": {
     "background": "{surface.1}",
@@ -62,7 +63,34 @@
     "popoverActiveText": "{palette.popoverActiveText}",
     "taskAccent": "{palette.taskAccent}",
     "selection": "color-mix(in srgb, var(--sat-accent-primary, #6366f1) 28%, transparent)",
-    "selectionBlur": "color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent)"
+    "selectionBlur": "color-mix(in srgb, var(--sat-surface-3, #334155) 50%, transparent)",
+    "h1Size": "32px",
+    "h1Weight": "700",
+    "h1LineHeight": "1.2",
+    "h1LetterSpacing": "-0.015em",
+    "h2Size": "26px",
+    "h2Weight": "700",
+    "h2LineHeight": "1.2",
+    "h2LetterSpacing": "-0.011em",
+    "h3Size": "22px",
+    "h3Weight": "600",
+    "h3LineHeight": "1.3",
+    "h3LetterSpacing": "-0.008em",
+    "h4Size": "18px",
+    "h4Weight": "600",
+    "h4LineHeight": "1.4",
+    "h4LetterSpacing": "-0.005em",
+    "h5Size": "16px",
+    "h5Weight": "600",
+    "h5LineHeight": "1.5",
+    "h5LetterSpacing": "-0.002em",
+    "h6Size": "15px",
+    "h6Weight": "600",
+    "h6LineHeight": "1.5",
+    "h6LetterSpacing": "0em",
+    "codeStrip": "3px",
+    "delimiter": "{text.faint}",
+    "gutterGap": "8px"
   },
   "graph": {
     "background": "var(--sat-editor-background)",
@@ -126,5 +154,58 @@
     "captionButtonWidth": "42px",
     "captionGutter": "126px",
     "statusBarHeight": "18px"
+  },
+  "font": {
+    "editor": "{font.sans}",
+    "prose": "{font.sans}"
+  },
+  "gutter": {
+    "width": "24px"
+  },
+  "tab": {
+    "stackedPaneWidth": "320px"
+  },
+  "highlight": {
+    "bg": "color-mix(in srgb, var(--sat-accent-primary) 20%, transparent)",
+    "color": "{text.primary}",
+    "blue": "color-mix(in srgb, var(--sat-accent-blue) 26%, transparent)",
+    "green": "color-mix(in srgb, var(--sat-accent-green) 26%, transparent)",
+    "orange": "color-mix(in srgb, var(--sat-accent-orange) 26%, transparent)",
+    "purple": "color-mix(in srgb, var(--sat-accent-purple) 26%, transparent)",
+    "red": "color-mix(in srgb, var(--sat-accent-red) 26%, transparent)",
+    "yellow": "color-mix(in srgb, var(--sat-accent-yellow) 26%, transparent)"
+  },
+  "table": {
+    "border": "{border.default}",
+    "headerColor": "{text.muted}"
+  },
+  "tag": {
+    "bg": "color-mix(in srgb, var(--sat-accent-primary) 14%, transparent)",
+    "color": "{accent.primary}",
+    "hoverBg": "color-mix(in srgb, var(--sat-accent-primary) 24%, transparent)"
+  },
+  "frontmatter": {
+    "fenceColor": "{text.faint}",
+    "keyColor": "{accent.primary}",
+    "text": "{text.primary}"
+  },
+  "list": {
+    "bulletColor": "{text.muted}",
+    "numberColor": "{text.muted}"
+  },
+  "callout": {
+    "note": { "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, transparent)", "border": "{accent.blue}", "icon": "{accent.blue}" },
+    "abstract": { "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, transparent)", "border": "{accent.cyan}", "icon": "{accent.cyan}" },
+    "info": { "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, transparent)", "border": "{state.info}", "icon": "{state.info}" },
+    "todo": { "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, transparent)", "border": "{accent.blue}", "icon": "{accent.blue}" },
+    "tip": { "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, transparent)", "border": "{accent.cyan}", "icon": "{accent.cyan}" },
+    "success": { "bg": "color-mix(in srgb, var(--sat-state-success) 10%, transparent)", "border": "{state.success}", "icon": "{state.success}" },
+    "question": { "bg": "color-mix(in srgb, var(--sat-accent-yellow) 10%, transparent)", "border": "{accent.yellow}", "icon": "{accent.yellow}" },
+    "warning": { "bg": "color-mix(in srgb, var(--sat-state-warning) 10%, transparent)", "border": "{state.warning}", "icon": "{state.warning}" },
+    "failure": { "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, transparent)", "border": "{state.danger}", "icon": "{state.danger}" },
+    "danger": { "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, transparent)", "border": "{state.danger}", "icon": "{state.danger}" },
+    "bug": { "bg": "color-mix(in srgb, var(--sat-accent-red) 10%, transparent)", "border": "{accent.red}", "icon": "{accent.red}" },
+    "example": { "bg": "color-mix(in srgb, var(--sat-accent-purple) 10%, transparent)", "border": "{accent.purple}", "icon": "{accent.purple}" },
+    "quote": { "bg": "color-mix(in srgb, var(--sat-text-muted) 8%, transparent)", "border": "{text.muted}", "icon": "{text.muted}" }
   }
 }

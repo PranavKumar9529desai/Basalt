@@ -11,7 +11,7 @@
     "test": "bash scripts/with-limits.sh light bunx vitest run",
     "dev": "node scripts/dev-electron.mjs",
     "dev:electron": "node scripts/dev-electron.mjs",
-    "lint": "oxlint && node scripts/gen-ipc.mjs --check",
+    "lint": "oxlint && node scripts/gen-ipc.mjs --check && node scripts/check-tokens.mjs",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",
