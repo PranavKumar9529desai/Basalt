@@ -161,6 +161,9 @@
     "easeSmooth": "cubic-bezier(0.45, 0.05, 0.55, 0.95)",
     "easeDelay": "cubic-bezier(0.65, 0.05, 0.36, 1)"
   },
+  "focus": {
+    "width": "1px"
+  },
   "font": {
     "editor": "{font.sans}",
     "prose": "{font.sans}"
