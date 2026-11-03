@@ -116,9 +116,19 @@ export function listen<T = unknown>(
 /**
  * Convert a vault-relative or absolute path into a URL the renderer can load.
  * Backed by the privileged `asset://` protocol registered in the host.
+ *
+ * Standard custom schemes require an authority, so the file path goes in the
+ * pathname after the `localhost` sentinel (the host handler strips it). Encode
+ * per segment: encoding the whole path puts it in the authority slot, where
+ * Chromium rejects the URL outright, and spaces/`#`/`?` otherwise corrupt it.
+ * `:` is kept literal so Windows drive letters stay readable.
  */
 export function convertFileSrc(filePath: string, protocol = "asset"): string {
-  return `${protocol}://${encodeURIComponent(filePath)}`;
+  const encoded = filePath
+    .split("/")
+    .map((segment) => encodeURIComponent(segment).replace(/%3A/gi, ":"))
+    .join("/");
+  return `${protocol}://localhost/${encoded}`;
 }
 
 export async function openUrl(url: string): Promise<void> {

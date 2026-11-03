@@ -1,5 +1,6 @@
 import { protocol, net } from 'electron';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function registerAssetSchemes(): void {
   protocol.registerSchemesAsPrivileged([
@@ -19,11 +20,10 @@ export function registerAssetSchemes(): void {
 export function setupAssetProtocol(getVaultRoot: () => string | null): void {
   protocol.handle('asset', (request) => {
     try {
+      // `asset://localhost/<path>` — `localhost` is the required authority
+      // sentinel for a standard scheme, not a host; the path is the file.
       const url = new URL(request.url);
       let filePath = decodeURIComponent(url.pathname);
-      if (url.host && url.host !== 'localhost') {
-        filePath = decodeURIComponent(`${url.host}${url.pathname}`);
-      }
 
       // Strip leading slash on Windows drive letters: /C:/path -> C:/path
       if (process.platform === 'win32' && /^\/[a-zA-Z]:/.test(filePath)) {
@@ -39,7 +39,9 @@ export function setupAssetProtocol(getVaultRoot: () => string | null): void {
       }
 
       const absoluteNormalized = path.resolve(filePath);
-      return net.fetch(`file://${absoluteNormalized}`);
+      // pathToFileURL encodes spaces/`#`/`?`; interpolating into `file://`
+      // leaves them raw and net.fetch rejects or truncates the path.
+      return net.fetch(pathToFileURL(absoluteNormalized).toString());
     } catch (err) {
       console.error('[Protocol:asset] Failed to serve asset:', request.url, err);
       return new Response('Asset not found', { status: 404 });

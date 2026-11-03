@@ -1,10 +1,13 @@
+import type * as PlatformModule from "@workspace/platform";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-  convertFileSrc: vi.fn((path: string) => `asset://localhost/${path}`),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof PlatformModule>();
+  // Keep the real `convertFileSrc`: mocking it was how the URL form silently
+  // diverged from production (`asset://%2F…`, rejected by Chromium).
+  return { ...actual, invoke: vi.fn() };
+});
 
 import type { FlatTreeNode } from "../features/vault";
 import type { WorkspaceShellState } from "./workspaceShellState";
@@ -73,6 +76,16 @@ describe("useViewServices - resolveAsset", () => {
     const { result } = renderHook(() => useViewServices(ws));
     const url = result.current.resolveAsset?.("_attachments/photo.png");
     expect(url).toBe("asset://localhost//home/user/vault/_attachments/photo.png");
+  });
+
+  it("encodes spaces in asset paths", () => {
+    const ws = createMockAppContext({ treeNodes });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(
+      result.current.resolveAsset?.("_attachments/IBM MainFrame/IMG.png"),
+    ).toBe(
+      "asset://localhost//home/user/vault/_attachments/IBM%20MainFrame/IMG.png",
+    );
   });
 
   it("resolves filename with extension via tree nodes", () => {
