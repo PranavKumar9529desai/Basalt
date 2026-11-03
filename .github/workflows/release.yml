@@ -80,13 +80,15 @@ jobs:
           sudo docker image prune -a --force || true
           df -h
 
-      # Electron ships its own Chromium, so the only native requirements are a
-      # C toolchain for the napi-rs addon and patchelf for AppImage repacking.
+      # Electron ships its own Chromium, so the native requirements are a C
+      # toolchain for the napi-rs addon, fontconfig/freetype headers for the
+      # `font-kit` text metric path, and patchelf for AppImage repacking.
       - name: Install Linux build dependencies
         if: matrix.platform == 'ubuntu-24.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config build-essential libssl-dev patchelf
+          sudo apt-get install -y pkg-config build-essential libssl-dev \
+            libfontconfig1-dev libfreetype-dev patchelf
 
       - name: Install project dependencies
         run: bun install --frozen-lockfile
