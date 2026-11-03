@@ -256,7 +256,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     >
       <DialogContent
         showCloseButton={false}
-        overlayClassName="backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]/40"
+        overlayClassName="backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]"
         className="sm:max-w-[min(92vw,980px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
       >
         {/* Same field chrome as every other palette: shared spacing, border
