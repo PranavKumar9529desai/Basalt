@@ -67,7 +67,7 @@
     "lg": "0 10px 30px rgba(0, 0, 0, 0.3)"
   },
   "font": {
-    "sans": "Inter, system-ui, -apple-system, sans-serif",
+    "sans": "ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, \"Segoe UI\", Roboto, Inter, \"Apple Color Emoji\", \"Segoe UI Emoji\", sans-serif",
     "mono": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
   }
 }

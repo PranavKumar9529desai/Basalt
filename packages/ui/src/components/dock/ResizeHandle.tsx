@@ -8,6 +8,15 @@ export interface ResizeHandleProps {
   side?: "left" | "right";
 }
 
+/**
+ * Seam resize handle.
+ *
+ * Obsidian's divider is a 1px line that grows to 3px in the accent colour on
+ * hover (`--divider-width: 1px`, `--divider-width-hover: 3px`,
+ * `--divider-color-hover: --interactive-accent`). The hit area stays 4px wide;
+ * the visible line is a centered 1px → 3px span so growing it never shifts
+ * layout.
+ */
 export const ResizeHandle: FC<ResizeHandleProps> = ({
   onMouseDown,
   isResizing = false,
@@ -18,14 +27,21 @@ export const ResizeHandle: FC<ResizeHandleProps> = ({
     <div
       onMouseDown={onMouseDown}
       className={cn(
-        "absolute top-0 bottom-0 w-1 cursor-col-resize z-10 pointer-events-auto transition-colors duration-[var(--sat-motion-fast)]",
+        "group absolute top-0 bottom-0 z-10 w-1 cursor-col-resize pointer-events-auto",
         // Hit zone lives INSIDE the panel: overflow-hidden clips anything
         // straddling the edge, which made the old -2px handle un-hittable.
         side === "right" ? "left-0" : "right-0",
-        isResizing
-          ? "bg-[var(--sat-accent-primary)]"
-          : "bg-transparent hover:bg-[var(--sat-accent-primary)]",
       )}
-    />
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute top-0 bottom-0 left-1/2 -translate-x-1/2 transition-[width,background-color] duration-[var(--sat-motion-fast)]",
+          isResizing
+            ? "w-[3px] bg-[var(--sat-accent-primary)]"
+            : "w-px bg-transparent group-hover:w-[3px] group-hover:bg-[var(--sat-accent-primary)]",
+        )}
+      />
+    </div>
   );
 };
