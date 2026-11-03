@@ -9,6 +9,7 @@ import {
   TooltipTrigger,
 } from "../ui/tooltip";
 import { TabItem } from "./TabItem";
+import { TAB_BAR_CLASS } from "./tab-styles";
 import type { TabItemData } from "./types";
 import { useTabChrome } from "./useTabChrome";
 import { useTabDragDrop } from "./useTabDragDrop";
@@ -158,7 +159,8 @@ export function TabsBar({
       // carve through it. A z-index on this root would lift the opaque
       // background above the line and hide it.
       className={cn(
-        "relative flex h-10 items-end gap-0 bg-[var(--sat-surface-2)] px-2",
+        TAB_BAR_CLASS,
+        "relative px-2",
         className,
       )}
       onKeyDown={(event) => {

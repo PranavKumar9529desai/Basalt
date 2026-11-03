@@ -134,7 +134,13 @@ export function DockGroup({
       : "pr-[40px]"
     : "";
 
-  const stripActions = ActiveActions ? <ActiveActions /> : null;
+  // Left-dock actions sit beside the view icons (Obsidian). Right-dock actions
+  // belong to the view header row, like `.view-actions` — keeping them in the
+  // tab strip stole the width the tabs need and forced everything into "more".
+  const stripActions =
+    ActiveActions && side === "left" ? <ActiveActions /> : null;
+  const viewActions =
+    ActiveActions && side === "right" ? <ActiveActions /> : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -148,6 +154,11 @@ export function DockGroup({
         actionsAlign={actionsAlign}
         className={rightPadding}
       />
+      {viewActions ? (
+        <div className="flex h-10 shrink-0 items-center justify-end gap-1 px-2">
+          {viewActions}
+        </div>
+      ) : null}
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];
         if (!tab) return null;

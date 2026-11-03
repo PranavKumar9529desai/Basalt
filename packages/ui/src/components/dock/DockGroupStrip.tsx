@@ -16,7 +16,7 @@ import {
   ContextMenuTrigger,
 } from "../ui/context-menu";
 import { IconDotsVertical } from "@tabler/icons-react";
-import { Fragment, memo } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "../ui/button";
@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { TAB_ACTIVE_CLASS, TAB_BAR_CLASS, TAB_IDLE_CLASS, TAB_SHELL_CLASS } from "../tabs/tab-styles";
 
 export interface DockTabMenuItem {
   id: string;
@@ -94,11 +95,10 @@ const DockTabButton = memo(function DockTabButton({
       aria-current={item.active ? "true" : undefined}
       onClick={() => onActivateTab(item.id)}
       className={cn(
-        "relative flex h-[35px] min-w-0 flex-1 items-center justify-center rounded-t-[4px] px-1.5",
+        TAB_SHELL_CLASS,
+        "flex-1 justify-center px-1.5",
         dragging && "opacity-40",
-        item.active
-          ? "bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)]"
-          : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 hover:text-[var(--sat-text-primary)]",
+        item.active ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS,
       )}
     >
       {item.icon}
@@ -187,13 +187,55 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   actionsAlign = "end",
   className,
 }: DockGroupStripProps) {
-  const inline = tabs.slice(0, maxVisible);
-  const overflow = tabs.slice(maxVisible);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const [fitCount, setFitCount] = useState(maxVisible);
+
+  // Obsidian folds surplus sidebar tabs into a "more" menu instead of letting
+  // them slide under the caption gutter. Measure the real content box (the
+  // gutter arrives as padding on this element) rather than trusting a fixed
+  // maxVisible, which is what produced overlapping tabs at narrow dock widths.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => {
+      // No layout information (tests/jsdom, or before the first paint):
+      // fall back to the declared maxVisible instead of collapsing to one tab.
+      if (el.clientWidth === 0) {
+        setFitCount(maxVisible);
+        return;
+      }
+      const style = getComputedStyle(el);
+      const available =
+        el.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight) -
+        (actionsRef.current?.offsetWidth ?? 0);
+      const perTab = 28;
+      const fits = Math.max(1, Math.floor(available / perTab));
+      setFitCount(Math.min(maxVisible, Math.max(1, fits)));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [maxVisible, tabs.length]);
+
+  // When width (not maxVisible) is the constraint, leave one slot for the
+  // overflow trigger; when maxVisible is the constraint it already fits.
+  const widthConstrained = fitCount < maxVisible && tabs.length > fitCount;
+  const visibleCount = widthConstrained
+    ? Math.max(1, fitCount - 1)
+    : Math.min(tabs.length, fitCount);
+  const inline = tabs.slice(0, visibleCount);
+  const overflow = tabs.slice(visibleCount);
 
   return (
     <div
+      ref={rootRef}
       data-dock-group-id={groupId}
-      className={cn("flex h-10 shrink-0 items-end gap-0 bg-[var(--sat-surface-2)] px-2", className)}
+      className={cn(TAB_BAR_CLASS, "px-2", className)}
     >
       {inline.map((item, index) => (
         <Fragment key={item.id}>
@@ -248,6 +290,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
       ) : null}
       {actions ? (
         <div
+          ref={actionsRef}
           className={cn(
             "flex h-[35px] items-center gap-0.5 px-1",
             actionsAlign === "end" && "ml-auto",

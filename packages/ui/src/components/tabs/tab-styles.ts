@@ -1,0 +1,25 @@
+/**
+ * Shared tab anatomy — the recovered Obsidian tab contract.
+ *
+ * Every tab strip in the app (pane tabs and side-dock tabs) renders from these
+ * classes so the two regions cannot drift apart again:
+ *
+ *   container   40px, bottom-aligned, `--tab-container-background`
+ *   tab         35px, 4px top radius
+ *   active tab  pane background (`--tab-background-active`), primary text
+ *   idle tab    muted text, hover surface 3
+ *
+ * Behavior stays per-region (pane tabs have drag/drop + melt, dock tabs have
+ * context menus + pin); only the visual grammar is shared.
+ */
+export const TAB_BAR_CLASS =
+  "flex h-10 shrink-0 items-end gap-0 bg-[var(--sat-surface-2)]";
+
+export const TAB_SHELL_CLASS =
+  "relative flex h-[35px] min-w-0 items-center rounded-t-[4px]";
+
+export const TAB_ACTIVE_CLASS =
+  "bg-[var(--sat-editor-background)] text-[var(--sat-text-primary)]";
+
+export const TAB_IDLE_CLASS =
+  "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]";

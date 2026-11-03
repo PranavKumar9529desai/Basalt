@@ -15,6 +15,7 @@ import {
   type PointerEvent,
 } from "react";
 import { DropIndicator } from "./DropIndicator";
+import { TAB_IDLE_CLASS, TAB_SHELL_CLASS } from "./tab-styles";
 import type { TabItemData } from "./types";
 
 export interface TabItemProps {
@@ -69,10 +70,14 @@ export const TabItem = memo(function TabItem({
             data-preview={tab.isPreview ? "true" : "false"}
             style={hidden ? { display: "none" } : undefined}
             className={cn(
-              "group/item relative flex h-[35px] min-w-[70px] max-w-[280px] flex-1 shrink items-center gap-1 rounded-t-[4px] px-1 transition-colors select-none",
+              TAB_SHELL_CLASS,
+              "group/item min-w-[70px] max-w-[280px] flex-1 shrink gap-1 px-1 transition-colors select-none",
               tab.isActive
                 ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
-                : "z-10 border-transparent bg-transparent text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70",
+                : cn(
+                    "z-10 border-transparent bg-transparent",
+                    TAB_IDLE_CLASS,
+                  ),
               className,
             )}
             onContextMenu={(event) => onContextMenu?.(tab.id, event)}
