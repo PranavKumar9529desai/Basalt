@@ -352,7 +352,7 @@ export function QuickSwitcher({
       onOpenChange={(o: boolean) => {
         if (!o) closeSwitcher();
       }}
-      maxWidth="sm:max-w-[650px]"
+      maxWidth="sm:max-w-[700px]"
     >
       <PaletteShellHeader
         inputRef={inputRef}

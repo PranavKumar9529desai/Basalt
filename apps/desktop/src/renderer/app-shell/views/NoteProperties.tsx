@@ -9,7 +9,7 @@ export function NoteProperties() {
   return (
     <section className="h-44 shrink-0 overflow-auto border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-3 py-2">
       <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
-        <IconInfoCircle size={13} stroke={2} />
+        <IconInfoCircle size={14} stroke={2} />
         Properties
       </div>
       {!activeNote ? (

@@ -143,7 +143,7 @@ export const TabItem = memo(function TabItem({
                 size="icon-xs"
                 draggable={false}
                 className={cn(
-                  "relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]",
+                  "relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
                   !tab.isActive && "invisible group-hover/item:visible",
                 )}
                 onClick={(event) => {

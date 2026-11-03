@@ -59,7 +59,7 @@ export function OverflowMenu({
               }}
               className="w-full justify-start cursor-pointer text-xs"
             >
-              <IconStack2 size={14} stroke={1.75} />
+              <IconStack2 size={14} stroke={2} />
               {isStacked ? "Unstack tabs" : "Stack tabs"}
             </Button>
           </div>

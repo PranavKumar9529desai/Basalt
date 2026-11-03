@@ -210,7 +210,7 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
 }
 ::-webkit-scrollbar-thumb {
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 70%, transparent);
+  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 55%, transparent);
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--sat-layout-divider, #2b2d39);
@@ -244,11 +244,11 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
 }
 
 [data-palette][data-open] {
-  animation: palette-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: palette-in var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
 }
 
 [data-palette][data-closed] {
-  animation: palette-out 90ms cubic-bezier(0.4, 0, 1, 1) both;
+  animation: palette-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

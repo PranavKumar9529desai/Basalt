@@ -244,7 +244,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
                 <div className="flex h-full items-end gap-0 px-1">
                   {/* Inactive Tab 1 */}
                   <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                    <IconSitemap size={13} stroke={2} />
+                    <IconSitemap size={14} stroke={2} />
                     <span className="truncate max-w-[70px]">Graph</span>
                   </div>
 
@@ -253,7 +253,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
 
                   {/* Inactive Tab 2 */}
                   <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                    <IconPencil size={13} stroke={2} />
+                    <IconPencil size={14} stroke={2} />
                     <span className="truncate max-w-[90px]">
                       Architecture Drawing
                     </span>
