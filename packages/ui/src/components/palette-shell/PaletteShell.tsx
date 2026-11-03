@@ -9,7 +9,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
 export const commandInputClassName =
-  "bg-transparent flex-1 w-full text-base h-auto rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50";
+  "bg-transparent dark:bg-transparent flex-1 w-full text-base h-auto rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-[var(--sat-text-muted)]";
 export interface PaletteShellProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -111,7 +111,7 @@ export function PaletteShellFooter({
   hints = DEFAULT_HINTS,
 }: PaletteShellFooterProps) {
   return (
-    <div className="flex justify-center items-center gap-6 px-4 py-2.5 bg-muted/5 w-full border-t border-[var(--sat-layout-border)]">
+    <div className="flex justify-center items-center gap-6 px-4 py-2.5 w-full border-t border-[var(--sat-layout-border)]">
       {hints.map((h) => (
         <div
           key={h.label}

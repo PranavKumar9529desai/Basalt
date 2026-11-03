@@ -7,7 +7,13 @@ export interface PaletteCloseButtonProps {
   className?: string;
 }
 
-/** Small round × button used in PaletteShell header rows to dismiss. */
+/**
+ * Muted × glyph that dismisses the containing palette.
+ *
+ * Matches Obsidian's `.search-input-clear-button`: a transparent 28px hit
+ * area with a familiar color-only hover, so the header row stays one surface
+ * instead of sprouting a second filled chip.
+ */
 export function PaletteCloseButton({
   onClick,
   className,
@@ -15,15 +21,15 @@ export function PaletteCloseButton({
   return (
     <Button
       aria-label="Close"
-      variant="ghost"
-      size="icon"
+      variant="sat-ghost"
+      size="icon-sm"
       onClick={onClick}
       className={cn(
-        "size-5 rounded-full bg-muted hover:bg-muted-foreground/40 transition-all flex items-center justify-center text-foreground/70 hover:text-foreground shrink-0",
+        "rounded-full shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
         className,
       )}
     >
-      <IconX size={10} strokeWidth={3} />
+      <IconX size={14} strokeWidth={2} />
     </Button>
   );
 }

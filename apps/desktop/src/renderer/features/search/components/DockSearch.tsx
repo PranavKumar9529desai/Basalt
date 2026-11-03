@@ -146,7 +146,7 @@ export function DockSearch({
             onChange={handleQueryChange}
             onKeyDown={handleKeyDown}
             placeholder="Search in vault…"
-            className="h-8 pl-8 pr-7 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] placeholder:text-[var(--sat-text-muted)]"
+            className="h-8 pl-8 pr-7 text-xs bg-[var(--sat-surface-1)] dark:bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] placeholder:text-[var(--sat-text-muted)]"
           />
           {dockSearchQuery && (
             <Button
