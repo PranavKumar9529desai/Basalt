@@ -9,9 +9,20 @@
  *   bun scripts/bench/memory-attribution.ts --vault /tmp/basalt-mem/vault-25k --label 25k-idle
  *   bun scripts/bench/memory-attribution.ts --vault /tmp/basalt-mem/vault-25k --label 25k-bench --bench all
  *   bun scripts/bench/memory-attribution.ts --vault /tmp/basalt-mem/empty-vault --label nogpu --arg --disable-gpu
+ *
+ * Release resource curve (idle → bench → post-benchmark idle), on the packaged
+ * binary, waiting for the index before "idle" starts:
+ *
+ *   bun scripts/bench/memory-attribution.ts --vault ~/vault-25k --label 25k-r1 \
+ *     --binary apps/desktop/dist-packages/linux-unpacked/desktop \
+ *     --arg --no-sandbox --arg --remote-debugging-port=9222 \
+ *     --curve --interval 1 --settle 60 --seconds 30 --post 60 \
+ *     --bench all --wait-log '^\[index\] complete$'
  */
 import {
+  closeSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -33,6 +44,13 @@ type Cli = {
   keep: boolean;
   reuse: boolean;
   openNote: boolean;
+  /** Continuous 1 Hz sampling of the process tree (idle → bench → post). */
+  curve: boolean;
+  interval: number;
+  /** Seconds to settle *after* the benchmark before sampling post-benchmark idle. */
+  post: number;
+  /** Regex on the app log that must match before the idle phase starts (e.g. index done). */
+  waitLog: string | null;
   env: Record<string, string>;
   args: string[];
 };
@@ -75,6 +93,10 @@ function parseCli(): Cli {
     keep: argv.includes("--keep"),
     reuse: argv.includes("--reuse"),
     openNote: argv.includes("--open-note"),
+    curve: argv.includes("--curve"),
+    interval: Number(get("interval") ?? 1),
+    post: Number(get("post") ?? 60),
+    waitLog: get("wait-log") ?? null,
     env,
     args,
   };
@@ -157,6 +179,130 @@ function verifyArgs(root: number, args: string[]): string[] {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+type Sample = {
+  /** ms since the sampler started. */
+  t: number;
+  phase: string;
+  processes: number;
+  pss: number;
+  rss: number;
+  uss: number;
+  /** CPU time consumed between this sample and the previous one, in ms. */
+  cpu: number;
+  byType: Record<string, number>;
+};
+
+/**
+ * Samples the whole process tree every `intervalMs` so the benchmark's *peak*
+ * is a real maximum instead of an endpoint reading. CPU is a per-sample delta,
+ * so the series can be averaged without knowing the jiffy clock.
+ */
+function startSampler(root: number, intervalMs: number) {
+  const samples: Sample[] = [];
+  const lastCpu = new Map<number, number>();
+  let phase = "boot";
+  const t0 = Date.now();
+  const tick = () => {
+    const procs = processTree(root);
+    let pss = 0;
+    let rss = 0;
+    let uss = 0;
+    let cpuJiffies = 0;
+    const byType: Record<string, number> = {};
+    for (const p of procs) {
+      pss += p.pss;
+      rss += p.rss;
+      uss += p.uss;
+      const previous = lastCpu.get(p.pid);
+      lastCpu.set(p.pid, p.cpu);
+      if (previous !== undefined) cpuJiffies += Math.max(0, p.cpu - previous);
+      const role = p.pid === root ? "browser" : p.type;
+      byType[role] = (byType[role] ?? 0) + p.pss;
+    }
+    samples.push({
+      t: Date.now() - t0,
+      phase,
+      processes: procs.length,
+      pss,
+      rss,
+      uss,
+      cpu: cpuJiffies * 10,
+      byType,
+    });
+  };
+  tick();
+  const timer = setInterval(tick, intervalMs);
+  return {
+    mark(next: string) {
+      phase = next;
+    },
+    stop() {
+      clearInterval(timer);
+      tick();
+      samples[samples.length - 1].phase = phase;
+      session.samples = samples;
+    },
+  };
+}
+
+/** Aggregates a slice of the curve into the numbers we actually report. */
+function summarize(samples: Sample[]) {
+  if (samples.length === 0) return null;
+  const mean = (pick: (s: Sample) => number) =>
+    samples.reduce((sum, s) => sum + pick(s), 0) / samples.length;
+  const peak = samples.reduce((a, b) => (b.pss > a.pss ? b : a));
+  const byType: Record<string, number> = {};
+  for (let i = 0; i < samples.length; i++) {
+    const weight = 1 / samples.length;
+    for (const [type, pss] of Object.entries(samples[i].byType)) {
+      byType[type] = (byType[type] ?? 0) + pss * weight;
+    }
+  }
+  const cpuMs = samples.reduce((sum, s) => sum + s.cpu, 0);
+  return {
+    samples: samples.length,
+    processes: Math.round(mean((s) => s.processes)),
+    pssMean: mean((s) => s.pss),
+    pssPeak: peak.pss,
+    pssPeakAt: peak.t,
+    rssMean: mean((s) => s.rss),
+    rssPeak: samples.reduce((a, b) => Math.max(a, b.rss), 0),
+    ussMean: mean((s) => s.uss),
+    cpuMs,
+    byType,
+  };
+}
+
+const phaseSamples = (phase: string) =>
+  (session.samples ?? []).filter((s) => s.phase === phase);
+
+/** Phase bucket filled by `startSampler().stop()`. */
+const session: { samples: Sample[] | null } = { samples: null };
+
+async function collectGarbage(cdp: Cdp) {
+  await cdp.send("HeapProfiler.enable").catch(() => {});
+  await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
+  await sleep(2000);
+  await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
+  await sleep(1000);
+}
+
+/** Blocks until the spawned app's own stdout matches `pattern`. */
+async function waitForLog(
+  path: string,
+  pattern: RegExp,
+  timeoutMs = 900_000,
+): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      if (pattern.test(readFileSync(path, "utf8"))) return;
+    } catch {}
+    await sleep(250);
+  }
+  throw new Error(`log pattern ${pattern} not seen in ${path}`);
+}
+
 async function waitForCdp(port: number, timeoutMs = 90_000): Promise<string> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -172,7 +318,14 @@ async function waitForCdp(port: number, timeoutMs = 90_000): Promise<string> {
   throw new Error(`CDP did not open on :${port}`);
 }
 
-function connect(url: string) {
+type Cdp = {
+  ws: WebSocket;
+  opened: Promise<void>;
+  send: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
+  evaluate: <T>(expression: string) => Promise<T | undefined>;
+};
+
+function connect(url: string): Cdp {
   const ws = new WebSocket(url);
   let nextId = 0;
   const pending = new Map<
@@ -231,7 +384,7 @@ async function fetchProcessRoles(port: number): Promise<Map<number, string>> {
   return roles;
 }
 
-async function openFirstNote(cdp: ReturnType<typeof connect>): Promise<boolean> {
+async function openFirstNote(cdp: Cdp): Promise<boolean> {
   await cdp.send("Input.dispatchKeyEvent", {
     type: "keyDown",
     modifiers: 2,
@@ -324,9 +477,14 @@ async function main() {
   if (!cli.reuse) rmSync(outDir, { recursive: true, force: true });
   const dataDir = join(outDir, "data");
   const cacheDir = join(outDir, "cache");
+  // Electron's Chromium profile follows XDG_CONFIG_HOME, not XDG_DATA_HOME.
+  // Without this, every run reads and writes ~/.config/desktop — the real
+  // user profile, which makes reps non-isolated and pollutes their cache.
+  const configDir = join(outDir, "config");
   const appData = join(dataDir, "com.basalt.desktop");
   mkdirSync(appData, { recursive: true });
   mkdirSync(cacheDir, { recursive: true });
+  mkdirSync(configDir, { recursive: true });
 
   const vault = resolve(cli.vault);
   if (!statSync(vault).isDirectory()) throw new Error(`not a directory: ${vault}`);
@@ -355,14 +513,17 @@ async function main() {
     ...cli.env,
     XDG_DATA_HOME: dataDir,
     XDG_CACHE_HOME: cacheDir,
+    XDG_CONFIG_HOME: configDir,
     BASALT_CDP: "1",
   };
+  const appLog = join(outDir, "app.log");
+  const appLogFd = openSync(appLog, "w");
   const proc = Bun.spawn([cli.binary, ...cli.args], {
     env,
     cwd: resolve("."),
     detached: true,
-    stdout: "ignore",
-    stderr: "ignore",
+    stdout: appLogFd,
+    stderr: appLogFd,
   });
   const rootPid = proc.pid;
   const startedAt = new Date().toISOString();
@@ -377,11 +538,18 @@ async function main() {
     );
   }
 
-  let cdp: ReturnType<typeof connect> | null = null;
+  let cdp: Cdp | null = null;
+  let failure: unknown = null;
   try {
     const wsUrl = await waitForCdp(cli.port);
     cdp = connect(wsUrl);
     await cdp.opened;
+
+    if (cli.waitLog) {
+      console.log(`[memory] waiting for app log: /${cli.waitLog}/`);
+      await waitForLog(appLog, new RegExp(cli.waitLog, "m"));
+      console.log("[memory] app log marker seen");
+    }
 
     const reportsDir =
       process.env.BASALT_REPORTS_DIR ??
@@ -391,6 +559,8 @@ async function main() {
     try {
       benchBefore = statSync(summaryPath).mtimeMs;
     } catch {}
+
+    const curve = cli.curve ? startSampler(rootPid, cli.interval * 1000) : null;
 
     await sleep(cli.settle * 1000);
 
@@ -404,32 +574,56 @@ async function main() {
       }
     }
 
+    if (curve) {
+      if (cli.gc) await collectGarbage(cdp);
+      curve.mark("idle");
+      await sleep(cli.seconds * 1000);
+    }
+
     if (cli.bench) {
+      curve?.mark("bench");
       const binaryHasBench = await cdp.evaluate(
         "typeof window.runBench === 'function'",
       );
       if (!binaryHasBench) throw new Error("runBench missing: build with VITE_BENCH=1");
       console.log(`[memory] starting bench:${cli.bench}`);
       await cdp.evaluate(`window.runBench(${JSON.stringify(cli.bench)})`);
-      const deadline = Date.now() + 300_000;
+      const deadline = Date.now() + 900_000;
+      let finished = false;
       while (Date.now() < deadline) {
         await sleep(2000);
         let mtime = 0;
         try {
           mtime = statSync(summaryPath).mtimeMs;
         } catch {}
-        if (mtime > benchBefore) break;
+        if (mtime > benchBefore) {
+          finished = true;
+          break;
+        }
       }
-      console.log("[memory] benchmark finished (or timed out)");
+      if (!finished) {
+        // A slow bench used to overrun the window silently: the run then went
+        // on to "post-benchmark idle" while the suite was still executing, so
+        // the post window showed the benchmark's memory and the bench window
+        // showed nothing. Fail loudly instead of publishing a misaligned curve.
+        throw new Error(
+          `benchmark ${cli.bench} did not finish within ${Math.round((Date.now() - (deadline - 900_000)) / 1000)}s`,
+        );
+      }
+      console.log("[memory] benchmark finished");
       await sleep(2000);
     }
 
-    if (cli.gc && cdp) {
-      await cdp.send("HeapProfiler.enable").catch(() => {});
-      await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
-      await sleep(2000);
-      await cdp.send("HeapProfiler.collectGarbage").catch(() => {});
-      await sleep(1000);
+    if (curve) {
+      curve.mark("post-bench");
+      if (cli.gc) await collectGarbage(cdp);
+      curve.mark("post");
+      await sleep(cli.post * 1000);
+      curve.mark("post-window");
+      await sleep(cli.seconds * 1000);
+      curve.stop();
+    } else if (cli.gc) {
+      await collectGarbage(cdp);
     }
 
     const dom = cdp
@@ -446,7 +640,23 @@ async function main() {
       : null;
 
     const roles = await fetchProcessRoles(cli.port);
-    const resource = await measure(rootPid, cli.seconds, roles);
+    const resource = await measure(rootPid, curve ? 2 : cli.seconds, roles);
+    const curveSummary = curve
+      ? {
+          interval: cli.interval,
+          settle: cli.settle,
+          idleWindow: cli.seconds,
+          postSettle: cli.post,
+          idle: summarize(phaseSamples("idle")),
+          bench: summarize(phaseSamples("bench")),
+          peak: summarize([
+            ...phaseSamples("bench"),
+            ...phaseSamples("post-bench"),
+          ]),
+          post: summarize(phaseSamples("post-window")),
+          samples: session.samples,
+        }
+      : null;
     const result = {
       label: cli.label,
       startedAt,
@@ -459,6 +669,7 @@ async function main() {
       page,
       dom,
       resource,
+      curve: curveSummary,
     };
     writeFileSync(join(outDir, "result.json"), JSON.stringify(result, null, 2));
 
@@ -487,6 +698,30 @@ async function main() {
       "",
       `**Total:** ${resource.processes} processes, **${mb(resource.pss)} MB PSS**, ${mb(resource.rss)} MB RSS, ${mb(resource.uss)} MB USS.`,
       "",
+      ...(curveSummary
+        ? [
+            `## Curve`,
+            "",
+            `Sampled every ${cli.interval}s: settle ${cli.settle}s → idle ${cli.seconds}s → bench \`${cli.bench ?? "none"}\` → post-settle ${cli.post}s → post window ${cli.seconds}s (GC before idle and post).`,
+            "",
+            `| Phase | Processes | PSS mean | PSS peak | RSS mean | USS mean | CPU (s) |`,
+            `|---|---:|---:|---:|---:|---:|---:|`,
+            ...(
+              [
+                ["idle", curveSummary.idle],
+                ["bench", curveSummary.bench],
+                ["peak", curveSummary.peak],
+                ["post", curveSummary.post],
+              ] as const
+            )
+              .filter(([, s]) => s !== null)
+              .map(
+                ([name, s]) =>
+                  `| ${name} | ${s!.processes} | ${mb(s!.pssMean)} MB | ${mb(s!.pssPeak)} MB${name === "peak" ? ` @${(s!.pssPeakAt / 1000).toFixed(0)}s` : ""} | ${mb(s!.rssMean)} MB | ${mb(s!.ussMean)} MB | ${(s!.cpuMs / 1000).toFixed(2)} |`,
+              ),
+            "",
+          ]
+        : []),
       `## Largest processes`,
       "",
       `| pid | type | PSS | RSS | USS |`,
@@ -501,7 +736,14 @@ async function main() {
     ];
     writeFileSync(join(outDir, "result.md"), lines.join("\n"));
     console.log(lines.join("\n"));
+  } catch (err) {
+    // `process.exit(0)` in `finally` used to swallow every failure: the run
+    // exited clean with no report. Re-throw after cleanup instead.
+    failure = err;
   } finally {
+    try {
+      closeSync(appLogFd);
+    } catch {}
     cdp?.ws.close();
     if (!cli.keep) {
       try {
@@ -513,8 +755,9 @@ async function main() {
       }
       await sleep(1000);
     }
-    process.exit(0);
   }
+  if (failure) throw failure;
+  process.exit(0);
 }
 
 main().catch((err) => {

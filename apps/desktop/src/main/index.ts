@@ -107,6 +107,9 @@ async function bootApplication() {
     // off the interactive path keeps post-index RSS near the pre-index baseline
     // (ADR-091 allocator invariant).
     if (event === 'vault://indexing-complete') {
+      // Harness marker: `scripts/bench/memory-attribution.ts --wait-log` blocks
+      // on this line so "idle" is measured after the index, not during it.
+      console.log('[index] complete');
       setTimeout(() => coreHost.trim(), 2000);
     }
   });
