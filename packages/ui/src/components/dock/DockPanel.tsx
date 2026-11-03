@@ -84,11 +84,10 @@ export const DockPanel: React.FC<DockPanelProps> = ({
         visibility: "hidden",
         pointerEvents: "none",
         transitionProperty: "width, opacity, visibility",
-        transitionDuration: "200ms, 200ms, 0ms",
+        transitionDuration:
+          "var(--sat-motion-moderate), var(--sat-motion-moderate), 0ms",
         transitionDelay: "0ms, 0ms, 200ms",
-        // cubic-bezier(0.16,1,0.3,1) — fast start, hard settle: lands
-        // quickly at the end instead of lingering like ease-out.
-        transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
+        transitionTimingFunction: "var(--sat-motion-ease-smooth)",
       }
     : {
         // While dragging, render the live clamp instead of the committed state:
@@ -101,8 +100,8 @@ export const DockPanel: React.FC<DockPanelProps> = ({
           ? { transition: "none" }
           : {
               transitionProperty: "width, opacity",
-              transitionDuration: "200ms",
-              transitionTimingFunction: "cubic-bezier(0.16, 1, 0.3, 1)",
+              transitionDuration: "var(--sat-motion-moderate)",
+              transitionTimingFunction: "var(--sat-motion-ease-smooth)",
             }),
       };
 

@@ -241,6 +241,10 @@
   --sat-chrome-caption-button-width: 42px;
   --sat-chrome-caption-gutter: 126px;
   --sat-chrome-status-bar-height: 18px;
+  --sat-motion-fast: 140ms;
+  --sat-motion-moderate: 300ms;
+  --sat-motion-ease-smooth: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+  --sat-motion-ease-delay: cubic-bezier(0.65, 0.05, 0.36, 1);
   --sat-font-editor: Inter, system-ui, -apple-system, sans-serif;
   --sat-font-prose: Inter, system-ui, -apple-system, sans-serif;
   --sat-gutter-width: 24px;
@@ -3989,26 +3993,8 @@
   --sat-syntax-inserted: #3a3a3a;
 }
 
-/* Shared thin scrollbar — used across search, palette, quick switcher, editor, and lists */
-.basalt-slim-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--sat-layout-divider, #2b2d39) transparent;
-}
-.basalt-slim-scroll::-webkit-scrollbar {
-  width: 0.5rem;
-  height: 0.5rem;
-}
-.basalt-slim-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.basalt-slim-scroll::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 70%, transparent);
-}
-.basalt-slim-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--sat-layout-divider, #2b2d39);
-}
-
+/* Single scrollbar system (Obsidian 1.14.4 uses one rule; .basalt-slim-scroll
+   markup remains but no longer needs its own styling). */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--sat-layout-divider) transparent;

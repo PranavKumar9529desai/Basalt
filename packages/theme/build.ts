@@ -194,26 +194,8 @@ function generateCss(baseMap: Dict, themes: ThemeBuild[]): string {
   }
 
   lines.push(`
-/* Shared thin scrollbar — used across search, palette, quick switcher, editor, and lists */
-.basalt-slim-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: var(--sat-layout-divider, #2b2d39) transparent;
-}
-.basalt-slim-scroll::-webkit-scrollbar {
-  width: 0.5rem;
-  height: 0.5rem;
-}
-.basalt-slim-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-.basalt-slim-scroll::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--sat-layout-divider, #2b2d39) 70%, transparent);
-}
-.basalt-slim-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--sat-layout-divider, #2b2d39);
-}
-
+/* Single scrollbar system (Obsidian 1.14.4 uses one rule; .basalt-slim-scroll
+   markup remains but no longer needs its own styling). */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--sat-layout-divider) transparent;
