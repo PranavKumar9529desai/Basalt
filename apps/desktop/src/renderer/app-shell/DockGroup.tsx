@@ -125,9 +125,12 @@ export function DockGroup({
 
   const isTopRightGroup =
     side === "right" && dock.groups.indexOf(group) === 0;
+  // Only the 126px caption gutter is reserved inside the dock: the right-dock
+  // toggle now lives in the pane tab strip, so reserving it here squeezed the
+  // dock tabs out from under the caption buttons.
   const rightPadding = isTopRightGroup
     ? isWindowsPlatform() || isLinuxPlatform()
-      ? "pr-[166px]"
+      ? "pr-[130px]"
       : "pr-[40px]"
     : "";
 

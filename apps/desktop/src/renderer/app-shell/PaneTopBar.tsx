@@ -10,7 +10,7 @@
  * Subscribing here keeps that state local to the one bar that needs it.
  */
 import { useCallback, type DragEvent } from "react";
-import { IconLayoutColumns } from "@tabler/icons-react";
+import { IconLayoutColumns, IconLayoutSidebarRightCollapse, IconLayoutSidebarRightExpand } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { Button } from "@workspace/ui/components/ui/button";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
@@ -51,9 +51,10 @@ export function PaneTopBar({
       void prefetchNote(tab.path).catch(() => {});
     }
   }, []);
-  /** Match Obsidian's `--frame-right-space`: caption buttons + right-dock toggle. */
-  const reservedRight = isWindowsPlatform() || isLinuxPlatform() ? "pr-[166px]" : "pr-[40px]";
+  /** Caption gutter only; strip controls live inside the bar. */
+  const reservedRight = isWindowsPlatform() || isLinuxPlatform() ? "pr-[130px]" : "pr-[40px]";
   const controller = useVaultUiStore((s) => s.controller);
+  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
   return (
     <div className="relative min-w-0 shrink-0">
       <TabsBar
@@ -71,25 +72,55 @@ export function PaneTopBar({
             : undefined
         }
         rightSlot={
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="sat-ghost"
-                  size="icon-sm"
-                  aria-label="Split right"
-                  onClick={() => commandService.execute("pane:split-right")}
-                  className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                >
-                  <IconLayoutColumns size={16} stroke={2} />
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">
-              <span>Split right</span>
-            </TooltipContent>
-          </Tooltip>
+          <>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="sat-ghost"
+                    size="icon-sm"
+                    aria-label="Split right"
+                    onClick={() => commandService.execute("pane:split-right")}
+                    className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                  >
+                    <IconLayoutColumns size={16} stroke={2} />
+                  </Button>
+                }
+              />
+              <TooltipContent side="bottom">
+                <span>Split right</span>
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="sat-ghost"
+                    size="icon-sm"
+                    aria-label="Toggle right dock"
+                    aria-pressed={!rightCollapsed}
+                    onClick={() =>
+                      dockSetCollapsed("right", !rightCollapsed)
+                    }
+                    className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                  >
+                    {rightCollapsed ? (
+                      <IconLayoutSidebarRightExpand size={16} stroke={2} />
+                    ) : (
+                      <IconLayoutSidebarRightCollapse size={16} stroke={2} />
+                    )}
+                  </Button>
+                }
+              />
+              <TooltipContent side="bottom">
+                <span>
+                  {rightCollapsed ? "Expand right dock" : "Collapse right dock"}
+                </span>
+              </TooltipContent>
+            </Tooltip>
+          </>
         }
         leftSlot={
           isMacPlatform() && leftCollapsed ? (

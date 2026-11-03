@@ -27,12 +27,12 @@ export const Ribbon: FC<RibbonProps> = ({
           />
         </div>
       )}
-      <div className="flex flex-col items-center mt-1 space-y-0.5">
+      <div className="flex flex-col items-center mt-2 px-1 space-y-1">
         {restTopItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}
       </div>
-      <div className="flex flex-col items-center mt-auto mb-1 space-y-0.5">
+      <div className="flex flex-col items-center mt-auto mb-2 px-1 space-y-1">
         {bottomItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}

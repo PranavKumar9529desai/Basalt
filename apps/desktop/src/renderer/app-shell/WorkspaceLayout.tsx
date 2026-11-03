@@ -1,18 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, Suspense } from "react";
 import type { ComponentType } from "react";
-import {
-  IconLayoutSidebarRightCollapse,
-  IconLayoutSidebarRightExpand,
-} from "@tabler/icons-react";
 import { viewRegistry, ViewServicesProvider } from "@workspace/views";
 import type { ViewProps } from "@workspace/views";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
 import { Button } from "@workspace/ui/components/ui/button";
-import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
-} from "@workspace/ui/components/ui/tooltip";
 import { CatchBoundary } from "@tanstack/react-router";
 
 import {
@@ -140,7 +131,6 @@ export function WorkspaceLayout({
   usePublishVaultUi(vaultPath, workspace);
   useRecentsTracking();
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
-  const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
 
   const activateTab = useTabsStore((s) => s.activateTab);
@@ -194,7 +184,15 @@ export function WorkspaceLayout({
       }
 
       const tab = ctx.activeTab;
-      if (!tab) return null;
+      if (!tab) {
+        // Obsidian always renders the tab strip, even with nothing open: the
+        // trailing controls (+ / split / right-dock toggle) must stay reachable.
+        return (
+          <div className="flex h-full min-h-0 flex-col">
+            {renderTopBar(ctx.paneId)}
+          </div>
+        );
+      }
 
       const view = viewRegistry.get(tab.viewType || "markdown");
       const isUnknownCustom =
@@ -276,37 +274,12 @@ export function WorkspaceLayout({
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">
-      {/* Permanent top-right window chrome (right sidebar toggle + window controls) */}
+      {/* Window captions only; the right-dock toggle lives in each pane's tab
+          strip, where Obsidian keeps it (it must not sit over the dock tabs). */}
       <div className="absolute top-0 right-0 z-30 flex h-10 items-center pr-1 pointer-events-auto">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="sat-ghost"
-                size="icon"
-                onClick={() => dockSetCollapsed("right", !rightCollapsed)}
-                aria-label="Toggle right dock"
-                aria-pressed={!rightCollapsed}
-                className="h-7 w-7 self-center"
-              >
-                {rightCollapsed ? (
-                  <IconLayoutSidebarRightExpand size={16} stroke={1.5} />
-                ) : (
-                  <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
-                )}
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">
-            <span>
-              {rightCollapsed ? "Expand right dock" : "Collapse right dock"}
-            </span>
-          </TooltipContent>
-        </Tooltip>
         <WindowControls className="h-full flex items-center" />
       </div>
-      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr_auto] grid-rows-[40px_1fr]">
+      <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_minmax(0,1fr)_auto] grid-rows-[40px_1fr]">
         <RenderProbe id="chrome">
           <div className="col-start-1 row-span-full">
             <Ribbon

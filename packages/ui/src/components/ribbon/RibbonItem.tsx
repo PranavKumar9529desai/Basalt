@@ -34,7 +34,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
             aria-label={label}
             onClick={() => onClick?.(id)}
             className={cn(
-              "relative mx-auto flex items-center justify-center",
+              "relative mx-auto flex size-8 items-center justify-center",
               isActive
                 ? "text-[var(--sat-text-primary)]"
                 : "text-[var(--sat-text-muted)]",
