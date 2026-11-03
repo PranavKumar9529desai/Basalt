@@ -3,7 +3,9 @@ import type { ComponentType } from "react";
 import { viewRegistry, ViewServicesProvider } from "@workspace/views";
 import type { ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
+import { EmptyState } from "@workspace/ui/components/empty-state";
 import { WorkspaceFrame } from "@workspace/ui/components/workspace-frame";
+import { commandService } from "@workspace/commands";
 import { CatchBoundary } from "@tanstack/react-router";
 
 import {
@@ -190,6 +192,20 @@ export function WorkspaceLayout({
         return (
           <div className="flex h-full min-h-0 flex-col">
             {renderTopBar(ctx.paneId)}
+            <div className="min-h-0 flex-1">
+              <EmptyState
+                title="No file is open"
+                description="Open a note with the quick switcher, or choose one from the file explorer."
+                actions={
+                  <Button
+                    type="button"
+                    onClick={() => commandService.execute("switcher:open")}
+                  >
+                    Open note
+                  </Button>
+                }
+              />
+            </div>
           </div>
         );
       }

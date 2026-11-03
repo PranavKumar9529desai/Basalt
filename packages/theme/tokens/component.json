@@ -164,6 +164,11 @@
   "focus": {
     "width": "1px"
   },
+  "dragGhost": {
+    "background": "rgba(0, 0, 0, 0.85)",
+    "text": "#ffffff",
+    "shadow": "0 2px 8px rgba(0, 0, 0, 0.35)"
+  },
   "font": {
     "editor": "{font.sans}",
     "prose": "{font.sans}"

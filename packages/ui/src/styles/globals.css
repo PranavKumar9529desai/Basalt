@@ -246,6 +246,9 @@
   --sat-motion-ease-smooth: cubic-bezier(0.45, 0.05, 0.55, 0.95);
   --sat-motion-ease-delay: cubic-bezier(0.65, 0.05, 0.36, 1);
   --sat-focus-width: 1px;
+  --sat-drag-ghost-background: rgba(0, 0, 0, 0.85);
+  --sat-drag-ghost-text: #ffffff;
+  --sat-drag-ghost-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   --sat-font-editor: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   --sat-font-prose: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   --sat-gutter-width: 24px;
