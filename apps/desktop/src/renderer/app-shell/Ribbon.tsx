@@ -3,7 +3,6 @@ import {
   IconCalendarMonth,
   IconLayoutBoardSplit,
   IconLayoutKanban,
-  IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconLink,
   IconPencil,
@@ -64,17 +63,23 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     dockOpenView("right", viewType, { expand: true });
   };
 
-  const DockToggleIcon = dockOpen
-    ? IconLayoutSidebarLeftCollapse
-    : IconLayoutSidebarLeftExpand;
+  const DockToggleIcon = IconLayoutSidebarLeftExpand;
 
+  // Obsidian mounts the left sidebar toggle inside the dock's tab header while
+  // the dock is open (it prepends `leftSidebarToggleButtonEl` into
+  // `tabHeaderContainerEl`, entry.js ~2940276); the ribbon only holds it while
+  // the dock is collapsed.
   const topItems = [
-    {
-      id: "file-tree",
-      icon: <DockToggleIcon size={16} stroke={2} />,
-      label: dockOpen ? "Collapse file tree" : "Expand file tree",
-      onClick: onToggleDock,
-    },
+    ...(dockOpen
+      ? []
+      : [
+          {
+            id: "file-tree",
+            icon: <DockToggleIcon size={16} stroke={2} />,
+            label: "Expand file tree",
+            onClick: onToggleDock,
+          },
+        ]),
     {
       id: "backlinks",
       icon: <IconLink size={16} stroke={2} />,

@@ -10,7 +10,7 @@
  * Subscribing here keeps that state local to the one bar that needs it.
  */
 import { useCallback, type DragEvent } from "react";
-import { IconLayoutColumns, IconLayoutSidebarRightCollapse, IconLayoutSidebarRightExpand } from "@tabler/icons-react";
+import { IconLayoutColumns, IconLayoutSidebarRightExpand } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { Button } from "@workspace/ui/components/ui/button";
 import { HeaderBandRule } from "@workspace/ui/components/header-band";
@@ -93,34 +93,27 @@ export function PaneTopBar({
                 <span>Split right</span>
               </TooltipContent>
             </Tooltip>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="sat-ghost"
-                    size="icon-sm"
-                    aria-label="Toggle right dock"
-                    aria-pressed={!rightCollapsed}
-                    onClick={() =>
-                      dockSetCollapsed("right", !rightCollapsed)
-                    }
-                    className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                  >
-                    {rightCollapsed ? (
+            {rightCollapsed ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="sat-ghost"
+                      size="icon-sm"
+                      aria-label="Toggle right dock"
+                      onClick={() => dockSetCollapsed("right", false)}
+                      className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                    >
                       <IconLayoutSidebarRightExpand size={16} stroke={2} />
-                    ) : (
-                      <IconLayoutSidebarRightCollapse size={16} stroke={2} />
-                    )}
-                  </Button>
-                }
-              />
-              <TooltipContent side="bottom">
-                <span>
-                  {rightCollapsed ? "Expand right dock" : "Collapse right dock"}
-                </span>
-              </TooltipContent>
-            </Tooltip>
+                    </Button>
+                  }
+                />
+                <TooltipContent side="bottom">
+                  <span>Expand right dock</span>
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
           </>
         }
         leftSlot={

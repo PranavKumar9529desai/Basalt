@@ -6,6 +6,9 @@
  * Observes the whole dock slice for group state; per-tab keep-alive stability
  * is delegated to DockTab so sibling updates don't rerender expensive views.
  */
+import { IconLayoutSidebarLeftCollapse, IconLayoutSidebarRightCollapse } from "@tabler/icons-react";
+import { Button } from "@workspace/ui/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@workspace/ui/components/ui/tooltip";
 import { viewRegistry, type ViewSide } from "@workspace/views";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import type {
@@ -40,6 +43,33 @@ export function DockGroup({
   const dockSplitGroup = useTabsStore((s) => s.dockSplitGroup);
   const dockMergeTab = useTabsStore((s) => s.dockMergeTab);
   const dockOpenInPane = useTabsStore((s) => s.dockOpenInPane);
+  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
+  const isFirstGroup = dock.groups.indexOf(group) === 0;
+  const showLeadingToggle = isFirstGroup && !dock.collapsed;
+  const ToggleIcon =
+    side === "left"
+      ? IconLayoutSidebarLeftCollapse
+      : IconLayoutSidebarRightCollapse;
+  const leadingToggle = showLeadingToggle ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="sat-ghost"
+            aria-label={`Collapse ${side} dock`}
+            onClick={() => dockSetCollapsed(side, true)}
+            className="h-[35px] w-9 shrink-0 rounded-t-[4px] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+          >
+            <ToggleIcon size={16} stroke={2} />
+          </Button>
+        }
+      />
+      <TooltipContent side="bottom">
+        <span>Collapse {side} dock</span>
+      </TooltipContent>
+    </Tooltip>
+  ) : null;
 
   if (group.tabIds.length === 0) return null;
 
@@ -146,6 +176,7 @@ export function DockGroup({
     <div className="flex min-h-0 flex-1 flex-col">
       <DockGroupStrip
         tabs={items}
+        leading={leadingToggle}
         actions={stripActions}
         onActivateTab={(id) => dockActivateTab(side, id)}
         groupId={group.id}
