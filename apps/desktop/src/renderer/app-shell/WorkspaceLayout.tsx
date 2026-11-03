@@ -290,7 +290,7 @@ export function WorkspaceLayout({
       }
       panes={
         <RenderProbe id="panes">
-          <div className="workspace-split mod-root flex min-h-0 min-w-0 flex-col">
+          <div className="workspace-split mod-root flex min-h-0 min-w-0 flex-1 flex-col">
             <PaneRenderer nodeId={rootId} renderView={renderView} />
           </div>
         </RenderProbe>
