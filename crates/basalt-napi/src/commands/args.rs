@@ -13,56 +13,82 @@ pub fn parse<T: serde::de::DeserializeOwned>(payload: Value) -> napi::Result<T> 
     serde_json::from_value(payload).map_err(|error| napi::Error::from_reason(error.to_string()))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct SearchContentArgs {
     #[serde(default)]
     pub query: String,
     pub limit: Option<usize>,
     /// Reserved for scoped search; accepted so the field is not a wire error.
     #[serde(default)]
+    #[ts(type = "unknown")]
     pub options: Option<Value>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct SearchFilesArgs {
     #[serde(default)]
     pub query: String,
     pub limit: Option<usize>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct PathArgs {
     pub path: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct PrefixArgs {
     #[serde(default)]
     pub prefix: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct LineArgs {
     pub path: String,
     pub line_number: usize,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct TagRenameArgs {
     pub old_tag: String,
     pub new_tag: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct TagDeleteArgs {
     pub tag: String,
+}
+
+#[cfg(test)]
+mod export_bindings {
+    use super::*;
+    use ts_rs::TS;
+
+    /// `cargo test -p basalt-napi export_bindings` refreshes the generated TS.
+    #[test]
+    fn export_ts_bindings() {
+        SearchContentArgs::export().unwrap();
+        SearchFilesArgs::export().unwrap();
+        PathArgs::export().unwrap();
+        PrefixArgs::export().unwrap();
+        LineArgs::export().unwrap();
+        TagRenameArgs::export().unwrap();
+        TagDeleteArgs::export().unwrap();
+    }
 }
 
 #[cfg(test)]
