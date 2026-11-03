@@ -252,7 +252,9 @@
   --sat-font-editor: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   --sat-font-prose: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   --sat-gutter-width: 24px;
-  --sat-tab-stacked-pane-width: 320px;
+  --sat-tab-stacked-pane-width: 700px;
+  --sat-tab-stacked-header-width: 40px;
+  --sat-tab-stacked-shadow: -8px 0 8px 0 rgba(0, 0, 0, 0.05);
   --sat-highlight-bg: color-mix(in srgb, var(--sat-accent-primary) 20%, transparent);
   --sat-highlight-color: #f2f4f8;
   --sat-highlight-blue: color-mix(in srgb, var(--sat-accent-blue) 26%, transparent);

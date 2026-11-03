@@ -60,10 +60,10 @@ export const StackedTabSpine = memo(function StackedTabSpine({
       data-pane-id={paneId}
       data-active={tab.isActive ? "true" : "false"}
       className={cn(
-        "sat-stacked-spine sticky top-0 bottom-0 z-10 w-10 min-w-10 max-w-10 h-full flex flex-col items-center py-2.5 px-1 select-none cursor-pointer border-r border-[var(--sat-layout-border)] transition-colors",
+        "sat-stacked-spine sticky top-0 bottom-0 z-10 w-[var(--sat-tab-stacked-header-width)] min-w-[var(--sat-tab-stacked-header-width)] max-w-[var(--sat-tab-stacked-header-width)] h-full flex flex-col items-center py-2.5 px-1 select-none cursor-pointer border-r border-[var(--sat-layout-border)] transition-colors bg-[var(--sat-editor-background)]",
         tab.isActive
-          ? "bg-[var(--sat-editor-background)] text-[var(--sat-text-primary)] shadow-[-1px_0_0_0_var(--sat-layout-border),-8px_0_16px_0_rgba(0,0,0,0.12)] z-20"
-          : "bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] shadow-[-1px_0_0_0_var(--sat-layout-border)]",
+          ? "text-[var(--sat-text-primary)] shadow-[-1px_0_0_0_var(--sat-layout-border),var(--sat-tab-stacked-shadow)] z-20"
+          : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] shadow-[-1px_0_0_0_var(--sat-layout-border),var(--sat-tab-stacked-shadow)]",
         className,
       )}
       onClick={handleClick}
@@ -87,13 +87,13 @@ export const StackedTabSpine = memo(function StackedTabSpine({
 
       {/* 2. Note / View Icon */}
       <div className="mt-1 shrink-0 flex items-center justify-center text-[var(--sat-text-muted)]">
-        <IconFileText size={15} stroke={1.75} aria-hidden="true" />
+        <IconFileText size={16} stroke={2} aria-hidden="true" />
       </div>
 
       {/* 3. Vertical Title starting near top */}
       <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start overflow-hidden pt-2 pb-1">
         <span
-          className="[writing-mode:vertical-lr] [text-orientation:sideways] whitespace-nowrap overflow-hidden text-ellipsis text-[13px] font-normal tracking-[0.01em] select-none text-start"
+          className="[writing-mode:vertical-lr] [text-orientation:sideways] whitespace-nowrap overflow-hidden text-ellipsis text-[13px] font-normal select-none text-start"
           title={tab.title}
         >
           {tab.title}

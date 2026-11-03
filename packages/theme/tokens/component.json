@@ -177,7 +177,9 @@
     "width": "24px"
   },
   "tab": {
-    "stackedPaneWidth": "320px"
+    "stackedPaneWidth": "700px",
+    "stackedHeaderWidth": "40px",
+    "stackedShadow": "-8px 0 8px 0 rgba(0, 0, 0, 0.05)"
   },
   "highlight": {
     "bg": "color-mix(in srgb, var(--sat-accent-primary) 20%, transparent)",
