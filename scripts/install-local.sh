@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Local install for Arch/Freedesktop systems.
 #
-# Electron ships one renderer (Chromium), so there is a single edition: the
-# packaged AppImage. This script installs that AppImage plus a PATH launcher,
-# an XDG desktop entry and hicolor icons.
+# Installs the UNPACKED release tree by default, because that is the fastest
+# way to launch it locally: measured cold-to-renderer 264 ms unpacked, versus
+# 12.6 s of AppImage self-extraction plus a slow FUSE/squashfs start. The
+# AppImage remains the distribution artifact; pass --appimage to install that
+# instead (it runs with --appimage-extract-and-run, which re-extracts ~250 MB
+# on every launch).
 #
 # Usage:
-#   ./scripts/install-local.sh            # install the newest built AppImage
+#   ./scripts/install-local.sh            # install apps/desktop/dist-packages/linux-unpacked
 #   ./scripts/install-local.sh --build    # build first, then install
 #   ./scripts/install-local.sh --appimage /path/to/Basalt.AppImage
 #
@@ -55,41 +58,76 @@ if [[ "$DO_BUILD" == 1 ]]; then
   bun run build:app
 fi
 
-# Auto-detect the newest AppImage when none was given.
-if [[ -z "$APPIMAGE" ]]; then
-  APPIMAGE=$(ls -t apps/desktop/dist-packages/*.AppImage 2>/dev/null | head -n 1 || true)
-fi
-if [[ -z "$APPIMAGE" || ! -f "$APPIMAGE" ]]; then
-  cat >&2 <<EOF
-Error: no AppImage found.
+UNPACKED=apps/desktop/dist-packages/linux-unpacked
 
-Build one first:
+if [[ -n "$APPIMAGE" ]]; then
+  if [[ ! -f "$APPIMAGE" ]]; then
+    echo "Error: AppImage not found: $APPIMAGE" >&2
+    exit 1
+  fi
+  echo "==> Installing $APPIMAGE (extract-and-run launcher)"
+  mkdir -p "$APP_DIR" "$BIN_PATH" "$APPS"
+  install -m 755 "$APPIMAGE" "$APP_DIR/$PRODUCT_NAME.AppImage"
+  cat > "$LAUNCHER" <<EOF
+#!/bin/sh
+set -e
+exec "\$HOME/.local/lib/basalt/$PRODUCT_NAME.AppImage" --appimage-extract-and-run "\$@"
+EOF
+  chmod 755 "$LAUNCHER"
+  INSTALLED="$APP_DIR/$PRODUCT_NAME.AppImage"
+else
+  if [[ ! -d "$UNPACKED" ]]; then
+    cat >&2 <<EOF
+Error: unpacked build not found at $UNPACKED
+
+Build it first:
   bun run build:app        # or: bun run package:linux
 
 Then re-run this script, or pass --appimage <path>.
 EOF
-  exit 1
-fi
+    exit 1
+  fi
 
-echo "==> Installing $APPIMAGE"
-mkdir -p "$APP_DIR" "$BIN_PATH" "$APPS"
-install -m 755 "$APPIMAGE" "$APP_DIR/$PRODUCT_NAME.AppImage"
+  # Locate the app executable: electron-builder names it after the package
+  # ("desktop") or the product, depending on config.
+  EXEC_NAME=""
+  for cand in "$PRODUCT_NAME" "desktop" "$APP_NAME"; do
+    if [[ -x "$UNPACKED/$cand" && -f "$UNPACKED/$cand" ]]; then EXEC_NAME="$cand"; break; fi
+  done
+  if [[ -z "$EXEC_NAME" ]]; then
+    EXEC_NAME=$(find "$UNPACKED" -maxdepth 1 -type f -executable -printf '%f\n' \
+      | grep -vE '\.(so|pak|dat|bin|json|txt|html)$' | head -n 1)
+  fi
+  if [[ -z "$EXEC_NAME" ]]; then
+    echo "Error: no executable found in $UNPACKED" >&2
+    exit 1
+  fi
 
-# AppImage self-extraction is the only mode that works unconditionally: the
-# presence of libfuse.so.2 does NOT imply the runtime can mount (unprivileged
-# FUSE mounts fail silently on some kernels/containers, and the AppImage then
-# exits with no output and no window). Default to extract-and-run; opt back
-# into direct FUSE mounting with BASALT_APPIMAGE_FUSE=1.
-cat > "$LAUNCHER" <<EOF
+  echo "==> Installing $UNPACKED (executable: $EXEC_NAME)"
+  mkdir -p "$APP_DIR" "$BIN_PATH" "$APPS"
+  rm -rf "$APP_DIR/app"
+  # The AppImage is no longer used once the unpacked tree is installed.
+  rm -f "$APP_DIR/$PRODUCT_NAME.AppImage"
+  cp -a "$UNPACKED" "$APP_DIR/app"
+  chmod +x "$APP_DIR/app/$EXEC_NAME"
+
+  # Drop leftovers from the retired CEF/WebKit editions at the top level of the
+  # app dir (obsolete runtime, ~380 MB). The unpacked tree lives in app/.
+  rm -rf "$APP_DIR/locales" "$APP_DIR/extensions"
+  rm -f "$APP_DIR/basalt" "$APP_DIR/libcef.so" "$APP_DIR/libEGL.so" \
+        "$APP_DIR/libGLESv2.so" "$APP_DIR/libvk_swiftshader.so" \
+        "$APP_DIR/libvulkan.so.1" "$APP_DIR/chrome-sandbox" \
+        "$APP_DIR"/chrome_*.pak "$APP_DIR/resources.pak" "$APP_DIR/icudtl.dat" \
+        "$APP_DIR/v8_context_snapshot.bin" "$APP_DIR/vk_swiftshader_icd.json"
+
+  cat > "$LAUNCHER" <<EOF
 #!/bin/sh
 set -e
-APPIMAGE="\$HOME/.local/lib/basalt/$PRODUCT_NAME.AppImage"
-if [ "\${BASALT_APPIMAGE_FUSE:-0}" = "1" ]; then
-  exec "\$APPIMAGE" "\$@"
-fi
-exec "\$APPIMAGE" --appimage-extract-and-run "\$@"
+exec "\$HOME/.local/lib/basalt/app/$EXEC_NAME" "\$@"
 EOF
-chmod 755 "$LAUNCHER"
+  chmod 755 "$LAUNCHER"
+  INSTALLED="$APP_DIR/app/$EXEC_NAME"
+fi
 
 echo "==> Writing desktop entry"
 cat > "$APPS/$APP_NAME.desktop" <<EOF
@@ -129,5 +167,5 @@ update-desktop-database "$APPS" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$ICONS" 2>/dev/null || true
 
 echo "==> Installation complete!"
-echo "    $LAUNCHER -> $APP_DIR/$PRODUCT_NAME.AppImage"
+echo "    $LAUNCHER -> $INSTALLED"
 echo "    Desktop entry: $APPS/$APP_NAME.desktop"
