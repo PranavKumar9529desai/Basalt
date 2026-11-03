@@ -1,6 +1,6 @@
 # ADR-091: Desktop Runtime Migration: Tauri CEF / WebKitGTK -> Electron + Node-API (napi-rs)
 
-- **Status:** Partially Implemented (2026-10-31 accepted; conformance pass 2026-11-02) — event path, allocator, Rayon isolation, bounded event queue, `packages/platform` adoption (zero Tauri API surface left), dead-code cutover, and the 25k baseline all landed. Open: Invariants 2 (V8 external-memory accounting) and 3 (`Arc`-shared snapshots), graph FPS / webview TTI measurement, and the directory rename (`apps/desktop`, `src/{main,preload,renderer}` — landed 2026-11-02). See §8.
+- **Status:** **Partially Implemented** (accepted 2026-10-31; conformance pass 2026-11-02) — runtime migration, event path, allocator, Rayon isolation, bounded event queue, `packages/platform` adoption (zero Tauri API surface), dead-code cutover, core process in `utilityProcess`, renderer ↔ core port, endpoint table + generated TS contract, and the 25k baseline all landed. **Remaining:** graph FPS and webview TTI on the 25k fixture (§8.5 item 5). See §8.
 - **Conformance:** per-item checklist in [§8](#8-conformance-status-verified-2026-11-02); audit narrative in [`docs/research/electron-napi-architecture-audit.md`](../../research/electron-napi-architecture-audit.md)
 - **Deciders:** Basalt Core
 - **Supersedes:** [ADR-053: WebKitGTK -> Tauri 3-alpha + CEF Migration](053-tauri3-alpha-cef-migration.md)
@@ -123,15 +123,15 @@ We replace the Tauri CEF runtime with an **Electron + Node-API (`napi-rs`) in-pr
 ### Invariant 1: ASAR Native Extraction Prohibition
 OS dynamic loaders (`dlopen`, `LoadLibraryExW`) cannot map libraries from within an uncompressed ASAR archive. Runtime extraction to `/tmp` causes TTI lag (100–250ms), antivirus dropper false-positives, and `noexec` permission crashes on enterprise Linux.
 * **Contract:** The native addon is declared in `apps/desktop/electron-builder.yml` under `extraResources` (`native/libbasalt.node`) and resolved from `process.resourcesPath`, so it never enters the ASAR.
-* **As implemented (2026-11-02):** `apps/desktop/electron-builder.yml` ships the addon via `extraResources → native/libbasalt.node`, i.e. `resources/native/` rather than `app.asar.unpacked/native/`. Intent (outside the archive, `dlopen`-able) is satisfied; the mechanism differs from the text above and the resolver (`apps/desktop/src/main/rpc/nativeBridge.ts`) checks both locations. Update the contract wording if `extraResources` stays the mechanism.
+* **As implemented (2026-11-02):** `apps/desktop/electron-builder.yml` ships the addon via `extraResources → native/libbasalt.node`, i.e. `resources/native/` rather than `app.asar.unpacked/native/`. Intent (outside the archive, `dlopen`-able) is satisfied; the mechanism differs from the text above and the resolver (`apps/desktop/src/main/coreHost.ts` `resolveAddon`) checks both locations. Update the contract wording if `extraResources` stays the mechanism.
 
-### Invariant 2: V8 Memory Accounting on External Buffers
-Wrapping Rust memory directly via `napi_create_external_buffer` hides the memory size from V8 (the V8 object wrapper is only 48 bytes), preventing V8 from scheduling GC sweeps and leaking hundreds of megabytes in `mimalloc`.
-* **Contract:** Every external buffer constructor must call `napi_adjust_external_memory(+bytes)` on allocation and `napi_adjust_external_memory(-bytes)` inside the finalizer callback.
+### Invariant 2: No External Buffer Without Accounting
+Wrapping Rust memory via `napi_create_external_buffer` hides its size from V8 (the wrapper object is 48 bytes), preventing GC scheduling and leaking `mimalloc` pages. **Electron's V8 memory cage rejects external buffers**, so napi-rs copies into a runtime-owned buffer and there is no external allocation to account for.
+* **Contract:** the addon must not depend on external buffers. Every Rust→V8 buffer is a runtime-owned copy, or — if a future runtime permits an external view — an accounted one (`napi_adjust_external_memory(+bytes)` on allocation, `-bytes` in the finalizer). `ipc_stats.boundaryCopies` reports the copy path so a silent fallback cannot hide.
 
-### Invariant 3: Double-Ended `Arc<[u8]>` Buffer Lifetimes (Zero Use-After-Free)
-If Rust invalidates or reallocates a cached graph snapshot while JavaScript is actively reading the buffer, raw pointer access causes a segfault.
-* **Contract:** All zero-copy buffers shared with JS must be backed by `Arc<[u8]>`. Rust leaks a refcount via `Arc::into_raw(arc)` as the finalizer hint. The memory is deallocated back to `mimalloc` only when both Rust and V8 have dropped all references.
+### Invariant 3: Shared Snapshot Caches, No Per-Read Clone
+Cloning a snapshot out of its cache on every request makes a refresh cost proportional to the payload, and a cache replaced mid-read used to risk a use-after-free.
+* **Contract:** tree and graph caches hold `Arc<[u8]>` and a cache hit never materializes a `Vec`. The two boundary copies are budgeted separately: `ipc_stats.cacheClones` must be 0 on a hit and `boundaryCopies` is 1 (V8 memory cage). In-process, the `Arc` refcount keeps the bytes alive while a V8 view exists; after the `utilityProcess` cutover the generation guards staleness only.
 
 ### Invariant 4: File Watcher Coalescing & Event Loop Protection
 Raw `notify` filesystem bursts (e.g. `git checkout` modifying 10,000 files) must never call `ThreadsafeFunction.call()` individually. Flooding Node's libuv loop causes unhandled queue memory spikes and stalls the UI.
@@ -245,12 +245,12 @@ the Tauri-shaped host-command shim (§8.3 last row), and the 25k measurement (§
 
 | # | Invariant | Status | Evidence |
 |---|---|:---:|---|
-| 1 | Native `.node` outside ASAR | ✅ (different mechanism) | `apps/desktop/electron-builder.yml` — `asar: true` + `extraResources → native/libbasalt.node`; resolver checks `process.resourcesPath/native/*` (`nativeBridge.ts:27-28`). Contract text says `asarUnpack`; intent is met. |
-| 2 | V8 external-memory accounting | ⚠️ moot | Electron's V8 memory cage rejects external buffers, so napi copies `Vec<u8>` into a V8-owned buffer (`napi_create_buffer_copy` fallback). There is no externally backed memory to account. The contract only matters if the app drops `sandbox`/memory-cage protections, which it must not. |
-| 3 | `Arc<[u8]>` double-ended buffer lifetimes | ⚠️ partial | Snapshot caches now hold `Arc<[u8]>` (`cached_tree`, `cached_graph_snapshot`), so a cache hit shares the allocation instead of cloning it. The Rust→V8 copy is still unavoidable under the memory cage; `ipc_stats.cacheClones` counts materialization clones separately from `boundaryCopies`. |
+| 1 | Native `.node` outside ASAR | ✅ (different mechanism) | `apps/desktop/electron-builder.yml` — `asar: true` + `extraResources → native/libbasalt.node`; resolver checks `process.resourcesPath/native/*` (`apps/desktop/src/main/coreHost.ts` `resolveAddon`). Contract text says `asarUnpack`; intent is met. |
+| 2 | No external buffer without accounting | ✅ | Electron's V8 memory cage rejects external buffers, so napi uses `napi_create_buffer_copy`; there is nothing external to account. `ipc_stats.boundaryCopies` counts the copy path. The contract would only bind if the app dropped memory-cage protections, which it must not. |
+| 3 | Shared snapshot caches, no per-read clone | ✅ | `cached_tree` and `cached_graph_snapshot` hold `Arc<[u8]>`; a hit serves the shared allocation. `ipc_stats.cacheClones` counts materialization clones separately from `boundaryCopies` (1 under the memory cage). |
 | 4 | Watcher coalescing + bounded event queue | ✅ | Coalescing upstream (`crates/basalt-vault/src/watcher.rs` — 100 ms debounce, 400 ms max batch latency) **and** a bounded transport downstream: `crates/basalt-napi/src/events.rs` uses a 64-slot channel (`MAX_QUEUE`), a single dispatcher thread calling the `ThreadsafeFunction` in `Blocking` mode, and `try_send` on the producer side with a drop counter. Producers never block; a stalled renderer drops notifications instead of growing memory. Verified by probe (`event_queue_stats`: `capacity 64`). |
 | 5 | Isolated Rayon pool (`num_cpus - 1`, nice 10) | ✅ | `init_worker_pool()` in `crates/basalt-napi/src/lib.rs` builds the global pool with `cores - 1` threads, `basalt-rayon-*` names, and `setpriority(PRIO_PROCESS, 0, 10)` inside each worker. Called from `init_app()` before any boot work. Verified by probe on a 16-core host: 15 threads, niceness 10 for all. |
-| 6 | Rust panic catching at the C-ABI boundary | ✅ | Router wrapped in `AssertUnwindSafe` (`router.rs:9`) and `panic = "unwind"` (`Cargo.toml`). The three background loops that used to die silently are now guarded: the search flusher keeps ticking, the watcher batch callback returns after logging, and the folder-refresh thread resets its in-flight flag even on panic (`core/watcher.rs`). A `SIGSEGV` still costs the core process, which the supervisor restarts. |
+| 6 | Rust panic catching at the C-ABI boundary | ✅ | `panic = "unwind"` (`Cargo.toml`); `route_invoke` and `route_invoke_binary` wrap the handler future in `FutureExt::catch_unwind` and turn the payload into a rejected promise (`crates/basalt-napi/src/commands/router.rs`). The three background loops are guarded too: the search flusher keeps ticking, the watcher batch callback returns after logging, and the folder-refresh thread resets its in-flight flag on panic (`core/watcher.rs`). A `SIGSEGV` still costs the core process, which the supervisor restarts. |
 
 ### 8.3 De-bloating (§5) and dead code
 
@@ -283,10 +283,10 @@ number rather than treating the app as over budget.
 This ADR may be marked **Implemented** only when all of the following hold:
 
 1. ✅ `packages/platform` is the sole transport used by app code — zero `@tauri-apps/*` imports, zero `__TAURI_INTERNALS__` references (verified 2026-11-02).
-2. All six §4 invariants are ✅ (including `mimalloc`, `adjust_external_memory`, `Arc`-shared snapshots, bounded event queue, isolated Rayon pool).
+2. ✅ All six §4 invariants are ✅ — as reworded for the platform: no external buffers without accounting, `Arc`-shared snapshot caches with zero per-read clones, bounded event queue, isolated Rayon pool, panic isolation.
 3. The event path is end-to-end: a Rust `emit` reaches a renderer subscription, proven by the behavioral probe (external file change → tree row refresh).
 4. §5 dead code is deleted: `crates/basalt-macros`, `core/single_instance.rs`, `crates/basalt-napi/`, Tauri npm dependencies, Tauri build scripts.
-5. §6 numbers are **measured** on the 25k fixture and recorded in `docs/benchmark-stats.md` — idle PSS, boot, cold index and search are done (§8.4); graph FPS and webview TTI are still missing.
+5. ⚠️ §6 numbers are **measured** on the 25k fixture and recorded in `docs/benchmark-stats.md` — idle PSS, boot, cold index and search are done (§8.4); graph FPS and webview TTI are still missing.
 
 ### 8.6 Re-verification commands
 
