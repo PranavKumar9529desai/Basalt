@@ -48,7 +48,58 @@ export interface TableBlockModel {
 
 function splitCells(line: string): string[] {
   const trimmed = line.replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split("|").map((c) => c.trim());
+  const cells: string[] = [];
+  let current = "";
+  let insideWikilink = 0;
+  let insideCode = false;
+  let escaped = false;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const char = trimmed[i];
+
+    if (escaped) {
+      current += char;
+      escaped = false;
+      continue;
+    }
+
+    if (char === "\\") {
+      escaped = true;
+      continue;
+    }
+
+    if (char === "`") {
+      insideCode = !insideCode;
+      current += char;
+      continue;
+    }
+
+    if (!insideCode) {
+      if (char === "[" && trimmed[i + 1] === "[") {
+        insideWikilink++;
+        current += "[[";
+        i++;
+        continue;
+      }
+      if (char === "]" && trimmed[i + 1] === "]") {
+        insideWikilink = Math.max(0, insideWikilink - 1);
+        current += "]]";
+        i++;
+        continue;
+      }
+    }
+
+    if (char === "|" && insideWikilink === 0 && !insideCode) {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+
+    current += char;
+  }
+
+  cells.push(current.trim());
+  return cells;
 }
 
 function detectAlignment(cell: string): "left" | "center" | "right" | "none" {

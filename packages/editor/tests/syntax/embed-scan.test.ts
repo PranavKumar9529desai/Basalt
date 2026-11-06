@@ -12,7 +12,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../_helpers";
-import { scanEmbedWikiLinks } from "../../src/input/embed-utils";
+import {
+  parseEmbedDimensions,
+  scanEmbedWikiLinks,
+} from "../../src/input/embed-utils";
+import {
+  resetEmbedSyntaxWidth,
+  updateEmbedSyntaxWithWidth,
+} from "../../src/input/embed-media";
 
 function scan(doc: string) {
   const { state } = parseMarkdown(doc, { pipes: false });
@@ -59,5 +66,53 @@ describe("scanEmbedWikiLinks", () => {
     const doc = "```\n![[not-an-embed.png]]\n```\n\ntext";
     const found = scan(doc);
     expect(found).toEqual([]);
+  });
+
+  it("extracts dimensions and alt text from wikilink embeds", () => {
+    const doc =
+      "![[photo.png|300]] ![[diagram.png|300x200]] ![[chart.png|Revenue|400x250]] ![[badge.png|Logo]]";
+    const found = scan(doc);
+    expect(found).toEqual([
+      { from: 0, to: 18, target: "photo.png", width: 300, height: undefined },
+      { from: 19, to: 43, target: "diagram.png", width: 300, height: 200 },
+      { from: 44, to: 74, target: "chart.png", width: 400, height: 250, alt: "Revenue" },
+      { from: 75, to: 94, target: "badge.png", alt: "Logo" },
+    ]);
+  });
+});
+
+describe("parseEmbedDimensions helper", () => {
+  it("parses single width, widthxheight, alt with dimensions, and pure alt", () => {
+    expect(parseEmbedDimensions("350")).toEqual({ width: 350, height: undefined });
+    expect(parseEmbedDimensions("400x300")).toEqual({ width: 400, height: 300 });
+    expect(parseEmbedDimensions("My Chart|500")).toEqual({ width: 500, height: undefined, alt: "My Chart" });
+    expect(parseEmbedDimensions("Architecture | Diagram|600x400")).toEqual({
+      width: 600,
+      height: 400,
+      alt: "Architecture | Diagram",
+    });
+    expect(parseEmbedDimensions("Just Caption")).toEqual({ alt: "Just Caption" });
+  });
+});
+
+describe("syntax width mutation helpers", () => {
+  it("updates and resets wikilink dimensions correctly", () => {
+    expect(updateEmbedSyntaxWithWidth("![[image.png]]", 300)).toBe("![[image.png|300]]");
+    expect(updateEmbedSyntaxWithWidth("![[image.png|200]]", 350)).toBe("![[image.png|350]]");
+    expect(updateEmbedSyntaxWithWidth("![[image.png|Caption|200x150]]", 400)).toBe(
+      "![[image.png|Caption|400]]",
+    );
+
+    expect(resetEmbedSyntaxWidth("![[image.png|300]]")).toBe("![[image.png]]");
+    expect(resetEmbedSyntaxWidth("![[image.png|Caption|300x200]]")).toBe("![[image.png|Caption]]");
+  });
+
+  it("updates and resets standard markdown image dimensions correctly", () => {
+    expect(updateEmbedSyntaxWithWidth("![](image.png)", 300)).toBe("![300](image.png)");
+    expect(updateEmbedSyntaxWithWidth("![200](image.png)", 350)).toBe("![350](image.png)");
+    expect(updateEmbedSyntaxWithWidth("![Caption|200](image.png)", 400)).toBe("![Caption|400](image.png)");
+
+    expect(resetEmbedSyntaxWidth("![300](image.png)")).toBe("![](image.png)");
+    expect(resetEmbedSyntaxWidth("![Caption|300](image.png)")).toBe("![Caption](image.png)");
   });
 });

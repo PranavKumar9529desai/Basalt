@@ -37,7 +37,7 @@ import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../../lib/pasteAsPicker";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { invalidateNoteCache } from "../noteIO";
-import { useActiveNoteStore } from "../../store/activeNote";
+import { useActiveNoteStore, useLightboxStore } from "../../store/activeNote";
 import { computeSelectionStats } from "../selectionStats";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 import { editorControllerRegistry } from "../registry";
@@ -344,6 +344,16 @@ export class EditorController {
       resolveAsset: this.services.resolveAsset,
       getDrawingSvg: this.services.getDrawingSvg,
       onTableCursorChange,
+      openImageLightbox: (items, initialIndex, sourceRect) => {
+        useLightboxStore.getState().openLightbox(
+          items,
+          initialIndex,
+          sourceRect,
+          this.view
+            ? { view: this.view, selection: this.view.state.selection }
+            : undefined,
+        );
+      },
     });
   }
 
@@ -414,6 +424,16 @@ export class EditorController {
               resolveAsset: this.services.resolveAsset,
               getDrawingSvg: this.services.getDrawingSvg,
               parseFrontmatter: this.io.parseFrontmatter,
+              openImageLightbox: (items, initialIndex, sourceRect) => {
+                useLightboxStore.getState().openLightbox(
+                  items,
+                  initialIndex,
+                  sourceRect,
+                  this.view
+                    ? { view: this.view, selection: this.view.state.selection }
+                    : undefined,
+                );
+              },
             }),
           ),
         ],

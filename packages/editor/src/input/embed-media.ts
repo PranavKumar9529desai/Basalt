@@ -7,11 +7,17 @@ import {
   type ViewUpdate,
   type PluginValue,
 } from "@codemirror/view";
-import { resolveAssetFacet } from "../facets";
+import {
+  openImageLightboxFacet,
+  resolveAssetFacet,
+  type LightboxImageItem,
+} from "../facets";
 import {
   classifyMediaExtension,
   extensionOf,
+  parseEmbedDimensions,
   scanEmbedWikiLinks,
+  type EmbedDimensions,
 } from "./embed-utils";
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
 import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
@@ -21,8 +27,11 @@ const EMBED_MEDIA_CLASS = "cm-embed-media";
 
 const EMBED_MEDIA_THEME = EditorView.baseTheme({
   [`.${EMBED_MEDIA_CLASS}`]: {
-    display: "block",
-    margin: "0.75em 0",
+    display: "inline-flex",
+    verticalAlign: "middle",
+    maxWidth: "100%",
+    width: "fit-content",
+    margin: "0.25em 0.25em",
     position: "relative",
   },
   [`.${EMBED_MEDIA_CLASS} img`]: {
@@ -31,7 +40,7 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
     maxHeight: "70vh",
     objectFit: "contain",
     borderRadius: "var(--sat-layout-radius-md, 8px)",
-    border: "1px solid var(--sat-layout-border)",
+    cursor: "zoom-in",
   },
   [`.${EMBED_MEDIA_CLASS} audio`]: {
     display: "block",
@@ -61,6 +70,30 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
     color: "var(--sat-text-muted)",
     fontSize: "0.85em",
   },
+  [`.${EMBED_MEDIA_CLASS} .cm-embed-resize-handle`]: {
+    position: "absolute",
+    right: "2px",
+    bottom: "2px",
+    width: "14px",
+    height: "14px",
+    cursor: "nwse-resize",
+    zIndex: "5",
+    opacity: "0",
+    transition: "opacity 150ms ease",
+  },
+  [`.${EMBED_MEDIA_CLASS}:hover .cm-embed-resize-handle, .${EMBED_MEDIA_CLASS}.is-resizing .cm-embed-resize-handle`]: {
+    opacity: "1",
+  },
+  [`.${EMBED_MEDIA_CLASS} .cm-embed-resize-handle::after`]: {
+    content: "''",
+    position: "absolute",
+    right: "3px",
+    bottom: "3px",
+    width: "6px",
+    height: "6px",
+    borderRight: "2px solid var(--sat-accent-primary, #3b82f6)",
+    borderBottom: "2px solid var(--sat-accent-primary, #3b82f6)",
+  },
 });
 
 /**
@@ -84,6 +117,7 @@ export class EmbedMediaWidget extends WidgetType {
     public from?: number,
     public to?: number,
     private readonly isLive: boolean = true,
+    public readonly dimensions?: EmbedDimensions,
   ) {
     super();
   }
@@ -92,7 +126,10 @@ export class EmbedMediaWidget extends WidgetType {
     if (
       this.url !== other.url ||
       this.target !== other.target ||
-      this.isLive !== other.isLive
+      this.isLive !== other.isLive ||
+      this.dimensions?.width !== other.dimensions?.width ||
+      this.dimensions?.height !== other.dimensions?.height ||
+      this.dimensions?.alt !== other.dimensions?.alt
     ) {
       return false;
     }
@@ -101,9 +138,48 @@ export class EmbedMediaWidget extends WidgetType {
     return true;
   }
 
+  updateDOM(dom: HTMLElement, _view: EditorView): boolean {
+    if (
+      dom.dataset.embedUrl !== this.url ||
+      dom.dataset.embedTarget !== this.target
+    ) {
+      return false;
+    }
+    const img = dom.querySelector("img");
+    if (img) {
+      this.applyDimensions(dom, img);
+    }
+    return true;
+  }
+
+  private applyDimensions(wrapper: HTMLElement, img: HTMLImageElement): void {
+    if (this.dimensions?.width) {
+      img.setAttribute("width", String(this.dimensions.width));
+      wrapper.style.width = `${this.dimensions.width}px`;
+    } else {
+      img.removeAttribute("width");
+      wrapper.style.width = "fit-content";
+    }
+
+    if (this.dimensions?.height) {
+      img.setAttribute("height", String(this.dimensions.height));
+      if (this.dimensions.width) {
+        wrapper.style.aspectRatio = `${this.dimensions.width} / ${this.dimensions.height}`;
+      }
+    } else {
+      img.removeAttribute("height");
+      wrapper.style.aspectRatio = "";
+    }
+
+    if (this.dimensions?.alt) {
+      img.alt = this.dimensions.alt;
+    }
+  }
   toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = EMBED_MEDIA_CLASS;
+    wrapper.dataset.embedUrl = this.url;
+    wrapper.dataset.embedTarget = this.target;
 
     if (this.isLive && this.from !== undefined && this.to !== undefined) {
       const codeBtn = createCodeToggleButton(view, (v) => {
@@ -143,10 +219,110 @@ export class EmbedMediaWidget extends WidgetType {
       default: {
         const el = document.createElement("img");
         el.src = this.url;
-        el.alt = this.target;
+        el.alt = this.dimensions?.alt || this.target;
         el.loading = "lazy";
+        this.applyDimensions(wrapper, el);
         el.onload = () => notifyEditorOfSizeChange(wrapper, view);
+
+        el.addEventListener("click", (e) => {
+          if (wrapper.classList.contains("is-resizing")) return;
+          const openLightbox = view.state.facet(openImageLightboxFacet);
+          if (openLightbox) {
+            e.preventDefault();
+            e.stopPropagation();
+            const images = collectDocumentImages(view);
+            const initialIdx = images.findIndex(
+              (item) => item.target === this.target || item.url === this.url,
+            );
+            openLightbox(
+              images,
+              Math.max(0, initialIdx),
+              el.getBoundingClientRect(),
+            );
+          }
+        });
+
         wrapper.appendChild(el);
+
+        if (this.isLive && this.from !== undefined && this.to !== undefined) {
+          const handle = document.createElement("div");
+          handle.className = "cm-embed-resize-handle";
+          handle.title = "Drag to resize, double-click to reset";
+
+          handle.addEventListener("dblclick", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const from = this.from!;
+            const to = this.to!;
+            const curDoc = view.state.doc.sliceString(from, to);
+            const resetDoc = resetEmbedSyntaxWidth(curDoc);
+            if (resetDoc !== curDoc) {
+              view.dispatch({
+                changes: { from, to, insert: resetDoc },
+                userEvent: "resize.media",
+              });
+            }
+          });
+
+          handle.addEventListener("pointerdown", (downEv: PointerEvent) => {
+            downEv.preventDefault();
+            downEv.stopPropagation();
+            try {
+              handle.setPointerCapture(downEv.pointerId);
+            } catch {}
+
+            const startX = downEv.clientX;
+            const startWidth = el.offsetWidth || this.dimensions?.width || 300;
+            const startHeight = el.offsetHeight || this.dimensions?.height || 200;
+            const aspectRatio = startWidth / (startHeight || 1);
+            wrapper.classList.add("is-resizing");
+            let currentWidth = startWidth;
+
+            const onPointerMove = (moveEv: PointerEvent) => {
+              const delta = moveEv.clientX - startX;
+              currentWidth = Math.max(48, Math.round(startWidth + delta));
+              wrapper.style.width = `${currentWidth}px`;
+              el.setAttribute("width", String(currentWidth));
+              wrapper.style.aspectRatio = String(aspectRatio);
+            };
+
+            const onPointerUp = (upEv: PointerEvent) => {
+              try {
+                handle.releasePointerCapture(upEv.pointerId);
+              } catch {}
+              handle.removeEventListener("pointermove", onPointerMove);
+              handle.removeEventListener("pointerup", onPointerUp);
+              handle.removeEventListener("pointercancel", onPointerUp);
+              wrapper.classList.remove("is-resizing");
+
+              if (
+                this.from !== undefined &&
+                this.to !== undefined &&
+                currentWidth !== startWidth
+              ) {
+                const from = this.from;
+                const to = this.to;
+                const curDoc = view.state.doc.sliceString(from, to);
+                const updatedDoc = updateEmbedSyntaxWithWidth(
+                  curDoc,
+                  currentWidth,
+                );
+                if (updatedDoc !== curDoc) {
+                  view.dispatch({
+                    changes: { from, to, insert: updatedDoc },
+                    userEvent: "resize.media",
+                  });
+                }
+              }
+            };
+
+            handle.addEventListener("pointermove", onPointerMove);
+            handle.addEventListener("pointerup", onPointerUp);
+            handle.addEventListener("pointercancel", onPointerUp);
+          });
+
+          wrapper.appendChild(handle);
+        }
         break;
       }
     }
@@ -154,7 +330,15 @@ export class EmbedMediaWidget extends WidgetType {
     return wrapper;
   }
 
-  ignoreEvent(): boolean {
+  ignoreEvent(event: Event): boolean {
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest(
+        ".cm-embed-resize-handle, .cm-code-toggle-button, img",
+      )
+    ) {
+      return true;
+    }
     return true;
   }
 }
@@ -170,8 +354,128 @@ export function buildEmbedWidget(
   from?: number,
   to?: number,
   isLive: boolean = true,
+  dimensions?: EmbedDimensions,
 ): WidgetType {
-  return new EmbedMediaWidget(url, target, from, to, isLive);
+  return new EmbedMediaWidget(url, target, from, to, isLive, dimensions);
+}
+
+/** Update markdown embed syntax (`![[img|...]]` or `![alt](url)`) with a new width. */
+export function updateEmbedSyntaxWithWidth(
+  currentText: string,
+  newWidth: number,
+): string {
+  if (currentText.startsWith("![[") && currentText.endsWith("]]")) {
+    const inner = currentText.slice(3, -2);
+    const firstPipe = inner.indexOf("|");
+    const target = firstPipe === -1 ? inner : inner.slice(0, firstPipe);
+    const suffix = firstPipe === -1 ? "" : inner.slice(firstPipe + 1);
+    const dims = parseEmbedDimensions(suffix);
+    if (dims.alt) {
+      return `![[${target}|${dims.alt}|${newWidth}]]`;
+    }
+    return `![[${target}|${newWidth}]]`;
+  }
+
+  const mdMatch = currentText.match(
+    /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/,
+  );
+  if (mdMatch) {
+    const rawAlt = mdMatch[1];
+    const target = mdMatch[2];
+    const titlePart = mdMatch[3] ? ` "${mdMatch[3]}"` : "";
+    const dims = parseEmbedDimensions(rawAlt);
+    if (dims.alt) {
+      return `![${dims.alt}|${newWidth}](${target}${titlePart})`;
+    }
+    return `![${newWidth}](${target}${titlePart})`;
+  }
+
+  return currentText;
+}
+
+/** Remove width parameter from markdown embed syntax, restoring natural size. */
+export function resetEmbedSyntaxWidth(currentText: string): string {
+  if (currentText.startsWith("![[") && currentText.endsWith("]]")) {
+    const inner = currentText.slice(3, -2);
+    const firstPipe = inner.indexOf("|");
+    if (firstPipe === -1) return currentText;
+    const target = inner.slice(0, firstPipe);
+    const suffix = inner.slice(firstPipe + 1);
+    const dims = parseEmbedDimensions(suffix);
+    if (dims.alt) {
+      return `![[${target}|${dims.alt}]]`;
+    }
+    return `![[${target}]]`;
+  }
+
+  const mdMatch = currentText.match(
+    /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/,
+  );
+  if (mdMatch) {
+    const rawAlt = mdMatch[1];
+    const target = mdMatch[2];
+    const titlePart = mdMatch[3] ? ` "${mdMatch[3]}"` : "";
+    const dims = parseEmbedDimensions(rawAlt);
+    if (dims.alt) {
+      return `![${dims.alt}](${target}${titlePart})`;
+    }
+    return `![](${target}${titlePart})`;
+  }
+
+  return currentText;
+}
+
+const WEB_URL_RE = /^(https?:\/\/|data:|asset:\/\/|file:\/\/)/;
+
+/** Collect all image items in document order for the Lightbox carousel. */
+export function collectDocumentImages(view: EditorView): LightboxImageItem[] {
+  const items: LightboxImageItem[] = [];
+  const resolveAsset = view.state.facet(resolveAssetFacet);
+  const docText = view.state.doc.toString();
+
+  // 1. Wikilink embeds: ![[target|...]]
+  const wikiRe = /!\[\[([^\]]+)\]\]/g;
+  let match: RegExpExecArray | null;
+  while ((match = wikiRe.exec(docText)) !== null) {
+    const raw = match[1];
+    const firstPipe = raw.indexOf("|");
+    const targetPart = firstPipe === -1 ? raw : raw.slice(0, firstPipe);
+    const target = targetPart.split("#")[0].trim();
+    const dims =
+      firstPipe !== -1 ? parseEmbedDimensions(raw.slice(firstPipe + 1)) : {};
+    const kind = classifyMediaExtension(extensionOf(target));
+    if (kind === "image") {
+      const url = resolveAsset?.(target);
+      if (url) {
+        items.push({
+          url,
+          target,
+          alt: dims.alt,
+          title: target,
+        });
+      }
+    }
+  }
+
+  // 2. Standard markdown images: ![alt](url)
+  const mdRe = /!\[([^\]]*)\]\((\S+?)(?:\s+["']([^"']*)["'])?\)/g;
+  while ((match = mdRe.exec(docText)) !== null) {
+    const rawAlt = match[1];
+    const target = match[2];
+    const title = match[3];
+    const dims = parseEmbedDimensions(rawAlt);
+    const url = resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
+    if (url) {
+      items.push({
+        url,
+        target,
+        alt: dims.alt,
+        title: title || target,
+      });
+    }
+  }
+
+  return items;
 }
 
 class EmbedFallbackWidget extends WidgetType {

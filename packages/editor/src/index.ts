@@ -13,6 +13,7 @@
 
 export type {
   ContextMenuLinkTarget,
+  ContextMenuMediaTarget,
   ContextMenuState,
 } from "./input/context-menu";
 export {

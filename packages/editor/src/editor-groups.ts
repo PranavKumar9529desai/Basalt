@@ -76,7 +76,6 @@ import {
   DQL_WIDGET_THEME,
   runQueryFacet,
 } from "./block-widgets/dql-widget";
-import { openLinkFacet } from "./block-widgets/query-facets";
 import {
   taskQueryBlockSpec,
   TASK_WIDGET_THEME,
@@ -110,7 +109,12 @@ import {
   type BlockWidgetSpec,
 } from "./block-widgets/registry";
 import type { EditorConfig } from "./types";
-import { resolveAssetFacet, drawingSvgFacet } from "./facets";
+import {
+  drawingSvgFacet,
+  openImageLightboxFacet,
+  openLinkFacet,
+  resolveAssetFacet,
+} from "./facets";
 
 /** The ONE grammar list for the editor (ADR-026) — base snapshot, folded from
  * the syntax registry's manifests at module load. Editor builders call
@@ -317,6 +321,8 @@ export function createEditorExtensionGroups(
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
       drawingSvgFacet.of(config.getDrawingSvg),
+      openLinkFacet.of(config.onOpenLink),
+      openImageLightboxFacet.of(config.openImageLightbox),
     ],
     suggestions: [
       SUGGESTIONS_THEME,

@@ -13,6 +13,11 @@ export interface ContextMenuLinkTarget {
   subpath?: string;
 }
 
+export interface ContextMenuMediaTarget {
+  target: string;
+  url: string;
+}
+
 /**
  * Data needed to render and position the custom context menu.
  */
@@ -28,6 +33,7 @@ export interface ContextMenuState {
     hasSelection: boolean;
   };
   link: ContextMenuLinkTarget | null;
+  media?: ContextMenuMediaTarget | null;
   wordAtCursor: string | null;
   /** True when the cursor is inside a markdown table (for table submenu). */
   inTable: boolean;
@@ -214,6 +220,20 @@ export function extractContextMenuState(
       }
     }
   }
+  let media: ContextMenuMediaTarget | null = null;
+  const embedEl = domTarget?.closest<HTMLElement>(".cm-embed-media, .cm-table-media");
+  if (embedEl) {
+    const img = embedEl.matches("img") ? (embedEl as HTMLImageElement) : embedEl.querySelector("img");
+    const mediaUrl = embedEl.dataset.embedUrl || img?.src || "";
+    const mediaTarget = embedEl.dataset.embedTarget || img?.alt || embedEl.getAttribute("data-name") || "";
+    if (mediaUrl || mediaTarget) {
+      media = {
+        url: mediaUrl,
+        target: mediaTarget,
+      };
+    }
+  }
+
 
   const inTable =
     Boolean(domTarget?.closest?.(".cm-table-block")) ||
@@ -236,6 +256,7 @@ export function extractContextMenuState(
       hasSelection,
     },
     link,
+    media,
     wordAtCursor,
     inTable,
     inCodeBlock,

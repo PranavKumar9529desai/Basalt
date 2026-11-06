@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ImageLightbox } from "./ImageLightbox";
+import type { LightboxImage } from "./types";
+
+const ITEMS: LightboxImage[] = [
+  { url: "asset:///vault/photo1.png", target: "photo1.png", alt: "First photo" },
+  { url: "asset:///vault/photo2.png", target: "photo2.png", alt: "Second photo" },
+];
+
+describe("ImageLightbox", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("renders nothing when closed", () => {
+    const { container } = render(
+      <ImageLightbox
+        open={false}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("renders the active image and counter when open", () => {
+    render(
+      <ImageLightbox
+        open={true}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const img = screen.getByRole("img");
+    expect(img).not.toBeNull();
+    expect(img.getAttribute("src")).toBe("asset:///vault/photo1.png");
+    expect(img.getAttribute("alt")).toBe("First photo");
+    expect(screen.getByText("1 / 2")).not.toBeNull();
+  });
+
+  it("calls onClose when Escape is pressed", () => {
+    const onClose = vi.fn();
+    render(
+      <ImageLightbox
+        open={true}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={vi.fn()}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls onIndexChange when ArrowRight / ArrowLeft are pressed", () => {
+    const onIndexChange = vi.fn();
+    render(
+      <ImageLightbox
+        open={true}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={onIndexChange}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(onIndexChange).toHaveBeenCalledWith(1);
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(onIndexChange).toHaveBeenCalledWith(1); // wrapping from 0 to items.length - 1
+  });
+
+  it("updates zoom percentage on zoom in/out/reset buttons", () => {
+    render(
+      <ImageLightbox
+        open={true}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("100%")).not.toBeNull();
+
+    const zoomInBtn = screen.getByTitle("Zoom in (+)");
+    fireEvent.click(zoomInBtn);
+    expect(screen.getByText("130%")).not.toBeNull();
+
+    const resetBtn = screen.getByTitle("Reset zoom (0)");
+    fireEvent.click(resetBtn);
+    expect(screen.getByText("100%")).not.toBeNull();
+  });
+
+  it("calls onCopyImage when copy button is clicked", () => {
+    const onCopyImage = vi.fn();
+    render(
+      <ImageLightbox
+        open={true}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={vi.fn()}
+        onClose={vi.fn()}
+        onCopyImage={onCopyImage}
+      />,
+    );
+
+    const copyBtn = screen.getByTitle("Copy image");
+    fireEvent.click(copyBtn);
+    expect(onCopyImage).toHaveBeenCalledWith(ITEMS[0]);
+  });
+});

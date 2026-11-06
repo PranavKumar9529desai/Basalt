@@ -9,10 +9,54 @@ import type { EditorView } from "@codemirror/view";
 // is single-sourced in ui.
 export { classifyMediaExtension, extensionOf } from "@workspace/ui";
 
-export interface EmbedScanResult {
+export interface EmbedDimensions {
+  width?: number;
+  height?: number;
+  alt?: string;
+}
+
+export interface EmbedScanResult extends EmbedDimensions {
   from: number;
   to: number;
   target: string;
+}
+
+/**
+ * Parse dimensions and alt text from an embed suffix or markdown image alt string.
+ * Follows Obsidian semantics:
+ * - `300` -> width 300
+ * - `300x200` -> width 300, height 200
+ * - `alt|300` -> alt "alt", width 300
+ * - `alt|300x200` -> alt "alt", width 300, height 200
+ * - `alt` -> alt "alt"
+ */
+export function parseEmbedDimensions(raw: string): EmbedDimensions {
+  const trimmed = raw.trim();
+  if (!trimmed) return {};
+
+  const parseDim = (str: string): { width: number; height?: number } | null => {
+    const match = str.match(/^\s*([0-9]+)\s*(?:x\s*([0-9]+)\s*)?$/);
+    if (!match) return null;
+    const width = parseInt(match[1], 10);
+    const height = match[2] ? parseInt(match[2], 10) : undefined;
+    return { width, height };
+  };
+
+  const lastPipe = trimmed.lastIndexOf("|");
+  if (lastPipe !== -1) {
+    const dimPart = parseDim(trimmed.slice(lastPipe + 1));
+    if (dimPart) {
+      const alt = trimmed.slice(0, lastPipe).trim();
+      return { ...dimPart, alt: alt || undefined };
+    }
+  } else {
+    const dimPart = parseDim(trimmed);
+    if (dimPart) {
+      return dimPart;
+    }
+  }
+
+  return { alt: trimmed };
 }
 
 /**
@@ -34,14 +78,18 @@ export function embedTargetFromWikiLink(
   if (from < 1 || to < from + 4) return null;
   if (state.doc.sliceString(from - 1, from) !== "!") return null;
 
-  const target = state.doc
-    .sliceString(from + 2, to - 2)
-    .split("|")[0]
-    .split("#")[0]
-    .trim();
+  const rawContent = state.doc.sliceString(from + 2, to - 2);
+  const firstPipe = rawContent.indexOf("|");
+  const targetPart = (firstPipe === -1 ? rawContent : rawContent.slice(0, firstPipe)).trim();
+  const target = targetPart.split("#")[0].trim();
 
   if (!target) return null;
-  return { from: from - 1, to, target };
+
+  const dimensions = firstPipe !== -1
+    ? parseEmbedDimensions(rawContent.slice(firstPipe + 1))
+    : {};
+
+  return { from: from - 1, to, target, ...dimensions };
 }
 
 /**

@@ -2,7 +2,12 @@
 // HTML rendering helpers
 // ---------------------------------------------------------------------------
 
-import { classifyMediaExtension, extensionOf } from "../input/embed-utils";
+import {
+  classifyMediaExtension,
+  extensionOf,
+  parseEmbedDimensions,
+  type EmbedDimensions,
+} from "../input/embed-utils";
 import { escapeHtml } from "./utils";
 
 export type ResolveAssetFn = (target: string) => string | null;
@@ -24,16 +29,21 @@ function embedMediaHtml(
   kind: "image" | "video" | "audio",
   url: string,
   name: string,
+  dimensions?: EmbedDimensions,
 ): string {
   const attrs =
     ' class="cm-table-link cm-table-media" data-name="' +
     escapeHtml(name) +
     '"';
   switch (kind) {
-    case "image":
-      return `<img${attrs} src="${escapeHtml(url)}" alt="${escapeHtml(
-        name,
+    case "image": {
+      const widthAttr = dimensions?.width ? ` width="${dimensions.width}"` : "";
+      const heightAttr = dimensions?.height ? ` height="${dimensions.height}"` : "";
+      const altText = dimensions?.alt || name;
+      return `<img${attrs}${widthAttr}${heightAttr} src="${escapeHtml(url)}" alt="${escapeHtml(
+        altText,
       )}" loading="lazy">`;
+    }
     case "video":
       return `<video${attrs} src="${escapeHtml(
         url,
@@ -68,16 +78,19 @@ export function renderInlineCell(
     result = result.replace(
       /(!?)\[\[([^\]]+)\]\]/g,
       (_m, bang: string, inner: string) => {
-        const [target, alias] = inner.split("|");
-        const cleanTarget = target.split("#")[0].trim();
-        const display = alias?.trim() || cleanTarget;
+        const firstPipe = inner.indexOf("|");
+        const targetPart = firstPipe === -1 ? inner : inner.slice(0, firstPipe);
+        const cleanTarget = targetPart.split("#")[0].trim();
+        const suffix = firstPipe === -1 ? "" : inner.slice(firstPipe + 1);
+        const dimensions = suffix ? parseEmbedDimensions(suffix) : undefined;
+        const display = dimensions?.alt || suffix.trim() || cleanTarget;
 
-        if (bang && !alias && resolve) {
-          const url = resolve(htmlDecode(cleanTarget));
-          if (url) {
-            const kind = classifyMediaExtension(extensionOf(cleanTarget));
-            if (kind === "image" || kind === "video" || kind === "audio") {
-              return embedMediaHtml(kind, url, cleanTarget);
+        if (bang && resolve) {
+          const kind = classifyMediaExtension(extensionOf(cleanTarget));
+          if (kind === "image" || kind === "video" || kind === "audio") {
+            const url = resolve(htmlDecode(cleanTarget));
+            if (url) {
+              return embedMediaHtml(kind, url, cleanTarget, dimensions);
             }
           }
         }

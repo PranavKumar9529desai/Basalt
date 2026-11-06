@@ -13,6 +13,7 @@
     "./components/icons": "./src/components/icons/index.ts",
     "./components/confirm-dialog": "./src/components/confirm-dialog/index.ts",
     "./components/asset-viewer": "./src/components/asset-viewer/index.ts",
+    "./components/lightbox": "./src/components/lightbox/index.ts",
     "./components/palette-shell": "./src/components/palette-shell/index.ts",
     "./components/command-palette": "./src/components/command-palette/index.ts",
     "./components/indexing-toast": "./src/components/indexing-toast/index.ts",

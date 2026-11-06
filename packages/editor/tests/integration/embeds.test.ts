@@ -114,6 +114,33 @@ describe("live-preview real media (ADR-027 part C)", () => {
     expect(report).toHaveReplace(0, 26, "EmbedMediaWidget");
   });
 
+  it("renders standard markdown images as EmbedMediaWidget in live preview", () => {
+    const doc = "line above\n![alt text|400x300](attachments/photo.png)";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: [resolvable],
+    });
+    expect(report).toHaveReplace(11, 53, "EmbedMediaWidget");
+  });
+
+  it("renders standard web url images as EmbedMediaWidget", () => {
+    const doc = "![web image|300](https://example.com/photo.png)";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: [resolvable],
+    });
+    expect(report).toHaveReplace(0, 47, "EmbedMediaWidget");
+  });
+
+  it("renders wikilinks with dimensions as EmbedMediaWidget", () => {
+    const doc = "![[attachments/photo.png|450x300]]";
+    const { report } = testMarkdownFixture(doc, {
+      selection: 0,
+      extensions: [resolvable],
+    });
+    expect(report).toHaveReplace(0, 34, "EmbedMediaWidget");
+  });
+
   it("keeps the raw source visible under the caret for broken embeds, chip off it", () => {
     const never = resolveAssetFacet.of(() => null);
     const doc = "![[ghost.png]]";

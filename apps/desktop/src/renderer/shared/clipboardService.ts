@@ -48,6 +48,7 @@ export interface ClipboardService {
   writeHtml(html: string, fallbackText: string): Promise<void>;
   readImage(): Promise<ReadImageResult | null>;
   writeImage(data: Uint8Array | ArrayBuffer): Promise<void>;
+  copyImageFromUrl(url: string): Promise<boolean>;
 }
 
 // Implementation.
@@ -71,6 +72,17 @@ class ClipboardServiceImpl implements ClipboardService {
 
   async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
     await osWriteImage(data);
+  }
+
+  async copyImageFromUrl(url: string): Promise<boolean> {
+    try {
+      const res = await fetch(url);
+      const buf = await res.arrayBuffer();
+      await osWriteImage(buf);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

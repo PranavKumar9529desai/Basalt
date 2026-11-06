@@ -14,6 +14,8 @@ import type { EditorConfig } from "./types";
 import {
   drawingSvgFacet,
   openExternalLinkFacet,
+  openImageLightboxFacet,
+  openLinkFacet,
   openTagFacet,
   resolveAssetFacet,
 } from "./facets";
@@ -64,6 +66,7 @@ interface ReadingSurfaceConfig {
   resolveAsset?: EditorConfig["resolveAsset"];
   getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
+  openImageLightbox?: EditorConfig["openImageLightbox"];
 }
 
 function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
@@ -80,6 +83,8 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
     }),
     resolveAssetFacet.of(config.resolveAsset),
     drawingSvgFacet.of(config.getDrawingSvg),
+    openLinkFacet.of(config.onOpenLink),
+    openImageLightboxFacet.of(config.openImageLightbox),
     openTagFacet.of(config.onOpenTag),
     openExternalLinkFacet.of(config.openExternalLink),
     EMBED_MEDIA_THEME,

@@ -2,6 +2,7 @@ export { initWorkspacePins } from "./lib/workspacePins";
 export { getPendingPasteAs, subscribePasteAsPicker } from "./lib/pasteAsPicker";
 export {
   useActiveNoteStore,
+  useLightboxStore,
   useRenameSignalStore,
   useTableCursorStore,
 } from "./store";

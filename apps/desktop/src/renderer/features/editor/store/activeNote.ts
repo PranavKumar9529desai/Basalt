@@ -1,5 +1,8 @@
 import type { SelectionStats } from "../lib/selectionStats";
 import type { BacklinkEntry } from "../types";
+import type { LightboxImage } from "@workspace/ui/components/lightbox";
+import type { EditorView } from "@codemirror/view";
+import type { EditorSelection } from "@codemirror/state";
 import { create } from "zustand";
 
 /**
@@ -77,4 +80,64 @@ export const useRenameSignalStore = create<RenameSignalStore>()((set) => ({
   tabId: null,
   seq: 0,
   request: (tabId) => set((s) => ({ tabId, seq: s.seq + 1 })),
+}));
+
+export interface LightboxStore {
+  isOpen: boolean;
+  items: LightboxImage[];
+  activeIndex: number;
+  sourceRect?: DOMRect;
+  savedFocusView?: EditorView | null;
+  savedSelection?: EditorSelection | null;
+  openLightbox: (
+    items: LightboxImage[],
+    initialIndex: number,
+    sourceRect?: DOMRect,
+    savedFocus?: { view: EditorView; selection?: EditorSelection },
+  ) => void;
+  closeLightbox: () => void;
+  setActiveIndex: (index: number) => void;
+}
+
+export const useLightboxStore = create<LightboxStore>()((set, get) => ({
+  isOpen: false,
+  items: [],
+  activeIndex: 0,
+  sourceRect: undefined,
+  savedFocusView: null,
+  savedSelection: null,
+
+  openLightbox: (items, initialIndex, sourceRect, savedFocus) => {
+    set({
+      isOpen: true,
+      items,
+      activeIndex: initialIndex,
+      sourceRect,
+      savedFocusView: savedFocus?.view ?? null,
+      savedSelection: savedFocus?.selection ?? null,
+    });
+  },
+
+  closeLightbox: () => {
+    const { savedFocusView, savedSelection } = get();
+    set({
+      isOpen: false,
+      items: [],
+      activeIndex: 0,
+      sourceRect: undefined,
+      savedFocusView: null,
+      savedSelection: null,
+    });
+    if (savedFocusView && savedFocusView.dom.isConnected) {
+      savedFocusView.focus();
+      if (savedSelection) {
+        savedFocusView.dispatch({
+          selection: savedSelection,
+          scrollIntoView: true,
+        });
+      }
+    }
+  },
+
+  setActiveIndex: (index) => set({ activeIndex: index }),
 }));

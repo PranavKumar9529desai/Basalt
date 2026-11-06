@@ -122,10 +122,11 @@ export async function handleHostCommand(
     case 'host_clipboard_write_image': {
       const data = args.data as string;
       if (!data) return;
-      // Clipboard items are the only image write path in Electron's async API.
-      const bytes = new Uint8Array(fromBase64(data));
+      const buf = fromBase64(data);
+      const image = nativeImage.createFromBuffer(buf);
+      const pngBuffer = image.toPNG();
       await clipboard.write([
-        new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) }),
+        new ClipboardItem({ 'image/png': new Blob([pngBuffer], { type: 'image/png' }) }),
       ]);
       return;
     }
