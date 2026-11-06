@@ -14,8 +14,8 @@ export { useTabsStore } from "./store";
 export type { TabsState } from "./store";
 export { useRecentsStore } from "./store/recents";
 export { DockRecentFiles } from "./components/DockRecentFiles";
-export { collectRecentPath, classifyRecentPath } from "./lib/recentQuota";
-export type { RecentFileType, RecentQuotas } from "./lib/recentQuota";
+
+
 export type {
   TabModel,
   PaneId,
@@ -23,12 +23,11 @@ export type {
   DockTabState,
   DockState,
 } from "./types";
-export {
+export { 
   createLeaf,
   findLeaf,
   findLeafByTab,
   collectLeaves,
-  topEdgeLeaves,
   bandEdgePaneIds,
 } from "./lib/layoutTree";
-export { computeLayoutPreset, type LayoutPresetId } from "./lib/presets";
+

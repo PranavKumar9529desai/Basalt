@@ -14,10 +14,10 @@
 import type { Card, KanbanBoard, Lane, LaneEntry } from "../types";
 import { insertionEntryIndex, moveCard, moveLane } from "./board";
 
-export const LANE_PREFIX = "lane-";
+const LANE_PREFIX = "lane-";
 
 /** Lane id for a board lane index — the id ENCODES the index (`lane-2`). */
-export const laneId = (laneIndex: number): string =>
+const laneId = (laneIndex: number): string =>
   `${LANE_PREFIX}${laneIndex}`;
 
 /** Board lane index encoded in a lane id. */
@@ -50,14 +50,14 @@ export type ActiveDrag =
   | { kind: "lane"; lane: Lane; laneIndex: number };
 
 /** Origin of a card at drag start (needed to commit the drop). */
-export interface CardOrigin {
+interface CardOrigin {
   laneIndex: number;
   entryIndex: number;
   cardOrder: number;
 }
 
 /** Origin of a lane at drag start (for lane reorder commits). */
-export interface LaneOrigin {
+interface LaneOrigin {
   laneIndex: number;
   lane: Lane;
 }

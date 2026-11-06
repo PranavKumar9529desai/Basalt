@@ -113,7 +113,7 @@ export class CodeFooterWidget extends WidgetType {
   }
 }
 
-export const codeFooterWidget = new CodeFooterWidget();
+const codeFooterWidget = new CodeFooterWidget();
 
 export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // Obsidian-style invariant-height box: the whole block background is painted

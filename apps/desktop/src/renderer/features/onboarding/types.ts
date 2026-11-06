@@ -1,4 +1,4 @@
-export interface ObsidianImportPlan {
+interface ObsidianImportPlan {
   entries: Array<{
     source: string;
     key: string;

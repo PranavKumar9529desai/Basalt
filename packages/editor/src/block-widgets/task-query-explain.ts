@@ -18,7 +18,7 @@ export interface TaskQueryExplain {
 }
 
 /** Pretty-phrase a single filter; falls back to `field op value` verbatim. */
-export function explainFilter(filter: TaskFilter): string {
+function explainFilter(filter: TaskFilter): string {
   const { field, op, value } = filter;
   switch (op) {
     case "done":

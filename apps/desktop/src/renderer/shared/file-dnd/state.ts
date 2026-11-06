@@ -27,7 +27,7 @@ interface PendingPointer {
 // ES module bindings are read-only for importers; writes go through setters.
 export let draggedFile: DraggedFile | null = null;
 export let pendingPointer: PendingPointer | null = null;
-export let cursor: { x: number; y: number } | null = null;
+let cursor: { x: number; y: number } | null = null;
 export let sessionCleanup: (() => void) | null = null;
 
 let changeEmitter = new Emitter<void>();

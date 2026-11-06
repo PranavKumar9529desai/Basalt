@@ -36,9 +36,9 @@ import { buildInteractiveChrome } from "./table-chrome";
 // is unchanged — parsing lives in table-parse.ts, HTML building in table-html.ts,
 // and the theme in table-theme.ts.
 export type { TableBlockModel } from "../tables/model";
-export { parseMarkdownTable } from "../tables/model";
-export type { ResolveAssetFn } from "./table-html";
-export { renderInlineCell } from "./table-html";
+
+
+
 export { TABLE_BLOCK_THEME } from "./table-theme";
 
 // ---------------------------------------------------------------------------
@@ -47,7 +47,7 @@ export { TABLE_BLOCK_THEME } from "./table-theme";
 
 let pendingTableFocus: { from: number; row: number; col: number } | null = null;
 
-export class TableBlockWidget extends WidgetType {
+class TableBlockWidget extends WidgetType {
   private view: EditorView | undefined;
 
   constructor(

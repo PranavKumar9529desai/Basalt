@@ -25,7 +25,7 @@ import { resolveAssetFacet } from "../facets";
  */
 
 /** Class applied to the embed chip element. */
-export const EMBED_CHIP_CLASS = "cm-embed-chip";
+const EMBED_CHIP_CLASS = "cm-embed-chip";
 
 /** Base theme for the embed chip. */
 export const EMBED_PREVIEW_THEME = EditorView.baseTheme({

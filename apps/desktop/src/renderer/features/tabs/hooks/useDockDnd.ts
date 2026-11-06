@@ -17,7 +17,7 @@ import type { ViewSide } from "@workspace/views";
 import { DRAG_THRESHOLD_PX } from "../lib/dnd/dragState";
 import { resolveDropTarget, type DockDropTarget } from "../lib/dnd/dockDrag";
 
-export const DOCK_EDGE_SIZE_PX = 20;
+const DOCK_EDGE_SIZE_PX = 20;
 
 /**
  * Swallows the click the browser synthesises after a drag's pointerup, so

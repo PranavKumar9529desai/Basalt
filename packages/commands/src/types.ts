@@ -35,7 +35,7 @@ export interface RankedCommand {
   isRecent: boolean;
 }
 
-export type CommandCallback = (...args: any[]) => void | Promise<void>;
+type CommandCallback = (...args: any[]) => void | Promise<void>;
 export type CommandCheckCallback = (checking: boolean) => boolean;
 export type CommandContextMenuGroup =
   | "navigation"

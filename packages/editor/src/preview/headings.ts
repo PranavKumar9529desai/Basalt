@@ -2,7 +2,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
 import { isInCodeBlock } from "./types";
 
-export const HEADING_CLASS: Record<string, string> = {
+const HEADING_CLASS: Record<string, string> = {
   ATXHeading1: "cm-live-heading-1",
   ATXHeading2: "cm-live-heading-2",
   ATXHeading3: "cm-live-heading-3",
@@ -14,7 +14,7 @@ export const HEADING_CLASS: Record<string, string> = {
   SetextHeading2: "cm-live-heading-2",
 };
 
-export const HEADING_7_RE = /^(\s{0,3}#{7}\s+)/;
+const HEADING_7_RE = /^(\s{0,3}#{7}\s+)/;
 
 /**
  * Handles ATXHeading / SetextHeading nodes — adds line-level heading classes.

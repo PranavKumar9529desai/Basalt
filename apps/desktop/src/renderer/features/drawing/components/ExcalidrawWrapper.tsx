@@ -64,7 +64,7 @@ export async function seedDefaultLibraries(
   }
 }
 
-export function scheduleSeedDefaultLibraries(
+function scheduleSeedDefaultLibraries(
   api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
 ): void {
   if (librariesSeeded) return;

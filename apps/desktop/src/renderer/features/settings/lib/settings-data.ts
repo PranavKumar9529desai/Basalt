@@ -29,7 +29,7 @@ export type ThemeTransitionShape =
   | "triangle";
 
 /** Where pasted/dropped attachments are saved. */
-export const ATTACHMENT_FOLDER_DEFAULT = "_attachments";
+const ATTACHMENT_FOLDER_DEFAULT = "_attachments";
 
 /** Canonical defaults for every setting. Add new settings here. */
 const DEFAULTS = {

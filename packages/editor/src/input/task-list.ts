@@ -138,7 +138,7 @@ function isOverdue(dateStr: string): boolean {
 // Widget
 // ---------------------------------------------------------------------------
 
-export class TaskCheckboxWidget extends WidgetType {
+class TaskCheckboxWidget extends WidgetType {
   /** The checkbox status character: ' ', '/', '?', 'x', 'X', '-'. */
   private readonly statusChar: string;
 
@@ -405,7 +405,7 @@ class InlineChipWidget extends WidgetType {
 // Decoration builder
 // ---------------------------------------------------------------------------
 
-export function buildTaskDecorations(view: EditorView) {
+function buildTaskDecorations(view: EditorView) {
   const builder = new RangeSetBuilder<Decoration>();
 
   for (const range of view.visibleRanges) {

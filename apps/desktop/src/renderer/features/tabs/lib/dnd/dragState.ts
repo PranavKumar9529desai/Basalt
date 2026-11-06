@@ -63,8 +63,8 @@ interface PendingPointer {
   startY: number;
 }
 export let pendingPointer: PendingPointer | null = null;
-export let cursor: { x: number; y: number } | null = null;
-export let hoverTarget: DropTarget | null = null;
+let cursor: { x: number; y: number } | null = null;
+let hoverTarget: DropTarget | null = null;
 export let sessionCleanup: (() => void) | null = null;
 
 // ES module bindings are read-only for importers, so state writes go through

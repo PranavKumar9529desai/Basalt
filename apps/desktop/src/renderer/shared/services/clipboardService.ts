@@ -12,7 +12,7 @@ import { clipboard } from "@workspace/platform";
 /** Clipboard image contents. The host yields raw RGBA pixels plus dimensions,
  *  which must be re-encoded to PNG before saving (ADR-041). The `encoded`
  *  variant exists for callers that surface bytes straight from Chromium. */
-export type ReadImageResult =
+type ReadImageResult =
   | { kind: "encoded"; mime: string; data: Uint8Array }
   | { kind: "rgba"; data: Uint8Array; width: number; height: number };
 

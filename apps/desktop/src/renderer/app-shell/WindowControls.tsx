@@ -7,14 +7,14 @@ import { WindowControls as UIWindowControls } from "@workspace/ui/components/win
  * Obsidian's `--frame-right-space`: three 42px buttons (`.titlebar-button`
  * with `padding: 0 16px` around a 10px glyph).
  */
-export const WINDOW_CONTROLS_WIDTH_PX = 126;
+const WINDOW_CONTROLS_WIDTH_PX = 126;
 
 /**
  * Window-owned control docked at the band's trailing edge (the dock toggle).
  * The frame overlay = [control] gap(8) [captions] pr(4), so the reserved strip
  * is the caption gutter plus 40px.
  */
-export const BAND_CONTROL_WIDTH_PX = 28;
+const BAND_CONTROL_WIDTH_PX = 28;
 export const BAND_TRAILING_GUTTER_PX = WINDOW_CONTROLS_WIDTH_PX + 4 + 8 + BAND_CONTROL_WIDTH_PX;
 export const BAND_TRAILING_GUTTER_CLASS =
   "pr-[calc(var(--sat-chrome-caption-gutter)+40px)]";

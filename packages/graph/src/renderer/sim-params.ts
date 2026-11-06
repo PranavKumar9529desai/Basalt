@@ -79,7 +79,7 @@ export const COLLISION_SIZE = 512;
  * treated as one point mass). 0.9 matches the reference layout kernel; the CPU
  * engine runs a coarser 2.0, which is why its own approximation is looser.
  */
-export const THETA = 0.9;
+const THETA = 0.9;
 /** `THETA^2`, precomputed for the shader. */
 export const THETA_SQUARED = THETA * THETA;
 

@@ -18,7 +18,7 @@ export function applyThemeToDOM(themeId: ThemeId): void {
 
 /** Timing constants for the geometric circular theme reveal. */
 export const THEME_TRANSITION_DURATION_MS = 500;
-export const THEME_TRANSITION_EASING = "ease-in-out";
+const THEME_TRANSITION_EASING = "ease-in-out";
 
 function polygonCollapsed(point: string, vertexCount: number): string {
   return `polygon(${Array(vertexCount).fill(point).join(", ")})`;
@@ -116,7 +116,7 @@ export function getThemeTransitionClipPaths(
  * Animate the primary accent color ring on the expanding circular wipe,
  * accompanied by an epicenter flare and harmonic echo ripple.
  */
-export function triggerCrestRing(
+function triggerCrestRing(
   themeId: ThemeId,
   x: number,
   y: number,

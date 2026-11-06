@@ -24,7 +24,7 @@ export const frontmatterParserFacet = Facet.define<
 });
 
 /** Injected edit callback; the widget binds the view itself at toDOM. */
-export const frontmatterEditFacet = Facet.define<
+const frontmatterEditFacet = Facet.define<
   FrontmatterEditFn | undefined,
   FrontmatterEditFn | undefined
 >({
@@ -32,7 +32,7 @@ export const frontmatterEditFacet = Facet.define<
 });
 
 /** Injected vault tag/link fetchers for tags/aliases chips. */
-export const frontmatterFetchFacet = Facet.define<
+const frontmatterFetchFacet = Facet.define<
   FrontmatterFetch | undefined,
   FrontmatterFetch | undefined
 >({
@@ -117,4 +117,4 @@ export function frontmatterBlockWidgetGroup(config: {
 }
 
 export type { BlockWidgetSpec } from "./registry";
-export { FRONTMATTER_WIDGET_THEME } from "./frontmatter-theme";
+

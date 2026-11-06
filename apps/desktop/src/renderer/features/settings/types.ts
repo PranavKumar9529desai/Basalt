@@ -14,7 +14,7 @@ import type React from "react";
 export type SettingsGroup = "options" | "core-plugins" | "community-plugins";
 
 /** The interactive control widget rendered on the right of a setting row. */
-export type SettingControlType =
+type SettingControlType =
   | "toggle" // Boolean switch
   | "text" // Text input
   | "number" // Number input

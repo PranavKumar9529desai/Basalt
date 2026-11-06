@@ -61,7 +61,7 @@ export interface UseKanbanDndOptions {
 }
 
 /** Sensors configured for the board drag (pointer + keyboard). */
-export type KanbanSensors = SensorDescriptor<SensorOptions>[];
+type KanbanSensors = SensorDescriptor<SensorOptions>[];
 
 export interface KanbanDnd {
   sensors: KanbanSensors;

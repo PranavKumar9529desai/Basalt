@@ -7,7 +7,7 @@ import {
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
 import type { AssetKind } from "@workspace/ui";
 
-export type FileNodeMediaType = AssetKind;
+type FileNodeMediaType = AssetKind;
 
 export interface FileNodeDisplay {
   borderColor: string;

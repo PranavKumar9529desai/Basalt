@@ -8,7 +8,7 @@ import {
   type WheelEvent,
 } from "react";
 
-export interface StackedTabSpineTab {
+interface StackedTabSpineTab {
   id: string;
   title: string;
   isDirty?: boolean;

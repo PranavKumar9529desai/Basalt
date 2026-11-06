@@ -18,7 +18,7 @@ interface SearchOptionToggleProps {
 }
 
 /** One search-option toggle (Aa / whole-word / regex) with Tooltip, not title=. */
-export function SearchOptionToggle({
+function SearchOptionToggle({
   option,
   active,
   onToggle,

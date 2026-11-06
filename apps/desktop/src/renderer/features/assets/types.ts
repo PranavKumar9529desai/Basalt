@@ -1,5 +1,5 @@
 /** Mirror of the Rust FileType enum — classification by extension. */
-export type AssetType = "image" | "video" | "audio" | "document" | "other";
+type AssetType = "image" | "video" | "audio" | "document" | "other";
 
 /** Mirror of the Rust AssetInfo struct. */
 export interface AssetInfo {

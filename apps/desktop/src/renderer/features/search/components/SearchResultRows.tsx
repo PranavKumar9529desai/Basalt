@@ -17,7 +17,7 @@ function rowStyle(top: number): CSSProperties {
 }
 
 /** Clean raw markdown symbols so snippets read like natural prose without syntax noise. */
-export function cleanMarkdownSnippet(raw: string): string {
+function cleanMarkdownSnippet(raw: string): string {
   return raw
     .replace(/^#{1,6}\s+/, "")
     .replace(/^\s*[-*+]\s+/, "")

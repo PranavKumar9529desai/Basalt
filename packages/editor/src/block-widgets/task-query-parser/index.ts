@@ -4,6 +4,6 @@
 // friendly superset of Obsidian Tasks' one-instruction-per-line grammar;
 // value-consuming filters stay greedy ("tags include #work #urgent" is one).
 
-export { parseDate } from "./dates";
+
 export { splitInstructionChunks, splitInstructions } from "./chunking";
 export { parseTaskQuery } from "./parse";

@@ -16,12 +16,11 @@ export { useViewServices } from "./hooks/useViewServices";
 export { useShellCommands } from "./hooks/useShellCommands";
 export { LeafHeader } from "./components/LeafHeader";
 export { useCalendar } from "./hooks/useCalendar";
-export { openPeriodicNoteAt, navigatePeriodicNote } from "./hooks/usePeriodicNotes";
-export {
-  resolveActiveController,
+export {  openPeriodicNoteAt } from "./hooks/usePeriodicNotes";
+export { 
   startEditorContextSync,
 } from "./actions/activeEditor";
-export { useBacklinkMentions } from "./hooks/useBacklinkMentions";
+
 export { useWorkspace } from "./hooks/useWorkspace";
 export { useVaultTree } from "../features/vault";
 export {
@@ -30,16 +29,10 @@ export {
   useRecentsTracking,
 } from "./hooks/workspaceShellHooks";
 export { useVaultUiStore } from "../features/vault";
-export {
-  openNote,
-  revealFolder,
-  findLinkTarget,
-  refreshTree,
-  createNoteFromQuery,
-} from "./actions/workspaceActions";
+
 export { useBacklinkPanel } from "./hooks/useBacklinkPanel";
-export type { BacklinkPanel } from "./hooks/useBacklinkPanel";
+
 export { useGestures } from "./gestures";
-export { workspaceService } from "./services/workspaceService";
-export type { WorkspacePort, WorkspaceLeaf } from "./services/workspaceService";
-export { bootstrapSession } from "./session/bootstrapSession";
+
+
+

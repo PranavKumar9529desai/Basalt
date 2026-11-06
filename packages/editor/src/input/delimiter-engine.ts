@@ -2,7 +2,7 @@ import { EditorSelection, Prec, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { trimSelectionBounds } from "./formatting";
 
-export interface DelimiterPair {
+interface DelimiterPair {
   open: string;
   close: string;
 }

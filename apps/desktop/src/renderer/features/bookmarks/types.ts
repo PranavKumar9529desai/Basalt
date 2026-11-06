@@ -5,28 +5,28 @@ export type BookmarkItemType =
   | "heading"
   | "group";
 
-export interface BookmarkBaseItem {
+interface BookmarkBaseItem {
   id: string;
   ctime: number;
   title?: string;
 }
 
-export interface BookmarkFileItem extends BookmarkBaseItem {
+interface BookmarkFileItem extends BookmarkBaseItem {
   type: "file";
   path: string;
 }
 
-export interface BookmarkFolderItem extends BookmarkBaseItem {
+interface BookmarkFolderItem extends BookmarkBaseItem {
   type: "folder";
   path: string;
 }
 
-export interface BookmarkSearchItem extends BookmarkBaseItem {
+interface BookmarkSearchItem extends BookmarkBaseItem {
   type: "search";
   query: string;
 }
 
-export interface BookmarkHeadingItem extends BookmarkBaseItem {
+interface BookmarkHeadingItem extends BookmarkBaseItem {
   type: "heading";
   path: string;
   subpath: string;

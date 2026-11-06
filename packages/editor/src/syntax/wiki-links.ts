@@ -94,8 +94,7 @@ export const wikiLinkExtension: MarkdownConfig = {
  * then trims. Mirrors `embedTargetFromWikiLink` so clicking a link and
  * resolving an embed yield the same target. Returns null when empty.
  */
-export {
-  normalizeWikiLinkTarget,
+export { 
   parseWikiLinkTarget,
   type WikiLinkTarget,
 } from "./wiki-target";

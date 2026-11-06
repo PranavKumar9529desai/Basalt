@@ -12,7 +12,7 @@
  * another's registration.
  */
 
-export interface CanvasFileDropPayload {
+interface CanvasFileDropPayload {
   x: number;
   y: number;
   /** Absolute path of the dropped note/asset. */

@@ -4,9 +4,9 @@ import { createActivateSlice, type ActivateSlice } from "./activate";
 import { createCloseSlice, type CloseSlice } from "./close";
 import { createOpenSlice, type OpenSlice } from "./open";
 
-export type { ActivateSlice } from "./activate";
-export type { CloseSlice } from "./close";
-export type { OpenSlice } from "./open";
+
+
+
 
 /** Open/close/activate tab mutations, split by concern (ADR-031): the open
  * path (preview/pinned/view), activation + tab metadata, and closing. */

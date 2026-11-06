@@ -60,7 +60,7 @@ export function deleteEvent(model: CalendarModel, uid: string): CalendarModel {
 }
 
 /** ICS `STATUS` value the leaf treats as done. */
-export const DONE_STATUS = "COMPLETED";
+const DONE_STATUS = "COMPLETED";
 
 export function isDone(event: Pick<CalendarEvent, "status">): boolean {
   return event.status === DONE_STATUS;

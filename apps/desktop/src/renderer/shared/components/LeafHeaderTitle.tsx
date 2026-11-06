@@ -7,7 +7,7 @@ import { type ViewTabInfo, type RenameResult } from "@workspace/views";
 import { useRenameSignalStore } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 
-export interface BreadcrumbItem {
+interface BreadcrumbItem {
   name: string;
   path: string;
 }

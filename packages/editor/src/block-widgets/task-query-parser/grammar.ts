@@ -7,7 +7,7 @@ export const PRIORITY_BELOW_RE = /^priority\s+below\s+(\w+)(?=\s|$)/;
 export const PRIORITY_IS_RE = /^priority\s+is\s+(\w+)(?=\s|$)/;
 export const NO_DATE_RE =
   /^no\s+(due|scheduled|start|created|happens|done|cancelled)\s+date(?=\s|$)/;
-export const DATE_FIELD_PATTERN =
+const DATE_FIELD_PATTERN =
   "due|scheduled|start|created|happens|done|cancelled";
 export const DATE_FIELD_PREFIX_RE = new RegExp(
   `^(?:${DATE_FIELD_PATTERN})\\s+`,

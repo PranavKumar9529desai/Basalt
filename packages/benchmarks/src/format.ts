@@ -19,11 +19,11 @@ export interface BenchmarkSection {
 export const CONTAMINATED_PREFIX = "CONTAMINATED: frame cadence ";
 
 /** One 60 Hz frame in ms. */
-export const FRAME_BUDGET_MS = 16.67;
+const FRAME_BUDGET_MS = 16.67;
 
 /** Rows under this sample count cannot support a p95 — the percentile IS the
  *  max. They are reported, never used for a verdict. */
-export const MIN_PERCENTILE_N = 3;
+const MIN_PERCENTILE_N = 3;
 
 /** One row's cells, in the table's column shape.
  *

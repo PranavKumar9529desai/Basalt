@@ -7,7 +7,7 @@ export type TypedValue =
   | { type: "list"; items: TypedValue[] }
   | { type: "null" };
 
-export interface QueryColumn {
+interface QueryColumn {
   name: string;
   type: "text" | "number" | "date" | "checkbox" | "link" | "list";
 }

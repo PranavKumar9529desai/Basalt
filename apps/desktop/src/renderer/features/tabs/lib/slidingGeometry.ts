@@ -1,14 +1,14 @@
 export const STACKED_SPINE_WIDTH = 40;
 export const STACKED_MIN_PANE_WIDTH = 300;
 
-export interface SpineLayout {
+interface SpineLayout {
   left: number;
   right: number;
   width: number;
   isActive: boolean;
 }
 
-export interface PaneLayout {
+interface PaneLayout {
   left: number;
   width: number;
   minWidth: number;

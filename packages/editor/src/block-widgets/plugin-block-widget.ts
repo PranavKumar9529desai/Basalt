@@ -154,7 +154,7 @@ export function pluginBlockWidgetSpec(
 }
 
 /** Theme for plugin block widgets. */
-export const PLUGIN_BLOCK_THEME = EditorView.baseTheme({
+const PLUGIN_BLOCK_THEME = EditorView.baseTheme({
   ".cm-plugin-block": {
     border: "1px solid var(--sat-layout-divider, rgba(255,255,255,0.1))",
     borderRadius: "6px",

@@ -19,7 +19,7 @@ export function cardAt(entries: LaneEntry[], entryIndex: number): Card | null {
 }
 
 /** True when the entry index holds a card. */
-export function isCardEntry(entries: LaneEntry[], entryIndex: number): boolean {
+function isCardEntry(entries: LaneEntry[], entryIndex: number): boolean {
   return cardAt(entries, entryIndex) !== null;
 }
 
@@ -58,7 +58,7 @@ export function insertionEntryIndex(
  * Plugin-compatible block id (`uid(7)`): 7 chars of `[a-z0-9]`. Written back
  * on the card's first line exactly like the plugin (`^` + id).
  */
-export function generateBlockId(): string {
+function generateBlockId(): string {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   let id = "";
   for (let i = 0; i < 7; i += 1) {
@@ -232,7 +232,7 @@ function updateCard(
 }
 
 /** Rebuild a lane heading from its title + WIP limit (`## Title (n)\n`). */
-export function laneHeading(title: string, wipLimit: number | null): string {
+function laneHeading(title: string, wipLimit: number | null): string {
   return `## ${title}${wipLimit != null ? ` (${wipLimit})` : ""}\n`;
 }
 

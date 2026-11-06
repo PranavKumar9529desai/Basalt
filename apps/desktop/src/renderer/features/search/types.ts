@@ -14,7 +14,7 @@ export interface Highlight {
 }
 
 /** One line of context shown around a match in the preview pane. */
-export interface ContextLine {
+interface ContextLine {
   lineNumber: number;
   text: string;
 }

@@ -18,7 +18,7 @@ import type { PreviewWindow } from "../preview/collector/window";
  */
 
 /** How a block widget renders in a given editor surface. */
-export type BlockWidgetMode = "widget" | "dim" | "none";
+type BlockWidgetMode = "widget" | "dim" | "none";
 
 /**
  * A block-widget contribution. All callbacks are pure: parsing is synchronous
@@ -76,7 +76,7 @@ export const blockWidgetSpecsFacet = Facet.define<
 });
 
 /** Per-surface display mode, keyed by widget id ("widget" by default). */
-export const blockWidgetModeFacet = Facet.define<
+const blockWidgetModeFacet = Facet.define<
   { id: string; mode: BlockWidgetMode }[],
   Record<string, BlockWidgetMode>
 >({
@@ -102,7 +102,7 @@ export function blockWidgetsFor(
   return state.facet(blockWidgetSpecsFacet);
 }
 
-export function blockWidgetMode(
+function blockWidgetMode(
   state: EditorState,
   id: string,
 ): BlockWidgetMode {

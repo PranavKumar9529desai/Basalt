@@ -1,7 +1,7 @@
 import type { FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 
-export interface GraphMenuTarget {
+interface GraphMenuTarget {
   x: number;
   y: number;
   full: number;

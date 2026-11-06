@@ -24,7 +24,7 @@ import type { FlatTreeNode } from "../../features/vault/types";
 /**
  * Resolves the configuration (folder, format, template, enabled) for a given periodicity.
  */
-export function resolvePeriodicConfig(period: Periodicity): PeriodicConfig {
+function resolvePeriodicConfig(period: Periodicity): PeriodicConfig {
   switch (period) {
     case "daily":
       return {
@@ -110,7 +110,7 @@ export async function openPeriodicNoteAt(
   return result.path;
 }
 
-export interface DetectedPeriodicNote {
+interface DetectedPeriodicNote {
   period: Periodicity;
   date: Date;
   config: PeriodicConfig;
@@ -128,7 +128,7 @@ const PERIOD_PRIORITIES: Periodicity[] = [
  * Detects whether a note path corresponds to a periodic note, and resolves
  * its periodicity and date.
  */
-export function detectPeriodicNote(path: string): DetectedPeriodicNote | null {
+function detectPeriodicNote(path: string): DetectedPeriodicNote | null {
   const normalized = normalizePath(path);
 
   // First check if path resides within a configured periodic folder.

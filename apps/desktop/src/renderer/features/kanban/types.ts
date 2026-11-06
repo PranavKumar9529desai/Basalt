@@ -58,7 +58,7 @@ export interface Card {
   lines: string[];
 }
 
-export interface CardMetadata {
+interface CardMetadata {
   date: string | null;
   time: string | null;
   tags: string[];

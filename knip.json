@@ -8,11 +8,17 @@
         "src/renderer/main.tsx",
         "src/renderer/routes/**/*.tsx"
       ],
-      "project": ["src/**/*.{ts,tsx}"]
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
     },
     "packages/*": {
-      "entry": ["src/index.ts"],
-      "project": ["src/**/*.{ts,tsx}"]
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
     }
   },
   "ignore": [
@@ -22,7 +28,10 @@
     "**/*.gen.ts",
     "**/*.generated.ts",
     "**/dist/**",
-    "**/target/**"
+    "**/target/**",
+    "packages/platform/src/generated/**"
   ],
-  "ignoreDependencies": ["@types/*"]
+  "ignoreDependencies": [
+    "@types/*"
+  ]
 }

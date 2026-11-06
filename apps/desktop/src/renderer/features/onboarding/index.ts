@@ -1,13 +1,8 @@
 export { ObsidianImportPrompt } from "./components/ObsidianImportPrompt";
-export { useObsidianImport } from "./hooks/useObsidianImport";
-export type {
-  AppliedSettingsReport,
-  ObsidianImportPlan,
+
+export type { 
   ObsidianImportStatus,
 } from "./types";
-export {
-  applyObsidianImport,
-  dismissObsidianImport,
+export { 
   requestObsidianImport,
-  useOnboardingStore,
 } from "./store";

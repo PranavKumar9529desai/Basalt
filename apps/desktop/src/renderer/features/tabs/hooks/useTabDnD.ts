@@ -30,13 +30,10 @@ import {
 import { cancelPointerSession, doTargetDrop } from "../lib/dnd/dropExec";
 import { hitTestDropTarget } from "../lib/dnd/hitTest";
 
-export type {
+export type { 
   EdgeZone,
-  EdgeSplit,
-  DropTarget,
-  PointerDragState,
 } from "../lib/dnd/dragState";
-export { edgeToSplit, resetTabDnDStateForTests } from "../lib/dnd/dragState";
+export {  resetTabDnDStateForTests } from "../lib/dnd/dragState";
 
 export interface UseTabDnDReturn {
   isDraggingTab: boolean;

@@ -11,7 +11,7 @@ type EventHandler = (payload: unknown) => void;
  * 2. `emitLocal(eventName, payload)` dispatches to local listeners only (used when Tauri IPC `plugin://event` arrives).
  * 3. `emit(eventName, payload)` dispatches locally AND forwards to the Rust plugin host via `dispatchPluginEvent`.
  */
-export class PluginEventBus {
+class PluginEventBus {
   private handlers = new Map<string, Set<EventHandler>>();
 
   on(eventName: string, handler: EventHandler): () => void {

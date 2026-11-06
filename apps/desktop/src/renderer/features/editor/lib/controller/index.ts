@@ -1,2 +1,2 @@
 export { EditorController } from "./controller";
-export type { NoteIO, EditorControllerOptions } from "./types";
+export type {  EditorControllerOptions } from "./types";

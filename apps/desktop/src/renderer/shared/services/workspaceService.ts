@@ -8,7 +8,7 @@
 import { useTabsStore } from "../../features/tabs";
 import { findLeaf } from "../../features/tabs";
 import type { TabId } from "../../features/tabs/types";
-export interface WorkspaceLeaf {
+interface WorkspaceLeaf {
   id: string;
   path: string;
   title: string;

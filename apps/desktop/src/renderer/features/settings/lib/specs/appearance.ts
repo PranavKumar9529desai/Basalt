@@ -13,7 +13,7 @@ const themeOptions: SettingOption[] = themes.map((t) => ({
   value: t.id,
 }));
 
-export const ACCENT_PRESETS: SettingOption[] = [
+const ACCENT_PRESETS: SettingOption[] = [
   { label: "Purple", value: "#7c3aed" },
   { label: "Blue", value: "#2563eb" },
   { label: "Emerald", value: "#059669" },

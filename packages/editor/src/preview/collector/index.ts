@@ -8,10 +8,10 @@
  * the intersecting traversal, and the collector factory. See live-preview.ts
  * for the pipeline invariants.
  */
-export { FULL_PARSE_BUDGET_MS, PARSE_BUDGET_MS } from "./constants";
+
 export { HR_THEME } from "./hr-widget";
-export { makeCollector } from "./range-collector";
-export { clampWindow, iterateWindow } from "./window";
+
+
 export type { PreviewWindow } from "./window";
 export type { PreviewBuild } from "./preview-state";
 export { buildPreviewState, buildPreviewWindow } from "./walk";

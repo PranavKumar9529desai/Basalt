@@ -72,7 +72,7 @@ const pointerHoldDomHandlers = EditorView.domEventHandlers({
   },
 });
 
-export const pointerHoldPlugin = ViewPlugin.fromClass(PointerHoldTracker);
+const pointerHoldPlugin = ViewPlugin.fromClass(PointerHoldTracker);
 
 export const pointerHoldExtension = [
   pointerHoldField,

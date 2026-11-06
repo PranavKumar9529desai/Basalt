@@ -20,7 +20,7 @@ export interface WorkspaceSnapshot {
   recentFiles?: string[];
 }
 
-export type NodeKind = "file" | "folder";
+type NodeKind = "file" | "folder";
 
 export type FileSortOrder =
   | "name-asc"
@@ -74,7 +74,7 @@ export interface DraggedFile {
 }
 
 /** Type of a wikilink/embed target — note or folder. */
-export type LinkTargetType = "note" | "folder";
+type LinkTargetType = "note" | "folder";
 
 /** Resolved vault-relative link target with enough info to open or reveal. */
 export interface LinkTarget {

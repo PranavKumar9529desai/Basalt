@@ -62,7 +62,7 @@ export function serializeDisplayLines(display: TaskDisplayOptions): string[] {
   return lines;
 }
 
-export function serializeSortLine(sort: TaskSort): string {
+function serializeSortLine(sort: TaskSort): string {
   return `sort by ${sort.field}${sort.reverse ? " reverse" : ""}`;
 }
 

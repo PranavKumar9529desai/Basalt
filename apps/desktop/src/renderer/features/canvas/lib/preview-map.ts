@@ -4,7 +4,7 @@ import { resolveCanvasColor } from "./colors";
 import type { CanvasDocument, CanvasNode, Side } from "../types";
 
 /** Handle diameter in `nodes/CardHandles.tsx` (`w-3.5`). */
-export const CANVAS_HANDLE_SIZE_PX = 14;
+const CANVAS_HANDLE_SIZE_PX = 14;
 
 /** Half a handle: React Flow anchors edges at the handle's outer edge. */
 export const CANVAS_EDGE_ANCHOR_OFFSET = CANVAS_HANDLE_SIZE_PX / 2;
@@ -24,7 +24,7 @@ const BORDER = "var(--sat-layout-border, #3a3a44)";
 const TEXT_PRIMARY = "var(--sat-text-primary, #e6e6ea)";
 const ACCENT = "var(--sat-accent-primary, #7c6cf0)";
 
-export interface PreviewRect {
+interface PreviewRect {
   key: string;
   x: number;
   y: number;
@@ -38,7 +38,7 @@ export interface PreviewRect {
   dash?: string;
 }
 
-export interface PreviewPath {
+interface PreviewPath {
   key: string;
   d: string;
   stroke: string;
@@ -48,7 +48,7 @@ export interface PreviewPath {
   markerId: string | null;
 }
 
-export interface PreviewLabel {
+interface PreviewLabel {
   key: string;
   x: number;
   y: number;
@@ -57,7 +57,7 @@ export interface PreviewLabel {
   fill: string;
 }
 
-export interface PreviewMarker {
+interface PreviewMarker {
   id: string;
   color: string;
 }
