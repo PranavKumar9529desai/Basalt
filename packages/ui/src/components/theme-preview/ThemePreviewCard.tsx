@@ -1,33 +1,27 @@
-import "../tabs/tab-chrome.css";
 import {
-  IconBookmark,
   IconCalendarEvent,
-  IconCheck,
   IconChevronLeft,
   IconChevronRight,
-  IconColumns,
   IconDots,
-  IconDotsVertical,
   IconFilePlus,
-  IconFolder,
   IconFolderPlus,
-  IconInfoCircle,
   IconLayoutBoardSplit,
   IconLayoutSidebarLeftCollapse,
+  IconMinus,
   IconPencil,
+  IconPlus,
   IconSearch,
   IconSettings,
   IconSitemap,
+  IconSortAscending,
   IconStar,
+  IconSquare,
   IconX,
 } from "@tabler/icons-react";
 import type { ThemeMeta } from "@workspace/theme/manifest";
 import React, { memo } from "react";
-import { Button } from "../ui/button";
-import { BasaltMark } from "../brand";
-import { ChevronRight, FileIcon, FolderIcon } from "../file-tree/icons";
-import { HeaderBandRule } from "../header-band";
-import { BookOpenIcon } from "../icons";
+import { FileIcon, FolderIcon } from "../file-tree/icons";
+import "../tabs/tab-chrome.css";
 
 export interface ThemePreviewCardProps {
   /** Metadata of the theme to preview. */
@@ -40,454 +34,444 @@ export interface ThemePreviewCardProps {
   className?: string;
 }
 
+/** Logical window size the miniature is authored at, then zoomed to the card. */
+const WINDOW_WIDTH = 1180;
+const WINDOW_HEIGHT = 700;
+const CARD_WIDTH = 720;
+/** Chromium-only `zoom` keeps text crisp (a transform: scale() blurs it). */
+const ZOOM = CARD_WIDTH / WINDOW_WIDTH;
+
+const RIBBON = 44;
+const DOCK = 280;
+const BAND = 40;
+const TAB = 35;
+const LEAF_HEADER = 34;
+const STATUS = 18;
+const ROW = 24;
+
 /**
- * ThemePreviewCard — Scoped miniature Basalt workspace window (ADR-001 / T1).
+ * Static role pairs. Building the token name from a template would hide it from
+ * `check-tokens`, which scans for literal `var(--sat-*)` references.
+ */
+const ROLE = {
+  compact: {
+    fontSize: "var(--sat-type-compact)",
+    letterSpacing: "var(--sat-type-compact-tracking)",
+  },
+  body: {
+    fontSize: "var(--sat-type-body)",
+    letterSpacing: "var(--sat-type-body-tracking)",
+  },
+  label: {
+    fontSize: "var(--sat-type-label)",
+    letterSpacing: "var(--sat-type-label-tracking)",
+  },
+} as const;
+
+const TREE = [
+  { kind: "folder", label: "Daily", depth: 0, open: true },
+  { kind: "folder", label: "Architecture", depth: 0, open: false },
+  { kind: "folder", label: "Research", depth: 0, open: true },
+  { kind: "note", label: "Basalt Workspace", depth: 1, selected: true },
+  { kind: "note", label: "Tantivy Search Index", depth: 1 },
+  { kind: "note", label: "WASM Component Host", depth: 1 },
+  { kind: "note", label: "Theme Tokens", depth: 1 },
+  { kind: "folder", label: "Templates", depth: 0, open: false },
+] as const;
+
+/**
+ * ThemePreviewCard — a miniature of the real window, not a drawing of one.
  *
- * Faithfully mirrors Basalt's real shell layout and exact CSS classes:
- * - Far left: Full-height Ribbon bar (`Ribbon.tsx`) with active accent indicator and BasaltMark
- * - Left column: File Explorer sidebar (`DockPanel.tsx` + `DockGroupStrip.tsx` + `FileTreeNode.tsx`)
- * - Center pane: TabsBar (`TabsBar.tsx` + `tab-chrome.css` with real `.sat-tab-active` chrome fillets),
- *   LeafHeader (`LeafHeader.tsx`), and `.cm-editor` live preview surface showcasing Basalt features
- * - Continuous header hairline: `HeaderBandRule` across dock and pane headers
- * - Status bar: Real `StatusBar.tsx` footer with "Ready", word count, character count, Ln/Col, and theme palette swatches
+ * Every dimension here is the app's own (`--sat-chrome-*`), the miniature is
+ * authored at full size and zoomed, and the content is the note structure the
+ * editor actually renders. That is what separates a preview from a cartoon: one
+ * uniform scale, real chrome proportions, real icon sizes, no invented badges.
+ *
+ * The card carries `data-theme`, and `globals.css` re-declares alias-derived
+ * roles under `[data-theme]`, so heading/tag/table colours resolve against the
+ * previewed palette instead of the live one.
  */
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
   ({ theme, isSelected = false, onClick, className = "" }) => {
     return (
-      <Button
+      <button
         type="button"
-        variant="ghost"
         data-theme={theme.id}
         data-theme-mode={theme.mode}
         onClick={onClick}
-        style={{ contain: "layout paint" }}
-        className={`relative w-[560px] sm:w-[680px] md:w-[760px] h-[370px] sm:h-[440px] md:h-[480px] rounded-2xl border flex flex-col text-left select-none overflow-hidden transition-[border-color] duration-150 cursor-pointer ${
+        style={{ width: CARD_WIDTH, height: Math.round(WINDOW_HEIGHT * ZOOM) }}
+        className={`relative block shrink-0 overflow-hidden rounded-[10px] border text-left select-none transition-[border-color,box-shadow,transform] duration-150 ${
           isSelected
-            ? "border-[var(--sat-accent-primary)] ring-2 ring-[var(--sat-accent-primary)]/70 shadow-xl"
-            : "border-[var(--sat-layout-border)] opacity-85 hover:opacity-100 hover:border-[var(--sat-text-muted)]/50 shadow-md"
-        } bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] font-sans antialiased ${className}`}
+            ? "border-[var(--sat-accent-primary)] ring-2 ring-[var(--sat-accent-primary)]/60 shadow-[0_18px_44px_-12px_rgba(0,0,0,0.65)]"
+            : "border-[var(--sat-layout-border)] shadow-[0_10px_28px_-14px_rgba(0,0,0,0.6)] hover:border-[var(--sat-text-muted)]/40"
+        } ${className}`}
       >
-        {/* ── Main Workspace Layout: Ribbon | Explorer | Editor Pane (Grid matches Shell.tsx) ── */}
-        <div className="grid flex-1 min-h-0 grid-cols-[auto_auto_1fr] grid-rows-[36px_1fr] overflow-hidden">
-          {/* 1. Far-Left Ribbon Bar (matches Ribbon.tsx) */}
-          <div className="col-start-1 row-span-full flex flex-col w-11 shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]">
-            {/* Top toggle */}
-            <div className="flex h-9 w-full items-center justify-center shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-              <IconLayoutSidebarLeftCollapse size={16} stroke={2} />
-            </div>
-
-            {/* Quick access icons */}
-            <div className="flex flex-col items-center mt-1.5 space-y-1">
-              {/* Active Search button with accent pill indicator */}
-              <div className="relative flex items-center justify-center py-2 w-full text-[var(--sat-text-primary)]">
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-[var(--sat-accent-primary)] rounded-r-md" />
-                <IconSearch size={16} stroke={2} />
+        <div
+          style={{
+            width: WINDOW_WIDTH,
+            height: WINDOW_HEIGHT,
+            zoom: ZOOM,
+            display: "grid",
+            gridTemplateColumns: `${RIBBON}px ${DOCK}px minmax(0, 1fr)`,
+            gridTemplateRows: `${BAND}px minmax(0, 1fr)`,
+            background: "var(--sat-surface-1)",
+            color: "var(--sat-text-primary)",
+            fontFamily: "var(--sat-font-sans)",
+            lineHeight: 1.3,
+            textAlign: "left",
+          }}
+        >
+          {/* ribbon */}
+          <div
+            style={{
+              gridColumn: 1,
+              gridRow: "span 2",
+              background: "var(--sat-surface-2)",
+              borderRight: "1px solid var(--sat-layout-divider)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              paddingTop: 9,
+              gap: 3,
+            }}
+          >
+            <IconLayoutSidebarLeftCollapse size={17} color="var(--sat-text-muted)" />
+            <div style={{ height: 6 }} />
+            {[
+              { icon: IconSearch, active: true },
+              { icon: IconStar, active: false },
+              { icon: IconSitemap, active: false },
+              { icon: IconLayoutBoardSplit, active: false },
+              { icon: IconCalendarEvent, active: false },
+              { icon: IconPencil, active: false },
+            ].map((item, index) => (
+              <div
+                key={index}
+                style={{
+                  position: "relative",
+                  width: RIBBON,
+                  height: 30,
+                  display: "grid",
+                  placeItems: "center",
+                  color: item.active ? "var(--sat-text-primary)" : "var(--sat-text-muted)",
+                }}
+              >
+                {item.active && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      left: 0,
+                      top: 6,
+                      bottom: 6,
+                      width: 2,
+                      borderRadius: "0 2px 2px 0",
+                      background: "var(--sat-accent-primary)",
+                    }}
+                  />
+                )}
+                <item.icon size={17} />
               </div>
-              <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconStar size={16} stroke={2} />
-              </div>
-              <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconSitemap size={16} stroke={2} />
-              </div>
-              <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconLayoutBoardSplit size={16} stroke={2} />
-              </div>
-              <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconCalendarEvent size={16} stroke={2} />
-              </div>
-              <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconPencil size={16} stroke={2} />
-              </div>
-            </div>
-
-            {/* Bottom brand + settings */}
-            <div className="flex flex-col items-center mt-auto mb-1.5 space-y-1">
-              <div className="relative flex items-center justify-center py-1.5 w-full">
-                <BasaltMark size="xs" className="w-4 h-4 opacity-80" />
-              </div>
-              <div className="relative flex items-center justify-center py-1.5 w-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconSettings size={16} stroke={2} />
-              </div>
-            </div>
+            ))}
+            <div style={{ flex: 1 }} />
+            <IconSettings size={17} color="var(--sat-text-muted)" style={{ marginBottom: 10 }} />
           </div>
 
-          {/* 2. HeaderBandRule across Dock and Panes (matches Shell.tsx) */}
-          <HeaderBandRule className="col-start-2 -col-end-1 row-start-1 self-end z-10" />
-
-          {/* 3. Left Dock (matches SideDock.tsx + DockGroupStrip.tsx + FileExplorerView) */}
-          <div className="col-start-2 row-span-full w-48 shrink-0 bg-[var(--sat-surface-2)] border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] flex flex-col min-h-0 overflow-hidden">
-            {/* Dock Header Strip (matches DockGroupStrip.tsx + FileExplorerHeaderActions) */}
-            <div className="h-9 shrink-0 flex items-center px-1.5 gap-0.5 bg-[var(--sat-surface-2)]">
-              {/* Active Files dock tab */}
-              <div className="relative flex h-7 w-7 items-center justify-center rounded bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]">
-                <IconFolder size={14} stroke={2} />
-              </div>
-              {/* Inactive Search dock tab */}
-              <div className="relative flex h-7 w-7 items-center justify-center rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconSearch size={14} stroke={2} />
-              </div>
-              {/* Inactive Bookmarks dock tab */}
-              <div className="relative flex h-7 w-7 items-center justify-center rounded text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]">
-                <IconBookmark size={14} stroke={2} />
-              </div>
-              {/* Right dock header actions (matches FileExplorerHeaderActions) */}
-              <div className="ml-auto flex items-center gap-0.5 text-[var(--sat-text-muted)]">
-                <div className="flex h-7 w-7 items-center justify-center rounded hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]">
-                  <IconFilePlus size={14} stroke={2} />
-                </div>
-                <div className="flex h-7 w-7 items-center justify-center rounded hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]">
-                  <IconFolderPlus size={14} stroke={2} />
-                </div>
-              </div>
-            </div>
-
-            {/* File Tree Nodes */}
-            <div className="flex-1 p-1 flex flex-col gap-0.5 sat-type-compact overflow-hidden">
-              {/* Folder 1: Daily */}
-              <div className="h-6 px-1 flex items-center">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
-                  <span className="w-3.5 flex items-center justify-center shrink-0 mr-1">
-                    <ChevronRight className="w-3 h-3 rotate-90 text-[var(--sat-text-muted)]" />
-                  </span>
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FolderIcon />
-                  </span>
-                  <span className="truncate leading-6">Daily</span>
-                </div>
-              </div>
-
-              {/* Folder 2: Excalidraw */}
-              <div className="h-6 px-1 flex items-center">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
-                  <span className="w-3.5 flex items-center justify-center shrink-0 mr-1">
-                    <ChevronRight className="w-3 h-3 text-[var(--sat-text-muted)]" />
-                  </span>
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FolderIcon />
-                  </span>
-                  <span className="truncate leading-6">Excalidraw</span>
-                </div>
-              </div>
-
-              {/* Folder 3: Architecture */}
-              <div className="h-6 px-1 flex items-center">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
-                  <span className="w-3.5 flex items-center justify-center shrink-0 mr-1">
-                    <ChevronRight className="w-3 h-3 rotate-90 text-[var(--sat-text-muted)]" />
-                  </span>
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FolderIcon />
-                  </span>
-                  <span className="truncate leading-6">Architecture</span>
-                </div>
-              </div>
-
-              {/* Active Selected File: Basalt Workspace */}
-              <div className="h-6 px-1 flex items-center pl-3">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1.5 bg-[color-mix(in_srgb,var(--sat-accent-primary)_12%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-medium cursor-pointer">
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FileIcon />
-                  </span>
-                  <span className="truncate leading-6">
-                    Basalt Workspace
-                  </span>
-                </div>
-              </div>
-
-              {/* Inactive File 1: Tantivy Search Index */}
-              <div className="h-6 px-1 flex items-center pl-3">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1.5 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FileIcon />
-                  </span>
-                  <span className="truncate leading-6">
-                    Tantivy Search Index
-                  </span>
-                </div>
-              </div>
-
-              {/* Inactive File 2: WASM Component Host */}
-              <div className="h-6 px-1 flex items-center pl-3">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1.5 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FileIcon />
-                  </span>
-                  <span className="truncate leading-6">
-                    WASM Component Host
-                  </span>
-                </div>
-              </div>
-
-              {/* Folder 4: Templates */}
-              <div className="h-6 px-1 flex items-center">
-                <div className="group flex items-center w-full h-full text-left rounded-md px-1 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
-                  <span className="w-3.5 flex items-center justify-center shrink-0 mr-1">
-                    <ChevronRight className="w-3 h-3 text-[var(--sat-text-muted)]" />
-                  </span>
-                  <span className="mr-1.5 flex items-center shrink-0">
-                    <FolderIcon />
-                  </span>
-                  <span className="truncate leading-6">Templates</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 4. Center Editor Pane (TabBar + LeafHeader + .cm-editor Surface) */}
-          <div className="col-start-3 row-span-full flex min-h-0 min-w-0 flex-col bg-[var(--sat-editor-background,var(--sat-surface-1))] overflow-hidden">
-            {/* Tab Bar — Strictly matches TabsBar.tsx */}
+          {/* tab strip / title bar */}
+          <div
+            style={{
+              gridColumn: "2 / -1",
+              gridRow: 1,
+              display: "flex",
+              alignItems: "flex-end",
+              background: "var(--sat-surface-2)",
+              borderBottom: "1px solid var(--sat-layout-divider)",
+              paddingLeft: 8,
+              gap: 2,
+            }}
+          >
             <div
-              role="tablist"
-              className="relative flex h-9 items-end gap-0 bg-[var(--sat-surface-2)] px-2"
+              className="sat-tab-active"
+              style={{
+                height: TAB,
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                padding: "0 10px",
+                color: "var(--sat-text-primary)",
+                ...ROLE.compact,
+              }}
             >
-              <div className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden">
-                <div className="flex h-full items-end gap-0 px-1">
-                  {/* Inactive Tab 1 */}
-                  <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                    <IconSitemap size={14} stroke={2} />
-                    <span className="truncate max-w-[70px]">Graph</span>
-                  </div>
+              <FileIcon />
+              <span>Basalt Workspace</span>
+              <IconX size={12} color="var(--sat-text-muted)" />
+            </div>
+            <div
+              style={{
+                height: TAB,
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                padding: "0 10px",
+                color: "var(--sat-text-muted)",
+                ...ROLE.compact,
+              }}
+            >
+              <IconSitemap size={13} />
+              <span>Architecture Drawing</span>
+            </div>
+            <div style={{ display: "grid", placeItems: "center", width: 22, height: TAB, color: "var(--sat-text-muted)" }}>
+              <IconPlus size={13} />
+            </div>
 
-                  {/* Chrome hairline separator */}
-                  <span className="h-3.5 w-px self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
+            <div style={{ flex: 1 }} />
 
-                  {/* Inactive Tab 2 */}
-                  <div className="group/item relative flex h-[34px] items-center gap-1.5 rounded-t-[6px] px-2.5 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]/70 transition-colors select-none text-xs">
-                    <IconPencil size={14} stroke={2} />
-                    <span className="truncate max-w-[90px]">
-                      Architecture Drawing
-                    </span>
-                  </div>
+            {/* window controls, 42px each — the real caption gutter */}
+            <div style={{ display: "flex", height: BAND, alignItems: "center" }}>
+              {[IconMinus, IconSquare, IconX].map((Glyph, index) => (
+                <div
+                  key={index}
+                  style={{
+                    width: 42,
+                    height: BAND,
+                    display: "grid",
+                    placeItems: "center",
+                    color: "var(--sat-text-muted)",
+                  }}
+                >
+                  <Glyph size={11} />
+                </div>
+              ))}
+            </div>
+          </div>
 
-                  {/* Active Tab — real Chrome concave fillets via .sat-tab-active */}
-                  <div className="sat-tab-active z-20 relative flex h-[34px] items-center gap-2 rounded-t-[6px] px-3 text-[var(--sat-text-primary)] font-medium select-none text-xs">
-                    <FileIcon />
-                    <span className="truncate max-w-[170px]">
-                      Basalt Workspace
-                    </span>
-                    <IconX
-                      size={12}
-                      stroke={2}
-                      className="opacity-50 hover:opacity-100 ml-0.5"
+          {/* dock */}
+          <div
+            style={{
+              gridColumn: 2,
+              gridRow: 2,
+              background: "var(--sat-surface-2)",
+              borderRight: "1px solid var(--sat-layout-divider)",
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+            }}
+          >
+            <div
+              style={{
+                height: BAND,
+                display: "flex",
+                alignItems: "center",
+                gap: 2,
+                padding: "0 8px",
+                borderBottom: "1px solid var(--sat-layout-divider)",
+              }}
+            >
+              {[
+                { icon: IconFilePlus },
+                { icon: IconFolderPlus },
+                { icon: IconSortAscending },
+                { icon: IconLayoutSidebarLeftCollapse },
+              ].map((item, index) => (
+                <div
+                  key={index}
+                  style={{
+                    width: 26,
+                    height: 24,
+                    display: "grid",
+                    placeItems: "center",
+                    borderRadius: 5,
+                    background: index === 0 ? "var(--sat-surface-3)" : "transparent",
+                    color: index === 0 ? "var(--sat-text-primary)" : "var(--sat-text-muted)",
+                  }}
+                >
+                  <item.icon size={14} />
+                </div>
+              ))}
+            </div>
+
+            <div style={{ padding: "0 6px", display: "flex", flexDirection: "column", gap: 1 }}>
+              {TREE.map((node) => (
+                <div
+                  key={node.label}
+                  style={{
+                    height: ROW,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    paddingLeft: 6 + node.depth * 16,
+                    paddingRight: 6,
+                    borderRadius: 5,
+                    background: "selected" in node ? "color-mix(in srgb, var(--sat-accent-primary) 14%, var(--sat-surface-2))" : "transparent",
+                    color:
+                      "selected" in node
+                        ? "var(--sat-text-primary)"
+                        : node.kind === "folder"
+                          ? "var(--sat-text-secondary)"
+                          : "var(--sat-text-muted)",
+                    fontWeight: "selected" in node ? 600 : 400,
+                    ...ROLE.body,
+                  }}
+                >
+                  {node.kind === "folder" ? (
+                    <IconChevronRight
+                      size={11}
+                      style={{ transform: "open" in node && node.open ? "rotate(90deg)" : undefined, flexShrink: 0 }}
                     />
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -bottom-[1px] inset-x-0 h-[2.5px] bg-[var(--sat-editor-background)] z-30"
-                    />
-                  </div>
-
-                  <span className="text-[var(--sat-text-muted)] px-1.5 pb-1 text-sm opacity-50 cursor-default">
-                    +
+                  ) : (
+                    <span style={{ width: 11, flexShrink: 0 }} />
+                  )}
+                  {node.kind === "folder" ? <FolderIcon /> : <FileIcon />}
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {node.label}
                   </span>
                 </div>
-              </div>
+              ))}
+            </div>
+          </div>
 
-              {/* Right Split Controls */}
-              <div className="ml-auto self-center flex items-center gap-1.5 text-[var(--sat-text-muted)] opacity-70 pr-1">
-                <IconColumns size={14} stroke={2} />
-                <IconDots size={14} stroke={2} />
-              </div>
+          {/* pane */}
+          <div
+            style={{
+              gridColumn: 3,
+              gridRow: 2,
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+              background: "var(--sat-editor-background)",
+            }}
+          >
+            <div
+              style={{
+                height: LEAF_HEADER,
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "0 12px",
+                borderBottom: "1px solid var(--sat-layout-divider)",
+                color: "var(--sat-text-muted)",
+                ...ROLE.compact,
+              }}
+            >
+              <IconChevronLeft size={13} />
+              <IconChevronRight size={13} style={{ opacity: 0.5 }} />
+              <span style={{ position: "absolute", left: "50%", transform: "translateX(-50%)", color: "var(--sat-text-secondary)" }}>
+                Basalt Workspace
+              </span>
+              <div style={{ flex: 1 }} />
+              <IconDots size={13} />
             </div>
 
-            {/* Leaf Header (Navigation & Breadcrumbs — matches LeafHeader.tsx) */}
-            <div className="relative flex h-8 shrink-0 items-center gap-2 bg-[var(--sat-surface-1)] px-3 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]/60 text-xs">
-              <div className="flex items-center gap-1 text-[var(--sat-text-muted)]">
-                <IconChevronLeft
-                  size={14}
-                  className="opacity-60 cursor-default"
-                />
-                <IconChevronRight
-                  size={14}
-                  className="opacity-40 cursor-default"
-                />
-              </div>
-
-              {/* Centered Note Title */}
-              <div className="absolute inset-y-0 left-1/2 flex -translate-x-1/2 items-center justify-center pointer-events-none">
-                <span className="truncate text-xs font-medium text-[var(--sat-text-primary)]">
+            <div
+              style={{
+                flex: 1,
+                minHeight: 0,
+                overflow: "hidden",
+                padding: "20px 36px",
+                fontFamily: "var(--sat-font-prose)",
+                fontSize: "var(--sat-editor-font-size)",
+                lineHeight: "var(--sat-type-leading-prose)",
+              }}
+            >
+              <div style={{ maxWidth: "var(--sat-editor-readable-width)", margin: "0 auto" }}>
+                <div
+                  style={{
+                    fontSize: "var(--sat-editor-title-size)",
+                    fontWeight: "var(--sat-editor-title-weight)",
+                    lineHeight: "var(--sat-editor-title-line-height)",
+                    color: "var(--sat-text-primary)",
+                    marginBottom: 14,
+                  }}
+                >
                   Basalt Workspace
-                </span>
-              </div>
-
-              {/* Right mode toggle + actions */}
-              <div className="ml-auto flex items-center gap-1.5 text-[var(--sat-text-muted)]">
-                <BookOpenIcon size={14} />
-                <IconDotsVertical size={14} stroke={2} />
-              </div>
-            </div>
-
-            {/* Main Editor Surface (showcases authentic Basalt features without frontmatter) */}
-            <div className="flex-1 bg-[var(--sat-editor-background,var(--sat-surface-1))] p-4 sm:p-5 flex flex-col gap-3 overflow-hidden text-xs text-[var(--sat-text-primary)]">
-              {/* Note Title (InlineTitle, ADR-016) */}
-              <div className="border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]/40 pb-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight text-[var(--sat-text-primary)]">
-                  Basalt Workspace
-                </h1>
-              </div>
-
-              {/* Prose Content (matches editor.css headings & typography) */}
-              <div className="flex flex-col gap-1 sat-type-label leading-relaxed text-[var(--sat-text-muted)]">
-                <p>
-                  Obsidian-class desktop Markdown workspace powered by
-                  Electron &amp; Rust. Engineered for sub-16ms typing latency
-                  and instant search on 25k+ notes.
+                </div>
+                <p style={{ margin: "0 0 12px", color: "var(--sat-text-primary)" }}>
+                  Obsidian-class desktop Markdown workspace powered by Electron and a Rust core,
+                  engineered for sub-16ms input latency.
                 </p>
-                <h2 className="text-xs font-semibold text-[var(--sat-editor-heading2,var(--sat-text-primary))] mt-0.5">
+                <div
+                  style={{
+                    fontSize: "var(--sat-editor-h2-size)",
+                    fontWeight: "var(--sat-editor-h2-weight)",
+                    lineHeight: "var(--sat-editor-h2-line-height)",
+                    letterSpacing: "var(--sat-editor-h2-letter-spacing)",
+                    color: "var(--sat-editor-heading2)",
+                    margin: "18px 0 8px",
+                  }}
+                >
                   Core Architectural Features
-                </h2>
-              </div>
-
-              {/* Task Checklists (ADR-040) */}
-              <div className="flex flex-col gap-1.5 sat-type-label pl-0.5">
-                <div className="flex items-center gap-2 text-[var(--sat-text-primary)]">
-                  <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white sat-type-micro shrink-0 font-bold">
-                    <IconCheck size={10} stroke={3} />
-                  </span>
-                  <span>Single-Renderer CodeMirror 6 unified live preview</span>
                 </div>
-                <div className="flex items-center gap-2 text-[var(--sat-text-primary)]">
-                  <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white sat-type-micro shrink-0 font-bold">
-                    <IconCheck size={10} stroke={3} />
-                  </span>
-                  <span>
-                    Tantivy native full-text & Nucleo fuzzy search indexing
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-[var(--sat-text-muted)]">
-                  <span className="w-3.5 h-3.5 rounded border border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)] shrink-0" />
-                  <span>
-                    Bidirectional link graph with WASM force simulation
-                  </span>
-                </div>
-              </div>
-
-              {/* Syntax-Highlighted Code Block (.cm-live-code + .sat-syntax-*) */}
-              <div className="cm-live-code rounded-lg p-2.5 bg-[var(--sat-editor-code-bg,var(--sat-surface-2))] border border-[var(--sat-layout-divider,var(--sat-layout-border))] font-mono sat-type-micro leading-snug flex flex-col gap-0.5">
-                <div>
-                  <span className="sat-syntax-keyword text-[var(--sat-syntax-keyword,#c678dd)] font-semibold">
-                    const
-                  </span>{" "}
-                  <span className="sat-syntax-variable text-[var(--sat-syntax-variable,#e06c75)]">
-                    vault
-                  </span>{" "}
-                  <span className="sat-syntax-operator text-[var(--sat-syntax-operator,#abb2bf)]">
-                    =
-                  </span>{" "}
-                  <span className="sat-syntax-keyword text-[var(--sat-syntax-keyword,#c678dd)]">
-                    await
-                  </span>{" "}
-                  <span className="sat-syntax-function text-[var(--sat-syntax-function,#61afef)]">
-                    openVault
-                  </span>
-                  <span className="sat-syntax-punctuation text-[var(--sat-syntax-punctuation,#abb2bf)]">
-                    (
-                  </span>
-                  <span className="sat-syntax-string text-[var(--sat-syntax-string,#98c379)]">
-                    "~/Notes"
-                  </span>
-                  <span className="sat-syntax-punctuation text-[var(--sat-syntax-punctuation,#abb2bf)]">
-                    )
-                  </span>
-                  ;
-                </div>
-                <div>
-                  <span className="sat-syntax-keyword text-[var(--sat-syntax-keyword,#c678dd)] font-semibold">
-                    const
-                  </span>{" "}
-                  <span className="sat-syntax-variable text-[var(--sat-syntax-variable,#e06c75)]">
-                    hits
-                  </span>{" "}
-                  <span className="sat-syntax-operator text-[var(--sat-syntax-operator,#abb2bf)]">
-                    =
-                  </span>{" "}
-                  <span className="sat-syntax-variable text-[var(--sat-syntax-variable,#e06c75)]">
-                    vault
-                  </span>
-                  <span className="sat-syntax-punctuation text-[var(--sat-syntax-punctuation,#abb2bf)]">
-                    .
-                  </span>
-                  <span className="sat-syntax-function text-[var(--sat-syntax-function,#61afef)]">
-                    search
-                  </span>
-                  <span className="sat-syntax-punctuation text-[var(--sat-syntax-punctuation,#abb2bf)]">
-                    (
-                  </span>
-                  <span className="sat-syntax-string text-[var(--sat-syntax-string,#98c379)]">
-                    "sub-16ms"
-                  </span>
-                  <span className="sat-syntax-punctuation text-[var(--sat-syntax-punctuation,#abb2bf)]">
-                    )
-                  </span>
-                  ;
-                </div>
-                <div className="sat-syntax-comment text-[var(--sat-syntax-comment,#5c6370)] italic opacity-75 mt-0.5">
-                  // Native Rust search engine with sub-150ms recall on 25k
-                  notes
+                <ul style={{ margin: "0 0 14px", paddingLeft: 2, listStyle: "none", color: "var(--sat-text-primary)" }}>
+                  {[
+                    ["Single-Renderer", " CodeMirror 6 unified live preview"],
+                    ["Tantivy", " native full-text and Nucleo fuzzy search"],
+                    ["WASM", " force simulation for the link graph"],
+                  ].map(([name, rest]) => (
+                    <li key={name} style={{ marginBottom: 4, paddingLeft: 16, textIndent: -16 }}>
+                      <span style={{ color: "var(--sat-list-bullet-color)", display: "inline-block", width: 16 }}>•</span>
+                      <strong style={{ fontWeight: 600 }}>{name}</strong>
+                      {rest}
+                    </li>
+                  ))}
+                </ul>
+                <div
+                  style={{
+                    background: "var(--sat-editor-code-bg)",
+                    border: "1px solid var(--sat-layout-divider)",
+                    borderRadius: 7,
+                    padding: "10px 12px",
+                    fontFamily: "var(--sat-font-mono)",
+                    fontSize: "var(--sat-type-compact)",
+                    lineHeight: 1.55,
+                    color: "var(--sat-text-secondary)",
+                  }}
+                >
+                  <div>
+                    <span style={{ color: "var(--sat-syntax-keyword)" }}>const</span> vault ={" "}
+                    <span style={{ color: "var(--sat-syntax-keyword)" }}>await</span> openVault(
+                    <span style={{ color: "var(--sat-syntax-string)" }}>"~/Notes"</span>);
+                  </div>
+                  <div style={{ color: "var(--sat-syntax-comment)" }}>
+                    // Native Rust search — sub-150ms recall on 25k notes
+                  </div>
                 </div>
               </div>
+            </div>
 
-              {/* Note Callout */}
-              <div className="border-l-2 border-[var(--sat-accent-primary)] pl-2.5 py-1.5 bg-[var(--sat-surface-2)]/60 sat-type-micro text-[var(--sat-text-primary)] rounded-r-md flex items-center gap-2">
-                <IconInfoCircle
-                  size={14}
-                  stroke={2}
-                  className="text-[var(--sat-accent-primary)] shrink-0"
+            <div
+              style={{
+                height: STATUS,
+                display: "flex",
+                alignItems: "center",
+                gap: 14,
+                padding: "0 12px",
+                background: "var(--sat-surface-2)",
+                borderTop: "1px solid var(--sat-layout-divider)",
+                color: "var(--sat-text-muted)",
+                ...ROLE.label,
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: "var(--sat-state-success)",
+                  }}
                 />
-                <span>
-                  Zero-AST SIMD scanner & decoupled background indexing
-                  (ADR-034/046).
-                </span>
-              </div>
+                Ready
+              </span>
+              <span>358 words</span>
+              <span>2,517 characters</span>
+              <div style={{ flex: 1 }} />
+              <span>Ln 14, Col 2</span>
+              <span>UTF-8</span>
             </div>
           </div>
         </div>
-
-        {/* ── Status Bar / Palette Swatches (StatusBar.tsx exact classes) ── */}
-        <footer
-          data-basalt-status-bar=""
-          className="h-6 w-full shrink-0 flex items-center justify-between px-3 bg-[var(--sat-surface-1)] border-t border-[var(--sat-layout-border)] sat-type-micro text-[var(--sat-text-secondary)] select-none z-10"
-        >
-          <div className="flex items-center gap-3">
-            <span className="text-[var(--sat-state-success,#10b981)] flex items-center gap-1 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--sat-state-success,#10b981)]" />
-              Ready
-            </span>
-            <span className="text-[var(--sat-text-muted)]">358 words</span>
-            <span className="text-[var(--sat-text-muted)]">
-              2,517 characters
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3 text-[var(--sat-text-muted)]">
-            <span>Ln 14, Col 2</span>
-            <span>UTF-8</span>
-            {/* 4-Color Palette Swatch Dots */}
-            <div
-              className="flex items-center gap-1 ml-1"
-              title="Theme colorway swatches"
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-full border border-black/20"
-                style={{ backgroundColor: "var(--sat-surface-1)" }}
-              />
-              <span
-                className="w-2.5 h-2.5 rounded-full border border-black/20"
-                style={{ backgroundColor: "var(--sat-surface-2)" }}
-              />
-              <span
-                className="w-2.5 h-2.5 rounded-full border border-black/20"
-                style={{ backgroundColor: "var(--sat-accent-primary)" }}
-              />
-              <span
-                className="w-2.5 h-2.5 rounded-full border border-black/20"
-                style={{ backgroundColor: "var(--sat-text-primary)" }}
-              />
-            </div>
-          </div>
-        </footer>
-      </Button>
+      </button>
     );
   },
-  (prev, next) =>
-    prev.theme.id === next.theme.id && prev.isSelected === next.isSelected,
 );
+
+ThemePreviewCard.displayName = "ThemePreviewCard";

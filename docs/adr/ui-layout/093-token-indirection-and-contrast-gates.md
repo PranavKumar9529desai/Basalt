@@ -33,23 +33,31 @@ as correct as the author's patience. Nothing in the build could notice.
    stylesheet carries the indirection, so an override propagates down the chain.
    `--sat-editor-heading1` is now `var(--sat-text-primary)` — the same rule
    Obsidian encodes as `--h1-color: inherit`.
-2. **JS readers that cross a document boundary keep working unchanged.**
+2. **Aliases are also declared on `[data-theme]`.** A custom property's computed
+   value is substituted where it is *declared*, so a role declared only on `:root`
+   freezes to the root palette — a preview card, a split preview or any themed
+   subtree would render the live theme's headings and tags, not the previewed
+   theme's. `build.ts` therefore repeats the alias declarations (only the
+   `var(--sat-…)` values, never the literals) in a `[data-theme]` block emitted
+   *before* the per-theme blocks, so a real theme override still wins.
+
+3. **JS readers that cross a document boundary keep working unchanged.**
    Verified in Chromium rather than assumed: `getComputedStyle(root)
    .getPropertyValue("--sat-editor-heading1")` returns the *substituted* value
    (`#222222` under a light theme), because the computed value of a custom
    property has its `var()` references resolved. The two consumers that read
    tokens from JS — the drawing export surface colour and the sandboxed plugin
    iframe theme push — therefore need no new resolver, and none was added.
-3. **Two gate families run inside `build.ts` and fail the build:**
+4. **Two gate families run inside `build.ts` and fail the build:**
    - **Contrast** — APCA Lc for 39 declared role pairs, `minimum` (hard) and
      `preferred` (target). Headings gate against the same floors as body text.
    - **Depth** — CIE ΔL* for 3 surface steps, because APCA is a text metric and
      reports ≈0 between panels that are plainly distinguishable.
-4. **Floors are calibrated against shipping products, not invented.** Obsidian
+5. **Floors are calibrated against shipping products, not invented.** Obsidian
    1.14.4 dark body measures Lc 82.6 / muted 59.6 / faint 21.5; VS Code Dark+
    body 78.7 with syntax 39–82; GitHub Dark syntax 44–78. A floor above what the
    reference products achieve would reject good palettes.
-5. **`contrast-baseline.json` is a ratchet, not a waiver.** Pre-existing
+6. **`contrast-baseline.json` is a ratchet, not a waiver.** Pre-existing
    sub-floor pairs are recorded so the gate could land before the palettes are
    regenerated; the build fails when a pair is new or drops below its recorded
    value. The file may only shrink.
