@@ -210,8 +210,8 @@ export class FloatingToolbarPlugin implements PluginValue {
   private onWindowMouseDown: (e: MouseEvent) => void;
   private onWindowMouseUp: (e: MouseEvent) => void;
   private onWindowContextMenu: (e: MouseEvent) => void;
+  private onWindowKeyDown: (e: KeyboardEvent) => void;
   private activePopover: HTMLDivElement | null = null;
-
   constructor(view: EditorView) {
     this.view = view;
     this.dom = document.createElement("div");
@@ -256,12 +256,19 @@ export class FloatingToolbarPlugin implements PluginValue {
       this.closePopover();
     };
 
+    this.onWindowKeyDown = () => {
+      if (this.dom.style.display !== "none") {
+        this.dom.style.display = "none";
+        this.closePopover();
+      }
+    };
+
     if (typeof window !== "undefined") {
       window.addEventListener("mousedown", this.onWindowMouseDown, true);
       window.addEventListener("mouseup", this.onWindowMouseUp, true);
       window.addEventListener("contextmenu", this.onWindowContextMenu, true);
+      window.addEventListener("keydown", this.onWindowKeyDown, true);
     }
-
     view.dom.appendChild(this.dom);
     this.updatePosition();
   }
@@ -385,21 +392,32 @@ export class FloatingToolbarPlugin implements PluginValue {
         this.closePopover();
         return;
       }
+
+      // If selection changed without pointer drag (keyboard selection), dismiss toolbar
+      if (update.selectionSet) {
+        const isPointer = update.transactions.some((tr) =>
+          tr.isUserEvent("select.pointer")
+        );
+        if (!isPointer && update.docChanged) {
+          this.dom.style.display = "none";
+          this.closePopover();
+          return;
+        }
+      }
+
       this.view.requestMeasure({
-        read: () => null,
-        write: () => this.updatePosition(),
+        read: () => this.measurePosition(),
+        write: (coords) => {
+          if (coords) this.applyPosition(coords);
+        },
       });
       this.updatePosition();
     }
   }
 
-  updatePosition(): void {
+  private measurePosition(): { top: number; left: number } | null {
     const sel = this.view.state.selection.main;
-    if (sel.empty) {
-      this.dom.style.display = "none";
-      this.closePopover();
-      return;
-    }
+    if (sel.empty) return null;
 
     let coords: { top: number; bottom: number; left: number; right: number } | null = null;
     let toCoordsBottom: number | null = null;
@@ -410,7 +428,7 @@ export class FloatingToolbarPlugin implements PluginValue {
       coords = headCoords ?? fromCoords ?? toCoords;
       if (toCoords) toCoordsBottom = toCoords.bottom;
     } catch {
-      // In headless/test environments coordsAtPos can throw when unmeasured
+      // Headless / unmeasured test fallback
     }
     const editorRect = this.view.dom.getBoundingClientRect?.() ?? {
       top: 0,
@@ -433,11 +451,27 @@ export class FloatingToolbarPlugin implements PluginValue {
       top = bottom - editorRect.top + 8;
     }
 
-    this.dom.style.top = `${Math.max(0, Math.round(top))}px`;
-    this.dom.style.left = `${Math.max(4, Math.round(left))}px`;
-    this.dom.style.display = "inline-flex";
+    return {
+      top: Math.max(0, Math.round(top)),
+      left: Math.max(4, Math.round(left)),
+    };
+  }
 
+  private applyPosition(coords: { top: number; left: number }): void {
+    this.dom.style.top = `${coords.top}px`;
+    this.dom.style.left = `${coords.left}px`;
+    this.dom.style.display = "inline-flex";
     this.updateButtonsState();
+  }
+
+  updatePosition(): void {
+    const coords = this.measurePosition();
+    if (coords) {
+      this.applyPosition(coords);
+    } else {
+      this.dom.style.display = "none";
+      this.closePopover();
+    }
   }
 
   destroy(): void {
@@ -445,6 +479,7 @@ export class FloatingToolbarPlugin implements PluginValue {
       window.removeEventListener("mousedown", this.onWindowMouseDown, true);
       window.removeEventListener("mouseup", this.onWindowMouseUp, true);
       window.removeEventListener("contextmenu", this.onWindowContextMenu, true);
+      window.removeEventListener("keydown", this.onWindowKeyDown, true);
     }
     this.closePopover();
     this.dom.remove();

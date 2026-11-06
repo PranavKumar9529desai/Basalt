@@ -200,6 +200,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         autoPairBrackets: getSetting("autoPairBrackets"),
         showLineNumbers: getSetting("showLineNumbers"),
         readableLineLength: getSetting("readableLineLength"),
+        showFloatingToolbar: getSetting("showFloatingToolbar") ?? false,
       }),
       onEditorSettingsChanged: (cb) =>
         useSettingsStore.subscribe((state) => {
@@ -208,6 +209,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
             autoPairBrackets: state.values.autoPairBrackets as boolean,
             showLineNumbers: state.values.showLineNumbers as boolean,
             readableLineLength: state.values.readableLineLength as boolean,
+            showFloatingToolbar: Boolean(state.values.showFloatingToolbar),
           });
         }),
       renameNote: ws.renameNote,

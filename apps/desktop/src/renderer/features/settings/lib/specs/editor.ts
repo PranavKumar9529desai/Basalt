@@ -52,6 +52,13 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     keywords: ["auto pair", "brackets", "quotes"],
   },
   {
+    key: "showFloatingToolbar",
+    name: "Show floating formatting toolbar",
+    description: "Display floating toolbar when selecting text with mouse.",
+    type: "toggle",
+    keywords: ["toolbar", "formatting", "selection"],
+  },
+  {
     key: "tabSize",
     name: "Tab indent size",
     description: "Number of spaces per indentation level.",

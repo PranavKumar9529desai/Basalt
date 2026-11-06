@@ -121,4 +121,14 @@ describe("Outliner keymap (list subtree operations)", () => {
     // default Mod-Enter (insertBlankLine) runs — no checkbox added
     expect(view.state.doc.toString()).not.toContain("[");
   });
+
+  it("moves multiple selected sibling items together past a sibling", () => {
+    const doc = "- a\n- b\n- c\n- d";
+    // Select across "- b" and "- c" (from pos 4 to 11)
+    const { view } = buildEditor(doc, 4);
+    view.dispatch({ selection: { anchor: 4, head: 11 } });
+    const prevented = dispatchKey(view, "ArrowUp", { alt: true });
+    expect(prevented).toBe(true);
+    expect(view.state.doc.toString()).toBe("- b\n- c\n- a\n- d");
+  });
 });

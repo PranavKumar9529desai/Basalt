@@ -1408,7 +1408,8 @@ export class EditorController {
       prev.tabSize === settings.tabSize &&
       prev.autoPairBrackets === settings.autoPairBrackets &&
       prev.showLineNumbers === settings.showLineNumbers &&
-      prev.readableLineLength === settings.readableLineLength
+      prev.readableLineLength === settings.readableLineLength &&
+      prev.showFloatingToolbar === settings.showFloatingToolbar
     ) {
       return;
     }

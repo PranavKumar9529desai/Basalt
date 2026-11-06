@@ -7,7 +7,10 @@ import { EditorSelection, type SelectionRange } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
-
+import {
+  DEFAULT_EDITOR_SETTINGS,
+  type EditorSettings,
+} from "../../src/editor-settings";
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 }
@@ -17,11 +20,17 @@ let activeView: EditorView | null = null;
 export function buildKeymapEditor(
   doc: string,
   selection?: EditorSelection | { anchor: number; head?: number } | number,
+  settings?: Partial<EditorSettings>,
 ) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
 
   const groups = createEditorExtensionGroups({
+    settings: {
+      ...DEFAULT_EDITOR_SETTINGS,
+      showFloatingToolbar: true,
+      ...settings,
+    },
     onFetchLinks: async () => [],
     onFetchTags: async () => [],
     onOpenLink: () => {},

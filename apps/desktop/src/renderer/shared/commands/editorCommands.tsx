@@ -15,8 +15,19 @@
  * ADR-031 §3 seam: editor-scoped commands live here; rich-table commands in
  * tableCommands.tsx; dev/benchmark harnesses in devBenchmarks.ts.
  */
-import { selectAll } from "@codemirror/commands";
-import { openSearchPanel } from "@codemirror/search";
+import {
+  copyLineDown,
+  copyLineUp,
+  deleteLine,
+  insertBlankLine,
+  selectAll,
+  selectParentSyntax,
+} from "@codemirror/commands";
+import {
+  openSearchPanel,
+  selectNextOccurrence,
+  selectSelectionMatches,
+} from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import {
@@ -708,6 +719,69 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: {
       group: "clipboard",
       order: 5,
+    },
+  },
+  {
+    id: "editor:delete-line",
+    name: "Delete line",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) deleteLine(view);
+    },
+  },
+  {
+    id: "editor:duplicate-line-up",
+    name: "Duplicate line up",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) copyLineUp(view);
+    },
+  },
+  {
+    id: "editor:duplicate-line-down",
+    name: "Duplicate line down",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) copyLineDown(view);
+    },
+  },
+  {
+    id: "editor:insert-line-below",
+    name: "Insert line below",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) insertBlankLine(view);
+    },
+  },
+  {
+    id: "editor:select-parent-syntax",
+    name: "Expand selection",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) selectParentSyntax(view);
+    },
+  },
+  {
+    id: "editor:select-next-occurrence",
+    name: "Select next occurrence",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) selectNextOccurrence(view);
+    },
+  },
+  {
+    id: "editor:select-all-occurrences",
+    name: "Select all occurrences",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) selectSelectionMatches(view);
     },
   },
 ];

@@ -232,4 +232,13 @@ describe("Floating Editing Toolbar on Text Selection (T3)", () => {
     // top (120) - 36 - 8 = 76px
     expect(toolbar?.style.top).toBe("76px");
   });
+
+  it("instantly hides toolbar when user presses a key", () => {
+    const { view } = buildEditor("Hello world", { anchor: 0, head: 5 });
+    const toolbar = view.dom.querySelector<HTMLElement>(".cm-floating-toolbar");
+    expect(toolbar?.style.display).toBe("inline-flex");
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(toolbar?.style.display).toBe("none");
+  });
 });

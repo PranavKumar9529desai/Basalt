@@ -10,6 +10,7 @@ import { closeBrackets } from "@codemirror/autocomplete";
 import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
+import { floatingToolbarExtension } from "./input/floating-toolbar";
 
 export interface EditorSettings {
   /** "2" / "4" spaces, or "tab" (literal tabs, size 4). */
@@ -17,6 +18,7 @@ export interface EditorSettings {
   autoPairBrackets: boolean;
   showLineNumbers: boolean;
   readableLineLength: boolean;
+  showFloatingToolbar?: boolean;
 }
 
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
@@ -24,6 +26,7 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   autoPairBrackets: true,
   showLineNumbers: false,
   readableLineLength: true,
+  showFloatingToolbar: false,
 };
 
 /** One compartment for every setting applied through this module. Lives in
@@ -41,6 +44,7 @@ export function editorSettingsExtensions(
     indentUnit.of(useTab ? "\t" : " ".repeat(size)),
     ...(settings.autoPairBrackets ? [closeBrackets()] : []),
     ...(settings.showLineNumbers ? [lineNumbers()] : []),
+    ...(settings.showFloatingToolbar ? floatingToolbarExtension : []),
     // The base theme sets every content block to
     // `max-width: var(--sat-editor-readable-width, 700px)`. Overriding the
     // variable on the editor element switches the reading width off without

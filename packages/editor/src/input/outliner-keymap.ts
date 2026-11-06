@@ -148,23 +148,38 @@ function siblingsOf(item: SyntaxNode): SyntaxNode[] {
   return items;
 }
 
-/** The cursor's list item with its adjacent siblings; null off-list. */
-function cursorItemWithNeighbors(state: EditorState): {
-  item: SyntaxNode;
+/** The cursor or selection's list items with adjacent sibling; null off-list. */
+function selectedItemsWithNeighbors(state: EditorState): {
+  first: SyntaxNode;
+  last: SyntaxNode;
   prev: SyntaxNode | null;
   next: SyntaxNode | null;
 } | null {
-  const item = listItemAt(state, state.selection.main.head);
-  if (!item) return null;
-  const siblings = siblingsOf(item);
-  const idx = siblings.findIndex(
-    (s) => s.from === item.from && s.to === item.to,
+  const sel = state.selection.main;
+  const firstItem = listItemAt(state, sel.from);
+  const lastItem = sel.empty
+    ? firstItem
+    : listItemAt(state, Math.max(sel.from, sel.to - 1));
+  if (!firstItem || !lastItem) return null;
+
+  // Verify both items belong to the same parent list by checking parent node span
+  const p1 = firstItem.parent;
+  const p2 = lastItem.parent;
+  if (!p1 || !p2 || p1.from !== p2.from || p1.to !== p2.to) return null;
+  const siblings = siblingsOf(firstItem);
+  const firstIdx = siblings.findIndex(
+    (s) => s.from === firstItem.from && s.to === firstItem.to,
   );
-  if (idx < 0) return null;
+  const lastIdx = siblings.findIndex(
+    (s) => s.from === lastItem.from && s.to === lastItem.to,
+  );
+  if (firstIdx < 0 || lastIdx < 0 || firstIdx > lastIdx) return null;
+
   return {
-    item,
-    prev: idx > 0 ? siblings[idx - 1] : null,
-    next: idx < siblings.length - 1 ? siblings[idx + 1] : null,
+    first: firstItem,
+    last: lastItem,
+    prev: firstIdx > 0 ? siblings[firstIdx - 1] : null,
+    next: lastIdx < siblings.length - 1 ? siblings[lastIdx + 1] : null,
   };
 }
 
@@ -192,51 +207,61 @@ function dedentItem(view: EditorView): boolean {
   return true;
 }
 
-/** Swap two sibling item blocks (subtrees included), keeping the cursor on
- * the same character of the moved item. */
+/** Swap a block of list items (subtrees included) with a sibling item block,
+ * preserving the selection bounds. */
 function swapItemBlocks(
   view: EditorView,
-  item: SyntaxNode,
+  first: SyntaxNode,
+  last: SyntaxNode,
   other: SyntaxNode,
 ): boolean {
   const { state } = view;
-  const head = state.selection.main.head;
-  const a = subtreeBounds(state, item);
+  const aFrom = subtreeBounds(state, first).from;
+  const aTo = subtreeBounds(state, last).to;
   const b = subtreeBounds(state, other);
-  const aText = state.doc.sliceString(a.from, a.to);
+  const aText = state.doc.sliceString(aFrom, aTo);
   const bText = state.doc.sliceString(b.from, b.to);
-  const otherFirst = other.from < item.from;
+  const otherFirst = other.from < aFrom;
   const sep = state.doc.sliceString(
-    otherFirst ? b.to : a.to,
-    otherFirst ? a.from : b.from,
+    otherFirst ? b.to : aTo,
+    otherFirst ? aFrom : b.from,
   );
   const insert = otherFirst
     ? `${aText}${sep}${bText}`
     : `${bText}${sep}${aText}`;
-  const from = otherFirst ? b.from : a.from;
-  const to = otherFirst ? a.to : b.to;
-  const offset = head - a.from;
-  const anchor = otherFirst
-    ? b.from + offset
-    : a.from + bText.length + sep.length + offset;
-  view.dispatch({ changes: { from, to, insert }, selection: { anchor } });
+  const from = otherFirst ? b.from : aFrom;
+  const to = otherFirst ? aTo : b.to;
+
+  const sel = state.selection.main;
+  const anchorOffset = sel.anchor - aFrom;
+  const headOffset = sel.head - aFrom;
+  const newAnchor = otherFirst
+    ? b.from + anchorOffset
+    : aFrom + bText.length + sep.length + anchorOffset;
+  const newHead = otherFirst
+    ? b.from + headOffset
+    : aFrom + bText.length + sep.length + headOffset;
+
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: newAnchor, head: newHead },
+  });
   return true;
 }
 
-/** Mod-Shift-ArrowUp — move the item up past its previous sibling. */
+/** Mod-Shift-ArrowUp — move the item (or selected items) up past its previous sibling. */
 function moveItemUp(view: EditorView): boolean {
-  const ctx = cursorItemWithNeighbors(view.state);
+  const ctx = selectedItemsWithNeighbors(view.state);
   if (!ctx || !ctx.prev) return false;
-  return swapItemBlocks(view, ctx.item, ctx.prev);
+  return swapItemBlocks(view, ctx.first, ctx.last, ctx.prev);
 }
 
-/** Mod-Shift-ArrowDown — move the item down past its next sibling. */
+/** Mod-Shift-ArrowDown — move the item (or selected items) down past its next sibling. */
 function moveItemDown(view: EditorView): boolean {
-  const ctx = cursorItemWithNeighbors(view.state);
+  const ctx = selectedItemsWithNeighbors(view.state);
   if (!ctx || !ctx.next) return false;
-  return swapItemBlocks(view, ctx.item, ctx.next);
+  return swapItemBlocks(view, ctx.first, ctx.last, ctx.next);
 }
-
 function toggleTaskCheckbox(view: EditorView): boolean {
   const { state } = view;
   const line = state.doc.lineAt(state.selection.main.head);

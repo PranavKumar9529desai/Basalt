@@ -148,6 +148,8 @@ const DEFAULTS = {
   foldHeading: true as boolean,
   /** Auto-close brackets and markdown formatting pairs (Editor). */
   autoPairBrackets: true as boolean,
+  /** Show floating formatting toolbar on text selection (Editor). */
+  showFloatingToolbar: false as boolean,
   /** Indentation unit: 2 spaces, 4 spaces, or a tab (Editor). */
   tabSize: "2" as "2" | "4" | "tab",
   /** Vim modal editing keybindings (Editor). */
@@ -227,6 +229,7 @@ const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
   "showLineNumbers",
   "foldHeading",
   "autoPairBrackets",
+  "showFloatingToolbar",
   "vimMode",
   "tabSize",
   "tabWidth",

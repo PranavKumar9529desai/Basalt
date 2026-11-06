@@ -1,0 +1,289 @@
+import { EditorSelection, Prec, type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { trimSelectionBounds } from "./formatting";
+
+export interface DelimiterPair {
+  open: string;
+  close: string;
+}
+
+const SELECTION_WRAP_PAIRS: Record<string, DelimiterPair> = {
+  "(": { open: "(", close: ")" },
+  "[": { open: "[", close: "]" },
+  "{": { open: "{", close: "}" },
+  "<": { open: "<", close: ">" },
+  '"': { open: '"', close: '"' },
+  "'": { open: "'", close: "'" },
+  "`": { open: "`", close: "`" },
+  "*": { open: "*", close: "*" },
+  "_": { open: "_", close: "_" },
+  "~": { open: "~~", close: "~~" },
+  "=": { open: "==", close: "==" },
+  "$": { open: "$", close: "$" },
+  "%": { open: "%%", close: "%%" },
+};
+
+/**
+ * Delimiter Engine (ADR-Obsidian Parity):
+ * Intercepts text insertion via EditorView.inputHandler to provide:
+ * 1. Safe delimiter selection wrapping across multi-cursor ranges (trims whitespace for CommonMark flanking).
+ * 2. Compounding wikilink wrapping: typing `[` on `[selection]` upgrades to `[[selection]]`.
+ * 3. Multi-line code fence wrapping: typing ` ` ` on multi-line selection wraps in triple backticks.
+ * 4. Symmetric markdown auto-pairing without the CodeMirror 6 "bold lockout" skip-over bug.
+ * 5. Type-through skip-over when typing closing delimiters.
+ */
+export const delimiterEngineExtension: Extension = Prec.high(
+  EditorView.inputHandler.of((view, from, to, text) => {
+    // 1. Guard against active IME / CJK / dead-key composition sessions
+    if (view.composing) return false;
+
+    const { state } = view;
+    const hasSelection = state.selection.ranges.some((r) => !r.empty);
+
+    // ==========================================
+    // CASE A: SELECTION WRAPPING
+    // ==========================================
+    if (hasSelection) {
+      const pair = SELECTION_WRAP_PAIRS[text];
+      if (!pair) return false;
+
+      const doc = state.doc;
+      let handledAny = false;
+
+      const tr = state.changeByRange((range) => {
+        if (range.empty) {
+          // In mixed multi-cursor selections, collapsed cursors pair or skip
+          return { range };
+        }
+
+        // --- Specialized Wrap 1: Wikilink compounding ---
+        // Typing `[` over `[selection]` or when inner text is selected inside `[...]`
+        if (text === "[") {
+          const isSingleLine =
+            doc.lineAt(range.from).number === doc.lineAt(range.to).number;
+          if (isSingleLine) {
+            // Check if selection itself includes brackets: e.g. `[My Note]`
+            const selText = doc.sliceString(range.from, range.to);
+            if (selText.startsWith("[") && selText.endsWith("]") && selText.length >= 2) {
+              handledAny = true;
+              return {
+                changes: [
+                  { from: range.from, insert: "[" },
+                  { from: range.to, insert: "]" },
+                ],
+                range: EditorSelection.range(range.from + 1, range.to + 1),
+              };
+            }
+
+            // Check if selection is inside brackets: e.g. `[` + `My Note` + `]`
+            const charBefore = range.from > 0 ? doc.sliceString(range.from - 1, range.from) : "";
+            const charAfter = range.to < doc.length ? doc.sliceString(range.to, range.to + 1) : "";
+            if (charBefore === "[" && charAfter === "]") {
+              handledAny = true;
+              return {
+                changes: [
+                  { from: range.from - 1, insert: "[" },
+                  { from: range.to + 1, insert: "]" },
+                ],
+                range: EditorSelection.range(range.from, range.to),
+              };
+            }
+          }
+        }
+
+        // --- Specialized Wrap 2: Multi-line code fence wrap ---
+        if (text === "`" && doc.lineAt(range.from).number !== doc.lineAt(range.to).number) {
+          const startLine = doc.lineAt(range.from);
+          const endLine = doc.lineAt(range.to);
+          handledAny = true;
+          return {
+            changes: [
+              { from: startLine.from, insert: "```\n" },
+              { from: endLine.to, insert: "\n```" },
+            ],
+            range: EditorSelection.range(
+              startLine.from + 4,
+              endLine.to + 4,
+            ),
+          };
+        }
+
+        // --- Standard Wrap: CommonMark whitespace-trimmed inline wrap ---
+        const trimmed = trimSelectionBounds(doc, range.from, range.to);
+        if (trimmed.from >= trimmed.to) {
+          // Entire selection is whitespace — do not format empty space
+          return { range };
+        }
+
+        handledAny = true;
+        return {
+          changes: [
+            { from: trimmed.from, insert: pair.open },
+            { from: trimmed.to, insert: pair.close },
+          ],
+          range: EditorSelection.range(
+            trimmed.from + pair.open.length,
+            trimmed.to + pair.open.length,
+          ),
+        };
+      });
+
+      if (handledAny) {
+        view.dispatch(tr, {
+          userEvent: "input.wrap",
+          scrollIntoView: true,
+        });
+        return true;
+      }
+      return false;
+    }
+
+    // ==========================================
+    // CASE B: COLLAPSED CURSOR AUTO-PAIRING & SKIP-OVER
+    // ==========================================
+    // Let native closeBrackets() handle plain parens, braces, and quotes
+    if (text === "(" || text === "{" || text === '"' || text === "'") {
+      return false;
+    }
+
+    // Guard: ignore multi-char insertions like paste or snippets
+    if (text.length !== 1) return false;
+
+    // Currency guard: $ followed by a digit should not auto-pair (e.g. $50)
+    if (text === "$") {
+      const after = state.doc.sliceString(from, from + 1);
+      if (/^\d/.test(after)) return false;
+    }
+
+    const doc = state.doc;
+    const charBefore = from > 0 ? doc.sliceString(from - 1, from) : "";
+    const charAfter = from < doc.length ? doc.sliceString(from, from + 1) : "";
+
+    // 1. Skip-Over (Type-Through)
+    // If typing closing character directly before it, advance cursor past it
+    if (
+      (text === ")" && charAfter === ")") ||
+      (text === "]" && charAfter === "]") ||
+      (text === "}" && charAfter === "}") ||
+      (text === "`" && charAfter === "`") ||
+      (text === '"' && charAfter === '"') ||
+      (text === "'" && charAfter === "'")
+    ) {
+      view.dispatch({
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // Skip-over for double-delimiter markdown (~~, ==, **)
+    if (
+      (text === "~" && doc.sliceString(from, from + 2) === "~~") ||
+      (text === "=" && doc.sliceString(from, from + 2) === "==") ||
+      (text === "*" && doc.sliceString(from, from + 2) === "**")
+    ) {
+      view.dispatch({
+        selection: EditorSelection.cursor(from + 2),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // 2. Wikilink auto-pair: cursor is inside `[|]`, typing `[` upgrades to `[[|]]`
+    if (text === "[" && charBefore === "[" && charAfter === "]") {
+      view.dispatch({
+        changes: [
+          { from, insert: "[" },
+          { from: from + 1, insert: "]" },
+        ],
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // 3. Bold upgrade: cursor is inside `*|*`, typing `*` upgrades to `**|**`
+    if (text === "*" && charBefore === "*" && charAfter === "*") {
+      view.dispatch({
+        changes: [
+          { from, insert: "*" },
+          { from: from + 1, insert: "*" },
+        ],
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // 4. Underscore upgrade: cursor is inside `_|_`, typing `_` upgrades to `__|__`
+    if (text === "_" && charBefore === "_" && charAfter === "_") {
+      view.dispatch({
+        changes: [
+          { from, insert: "_" },
+          { from: from + 1, insert: "_" },
+        ],
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // 5. Single markdown delimiter auto-pairing at empty cursor
+    if (text === "`") {
+      // If typing inside already closed pair: `|`
+      view.dispatch({
+        changes: { from, to, insert: "``" },
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    if (text === "~") {
+      view.dispatch({
+        changes: { from, to, insert: "~~~~" },
+        selection: EditorSelection.cursor(from + 2),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    if (text === "=") {
+      view.dispatch({
+        changes: { from, to, insert: "====" },
+        selection: EditorSelection.cursor(from + 2),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    if (text === "$") {
+      view.dispatch({
+        changes: { from, to, insert: "$$" },
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    if (text === "*") {
+      view.dispatch({
+        changes: { from, to, insert: "**" },
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    if (text === "_") {
+      view.dispatch({
+        changes: { from, to, insert: "__" },
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    return false;
+  })
+);
