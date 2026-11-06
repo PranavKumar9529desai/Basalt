@@ -310,6 +310,41 @@ function applyToLineStart(view: EditorView, prefix: string) {
   }
   view.focus();
 }
+function toggleBlockquote(view: EditorView) {
+  if (!isEditorEditable()) return;
+  const { doc, selection } = view.state;
+  const changes: Array<{ from: number; to?: number; insert: string }> = [];
+
+  for (const range of selection.ranges) {
+    const startLine = doc.lineAt(range.from).number;
+    const endLine = doc.lineAt(range.to).number;
+
+    let allQuoted = true;
+    for (let l = startLine; l <= endLine; l++) {
+      if (!/^>\s?/.test(doc.line(l).text)) {
+        allQuoted = false;
+        break;
+      }
+    }
+
+    for (let l = startLine; l <= endLine; l++) {
+      const line = doc.line(l);
+      if (allQuoted) {
+        const match = line.text.match(/^>\s?/);
+        if (match) {
+          changes.push({ from: line.from, to: line.from + match[0].length, insert: "" });
+        }
+      } else {
+        changes.push({ from: line.from, insert: "> " });
+      }
+    }
+  }
+
+  if (changes.length > 0) {
+    view.dispatch({ changes, scrollIntoView: true, userEvent: "format.blockquote" });
+  }
+  view.focus();
+}
 
 
 interface EditorCommandDef extends CommandGuardOptions {
@@ -800,7 +835,7 @@ const editorCommands: EditorCommandDef[] = [
     category: "Format",
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) applyToLineStart(view, "> ");
+      if (view && isEditorEditable()) toggleBlockquote(view);
     },
   },
 ];
