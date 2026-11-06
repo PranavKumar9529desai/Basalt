@@ -10,7 +10,7 @@
 import { invoke } from "@workspace/platform";
 import type { BenchServices } from "@workspace/benchmarks";
 import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
-import { routeEntry } from "../openEntry";
+import { routeEntry } from "../actions/openEntry";
 
 /** View type a bench fixture opens as; bench targets must have an in-app view. */
 async function viewTypeFor(path: string): Promise<string> {

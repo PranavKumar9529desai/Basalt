@@ -6,13 +6,13 @@ import {
   pickAndSetVault,
   switchVault,
 } from "./vaultPaletteStep";
-import { invalidateRouter } from "../routerInvalidator";
+import { invalidateRouter } from "../services/routerInvalidator";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
 }));
 
-vi.mock("../routerInvalidator", () => ({
+vi.mock("../services/routerInvalidator", () => ({
   invalidateRouter: vi.fn(),
 }));
 

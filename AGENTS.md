@@ -220,7 +220,7 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 - **Standard layout**: `lib/commands.ts` for commands; `lib/` for non-component context/helpers; named exports only (no `export default`)
 - **Shared path utilities**: always use `{ basename, dirname, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing (machine-enforced by `basalt/no-adhoc-path-parsing`)
 - **Shared formatting utilities**: use `{ formatSize, formatRelativeTimestamp, formatDateDisplay }` from `@workspace/ui` (`src/lib/format.ts`) rather than hand-rolling timestamp / relative time formats or calling impure `new Date()` directly during render
-- **Lifecycle subscriptions & disposables**: use `useDisposables()` or `DisposableStore` from `@workspace/ui` (`src/lib/disposable.ts`) for registering event listeners and host event-unsubscribe callbacks to ensure clean LIFO teardown without memory leaks
+- **Lifecycle subscriptions & disposables**: use `DisposableStore` from `@workspace/utils` (`src/disposable.ts`) for imperative teardown, and `useEventListener` (same package) for DOM listeners in React — `basalt/no-unregistered-listeners` fails the build on an unpaired `window`/`document` listener. Shortcuts and Escape-for-a-layer go through `useKeybindingScope` from `@workspace/keybindings`, never a raw window listener.
 
 ---
 
@@ -327,7 +327,8 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 | Add a shadcn primitive                | `packages/ui/src/components/ui/`                                            |
 | Shared path operations (`basename`, `dirname`, `stemOf`) | `@workspace/ui` (`src/lib/paths.ts`) |
 | Shared formatting (`formatSize`, `formatRelativeTimestamp`) | `@workspace/ui` (`src/lib/format.ts`) |
-| Lifecycle cleanup (`DisposableStore`, `useDisposables`) | `@workspace/ui` (`src/lib/disposable.ts`) |
+| Lifecycle cleanup (`DisposableStore`, `useDisposables`, `useEventListener`) | `@workspace/utils` (`src/disposable.ts`, `src/eventListener.ts`) |
+| Scoped shortcuts / Escape-in-a-layer (`useKeybindingScope`) | `@workspace/keybindings` (`src/useKeybindingScope.ts`) |
 | Add Electron host logic (window/RPC)  | `apps/desktop/src/main/`                                                               |
 | Add a renderer↔host method            | `apps/desktop/src/preload/` + `crates/basalt-napi/src/commands/router.rs`              |
 | Add tab/pane business logic           | `apps/desktop/src/renderer/features/tabs/`                                             |

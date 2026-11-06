@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useTabsStore } from "../index";
+import { useTabsStore } from "..";
 
 describe("TabsStore ephemeral state", () => {
   beforeEach(() => {

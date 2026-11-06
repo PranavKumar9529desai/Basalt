@@ -302,6 +302,11 @@ future agents, so it is enforced, not recommended.
 | `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6)                                                                                           | Any identifier matching the banned patterns, minus data-compat exemptions                                                       |
 | `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes        | In `apps/desktop/src/renderer/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                              |
 | `basalt/no-adhoc-path-parsing`                         | Manual path parsing (`.split("/").pop()`, `.lastIndexOf("/")`)                           | In `apps/desktop/src/renderer/` (use `basename`, `dirname`, `stemOf` from `@workspace/ui` instead)                                        |
+| `basalt/no-side-effects-in-barrels`                    | Bare `import "./x"` in an `index.ts` or a `routes/` entry                                                                | In `apps/desktop/src/renderer/**` (CSS and `*.contribution.ts` targets exempt)                                                  |
+| `basalt/no-getstate-in-getter`                         | A getter calling `store.getState()` (untracked read during render)                                                       | In `apps/desktop/src/renderer/**`                                                                                               |
+| `basalt/no-getstate-in-memo`                           | `getState()` in a `useMemo` factory body (nested callbacks exempt)                                                       | In `apps/desktop/src/renderer/**`. **`useCallback` is deliberately exempt** — that is the recommended pattern                  |
+| `basalt/no-unregistered-listeners`                     | A file that adds more `window`/`document` listeners than it removes (a leak)                                             | In `apps/desktop/src/renderer/**`                                                                                               |
+| `basalt/max-file-lines`                                | Non-test renderer file over 500 lines without a pinned ledger entry                                                      | `warn`; the shrink-only ledger is enforced by `scripts/check-file-budget.mjs` in `bun run lint`                                 |
 | `import/no-cycle`                                      | Module cycle > 20 hops                                                                                                   | Project module graph, multi-file                                                                                                |
 
 **Implication for agents:** never "fix" an architecture violation in code-only
@@ -311,6 +316,42 @@ CONVENTIONS discussion, and the discussion must update the rule + `.oxlintrc.jso
 together, never bypass with `eslint-disable` without a comment explaining the
 exemption. New architecture rules are added **after a real violation exists**
 (bug → codify → lint rule), never speculatively.
+
+### 2.7 Registration, listeners, and `shared/` layout
+
+Three rules that keep module evaluation predictable:
+
+**Barrels are pure.** Importing any `index.ts` (or a `routes/` entry) must not
+execute code. Command, view, and benchmark registration lives in
+`app-shell/contributions.ts`, which calls one exported `register*()` function per
+module in explicit order. That manifest is the only place the live set is
+defined, so it is greppable and boot order is deliberate (the VS Code
+`*.contribution.ts` model). Adding a registration means: export `registerX()` from
+the owning module, re-export it from that module's barrel, and list it in the
+manifest.
+
+**Listeners are disposable.** Every `window`/`document` listener must have a
+paired teardown:
+
+| Situation | Use |
+| --- | --- |
+| React component subscribing to a DOM event | `useEventListener` from `@workspace/utils` |
+| Imperative class / service | `DisposableStore#addEventListener` from `@workspace/utils` |
+| Shortcut, or "close this layer on Escape" | `useKeybindingScope` from `@workspace/keybindings` |
+| Dismissal of a popover, menu, select, or dialog | the `@workspace/ui` primitive — Base UI owns Escape precedence across nested layers |
+| Inline editing inside one focused input | a plain `onKeyDown` prop (do **not** promote it to a window listener) |
+
+A hand-written `addEventListener`/`removeEventListener` pair is acceptable only
+when the listener must be attached synchronously inside `pointerdown` (drag
+gestures), because a declarative `{ enabled }` hook attaches on the next commit
+and drops events in between.
+
+**`shared/` mirrors `features/`.** Files live in `actions/` (imperative verbs),
+`hooks/` (React orchestration), `services/` (stateful singletons/ports),
+`components/` (shell-owned chrome), `types/` (contracts), plus the existing
+`commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`.
+Only `index.ts` sits at the root. Rule of thumb: a file's folder answers "what
+kind of thing is this", not "which feature mentioned it first".
 
 ---
 

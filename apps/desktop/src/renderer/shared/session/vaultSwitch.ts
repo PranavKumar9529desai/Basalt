@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { invoke } from "@workspace/platform";
 import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
-import { flushWorkspaceSaveNow } from "../workspacePersistence";
-import { invalidateRouter } from "../routerInvalidator";
+import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
+import { invalidateRouter } from "../services/routerInvalidator";
 import { workingCopyRegistry } from "@workspace/views";
 import type { BootResult } from "../../features/vault";
 

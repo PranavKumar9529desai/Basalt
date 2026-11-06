@@ -15,11 +15,11 @@ import type { ViewProps } from "@workspace/views";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
-import { NotePickerModal } from "../components/NotePickerModal";
-import { AssetPickerModal } from "../components/AssetPickerModal";
+import { NotePickerModal } from "./NotePickerModal";
+import { AssetPickerModal } from "./AssetPickerModal";
 
 import { CanvasEdge } from "../edges/CanvasEdge";
-import { GuidelineLines } from "../components/GuidelineLines";
+import { GuidelineLines } from "./GuidelineLines";
 import { CanvasContext } from "../lib/CanvasContext";
 import { assembleNodeTypes } from "../lib/nodeKinds";
 import { setActiveCanvas } from "../lib/commands";

@@ -9,7 +9,7 @@
 // Window capture handlers so the pane works even when focus sits on a
 // non-editable element (WebKitGTK emits no native copy/paste events then).
 
-import { useEffect } from "react";
+import { useEventListener } from "@workspace/utils";
 import type { RefObject } from "react";
 import type { CanvasScene } from "../lib/scene";
 import { isEditableTarget } from "../lib/clipboard";
@@ -23,29 +23,31 @@ export function useCanvasKeyboard({
   scene,
   containerRef,
 }: UseCanvasKeyboardOptions) {
-  // Save: Ctrl+S / Cmd+S and global save actions
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+  // Save: Ctrl+S / Cmd+S and global save actions.
+  useEventListener<KeyboardEvent>(
+    typeof window === "undefined" ? null : window,
+    "keydown",
+    (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         e.stopPropagation();
         scene.saveNow();
       }
-    };
-    const handleCustomSave = () => {
-      scene.saveNow();
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    window.addEventListener("basalt:save-active", handleCustomSave);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown, true);
-      window.removeEventListener("basalt:save-active", handleCustomSave);
-    };
-  }, [scene]);
+    },
+    { capture: true },
+  );
+
+  useEventListener(
+    typeof window === "undefined" ? null : window,
+    "basalt:save-active",
+    () => scene.saveNow(),
+  );
 
   // Copy/paste: snapshot copy + paste (canvas-first, OS fallback)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+  useEventListener<KeyboardEvent>(
+    typeof window === "undefined" ? null : window,
+    "keydown",
+    (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key !== "c" && key !== "v") return;
@@ -58,22 +60,22 @@ export function useCanvasKeyboard({
       e.stopPropagation();
       if (key === "c") scene.clipboard.copy();
       else void scene.clipboard.paste();
-    };
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [scene, containerRef]);
+    },
+    { capture: true },
+  );
 
   // Clicking the pane focuses the container (capture phase) so the
   // keydown copy/paste handler above sees a target inside it.
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
+  useEventListener<PointerEvent>(
+    typeof window === "undefined" ? null : window,
+    "pointerdown",
+    (e) => {
       const dom = containerRef.current;
       if (!dom) return;
       if (!(e.target instanceof Node) || !dom.contains(e.target)) return;
       if (isEditableTarget(e.target)) return;
       dom.focus();
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    return () => window.removeEventListener("pointerdown", onPointerDown, true);
-  }, [containerRef]);
+    },
+    { capture: true },
+  );
 }

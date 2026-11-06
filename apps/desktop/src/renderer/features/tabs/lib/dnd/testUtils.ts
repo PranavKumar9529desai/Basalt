@@ -6,7 +6,7 @@ import type {
 } from "react";
 
 import { useTabsStore } from "../../store";
-import { createLeaf } from "../../lib/layoutTree";
+import { createLeaf } from "../layoutTree";
 import { useTabDnD } from "../../hooks/useTabDnD";
 
 export function dragEvent(): ReactDragEvent<HTMLElement> {

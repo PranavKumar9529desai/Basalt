@@ -1,5 +1,5 @@
 import { AssetsBrowser } from "../../features/assets";
-import { openNote } from "../../shared/workspaceActions";
+import { openNote } from "../../shared/actions/workspaceActions";
 
 /**
  * Assets view — the right dock's registered view.

@@ -3,7 +3,7 @@ import {
   resolveWeekStart,
 } from "../../features/calendar";
 import { useCalendar, openPeriodicNoteAt } from "../../shared";
-import { openNote } from "../../shared/workspaceActions";
+import { openNote } from "../../shared/actions/workspaceActions";
 import { useSetting } from "../../features/settings";
 
 /**

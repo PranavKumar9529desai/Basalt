@@ -71,7 +71,7 @@ import { routeTree } from "./routeTree.gen";
 import {
   registerRouterInvalidator,
   isInitialMountComplete,
-} from "./shared/routerInvalidator";
+} from "./shared/services/routerInvalidator";
 
 // Packaged builds load the renderer from a `file://` URL, where the pathname is
 // `/…/app.asar/dist/renderer/index.html` and browser history can never match

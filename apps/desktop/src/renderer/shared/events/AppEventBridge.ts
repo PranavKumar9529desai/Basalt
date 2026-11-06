@@ -16,7 +16,7 @@ import type {
 import { useIndexingStore } from "../../features/vault";
 import { normalizePath } from "@workspace/ui";
 import { keybindingService } from "@workspace/keybindings";
-import { flushBeforeQuit } from "../quitFlush";
+import { flushBeforeQuit } from "../actions/quitFlush";
 
 export class AppEventBridge {
   private static instance: AppEventBridge | null = null;

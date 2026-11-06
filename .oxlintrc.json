@@ -36,6 +36,21 @@
     // Path parsing enforcement (CONVENTIONS §3) — use @workspace/ui path utils.
     "basalt/no-adhoc-path-parsing": "error",
     "basalt/no-window-chrome-in-panes": "error",
+    // Barrels must stay pure: registration lives in app-shell/contributions.ts
+    // (VS Code's *.contribution.ts model). Also blocks routes/ entry side effects.
+    "basalt/no-side-effects-in-barrels": "error",
+    // Untracked store reads during render (getters / useMemo). useCallback is
+    // deliberately exempt — getState() there is the recommended pattern.
+    "basalt/no-getstate-in-getter": "error",
+    "basalt/no-getstate-in-memo": "error",
+    // Every global listener must be disposable (Obsidian's registerDomEvent
+    // model): useEventListener, DisposableStore#addEventListener, or
+    // useKeybindingScope. Allowlist lives in the rule with per-entry reasons.
+    "basalt/no-unregistered-listeners": "error",
+    // God-file visibility. warn on purpose: an oxlint JS plugin sees one file
+    // per invocation, so the shrink-only ledger is enforced by
+    // scripts/check-file-budget.mjs inside `bun run lint` instead.
+    "basalt/max-file-lines": "warn",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [
       "error",

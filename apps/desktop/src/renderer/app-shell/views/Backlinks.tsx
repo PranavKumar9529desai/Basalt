@@ -1,6 +1,6 @@
 import { BacklinksView as BacklinksList } from "../../features/vault";
 import { useBacklinkPanel } from "../../shared";
-import { openNote } from "../../shared/workspaceActions";
+import { openNote } from "../../shared/actions/workspaceActions";
 
 /**
  * Backlinks view — the right dock's registered view (ADR-011).

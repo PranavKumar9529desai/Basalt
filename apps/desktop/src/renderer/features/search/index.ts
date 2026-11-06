@@ -1,4 +1,4 @@
-import "./lib/commands";
+export { registerSearchCommands } from "./lib/commands";
 
 // Component re-exports (QuickSwitcher/SearchModal) are intentionally NOT
 // here: Overlays lazy-imports the component modules directly. Re-exporting

@@ -78,8 +78,8 @@ import {
 } from "@workspace/editor/paste-extension";
 import { useRenameSignalStore } from "../../features/editor";
 import { getSetting, setSetting } from "../../features/settings";
-import { resolveActiveController, resolveActiveTab } from "../activeEditor";
-import { clipboardService } from "../clipboardService";
+import { resolveActiveController, resolveActiveTab } from "../actions/activeEditor";
+import { clipboardService } from "../services/clipboardService";
 
 /** The active pane's live CodeMirror view, or null when no editor is active. */
 export function getActiveView(): EditorView | null {

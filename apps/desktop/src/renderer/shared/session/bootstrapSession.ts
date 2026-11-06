@@ -1,8 +1,7 @@
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
 import { initSettings, applyThemeBundle } from "../../features/settings";
 import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
-import { initWorkspaceSnapshot, withHydrationLock } from "../workspacePersistence";
-import { useWorkspaceToggleStore } from "../useWorkspaceToggleStore";
+import { initWorkspaceSnapshot, triggerWorkspaceSave, withHydrationLock } from "../hooks/workspacePersistence";
 import { initWorkspacePins, useActiveNoteStore } from "../../features/editor";
 import { appEventBridge } from "../events";
 
@@ -34,13 +33,11 @@ export function bootstrapSession(boot: BootResult): void {
       useRecentsStore.getState().normalizePathsForVault(boot.vault_path);
     }
 
-    // 5. Toggle store & pinned commands synchronization
+    // 5. Pinned commands: the canonical store is `@workspace/commands`; the
+    // workspace snapshot persists it through the adapter installed here.
     const initialPinned = boot.workspace?.pinnedCommands ?? [];
-    useWorkspaceToggleStore.getState().initFromSnapshot({
-      pinnedCommands: initialPinned,
-    });
-    initWorkspacePins(initialPinned, (ids) => {
-      useWorkspaceToggleStore.getState().set("pinnedCommands", ids);
+    initWorkspacePins(initialPinned, () => {
+      triggerWorkspaceSave();
     });
 
     // 6. Update session path on the event bridge

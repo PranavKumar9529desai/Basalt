@@ -30,7 +30,7 @@ import { mergeSettings } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
-import { refreshTree } from "../shared/workspaceActions";
+import { refreshTree } from "../shared/actions/workspaceActions";
 import { switchVaultOrchestrated } from "../shared/session";
 
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,

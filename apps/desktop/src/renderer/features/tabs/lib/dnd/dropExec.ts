@@ -1,5 +1,5 @@
 import { useTabsStore } from "../../store";
-import { findLeaf } from "../../lib/layoutTree";
+import { findLeaf } from "../layoutTree";
 import type { DraggedTabState, DropTarget } from "./dragState";
 import {
   edgeToSplit,

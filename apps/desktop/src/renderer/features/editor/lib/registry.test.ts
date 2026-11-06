@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { editorControllerRegistry } from "./registry";
-import type { EditorController } from "../lib/controller";
+import type { EditorController } from "./controller";
 
 function fakeController(): EditorController {
   // The registry only stores and hands back controllers — no behavior is

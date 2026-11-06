@@ -19,6 +19,16 @@ import { resolveDropTarget, type DockDropTarget } from "../lib/dnd/dockDrag";
 
 export const DOCK_EDGE_SIZE_PX = 20;
 
+/**
+ * Swallows the click the browser synthesises after a drag's pointerup, so
+ * dropping a dock tab never also activates the tab underneath the cursor.
+ * Module scope so the same reference can be removed in the effect cleanup.
+ */
+function swallowClickAfterDrag(ev: MouseEvent): void {
+  ev.preventDefault();
+  ev.stopPropagation();
+}
+
 interface DockDndState {
   /** Drag past the threshold — non-null while actively dragging. */
   active: boolean;
@@ -173,14 +183,10 @@ export function useDockDnd(
         commit(target);
         // The pointerup that ends a drag also produces a click on the
         // origin button — swallow it so drags never activate tabs.
-        window.addEventListener(
-          "click",
-          (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-          },
-          { capture: true, once: true },
-        );
+        window.addEventListener("click", swallowClickAfterDrag, {
+          capture: true,
+          once: true,
+        });
       }
       pending = null;
       setState(IDLE);
@@ -209,6 +215,11 @@ export function useDockDnd(
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
       window.removeEventListener("keydown", onKeyDown);
+      // `once` clears this on the first click; a drag that ends without one
+      // would otherwise leave a capture-phase listener on window.
+      window.removeEventListener("click", swallowClickAfterDrag, {
+        capture: true,
+      });
     };
   }, [containerRef, commit, side]);
 

@@ -12,7 +12,7 @@ import { Emitter, type Event, type IDisposable } from "@workspace/utils";
  * on unmount, so closing one pane can never clear another's registration.
  */
 import type { ChangeSet } from "@codemirror/state";
-import type { EditorController } from "../lib/controller";
+import type { EditorController } from "./controller";
 import { AUTOSAVE_DEBOUNCE_MS } from "./saveManager";
 
 type Listener = () => void;
