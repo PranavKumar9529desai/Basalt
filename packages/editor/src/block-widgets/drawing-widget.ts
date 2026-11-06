@@ -251,12 +251,12 @@ export const DRAWING_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-embed-drawing-loading": {
     padding: "16px",
-    fontSize: "12px",
+    fontSize: "var(--sat-type-md)",
     opacity: "0.6",
   },
   ".cm-embed-drawing-missing": {
     padding: "8px 12px",
-    fontSize: "12px",
+    fontSize: "var(--sat-type-md)",
     color: "var(--sat-text-muted, #94a3b8)",
     borderLeft: "2px solid var(--sat-state-warning, #f59e0b)",
   },

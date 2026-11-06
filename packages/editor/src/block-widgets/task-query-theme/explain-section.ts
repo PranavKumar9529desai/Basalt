@@ -12,7 +12,7 @@ export const explainSection = {
     padding: "2px 4px",
   },
   ".cm-task-explain-title": {
-    fontSize: "10px",
+    fontSize: "var(--sat-type-xs)",
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: "0.04em",
@@ -27,7 +27,7 @@ export const explainSection = {
     padding: "0",
   },
   ".cm-task-explain-section li": {
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     color: "var(--sat-text-secondary, #cbd5e1)",
   },
 };

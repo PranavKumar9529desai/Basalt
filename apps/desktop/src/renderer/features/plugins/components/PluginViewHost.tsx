@@ -46,7 +46,7 @@ export function PluginViewHost({
           <h2 className="text-sm font-semibold">{title}</h2>
           <Badge
             variant="outline"
-            className="border-[var(--sat-layout-border)] text-[10px] text-[var(--sat-text-muted)] px-1.5 py-0"
+            className="border-[var(--sat-layout-border)] text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] px-1.5 py-0"
           >
             {pluginId}
           </Badge>
@@ -73,7 +73,7 @@ export function PluginViewHost({
               ))}
             </ul>
           ) : (
-            <pre className="p-2 rounded bg-[var(--sat-surface-2)] text-[11px] font-mono text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] overflow-x-auto">
+            <pre className="p-2 rounded bg-[var(--sat-surface-2)] text-[var(--sat-type-sm)] font-mono text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] overflow-x-auto">
               {JSON.stringify(data, null, 2)}
             </pre>
           )}
@@ -81,7 +81,7 @@ export function PluginViewHost({
       ) : (
         <div className="flex flex-col items-center justify-center h-32 text-center text-xs text-[var(--sat-text-muted)] gap-1">
           <p>Ready for plugin updates</p>
-          <span className="text-[10px] opacity-70">
+          <span className="text-[var(--sat-type-xs)] opacity-70">
             Channel: {pluginId}:view:{viewId}
           </span>
         </div>

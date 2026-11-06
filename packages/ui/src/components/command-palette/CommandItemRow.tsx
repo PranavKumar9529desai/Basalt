@@ -55,7 +55,7 @@ export function CommandItemRow({
         </span>
         {command.badge && (
           <span
-            className="shrink-0 rounded-sm border px-1 py-px text-[9px] font-medium uppercase leading-none tracking-wide"
+            className="shrink-0 rounded-sm border px-1 py-px text-[var(--sat-type-xs)] font-medium uppercase leading-none tracking-wide"
             style={{
               color: "var(--sat-accent-primary)",
               borderColor:
@@ -70,17 +70,17 @@ export function CommandItemRow({
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {command.category && (
-          <span className="text-[11px] font-sans text-[var(--sat-text-muted)] truncate max-w-[200px]">
+          <span className="text-[var(--sat-type-sm)] font-sans text-[var(--sat-text-muted)] truncate max-w-[200px]">
             {command.category}
           </span>
         )}
         {command.shortcut && (
-          <kbd className="text-[10px] font-sans text-[var(--sat-text-muted)]">
+          <kbd className="text-[var(--sat-type-xs)] font-sans text-[var(--sat-text-muted)]">
             {command.shortcut}
           </kbd>
         )}
         {isSelected && (
-          <kbd className="text-[10px] font-sans text-[var(--sat-text-muted)]">
+          <kbd className="text-[var(--sat-type-xs)] font-sans text-[var(--sat-text-muted)]">
             ↵
           </kbd>
         )}

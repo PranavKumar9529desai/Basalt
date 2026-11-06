@@ -22,7 +22,7 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (
     <div className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center text-[var(--sat-text-muted)]">
       <div className="opacity-60">{icon}</div>
-      <p className="text-[13px]">{text}</p>
+      <p className="text-[var(--sat-type-lg)]">{text}</p>
     </div>
   );
 }
@@ -269,7 +269,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           isLoading={isSearchLoading}
           trailing={
             searchTotalHits > 0 ? (
-              <span className="shrink-0 pr-3 text-[11px] tabular-nums text-[var(--sat-text-muted)]">
+              <span className="shrink-0 pr-3 text-[var(--sat-type-sm)] tabular-nums text-[var(--sat-text-muted)]">
                 {searchTotalHits}{" "}
                 {(() => {
                   const scope = resolveScope(activeQuery);
@@ -373,7 +373,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           <div className="flex flex-col min-h-0 bg-[var(--sat-surface-1)]">
             {/* One header per pane: the file's identity, stated once. */}
             <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
-              <div className="flex items-center gap-1.5 text-[12px] text-[var(--sat-text-muted)] truncate min-w-0">
+              <div className="flex items-center gap-1.5 text-[var(--sat-type-md)] text-[var(--sat-text-muted)] truncate min-w-0">
                 {selectedMatch && (
                   <LeafIcon
                     path={selectedMatch.file.path}
@@ -394,7 +394,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     variant="ghost"
                     size="sm"
                     onClick={() => openSelected(false)}
-                    className="h-6 px-2 text-[11px] text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
+                    className="h-6 px-2 text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
                   >
                     Open ↵
                   </Button>
@@ -403,7 +403,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     variant="ghost"
                     size="sm"
                     onClick={() => openSelected(true)}
-                    className="h-6 px-2 text-[11px] text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
+                    className="h-6 px-2 text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
                   >
                     Split ⌘↵
                   </Button>
@@ -476,25 +476,25 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         </div>
 
         {/* FOOTER: Only the essential keybindings */}
-        <div className="h-9 px-5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between text-[11px] text-[var(--sat-text-muted)] select-none">
+        <div className="h-9 px-5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between text-[var(--sat-type-sm)] text-[var(--sat-text-muted)] select-none">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+              <span className="font-mono text-[var(--sat-type-xs)] bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
                 ↑
               </span>
-              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+              <span className="font-mono text-[var(--sat-type-xs)] bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
                 ↓
               </span>
               <span>navigate</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+              <span className="font-mono text-[var(--sat-type-xs)] bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
                 ↵
               </span>
               <span>open</span>
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
+              <span className="font-mono text-[var(--sat-type-xs)] bg-[var(--sat-surface-3)] px-1.5 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">
                 ⌘↵
               </span>
               <span>open split</span>

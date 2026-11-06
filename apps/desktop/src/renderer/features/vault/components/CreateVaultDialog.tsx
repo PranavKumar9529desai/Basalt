@@ -180,7 +180,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
           {/* Destination Path Preview */}
           {destinationPath && (
             <div className="p-3 rounded-lg bg-[var(--sat-surface-1)] border border-[var(--sat-layout-border)]/60 flex flex-col gap-1">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--sat-text-muted)]">
+              <span className="text-[var(--sat-type-xs)] font-mono uppercase tracking-wider text-[var(--sat-text-muted)]">
                 Vault Destination
               </span>
               <span className="font-mono text-xs text-[var(--sat-accent-primary)] break-all select-all">

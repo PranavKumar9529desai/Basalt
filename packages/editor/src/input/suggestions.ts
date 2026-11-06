@@ -37,11 +37,11 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     display: "none !important", // Hide the default Type icon (which displays as a missing glyph box)
   },
   ".cm-completionLabel": {
-    fontSize: "14px",
+    fontSize: "var(--sat-type-xl)",
     fontWeight: "500",
   },
   ".cm-completionDetail": {
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     color: "var(--sat-editor-popover-muted, #94a3b8)",
     marginTop: "2px",
     fontStyle: "normal",

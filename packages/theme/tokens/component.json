@@ -7,7 +7,7 @@
   "editor": {
     "background": "{surface.1}",
     "fontSize": "16px",
-    "lineHeight": "1.6",
+    "lineHeight": "{type.leadingProse}",
     "readableWidth": "700px",
     "heading1": "{text.primary}",
     "heading2": "{text.primary}",
@@ -54,7 +54,7 @@
     "h2LetterSpacing": "-0.011em",
     "h3Size": "1.318em",
     "h3Weight": "600",
-    "h3LineHeight": "1.3",
+    "h3LineHeight": "{type.leadingTight}",
     "h3LetterSpacing": "-0.008em",
     "h4Size": "1.188em",
     "h4Weight": "600",
@@ -66,7 +66,7 @@
     "h5LetterSpacing": "-0.002em",
     "h6Size": "1em",
     "h6Weight": "600",
-    "h6LineHeight": "1.5",
+    "h6LineHeight": "{type.leadingNormal}",
     "h6LetterSpacing": "0em",
     "codeStrip": "3px",
     "delimiter": "{text.faint}",
@@ -121,7 +121,7 @@
   "chrome": {
     "headerHeight": "40px",
     "tabHeight": "35px",
-    "tabFontSize": "13px",
+    "tabFontSize": "{type.lg}",
     "ribbonWidth": "44px",
     "captionButtonWidth": "42px",
     "captionGutter": "126px",
@@ -141,7 +141,6 @@
     "shadow": "0 2px 8px rgba(0, 0, 0, 0.35)"
   },
   "font": {
-    "editor": "{font.sans}",
     "prose": "{font.sans}"
   },
   "gutter": {

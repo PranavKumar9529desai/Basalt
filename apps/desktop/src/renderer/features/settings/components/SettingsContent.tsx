@@ -32,7 +32,7 @@ export function SettingsContent() {
   return (
     <ScrollArea className="h-full flex-1 bg-[var(--sat-surface-1)]">
       <div className="mx-auto max-w-[700px] px-10 pt-12 pb-16">
-        <h2 className="text-[15px] font-semibold text-[var(--sat-text-primary)]">
+        <h2 className="text-[var(--sat-type-xl)] font-semibold text-[var(--sat-text-primary)]">
           {section.label}
         </h2>
         {section.description && (

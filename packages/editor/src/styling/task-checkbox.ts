@@ -68,7 +68,7 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     fontWeight: "700",
     color: "var(--sat-state-warning)",
     pointerEvents: "none",

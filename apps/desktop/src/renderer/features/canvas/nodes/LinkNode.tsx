@@ -202,7 +202,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   placeholder="https://example.com"
                   className="w-full text-xs font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
                 />
-                <span className="text-[10px] text-[var(--sat-text-muted)]">
+                <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]">
                   Press Enter to save, Escape to cancel
                 </span>
               </div>

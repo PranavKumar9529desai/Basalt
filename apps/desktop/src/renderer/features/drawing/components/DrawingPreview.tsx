@@ -75,7 +75,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
       {matchText && (
-        <div className="pointer-events-none absolute left-3 top-2 z-10 flex max-w-[min(100%,360px)] items-center gap-1 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 px-2 py-0.5 text-[10px] text-[var(--sat-text-secondary)] backdrop-blur-sm">
+        <div className="pointer-events-none absolute left-3 top-2 z-10 flex max-w-[min(100%,360px)] items-center gap-1 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 px-2 py-0.5 text-[var(--sat-type-xs)] text-[var(--sat-text-secondary)] backdrop-blur-sm">
           <span className="text-[var(--sat-text-muted)]">Matched:</span>
           <span className="truncate font-semibold text-[var(--sat-text-primary)]">
             <HighlightedText text={matchText} query={query} />

@@ -76,7 +76,7 @@ export const FrameNode = memo(function FrameNode({
             {title}
           </span>
           {frame.subpath && (
-            <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1 py-0.5 text-[10px] text-[var(--sat-text-muted)]">
+            <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1 py-0.5 text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]">
               #{frame.subpath}
             </span>
           )}
@@ -114,7 +114,7 @@ export const FrameNode = memo(function FrameNode({
             <span className="font-medium text-[var(--sat-text-secondary)]">
               Missing note
             </span>
-            <span className="max-w-full truncate text-[11px] opacity-80">
+            <span className="max-w-full truncate text-[var(--sat-type-sm)] opacity-80">
               {frame.subpath
                 ? `${frame.notePath}#${frame.subpath}`
                 : frame.notePath}

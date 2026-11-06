@@ -69,10 +69,10 @@ export const FileRow = memo(function FileRow({
         leafKind={file.leafKind}
         className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
       />
-      <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-[var(--sat-text-primary)]">
+      <span className="min-w-0 flex-1 truncate text-[var(--sat-type-sm)] font-semibold text-[var(--sat-text-primary)]">
         {file.title}
       </span>
-      <span className="shrink-0 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+      <span className="shrink-0 text-[var(--sat-type-xs)] tabular-nums text-[var(--sat-text-muted)]">
         {matches}
       </span>
     </div>
@@ -131,12 +131,12 @@ export const MatchRow = memo(function MatchRow({
           : "border-l-transparent hover:bg-[var(--sat-surface-2)]",
       )}
     >
-      <span className="w-7 shrink-0 text-right text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+      <span className="w-7 shrink-0 text-right text-[var(--sat-type-xs)] tabular-nums text-[var(--sat-text-muted)]">
         {match.lineNumber}
       </span>
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-[12px] leading-relaxed",
+          "min-w-0 flex-1 truncate text-[var(--sat-type-md)] leading-relaxed",
           selected
             ? "text-[var(--sat-text-secondary)]"
             : "text-[var(--sat-text-muted)]",

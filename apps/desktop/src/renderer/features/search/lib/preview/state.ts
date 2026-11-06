@@ -40,7 +40,7 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
           },
           ".cm-scroller": {
             fontFamily: "var(--sat-font-mono, monospace)",
-            fontSize: "11px",
+            fontSize: "var(--sat-type-sm)",
             lineHeight: "1.42",
           },
           ".cm-gutters": {

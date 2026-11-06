@@ -117,7 +117,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 />
               </div>
             </div>
-            <div className="px-3 py-2 text-[10px] font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]/50">
+            <div className="px-3 py-2 text-[var(--sat-type-xs)] font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]/50">
               <span>Deleted notes</span>
               <span className="text-[var(--sat-text-muted)] font-mono">
                 {filteredPaths.length}
@@ -150,7 +150,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                         </span>
                       </div>
                       {dir && (
-                        <span className="text-[10px] text-[var(--sat-text-muted)] truncate w-full pl-5">
+                        <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] truncate w-full pl-5">
                           {dir}
                         </span>
                       )}
@@ -168,7 +168,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
 
           {/* Column 2: Deletion Records */}
           <div className="w-72 border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex flex-col shrink-0">
-            <div className="px-3 py-2.5 text-[10px] font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]">
+            <div className="px-3 py-2.5 text-[var(--sat-type-xs)] font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]">
               <span>Deletion records</span>
               <span className="text-[var(--sat-text-muted)] font-mono">
                 {files.length}
@@ -197,12 +197,12 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                         </span>
                         <Badge
                           variant="outline"
-                          className="text-[9px] px-1 py-0 uppercase tracking-wider font-mono text-[var(--sat-text-muted)]"
+                          className="text-[var(--sat-type-xs)] px-1 py-0 uppercase tracking-wider font-mono text-[var(--sat-text-muted)]"
                         >
                           Deleted
                         </Badge>
                       </div>
-                      <span className="text-[10px] text-[var(--sat-text-muted)] pl-4">
+                      <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] pl-4">
                         {formatSize(file.size_bytes)}
                       </span>
                     </Button>
@@ -227,7 +227,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 {selectedFile && (
                   <Badge
                     variant="secondary"
-                    className="text-[10px] px-1.5 py-0"
+                    className="text-[var(--sat-type-xs)] px-1.5 py-0"
                   >
                     Deleted
                   </Badge>

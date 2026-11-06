@@ -10,7 +10,7 @@ export const taskItem = {
     alignItems: "flex-start",
     gap: "8px",
     padding: "6px 0",
-    fontSize: "13px",
+    fontSize: "var(--sat-type-lg)",
   },
   // (see src/styling/task-checkbox.ts). Static by default; live-preview rows
   // render it as a focusable button — opts into the pointer cursor + button
@@ -50,7 +50,7 @@ export const taskItem = {
   ".cm-task-chip": {
     borderRadius: "4px",
     padding: "0 6px",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     lineHeight: "18px",
     whiteSpace: "nowrap",
     backgroundColor: "var(--sat-surface-3, #1e293b)",

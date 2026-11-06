@@ -79,7 +79,7 @@ export function AppearanceSection() {
                   <div className="text-xs font-medium text-[var(--sat-text-primary)] truncate">
                     {snippet.name}
                   </div>
-                  <div className="text-[11px] text-[var(--sat-text-muted)] truncate">
+                  <div className="text-[var(--sat-type-sm)] text-[var(--sat-text-muted)] truncate">
                     {snippet.id}
                   </div>
                 </div>

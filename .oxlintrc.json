@@ -37,6 +37,8 @@
     "basalt/no-adhoc-path-parsing": "error",
     // Link identity enforcement (AGENTS.md §3) — resolve through the vault link
     // table, never by appending/stripping a document suffix here.
+    // Typography is a closed scale (ADR-095) — no text-[13px] literals.
+    "basalt/no-adhoc-font-size": "error",
     "basalt/no-adhoc-link-resolution": "error",
     "basalt/no-window-chrome-in-panes": "error",
     // Barrels must stay pure: registration lives in app-shell/contributions.ts

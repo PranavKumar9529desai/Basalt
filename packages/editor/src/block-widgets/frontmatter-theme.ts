@@ -170,7 +170,7 @@ export const FRONTMATTER_WIDGET_THEME = EditorView.baseTheme({
     border: "none",
     color: "var(--sat-editor-popover-text, var(--sat-text-primary))",
     font: "inherit",
-    fontSize: "14px",
+    fontSize: "var(--sat-type-xl)",
     fontWeight: "500",
     lineHeight: "1.4",
     padding: "6px 8px",

@@ -8,7 +8,7 @@ export function NoteProperties() {
 
   return (
     <section className="h-44 shrink-0 overflow-auto border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-3 py-2">
-      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
+      <div className="mb-2 flex items-center gap-1.5 text-[var(--sat-type-xs)] font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
         <IconInfoCircle size={14} stroke={2} />
         Properties
       </div>
@@ -48,14 +48,14 @@ function PropertyRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded px-1.5 py-0.5 hover:bg-[var(--sat-surface-3)] transition-colors">
-      <span className="text-[12px] text-[var(--sat-text-muted)] shrink-0">
+      <span className="text-[var(--sat-type-md)] text-[var(--sat-text-muted)] shrink-0">
         {label}
       </span>
       <span
         className={
           accent
-            ? "truncate text-[12px] text-[var(--sat-accent-primary)] font-medium"
-            : "truncate text-[12px] text-[var(--sat-text-primary)]"
+            ? "truncate text-[var(--sat-type-md)] text-[var(--sat-accent-primary)] font-medium"
+            : "truncate text-[var(--sat-type-md)] text-[var(--sat-text-primary)]"
         }
       >
         {value}

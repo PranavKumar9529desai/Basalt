@@ -8,7 +8,7 @@ import { Input } from "@workspace/ui/components/ui/input";
 import { Separator } from "@workspace/ui/components/ui/separator";
 
 const SECTION_TITLE_STYLE: CSSProperties = {
-  fontSize: "11px",
+  fontSize: "var(--sat-type-sm)",
   fontWeight: 600,
   letterSpacing: "0.05em",
   textTransform: "uppercase",
@@ -126,7 +126,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         {(backlinks.length > 0 || unlinkedMentions.length > 0) && (
           <Badge
             variant="outline"
-            className="px-1.5 text-[11px] font-normal text-[var(--sat-text-muted)] tabular-nums border-[var(--sat-layout-border)]"
+            className="px-1.5 text-[var(--sat-type-sm)] font-normal text-[var(--sat-text-muted)] tabular-nums border-[var(--sat-layout-border)]"
           >
             {backlinks.length + unlinkedMentions.length}
           </Badge>
@@ -202,13 +202,13 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       <span className="truncate flex-1 text-left">
                         {entry.name}
                       </span>
-                      <span className="text-[11px] font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
+                      <span className="text-[var(--sat-type-sm)] font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
                         {entry.mentions.length}
                       </span>
                     </Button>
 
                     {entry.mentions.length === 0 ? (
-                      <p className="border-l border-[var(--sat-layout-border)] ml-3 pl-2 py-0.5 text-[11px] italic text-[var(--sat-text-muted)] leading-5">
+                      <p className="border-l border-[var(--sat-layout-border)] ml-3 pl-2 py-0.5 text-[var(--sat-type-sm)] italic text-[var(--sat-text-muted)] leading-5">
                         Linked in frontmatter
                       </p>
                     ) : (
@@ -246,12 +246,12 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         variant="sat-ghost"
         size="sm"
         onClick={onToggleUnlinked}
-        className="flex w-full items-center justify-between px-3 py-1 h-7 text-left text-[11px] font-semibold text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors select-none rounded-none"
+        className="flex w-full items-center justify-between px-3 py-1 h-7 text-left text-[var(--sat-type-sm)] font-semibold text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors select-none rounded-none"
         style={SECTION_TITLE_STYLE}
       >
         <span>Unlinked Mentions</span>
         {onToggleUnlinked && (
-          <span className="text-[10px] font-normal lowercase opacity-70">
+          <span className="text-[var(--sat-type-xs)] font-normal lowercase opacity-70">
             {unlinkedExpanded ? "collapse" : "expand"}
           </span>
         )}

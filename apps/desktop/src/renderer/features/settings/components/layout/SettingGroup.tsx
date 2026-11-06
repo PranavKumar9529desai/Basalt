@@ -22,7 +22,7 @@ export function SettingGroup({
     <div>
       {heading && (
         <div className="mb-3">
-          <h3 className="text-[15px] font-semibold text-[var(--sat-text-primary)]">
+          <h3 className="text-[var(--sat-type-xl)] font-semibold text-[var(--sat-text-primary)]">
             {heading}
           </h3>
           {description && (

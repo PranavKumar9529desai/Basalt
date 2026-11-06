@@ -153,7 +153,7 @@ const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
     color: "var(--sat-text-primary, #ffffff)",
     border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
     borderRadius: "var(--sat-radius-sm, 4px)",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     fontWeight: "500",
     whiteSpace: "nowrap",
     boxShadow: "0 4px 12px rgba(0, 0, 0, 0.4)",

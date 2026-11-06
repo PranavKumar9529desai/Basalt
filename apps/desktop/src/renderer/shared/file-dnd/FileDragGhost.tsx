@@ -15,7 +15,7 @@ export function FileDragGhost() {
   if (!file || !pos) return null;
   return createPortal(
     <div
-      className="pointer-events-none fixed z-[100] flex items-center gap-2 rounded-md bg-[var(--sat-surface-2)] px-2.5 py-1.5 text-[13px] text-[var(--sat-text-primary)] shadow-lg ring-1 ring-[var(--sat-layout-border)]"
+      className="pointer-events-none fixed z-[100] flex items-center gap-2 rounded-md bg-[var(--sat-surface-2)] px-2.5 py-1.5 text-[var(--sat-type-lg)] text-[var(--sat-text-primary)] shadow-lg ring-1 ring-[var(--sat-layout-border)]"
       style={{ left: pos.x + 12, top: pos.y + 10 }}
     >
       <svg

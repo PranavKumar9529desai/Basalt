@@ -974,6 +974,50 @@ const maxFileLines = {
   },
 };
 
+
+/**
+ * Rule: no-adhoc-font-size
+ *
+ * Typography is a closed scale (CONVENTIONS §5, ADR-095). A literal size in a
+ * Tailwind arbitrary value or an inline style re-introduces the 12-step mess the
+ * scale exists to prevent: 188 call sites across 12 sizes.
+ *
+ * Use `text-[var(--sat-type-<step>)]` (steps: xs sm md lg xl display).
+ */
+const TYPE_LITERAL =
+  /(?:\btext-\[[0-9.]+(?:px|rem|em)\]|fontSize:\s*["'`][0-9.]+px["'`])/;
+
+const noAdhocFontSize = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (!file.includes(SRC_APPS) && !file.includes("/packages/")) return {};
+
+    const check = (node, value) => {
+      if (typeof value !== "string" || !TYPE_LITERAL.test(value)) return;
+      context.report({
+        node,
+        message:
+          "Ad-hoc font size. Use the type scale: text-[var(--sat-type-xs|sm|md|lg|xl|display)] (ADR-095).",
+      });
+    };
+
+    return {
+      Literal(node) {
+        check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value?.cooked);
+      },
+      JSXText(node) {
+        check(node, node.value);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -987,6 +1031,7 @@ export default {
     "no-deep-feature-imports": noDeepFeatureImports,
     "no-heavy-vendor-in-shell": noHeavyVendorInShell,
     "no-adhoc-path-parsing": noAdhocPathParsing,
+    "no-adhoc-font-size": noAdhocFontSize,
     "no-adhoc-link-resolution": noAdhocLinkResolution,
     "no-window-chrome-in-panes": noWindowChromeInPanes,
     "no-side-effects-in-barrels": noSideEffectsInBarrels,

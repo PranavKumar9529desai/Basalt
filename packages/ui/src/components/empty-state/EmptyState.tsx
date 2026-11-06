@@ -33,11 +33,11 @@ export function EmptyState({
         {icon ? (
           <div className="mb-2 text-[var(--sat-text-faint)]">{icon}</div>
         ) : null}
-        <h2 className="text-[20px] font-semibold leading-tight text-[var(--sat-text-primary)]">
+        <h2 className="text-[var(--sat-type-display)] font-semibold leading-tight text-[var(--sat-text-primary)]">
           {title}
         </h2>
         {description ? (
-          <p className="max-w-sm text-[13px] leading-relaxed text-[var(--sat-text-muted)]">
+          <p className="max-w-sm text-[var(--sat-type-lg)] leading-relaxed text-[var(--sat-text-muted)]">
             {description}
           </p>
         ) : null}

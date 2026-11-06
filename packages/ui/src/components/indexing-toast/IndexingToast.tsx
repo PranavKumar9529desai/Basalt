@@ -42,7 +42,7 @@ export function IndexingToast({
           <span className="text-xs font-semibold text-[var(--sat-text-primary)]">
             {isComplete ? "Indexing complete" : "Indexing vault…"}
           </span>
-          <span className="mt-0.5 text-[11px] text-[var(--sat-text-muted)] leading-tight">
+          <span className="mt-0.5 text-[var(--sat-type-sm)] text-[var(--sat-text-muted)] leading-tight">
             {isComplete
               ? "All notes and tags are fully indexed."
               : "Some functionality may not be available until this is complete."}
@@ -84,7 +84,7 @@ export function IndexingToast({
       </div>
 
       {/* Progress count & percentage */}
-      <div className="mt-1.5 flex items-center justify-between text-[10px] text-[var(--sat-text-muted)] font-mono">
+      <div className="mt-1.5 flex items-center justify-between text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] font-mono">
         <span>
           {indexed.toLocaleString()} / {total.toLocaleString()} notes
         </span>

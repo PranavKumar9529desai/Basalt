@@ -53,6 +53,15 @@
   --sat-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.3);
   --sat-font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   --sat-font-mono: JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+  --sat-type-xs: 10px;
+  --sat-type-sm: 11px;
+  --sat-type-md: 12px;
+  --sat-type-lg: 13px;
+  --sat-type-xl: 15px;
+  --sat-type-display: 20px;
+  --sat-type-leading-tight: 1.3;
+  --sat-type-leading-normal: 1.5;
+  --sat-type-leading-prose: 1.6;
   --sat-surface-0: var(--sat-palette-surface0);
   --sat-surface-1: var(--sat-palette-surface1);
   --sat-surface-2: var(--sat-palette-surface2);
@@ -87,7 +96,7 @@
   --sat-layout-border-light: color-mix(in srgb, var(--sat-layout-border) 60%, transparent);
   --sat-editor-background: var(--sat-surface-1);
   --sat-editor-font-size: 16px;
-  --sat-editor-line-height: 1.6;
+  --sat-editor-line-height: var(--sat-type-leading-prose);
   --sat-editor-readable-width: 700px;
   --sat-editor-heading1: var(--sat-text-primary);
   --sat-editor-heading2: var(--sat-text-primary);
@@ -134,7 +143,7 @@
   --sat-editor-h2-letter-spacing: -0.011em;
   --sat-editor-h3-size: 1.318em;
   --sat-editor-h3-weight: 600;
-  --sat-editor-h3-line-height: 1.3;
+  --sat-editor-h3-line-height: var(--sat-type-leading-tight);
   --sat-editor-h3-letter-spacing: -0.008em;
   --sat-editor-h4-size: 1.188em;
   --sat-editor-h4-weight: 600;
@@ -146,7 +155,7 @@
   --sat-editor-h5-letter-spacing: -0.002em;
   --sat-editor-h6-size: 1em;
   --sat-editor-h6-weight: 600;
-  --sat-editor-h6-line-height: 1.5;
+  --sat-editor-h6-line-height: var(--sat-type-leading-normal);
   --sat-editor-h6-letter-spacing: 0em;
   --sat-editor-code-strip: 3px;
   --sat-editor-delimiter: var(--sat-text-faint);
@@ -191,7 +200,7 @@
   --sat-control-focus-ring: var(--sat-accent-primary);
   --sat-chrome-header-height: 40px;
   --sat-chrome-tab-height: 35px;
-  --sat-chrome-tab-font-size: 13px;
+  --sat-chrome-tab-font-size: var(--sat-type-lg);
   --sat-chrome-ribbon-width: 44px;
   --sat-chrome-caption-button-width: 42px;
   --sat-chrome-caption-gutter: 126px;
@@ -203,7 +212,6 @@
   --sat-drag-ghost-background: color-mix(in srgb, #000000 85%, transparent);
   --sat-drag-ghost-text: #ffffff;
   --sat-drag-ghost-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --sat-font-editor: var(--sat-font-sans);
   --sat-font-prose: var(--sat-font-sans);
   --sat-gutter-width: 24px;
   --sat-tab-stacked-pane-width: 700px;

@@ -56,7 +56,7 @@ export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     lineHeight: "16px",
     borderRadius: "4px",
     padding: "0 4px",
@@ -69,7 +69,7 @@ export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
   ".cm-task-date-chip": {
     display: "inline-flex",
     alignItems: "center",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     lineHeight: "16px",
     borderRadius: "4px",
     padding: "0 4px",
@@ -86,7 +86,7 @@ export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
   ".cm-task-tag-chip": {
     display: "inline-flex",
     alignItems: "center",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-sm)",
     lineHeight: "16px",
     borderRadius: "4px",
     padding: "0 4px",

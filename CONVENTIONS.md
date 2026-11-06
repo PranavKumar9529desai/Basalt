@@ -544,6 +544,32 @@ category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`). A bare
 disable for a migratable site is itself a violation of the spirit; delete the
 site instead.
 
+### 5.4 Typography → the closed type scale
+
+Sizes come from `--sat-type-*` (ADR-095), never from literals:
+
+```tsx
+// ✅
+<span className="text-[var(--sat-type-md)]">Note.md</span>
+// ❌ machine-rejected by basalt/no-adhoc-font-size
+<span className="text-[12px]">
+<span style={{ fontSize: "12px" }}>
+```
+
+| token | px | use |
+| --- | --- | --- |
+| `--sat-type-xs` | 10 | micro labels, badge counts |
+| `--sat-type-sm` | 11 | dense chrome, status bar |
+| `--sat-type-md` | 12 | tree rows, tab labels |
+| `--sat-type-lg` | 13 | menus, buttons, default chrome |
+| `--sat-type-xl` | 15 | settings headings, large rows |
+| `--sat-type-display` | 20 | empty states, hero titles |
+
+Leading: `--sat-type-leading-tight` (1.3), `-normal` (1.5), `-prose` (1.6). Prose
+keeps its own base (`--sat-editor-font-size`, 16px) and its own face
+(`--sat-font-prose`); chrome uses `--sat-font-sans`, code `--sat-font-mono`.
+A new size needs a new rung and a stated use case — not a one-off pixel value.
+
 ---
 
 ## 6. Code to Delete Immediately

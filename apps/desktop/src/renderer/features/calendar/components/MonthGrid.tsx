@@ -20,7 +20,7 @@ export interface MonthGridProps {
 export function MonthGrid({ grid, counts, focusedDay }: MonthGridProps) {
   return (
     <>
-      <div className="grid grid-cols-7 gap-px text-[9px] text-[var(--sat-text-muted)]">
+      <div className="grid grid-cols-7 gap-px text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]">
         {WEEKDAY_LABELS.map((label) => (
           <span key={label} className="px-1 py-0.5 text-center">
             {label}
@@ -51,7 +51,7 @@ function DayCell({ cell, count, focused }: DayCellProps) {
   return (
     <div
       className={cn(
-        "flex h-7 flex-col items-center justify-center rounded-sm text-[10px] tabular-nums",
+        "flex h-7 flex-col items-center justify-center rounded-sm text-[var(--sat-type-xs)] tabular-nums",
         cell.inMonth
           ? "text-[var(--sat-text-secondary)]"
           : "text-[var(--sat-text-muted)]/40",

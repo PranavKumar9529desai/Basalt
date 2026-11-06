@@ -174,7 +174,7 @@ export function ImageLightbox({
       <div className="z-10 flex h-12 w-full items-center justify-between px-4 bg-gradient-to-b from-black/60 to-transparent">
         <div className="flex items-center gap-2 overflow-hidden text-xs text-[var(--sat-text-muted)]">
           {items.length > 1 && (
-            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white/10 text-white/80 shrink-0">
+            <span className="font-mono text-[var(--sat-type-sm)] px-1.5 py-0.5 rounded bg-white/10 text-white/80 shrink-0">
               {activeIndex + 1} / {items.length}
             </span>
           )}
@@ -182,7 +182,7 @@ export function ImageLightbox({
             {currentItem.title || currentItem.target}
           </span>
           {currentItem.alt && currentItem.alt !== currentItem.target && (
-            <span className="truncate text-white/50 text-[11px]">
+            <span className="truncate text-white/50 text-[var(--sat-type-sm)]">
               ({currentItem.alt})
             </span>
           )}
@@ -199,7 +199,7 @@ export function ImageLightbox({
           >
             <IconZoomOut size={16} />
           </Button>
-          <span className="w-12 text-center font-mono text-[11px] text-white/70">
+          <span className="w-12 text-center font-mono text-[var(--sat-type-sm)] text-white/70">
             {Math.round(zoom * 100)}%
           </span>
           <Button
@@ -324,7 +324,7 @@ export function ImageLightbox({
       )}
 
       {/* Bottom Hint */}
-      <div className="z-10 flex h-8 w-full items-center justify-center text-[11px] text-white/40 pb-2">
+      <div className="z-10 flex h-8 w-full items-center justify-center text-[var(--sat-type-sm)] text-white/40 pb-2">
         <span>Scroll to zoom · Double-click to toggle · Esc to close</span>
       </div>
     </dialog>

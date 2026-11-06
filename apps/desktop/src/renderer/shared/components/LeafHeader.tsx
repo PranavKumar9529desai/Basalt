@@ -215,7 +215,7 @@ export function LeafHeader({
                   <span className="font-medium text-xs truncate max-w-full">
                     {entry.title}
                   </span>
-                  <span className="text-[10px] text-[var(--sat-text-muted)] truncate max-w-full">
+                  <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] truncate max-w-full">
                     {entry.path}
                   </span>
                 </ContextMenuItem>
@@ -280,7 +280,7 @@ export function LeafHeader({
                   <span className="font-medium text-xs truncate max-w-full">
                     {entry.title}
                   </span>
-                  <span className="text-[10px] text-[var(--sat-text-muted)] truncate max-w-full">
+                  <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] truncate max-w-full">
                     {entry.path}
                   </span>
                 </ContextMenuItem>

@@ -94,7 +94,7 @@ export function SettingsNav() {
                         onClick={() => setActiveSection(section.id)}
                         aria-current={active ? "true" : undefined}
                         className={cn(
-                          "w-full justify-start gap-2.5 rounded-md px-2 text-[13px] font-normal",
+                          "w-full justify-start gap-2.5 rounded-md px-2 text-[var(--sat-type-lg)] font-normal",
                           active
                             ? "font-medium bg-[color-mix(in_srgb,var(--sat-text-primary)_7%,transparent)] text-[var(--sat-text-primary)]"
                             : "text-[var(--sat-text-muted)] hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_6%,transparent)] hover:text-[var(--sat-text-primary)]",
@@ -105,7 +105,7 @@ export function SettingsNav() {
                         </span>
                         <span className="truncate">{section.label}</span>
                         {q && count > 0 && (
-                          <span className="ml-auto rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--sat-text-muted)]">
+                          <span className="ml-auto rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]">
                             {count}
                           </span>
                         )}

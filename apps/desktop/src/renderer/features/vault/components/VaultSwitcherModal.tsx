@@ -140,17 +140,17 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
                         {isCurrent && (
                           <Badge
                             variant="secondary"
-                            className="text-[10px] px-1.5 py-0 font-medium gap-1 text-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10 border-transparent"
+                            className="text-[var(--sat-type-xs)] px-1.5 py-0 font-medium gap-1 text-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10 border-transparent"
                           >
                             <IconCheck size={10} />
                             Active
                           </Badge>
                         )}
                       </div>
-                      <span className="font-mono text-[11px] text-[var(--sat-text-muted)] truncate">
+                      <span className="font-mono text-[var(--sat-type-sm)] text-[var(--sat-text-muted)] truncate">
                         {vault.path}
                       </span>
-                      <span className="text-[10px] text-[var(--sat-text-muted)] mt-0.5">
+                      <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] mt-0.5">
                         {formatLastOpened(vault.last_opened)}
                       </span>
                     </div>

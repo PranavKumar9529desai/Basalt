@@ -117,14 +117,14 @@ export function CommunityPluginsSection() {
                 )}
                 {plugin.capabilities.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    <span className="text-[11px] text-[var(--sat-text-muted)]">
+                    <span className="text-[var(--sat-type-sm)] text-[var(--sat-text-muted)]">
                       Capabilities:
                     </span>
                     {plugin.capabilities.map((cap) => (
                       <Badge
                         key={cap}
                         variant="outline"
-                        className="h-4 border-[var(--sat-layout-border)] px-1.5 py-0 font-mono text-[10px] text-[var(--sat-text-muted)]"
+                        className="h-4 border-[var(--sat-layout-border)] px-1.5 py-0 font-mono text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]"
                       >
                         {cap}
                       </Badge>

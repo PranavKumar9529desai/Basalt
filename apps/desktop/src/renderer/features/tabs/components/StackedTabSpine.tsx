@@ -93,7 +93,7 @@ export const StackedTabSpine = memo(function StackedTabSpine({
       {/* 3. Vertical Title starting near top */}
       <div className="flex-1 min-h-0 w-full flex flex-col items-center justify-start overflow-hidden pt-2 pb-1">
         <span
-          className="[writing-mode:vertical-lr] [text-orientation:sideways] whitespace-nowrap overflow-hidden text-ellipsis text-[13px] font-normal select-none text-start"
+          className="[writing-mode:vertical-lr] [text-orientation:sideways] whitespace-nowrap overflow-hidden text-ellipsis text-[var(--sat-type-lg)] font-normal select-none text-start"
           title={tab.title}
         >
           {tab.title}

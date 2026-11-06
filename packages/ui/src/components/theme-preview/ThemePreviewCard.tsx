@@ -142,7 +142,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             </div>
 
             {/* File Tree Nodes */}
-            <div className="flex-1 p-1 flex flex-col gap-0.5 text-[12px] overflow-hidden">
+            <div className="flex-1 p-1 flex flex-col gap-0.5 text-[var(--sat-type-md)] overflow-hidden">
               {/* Folder 1: Daily */}
               <div className="h-6 px-1 flex items-center">
                 <div className="group flex items-center w-full h-full text-left rounded-md px-1 font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] cursor-pointer">
@@ -326,7 +326,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               </div>
 
               {/* Prose Content (matches editor.css headings & typography) */}
-              <div className="flex flex-col gap-1 text-[11.5px] leading-relaxed text-[var(--sat-text-muted)]">
+              <div className="flex flex-col gap-1 text-[var(--sat-type-sm)] leading-relaxed text-[var(--sat-text-muted)]">
                 <p>
                   Obsidian-class desktop Markdown workspace powered by
                   Electron &amp; Rust. Engineered for sub-16ms typing latency
@@ -338,15 +338,15 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               </div>
 
               {/* Task Checklists (ADR-040) */}
-              <div className="flex flex-col gap-1.5 text-[11px] pl-0.5">
+              <div className="flex flex-col gap-1.5 text-[var(--sat-type-sm)] pl-0.5">
                 <div className="flex items-center gap-2 text-[var(--sat-text-primary)]">
-                  <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white text-[9px] shrink-0 font-bold">
+                  <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white text-[var(--sat-type-xs)] shrink-0 font-bold">
                     <IconCheck size={10} stroke={3} />
                   </span>
                   <span>Single-Renderer CodeMirror 6 unified live preview</span>
                 </div>
                 <div className="flex items-center gap-2 text-[var(--sat-text-primary)]">
-                  <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white text-[9px] shrink-0 font-bold">
+                  <span className="w-3.5 h-3.5 rounded flex items-center justify-center bg-[var(--sat-accent-primary)] text-white text-[var(--sat-type-xs)] shrink-0 font-bold">
                     <IconCheck size={10} stroke={3} />
                   </span>
                   <span>
@@ -362,7 +362,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               </div>
 
               {/* Syntax-Highlighted Code Block (.cm-live-code + .sat-syntax-*) */}
-              <div className="cm-live-code rounded-lg p-2.5 bg-[var(--sat-editor-code-bg,var(--sat-surface-2))] border border-[var(--sat-layout-divider,var(--sat-layout-border))] font-mono text-[10px] leading-snug flex flex-col gap-0.5">
+              <div className="cm-live-code rounded-lg p-2.5 bg-[var(--sat-editor-code-bg,var(--sat-surface-2))] border border-[var(--sat-layout-divider,var(--sat-layout-border))] font-mono text-[var(--sat-type-xs)] leading-snug flex flex-col gap-0.5">
                 <div>
                   <span className="sat-syntax-keyword text-[var(--sat-syntax-keyword,#c678dd)] font-semibold">
                     const
@@ -427,7 +427,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
               </div>
 
               {/* Note Callout */}
-              <div className="border-l-2 border-[var(--sat-accent-primary)] pl-2.5 py-1.5 bg-[var(--sat-surface-2)]/60 text-[10.5px] text-[var(--sat-text-primary)] rounded-r-md flex items-center gap-2">
+              <div className="border-l-2 border-[var(--sat-accent-primary)] pl-2.5 py-1.5 bg-[var(--sat-surface-2)]/60 text-[var(--sat-type-xs)] text-[var(--sat-text-primary)] rounded-r-md flex items-center gap-2">
                 <IconInfoCircle
                   size={14}
                   stroke={2}
@@ -445,7 +445,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
         {/* ── Status Bar / Palette Swatches (StatusBar.tsx exact classes) ── */}
         <footer
           data-basalt-status-bar=""
-          className="h-6 w-full shrink-0 flex items-center justify-between px-3 bg-[var(--sat-surface-1)] border-t border-[var(--sat-layout-border)] text-[10px] text-[var(--sat-text-secondary)] select-none z-10"
+          className="h-6 w-full shrink-0 flex items-center justify-between px-3 bg-[var(--sat-surface-1)] border-t border-[var(--sat-layout-border)] text-[var(--sat-type-xs)] text-[var(--sat-text-secondary)] select-none z-10"
         >
           <div className="flex items-center gap-3">
             <span className="text-[var(--sat-state-success,#10b981)] flex items-center gap-1 font-medium">

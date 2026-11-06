@@ -109,7 +109,7 @@ export function KanbanPreview({
             >
               {/* Column chrome is the board's only grammar: a bordered lane
                   with a header and its own scroll, so lanes read as columns. */}
-              <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2.5 py-1.5 text-[11px]">
+              <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2.5 py-1.5 text-[var(--sat-type-sm)]">
                 <span
                   className={cn(
                     "min-w-0 truncate font-semibold",
@@ -120,7 +120,7 @@ export function KanbanPreview({
                 >
                   <HighlightedText text={lane.title} query={query} />
                 </span>
-                <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+                <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 text-[var(--sat-type-xs)] tabular-nums text-[var(--sat-text-muted)]">
                   {cards.length}
                   {lane.wip_limit !== null &&
                     lane.wip_limit > 0 &&
@@ -130,7 +130,7 @@ export function KanbanPreview({
 
               <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overflow-x-hidden p-2 no-scrollbar">
                 {cards.length === 0 && (
-                  <span className="flex h-16 items-center justify-center rounded-md border border-dashed border-[var(--sat-layout-border)] text-[10px] italic text-[var(--sat-text-muted)]">
+                  <span className="flex h-16 items-center justify-center rounded-md border border-dashed border-[var(--sat-layout-border)] text-[var(--sat-type-xs)] italic text-[var(--sat-text-muted)]">
                     Empty lane
                   </span>
                 )}

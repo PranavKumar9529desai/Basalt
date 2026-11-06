@@ -53,18 +53,18 @@ export function PluginLeafHost({
           </span>
           <Badge
             variant="outline"
-            className="border-[var(--sat-layout-border)] text-[10px] text-[var(--sat-text-muted)] px-1.5 py-0"
+            className="border-[var(--sat-layout-border)] text-[var(--sat-type-xs)] text-[var(--sat-text-muted)] px-1.5 py-0"
           >
             {leafType}
           </Badge>
           <Badge
             variant="secondary"
-            className="text-[10px] text-[var(--sat-text-secondary)] px-1 py-0"
+            className="text-[var(--sat-type-xs)] text-[var(--sat-text-secondary)] px-1 py-0"
           >
             {pluginId}
           </Badge>
         </div>
-        <span className="text-[10px] text-[var(--sat-text-muted)]">
+        <span className="text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]">
           Pane {paneId}
         </span>
       </div>
@@ -90,7 +90,7 @@ export function PluginLeafHost({
                 ))}
               </ul>
             ) : (
-              <pre className="p-3 rounded bg-[var(--sat-surface-2)] text-[11px] font-mono text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] overflow-x-auto">
+              <pre className="p-3 rounded bg-[var(--sat-surface-2)] text-[var(--sat-type-sm)] font-mono text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] overflow-x-auto">
                 {JSON.stringify(data, null, 2)}
               </pre>
             )}
@@ -100,8 +100,8 @@ export function PluginLeafHost({
             <p className="font-medium text-[var(--sat-text-secondary)]">
               Dynamic Leaf Container
             </p>
-            <span className="text-[11px] opacity-70">Target: {tab.path}</span>
-            <span className="text-[10px] opacity-60">
+            <span className="text-[var(--sat-type-sm)] opacity-70">Target: {tab.path}</span>
+            <span className="text-[var(--sat-type-xs)] opacity-60">
               Channel: {pluginId}:leaf:{leafType}
             </span>
           </div>
