@@ -9,6 +9,8 @@ export interface AssetViewerProps {
   name: string;
   /** Hand the file to the OS default handler. Rendered on every unsupported path. */
   onOpenSystem?: () => void;
+  /** Open the image in the fullscreen lightbox for zoom/pan studio experience. */
+  onOpenLightbox?: () => void;
 }
 
 /** Kinds this component renders itself; everything else is an OS handoff. */
@@ -24,6 +26,7 @@ export function AssetViewer({
   kind,
   name,
   onOpenSystem,
+  onOpenLightbox,
 }: AssetViewerProps) {
   const [failed, setFailed] = useState(false);
   const onError = () => setFailed(true);
@@ -47,12 +50,28 @@ export function AssetViewer({
   return (
     <div className="flex h-full w-full items-center justify-center overflow-auto bg-[var(--sat-surface-base)] p-4">
       {kind === "image" ? (
-        <img
-          className="max-h-full max-w-full object-contain"
-          src={url}
-          alt={name}
-          onError={onError}
-        />
+        onOpenLightbox ? (
+          <button
+            type="button"
+            onClick={onOpenLightbox}
+            className="contents"
+            aria-label="Open image in fullscreen"
+          >
+            <img
+              className="max-h-full max-w-full object-contain cursor-zoom-in hover:opacity-95 transition-opacity"
+              src={url}
+              alt={name}
+              onError={onError}
+            />
+          </button>
+        ) : (
+          <img
+            className="max-h-full max-w-full object-contain"
+            src={url}
+            alt={name}
+            onError={onError}
+          />
+        )
       ) : kind === "pdf" ? (
         // Chromium's built-in PDF viewer renders this: PDFium and the viewer
         // extension are both inside the CEF we ship (ADR-084). No `sandbox`

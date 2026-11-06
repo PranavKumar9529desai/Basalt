@@ -18,7 +18,7 @@ import {
 import { handleInlineMathNode } from "../../block-widgets/math-widget";
 import { handleBlockquoteNode } from "../blockquotes";
 import { handleCalloutNode } from "../callouts";
-import { handleEmbedNode } from "../embeds";
+import { handleEmbedNode, handleMarkdownImageNode } from "../embeds";
 import { handleHeadingNode } from "../headings";
 import { handleInlineNode } from "../inline-marks";
 import { handleListNode } from "../lists";
@@ -163,6 +163,13 @@ export function dispatchNodeCategory(
         return true;
       }
       handleInlineNode(node, collector, doc);
+      return false;
+    }
+
+    case "Image": {
+      if (handleMarkdownImageNode(node, ctx, collector)) {
+        return true;
+      }
       return false;
     }
 

@@ -15,6 +15,9 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
+import { IconCopy, IconZoomIn } from "@tabler/icons-react";
+import { clipboard } from "@workspace/platform";
+import { useLightboxStore } from "../store";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 
@@ -113,6 +116,41 @@ export function ContextMenu({
     >
       {menuState && (
         <ContextMenuContent anchor={menuAnchor}>
+          {menuState.media && (
+            <>
+              <ContextMenuItem
+                onClick={() => {
+                  const url = menuState.media!.url;
+                  void fetch(url)
+                    .then((res) => res.arrayBuffer())
+                    .then((buf) => clipboard.writeImage(buf))
+                    .catch(() => {});
+                  onMenuStateChange(null);
+                }}
+              >
+                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                  <IconCopy size={14} />
+                </div>
+                <span>Copy Image</span>
+              </ContextMenuItem>
+              <ContextMenuItem
+                onClick={() => {
+                  const media = menuState.media!;
+                  useLightboxStore.getState().openLightbox(
+                    [{ url: media.url, target: media.target, title: media.target }],
+                    0,
+                  );
+                  onMenuStateChange(null);
+                }}
+              >
+                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                  <IconZoomIn size={14} />
+                </div>
+                <span>Preview Image</span>
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          )}
           {tree.map(renderMenuNode)}
 
           {searchQuery && (

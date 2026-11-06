@@ -2,6 +2,7 @@ import { basename, classifyMediaExtension, extensionOf } from "@workspace/ui";
 import { AssetViewer } from "@workspace/ui/components/asset-viewer";
 import type { ViewProps } from "@workspace/views";
 import { useViewServices } from "@workspace/views";
+import { useLightboxStore } from "../../features/editor";
 
 /**
  * Asset pane leaf: resolves the tab's file to a URL and hands it to the
@@ -15,13 +16,23 @@ export function AssetView({ tab }: ViewProps) {
   const services = useViewServices();
   const url = services.resolveAsset?.(tab.path) ?? null;
   const openInSystem = services.openInSystem;
+  const openLightbox = useLightboxStore((s) => s.openLightbox);
 
+  const handleOpenLightbox = () => {
+    if (url) {
+      openLightbox(
+        [{ url, target: tab.path, title: basename(tab.path) }],
+        0,
+      );
+    }
+  };
   return (
     <AssetViewer
       url={url}
       kind={classifyMediaExtension(extensionOf(tab.path))}
       name={basename(tab.path)}
       onOpenSystem={openInSystem ? () => openInSystem(tab.path) : undefined}
+      onOpenLightbox={handleOpenLightbox}
     />
   );
 }

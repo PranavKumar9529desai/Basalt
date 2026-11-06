@@ -14,6 +14,8 @@ export type {
 } from "./block-widgets/task-query-widget";
 import type { LinkHoverTarget } from "./syntax/link-hover-plugin";
 export type { LinkHoverTarget };
+import type { OpenImageLightboxFn } from "./facets";
+export type { OpenImageLightboxFn } from "./facets";
 export type FetchLinksFn = (
   query: string,
 ) => Promise<Array<{ name: string; path: string; type?: "note" | "folder" }>>;
@@ -242,6 +244,10 @@ export interface EditorConfig {
    * link chip. Injected so `packages/editor` stays pure.
    */
   getDrawingSvg?: (path: string) => Promise<string | null>;
+  /**
+   * Open the image lightbox overlay for viewing/zooming embedded images.
+   */
+  openImageLightbox?: OpenImageLightboxFn;
   /**
    * Called when the cursor enters/leaves a markdown table or moves within one.
    * Used by the table controls sidebar to enable/disable buttons.

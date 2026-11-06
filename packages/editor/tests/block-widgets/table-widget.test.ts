@@ -75,6 +75,33 @@ describe("table block widget embeds (ADR-027 part B)", () => {
     expect(img.getAttribute("data-name")).toBe("photo.png");
   });
 
+  it("renders a real <img> with width/height attributes for dimensioned cell ![[photo.png|200x150]]", () => {
+    const html = tableWidgetHtml(
+      tableFixture("| Asset |\n|---|\n| ![[photo.png|200x150]] |"),
+    );
+    expect(html).not.toBeNull();
+    const img = html!.querySelector("img.cm-table-media")!;
+    expect(img).not.toBeNull();
+    expect(img.getAttribute("src")).toBe("asset:///vault/photo.png");
+    expect(img.getAttribute("width")).toBe("200");
+    expect(img.getAttribute("height")).toBe("150");
+  });
+
+  it("handles escaped pipes and wikilink pipes without corrupting table columns", () => {
+    const html = tableWidgetHtml(
+      tableFixture(
+        "| Asset | Description |\n|---|---|\n| ![[photo.png|300]] | Escaped \\| pipe in cell |",
+      ),
+    );
+    expect(html).not.toBeNull();
+    const rows = html!.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(1);
+    const cells = rows[0].querySelectorAll("td");
+    expect(cells).toHaveLength(2);
+    expect(cells[0].querySelector("img.cm-table-media")).not.toBeNull();
+    expect(cells[1].textContent).toContain("Escaped | pipe in cell");
+  });
+
   it("renders audio and video controls for their kinds", () => {
     const html = tableWidgetHtml(
       tableFixture(

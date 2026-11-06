@@ -7,6 +7,7 @@ import {
   classifyMediaExtension,
   embedTargetFromWikiLink,
   extensionOf,
+  parseEmbedDimensions,
 } from "../input/embed-utils";
 import { buildEmbedWidget } from "../input/embed-media";
 import { isEmbedInRawMode } from "../input/embed-state";
@@ -133,7 +134,11 @@ export function handleEmbedNode(
     collector.addReplace(
       embed.from,
       embed.to,
-      buildEmbedWidget(url, embed.target, embed.from, embed.to),
+      buildEmbedWidget(url, embed.target, embed.from, embed.to, true, {
+        width: embed.width,
+        height: embed.height,
+        alt: embed.alt,
+      }),
     );
     return true;
   }
@@ -144,5 +149,53 @@ export function handleEmbedNode(
   if (onActiveLine) return true;
 
   collector.addReplace(embed.from, embed.to, new EmbedChipWidget(embed.target));
+  return true;
+}
+
+const WEB_URL_RE = /^(https?:\/\/|data:|asset:\/\/|file:\/\/)/;
+
+/**
+ * Handles standard markdown `![alt](url)` and `![alt|width](url)` image nodes.
+ * Renders real media in live preview if resolvable, or falls back to an embed chip.
+ */
+export function handleMarkdownImageNode(
+  node: SyntaxNodeRef,
+  ctx: DecorationContext,
+  collector: DecorationCollector,
+): boolean {
+  if (node.type.name !== "Image") return false;
+
+  const fullText = ctx.state.doc.sliceString(node.from, node.to);
+  const match = fullText.match(
+    /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/,
+  );
+  if (!match) return false;
+
+  if (ctx.state.facet(renderModeFacet) === "reading") return true;
+
+  const inRawMode = isEmbedInRawMode(ctx.state, node.from, node.to);
+  if (inRawMode) return true;
+
+  const rawAlt = match[1];
+  const target = match[2];
+  const dimensions = parseEmbedDimensions(rawAlt);
+
+  const resolveAsset = ctx.state.facet(resolveAssetFacet);
+  const url = resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
+  if (url) {
+    collector.addReplace(
+      node.from,
+      node.to,
+      buildEmbedWidget(url, target, node.from, node.to, true, dimensions),
+    );
+    return true;
+  }
+
+  const onActiveLine = ctx.activeLine
+    ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
+    : false;
+  if (onActiveLine) return true;
+
+  collector.addReplace(node.from, node.to, new EmbedChipWidget(target));
   return true;
 }

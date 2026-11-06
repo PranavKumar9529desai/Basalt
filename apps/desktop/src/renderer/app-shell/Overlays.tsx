@@ -309,11 +309,12 @@ export function Overlays({
             activeIndex={lightboxIndex}
             onIndexChange={setLightboxIndex}
             onClose={closeLightbox}
-            onOpenSystem={(target) => {
-              const resolved = previewDeps.findLinkTarget(target)?.path || target;
-              void openInSystem(resolved);
+            onOpenSystem={(target: string) => {
+              // `LightboxImage.url` is already resolved by the caller
+              // (`resolveAsset` → file URL), so hand it straight to the opener.
+              void openInSystem(target);
             }}
-            onCopyImage={(item) => {
+            onCopyImage={(item: { url: string }) => {
               void clipboardService.copyImageFromUrl(item.url);
             }}
           />

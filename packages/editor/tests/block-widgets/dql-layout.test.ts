@@ -207,6 +207,43 @@ describe("EmbedMediaWidget layout notification", () => {
     expect(embedA.from).toBe(12);
     expect(embedA.to).toBe(27);
   });
+
+  it("applies parsed dimensions, aspect ratio, and alt text to DOM elements", () => {
+    const { view } = mockView();
+    const widget = new EmbedMediaWidget("asset.png", "asset.png", 0, 10, true, {
+      width: 450,
+      height: 300,
+      alt: "Diagram",
+    });
+    const dom = widget.toDOM(view);
+    const img = dom.querySelector("img")!;
+    expect(img).not.toBeNull();
+    expect(img.getAttribute("width")).toBe("450");
+    expect(img.getAttribute("height")).toBe("300");
+    expect(img.getAttribute("alt")).toBe("Diagram");
+    expect(dom.style.width).toBe("450px");
+    expect(dom.style.aspectRatio).toBe("450 / 300");
+  });
+
+  it("renders resize handle in live mode for images and updates existing DOM via updateDOM", () => {
+    const { view } = mockView();
+    const widgetA = new EmbedMediaWidget("asset.png", "asset.png", 0, 10, true, {
+      width: 300,
+    });
+    const dom = widgetA.toDOM(view);
+    expect(dom.querySelector(".cm-embed-resize-handle")).not.toBeNull();
+
+    const widgetB = new EmbedMediaWidget("asset.png", "asset.png", 0, 10, true, {
+      width: 500,
+      alt: "Updated Alt",
+    });
+    const updated = widgetB.updateDOM(dom, view);
+    expect(updated).toBe(true);
+    const img = dom.querySelector("img")!;
+    expect(img.getAttribute("width")).toBe("500");
+    expect(img.getAttribute("alt")).toBe("Updated Alt");
+    expect(dom.style.width).toBe("500px");
+  });
 });
 
 /**

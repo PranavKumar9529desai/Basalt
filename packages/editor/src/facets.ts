@@ -33,3 +33,25 @@ export const drawingSvgFacet = Facet.define<
   ((path: string) => Promise<string | null>) | undefined,
   ((path: string) => Promise<string | null>) | undefined
 >({ combine: (values) => values[0] });
+
+export interface LightboxImageItem {
+  url: string;
+  target: string;
+  alt?: string;
+  title?: string;
+}
+
+export type OpenImageLightboxFn = (
+  items: LightboxImageItem[],
+  initialIndex: number,
+  sourceRect?: DOMRect,
+) => void;
+
+/** Open the image lightbox overlay for viewing/zooming embedded images. */
+export const openImageLightboxFacet = Facet.define<
+  OpenImageLightboxFn | undefined,
+  OpenImageLightboxFn | undefined
+>({ combine: (values) => values[0] });
+
+export { openLinkFacet } from "./block-widgets/query-facets";
+export type { OpenLinkFn } from "./block-widgets/query-types";
