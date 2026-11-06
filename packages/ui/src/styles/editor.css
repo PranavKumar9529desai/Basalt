@@ -396,6 +396,9 @@
    `balance` evens the lines of a heading. Both degrade to normal wrapping. */
 .cm-line {
   text-wrap: pretty;
+  /* Fixed tab width so an indented line measures the same in the editor, a
+     callout and the hover preview. */
+  tab-size: 2;
 }
 
 .cm-line.cm-live-heading-1,
@@ -408,10 +411,4 @@
    smears at 13px, and the text-font setting can pick a single-weight family. */
 .cm-editor {
   font-synthesis: none;
-}
-
-/* Code surfaces: fixed tab width so an indented line measures the same in the
-   editor, a callout and the hover preview. */
-.cm-line {
-  tab-size: 2;
 }

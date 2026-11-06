@@ -27,6 +27,7 @@
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./styles/globals.css": "./src/styles/globals.css",
+    "./styles/typography.css": "./src/styles/typography.css",
     "./styles/editor.css": "./src/styles/editor.css",
     "./styles/obsidian-bridge.css": "./src/styles/obsidian-bridge.css"
   },

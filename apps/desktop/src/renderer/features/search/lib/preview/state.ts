@@ -41,7 +41,6 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
           ".cm-scroller": {
             fontFamily: "var(--sat-font-mono, monospace)",
             fontSize: "var(--sat-type-label)",
-            letterSpacing: "var(--sat-type-label-tracking)",
             lineHeight: "1.42",
           },
           ".cm-gutters": {

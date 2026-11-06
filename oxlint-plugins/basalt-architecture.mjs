@@ -996,15 +996,16 @@ const noAdhocFontSize = {
     if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
     if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
     if (!file.includes(SRC_APPS) && !file.includes("/packages/")) return {};
-    // PDF export sizes are print points, not CSS px — the UI scale does not apply.
-    if (file.includes("/features/export/")) return {};
+    // PDF export sizes are print points and Excalidraw text carries a numeric
+    // canvas size — neither is CSS type, so the UI scale does not apply.
+    if (file.includes("/features/export/") || file.includes("/features/drawing/")) return {};
 
     const check = (node, value) => {
       if (typeof value !== "string" || !TYPE_LITERAL.test(value)) return;
       context.report({
         node,
         message:
-          "Ad-hoc font size. Use the type scale: text-[var(--sat-type-xs|sm|md|lg|xl|display)] (ADR-095).",
+          "Ad-hoc font size. Use a role class (sat-type-micro|label|compact|body|title|display) or var(--sat-type-*) (ADR-095).",
       });
     };
 

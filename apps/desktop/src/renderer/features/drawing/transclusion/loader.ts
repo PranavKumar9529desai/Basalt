@@ -349,7 +349,7 @@ export async function materializeTransclusionElementsForExport(
       locked: false,
       text: exportText,
       originalText: exportText,
-      fontSize: "0.875em",
+      fontSize: 14,
       fontFamily: 1,
       textAlign: "left",
       verticalAlign: "top",
