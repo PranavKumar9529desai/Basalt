@@ -18,6 +18,7 @@ import {
   editorControllerRegistry,
   getPendingPasteAs,
   subscribePasteAsPicker,
+  useLightboxStore,
 } from "../features/editor";
 import {
   PluginModalDialog,
@@ -30,9 +31,10 @@ import { mergeSettings } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
+import { clipboardService } from "../shared/clipboardService";
+import { openInSystem } from "../shared/openEntry";
 import { refreshTree } from "../shared/workspaceActions";
 import { switchVaultOrchestrated } from "../shared/session";
-
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open; we also
@@ -98,6 +100,12 @@ const VaultSwitcherModal = lazy(() =>
     default: m.VaultSwitcherModal,
   })),
 );
+const ImageLightbox = lazy(() =>
+  import("@workspace/ui/components/lightbox").then((m) => ({
+    default: m.ImageLightbox,
+  })),
+);
+
 
 interface TaskModalProps {
   getActivePath: () => string | null;
@@ -166,6 +174,12 @@ export function Overlays({
   const [hasPasteAs, setHasPasteAs] = useState(() =>
     Boolean(getPendingPasteAs()),
   );
+  const isLightboxOpen = useLightboxStore((s) => s.isOpen);
+  const lightboxItems = useLightboxStore((s) => s.items);
+  const lightboxIndex = useLightboxStore((s) => s.activeIndex);
+  const setLightboxIndex = useLightboxStore((s) => s.setActiveIndex);
+  const closeLightbox = useLightboxStore((s) => s.closeLightbox);
+
 
   useEffect(() => {
     return subscribePasteAsPicker(() => {
@@ -286,6 +300,22 @@ export function Overlays({
             onOpenChange={closeVaultSwitcher}
             currentVaultPath={vaultPath}
             onSwitchVault={switchVaultOrchestrated}
+          />
+        )}
+        {isLightboxOpen && (
+          <ImageLightbox
+            open={isLightboxOpen}
+            items={lightboxItems}
+            activeIndex={lightboxIndex}
+            onIndexChange={setLightboxIndex}
+            onClose={closeLightbox}
+            onOpenSystem={(target) => {
+              const resolved = previewDeps.findLinkTarget(target)?.path || target;
+              void openInSystem(resolved);
+            }}
+            onCopyImage={(item) => {
+              void clipboardService.copyImageFromUrl(item.url);
+            }}
           />
         )}
       </Suspense>

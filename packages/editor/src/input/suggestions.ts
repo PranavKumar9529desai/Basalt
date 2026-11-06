@@ -159,6 +159,7 @@ export function createSuggestionsPlugin(
                   detail: res.path,
                 }) as Completion,
             ),
+            filter: false,
           };
         }
 
@@ -190,6 +191,7 @@ export function createSuggestionsPlugin(
                   apply: `${res} `,
                 }) as Completion,
             ),
+            filter: false,
           };
         }
 

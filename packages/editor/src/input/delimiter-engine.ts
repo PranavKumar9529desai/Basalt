@@ -1,5 +1,6 @@
 import { EditorSelection, Prec, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { startCompletion } from "@codemirror/autocomplete";
 import { trimSelectionBounds } from "./formatting";
 
 export interface DelimiterPair {
@@ -203,6 +204,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
         selection: EditorSelection.cursor(from + 1),
         userEvent: "input.type",
       });
+      startCompletion(view);
       return true;
     }
 
