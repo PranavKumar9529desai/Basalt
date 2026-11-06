@@ -1,3 +1,4 @@
+import { Spinner } from "@workspace/ui/components/ui/spinner";
 import type { FC } from "react";
 import { useState, useEffect, useId } from "react";
 import { BasaltMark, BasaltWordmark } from "@workspace/ui/components/brand";
@@ -271,7 +272,10 @@ export const VaultSplash: FC<VaultSplashProps> = ({
         <div className="min-h-[28px] flex items-center justify-center">
           {isIndexing ? (
             <div className="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[var(--sat-surface-2)] border border-[var(--sat-accent-primary)]/30 text-[var(--sat-accent-primary)] shadow-sm animate-pulse">
-              <span className="w-3.5 h-3.5 border-2 border-[var(--sat-accent-primary)]/30 border-t-[var(--sat-accent-primary)] rounded-full animate-spin" />
+              <Spinner
+                size="md"
+                className="border-[var(--sat-accent-primary)]/30 border-t-[var(--sat-accent-primary)]"
+              />
               <span className="text-xs font-mono tracking-wide">
                 {status ?? "Indexing vault…"}
               </span>

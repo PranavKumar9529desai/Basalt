@@ -4,6 +4,7 @@ import {
   IconCornerDownLeft,
 } from "@tabler/icons-react";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
@@ -91,7 +92,7 @@ export function PaletteShellHeader({
       />
       {trailing}
       {isLoading && (
-        <div className="w-3 h-3 shrink-0 border-2 border-muted-foreground border-t-primary rounded-full animate-spin" />
+        <Spinner size="sm" className="border-muted-foreground border-t-primary" />
       )}
       {rightAccessory}
     </div>
