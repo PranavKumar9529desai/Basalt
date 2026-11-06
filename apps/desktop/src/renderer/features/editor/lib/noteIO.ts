@@ -8,6 +8,19 @@ import { parseFrontmatter } from "./frontmatter";
 import { htmlToMarkdown } from "./htmlToMarkdown";
 import type { NoteIO } from "./controller/types";
 
+/** One row from the unified `suggest` endpoint
+ *  (`crates/basalt-search/src/suggest`). */
+interface SuggestSuggestion {
+  path: string;
+  name: string;
+  title: string;
+  folder: string;
+  backlinks: number;
+  ambiguous: boolean;
+  kind: "note" | "folder";
+  score: number;
+}
+
 /**
  * Stateless note I/O service — the invoke wrappers behind `useNoteIO`,
  * React-free so the controller and tests can build a real `NoteIO` without
@@ -75,13 +88,22 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
 
     async onFetchLinks(query: string): Promise<LinkSuggestion[]> {
       try {
-        return await invoke<LinkSuggestion[]>("autocomplete_links", {
-          prefix: query,
-          includeFolders: true,
+        // One suggester for every surface: graph-supplied candidates (link keys,
+        // backlinks) scored by the shared matcher. `mode: "link"` ranks by
+        // popularity and flags ambiguous titles.
+        const suggestions = await invoke<SuggestSuggestion[]>("suggest", {
+          query,
+          mode: "link",
+          limit: 20,
         });
+        return suggestions.map((s) => ({
+          name: s.name,
+          path: s.path,
+          type: s.kind,
+        }));
       } catch (err) {
-        // A rejected wire contract used to look like "no suggestions ever".
-        console.error("[noteIO] autocomplete_links failed:", err);
+        // A rejected wire contract must not look like "this vault has no matches".
+        console.error("[noteIO] suggest failed:", err);
         return [];
       }
     },

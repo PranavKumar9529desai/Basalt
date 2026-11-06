@@ -414,6 +414,85 @@ pub fn h_get_task_line<'a>(
     })
 }
 
+/// Unified suggestion endpoint: one matcher for every "find a note by name"
+/// surface. Candidates and popularity come from the vault graph (the authority
+/// on linkability and backlinks); scoring happens in `basalt_search::suggest`.
+///
+/// The index is cached against the note-graph revision, so a keystroke never
+/// takes the vault read lock — only a rebuild after an actual note change does.
+pub fn h_suggest<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::SuggestArgs = args::parse(payload)?;
+        let limit = args.limit.unwrap_or(20).clamp(1, 100);
+        let mode = match args.mode.as_deref() {
+            Some("open") => basalt_search::SuggestMode::OpenFile,
+            _ => basalt_search::SuggestMode::InsertLink,
+        };
+
+        let session = st.session()?;
+        let revision = {
+            let vault = session.vault.read();
+            vault.graph_revision().note_revision
+        };
+
+        let cached = st
+            .link_suggest
+            .read()
+            .as_ref()
+            .filter(|(cached_rev, _)| *cached_rev == revision)
+            .map(|(_, index)| std::sync::Arc::clone(index));
+
+        let index = match cached {
+            Some(index) => index,
+            None => {
+                let built = {
+                    let vault = session.vault.read();
+                    build_suggest_index(&vault)
+                };
+                let built = std::sync::Arc::new(built);
+                *st.link_suggest.write() = Some((revision, std::sync::Arc::clone(&built)));
+                built
+            }
+        };
+
+        let suggestions = index.suggest(&args.query, mode, limit);
+        Ok(serde_json::to_value(suggestions)?)
+    })
+}
+
+/// Build the suggestion index from one vault snapshot: every indexed note plus
+/// every folder that notes live in, each with its link keys and backlink count.
+fn build_suggest_index(vault: &basalt_vault::Vault) -> basalt_search::SuggestIndex {
+    let mut entries = Vec::new();
+    let mut folders = std::collections::BTreeSet::new();
+
+    for (id, path, _meta) in vault.notes() {
+        let backlinks = vault.note_backlinks(id);
+        entries.push(basalt_search::SuggestEntry::from_path(
+            path,
+            basalt_search::SuggestKind::Note,
+            backlinks,
+        ));
+
+        // Ancestor directories come from note paths, so no filesystem walk is
+        // needed to complete folder links.
+        let mut current = path;
+        while let Some(index) = current.rfind('/') {
+            current = &current[..index];
+            folders.insert(current.to_string());
+        }
+    }
+
+    entries.extend(folders.into_iter().map(|folder| {
+        basalt_search::SuggestEntry::from_path(&folder, basalt_search::SuggestKind::Folder, 0)
+    }));
+
+    basalt_search::SuggestIndex::new(entries)
+}
+
 pub fn h_autocomplete_links<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,

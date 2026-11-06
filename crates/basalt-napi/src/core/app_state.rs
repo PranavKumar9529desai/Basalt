@@ -195,6 +195,9 @@ pub struct AppState {
     pub vault_settings:
         RwLock<std::collections::HashMap<String, serde_json::Value>>,
     pub folder_suggestions: RwLock<FolderSuggestionCache>,
+    /// Revision-keyed cache of the unified suggester. Rebuilt only when the
+    /// note graph revision changes, so typing never scans under the vault lock.
+    pub link_suggest: RwLock<Option<(u64, std::sync::Arc<basalt_search::SuggestIndex>)>>,
     /// Pre-encoded binary flat tree keyed by generation (ADR-054).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
     /// Boot readiness (ADR-054).
@@ -465,6 +468,7 @@ impl Default for AppState {
             app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
+            link_suggest: RwLock::new(None),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
             vault_settings: RwLock::new(std::collections::HashMap::new()),

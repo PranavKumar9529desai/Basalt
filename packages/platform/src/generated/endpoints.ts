@@ -95,6 +95,7 @@ export type QueryEndpoint =
   | "set_setting"
   | "set_snippet_enabled"
   | "set_vault"
+  | "suggest"
   | "tag_delete"
   | "tag_rename"
   | "toggle_task"
@@ -215,6 +216,7 @@ export const ENDPOINT_IDS = {
   set_setting: 88,
   set_snippet_enabled: 89,
   set_vault: 90,
+  suggest: 1003,
   tag_delete: 91,
   tag_rename: 92,
   toggle_task: 93,

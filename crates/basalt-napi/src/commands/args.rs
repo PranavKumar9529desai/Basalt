@@ -50,6 +50,21 @@ pub struct PrefixArgs {
     pub prefix: String,
 }
 
+/// Unified suggestion query: one endpoint for the quick switcher, `[[…]]`
+/// completion, and the canvas pickers.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
+pub struct SuggestArgs {
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub limit: Option<usize>,
+    /// `"link"` (default) or `"open"`. Anything else is treated as `"link"`.
+    #[serde(default)]
+    pub mode: Option<String>,
+}
+
 /// Link autocomplete payload. `include_folders` is part of the command's
 /// signature (`autocomplete_links(prefix, include_folders, state)`); omitting it
 /// from the wire contract made every editor request that sent it a hard

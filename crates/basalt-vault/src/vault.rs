@@ -134,6 +134,14 @@ impl Vault {
         let mtime = self.timestamps.get(&id).and_then(|(m, _)| *m);
         self.timestamps.insert(id, (mtime, Some(ctime)));
     }
+    /// Incoming-link count for an indexed note. The suggestion ranker uses this
+    /// as its popularity signal; the graph stays private to the vault.
+    pub fn note_backlinks(&self, id: NodeId) -> u32 {
+        self.graph
+            .get_back_links(id)
+            .map_or(0, |links| links.len() as u32)
+    }
+
     pub fn graph_revision(&self) -> VaultGraphRevision {
         VaultGraphRevision {
             note_revision: self.graph_revision,
