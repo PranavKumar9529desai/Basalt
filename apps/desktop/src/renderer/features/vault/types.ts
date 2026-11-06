@@ -36,6 +36,16 @@ export interface SortOption {
 }
 
 /**
+ * One wikilink spelling a node answers to, ranked by the Rust resolver
+ * (`basalt_types::link_key::link_keys`). The renderer never derives these:
+ * lower rank wins when two nodes claim the same spelling.
+ */
+export interface LinkKeyEntry {
+  key: string;
+  rank: number;
+}
+
+/**
  * A single row in the pre-order DFS flat tree built by Rust.
  * based on which folders the user has opened.
  */
@@ -63,6 +73,13 @@ export interface FlatTreeNode {
 
   /** Seconds since UNIX epoch of creation time, if available. */
   ctime?: number;
+
+  /**
+   * Every wikilink spelling this node answers to, ranked best-first. Pushed by
+   * Rust with the tree (BTRE v4); absent on legacy/JSON payloads, which leaves
+   * link resolution empty rather than guessing rules on this side.
+   */
+  linkKeys?: LinkKeyEntry[];
 }
 
 /** Payload carried by a file-tree drag (drop into editor/canvas/other). */

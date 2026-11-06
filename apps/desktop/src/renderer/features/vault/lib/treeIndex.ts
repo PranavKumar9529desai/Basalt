@@ -1,6 +1,12 @@
-import { dirname, stemOf } from "@workspace/ui";
+import { dirname } from "@workspace/ui";
 import { segmentsOf } from "@workspace/utils";
 import type { FlatTreeNode, LinkTarget } from "../types";
+
+/** A node that claims a link key, with the rank Rust assigned to that key. */
+interface LinkCandidate {
+  node: FlatTreeNode;
+  rank: number;
+}
 
 /**
  * High-performance, immutable O(1) index over vault tree nodes.
@@ -9,68 +15,58 @@ import type { FlatTreeNode, LinkTarget } from "../types";
  * (findLinkTarget, openNote routing, FileExplorer auto-reveal) with pre-indexed
  * O(1) Map lookups.
  *
- * Constructed once on binary tree reception in ~3ms for 25k nodes; memory footprint
- * is ~4MB in V8.
+ * Link resolution is a lookup, not a rule: every spelling a file answers to
+ * (`Record Format.excalidraw` → `Record Format.excalidraw.md`, `notes/a`,
+ * `a.md`, …) arrives with the tree from Rust (`linkKeys`, BTRE v4). This class
+ * never strips extensions, never appends `.md`, and never derives a stem —
+ * that rule lives once, in `basalt_types::link_key`.
  */
 export class VaultTreeIndex {
   private constructor(
     readonly nodes: readonly FlatTreeNode[],
     readonly byPath: ReadonlyMap<string, FlatTreeNode>,
     private readonly byPathLower: ReadonlyMap<string, FlatTreeNode>,
-    private readonly notesByNameLower: ReadonlyMap<string, FlatTreeNode | FlatTreeNode[]>,
-    private readonly foldersByNameLower: ReadonlyMap<string, FlatTreeNode | FlatTreeNode[]>,
+    private readonly byLinkKey: ReadonlyMap<string, LinkCandidate[]>,
   ) {}
 
   static empty(): VaultTreeIndex {
-    return new VaultTreeIndex([], new Map(), new Map(), new Map(), new Map());
+    return new VaultTreeIndex([], new Map(), new Map(), new Map());
   }
 
   static from(nodes: readonly FlatTreeNode[]): VaultTreeIndex {
     const byPath = new Map<string, FlatTreeNode>();
     const byPathLower = new Map<string, FlatTreeNode>();
-    const notesByNameLower = new Map<string, FlatTreeNode | FlatTreeNode[]>();
-    const foldersByNameLower = new Map<string, FlatTreeNode | FlatTreeNode[]>();
+    const byLinkKey = new Map<string, LinkCandidate[]>();
 
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!;
       byPath.set(node.path, node);
-      const lowerPath = node.path.toLowerCase();
-      byPathLower.set(lowerPath, node);
+      byPathLower.set(node.path.toLowerCase(), node);
 
-      const lowerName = node.name.toLowerCase();
-      if (node.kind === "folder") {
-        const existing = foldersByNameLower.get(lowerName);
-        if (!existing) {
-          foldersByNameLower.set(lowerName, node);
-        } else if (Array.isArray(existing)) {
-          existing.push(node);
+      for (const entry of node.linkKeys ?? []) {
+        const candidates = byLinkKey.get(entry.key);
+        if (candidates) {
+          candidates.push({ node, rank: entry.rank });
         } else {
-          foldersByNameLower.set(lowerName, [existing, node]);
-        }
-      } else {
-        // Index files by both full name (todo.md) and stem (todo)
-        const stem = stemOf(node.name).toLowerCase();
-        const keys = stem !== lowerName ? [lowerName, stem] : [lowerName];
-        for (const key of keys) {
-          const existing = notesByNameLower.get(key);
-          if (!existing) {
-            notesByNameLower.set(key, node);
-          } else if (Array.isArray(existing)) {
-            existing.push(node);
-          } else {
-            notesByNameLower.set(key, [existing, node]);
-          }
+          byLinkKey.set(entry.key, [{ node, rank: entry.rank }]);
         }
       }
     }
 
-    return new VaultTreeIndex(
-      nodes,
-      byPath,
-      byPathLower,
-      notesByNameLower,
-      foldersByNameLower,
-    );
+    // Best rank first, then shallowest path, then path order — deterministic
+    // so a key shared by several files never depends on insertion order.
+    for (const candidates of byLinkKey.values()) {
+      if (candidates.length > 1) {
+        candidates.sort(
+          (a, b) =>
+            a.rank - b.rank ||
+            a.node.depth - b.node.depth ||
+            (a.node.path < b.node.path ? -1 : a.node.path > b.node.path ? 1 : 0),
+        );
+      }
+    }
+
+    return new VaultTreeIndex(nodes, byPath, byPathLower, byLinkKey);
   }
 
   getByPath(path: string): FlatTreeNode | undefined {
@@ -86,59 +82,50 @@ export class VaultTreeIndex {
   }
 
   /**
-   * Resolve a wikilink or path reference in O(1) matching Obsidian resolution:
-   * 1. Explicit folder paths ("folder/")
-   * 2. Direct path matches ("folder/note" or "folder/note.md")
-   * 3. Bare note name matches ("note" or "note.md")
-   * 4. Folder name fallback ("folder")
+   * Resolve a wikilink or path reference.
+   *
+   * The target is normalized to a lookup key (`|alias` and `#anchor` dropped,
+   * lowercased — the same normalization Rust applies) and matched against the
+   * spellings carried by the tree. Multiple files answering the same spelling
+   * are disambiguated by directory proximity to `sourcePath`, then by rank.
    */
   findLinkTarget(name: string, sourcePath?: string): LinkTarget | undefined {
-    const raw = name.split("#")[0]!.split("|")[0]!.trim();
-    if (!raw) return undefined;
-    const wanted = raw.toLowerCase();
+    const key = normalizeLinkKey(name);
+    if (!key) return undefined;
+    const candidates = this.byLinkKey.get(key);
+    if (!candidates || candidates.length === 0) return undefined;
 
-    const isExplicitFolder = wanted.endsWith("/");
-    const folderTarget = isExplicitFolder ? wanted.slice(0, -1) : wanted;
-    const markdown = wanted.endsWith(".md") ? wanted : `${wanted}.md`;
-
-    if (!isExplicitFolder) {
-      // 1. Direct path lookup (e.g. "folder/note.md" or "folder/note")
-      const direct = this.byPathLower.get(wanted) ?? this.byPathLower.get(markdown);
-      if (direct && direct.kind === "file") {
-        return { type: "note", path: direct.path, name: direct.name };
-      }
-
-      // 2. Bare name lookup (e.g. "note" or "note.md")
-      const match = this.notesByNameLower.get(wanted);
-      if (match) {
-        const note = Array.isArray(match)
-          ? disambiguateByProximity(match, sourcePath)
-          : match;
-        return { type: "note", path: note.path, name: note.name };
-      }
-    }
-
-    // 3. Folder lookup (by path or name)
-    const directFolder = this.byPathLower.get(folderTarget);
-    if (directFolder && directFolder.kind === "folder") {
-      return { type: "folder", path: directFolder.path, name: directFolder.name };
-    }
-
-    const folderMatch = this.foldersByNameLower.get(folderTarget);
-    if (folderMatch) {
-      const folder = Array.isArray(folderMatch)
-        ? disambiguateByProximity(folderMatch, sourcePath)
-        : folderMatch;
-      return { type: "folder", path: folder.path, name: folder.name };
-    }
-
-    return undefined;
+    const node =
+      candidates.length === 1
+        ? candidates[0]!.node
+        : disambiguateByProximity(
+            candidates.map((candidate) => candidate.node),
+            sourcePath,
+          );
+    return {
+      type: node.kind === "folder" ? "folder" : "note",
+      path: node.path,
+      name: node.name,
+    };
   }
 }
 
-/** Disambiguate multiple notes with the same stem by directory proximity to the source file */
+/**
+ * Normalize raw link text into the lookup-key form: drop the `|alias` and
+ * `#anchor` parts, trim, lowercase. Mirrors
+ * `basalt_types::link_key::normalize_link_target` — the extension knowledge
+ * that used to live beside this function now lives only in Rust, in the keys
+ * the tree ships.
+ */
+export function normalizeLinkKey(raw: string): string {
+  const end = raw.search(/[|#]/);
+  const target = end === -1 ? raw : raw.slice(0, end);
+  return target.replace(/\\/g, "/").trim().toLowerCase();
+}
+
+/** Disambiguate multiple notes with the same spelling by directory proximity to the source file */
 function disambiguateByProximity(
-  candidates: FlatTreeNode[],
+  candidates: readonly FlatTreeNode[],
   sourcePath?: string,
 ): FlatTreeNode {
   if (!sourcePath || candidates.length === 1) return candidates[0]!;

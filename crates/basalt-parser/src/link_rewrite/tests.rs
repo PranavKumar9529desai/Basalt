@@ -1,7 +1,7 @@
 use super::*;
 
 fn rename() -> NoteRename {
-    NoteRename::new("Note", "RenamedNote")
+    NoteRename::new("Note.md", "RenamedNote")
 }
 
 #[test]
@@ -35,11 +35,28 @@ fn rewrites_path_form_keeping_prefix() {
 }
 
 #[test]
-fn strips_md_extension() {
+fn keeps_the_written_extension() {
     let out = rewrite_wikilinks("[[Note.md]]", &rename());
-    assert_eq!(out, "[[RenamedNote]]");
+    assert_eq!(out, "[[RenamedNote.md]]");
     let out = rewrite_wikilinks("[[folder/Note.md]]", &rename());
-    assert_eq!(out, "[[folder/RenamedNote]]");
+    assert_eq!(out, "[[folder/RenamedNote.md]]");
+}
+
+#[test]
+fn rewrites_compound_extension_links() {
+    let r = NoteRename::new("sketch.excalidraw.md", "renamed");
+    assert_eq!(
+        rewrite_wikilinks("[[sketch.excalidraw]]", &r),
+        "[[renamed.excalidraw]]"
+    );
+    assert_eq!(
+        rewrite_wikilinks("[[folder/Sketch.excalidraw#Frame|see]]", &r),
+        "[[folder/renamed.excalidraw#Frame|see]]"
+    );
+    assert_eq!(
+        rewrite_wikilinks("[[sketch.excalidraw.md]]", &r),
+        "[[renamed.excalidraw.md]]"
+    );
 }
 
 #[test]

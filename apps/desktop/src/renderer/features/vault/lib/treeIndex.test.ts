@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { VaultTreeIndex } from "./treeIndex";
-import type { FlatTreeNode } from "../types";
+import type { FlatTreeNode, LinkKeyEntry } from "../types";
+
+/**
+ * Test fixtures carry `linkKeys` exactly as Rust ships them (BTRE v4): the
+ * renderer derives nothing, so the fixtures must not either — a missing key is
+ * an unresolved link, not a bug in the index.
+ */
+const key = (entry: string, rank: number): LinkKeyEntry => ({
+  key: entry,
+  rank,
+});
 
 function createSampleNodes(): FlatTreeNode[] {
   return [
@@ -10,6 +20,7 @@ function createSampleNodes(): FlatTreeNode[] {
       kind: "folder",
       depth: 0,
       childCount: 2,
+      linkKeys: [key("projects", 0), key("projects/", 0)],
     },
     {
       name: "Active.md",
@@ -17,6 +28,12 @@ function createSampleNodes(): FlatTreeNode[] {
       kind: "file",
       depth: 1,
       childCount: 0,
+      linkKeys: [
+        key("projects/active.md", 0),
+        key("projects/active", 1),
+        key("active.md", 2),
+        key("active", 3),
+      ],
     },
     {
       name: "Archive",
@@ -24,6 +41,7 @@ function createSampleNodes(): FlatTreeNode[] {
       kind: "folder",
       depth: 1,
       childCount: 1,
+      linkKeys: [key("projects/archive", 0), key("projects/archive/", 0)],
     },
     {
       name: "Active.md",
@@ -31,6 +49,14 @@ function createSampleNodes(): FlatTreeNode[] {
       kind: "file",
       depth: 2,
       childCount: 0,
+      linkKeys: [
+        key("projects/archive/active.md", 0),
+        key("projects/archive/active", 1),
+        key("active.md", 2),
+        key("active", 3),
+        key("archive/active.md", 6),
+        key("archive/active", 6),
+      ],
     },
     {
       name: "README.md",
@@ -38,6 +64,7 @@ function createSampleNodes(): FlatTreeNode[] {
       kind: "file",
       depth: 0,
       childCount: 0,
+      linkKeys: [key("readme.md", 0), key("readme", 1)],
     },
   ];
 }
@@ -101,6 +128,45 @@ describe("VaultTreeIndex", () => {
       path: "Projects",
       name: "Projects",
     });
+  });
+
+  it("resolves the Excalidraw shorthand to the .md file", () => {
+    // The bug this guards: the file is `ASGI Server.excalidraw.md`, notes link
+    // it as `[[ASGI Server.excalidraw]]`, and only Rust knows that mapping.
+    const nodes: FlatTreeNode[] = [
+      {
+        name: "ASGI Server.excalidraw.md",
+        path: "Excalidraw/ASGI Server.excalidraw.md",
+        kind: "file",
+        depth: 1,
+        childCount: 0,
+        leafKind: "drawing",
+        linkKeys: [
+          key("excalidraw/asgi server.excalidraw.md", 0),
+          key("excalidraw/asgi server.excalidraw", 1),
+          key("asgi server.excalidraw.md", 2),
+          key("asgi server.excalidraw", 3),
+          key("excalidraw/asgi server", 4),
+          key("asgi server", 5),
+          key("asgi server.excalidraw", 6),
+        ],
+      },
+    ];
+    const index = VaultTreeIndex.from(nodes);
+
+    expect(index.findLinkTarget("Excalidraw/ASGI Server.excalidraw")?.path).toBe(
+      "Excalidraw/ASGI Server.excalidraw.md",
+    );
+    expect(index.findLinkTarget("![[ASGI Server.excalidraw]]")?.path).toBeUndefined();
+    expect(index.findLinkTarget("ASGI Server.excalidraw|x")?.path).toBe(
+      "Excalidraw/ASGI Server.excalidraw.md",
+    );
+  });
+
+  it("leaves unknown spellings unresolved instead of guessing", () => {
+    const index = VaultTreeIndex.from(createSampleNodes());
+    expect(index.findLinkTarget("Projects/Missing")).toBeUndefined();
+    expect(index.findLinkTarget("")).toBeUndefined();
   });
 
   it("handles case-insensitivity in link queries", () => {

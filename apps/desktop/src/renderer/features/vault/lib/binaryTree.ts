@@ -1,6 +1,6 @@
 import { basename } from "@workspace/ui";
 import type { DocumentKind } from "@workspace/views";
-import type { FlatTreeNode } from "../types";
+import type { FlatTreeNode, LinkKeyEntry } from "../types";
 
 const LEAF_KIND_BY_TAG: Record<number, DocumentKind | undefined> = {
   1: "markdown",
@@ -12,7 +12,10 @@ const LEAF_KIND_BY_TAG: Record<number, DocumentKind | undefined> = {
 
 /**
  * Decodes the compact binary flat tree ("BTRE" magic) received via binary IPC.
- * Replaces monolithic 8MB JSON payloads with a ~550KB typed array scan.
+ * Replaces monolithic 8MB JSON payloads with a typed array scan.
+ *
+ * v4 appends each node's ranked wikilink spellings (`node.linkKeys`) — the
+ * single source of link identity, computed in Rust.
  */
 export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
   if (Array.isArray(data)) {
@@ -68,7 +71,7 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
 
     let mtime: number | undefined;
     let ctime: number | undefined;
-    if (version === 2 || version === 3) {
+    if (version >= 2) {
       const m = view.getUint32(offset, true);
       offset += 4;
       const c = view.getUint32(offset, true);
@@ -87,6 +90,27 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
     const name = basename(relPath);
     const path = relPath;
 
+    // v4: the node's own wikilink spellings, ranked. The renderer resolves
+    // links by these keys only — no extension rules live on this side.
+    let linkKeys: LinkKeyEntry[] | undefined;
+    if (version >= 4) {
+      const keyCount = offset < u8.byteLength ? u8[offset++]! : 0;
+      const entries: LinkKeyEntry[] = [];
+      for (let k = 0; k < keyCount; k++) {
+        if (offset + 3 > u8.byteLength) break;
+        const rank = u8[offset++]!;
+        const keyLen = view.getUint16(offset, true);
+        offset += 2;
+        if (offset + keyLen > u8.byteLength) break;
+        entries.push({
+          key: decoder.decode(u8.subarray(offset, offset + keyLen)),
+          rank,
+        });
+        offset += keyLen;
+      }
+      linkKeys = entries;
+    }
+
     nodes.push({
       name,
       path,
@@ -96,6 +120,7 @@ export function decodeBinaryTree(data: unknown): FlatTreeNode[] {
       leafKind,
       mtime,
       ctime,
+      linkKeys,
     });
   }
 

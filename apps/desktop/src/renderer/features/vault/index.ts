@@ -26,7 +26,7 @@ export { useVaultTree } from "./hooks/useVaultTree";
 export { useVaultNode } from "./hooks/useVaultNode";
 export { findVaultNode } from "./lib/findNode";
 export { decodeBinaryTree } from "./lib/binaryTree";
-export { VaultTreeIndex } from "./lib/treeIndex";
+export { VaultTreeIndex, normalizeLinkKey } from "./lib/treeIndex";
 export { refreshVaultTree } from "./lib/refreshTree";
 export type { VaultSelectionApi } from "./hooks/useVaultSelection";
 export { findLinkTarget } from "./lib/links";

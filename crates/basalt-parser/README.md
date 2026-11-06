@@ -23,7 +23,7 @@ asset reorganize), and `frontmatter-wasm` (wasm bridge).
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `metadata`     | `extract_metadata(input) -> FileMetadata` — zero-AST scanner for links (including local inline Markdown `.md` destinations), embeds, tags, and tasks, in one byte-offset pass that skips fenced code blocks |
 | `frontmatter`  | `parse_frontmatter(input) -> FrontmatterModel` — typed YAML frontmatter with diagnostics + UTF-16 spans (ADR-015); internal `walk::collect_frontmatter_refs` promotes frontmatter links/tags/aliases to graph refs |
-| `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `rewrite_wikilinks_asset`, `scan_wikilinks`, `normalize_target` with `NoteRename`, `PathRename`, `AssetRename`, `WikilinkSpec` (ADR-016) |
+| `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `rewrite_wikilinks_asset`, `scan_wikilinks` with `NoteRename`, `PathRename`, `AssetRename`, `WikilinkSpec` (ADR-016). Link identity itself comes from `basalt_types::link_key` |
 | `task_scan`    | Checkbox task lines plus signifiers (priority, dates, recurrence, IDs, dependencies) fused into the metadata pass (ADR-040 Phase 1). The module is `pub`, its functions are `pub(crate)` |
 | `utf16`        | `SpanCursor` — zero-allocation streaming byte→UTF-16 cursor for frontmatter spans. Internal (`mod`, not `pub mod`) |
 | `query`        | DQL grammar — nom parser → `QueryPlan` + full AST (ADR-020, ADR-021)                                        |
@@ -41,9 +41,11 @@ asset reorganize), and `frontmatter-wasm` (wasm bridge).
   for note renames (`NoteRename`) and folder renames (`PathRename`)
 - `basalt_parser::link_rewrite::rewrite_wikilinks_asset` — asset moves
   (`AssetRename`). Not re-exported at the crate root; import the module path
-- `scan_wikilinks` / `normalize_target` — the crate's single wikilink grammar,
-  reused by the frontmatter walker and matching the graph resolver's
-  normalized link forms
+- `scan_wikilinks` — the crate's single wikilink grammar, reused by the
+  frontmatter walker. Matching a scanned target to a file is **not** this
+  crate's job: `basalt_types::link_key` owns the spelling table
+  (`normalize_link_target` + `link_keys`), so rename rewriting, backlinks and
+  the renderer's tree index all agree on what names a file
 - `scan_markdown_link` / `markdown_note_target` — inline Markdown note destination scanning used by linked mentions
 - `SpanCursor` — byte→UTF-16 offset conversion, internal to frontmatter span generation
 

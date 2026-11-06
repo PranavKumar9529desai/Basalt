@@ -142,19 +142,15 @@ function resolveCandidatePaths(
   const raw = notePath.trim();
   const candidates: string[] = [];
   if (findLinkTarget) {
-    const found = findLinkTarget(raw) ?? findLinkTarget(stemOf(raw) || raw);
+    // The vault link table already covers every spelling (`note`, `note.md`,
+    // a drawing's `sketch.excalidraw`), so no extension guessing here.
+    const found = findLinkTarget(raw);
     if (found && found.type !== "folder" && found.path) {
       candidates.push(found.path);
     }
   }
   if (!candidates.includes(raw)) {
     candidates.push(raw);
-  }
-  if (!raw.endsWith(".md")) {
-    const withExt = `${raw}.md`;
-    if (!candidates.includes(withExt)) {
-      candidates.push(withExt);
-    }
   }
   return candidates;
 }

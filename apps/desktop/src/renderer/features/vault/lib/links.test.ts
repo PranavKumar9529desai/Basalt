@@ -8,6 +8,12 @@ const folder: FlatTreeNode = {
   kind: "folder",
   depth: 0,
   childCount: 1,
+  linkKeys: [
+    { key: "projects/active", rank: 0 },
+    { key: "projects/active/", rank: 0 },
+    { key: "active", rank: 2 },
+    { key: "active/", rank: 2 },
+  ],
 };
 
 const note: FlatTreeNode = {
@@ -16,6 +22,10 @@ const note: FlatTreeNode = {
   kind: "file",
   depth: 0,
   childCount: 0,
+  linkKeys: [
+    { key: "active.md", rank: 0 },
+    { key: "active", rank: 1 },
+  ],
 };
 
 describe("findLinkTarget", () => {

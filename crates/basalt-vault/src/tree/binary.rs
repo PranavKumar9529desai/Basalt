@@ -1,17 +1,25 @@
 use std::path::Path;
 
+use basalt_types::link_key::{link_keys, LinkRank};
 use basalt_types::DocumentKind;
 
 use super::types::{FlatTreeNode, NodeKind};
 
+/// Format version. v4 appended each node's link-key table (see
+/// [`basalt_types::link_key`]) so the renderer resolves links by map lookup
+/// instead of re-deriving extension rules in TypeScript.
+const TREE_VERSION: u32 = 4;
+
 /// Compact binary serialization for the flat vault tree (ADR-038 Tier 1).
 ///
 /// Encodes 25k nodes in ~550 KB instead of 8 MB JSON, bypassing JSON parsing
-/// and IPC string overhead on the webview thread.
+/// and IPC string overhead on the webview thread. v4 also carries every
+/// wikilink spelling each node answers to, ranked — the renderer's only link
+/// resolution rule.
 pub fn encode_flat_tree_binary(tree: &[FlatTreeNode]) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(12 + tree.len() * 32);
+    let mut buf = Vec::with_capacity(12 + tree.len() * 64);
     buf.extend_from_slice(b"BTRE");
-    buf.extend_from_slice(&3u32.to_le_bytes());
+    buf.extend_from_slice(&TREE_VERSION.to_le_bytes());
     buf.extend_from_slice(&(tree.len() as u32).to_le_bytes());
 
     for node in tree {
@@ -33,6 +41,15 @@ pub fn encode_flat_tree_binary(tree: &[FlatTreeNode]) -> Vec<u8> {
         let path_bytes = node.path.as_bytes();
         buf.extend_from_slice(&(path_bytes.len() as u16).to_le_bytes());
         buf.extend_from_slice(path_bytes);
+
+        let keys = link_keys(&node.path, is_folder);
+        buf.push(keys.len() as u8);
+        for key in &keys {
+            buf.push(key.rank.as_wire());
+            let key_bytes = key.key.as_bytes();
+            buf.extend_from_slice(&(key_bytes.len() as u16).to_le_bytes());
+            buf.extend_from_slice(key_bytes);
+        }
     }
     buf
 }
@@ -42,7 +59,7 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<Vec<FlatTreeNode>> {
         return None;
     }
     let version = u32::from_le_bytes(buf[4..8].try_into().ok()?);
-    if version != 3 {
+    if version != 3 && version != TREE_VERSION {
         return None;
     }
     let count = u32::from_le_bytes(buf[8..12].try_into().ok()?) as usize;
@@ -65,7 +82,7 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<Vec<FlatTreeNode>> {
         let child_count = u32::from_le_bytes(buf[offset..offset + 4].try_into().ok()?);
         offset += 4;
 
-        let (mtime, ctime) = if version == 3 {
+        let (mtime, ctime) = if version >= 3 {
             if offset + 8 > buf.len() {
                 return None;
             }
@@ -123,10 +140,32 @@ pub fn decode_flat_tree_binary(buf: &[u8]) -> Option<Vec<FlatTreeNode>> {
             mtime,
             ctime,
         });
+
+        if version >= TREE_VERSION {
+            offset = skip_link_keys(buf, offset)?;
+        }
     }
 
     Some(nodes)
 }
+
+/// Advance past a node's encoded link-key table, validating its shape.
+fn skip_link_keys(buf: &[u8], mut offset: usize) -> Option<usize> {
+    let count = *buf.get(offset)? as usize;
+    offset += 1;
+    for _ in 0..count {
+        // Any rank the enum knows is valid; the wire tag is the whole contract.
+        LinkRank::from_wire(*buf.get(offset)?)?;
+        offset += 1;
+        let len = u16::from_le_bytes(buf.get(offset..offset + 2)?.try_into().ok()?) as usize;
+        offset += 2;
+        let key = std::str::from_utf8(buf.get(offset..offset + len)?).ok()?;
+        debug_assert!(!key.is_empty());
+        offset += len;
+    }
+    Some(offset)
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -169,7 +208,7 @@ mod tests {
 
         let bytes = encode_flat_tree_binary(&original);
         assert_eq!(&bytes[0..4], b"BTRE");
-        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 3);
+        assert_eq!(u32::from_le_bytes(bytes[4..8].try_into().unwrap()), 4);
         let decoded = decode_flat_tree_binary(&bytes).expect("decode failed");
         assert_eq!(decoded.len(), original.len());
         for (a, b) in original.iter().zip(decoded.iter()) {

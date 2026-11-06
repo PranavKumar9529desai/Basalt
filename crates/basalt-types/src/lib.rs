@@ -4,6 +4,7 @@ pub mod entry;
 pub mod frontmatter;
 pub mod generation;
 pub mod leaf_kind;
+pub mod link_key;
 pub mod metadata;
 pub mod search;
 pub mod task;

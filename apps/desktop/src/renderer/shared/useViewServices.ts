@@ -8,7 +8,7 @@ import {
   type ExtensionSpec,
 } from "../features/editor";
 import { commandService } from "@workspace/commands";
-import { isInAppAsset, stemOf } from "@workspace/ui";
+import { isInAppAsset } from "@workspace/ui";
 
 import { usePluginsStore, pluginEventBus } from "../features/plugins";
 import { useTabsStore } from "../features/tabs";
@@ -17,7 +17,6 @@ import { getSetting, useSettingsStore } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
 import { clipboardService } from "./clipboardService";
 import { appEventBridge } from "./events";
-import type { FlatTreeNode } from "../features/vault";
 import {
   getWorkspaceGraphState,
   setWorkspaceGraphState,
@@ -25,40 +24,13 @@ import {
 import { openInSystem } from "./openEntry";
 import type { WorkspaceShellState } from "./workspaceShellState";
 
-function stemMatch(
-  treeNodes: FlatTreeNode[] | undefined,
-  stem: string,
-): FlatTreeNode | null {
-  if (!treeNodes) return null;
-  const wanted = stem.toLowerCase();
-  let exactMatch: FlatTreeNode | null = null;
-  let exactCount = 0;
-  let matchedByStem: FlatTreeNode | null = null;
-  let stemCount = 0;
-
-  for (const node of treeNodes) {
-    if (node.kind !== "file") continue;
-    const nodeStem = stemOf(node.name);
-
-    if (node.name.toLowerCase() === wanted) {
-      exactMatch = node;
-      exactCount++;
-    } else if (nodeStem.toLowerCase() === wanted) {
-      matchedByStem = node;
-      stemCount++;
-    }
-  }
-
-  if (exactCount === 1) return exactMatch;
-  if (exactCount > 1) return null;
-  if (stemCount === 1) return matchedByStem;
-  return null;
-}
-
-function resolveEmbedTarget(
-  target: string,
-  treeNodes: FlatTreeNode[] | undefined,
-): string | null {
+/**
+ * A vault-relative target safe to append to the vault root: no absolute paths,
+ * no drive letters, no `.`/`..` segments. Link *identity* is not decided here
+ * (that is the Rust link table); this only rejects targets that could escape
+ * the vault when an unresolved link falls back to its written form.
+ */
+function vaultRelativeTarget(target: string): string | null {
   const path = target.replace(/\\/g, "/");
   if (
     !path ||
@@ -68,7 +40,7 @@ function resolveEmbedTarget(
   ) {
     return null;
   }
-  return stemMatch(treeNodes, path)?.path ?? path;
+  return path;
 }
 
 const assetUrlCache = new Map<string, string>();
@@ -83,6 +55,9 @@ function getAssetUrl(absPath: string): string {
 }
 
 export function useViewServices(ws: WorkspaceShellState): ViewServices {
+  // Hoisted so the memo below depends on the (stable) resolver, not on the
+  // workspace object itself.
+  const resolveLink = ws.findLinkTarget;
   const markTabDirty = useTabsStore((s) => s.markTabDirty);
   const openPinned = useTabsStore((s) => s.openPinned);
 
@@ -215,7 +190,12 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       renameNote: ws.renameNote,
       resolveAsset: ws.vaultPath
         ? (target: string) => {
-            const path = resolveEmbedTarget(target, ws.treeNodes);
+            // Resolution is a lookup into the table Rust shipped with the
+            // tree (`linkKeys`), never extension arithmetic on this side. An
+            // unindexed-but-vault-relative asset keeps its written path (the
+            // asset protocol decides whether it exists).
+            const resolved = resolveLink(target)?.path;
+            const path = resolved ?? vaultRelativeTarget(target);
             if (!path) return null;
             // Only in-app formats get a URL. Everything else (mp4, mkv, tiff,
             // heic, office docs) has no in-app renderer, so the caller falls
@@ -231,7 +211,12 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
           }
         : undefined,
       openInSystem: (path: string) => void openInSystem(path),
-      getDrawingSvg: async (path: string): Promise<string | null> => {
+      getDrawingSvg: async (target: string): Promise<string | null> => {
+        // Embeds hand us raw wikilink text (`![[sketch.excalidraw]]`); the tree
+        // resolves it to the real file (`sketch.excalidraw.md`) before the
+        // native read. Unresolved links stay null and render as a chip.
+        const path = resolveLink(target)?.path;
+        if (!path) return null;
         const { getDrawingSvgPreview } = await import("../features/drawing");
         return getDrawingSvgPreview(
           (p: string) =>
@@ -244,7 +229,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getPluginExtensions,
       subscribePluginExtensions,
       emitLifecycleEvent,
-      findLinkTarget: ws.findLinkTarget,
+      findLinkTarget: resolveLink,
       revealFolder: ws.revealFolder,
       readPasteImage: async (): Promise<PastedImageData | null> => {
         const read = await clipboardService.readImage();
@@ -264,7 +249,6 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       ws.openNote,
       markTabDirty,
       ws.activeNote,
-      ws.treeNodes,
       getOpenTabIds,
       getOpenTabPaths,
       getTabInfo,
@@ -276,7 +260,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getPluginExtensions,
       subscribePluginExtensions,
       emitLifecycleEvent,
-      ws.findLinkTarget,
+      resolveLink,
       ws.revealFolder,
     ],
   );

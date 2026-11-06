@@ -2,21 +2,22 @@
 //!
 //! The graph stores wiki-link targets RAW, exactly as written (`[[B]]`,
 //! `[[notes/b.md]]`, `[[Beta]]`), while document nodes are absolute paths.
-//! Name/path/alias resolution therefore happens here, on the query side, so a
-//! backlink lookup matches every spelling the graph resolver accepts
-//! (`basalt_parser::normalize_target`, the same normalized form
-//! `NoteRename::matches` uses): lowercased, extension-stripped, equal to the
-//! note's stem or ending with `/stem` (a path-form link like
-//! `[[folder/Note]]`).
+//! Name/path/alias resolution therefore happens here, on the query side, and
+//! it delegates to the one spelling table in
+//! [`basalt_types::link_key`]: a link resolves when its normalized text equals
+//! one of the keys `link_keys(path, is_folder)` publishes for that file. That
+//! covers `[[Note]]`, `[[folder/Note]]`, `[[Note.md]]` and the compound forms
+//! (`[[sketch.excalidraw]]` → `sketch.excalidraw.md`) with no per-surface rule.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
-use basalt_parser::{markdown_note_target, normalize_target, scan_markdown_link, scan_wikilinks};
-use basalt_types::{stem_lower, CompactString, VaultPath};
-use serde::Serialize;
+use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
+use basalt_types::link_key::{link_keys, normalize_link_target};
+use basalt_types::{CompactString, VaultPath};
 use rayon::prelude::*;
+use serde::Serialize;
 
 use crate::vault::Vault;
 
@@ -28,6 +29,21 @@ const MENTION_CAP: usize = 100;
 /// boundaries): this much before, this much after.
 const EXCERPT_BEFORE: usize = 40;
 const EXCERPT_AFTER: usize = 120;
+
+/// Every spelling a wikilink may use to name the note at `path`.
+fn accepted_keys(path: &str) -> HashSet<String> {
+    link_keys(path, false)
+        .into_iter()
+        .map(|entry| entry.key)
+        .collect()
+}
+
+/// True when `aliases` declares `key` (already normalized link text).
+fn alias_matches(aliases: &[CompactString], key: &str) -> bool {
+    aliases
+        .iter()
+        .any(|alias| normalize_link_target(alias) == key)
+}
 
 /// One line in a backlinking note containing a link that resolves to the
 /// active note.
@@ -67,19 +83,17 @@ impl Vault {
     /// — arbitrary casing like `[[ProjecT]]` must resolve, and the interned
     /// set is exactly the set of targets notes actually wrote.
     pub fn backlink_sources(&self, path: &str) -> Vec<String> {
-        let Some(stem) = stem_lower(path) else {
+        let keys = accepted_keys(path);
+        if keys.is_empty() {
             return Vec::new();
-        };
+        }
         let meta = self.metadata(path);
         let aliases: &[CompactString] = meta.map_or(&[][..], |m| m.aliases.as_slice());
 
         let mut ids: HashSet<NodeId> = HashSet::new();
         for (id, s) in self.arena.all_strings().enumerate() {
-            let norm = normalize_target(s);
-            let href = format!("/{stem}");
-            let matches_stem = norm == stem || norm.ends_with(&href);
-            let matches_alias = aliases.iter().any(|a| norm == normalize_target(a));
-            if !(matches_stem || matches_alias) {
+            let norm = normalize_link_target(s);
+            if !(keys.contains(&norm) || alias_matches(aliases, &norm)) {
                 continue;
             }
             if let Some(back) = self.graph.get_back_links(NodeId::new(id as u32)) {
@@ -161,23 +175,21 @@ impl Vault {
 
     /// Check if a link target resolves to any note in the vault.
     pub fn resolves_to_note(&self, target: &str) -> bool {
-        let norm = normalize_target(target);
-        for (_, path, meta) in self.notes() {
-            if let Some(stem) = stem_lower(path) {
-                if norm == stem || norm.ends_with(&format!("/{stem}")) {
-                    return true;
-                }
-            }
-            if meta.aliases.iter().any(|a| normalize_target(a) == norm) {
-                return true;
-            }
+        let key = normalize_link_target(target);
+        if key.is_empty() {
+            return false;
         }
-        false
+        self.notes().any(|(_, path, meta)| {
+            link_keys(path, false)
+                .iter()
+                .any(|entry| entry.key == key)
+                || alias_matches(&meta.aliases, &key)
+        })
     }
 
     /// Search terms for the active note's filename stem and aliases.
     pub fn unlinked_mention_terms(&self, path: &str) -> Vec<String> {
-        let Some(stem) = Path::new(path).file_stem().and_then(|s| s.to_str()) else {
+        let Some(stem) = basalt_types::path_utils::stem_of(path) else {
             return Vec::new();
         };
         // Unlinked mentions for single/double-character stems (e.g. "a", "to", "1")
@@ -263,15 +275,10 @@ impl Vault {
 }
 
 /// True when a raw wikilink target (as written inside `[[...]]`, before any
-/// `|` alias or `#` anchor) resolves to the note at absolute `path`.
-fn target_resolves_to(target: &str, path: &str, aliases: &[CompactString]) -> bool {
-    let norm = normalize_target(target);
-    let Some(stem) = stem_lower(path) else {
-        return false;
-    };
-    norm == stem
-        || norm.ends_with(&format!("/{stem}"))
-        || aliases.iter().any(|a| norm == normalize_target(a))
+/// `|` alias or `#` anchor) resolves to the note named by `keys`.
+fn target_resolves_to(target: &str, keys: &HashSet<String>, aliases: &[CompactString]) -> bool {
+    let norm = normalize_link_target(target);
+    !norm.is_empty() && (keys.contains(&norm) || alias_matches(aliases, &norm))
 }
 
 /// Trimmed excerpt of `line`, ellipsized to `[match-BEFORE, match+AFTER)`.
@@ -295,6 +302,7 @@ fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<Ba
     // YAML frontmatter is metadata, not prose — a `[[link]]` inside a
     // property still forms a graph edge (backlink_sources), but never
     // surfaces as mention context (mirrors `fm_bounds` delimiters).
+    let keys = accepted_keys(path);
     let body_start = body_start_line(content);
     let mut out = Vec::new();
     for (idx, line) in content.lines().enumerate() {
@@ -302,7 +310,7 @@ fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<Ba
             continue;
         }
         let wiki_mentions = scan_wikilinks(line).into_iter().filter_map(|spec| {
-            target_resolves_to(&line[spec.target_from..spec.target_to], path, aliases).then_some((
+            target_resolves_to(&line[spec.target_from..spec.target_to], &keys, aliases).then_some((
                 spec.target_from.saturating_sub(2),
                 spec.target_to.saturating_add(2).min(line.len()),
             ))
@@ -310,7 +318,7 @@ fn mention_lines(content: &str, path: &str, aliases: &[CompactString]) -> Vec<Ba
         let markdown_mentions = line.match_indices('[').filter_map(|(start, _)| {
             let spec = scan_markdown_link(line, start)?;
             let target = markdown_note_target(&line[spec.target_from..spec.target_to])?;
-            target_resolves_to(target, path, aliases).then_some((spec.link_from, spec.link_to))
+            target_resolves_to(target, &keys, aliases).then_some((spec.link_from, spec.link_to))
         });
         let Some((from, to)) = wiki_mentions
             .chain(markdown_mentions)
@@ -545,6 +553,31 @@ mod tests {
             sources,
             vec![_dir.join("notes/a.md").to_str().unwrap().to_string()]
         );
+    }
+
+    #[test]
+    fn compound_extension_link_resolves() {
+        // The Obsidian Excalidraw shorthand: the file is `sketch.excalidraw.md`
+        // but notes link it as `[[sketch.excalidraw]]`. One spelling table
+        // (`basalt_types::link_key`) makes this resolve — the bug this guards
+        // against is the extension rule living only in the read path.
+        let (_dir, vault) = fixture(&[
+            ("a.md", "![[sketch.excalidraw]] and [[sketch.excalidraw]]"),
+            ("sketch.excalidraw.md", "---\nexcalidraw-plugin: parsed\n---\n"),
+        ]);
+        let path = _dir
+            .join("sketch.excalidraw.md")
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            vault.backlink_sources(&path),
+            vec![_dir.join("a.md").to_str().unwrap().to_string()]
+        );
+        let mentions = vault.backlink_contexts(&path);
+        assert_eq!(mentions.len(), 1);
+        assert_eq!(mentions[0].mentions.len(), 1);
+        assert!(vault.resolves_to_note("sketch.excalidraw"));
     }
 
     #[test]

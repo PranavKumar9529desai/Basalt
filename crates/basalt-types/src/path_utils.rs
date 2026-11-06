@@ -34,18 +34,41 @@ pub fn sanitize_path_for_fs(path: &str) -> PathBuf {
 /// `"/vault/boards/sprint.kanban.md"` → `Some("sprint")`
 #[inline]
 pub fn stem_of(path: &str) -> Option<&str> {
-    let stem = Path::new(path).file_stem()?.to_str()?;
-    if let Some(stripped) = stem.strip_suffix(".excalidraw") {
-        Some(stripped)
-    } else if let Some(stripped) = stem.strip_suffix(".drawing") {
-        Some(stripped)
-    } else if let Some(stripped) = stem.strip_suffix(".kanban") {
-        Some(stripped)
-    } else if let Some(stripped) = stem.strip_suffix(".calendar") {
-        Some(stripped)
-    } else {
-        Some(stem)
+    let name = Path::new(path).file_name()?.to_str()?;
+    let suffix = leaf_suffix(name);
+    if !suffix.is_empty() {
+        return Some(&name[..name.len() - suffix.len()]);
     }
+    Path::new(name).file_stem().and_then(|s| s.to_str())
+}
+
+/// The document extension table — the ONE list of suffixes a vault file can
+/// carry, longest-first so `.excalidraw.md` wins over `.md`.
+///
+/// [`stem_of`] strips it, [`link_key::link_keys`](crate::link_key::link_keys)
+/// derives link spellings from it, and let-nothing-else reappear in a command.
+/// Mirrors `LEAF_EXTENSIONS` in `packages/utils/src/paths.ts`.
+pub const LEAF_SUFFIXES: &[&str] = &[
+    ".excalidraw.md",
+    ".calendar.md",
+    ".drawing.md",
+    ".kanban.md",
+    ".excalidraw",
+    ".kanban",
+    ".canvas",
+    ".markdown",
+    ".md",
+];
+
+/// The suffix from [`LEAF_SUFFIXES`] that `name` (a file name, not a path)
+/// ends with, preserving the caller's casing. `""` when it has none.
+#[must_use]
+pub fn leaf_suffix(name: &str) -> &str {
+    let lower = name.to_ascii_lowercase();
+    LEAF_SUFFIXES
+        .iter()
+        .find(|suffix| lower.ends_with(**suffix))
+        .map_or("", |suffix| &name[name.len() - suffix.len()..])
 }
 
 /// Extract the filename stem, lowercased.

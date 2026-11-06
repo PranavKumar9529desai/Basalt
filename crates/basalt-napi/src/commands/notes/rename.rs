@@ -15,6 +15,7 @@ use crate::commands::common::{
     validate_name,
 };
 use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
+use basalt_types::path_utils::{leaf_suffix, stem_of};
 use basalt_types::VaultPath;
 
 /// Normalize and validate a user-supplied note name (a stem — no path).
@@ -22,22 +23,9 @@ use basalt_types::VaultPath;
 /// separators and empty/`.`/`..` names.
 fn sanitize_name(raw: &str) -> AppResult<String> {
     let mut name = raw.trim().to_string();
-    for ext in [
-        ".excalidraw.md",
-        ".drawing.md",
-        ".kanban.md",
-        ".calendar.md",
-        ".excalidraw",
-        ".kanban",
-        ".canvas",
-        ".md",
-        ".markdown",
-    ] {
-        if name.len() > ext.len() && name.to_ascii_lowercase().ends_with(ext) {
-            let cut = name.len() - ext.len();
-            name.truncate(cut);
-            break;
-        }
+    let suffix = leaf_suffix(&name);
+    if !suffix.is_empty() {
+        name.truncate(name.len() - suffix.len());
     }
     validate_name(name.trim_end())
 }
@@ -76,41 +64,18 @@ fn rename_note_impl(
     let old_abs = resolve_md_path(path, state)?;
 
     let new_stem = sanitize_name(new_name)?;
-    let (suffix, old_stem_owned) = {
-        let file_name = old_abs
-            .file_name()
-            .and_then(|s| s.to_str())
-            .ok_or_else(|| AppError::Validation("invalid old file name".to_string()))?;
-        let lower = file_name.to_ascii_lowercase();
-        if lower.ends_with(".excalidraw.md") {
-            (
-                ".excalidraw.md",
-                file_name[..file_name.len() - 14].to_string(),
-            )
-        } else if lower.ends_with(".drawing.md") {
-            (".drawing.md", file_name[..file_name.len() - 11].to_string())
-        } else if lower.ends_with(".kanban.md") {
-            (".kanban.md", file_name[..file_name.len() - 10].to_string())
-        } else if lower.ends_with(".calendar.md") {
-            (
-                ".calendar.md",
-                file_name[..file_name.len() - 12].to_string(),
-            )
-        } else if lower.ends_with(".excalidraw") {
-            (".excalidraw", file_name[..file_name.len() - 11].to_string())
-        } else if lower.ends_with(".kanban") {
-            (".kanban", file_name[..file_name.len() - 7].to_string())
-        } else if lower.ends_with(".canvas") {
-            (".canvas", file_name[..file_name.len() - 7].to_string())
-        } else {
-            let stem = old_abs
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| AppError::Validation("invalid old file name".to_string()))?;
-            (".md", stem.to_string())
-        }
-    };
-    let old_stem = &old_stem_owned;
+    let old_file_name = old_abs
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| AppError::Validation("invalid old file name".to_string()))?
+        .to_string();
+    // One extension table (`basalt_types::path_utils::leaf_suffix`) decides the
+    // suffix this file keeps; the stem comes from the same table.
+    let suffix = leaf_suffix(&old_file_name);
+    let suffix = if suffix.is_empty() { ".md" } else { suffix };
+    let old_stem = &stem_of(&old_file_name)
+        .ok_or_else(|| AppError::Validation("invalid old file name".to_string()))?
+        .to_string();
     if new_stem.eq_ignore_ascii_case(old_stem) {
         return Err(AppError::Validation(
             "the note already has that name".to_string(),
@@ -127,7 +92,7 @@ fn rename_note_impl(
         )));
     }
 
-    let rename = NoteRename::new(old_stem, &new_stem);
+    let rename = NoteRename::new(&old_file_name, &new_stem);
     let old_path_str = old_abs.to_string_lossy().to_string();
     let new_path_str = new_abs.to_string_lossy().to_string();
     let vault_root = canonical_vault_path(state)?;

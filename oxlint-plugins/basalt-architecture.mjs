@@ -511,6 +511,83 @@ const noAdhocPathParsing = {
 
 
 /**
+ * Rule: no-adhoc-link-resolution
+ *
+ * Link identity has exactly one definition: `basalt_types::link_key::link_keys`
+ * in Rust. The renderer receives it with the tree (`node.linkKeys` → BTRE v4 →
+ * `VaultTreeIndex`), so resolving a wikilink here is a map lookup. Appending or
+ * stripping a document suffix in TypeScript is how `![[sketch.excalidraw]]`
+ * resolved in one surface and 404'd in another.
+ *
+ * Files exempted are *writing new names*, not resolving existing ones:
+ * creating a note always targets `.md`, and benchmark/dev harnesses fabricate
+ * paths that never correspond to vault files.
+ */
+const DOC_SUFFIXES = [
+  ".md",
+  ".markdown",
+  ".canvas",
+  ".excalidraw",
+  ".drawing",
+  ".kanban",
+  ".calendar",
+];
+
+const LINK_RESOLUTION_EXEMPT = [
+  "/shared/workspaceActions.ts", // createNoteFromQuery names a NEW note
+  "/shared/commands/devBenchmarks.ts", // writes report artifacts
+  "/shared/benchmarks/", // benchmark fixtures
+  "/features/search/lib/benchmark/",
+  "/features/canvas/lib/benchmark.ts",
+  "/features/drawing/lib/benchmark.ts", // fixture harness creates drawing files
+];
+
+const isDocSuffix = (text) =>
+  typeof text === "string" &&
+  DOC_SUFFIXES.some((suffix) => text.toLowerCase() === suffix);
+
+const noAdhocLinkResolution = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(SRC_APPS)) return {};
+    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (LINK_RESOLUTION_EXEMPT.some((entry) => file.includes(entry))) return {};
+
+    const report = (node, suffix) =>
+      context.report({
+        node,
+        message:
+          `Ad-hoc link resolution (appending "${suffix}"). Link identity lives once in Rust ` +
+          `(basalt_types::link_key); resolve through VaultTreeIndex.findLinkTarget / ws.findLinkTarget instead.`,
+      });
+
+    return {
+      BinaryExpression(node) {
+        if (node.operator !== "+") return;
+        for (const side of [node.left, node.right]) {
+          if (side?.type === "Literal" && isDocSuffix(side.value)) {
+            report(node, side.value);
+            return;
+          }
+        }
+      },
+      TemplateLiteral(node) {
+        for (const quasi of node.quasis ?? []) {
+          const cooked = quasi?.value?.cooked;
+          if (typeof cooked === "string" && cooked.length > 0 && cooked.length < 16) {
+            const match = DOC_SUFFIXES.find((suffix) =>
+              cooked.toLowerCase().startsWith(suffix),
+            );
+            if (match) report(node, match);
+          }
+        }
+      },
+    };
+  },
+};
+
+/**
  * no-window-chrome-in-panes
  *
  * Window-scoped chrome (dock toggles, caption gutters) must be rendered once by
@@ -568,6 +645,7 @@ export default {
     "no-deep-feature-imports": noDeepFeatureImports,
     "no-heavy-vendor-in-shell": noHeavyVendorInShell,
     "no-adhoc-path-parsing": noAdhocPathParsing,
+    "no-adhoc-link-resolution": noAdhocLinkResolution,
     "no-window-chrome-in-panes": noWindowChromeInPanes,
   },
 };

@@ -35,6 +35,9 @@
     "basalt/no-heavy-vendor-in-shell": "error",
     // Path parsing enforcement (CONVENTIONS §3) — use @workspace/ui path utils.
     "basalt/no-adhoc-path-parsing": "error",
+    // Link identity enforcement (AGENTS.md §3) — resolve through the vault link
+    // table, never by appending/stripping a document suffix here.
+    "basalt/no-adhoc-link-resolution": "error",
     "basalt/no-window-chrome-in-panes": "error",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [

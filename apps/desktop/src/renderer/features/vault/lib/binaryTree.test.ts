@@ -160,4 +160,41 @@ describe("decodeBinaryTree", () => {
       ctime: 60,
     });
   });
+
+  it("decodes v4 link keys per node", () => {
+    const encoder = new TextEncoder();
+    const pathBytes = encoder.encode("Record Format.excalidraw.md");
+    const keys = [
+      { rank: 0, key: "record format.excalidraw.md" },
+      { rank: 1, key: "record format.excalidraw" },
+    ];
+
+    const parts: number[] = [];
+    parts.push(0x42, 0x54, 0x52, 0x45); // "BTRE"
+    parts.push(4, 0, 0, 0); // version 4
+    parts.push(1, 0, 0, 0); // count
+    parts.push(4); // flags: file, drawing (leaf tag 2 << 1)
+    parts.push(0, 0); // depth
+    parts.push(0, 0, 0, 0); // childCount
+    parts.push(0, 0, 0, 0); // mtime
+    parts.push(0, 0, 0, 0); // ctime
+    parts.push(pathBytes.length, 0);
+    parts.push(...pathBytes);
+    parts.push(keys.length);
+    for (const entry of keys) {
+      const bytes = encoder.encode(entry.key);
+      parts.push(entry.rank);
+      parts.push(bytes.length & 0xff, (bytes.length >> 8) & 0xff);
+      parts.push(...bytes);
+    }
+
+    const decoded = decodeBinaryTree(new Uint8Array(parts).buffer);
+
+    expect(decoded).toHaveLength(1);
+    expect(decoded[0]?.leafKind).toBe("drawing");
+    expect(decoded[0]?.linkKeys).toEqual([
+      { rank: 0, key: "record format.excalidraw.md" },
+      { rank: 1, key: "record format.excalidraw" },
+    ]);
+  });
 });

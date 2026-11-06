@@ -30,7 +30,7 @@ crate.
 | `watcher`      | `VaultWatcher::watch(...)` — notify-based, debounced on 100ms of silence   |
 | `tree`         | `build_flat_tree`, `fast_scan_flat_tree`, `FlatTreeNode`, `NodeKind`       |
 | `snapshot`     | `build_graph_snapshot`, `encode_graph_snapshot_binary`, `GraphSnapshot`, `GraphNodeMeta`, `GraphSnapshotError` |
-| `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries for wikilinks and Markdown note links |
+| `links`        | `BacklinkContext`, `BacklinkMention` + Vault backlink queries for wikilinks and Markdown note links. Spellings come from `basalt_types::link_key::link_keys` — the one extension table |
 | `leaf`         | `classify_document` — single document-surface classification authority (ADR-044) |
 | `asset_index`  | `AssetIndex`, `AssetAuditReport`, `infer_file_type`/`infer_mime_type`/`compute_md5` — asset tracking. The `AssetInfo`/`FileType` *shape* lives in `basalt-types::asset` |
 

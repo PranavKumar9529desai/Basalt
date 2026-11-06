@@ -10,6 +10,8 @@
 //! from the end so byte offsets stay valid.
 
 use crate::markdown_links::{markdown_note_target, scan_markdown_link};
+use basalt_types::link_key::{link_keys, normalize_link_target};
+use basalt_types::path_utils::stem_of;
 use std::path::Path;
 
 /// Strip only the final extension segment of a path-like string, keeping any
@@ -23,17 +25,20 @@ pub fn strip_last_ext(s: &str) -> &str {
     }
 }
 
-/// The old/new basenames (stems, no extension) of a renamed note.
+/// The old/new names of a renamed note.
 ///
-/// Matching follows the graph resolver's normalized forms (`commands/vault.rs`):
-/// a link target matches if its lowercased, extension-stripped form equals the
-/// old stem, or ends with `/old-stem` (a path-form link like `[[folder/Note]]`).
+/// Matching delegates to the one spelling table
+/// ([`basalt_types::link_key::link_keys`]): a target matches when its final
+/// segment is any normalized spelling the old file answered to. That is what
+/// makes `[[sketch.excalidraw]]` → `sketch.excalidraw.md` rename correctly
+/// along with every plainer form. The replacement keeps the suffix the author
+/// actually wrote (`[[Note.md]]` stays `[[RenamedNote.md]]`), because only the
+/// stem portion is substituted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteRename {
     pub old_stem: String,
     pub new_stem: String,
-    old_lower: String,
-    slash_suffix: String,
+    old_keys: std::collections::HashSet<String>,
 }
 /// Old/new vault-relative folder path prefixes for a folder rename.
 ///
@@ -125,43 +130,51 @@ impl PathRename {
 }
 
 impl NoteRename {
-    pub fn new(old_stem: &str, new_stem: &str) -> Self {
-        let old_lower = old_stem.to_lowercase();
-        let slash_suffix = format!("/{old_lower}");
+    /// `old_name` is the old file name (extensions allowed, e.g.
+    /// `sketch.excalidraw.md`); `new_stem` is the new name without extension,
+    /// which the caller re-appends.
+    pub fn new(old_name: &str, new_stem: &str) -> Self {
+        let old_stem = stem_of(old_name).unwrap_or(old_name).to_string();
+        let old_keys = link_keys(old_name, false)
+            .into_iter()
+            .map(|key| key.key)
+            .collect();
         Self {
-            old_stem: old_stem.to_string(),
+            old_stem,
             new_stem: new_stem.to_string(),
-            old_lower,
-            slash_suffix,
+            old_keys,
         }
     }
 
     /// True when a raw wikilink target resolves to the note being renamed.
     pub fn matches(&self, target: &str) -> bool {
-        let norm = normalize_target(target);
-        norm == self.old_lower || norm.ends_with(&self.slash_suffix)
+        let key = normalize_link_target(target);
+        let name_key = key.rsplit('/').next().unwrap_or(&key);
+        self.old_keys.contains(name_key)
     }
 
-    /// Replacement for a matching target, preserving the folder prefix when
-    /// the link used one (`folder/Note` → `folder/NewName`).
+    /// Replacement for a matching target, preserving the folder prefix and the
+    /// extension the author wrote (`folder/Note.md` → `folder/NewNote.md`).
     fn replacement(&self, target: &str) -> Option<String> {
         if !self.matches(target) {
             return None;
         }
-        Some(match target.rfind('/') {
-            Some(idx) => format!("{}{}", &target[..=idx], self.new_stem),
-            None => self.new_stem.clone(),
-        })
+        let (prefix, basename) = match target.rfind('/') {
+            Some(idx) => target.split_at(idx + 1),
+            None => ("", target),
+        };
+        let rest = strip_stem_prefix(basename, &self.old_stem)?;
+        Some(format!("{prefix}{}{rest}", self.new_stem))
     }
 }
 
-/// Normalize a raw wikilink target the way the graph resolver does: strip
-/// surrounding whitespace, lowercase, drop a trailing `.md` extension.
-pub fn normalize_target(target: &str) -> String {
-    let trimmed = target.trim();
-    let lower = trimmed.to_lowercase();
-    let stem = lower.strip_suffix(".md").unwrap_or(&lower);
-    stem.trim_end().to_string()
+/// `basename` without a leading, case-insensitive `stem`, when present.
+fn strip_stem_prefix<'a>(basename: &'a str, stem: &str) -> Option<&'a str> {
+    if stem.is_empty() || basename.len() < stem.len() {
+        return None;
+    }
+    let (head, rest) = basename.split_at(stem.len());
+    head.eq_ignore_ascii_case(stem).then_some(rest)
 }
 
 pub struct WikilinkSpec {
@@ -264,11 +277,9 @@ fn rewrite_markdown_dest(dest: &str, rename: &NoteRename) -> Option<String> {
     let split = dest.find(['#', '?']).unwrap_or(dest.len());
     let (path, suffix) = dest.split_at(split);
     let note = markdown_note_target(path)?;
+    // `replacement` keeps the extension the author wrote, so the destination
+    // is finished here — nothing to re-append.
     let mut out = rename.replacement(note)?;
-    if let Some(ext) = Path::new(note).extension().and_then(|e| e.to_str()) {
-        out.push('.');
-        out.push_str(ext);
-    }
     out.push_str(suffix);
     Some(out)
 }
