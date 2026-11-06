@@ -107,7 +107,7 @@ export function Card({
               if (e.key === "Escape") setEditing(false);
             }}
             onBlur={commit}
-            className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 text-[var(--sat-type-lg)] text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
+            className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
           />
         ) : (
           <Button
@@ -118,13 +118,13 @@ export function Card({
               setEditing(true);
             }}
             className={cn(
-              "h-auto min-w-0 flex-1 justify-start whitespace-normal break-words rounded-xs px-1 py-0 text-left text-[var(--sat-type-lg)] font-normal leading-snug text-[var(--sat-text-primary)]",
+              "h-auto min-w-0 flex-1 justify-start whitespace-normal break-words rounded-xs px-1 py-0 text-left sat-type-body font-normal leading-snug text-[var(--sat-text-primary)]",
               done && "line-through text-[var(--sat-text-secondary)]",
             )}
           >
             {cardTitle}
             {card.lines.length > 0 && (
-              <span className="ml-1 text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+              <span className="ml-1 sat-type-label text-[var(--sat-text-secondary)]">
                 +{card.lines.length}
               </span>
             )}
@@ -144,12 +144,12 @@ export function Card({
       {(showChips || showTags) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-6">
           {!hideDates && card.metadata.date && (
-            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]">
               {card.metadata.date}
             </span>
           )}
           {!hideDates && card.metadata.time && (
-            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]">
               {card.metadata.time}
             </span>
           )}
@@ -157,7 +157,7 @@ export function Card({
             card.metadata.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px text-[var(--sat-type-sm)] text-[var(--sat-accent-primary)]"
+                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]"
               >
                 #{tag}
               </span>

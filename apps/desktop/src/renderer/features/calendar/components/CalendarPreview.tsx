@@ -99,7 +99,7 @@ export function CalendarPreview({
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
       <div className="flex-1 overflow-y-auto p-3 min-h-0">
-        <div className="mb-1 flex items-center justify-between text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+        <div className="mb-1 flex items-center justify-between sat-type-label text-[var(--sat-text-secondary)]">
           <span className="font-medium">{grid.label}</span>
           {focusDay && (
             <span className="tabular-nums opacity-70">{focusDay}</span>
@@ -110,7 +110,7 @@ export function CalendarPreview({
 
         <div className="mt-2 flex flex-col gap-1">
           {dayEvents.length === 0 ? (
-            <span className="text-[var(--sat-type-sm)] italic text-[var(--sat-text-muted)]">
+            <span className="sat-type-label italic text-[var(--sat-text-muted)]">
               {focusDay ? "No events on this day." : "No dated events."}
             </span>
           ) : (
@@ -121,14 +121,14 @@ export function CalendarPreview({
               >
                 <span
                   className={cn(
-                    "min-w-0 truncate text-[var(--sat-type-sm)] text-[var(--sat-text-primary)]",
+                    "min-w-0 truncate sat-type-label text-[var(--sat-text-primary)]",
                     isDone(event) &&
                       "text-[var(--sat-text-secondary)] line-through",
                   )}
                 >
                   <HighlightedText text={event.title} query={query} />
                 </span>
-                <span className="shrink-0 text-[var(--sat-type-xs)] tabular-nums text-[var(--sat-text-muted)]">
+                <span className="shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
                   {event.allDay ? "all day" : timeOf(event.start)}
                 </span>
               </div>

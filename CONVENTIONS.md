@@ -547,31 +547,44 @@ category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`). A bare
 disable for a migratable site is itself a violation of the spirit; delete the
 site instead.
 
-### 5.4 Typography → the closed type scale
+### 5.4 Typography → type roles, not sizes
 
-Sizes come from `--sat-type-*` (ADR-095), never from literals:
+Chrome type is expressed as a **role**: one class per role, carrying size and
+tracking. Prose is expressed through `--sat-editor-*` roles. Neither a pixel size
+nor a tracking value belongs in a component (ADR-095).
 
 ```tsx
-// ✅
-<span className="text-[var(--sat-type-md)]">Note.md</span>
-// ❌ machine-rejected by basalt/no-adhoc-font-size
+// ✅ role class (size + tracking), or the token when a style object is required
+<span className="sat-type-compact">Note.md</span>
+<span style={{ fontSize: "var(--sat-type-compact)" }} />
+// ❌ machine-rejected by basalt/no-adhoc-font-size (px, rem, and raw numbers)
 <span className="text-[12px]">
-<span style={{ fontSize: "12px" }}>
+<span style={{ fontSize: 12 }}>
 ```
 
-| token | px | use |
-| --- | --- | --- |
-| `--sat-type-xs` | 10 | micro labels, badge counts |
-| `--sat-type-sm` | 11 | dense chrome, status bar |
-| `--sat-type-md` | 12 | tree rows, tab labels |
-| `--sat-type-lg` | 13 | menus, buttons, default chrome |
-| `--sat-type-xl` | 15 | settings headings, large rows |
-| `--sat-type-display` | 20 | empty states, hero titles |
+| role | size | tracking | use |
+| --- | --- | --- | --- |
+| `sat-type-micro` | 10px | +0.3px | badge counts, kbd |
+| `sat-type-label` | 11px | +0.25px | status bar, metadata keys |
+| `sat-type-compact` | 12px | +0.15px | tree rows, tab labels |
+| `sat-type-body` | 13px | 0 | menus, buttons, default chrome |
+| `sat-type-title` | 15px | −0.1px | settings section titles, dialog titles |
+| `sat-type-display` | 20px | −0.25px | empty states, hero titles |
 
-Leading: `--sat-type-leading-tight` (1.3), `-normal` (1.5), `-prose` (1.6). Prose
-keeps its own base (`--sat-editor-font-size`, 16px) and its own face
-(`--sat-font-prose`); chrome uses `--sat-font-sans`, code `--sat-font-mono`.
-A new size needs a new rung and a stated use case — not a one-off pixel value.
+Small type gets air, large type gets tightened (Carbon ships +0.32px at 12px;
+Google Fonts: "track carefully or not at all"). Sizes live in
+`packages/theme/tokens/base.json` → `type.*`; the role classes live in
+`packages/ui/src/styles/typography.css`.
+
+**Prose is separate**: `--sat-editor-font-size` (16px),
+`--sat-type-leading-prose` (1.6), `--sat-editor-readable-width` (700px ≈ 88
+characters), heading scale `--sat-editor-h1..h6-size` (1.618 → 1 em), and the
+prose face `--sat-font-prose`. Callouts, table widgets and hover previews MUST use
+those heading tokens — never their own em ladder.
+
+Line height stays with the component for chrome (rows are height-constrained);
+prose leading is the token above. `em`/`%` sizes are allowed where text is scaled
+by its context (a widget inside prose); `px`, `rem` and raw numbers are not.
 
 ---
 

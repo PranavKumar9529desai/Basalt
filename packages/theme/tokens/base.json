@@ -63,12 +63,18 @@
     "mono": "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
   },
   "type": {
-    "xs": "10px",
-    "sm": "11px",
-    "md": "12px",
-    "lg": "13px",
-    "xl": "15px",
+    "micro": "10px",
+    "label": "11px",
+    "compact": "12px",
+    "body": "13px",
+    "title": "15px",
     "display": "20px",
+    "microTracking": "0.3px",
+    "labelTracking": "0.25px",
+    "compactTracking": "0.15px",
+    "bodyTracking": "0px",
+    "titleTracking": "-0.1px",
+    "displayTracking": "-0.25px",
     "leadingTight": "1.3",
     "leadingNormal": "1.5",
     "leadingProse": "1.6"

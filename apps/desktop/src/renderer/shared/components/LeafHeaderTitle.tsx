@@ -168,7 +168,7 @@ export function LeafHeaderTitle({
             disabled={pending}
             spellCheck={false}
             aria-label="Note title"
-            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-center text-[var(--sat-type-lg)] font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
+            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-center sat-type-body font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
           />
           {error && (
             <div className="pt-0.5 text-center text-xs text-[var(--sat-state-danger,var(--sat-accent-primary))]">
@@ -188,12 +188,12 @@ export function LeafHeaderTitle({
                     onClick={() => onRevealFolder?.(crumb.path)}
                     title={`Reveal "${crumb.name}" in file explorer`}
                     aria-label={`Folder ${crumb.name}`}
-                    className="h-auto min-w-0 shrink max-w-[140px] cursor-pointer border-none bg-transparent px-1 py-0.5 text-[var(--sat-type-lg)] font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                    className="h-auto min-w-0 shrink max-w-[140px] cursor-pointer border-none bg-transparent px-1 py-0.5 sat-type-body font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
                   >
                     <span className="min-w-0 truncate">{crumb.name}</span>
                   </Button>
                   <span
-                    className="shrink-0 text-[var(--sat-type-sm)] text-[var(--sat-text-faint)] select-none"
+                    className="shrink-0 sat-type-label text-[var(--sat-text-faint)] select-none"
                     aria-hidden="true"
                   >
                     /
@@ -210,7 +210,7 @@ export function LeafHeaderTitle({
               title="Click to rename"
               aria-label={`Rename ${displayTitle}`}
               className={cn(
-                "h-auto min-w-0 shrink max-w-full cursor-text border-none bg-transparent px-1.5 py-0.5 text-[var(--sat-type-lg)] font-normal hover:bg-[var(--sat-surface-2)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+                "h-auto min-w-0 shrink max-w-full cursor-text border-none bg-transparent px-1.5 py-0.5 sat-type-body font-normal hover:bg-[var(--sat-surface-2)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
                 isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
@@ -221,7 +221,7 @@ export function LeafHeaderTitle({
           ) : (
             <span
               className={cn(
-                "min-w-0 truncate text-[var(--sat-type-lg)] font-normal px-1 py-0.5",
+                "min-w-0 truncate sat-type-body font-normal px-1 py-0.5",
                 isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)]",

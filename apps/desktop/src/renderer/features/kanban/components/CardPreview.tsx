@@ -47,13 +47,13 @@ export function CardPreview({
         />
         <span
           className={cn(
-            "min-w-0 flex-1 text-[var(--sat-type-lg)] font-normal leading-snug text-[var(--sat-text-primary)]",
+            "min-w-0 flex-1 sat-type-body font-normal leading-snug text-[var(--sat-text-primary)]",
             done && "line-through text-[var(--sat-text-secondary)]",
           )}
         >
           {cardTitle}
           {card.lines.length > 0 && (
-            <span className="ml-1 text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+            <span className="ml-1 sat-type-label text-[var(--sat-text-secondary)]">
               +{card.lines.length}
             </span>
           )}
@@ -62,12 +62,12 @@ export function CardPreview({
       {(showChips || showTags) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-6">
           {!hideDates && card.metadata.date && (
-            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]">
               {card.metadata.date}
             </span>
           )}
           {!hideDates && card.metadata.time && (
-            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px text-[var(--sat-type-sm)] text-[var(--sat-text-secondary)]">
+            <span className="rounded bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-px sat-type-label text-[var(--sat-text-secondary)]">
               {card.metadata.time}
             </span>
           )}
@@ -75,7 +75,7 @@ export function CardPreview({
             card.metadata.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px text-[var(--sat-type-sm)] text-[var(--sat-accent-primary)]"
+                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]"
               >
                 #{tag}
               </span>

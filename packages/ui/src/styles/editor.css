@@ -268,7 +268,7 @@
   padding: 8px 12px;
   background-color: var(--sat-surface-2);
   border-bottom: 1px solid var(--sat-layout-border);
-  font-size: var(--sat-type-md);
+  font-size: var(--sat-type-compact);
   font-weight: 500;
   color: var(--sat-text-primary);
   user-select: none;
@@ -296,7 +296,7 @@
 }
 
 .cm-wikilink-preview-subpath {
-  font-size: var(--sat-type-sm);
+  font-size: var(--sat-type-label);
   color: var(--sat-text-muted);
   background-color: var(--sat-surface-3);
   padding: 1px 6px;
@@ -375,7 +375,7 @@
   height: 100%;
   padding: 16px;
   color: var(--sat-text-muted);
-  font-size: var(--sat-type-lg);
+  font-size: var(--sat-type-body);
 }
 
 .cm-wikilink-preview-status-muted {
@@ -390,4 +390,28 @@
   word-break: break-word;
   overflow-y: auto;
   height: 100%;
+}
+
+/* Prose ragging: `pretty` avoids short orphan words at the end of a paragraph,
+   `balance` evens the lines of a heading. Both degrade to normal wrapping. */
+.cm-line {
+  text-wrap: pretty;
+}
+
+.cm-line.cm-live-heading-1,
+.cm-line.cm-live-heading-2,
+.cm-line.cm-live-heading-3 {
+  text-wrap: balance;
+}
+
+/* Never synthesize a weight or slant the chosen face does not ship: faux bold
+   smears at 13px, and the text-font setting can pick a single-weight family. */
+.cm-editor {
+  font-synthesis: none;
+}
+
+/* Code surfaces: fixed tab width so an indented line measures the same in the
+   editor, a callout and the hover preview. */
+.cm-line {
+  tab-size: 2;
 }

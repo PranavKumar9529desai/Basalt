@@ -65,7 +65,7 @@ export function ColumnHeader({
           }}
           onBlur={commit}
           aria-label="Rename lane"
-          className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 text-[var(--sat-type-lg)] font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
+          className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
         />
       ) : (
         <Button
@@ -76,12 +76,12 @@ export function ColumnHeader({
             setDraft(lane.title);
             setEditing(true);
           }}
-          className="h-7 min-w-0 flex-1 justify-start rounded-xs px-1 text-left text-[var(--sat-type-lg)] font-medium text-[var(--sat-text-primary)]"
+          className="h-7 min-w-0 flex-1 justify-start rounded-xs px-1 text-left sat-type-body font-medium text-[var(--sat-text-primary)]"
         >
           <span className="truncate">{lane.title}</span>
         </Button>
       )}
-      <span className="shrink-0 rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 text-[var(--sat-type-sm)] tabular-nums text-[var(--sat-text-secondary)]">
+      <span className="shrink-0 rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-secondary)]">
         {count}
         {limit != null ? `/${limit}` : ""}
       </span>

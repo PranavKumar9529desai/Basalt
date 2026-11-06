@@ -17,7 +17,7 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     padding: "8px 16px",
     borderRadius: "var(--sat-radius-md, 6px) var(--sat-radius-md, 6px) 0 0",
     fontWeight: "600",
-    fontSize: "0.9rem",
+    fontSize: "0.9em",
     userSelect: "none",
     cursor: "default",
   },
@@ -30,7 +30,7 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     marginLeft: "auto",
     opacity: "0.7",
     cursor: "pointer",
-    fontSize: "0.85rem",
+    fontSize: "0.85em",
     transition: "opacity 120ms ease",
   },
   ".cm-callout-fold:hover": {

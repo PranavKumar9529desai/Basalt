@@ -99,7 +99,7 @@ their casing):
 | `--sat-spacing-*`    | base                 | Spacing scale (`xs`,`sm`,`md`,`lg`,`xl`)                                                                                         |
 | `--sat-shadow-*`     | base                 | Box-shadow scale (`sm`,`md`,`lg`)                                                                                                |
 | `--sat-font-*`       | base + component     | Font stacks (`sans`, `mono`) and the prose role (`prose`, defaulting to sans) |
-| `--sat-type-*`       | base                 | Closed type scale (`xs…display`) and leading (`tight`, `normal`, `prose`) — ADR-095 |                                                                                                     |
+| `--sat-type-*`       | base                 | Type roles (`micro…display`) with tracking, plus leading (`tight`, `normal`, `prose`). Role classes live in `packages/ui/src/styles/typography.css` — ADR-095 |                                                                                                     |
 | `--sat-surface-*`    | semantic             | Background layers (`1`,`2`,`3`)                                                                                                  |
 | `--sat-text-*`       | semantic             | Text (`primary`,`muted`,`inverse`)                                                                                               |
 | `--sat-accent-*`     | semantic             | Brand/action (`primary`,`strong`)                                                                                                |

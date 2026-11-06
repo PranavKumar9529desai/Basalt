@@ -35,7 +35,7 @@ export function AddCardInput({ onAdd }: AddCardInputProps) {
         type="button"
         variant="sat-ghost"
         onClick={() => setEditing(true)}
-        className="h-8 shrink-0 justify-start gap-1 rounded-none px-3 text-[var(--sat-type-lg)] font-normal"
+        className="h-8 shrink-0 justify-start gap-1 rounded-none px-3 sat-type-body font-normal"
       >
         <span className="text-[var(--sat-accent-primary)]">+</span>
         Add a card
@@ -58,7 +58,7 @@ export function AddCardInput({ onAdd }: AddCardInputProps) {
           }
         }}
         onBlur={commit}
-        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] text-[var(--sat-type-lg)] text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
+        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
       />
     </div>
   );

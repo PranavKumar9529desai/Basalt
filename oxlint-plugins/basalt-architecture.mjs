@@ -984,8 +984,10 @@ const maxFileLines = {
  *
  * Use `text-[var(--sat-type-<step>)]` (steps: xs sm md lg xl display).
  */
-const TYPE_LITERAL =
-  /(?:\btext-\[[0-9.]+(?:px|rem|em)\]|fontSize:\s*["'`][0-9.]+px["'`])/;
+/** Absolute sizes in a className — the token/role name carries the tracking. */
+const TYPE_LITERAL = /\btext-\[[0-9.]+(?:px|rem|em)\]/;
+/** `em`/`%` are context-relative by design; px, rem and raw numbers are absolute. */
+const ABSOLUTE_FONT_SIZE = /^[0-9.]+(?:px|rem)$/;
 
 const noAdhocFontSize = {
   meta: { type: "problem" },
@@ -994,6 +996,8 @@ const noAdhocFontSize = {
     if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
     if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
     if (!file.includes(SRC_APPS) && !file.includes("/packages/")) return {};
+    // PDF export sizes are print points, not CSS px — the UI scale does not apply.
+    if (file.includes("/features/export/")) return {};
 
     const check = (node, value) => {
       if (typeof value !== "string" || !TYPE_LITERAL.test(value)) return;
@@ -1001,6 +1005,14 @@ const noAdhocFontSize = {
         node,
         message:
           "Ad-hoc font size. Use the type scale: text-[var(--sat-type-xs|sm|md|lg|xl|display)] (ADR-095).",
+      });
+    };
+
+    const report = (node) => {
+      context.report({
+        node,
+        message:
+          "Ad-hoc font size. Use a role class (sat-type-micro|label|compact|body|title|display) or var(--sat-type-*) (ADR-095).",
       });
     };
 
@@ -1013,6 +1025,24 @@ const noAdhocFontSize = {
       },
       JSXText(node) {
         check(node, node.value);
+      },
+      // style={{ fontSize: "12px" }} / { fontSize: 12 } — the key carries the
+      // meaning, so the value alone can never be matched by the class regex.
+      Property(node) {
+        const key = node.key;
+        const name =
+          key?.type === "Identifier"
+            ? key.name
+            : key?.type === "Literal"
+              ? key.value
+              : undefined;
+        if (name !== "fontSize") return;
+        const value = node.value;
+        const literal = value?.type === "Literal" ? value.value : undefined;
+        const absolute =
+          typeof literal === "number" ||
+          (typeof literal === "string" && ABSOLUTE_FONT_SIZE.test(literal));
+        if (absolute) report(value);
       },
     };
   },

@@ -143,8 +143,8 @@ const CreateNoteRow = memo(function CreateNoteRow({
         Create new note: <HighlightedText text={query} query={query} />
       </span>
       {isSelected && (
-        <span className="ml-auto text-[var(--sat-type-xs)] text-muted-foreground shrink-0 font-medium select-none">
-          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[var(--sat-type-xs)] font-mono leading-none">
+        <span className="ml-auto sat-type-micro text-muted-foreground shrink-0 font-medium select-none">
+          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 sat-type-micro font-mono leading-none">
             ↵
           </span>
         </span>
@@ -463,7 +463,7 @@ export function QuickSwitcher({
           { icon: <IconCornerDownLeft size={10} />, label: "open" },
           {
             icon: (
-              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-muted/20 border border-border/40 text-[var(--sat-type-xs)] font-mono leading-none">
+              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-muted/20 border border-border/40 sat-type-micro font-mono leading-none">
                 ⌘↵
               </span>
             ),
@@ -471,7 +471,7 @@ export function QuickSwitcher({
           },
           {
             icon: (
-              <span className="px-1 py-0.5 rounded text-[var(--sat-type-xs)] uppercase leading-none">
+              <span className="px-1 py-0.5 rounded sat-type-micro uppercase leading-none">
                 esc
               </span>
             ),

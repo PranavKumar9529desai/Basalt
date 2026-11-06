@@ -293,7 +293,7 @@ export function DockSearch({
         </div>
 
         {/* Results Count / Status */}
-        <div className="flex items-center gap-1.5 px-0.5 text-[var(--sat-type-sm)] text-[var(--sat-text-muted)]">
+        <div className="flex items-center gap-1.5 px-0.5 sat-type-label text-[var(--sat-text-muted)]">
           {isDockSearchLoading ? (
             <span className="flex items-center gap-1.5">
               <IconLoader2 size={12} className="animate-spin" />
@@ -393,11 +393,11 @@ function FileResultSection({
             <HighlightedText text={file.title} query={query} />
           </span>
           {badge && (
-            <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1 py-0.2 text-[var(--sat-type-xs)] font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
+            <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1 py-0.2 sat-type-micro font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
               {badge}
             </span>
           )}
-          <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 text-[var(--sat-type-xs)] tabular-nums text-[var(--sat-text-muted)]">
+          <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
             {file.matches.length}
           </span>
         </Button>
@@ -412,14 +412,14 @@ function FileResultSection({
               type="button"
               variant="ghost"
               onClick={() => onOpenNote(file.path, match.lineNumber)}
-              className="w-full text-left px-2 py-1 h-auto rounded text-[var(--sat-type-sm)] leading-snug hover:bg-[var(--sat-surface-1)] hover:text-[var(--sat-text-primary)] text-[var(--sat-text-muted)] group/match transition-colors block justify-start font-normal"
+              className="w-full text-left px-2 py-1 h-auto rounded sat-type-label leading-snug hover:bg-[var(--sat-surface-1)] hover:text-[var(--sat-text-primary)] text-[var(--sat-text-muted)] group/match transition-colors block justify-start font-normal"
             >
-              <div className="flex items-center gap-1 text-[var(--sat-type-xs)] tabular-nums text-[var(--sat-text-muted)] opacity-70">
+              <div className="flex items-center gap-1 sat-type-micro tabular-nums text-[var(--sat-text-muted)] opacity-70">
                 <span>Ln {match.lineNumber}</span>
               </div>
 
               {showMoreContext && match.contextBefore.length > 0 && (
-                <div className="text-[var(--sat-type-xs)] opacity-60 font-mono truncate">
+                <div className="sat-type-micro opacity-60 font-mono truncate">
                   {match.contextBefore.map((c) => (
                     <div key={c.lineNumber} className="truncate">
                       {c.text}
@@ -428,12 +428,12 @@ function FileResultSection({
                 </div>
               )}
 
-              <div className="truncate text-[var(--sat-text-primary)] font-mono text-[var(--sat-type-sm)]">
+              <div className="truncate text-[var(--sat-text-primary)] font-mono sat-type-label">
                 <HighlightedText text={match.text} query={query} />
               </div>
 
               {showMoreContext && match.contextAfter.length > 0 && (
-                <div className="text-[var(--sat-type-xs)] opacity-60 font-mono truncate">
+                <div className="sat-type-micro opacity-60 font-mono truncate">
                   {match.contextAfter.map((c) => (
                     <div key={c.lineNumber} className="truncate">
                       {c.text}

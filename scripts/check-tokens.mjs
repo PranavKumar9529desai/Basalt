@@ -60,6 +60,8 @@ function walk(dir) {
 
 const missing = new Map();
 const consumed = new Set();
+/** Stylesheets must size type through a token or a role class, never a literal. */
+const fontSizes = [];
 for (const sourceRoot of SOURCE_ROOTS) {
   const dir = path.join(root, sourceRoot);
   let files;
@@ -82,6 +84,16 @@ for (const sourceRoot of SOURCE_ROOTS) {
     }
     for (const match of text.matchAll(/["'`](--sat-[a-z0-9-]+)["'`]/g)) {
       consumed.add(match[1]);
+    }
+    // globals.css is generated token *definitions*, not type usages.
+    if (file.endsWith(".css") && !file.endsWith("styles/globals.css")) {
+      const rel = path.relative(root, file);
+      text.split("\n").forEach((line, index) => {
+        // A literal inside a var() fallback is a safety net, not a design value.
+        if (/font-size:\s*[0-9.]+(?:px|rem)\b/.test(line)) {
+          fontSizes.push(`${rel}:${index + 1} — ${line.trim()}`);
+        }
+      });
     }
   }
 }
@@ -152,6 +164,13 @@ TOKEN_LAYERS.forEach((file, index) => {
 });
 
 let failed = false;
+
+if (fontSizes.length > 0) {
+  failed = true;
+  console.error(`check-tokens: ${fontSizes.length} literal font-size(s) in a stylesheet:`);
+  for (const entry of fontSizes) console.error(`  ${entry}`);
+  console.error("\nUse var(--sat-type-*) or a sat-type-* role class (ADR-095).");
+}
 
 if (layerViolations.length > 0) {
   failed = true;

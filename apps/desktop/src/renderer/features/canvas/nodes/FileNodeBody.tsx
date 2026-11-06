@@ -62,7 +62,7 @@ export function FileNodeBody({
                 className="text-[var(--sat-accent-yellow)] mb-1"
               />
               <span>Could not load note</span>
-              <span className="text-[var(--sat-type-xs)] opacity-70 truncate max-w-full mt-0.5">
+              <span className="sat-type-micro opacity-70 truncate max-w-full mt-0.5">
                 {filePath}
               </span>
             </div>
@@ -125,7 +125,7 @@ export function FileNodeBody({
           <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] p-2">
             <IconPhoto size={24} className="mb-1 opacity-50" />
             <span>{fileName}</span>
-            <span className="text-[var(--sat-type-xs)] opacity-70">
+            <span className="sat-type-micro opacity-70">
               Media preview unavailable
             </span>
           </div>

@@ -21,7 +21,7 @@ export const fileBacklink = {
   },
   ".cm-task-group-title": {
     margin: "6px 0 2px",
-    fontSize: "var(--sat-type-md)",
+    fontSize: "var(--sat-type-compact)",
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: "0.04em",
@@ -36,6 +36,7 @@ export const fileBacklink = {
     paddingTop: "4px",
     borderTop: "1px solid var(--sat-layout-border, #334155)",
     color: "var(--sat-text-muted, #94a3b8)",
-    fontSize: "var(--sat-type-sm)",
+    fontSize: "var(--sat-type-label)",
+    letterSpacing: "var(--sat-type-label-tracking)",
   },
 };

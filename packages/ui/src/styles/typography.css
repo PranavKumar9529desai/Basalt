@@ -1,0 +1,45 @@
+/**
+ * Type roles — the public typography API for chrome.
+ *
+ * A component states *what the text is* (`sat-type-compact`), not how many pixels
+ * or how much tracking. Sizes, tracking and the rung→role mapping live in
+ * `packages/theme/tokens/base.json`; this file only pairs a size with its
+ * tracking, because CSS cannot attach letter-spacing to a font-size token.
+ *
+ * Line height stays with the component: chrome rows are height-constrained
+ * (`h-6`, `h-9`), so a global leading would fight the layout. Prose leading is
+ * `--sat-type-leading-prose` in editor.css.
+ *
+ * Small type needs air, large type needs tightening (Carbon ships +0.32px at
+ * 12px; Google Fonts' tracking guidance says the same in reverse for display).
+ */
+
+.sat-type-micro {
+  font-size: var(--sat-type-micro);
+  letter-spacing: var(--sat-type-micro-tracking);
+}
+
+.sat-type-label {
+  font-size: var(--sat-type-label);
+  letter-spacing: var(--sat-type-label-tracking);
+}
+
+.sat-type-compact {
+  font-size: var(--sat-type-compact);
+  letter-spacing: var(--sat-type-compact-tracking);
+}
+
+.sat-type-body {
+  font-size: var(--sat-type-body);
+  letter-spacing: var(--sat-type-body-tracking);
+}
+
+.sat-type-title {
+  font-size: var(--sat-type-title);
+  letter-spacing: var(--sat-type-title-tracking);
+}
+
+.sat-type-display {
+  font-size: var(--sat-type-display);
+  letter-spacing: var(--sat-type-display-tracking);
+}

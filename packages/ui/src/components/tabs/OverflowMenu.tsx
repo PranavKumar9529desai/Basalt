@@ -52,7 +52,7 @@ export function OverflowMenu({
           >
             <IconChevronDown size={14} stroke={2} />
             {tabs.length > visibleTabCount && (
-              <span className="tabular-nums text-[var(--sat-type-sm)] font-semibold text-[var(--sat-accent-primary)]">
+              <span className="tabular-nums sat-type-label font-semibold text-[var(--sat-accent-primary)]">
                 {tabs.length - visibleTabCount}
               </span>
             )}

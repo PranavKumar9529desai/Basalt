@@ -31,12 +31,12 @@ export function KanbanArchive({
         type="button"
         variant="ghost"
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 w-full justify-start gap-1.5 rounded-none px-3 text-[var(--sat-type-lg)] font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
+        className="flex h-8 w-full justify-start gap-1.5 rounded-none px-3 sat-type-body font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
       >
         <IconArchive className="h-3.5 w-3.5" />
         Archive
         <span className="ml-auto flex items-center gap-1">
-          <span className="rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 text-[var(--sat-type-sm)] tabular-nums">
+          <span className="rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 sat-type-label tabular-nums">
             {count}
           </span>
           <IconChevronDown
@@ -65,7 +65,7 @@ export function KanbanArchive({
                 data-entry={entryIndex}
                 className="flex items-center gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2,#ffffff0d)] px-2 py-1.5"
               >
-                <span className="min-w-0 flex-1 truncate text-[var(--sat-type-lg)] text-[var(--sat-text-secondary)] line-through">
+                <span className="min-w-0 flex-1 truncate sat-type-body text-[var(--sat-text-secondary)] line-through">
                   {displayTitle(entry)}
                 </span>
                 <Button

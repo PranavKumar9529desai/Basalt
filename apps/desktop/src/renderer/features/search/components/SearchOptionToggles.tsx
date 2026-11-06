@@ -38,7 +38,7 @@ function SearchOptionToggle({
             aria-label={label}
             aria-pressed={active}
             className={cn(
-              "h-6 w-6 text-[var(--sat-type-sm)] font-semibold hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
+              "h-6 w-6 sat-type-label font-semibold hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]",
               active
                 ? "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]"
                 : "text-[var(--sat-text-muted)]",

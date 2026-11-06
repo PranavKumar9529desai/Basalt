@@ -95,7 +95,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           <BookmarkIcon item={item} />
           <span className="flex-1 truncate">{displayTitle}</span>
           {item.type === "search" && (
-            <span className="shrink-0 text-[var(--sat-type-xs)] px-1 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)]">
+            <span className="shrink-0 sat-type-micro px-1 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)]">
               search
             </span>
           )}

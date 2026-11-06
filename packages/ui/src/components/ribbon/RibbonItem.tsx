@@ -47,7 +47,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
         )}
         {icon}
         {badge !== undefined && (
-          <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 text-[var(--sat-type-xs)] font-bold text-[var(--sat-text-inverse)]">
+          <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 sat-type-micro font-bold text-[var(--sat-text-inverse)]">
             {typeof badge === "number" ? badge : ""}
           </div>
         )}

@@ -72,12 +72,12 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   },
   ".mermaid-guard-title": {
     fontWeight: "600",
-    fontSize: "0.875rem",
+    fontSize: "0.875em",
     color: "var(--sat-text-primary, #f1f5f9)",
   },
   ".mermaid-guard-description": {
     color: "var(--sat-text-muted, #94a3b8)",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
   },
   ".mermaid-guard-actions": {
     display: "flex",
@@ -91,7 +91,7 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     border: "none",
     borderRadius: "4px",
     padding: "0.35rem 0.75rem",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     fontWeight: "500",
     cursor: "pointer",
     transition: "opacity 0.15s ease",

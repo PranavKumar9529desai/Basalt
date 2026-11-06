@@ -31,6 +31,8 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     whiteSpace: "break-spaces",
   },
   ".cm-table-block td": {
+    // Digits must not shift column width between rows.
+    fontVariantNumeric: "tabular-nums",
     padding: "4px 8px",
     borderBottom: "1px solid var(--sat-layout-border)",
     verticalAlign: "top",
@@ -169,7 +171,7 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     position: "absolute",
     right: "0",
     bottom: "4px",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     color: "var(--sat-text-muted, #94a3b8)",
     whiteSpace: "nowrap",
     pointerEvents: "none",
@@ -211,7 +213,7 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     left: "50%",
     transform: "translateX(-50%)",
     bottom: "4px",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     color: "var(--sat-text-muted, #94a3b8)",
     whiteSpace: "nowrap",
     pointerEvents: "none",

@@ -48,7 +48,7 @@ export function SettingItem({
       )}
     >
       <div className="flex flex-col flex-1 min-w-0 pr-4">
-        <span className="text-[var(--sat-type-lg)] font-normal text-[var(--sat-text-primary)] select-none">
+        <span className="sat-type-body font-normal text-[var(--sat-text-primary)] select-none">
           {name}
         </span>
         {description && (

@@ -72,7 +72,7 @@ export function CommandPalette({
         hints={[
           { icon: <span className="flex items-center gap-0.5"><IconArrowUp size={10} /><IconArrowDown size={10} /></span>, label: "to navigate" },
           { icon: <IconCornerDownLeft size={10} />, label: "to use" },
-          { icon: <span className="px-1.5 py-0.5 rounded text-[var(--sat-type-xs)] uppercase">esc</span>, label: "to dismiss" },
+          { icon: <span className="px-1.5 py-0.5 rounded sat-type-micro uppercase">esc</span>, label: "to dismiss" },
         ]}
       />
     </PaletteShell>

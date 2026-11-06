@@ -256,7 +256,7 @@ export function Graph({ tab }: ViewProps) {
               padding: 24,
               textAlign: "center",
               color: "var(--sat-text-primary)",
-              fontSize: 13,
+              fontSize: "var(--sat-type-body)",
               lineHeight: 1.5,
               zIndex: 6,
             }}
@@ -317,7 +317,7 @@ export function Graph({ tab }: ViewProps) {
               padding: "6px 8px",
               background: "var(--sat-surface-1)",
               color: "var(--sat-text-primary)",
-              fontSize: 12,
+              fontSize: "var(--sat-type-compact)",
               borderRadius: 6,
               pointerEvents: "none",
               whiteSpace: "pre-wrap",

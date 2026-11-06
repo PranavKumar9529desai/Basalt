@@ -175,7 +175,7 @@ export function HotkeysSection() {
                   <span className="truncate text-xs font-medium text-[var(--sat-text-primary)]">
                     {row.command.name}
                   </span>
-                  <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono text-[var(--sat-type-xs)] text-[var(--sat-text-muted)]">
+                  <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono sat-type-micro text-[var(--sat-text-muted)]">
                     {row.command.id}
                   </span>
                 </div>
@@ -188,16 +188,16 @@ export function HotkeysSection() {
                   ) : (
                     <>
                       {row.key ? (
-                        <span className="rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-0.5 font-mono text-[var(--sat-type-sm)] text-[var(--sat-text-primary)]">
+                        <span className="rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2 py-0.5 font-mono sat-type-label text-[var(--sat-text-primary)]">
                           {formatHotkey(row.key)}
                         </span>
                       ) : (
-                        <span className="text-[var(--sat-type-sm)] italic text-[var(--sat-text-muted)]">
+                        <span className="sat-type-label italic text-[var(--sat-text-muted)]">
                           Unassigned
                         </span>
                       )}
                       {row.conflict && (
-                        <span className="flex items-center gap-1 text-[var(--sat-type-xs)] text-[var(--sat-state-warning)]">
+                        <span className="flex items-center gap-1 sat-type-micro text-[var(--sat-state-warning)]">
                           <IconAlertCircle size={11} />
                           {commandNameById.get(row.conflict) ?? row.conflict}
                         </span>
