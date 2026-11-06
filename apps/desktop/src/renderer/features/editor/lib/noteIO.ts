@@ -79,7 +79,9 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
           prefix: query,
           includeFolders: true,
         });
-      } catch {
+      } catch (err) {
+        // A rejected wire contract used to look like "no suggestions ever".
+        console.error("[noteIO] autocomplete_links failed:", err);
         return [];
       }
     },

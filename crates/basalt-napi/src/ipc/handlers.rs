@@ -419,8 +419,8 @@ pub fn h_autocomplete_links<'a>(
     payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let args: args::PrefixArgs = args::parse(payload)?;
-        let res = autocomplete_links(args.prefix, None, st)?;
+        let args: args::LinkAutocompleteArgs = args::parse(payload)?;
+        let res = autocomplete_links(args.prefix, args.include_folders, st)?;
         Ok(serde_json::to_value(res)?)
     })
 }

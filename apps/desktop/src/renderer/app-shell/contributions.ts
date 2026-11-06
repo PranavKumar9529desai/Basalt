@@ -21,7 +21,6 @@ import { registerBenchmarkEntries } from "../shared";
 import { registerOnboardingCommands } from "../shared";
 import { registerWorkspaceCommands } from "../shared";
 import { registerBookmarksCommands } from "../features/bookmarks";
-import { registerCanvasCommands } from "../features/canvas";
 import { registerSearchCommands } from "../features/search";
 import { registerSettingsCommands } from "../features/settings";
 
@@ -37,10 +36,16 @@ export function runBootContributions(): void {
 
   // Feature-local palette entries.
   registerBookmarksCommands();
-  registerCanvasCommands();
   registerSearchCommands();
   registerSettingsCommands();
   registerOnboardingCommands();
+
+  // Canvas registers lazily by design: its barrel re-exports `CanvasView`, and a
+  // static import would pull the WebGL/xyflow graph into the boot chunk
+  // (ADR-081 enforces this at build time). The command module itself is a leaf.
+  void import("../features/canvas/lib/commands").then((m) =>
+    m.registerCanvasCommands(),
+  );
 
   // Benchmark entries last: they are inert unless a dev:bench command runs.
   registerBenchmarkEntries();
