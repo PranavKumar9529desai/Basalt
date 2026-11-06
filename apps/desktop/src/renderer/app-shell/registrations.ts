@@ -51,7 +51,6 @@ const CalendarView = lazy(() =>
 const AssetsView = lazy(() =>
   import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
 );
-import type { BootResult } from "../features/vault";
 
 let editorPrefetchPromise: Promise<{
   default: React.ComponentType<ViewProps>;
@@ -62,25 +61,6 @@ let editorPrefetchPromise: Promise<{
  * markdown tab is restored. Fires as soon as invoke("boot") resolves so the
  * 200ms chunk eval overlaps React's workspace mount.
  */
-export function prefetchEditorChunk(): void {
-  if (!editorPrefetchPromise) {
-    editorPrefetchPromise =
-      import("../features/editor/components/EditorView").then((m) => {
-        ttiMark("editor_chunk_loaded");
-        return { default: m.EditorView };
-      });
-  }
-}
-
-/** Gate: only prefetch on warm boot with open markdown tabs — cold splash skips. */
-export function shouldPrefetchEditor(boot: BootResult): boolean {
-  if (!boot.vault_path) return false;
-  const tabs = boot.workspace?.tabs?.tabs;
-  if (!tabs) return true;
-  if (tabs.length === 0) return false;
-  return tabs.some((tab) => !tab.viewType || tab.viewType === "markdown");
-}
-
 const Markdown = lazy(() => {
   if (editorPrefetchPromise) return editorPrefetchPromise;
   return import("../features/editor/components/EditorView").then((m) => {

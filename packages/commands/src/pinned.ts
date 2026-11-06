@@ -1,4 +1,4 @@
-import { Emitter, type Event } from "@workspace/utils";
+import { Emitter } from "@workspace/utils";
 import { useSyncExternalStore } from "react";
 
 export interface PinnedStorageAdapter {
@@ -8,8 +8,6 @@ export interface PinnedStorageAdapter {
 
 export type PinChangeListener = () => void;
 const pinChangeEmitter = new Emitter<void>();
-
-export const onDidChangePinnedCommands: Event<void> = pinChangeEmitter.event;
 
 function notifyListeners(): void {
   pinChangeEmitter.fire();

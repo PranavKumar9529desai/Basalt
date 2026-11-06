@@ -1,10 +1,3 @@
-export type BookmarkItemType =
-  | "file"
-  | "folder"
-  | "search"
-  | "heading"
-  | "group";
-
 interface BookmarkBaseItem {
   id: string;
   ctime: number;
@@ -45,6 +38,3 @@ export type BookmarkItem =
   | BookmarkHeadingItem
   | BookmarkGroupItem;
 
-export interface BookmarksData {
-  items: BookmarkItem[];
-}

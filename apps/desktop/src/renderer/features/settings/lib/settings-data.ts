@@ -311,11 +311,6 @@ export function setSetting<K extends SettingsKey>(
   });
 }
 
-/** String-keyed read — delegates to the typed getter with an unsafe cast. */
-export function readSetting(key: string): unknown {
-  return getSetting(key as SettingsKey);
-}
-
 /** String-keyed write — delegates to the typed setter with unsafe casts. */
 export function writeSetting(key: string, value: unknown) {
   setSetting(key as SettingsKey, value as never);

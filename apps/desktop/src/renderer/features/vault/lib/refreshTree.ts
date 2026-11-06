@@ -43,8 +43,3 @@ export async function refreshVaultTree(): Promise<void> {
   }
 }
 
-/** Test seam: drop the coalescing state between cases. */
-export function resetVaultTreeRefreshForTests(): void {
-  inFlight = null;
-  pending = false;
-}

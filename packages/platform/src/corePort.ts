@@ -113,9 +113,3 @@ export async function coreBulk(command: BulkEndpoint): Promise<Uint8Array> {
   return promise;
 }
 
-/** Test seam: drop the cached port and in-flight requests. */
-export function resetCorePortForTests(): void {
-  activePort = null;
-  portWaiters = [];
-  pending.clear();
-}

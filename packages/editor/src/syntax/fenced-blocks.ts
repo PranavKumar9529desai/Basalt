@@ -195,7 +195,3 @@ export function createFencedBlocksExtension(
   };
 }
 
-/** Base-tags instance (built-ins only) — kept for compatibility; the grammar
- * builder folds the full map via `createFencedBlocksExtension(allFencedBlockTags())`. */
-export const taggedFencedBlocksExtension: MarkdownConfig =
-  createFencedBlocksExtension(basaltFencedBlockTags);
