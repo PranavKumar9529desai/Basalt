@@ -44,7 +44,6 @@
     "danger": "{palette.danger}",
     "error": "{palette.danger}",
     "destructive": "{palette.danger}",
-    "hover": "{palette.surface3}",
     "info": "{palette.info}"
   },
   "focus": {

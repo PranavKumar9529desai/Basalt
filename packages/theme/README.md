@@ -25,28 +25,60 @@ layers with `{dotted.path}` references:
 
 `build.ts` (the `build:tokens` script, `bun run build.ts`):
 
-1. `buildBaseMap()` flattens each layer and resolves `{ref}` chains in stage
-   order base → semantic → component, so any layer may reference any earlier
-   layer (and the final pass re-resolves the combined map). `color-mix(...)`
-   values that reference CSS vars directly (`var(--sat-...)`) are passed
-   through untouched — only `{...}` references are resolved. Missing refs are
-   left as literal `{ref}` text.
-2. `toCssVars()` kebabifies each key and emits `--sat-<name>`.
-3. `generateCss()` writes `packages/ui/src/styles/globals.css`: all base vars
+1. `buildBaseMap()` flattens each layer in stage order base → semantic →
+   component and returns three views: `resolved` (literals, for the Rust surface
+   table and the gates), `emitted` (what the stylesheet carries), and `chain`
+   (pure `{ref}` aliases, so the gates can mirror the browser's var()
+   resolution). `color-mix(...)` values that reference `var(--sat-…)` directly
+   are passed through untouched.
+2. **Derived tokens are emitted as aliases, not copies** (ADR-093). A pure
+   `{ref}` becomes `var(--sat-<target>)`, so `--sat-editor-heading1` is
+   `var(--sat-text-primary)` and a theme that overrides `text.primary` moves the
+   headings with it. Inlining froze every derived token at the dark baseline —
+   that was the cause of headings invisible on light themes.
+3. `toCssVars()` kebabifies each key and emits `--sat-<name>`.
+4. `generateCss()` writes `packages/ui/src/styles/globals.css`: all emitted vars
    under `:root {}`, plus a shadcn bridge alias block, plus one
    `[data-theme="<id>"]` block per theme carrying only that theme's overrides
    (themes with no overrides are skipped).
-4. `loadThemes()` discovers themes by **reading the `themes/*.json` directory**
+5. `loadThemes()` discovers themes by **reading the `themes/*.json` directory**
    at build time (`readdirSync(...).filter(f => f.endsWith(".json"))`) and
-   resolves each theme's `overrides` against the base map.
-5. `generateManifest()` writes `themes/manifest.ts` from the loaded theme
+   resolves each theme's `overrides` against the resolved map.
+6. `runGates()` (see below) validates every palette **before** anything is
+   written, so a failing build leaves the checked-in CSS untouched.
+7. `generateManifest()` writes `themes/manifest.ts` from the loaded theme
    metadata; `defaultThemeId` is hardcoded to `"dark"` in `main()`.
 
 Regenerate after editing any token or theme file:
 
 ```bash
 cd packages/theme && bun run build:tokens
+
+# full per-pair APCA report → packages/theme/contrast-report.md
+cd packages/theme && bun run build.ts --report
+
+# ratchet the baseline after deliberately fixing debt (never to add a theme)
+cd packages/theme && bun run build.ts --update-baseline
 ```
+
+## Quality gates
+
+`gates.ts` runs two gate families and fails the build on an unrecorded failure
+(ADR-093):
+
+| gate | metric | pairs | floors |
+| --- | --- | --- | --- |
+| Contrast | APCA Lc | 39 role pairs (body, secondary, muted, faint, headings 1–7, accent-as-text, popover, code, syntax, states, blockquote, table, frontmatter, tag, list, highlight) | hard `minimum` + `preferred` target, calibrated against Obsidian 1.14.4, VS Code Dark+ and GitHub Dark |
+| Depth | CIE \|ΔL*\| | `surface.2→.1`, `surface.3→.2`, `popoverBg→surface.2` | ≥2.5 / 2.0 / 2.0 |
+
+APCA is used rather than WCAG 2.x because 2.x overstates contrast for dark
+colours — a "passing" 4.5:1 pair can be unreadable, which is how a dark-authored
+heading token survived on 26 light themes. Depth is measured in L* because APCA
+is a text metric and reports ≈0 between panels that are visibly different.
+
+`contrast-baseline.json` is a **shrink-only** ledger of pre-existing sub-floor
+pairs, recorded so the gates could land before the palettes were regenerated.
+The build fails when a pair is new or drops below its recorded value.
 
 `apps/desktop/src/renderer/main.tsx` imports the generated
 `packages/ui/src/styles/globals.css`; the manifest is consumed by
@@ -99,7 +131,7 @@ baseline** (which lives in `base.json` → `:root`), plus display metadata:
 }
 ```
 
-66 themes ship (dark/light baselines, Omarchy ports, tinted-theming base16
+76 themes ship (dark/light baselines, Omarchy ports, tinted-theming base16
 curated flavors). The build emits each as a
 `[data-theme="<id>"]` block containing only the overriding vars — switching
 themes is a single `data-theme` attribute change on `<html>`, with no React
