@@ -433,6 +433,10 @@ pub fn h_suggest<'a>(
         };
 
         let session = st.session()?;
+        // Cache key is (vault root, note revision): a revision alone is not
+        // enough, because switching vaults restarts revision numbering and a
+        // stale index would then serve another vault's notes.
+        let vault_root = session.path.clone();
         let revision = {
             let vault = session.vault.read();
             vault.graph_revision().note_revision
@@ -442,8 +446,8 @@ pub fn h_suggest<'a>(
             .link_suggest
             .read()
             .as_ref()
-            .filter(|(cached_rev, _)| *cached_rev == revision)
-            .map(|(_, index)| std::sync::Arc::clone(index));
+            .filter(|(cached_root, cached_rev, _)| cached_root == &vault_root && *cached_rev == revision)
+            .map(|(_, _, index)| std::sync::Arc::clone(index));
 
         let index = match cached {
             Some(index) => index,
@@ -453,7 +457,7 @@ pub fn h_suggest<'a>(
                     build_suggest_index(&vault)
                 };
                 let built = std::sync::Arc::new(built);
-                *st.link_suggest.write() = Some((revision, std::sync::Arc::clone(&built)));
+                *st.link_suggest.write() = Some((vault_root, revision, std::sync::Arc::clone(&built)));
                 built
             }
         };

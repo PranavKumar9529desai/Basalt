@@ -114,6 +114,8 @@ mod export_bindings {
         SearchFilesArgs::export().unwrap();
         PathArgs::export().unwrap();
         PrefixArgs::export().unwrap();
+        LinkAutocompleteArgs::export().unwrap();
+        SuggestArgs::export().unwrap();
         LineArgs::export().unwrap();
         TagRenameArgs::export().unwrap();
         TagDeleteArgs::export().unwrap();

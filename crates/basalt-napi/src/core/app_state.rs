@@ -197,7 +197,13 @@ pub struct AppState {
     pub folder_suggestions: RwLock<FolderSuggestionCache>,
     /// Revision-keyed cache of the unified suggester. Rebuilt only when the
     /// note graph revision changes, so typing never scans under the vault lock.
-    pub link_suggest: RwLock<Option<(u64, std::sync::Arc<basalt_search::SuggestIndex>)>>,
+    pub link_suggest: RwLock<
+        Option<(
+            std::path::PathBuf,
+            u64,
+            std::sync::Arc<basalt_search::SuggestIndex>,
+        )>,
+    >,
     /// Pre-encoded binary flat tree keyed by generation (ADR-054).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
     /// Boot readiness (ADR-054).

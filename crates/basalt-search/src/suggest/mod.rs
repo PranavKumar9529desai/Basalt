@@ -55,6 +55,7 @@ pub enum SuggestMode {
 /// What kind of vault entry may be suggested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
+#[repr(u8)]
 pub enum SuggestKind {
     Note,
     Folder,
@@ -126,8 +127,14 @@ struct IndexedEntry {
 }
 
 /// In-memory suggester. Built from a vault snapshot, scored per query.
+///
+/// Ambiguity is precomputed at construction: scanning every entry per keystroke
+/// would allocate a 25k-key map on each one.
 pub struct SuggestIndex {
     entries: Vec<IndexedEntry>,
+    /// `(title_lower, kind)` → entry count, so a folder named like a note does
+    /// not make that note's link text ambiguous.
+    title_counts: std::collections::HashMap<(String, u8), usize>,
 }
 
 impl SuggestIndex {
@@ -149,8 +156,20 @@ impl SuggestIndex {
                     candidate,
                 }
             })
-            .collect();
-        Self { entries }
+            .collect::<Vec<_>>();
+
+        let mut title_counts: std::collections::HashMap<(String, u8), usize> =
+            std::collections::HashMap::with_capacity(entries.len());
+        for indexed in &entries {
+            *title_counts
+                .entry((indexed.title_lower.clone(), indexed.entry.kind as u8))
+                .or_insert(0) += 1;
+        }
+
+        Self {
+            entries,
+            title_counts,
+        }
     }
 
     #[must_use]
@@ -201,12 +220,35 @@ impl SuggestIndex {
                 } else {
                     Utf32Str::new(indexed.candidate.title.as_str(), &mut char_buf)
                 };
-                if let Some(score) = pattern.score(haystack, &mut matcher) {
-                    // No match indices from `Pattern::score`; pass a contiguous
-                    // span so the penalty only accounts for title length.
-                    let span: Vec<u32> = (0..score.max(1)).collect();
+                // `Pattern::indices` gives the real match positions, which the
+                // dispersion penalty needs — synthesising a span from the score
+                // (an earlier version did) crushed every fuzzy result to 0.
+                let mut match_indices = Vec::new();
+                if let Some(raw_score) = pattern.indices(haystack, &mut matcher, &mut match_indices) {
+                    match_indices.sort_unstable();
+                    match_indices.dedup();
+                    let byte_indices: Vec<u32> = if indexed.candidate.title.is_ascii() {
+                        match_indices.clone()
+                    } else {
+                        match_indices
+                            .iter()
+                            .filter_map(|&char_idx| {
+                                indexed
+                                    .candidate
+                                    .title
+                                    .char_indices()
+                                    .nth(char_idx as usize)
+                                    .map(|(byte, _)| byte as u32)
+                            })
+                            .collect()
+                    };
                     fuzzy.push((
-                        penalize_fuzzy_score(score, &span, &indexed.candidate.title, trimmed.chars().count()),
+                        penalize_fuzzy_score(
+                            raw_score,
+                            &byte_indices,
+                            &indexed.candidate.title,
+                            trimmed.chars().count(),
+                        ),
                         idx,
                     ));
                 }
@@ -231,22 +273,19 @@ impl SuggestIndex {
         });
         scored.truncate(limit);
 
-        // Ambiguity: more than one *vault* entry shares this title, so link text
-        // alone does not identify the file. Computed over the whole index, not
-        // just the page of results, so a colliding note cannot hide below the
-        // fold.
-        let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-        for indexed in &self.entries {
-            *counts.entry(indexed.title_lower.as_str()).or_insert(0) += 1;
-        }
-
         scored
             .into_iter()
             .map(|(_, score, indexed)| {
-                let folder = parent_of(&indexed.entry.path);
-                let ambiguous = counts
-                    .get(indexed.title_lower.as_str())
-                    .is_some_and(|count| *count > 1);
+                let folder = basalt_types::path_utils::VaultPath::new(&indexed.entry.path)
+                    .map_or_else(|_| parent_of(&indexed.entry.path), |path| path.parent().to_string());
+                let ambiguous = mode == SuggestMode::InsertLink
+                    && self
+                        .title_counts
+                        .get(&(
+                            indexed.title_lower.clone(),
+                            indexed.entry.kind as u8,
+                        ))
+                        .is_some_and(|count| *count > 1);
                 Suggestion {
                     path: indexed.entry.path.clone(),
                     name: indexed.entry.name.clone(),
@@ -310,6 +349,29 @@ mod tests {
         // only the Nucleo subsequence tier can match this.
         let out = notes().suggest("ibmanf", SuggestMode::InsertLink, 5);
         assert_eq!(titles(&out), vec!["IBM MainFrame"]);
+    }
+
+    #[test]
+    fn fuzzy_matches_keep_a_usable_score() {
+        // Regression: the penalty needs real match indices. Synthesising a span
+        // from the score itself pushed every fuzzy hit to 0 (and allocated a
+        // Vec of `score` elements per candidate per keystroke).
+        let out = notes().suggest("ibmanf", SuggestMode::InsertLink, 5);
+        assert_eq!(titles(&out), vec!["IBM MainFrame"]);
+        assert!(out[0].score > 0, "fuzzy score collapsed to 0: {out:?}");
+    }
+
+    #[test]
+    fn folder_with_a_note_name_is_not_ambiguous() {
+        // `DSA` exists as a folder; the note `DSA.md` must not be flagged as an
+        // ambiguous link target because of it.
+        let index = SuggestIndex::new(vec![
+            SuggestEntry::from_path("DSA.md", SuggestKind::Note, 3),
+            SuggestEntry::from_path("DSA", SuggestKind::Folder, 0),
+        ]);
+        let out = index.suggest("DSA", SuggestMode::InsertLink, 5);
+        let note = out.iter().find(|s| s.kind == SuggestKind::Note).expect("note row");
+        assert!(!note.ambiguous, "folder name must not make the note ambiguous");
     }
 
     #[test]
