@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
+import type { Suggestion } from "@workspace/platform";
 import { IconSearch, IconFileText, IconX } from "@tabler/icons-react";
 import { segmentsOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -48,7 +49,11 @@ export function NotePickerModal({
     }
 
     let isMounted = true;
-    invoke<NoteSuggestion[]>("autocomplete_links", { prefix: query.trim() })
+    invoke<Suggestion[]>("suggest", {
+      query: query.trim(),
+      mode: "link",
+      limit: 20,
+    })
       .then((results) => {
         if (isMounted) {
           setNotes(results || []);

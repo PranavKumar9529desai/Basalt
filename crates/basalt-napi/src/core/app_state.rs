@@ -9,98 +9,10 @@ use crate::commands::boot::BootResult;
 use crate::core::session::VaultSession;
 use crate::error::AppError;
 
-#[derive(Default)]
-pub struct FolderSuggestionCache {
-    root: Option<PathBuf>,
-    folders: Vec<String>,
-}
-
-impl FolderSuggestionCache {
-    /// Folder suggestions for `root`. The cache is a projection of the vault's
-    /// folder set: pre-filled at boot / vault switch from a tree the publish
-    /// path already built ([`Self::prewarm_from_tree`]) and refreshed from the
-    /// watcher lane when the tree changes ([`Self::refresh`]). A disk walk
-    /// remains only as the first-fill fallback if neither has run.
-    ///
-    /// ponytail: no time-based staleness — the old 2 s re-scan put a 340–450 ms
-    /// 25k walk on the autocomplete keystroke path. Ceiling: a folder created
-    /// by a process that suppresses inotify stays absent until the next boot.
-    pub fn get_or_fill(&mut self, root: &std::path::Path) -> &[String] {
-        if self.root.as_deref() != Some(root) {
-            self.folders = basalt_vault::fast_scan_flat_tree(root)
-                .into_iter()
-                .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-                .map(|node| node.path)
-                .collect();
-            self.root = Some(root.to_path_buf());
-        }
-        &self.folders
-    }
-
-    /// Pre-fill from a flat tree already in hand (boot / vault switch) — the
-    /// same on-disk fidelity (empty folders included) with no second walk.
-    pub fn prewarm_from_tree(
-        &mut self,
-        root: &std::path::Path,
-        tree: &[basalt_vault::FlatTreeNode],
-    ) {
-        if self.root.as_deref() != Some(root) {
-            self.folders = tree
-                .iter()
-                .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-                .map(|node| node.path.clone())
-                .collect();
-            self.root = Some(root.to_path_buf());
-        }
-    }
-
-    /// Force-refresh from a tree already in hand (watcher lane): overwrites
-    /// even when the root is unchanged, unlike `prewarm_from_tree`.
-    pub fn refresh_from_tree(
-        &mut self,
-        root: &std::path::Path,
-        tree: &[basalt_vault::FlatTreeNode],
-    ) {
-        self.folders = tree
-            .iter()
-            .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-            .map(|node| node.path.clone())
-            .collect();
-        self.root = Some(root.to_path_buf());
-    }
-
-    /// Refresh folder suggestions on-disk. Used as fallback when tree construction fails.
-    pub fn refresh(&mut self, root: &std::path::Path) {
-        self.folders = basalt_vault::fast_scan_flat_tree(root)
-            .into_iter()
-            .filter(|node| node.kind == basalt_vault::NodeKind::Folder)
-            .map(|node| node.path)
-            .collect();
-        self.root = Some(root.to_path_buf());
-    }
-}
 
 /// Pre-fill the folder-suggestion cache from a tree already in hand (the boot /
 /// vault-switch publish paths build one anyway).
-pub fn prewarm_folder_suggestions(
-    state: &AppState,
-    vault_path: &str,
-    tree: &[basalt_vault::FlatTreeNode],
-) {
-    state
-        .folder_suggestions
-        .write()
-        .prewarm_from_tree(std::path::Path::new(vault_path), tree);
-}
-
 /// Refresh the folder-suggestion cache from disk. Background lanes only.
-pub fn refresh_folder_suggestions(state: &AppState, vault_path: &str) {
-    state
-        .folder_suggestions
-        .write()
-        .refresh(std::path::Path::new(vault_path));
-}
-
 /// Republish the tree cache and folder suggestions from the in-memory index
 /// after a tree-changing watcher batch (ADR-054 invariant 5). The tree bytes
 /// are a cache, not a one-shot handoff — a republished cache means every
@@ -123,7 +35,6 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         }
     };
     let Some((tree, graph_revision)) = tree else {
-        refresh_folder_suggestions(state, vault_path);
         return;
     };
     state.publish_tree_bytes(
@@ -132,10 +43,6 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         basalt_vault::encode_flat_tree_binary(&tree),
         graph_revision,
     );
-    state
-        .folder_suggestions
-        .write()
-        .refresh_from_tree(std::path::Path::new(vault_path), &tree);
 }
 
 /// Generation-keyed pre-encoded binary flat tree and the vault graph revision
@@ -194,7 +101,6 @@ pub struct AppState {
     /// Read through [`AppState::effective_setting`]; never a snapshot field.
     pub vault_settings:
         RwLock<std::collections::HashMap<String, serde_json::Value>>,
-    pub folder_suggestions: RwLock<FolderSuggestionCache>,
     /// Revision-keyed cache of the unified suggester. Rebuilt only when the
     /// note graph revision changes, so typing never scans under the vault lock.
     pub link_suggest: RwLock<
@@ -473,7 +379,6 @@ impl Default for AppState {
             plugins: Arc::new(Mutex::new(None)),
             app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
-            folder_suggestions: RwLock::new(FolderSuggestionCache::default()),
             link_suggest: RwLock::new(None),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),

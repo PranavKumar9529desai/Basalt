@@ -65,20 +65,6 @@ pub struct SuggestArgs {
     pub mode: Option<String>,
 }
 
-/// Link autocomplete payload. `include_folders` is part of the command's
-/// signature (`autocomplete_links(prefix, include_folders, state)`); omitting it
-/// from the wire contract made every editor request that sent it a hard
-/// `unknown field` error, which the renderer swallowed into "no suggestions".
-#[derive(Debug, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
-pub struct LinkAutocompleteArgs {
-    #[serde(default)]
-    pub prefix: String,
-    #[serde(default)]
-    pub include_folders: Option<bool>,
-}
-
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
@@ -114,7 +100,6 @@ mod export_bindings {
         SearchFilesArgs::export().unwrap();
         PathArgs::export().unwrap();
         PrefixArgs::export().unwrap();
-        LinkAutocompleteArgs::export().unwrap();
         SuggestArgs::export().unwrap();
         LineArgs::export().unwrap();
         TagRenameArgs::export().unwrap();

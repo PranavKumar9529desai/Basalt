@@ -24,6 +24,9 @@ import type { TransportEndpoint } from "./generated/endpoints";
 
 export type UnlistenFn = () => void;
 
+/** Wire type of one `suggest` row (generated from the Rust struct). */
+export type { Suggestion } from "./generated/types/Suggestion";
+
 export interface PlatformBridge {
   readonly runtime: "electron" | "web";
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
@@ -81,7 +84,6 @@ export function invoke<T = unknown>(cmd: "search_content", args: SearchContentAr
 export function invoke<T = unknown>(cmd: "search_files", args: SearchFilesArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "get_backlinks", args: PathArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "get_unlinked_mentions", args: PathArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "autocomplete_links", args: PrefixArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "autocomplete_tags", args: PrefixArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "get_task_line", args: LineArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "toggle_task", args: LineArgs): Promise<T>;

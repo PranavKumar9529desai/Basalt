@@ -497,17 +497,6 @@ fn build_suggest_index(vault: &basalt_vault::Vault) -> basalt_search::SuggestInd
     basalt_search::SuggestIndex::new(entries)
 }
 
-pub fn h_autocomplete_links<'a>(
-    st: State<'a, crate::AppState>,
-    payload: Value,
-) -> BoxFuture<'a, napi::Result<Value>> {
-    Box::pin(async move {
-        let args: args::LinkAutocompleteArgs = args::parse(payload)?;
-        let res = autocomplete_links(args.prefix, args.include_folders, st)?;
-        Ok(serde_json::to_value(res)?)
-    })
-}
-
 pub fn h_autocomplete_tags<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,

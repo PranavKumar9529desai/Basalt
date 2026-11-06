@@ -37,7 +37,7 @@ pub use query::run_query;
 
 pub use files::{open_note, save_note};
 pub use notes::{
-    autocomplete_links, autocomplete_tags, create_note, create_untitled_note, get_backlinks,
+    autocomplete_tags, create_note, create_untitled_note, get_backlinks,
     get_tag_counts, rename_note, tag_delete, tag_rename,
 };
 pub use onboarding::{

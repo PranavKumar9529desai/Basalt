@@ -1,12 +1,10 @@
 //! Note lifecycle commands: create, rename (with wikilink rewriting), backlinks,
 //! and autocomplete.
 
-use std::path::Path;
-
 use serde::Serialize;
 use crate::host::State;
 
-use crate::app_state::{AppState, FolderSuggestionCache};
+use crate::app_state::AppState;
 use crate::error::AppResult;
 
 use super::common::{
@@ -73,68 +71,6 @@ pub struct LinkSuggestion {
     #[serde(rename = "type")]
     pub target_type: LinkSuggestionType,
 }
-fn folder_suggestions(
-    root: &Path,
-    prefix: &str,
-    cache: &mut FolderSuggestionCache,
-) -> Vec<(String, String)> {
-    let prefix = prefix.to_lowercase();
-    cache
-        .get_or_fill(root)
-        .iter()
-        .filter(|folder| {
-            let name = folder.rsplit('/').next().unwrap_or(folder);
-            folder.to_lowercase().starts_with(&prefix) || name.to_lowercase().starts_with(&prefix)
-        })
-        .map(|folder| {
-            let name = folder.rsplit('/').next().unwrap_or(folder);
-            (folder.clone(), name.to_string())
-        })
-        .collect()
-}
-
-/// Return note names and paths whose filename starts with `prefix`, ranked by
-/// usage (most-backlinked first, then name).
-pub fn autocomplete_links(
-    prefix: String,
-    include_folders: Option<bool>,
-    state: State<AppState>,
-) -> AppResult<Vec<LinkSuggestion>> {
-    let vault_root = if include_folders.unwrap_or(false) {
-        Some(canonical_vault_path(&state)?)
-    } else {
-        None
-    };
-    // Note suggestions first, under the vault read guard — then drop it. The
-    // folder branch used to scan the vault (a 340–450 ms 25k walk) while
-    // holding this guard, blocking every vault writer for the scan's duration.
-    let mut suggestions: Vec<LinkSuggestion> = {
-        let session = state.session()?;
-        let vault = session.vault.read();
-        vault
-            .link_suggestions(&prefix)
-            .into_iter()
-            .map(|(name, path)| LinkSuggestion {
-                name,
-                path,
-                target_type: LinkSuggestionType::Note,
-            })
-            .collect()
-    };
-    if let Some(root) = vault_root {
-        let mut cache = state.folder_suggestions.write();
-        suggestions.extend(
-            folder_suggestions(&root, &prefix, &mut cache)
-                .into_iter()
-                .map(|(name, path)| LinkSuggestion {
-                    name,
-                    path,
-                    target_type: LinkSuggestionType::Folder,
-                }),
-        );
-    }
-    Ok(suggestions)
-}
 
 #[derive(Serialize)]
 pub struct CreateNoteResult {
@@ -183,7 +119,7 @@ pub fn create_untitled_note(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+
     use basalt_types::path_utils::resolve_creation_path;
     #[test]
     fn test_valid_note_creation_path() {
@@ -230,23 +166,6 @@ mod tests {
 
         let valid_deep = "a".repeat(255);
         assert!(resolve_creation_path(&vault, None, &valid_deep, false).is_ok());
-    }
-    #[test]
-    fn folder_suggestions_match_full_and_bare_names() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(dir.path().join("Projects/Active")).unwrap();
-        std::fs::create_dir_all(dir.path().join("Empty")).unwrap();
-        let mut cache = FolderSuggestionCache::default();
-
-        assert_eq!(
-            folder_suggestions(dir.path(), "Projects/Act", &mut cache),
-            vec![("Projects/Active".to_string(), "Active".to_string())]
-        );
-        assert_eq!(
-            folder_suggestions(dir.path(), "active", &mut cache).len(),
-            1
-        );
-        assert_eq!(folder_suggestions(dir.path(), "Empty", &mut cache).len(), 1);
     }
 
     #[test]

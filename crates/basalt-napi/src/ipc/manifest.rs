@@ -34,13 +34,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_apply_obsidian_import,
     },
     EndpointSpec {
-        name: "autocomplete_links",
-        id: 2,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_autocomplete_links,
-    },
-    EndpointSpec {
         name: "autocomplete_tags",
         id: 3,
         kind: EndpointKind::Query,

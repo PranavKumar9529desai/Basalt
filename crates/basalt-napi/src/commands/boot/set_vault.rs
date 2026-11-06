@@ -50,7 +50,6 @@ fn warm_switch_from_cache(
         basalt_vault::encode_flat_tree_binary(&tree),
         graph_revision,
     );
-    crate::app_state::prewarm_folder_suggestions(state, vault_path, &tree);
 
     // Search install: nucleo seeds from the vault just loaded; the mtime sync
     // (started by the caller) reconciles tantivy for files changed while away.
@@ -246,7 +245,6 @@ async fn perform_set_vault(
                 basalt_vault::encode_flat_tree_binary(&tree),
                 new_session.vault.read().graph_revision(),
             );
-            crate::app_state::prewarm_folder_suggestions(state, &vault_path, &tree);
 
             let paths: Vec<String> = tree
                 .iter()

@@ -9,6 +9,7 @@ import {
   type QueryResult,
 } from "@workspace/editor";
 import { invoke } from "@workspace/platform";
+import type { Suggestion } from "@workspace/platform";
 import { openUrl } from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 
@@ -75,12 +76,17 @@ export function CanvasCardEditor({
 
   const onFetchLinks = useCallback(async (query: string) => {
     try {
-      return await invoke<
-        Array<{ name: string; path: string; type: "note" | "folder" }>
-      >("autocomplete_links", {
-        prefix: query,
-        includeFolders: true,
+      // Same suggester as the note editor and the quick switcher.
+      const suggestions = await invoke<Suggestion[]>("suggest", {
+        query,
+        mode: "link",
+        limit: 20,
       });
+      return suggestions.map((s) => ({
+        name: s.name,
+        path: s.path,
+        type: s.kind,
+      }));
     } catch {
       return [];
     }

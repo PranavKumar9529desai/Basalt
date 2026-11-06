@@ -6,7 +6,6 @@
 /** Core endpoints served by the native engine (JSON / control plane). */
 export type QueryEndpoint =
   | "apply_obsidian_import"
-  | "autocomplete_links"
   | "autocomplete_tags"
   | "boot"
   | "calendar_activity"
@@ -127,7 +126,6 @@ export type TransportEndpoint = QueryEndpoint | BulkEndpoint | HostEndpoint;
 /** Frozen wire ids. Assigned once; never reused. */
 export const ENDPOINT_IDS = {
   apply_obsidian_import: 1,
-  autocomplete_links: 2,
   autocomplete_tags: 3,
   boot: 4,
   calendar_activity: 5,

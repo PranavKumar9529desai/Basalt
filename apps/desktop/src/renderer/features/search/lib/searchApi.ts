@@ -1,5 +1,6 @@
 import { invoke } from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
+import type { Suggestion } from "@workspace/platform";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
 
@@ -53,12 +54,27 @@ export const searchContent = (
 ): Promise<SearchContentResult> =>
   invoke<SearchContentResult>("search_content", { query, limit, options });
 
-/** Nucleo fuzzy file search for the quick switcher. */
-export const searchFiles = (
+/**
+ * Quick switcher results, from the same suggester the `[[…]]` popup uses.
+ * `mode: "open"` ranks by match quality only — popularity is a link signal, not
+ * an "open this file" signal.
+ */
+export const searchFiles = async (
   query: string,
   limit: number,
-): Promise<FileResult[]> =>
-  invoke<FileResult[]>("search_files", { query, limit });
+): Promise<FileResult[]> => {
+  const suggestions = await invoke<Suggestion[]>("suggest", {
+    query,
+    mode: "open",
+    limit,
+  });
+  return suggestions.map((s) => ({
+    path: s.path,
+    title: s.title,
+    score: s.score,
+    indices: s.indices,
+  }));
+};
 
 /** Read a file's text for the search preview pane. */
 export const openFileForPreview = (path: string): Promise<string> =>

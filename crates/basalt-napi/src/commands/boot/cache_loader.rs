@@ -99,7 +99,6 @@ pub(super) fn spawn_background_cache_load(
                     basalt_vault::encode_flat_tree_binary(&tree),
                     graph_revision,
                 );
-                crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                 state.publish_ready(token.id(), boot);
             } else {
                 let session = match state.session() {
@@ -123,7 +122,6 @@ pub(super) fn spawn_background_cache_load(
                         basalt_vault::encode_flat_tree_binary(&tree),
                         session.vault.read().graph_revision(),
                     );
-                    crate::app_state::prewarm_folder_suggestions(&state, &vault_path, &tree);
                     // Settle the stage BEFORE the indexer bumps the generation:
                     // publish_ready is generation-guarded, so publishing after
                     // start_fused_indexing would never land.

@@ -312,6 +312,7 @@ dependencies = [
  "tantivy",
  "tempfile",
  "thiserror 2.0.21",
+ "ts-rs",
 ]
 
 [[package]]

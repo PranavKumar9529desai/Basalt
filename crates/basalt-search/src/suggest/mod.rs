@@ -53,7 +53,7 @@ pub enum SuggestMode {
 }
 
 /// What kind of vault entry may be suggested.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 #[repr(u8)]
 pub enum SuggestKind {
@@ -103,8 +103,9 @@ impl SuggestEntry {
 }
 
 /// A ranked suggestion handed back to the renderer.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct Suggestion {
     pub path: String,
     /// File name with extension (what a link must contain).
@@ -118,6 +119,8 @@ pub struct Suggestion {
     pub ambiguous: bool,
     pub kind: SuggestKind,
     pub score: u32,
+    /// Byte offsets of the match inside `title`, for highlighting.
+    pub indices: Vec<u32>,
 }
 
 struct IndexedEntry {
@@ -186,8 +189,8 @@ impl SuggestIndex {
         let trimmed = query.trim();
         let query_lower = trimmed.to_lowercase();
 
-        let mut scored: Vec<(bool, u32, &IndexedEntry)> = Vec::new();
-        let mut fuzzy: Vec<(u32, usize)> = Vec::new();
+        let mut scored: Vec<(bool, u32, Vec<u32>, &IndexedEntry)> = Vec::new();
+        let mut fuzzy: Vec<(u32, Vec<u32>, usize)> = Vec::new();
         let mut char_buf = Vec::new();
         let pattern = Pattern::parse(trimmed, CaseMatching::Smart, Normalization::Smart);
 
@@ -195,7 +198,7 @@ impl SuggestIndex {
             let mut matcher = matcher_cell.borrow_mut();
             for (idx, indexed) in self.entries.iter().enumerate() {
                 if trimmed.is_empty() {
-                    scored.push((false, 0, indexed));
+                    scored.push((false, 0, Vec::new(), indexed));
                     continue;
                 }
 
@@ -208,10 +211,10 @@ impl SuggestIndex {
                         .iter()
                         .any(|key| key == &query_lower);
 
-                if let Some((score, _indices)) =
+                if let Some((score, indices)) =
                     score_structural_match(&indexed.candidate, trimmed, &query_lower)
                 {
-                    scored.push((key_exact, score, indexed));
+                    scored.push((key_exact, score, indices, indexed));
                     continue;
                 }
 
@@ -249,15 +252,16 @@ impl SuggestIndex {
                             &indexed.candidate.title,
                             trimmed.chars().count(),
                         ),
+                        byte_indices,
                         idx,
                     ));
                 }
             }
         });
 
-        fuzzy.sort_unstable_by_key(|(score, idx)| (std::cmp::Reverse(*score), *idx));
-        for (score, idx) in fuzzy.into_iter().take(limit) {
-            scored.push((false, score, &self.entries[idx]));
+        fuzzy.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+        for (score, indices, idx) in fuzzy.into_iter().take(limit) {
+            scored.push((false, score, indices, &self.entries[idx]));
         }
 
         // Ranking: exact key → match score → popularity (links only) → title.
@@ -265,17 +269,17 @@ impl SuggestIndex {
             b.0.cmp(&a.0)
                 .then_with(|| b.1.cmp(&a.1))
                 .then_with(|| match mode {
-                    SuggestMode::InsertLink => b.2.entry.backlinks.cmp(&a.2.entry.backlinks),
+                    SuggestMode::InsertLink => b.3.entry.backlinks.cmp(&a.3.entry.backlinks),
                     SuggestMode::OpenFile => std::cmp::Ordering::Equal,
                 })
-                .then_with(|| a.2.title_lower.cmp(&b.2.title_lower))
-                .then_with(|| a.2.entry.path.cmp(&b.2.entry.path))
+                .then_with(|| a.3.title_lower.cmp(&b.3.title_lower))
+                .then_with(|| a.3.entry.path.cmp(&b.3.entry.path))
         });
         scored.truncate(limit);
 
         scored
             .into_iter()
-            .map(|(_, score, indexed)| {
+            .map(|(_, score, indices, indexed)| {
                 let folder = basalt_types::path_utils::VaultPath::new(&indexed.entry.path)
                     .map_or_else(|_| parent_of(&indexed.entry.path), |path| path.parent().to_string());
                 let ambiguous = mode == SuggestMode::InsertLink
@@ -295,6 +299,7 @@ impl SuggestIndex {
                     ambiguous,
                     kind: indexed.entry.kind,
                     score,
+                    indices,
                 }
             })
             .collect()

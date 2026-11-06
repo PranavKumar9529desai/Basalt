@@ -100,7 +100,7 @@ export interface LinkTarget {
   name: string;
 }
 
-/** Returned by `autocomplete_links` — used for wikilink completion only. */
+/** One row from the unified `suggest` endpoint, as a link target. */
 export interface LinkSuggestion {
   name: string;
   path: string;
