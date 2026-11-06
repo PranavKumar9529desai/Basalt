@@ -185,7 +185,7 @@
   --sat-editor-h6-weight: 600;
   --sat-editor-h6-line-height: 1.5;
   --sat-editor-h6-letter-spacing: 0em;
-  --sat-editor-code-strip: 3px;
+  --sat-editor-code-strip: calc(var(--sat-editor-line-height) * 1.5em);
   --sat-editor-delimiter: #636876;
   --sat-editor-gutter-gap: 8px;
   --sat-graph-background: var(--sat-editor-background);
