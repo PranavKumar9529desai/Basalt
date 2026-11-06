@@ -5,6 +5,7 @@
 // JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
+import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
@@ -279,7 +280,7 @@ export function Graph({ tab }: ViewProps) {
         {!loaded && !error && (
           <div className="absolute inset-0 z-[4] flex items-center justify-center pointer-events-none">
             <div className="flex items-center gap-2 text-xs text-[var(--sat-text-muted)]">
-              <span className="h-4 w-4 rounded-full border-2 border-[var(--sat-text-muted)]/30 border-t-[var(--sat-accent-primary)] animate-spin" />
+              <Spinner className="border-[var(--sat-text-muted)]/30 border-t-[var(--sat-accent-primary)]" />
               <span>Loading graph…</span>
             </div>
           </div>

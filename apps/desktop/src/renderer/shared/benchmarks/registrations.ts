@@ -12,80 +12,91 @@
  */
 import { registerBenchmark } from "@workspace/benchmarks";
 
-registerBenchmark({
-  id: "search",
-  name: "Search modal",
-  load: async () => {
-    // Dynamic import: spec bodies stay out of plain prod bundles — the
-    // chunk is only emitted as a lazy split and never fetched unless a
-    // bench command runs (commands themselves are DEV/__VITE_BENCH__ gated).
-    const { searchBenchSpec } =
-      await import("../../features/search/lib/benchmark");
-    return searchBenchSpec;
-  },
-});
+let registered = false;
 
-registerBenchmark({
-  id: "note-open",
-  name: "Note open",
-  load: async () => {
-    const { noteOpenBenchSpec } = await import("./noteOpen");
-    return noteOpenBenchSpec;
-  },
-});
+/**
+ * Registers the benchmark entries. Idempotent; called once from
+ * `app-shell/contributions.ts` so importing a barrel has no side effects.
+ */
+export function registerBenchmarkEntries(): void {
+  if (registered) return;
+  registered = true;
 
-registerBenchmark({
-  id: "graph",
-  name: "Graph",
-  // The graph has no synthetic fixture — it measures the live vault; with
-  // no vault open, open-cold times out and the kernel surfaces an ERROR row
-  // instead of crashing `dev:bench:all`.
-  load: async () => {
-    const { graphBenchSpec } =
-      await import("../../features/graph/lib/benchmark");
-    return graphBenchSpec;
-  },
-});
+  registerBenchmark({
+    id: "search",
+    name: "Search modal",
+    load: async () => {
+      // Dynamic import: spec bodies stay out of plain prod bundles — the
+      // chunk is only emitted as a lazy split and never fetched unless a
+      // bench command runs (commands themselves are DEV/__VITE_BENCH__ gated).
+      const { searchBenchSpec } =
+        await import("../../features/search/lib/benchmark");
+      return searchBenchSpec;
+    },
+  });
 
-registerBenchmark({
-  id: "canvas",
-  name: "Canvas",
-  load: async () => {
-    const { canvasBenchSpec } =
-      await import("../../features/canvas/lib/benchmark");
-    return canvasBenchSpec;
-  },
-});
+  registerBenchmark({
+    id: "note-open",
+    name: "Note open",
+    load: async () => {
+      const { noteOpenBenchSpec } = await import("./noteOpen");
+      return noteOpenBenchSpec;
+    },
+  });
 
-registerBenchmark({
-  id: "drawing",
-  name: "Drawing",
-  load: async () => {
-    const { drawingBenchSpec } =
-      await import("../../features/drawing/lib/benchmark");
-    return drawingBenchSpec;
-  },
-});
+  registerBenchmark({
+    id: "graph",
+    name: "Graph",
+    // The graph has no synthetic fixture — it measures the live vault; with
+    // no vault open, open-cold times out and the kernel surfaces an ERROR row
+    // instead of crashing `dev:bench:all`.
+    load: async () => {
+      const { graphBenchSpec } =
+        await import("../../features/graph/lib/benchmark");
+      return graphBenchSpec;
+    },
+  });
 
-registerBenchmark({
-  id: "theme-carousel",
-  name: "Theme carousel",
-  // Pure UI surface: no vault fixture, but it needs a workspace open — the
-  // picker modal is mounted by app-shell/Overlays, so mount fails with a clear
-  // note otherwise instead of hanging `dev:bench:all`.
-  load: async () => {
-    const { themeCarouselBenchSpec } =
-      await import("../../features/settings/lib/benchmark");
-    return themeCarouselBenchSpec;
-  },
-});
+  registerBenchmark({
+    id: "canvas",
+    name: "Canvas",
+    load: async () => {
+      const { canvasBenchSpec } =
+        await import("../../features/canvas/lib/benchmark");
+      return canvasBenchSpec;
+    },
+  });
 
-registerBenchmark({
-  id: "tti",
-  name: "Boot & TTI",
-  // Dynamic import: spec evaluation deferred until benchmark runs.
-  load: async () => {
-    const { ttiBenchSpec } = await import("./tti");
-    return ttiBenchSpec;
-  },
-});
+  registerBenchmark({
+    id: "drawing",
+    name: "Drawing",
+    load: async () => {
+      const { drawingBenchSpec } =
+        await import("../../features/drawing/lib/benchmark");
+      return drawingBenchSpec;
+    },
+  });
+
+  registerBenchmark({
+    id: "theme-carousel",
+    name: "Theme carousel",
+    // Pure UI surface: no vault fixture, but it needs a workspace open — the
+    // picker modal is mounted by app-shell/Overlays, so mount fails with a clear
+    // note otherwise instead of hanging `dev:bench:all`.
+    load: async () => {
+      const { themeCarouselBenchSpec } =
+        await import("../../features/settings/lib/benchmark");
+      return themeCarouselBenchSpec;
+    },
+  });
+
+  registerBenchmark({
+    id: "tti",
+    name: "Boot & TTI",
+    // Dynamic import: spec evaluation deferred until benchmark runs.
+    load: async () => {
+      const { ttiBenchSpec } = await import("./tti");
+      return ttiBenchSpec;
+    },
+  });
+}

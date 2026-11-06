@@ -13,7 +13,7 @@ import { highlightStyle } from "./theme";
 import { matchDecoField } from "./decorations";
 import { syntaxHighlighting } from "@codemirror/language";
 
-export function languageForPath(path: string, deps: PreviewDeps): Extension {
+function languageForPath(path: string, deps: PreviewDeps): Extension {
   if (isMarkdownPath(path)) {
     return readingExtensions(deps);
   }

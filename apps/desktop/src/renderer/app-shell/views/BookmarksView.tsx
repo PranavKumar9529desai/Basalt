@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { DockBookmarks } from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
 import { useTabsStore } from "../../features/tabs";
-import { openNote, revealFolder } from "../../shared/workspaceActions";
+import { openNote, revealFolder } from "../../shared/actions/workspaceActions";
 
 /**
  * Left-dock Bookmarks section (ADR-011 view registry).

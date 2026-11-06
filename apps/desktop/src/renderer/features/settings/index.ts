@@ -6,7 +6,7 @@
 // registrations) and must be eager — the keybinding resolver skips
 // unregistered command ids, so deferred registration silently dead-ends
 // Ctrl+, / Ctrl+Shift+T and hides them from the palette.
-import "./lib/commands";
+export { registerSettingsCommands } from "./lib/commands";
 export { AppearanceEffects } from "./lib/appearance-effects";
 export { applyThemeBundle } from "./lib/theme-bundle";
 export { CommunityPluginContext } from "./lib/communityPluginContext";

@@ -62,7 +62,7 @@ function rect(i: number, x: number, y: number): ExcalidrawElement {
 }
 
 /** Excalidraw scene JSON on a 40×~ grid — matches makeEmptySceneJson's shape. */
-export function makeDrawingScene(size: number): string {
+function makeDrawingScene(size: number): string {
   const elements = Array.from({ length: size }, (_, i) =>
     rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
   );

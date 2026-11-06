@@ -11,7 +11,7 @@ export interface TaskContext {
   getActivePath: () => string | null;
 }
 
-export const DEFAULT_TASK_CONTEXT: TaskContext = { getActivePath: () => null };
+const DEFAULT_TASK_CONTEXT: TaskContext = { getActivePath: () => null };
 
 let taskContext: TaskContext = DEFAULT_TASK_CONTEXT;
 

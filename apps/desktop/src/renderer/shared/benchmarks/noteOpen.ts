@@ -33,7 +33,7 @@ import {
 } from "@workspace/benchmarks";
 import { generateMarkdownDoc } from "@workspace/editor/editor-benchmark";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
-import { resolveActiveController } from "../activeEditor";
+import { resolveActiveController } from "../actions/activeEditor";
 
 export interface NoteOpenFixture {
   size: number;

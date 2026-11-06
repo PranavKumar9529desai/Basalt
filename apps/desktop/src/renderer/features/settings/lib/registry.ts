@@ -22,7 +22,7 @@ interface SettingsRegistryState {
   unregister: (id: string) => void;
 }
 
-export const useSettingsRegistry = create<SettingsRegistryState>()(
+const useSettingsRegistry = create<SettingsRegistryState>()(
   (set, get) => ({
     sections: [],
     register: (section) => {
@@ -52,7 +52,7 @@ export const settingsRegistry = {
 };
 
 /** Sections in nav order: group first, then `order`, then registration order. */
-export function sortSections(
+function sortSections(
   sections: SettingSectionDef[],
 ): SettingSectionDef[] {
   const groupRank: Record<SettingsGroup, number> = {

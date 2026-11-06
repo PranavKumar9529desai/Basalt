@@ -155,21 +155,35 @@ const noUpwardLayerImports = {
  * Only the feature's types.ts (shared domain types) stays reachable for
  * type-only imports — the same carve-out no-cross-feature-imports uses.
  */
-const FEATURE_INTERNAL_DIRS =
-  /\/features\/[^/]+\/(?:hooks|lib|components|store|nodes|edges|state|canvas)\//;
-
 const noDeepFeatureImports = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
     const fromFeature = featureOf(file);
 
+    /**
+     * A target is a feature internal when it lives in any directory under a
+     * feature (`features/<f>/<dir>/…`). Derived, not enumerated: the previous
+     * hardcoded `hooks|lib|components|store|…` list silently left
+     * `templates/periodic/` and `drawing/transclusion/` importable from outside.
+     * `<f>/types.ts` stays reachable for type-only imports.
+     */
+    const isFeatureInternal = (target) => {
+      const marker = `/features/`;
+      const start = target.indexOf(marker);
+      if (start === -1) return false;
+      const rest = target.slice(start + marker.length);
+      const slash = rest.indexOf("/");
+      if (slash === -1) return false; // `features/<f>` — the barrel itself
+      return rest.slice(slash + 1) !== "types";
+    };
+
     const check = (node, sourceValue) => {
       if (typeof sourceValue !== "string" || !sourceValue.startsWith("."))
         return;
       const target = resolveRelative(sourceValue, file);
       const toFeature = featureOf(target);
-      if (!FEATURE_INTERNAL_DIRS.test(target)) return;
+      if (!isFeatureInternal(target)) return;
       // The importing file itself is inside the same feature: same-feature
       // internals are fine (hooks call each other, tests target modules).
       if (toFeature === fromFeature) return;
@@ -534,7 +548,7 @@ const DOC_SUFFIXES = [
 ];
 
 const LINK_RESOLUTION_EXEMPT = [
-  "/shared/workspaceActions.ts", // createNoteFromQuery names a NEW note
+  "/shared/actions/workspaceActions.ts", // createNoteFromQuery names a NEW note
   "/shared/commands/devBenchmarks.ts", // writes report artifacts
   "/shared/benchmarks/", // benchmark fixtures
   "/features/search/lib/benchmark/",
@@ -632,6 +646,334 @@ const noWindowChromeInPanes = {
   },
 };
 
+/**
+ * Rule: no-side-effects-in-barrels
+ *
+ * Importing a barrel (`index.ts`) or a route entry must not execute code.
+ * A bare `import "./lib/commands"` makes module evaluation an action: boot
+ * order becomes emergent, tests are no longer isolated, and "which commands
+ * exist" is ungreppable. Registration belongs in an explicit manifest
+ * (`app-shell/contributions.ts`), mirroring VS Code's `*.contribution.ts`.
+ *
+ * `*.contribution.ts(x)` is the one sanctioned target for a bare import: those
+ * modules exist only to be imported for their registrations, and the manifest is
+ * their single importer. Two further exemptions: CSS (styling, not behaviour) and
+ * `…/index` (a nested barrel is itself subject to this rule, so importing it
+ * cannot execute anything the manifest does not already list).
+ */
+const RENDERER = "/apps/desktop/src/renderer/";
+
+function bareImportTargetAllowed(specifier) {
+  return (
+    specifier.endsWith(".css") ||
+    specifier === "index" ||
+    specifier.endsWith("/index") ||
+    specifier.endsWith(".contribution") ||
+    specifier.endsWith(".contribution.ts") ||
+    specifier.endsWith(".contribution.tsx")
+  );
+}
+
+const noSideEffectsInBarrels = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER)) return {};
+    const isBarrel = /\/index\.tsx?$/.test(file);
+    const isRouteEntry =
+      file.includes(`${RENDERER}routes/`) || file.endsWith("/renderer/main.tsx");
+    if (!isBarrel && !isRouteEntry) return {};
+
+    return {
+      ImportDeclaration(node) {
+        // Only bare `import "x"` — a named/default import is a value import.
+        if (node.specifiers.length > 0) return;
+        const specifier = node.source.value;
+        if (typeof specifier !== "string") return;
+        if (!specifier.startsWith(".")) return;
+        if (bareImportTargetAllowed(specifier)) return;
+        context.report({
+          node,
+          message:
+            `Side-effect import "${specifier}" in ${isBarrel ? "a barrel" : "a route entry"}. ` +
+            `Importing this module must not execute code: export an explicit ` +
+            `register*() function and call it from app-shell/contributions.ts ` +
+            `(CONVENTIONS §2.6).`,
+        });
+      },
+    };
+  },
+};
+
+function isFunctionNode(node) {
+  return (
+    node.type === "ArrowFunctionExpression" ||
+    node.type === "FunctionExpression" ||
+    node.type === "FunctionDeclaration"
+  );
+}
+
+/**
+ * True when the *body* of `fnNode` calls `<something>.getState()` at the
+ * top level of that body. Nested function expressions are skipped: a callback
+ * created during render does not read the store during render, so
+ * `getState()` inside it is the recommended pattern, not a bug.
+ */
+function bodyCallsGetState(fnNode) {
+  const body = fnNode?.body;
+  if (!body) return false;
+
+  const scan = (node) => {
+    if (!node || typeof node !== "object") return false;
+    if (Array.isArray(node)) return node.some(scan);
+    if (typeof node.type !== "string") return false;
+    if (isFunctionNode(node)) return false;
+    if (
+      node.type === "CallExpression" &&
+      node.callee?.type === "MemberExpression" &&
+      node.callee.property?.name === "getState"
+    ) {
+      return true;
+    }
+    for (const key of Object.keys(node)) {
+      if (key === "parent") continue;
+      if (scan(node[key])) return true;
+    }
+    return false;
+  };
+
+  return scan(body);
+}
+
+/**
+ * Rule: no-getstate-in-getter
+ *
+ * An object-literal or class `get` that calls `store.getState()` performs an
+ * untracked read while React renders: the component subscribes to nothing, so
+ * the value is stale until an unrelated store change happens to re-render it.
+ * Read a selector (`useStore(s => s.x)`) or a `useShallow` slice instead.
+ */
+const noGetStateInGetter = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER)) return {};
+
+    const report = (node) => {
+      context.report({
+        node,
+        message:
+          "`getState()` inside a getter reads a store during render without subscribing — " +
+          "the value goes stale. Use a selector hook, or `useShallow` for a slice.",
+      });
+    };
+
+    return {
+      Property(node) {
+        if (node.kind !== "get") return;
+        if (bodyCallsGetState(node.value)) report(node);
+      },
+      MethodDefinition(node) {
+        if (node.kind !== "get") return;
+        if (bodyCallsGetState(node.value)) report(node);
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-getstate-in-memo
+ *
+ * `getState()` inside a `useMemo` is the same untracked read as a getter.
+ *
+ * `useCallback` is deliberately NOT included: reading `getState()` inside a
+ * callback is the officially recommended way to avoid re-creating handlers and
+ * is used throughout this app (Overlays.tsx, PaneTopBar.tsx, …). Flagging it
+ * would be wrong and the rule would be switched off within a week.
+ */
+const noGetStateInMemo = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER)) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "Identifier" || callee.name !== "useMemo") return;
+        const [factory] = node.arguments;
+        if (!factory || !bodyCallsGetState(factory)) return;
+        context.report({
+          node,
+          message:
+            "`getState()` inside useMemo is an untracked store read: the memo never " +
+            "recomputes when the value changes. Use a selector hook.",
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-unregistered-listeners
+ *
+ * Catches *unpaired* global listeners — the actual leak. Per `(target, event)`
+ * pair, a file that adds more listeners than it removes leaves the difference
+ * alive after unmount; the callback keeps running and usually keeps a whole
+ * store or controller alive with it.
+ *
+ * `{ once: true }` additions are exempt: the browser detaches them after the
+ * first dispatch, so they cannot accumulate. They are the right tool for
+ * "swallow exactly the next click", and treating them as leaks pushed this rule
+ * into flagging correct code (which then got "fixed" into a real regression).
+ *
+ * The check is intentionally syntactic and file-local — it cannot prove handler
+ * identity, so it compares counts per (target, event). That is enough to catch
+ * "added in createPanels(), never removed" while never firing on correctly
+ * paired code.
+ *
+ * Preferred fixes, in order:
+ *   - React components: `useEventListener` from `@workspace/utils`
+ *   - imperative classes: `DisposableStore#addEventListener`
+ *   - app-level shortcuts: `useKeybindingScope` from `@workspace/keybindings`
+ */
+const LISTENER_ALLOWLIST = new Map([
+  [
+    "/shared/PluginIframeLeaf.tsx",
+    "cross-origin iframe `message` channel; parent listener is long-lived by design",
+  ],
+]);
+
+function isGlobalListenerTarget(object) {
+  if (!object) return false;
+  if (object.type === "Identifier") {
+    return object.name === "window" || object.name === "document";
+  }
+  // `window.win.addEventListener(...)`-style indirection used by plugin hosts.
+  if (object.type === "MemberExpression") {
+    return object.property?.name === "window" || object.property?.name === "win";
+  }
+  return false;
+}
+
+/** `addEventListener(type, fn, { once: true })` — self-detaching, not a leak. */
+function isOnceListener(optionsNode) {
+  if (optionsNode?.type !== "ObjectExpression") return false;
+  return optionsNode.properties.some(
+    (prop) =>
+      prop.type === "Property" &&
+      !prop.computed &&
+      (prop.key?.name === "once" || prop.key?.value === "once") &&
+      prop.value?.type === "Literal" &&
+      prop.value.value === true,
+  );
+}
+
+function listenerKey(target, typeNode) {
+  const eventName = typeNode?.type === "Literal" ? String(typeNode.value) : "?";
+  return `${target?.name ?? target?.property?.name ?? "?"}:${eventName}`;
+}
+
+const noUnregisteredListeners = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER)) return {};
+    for (const allowed of LISTENER_ALLOWLIST.keys()) {
+      if (file.endsWith(allowed)) return {};
+    }
+
+    const additions = new Map();
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        const method = callee.property?.name;
+        if (method !== "addEventListener") return;
+        if (!isGlobalListenerTarget(callee.object)) return;
+
+        const [typeNode, , optionsNode] = node.arguments;
+        if (isOnceListener(optionsNode)) return;
+
+        const key = listenerKey(callee.object, typeNode);
+        const entry = additions.get(key) ?? { count: 0, first: node };
+        entry.count += 1;
+        additions.set(key, entry);
+      },
+      "Program:exit"() {
+        if (additions.size === 0) return;
+        // Count removals per (target, event) in the same file, then compare.
+        const source = context.sourceCode ?? context.getSourceCode?.();
+        const text = source?.getText?.() ?? "";
+        const removals = new Map();
+        for (const match of text.matchAll(
+          /\b(window|document)(?:\s*\.\s*win)?\s*\.\s*removeEventListener\(\s*["'`]([^"'`]+)["'`]/g,
+        )) {
+          const key = `${match[1]}:${match[2]}`;
+          removals.set(key, (removals.get(key) ?? 0) + 1);
+        }
+
+        for (const [key, { count, first }] of additions) {
+          const removed = removals.get(key) ?? 0;
+          if (count <= removed) continue;
+          context.report({
+            node: first,
+            message:
+              `Adds ${count} \`${key}\` listener(s) but removes ${removed}, so ${count - removed} ` +
+              `outlive their owner. Use \`useEventListener\` (@workspace/utils), ` +
+              `\`DisposableStore#addEventListener\`, or \`useKeybindingScope\` ` +
+              `(@workspace/keybindings) (CONVENTIONS §2.7).`,
+          });
+        }
+      },
+    };
+  },
+};
+
+/**
+ * Rule: max-file-lines
+ *
+ * Keeps god-files visible. `warn` on purpose: an oxlint JS plugin sees ONE file
+ * per invocation, so a cross-file "ledger may only shrink" invariant cannot be
+ * enforced here — that lives in `scripts/check-file-budget.mjs`, which runs from
+ * `bun run lint`. Entries below are pinned at their audited size and must be
+ * deleted as the files are split (Phase A).
+ */
+const FILE_BUDGET_LINES = 500;
+const FILE_BUDGET_LEDGER = new Map([
+  ["/features/editor/lib/controller/controller.ts", 1471],
+  ["/shared/commands/editorCommands.tsx", 853],
+  ["/features/graph/lib/interactions.ts", 610],
+  ["/shared/commands/devBenchmarks.ts", 587],
+  ["/features/search/components/SearchModal.tsx", 508],
+]);
+
+const maxFileLines = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER) || /\.test\.[cm]?[jt]sx?$/.test(file)) return {};
+
+    return {
+      Program(node) {
+        const lines = node.loc.end.line;
+        if (lines <= FILE_BUDGET_LINES) return;
+        for (const [entry, budget] of FILE_BUDGET_LEDGER) {
+          if (file.endsWith(entry) && lines <= budget) return;
+        }
+        context.report({
+          node,
+          message:
+            `File is ${lines} lines (budget ${FILE_BUDGET_LINES}). ` +
+            `Split it by responsibility, or add a pinned ledger entry in ` +
+            `oxlint-plugins/basalt-architecture.mjs with the reason it cannot be split yet.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -647,5 +989,10 @@ export default {
     "no-adhoc-path-parsing": noAdhocPathParsing,
     "no-adhoc-link-resolution": noAdhocLinkResolution,
     "no-window-chrome-in-panes": noWindowChromeInPanes,
+    "no-side-effects-in-barrels": noSideEffectsInBarrels,
+    "no-getstate-in-getter": noGetStateInGetter,
+    "no-getstate-in-memo": noGetStateInMemo,
+    "no-unregistered-listeners": noUnregisteredListeners,
+    "max-file-lines": maxFileLines,
   },
 };

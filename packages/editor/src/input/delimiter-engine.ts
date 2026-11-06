@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { startCompletion } from "@codemirror/autocomplete";
 import { trimSelectionBounds } from "./formatting";
 
-export interface DelimiterPair {
+interface DelimiterPair {
   open: string;
   close: string;
 }

@@ -134,4 +134,4 @@ export function PreviewView({
 export { buildDecorations } from "../../lib/preview/decorations";
 export { cachedPreviewState } from "../../lib/preview/state";
 export { windowPreview } from "../../lib/preview/window";
-export type { PreviewWindow } from "../../lib/preview/window";
+

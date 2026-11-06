@@ -23,7 +23,7 @@ import type { RenameTarget, VaultNoteController } from "../lib/types";
 import { useVaultNode } from "./useVaultNode";
 import { findVaultNode } from "../lib/findNode";
 
-export type { RenameTarget } from "../lib/types";
+
 
 export interface UseVaultControllerOptions {
   treeNodes: FlatTreeNode[];

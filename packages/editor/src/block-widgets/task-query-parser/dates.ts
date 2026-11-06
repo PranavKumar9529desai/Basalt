@@ -57,7 +57,7 @@ function resolveDateToken(
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** Parse `YYYY-MM-DD` or a relative token; null when unrecognized. */
-export function parseDate(
+function parseDate(
   value: string,
   today: Date,
 ): { start: string; end: string } | null {

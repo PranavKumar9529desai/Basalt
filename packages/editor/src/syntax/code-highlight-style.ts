@@ -3,7 +3,7 @@ import type { Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 
-export const CODE_HIGHLIGHT_THEME = EditorView.theme({
+const CODE_HIGHLIGHT_THEME = EditorView.theme({
   /** Keywords: if, else, for, while, return, import, class, etc. */
   "& .cm-line.cm-live-code .sat-syntax-keyword": {
     color: "var(--sat-syntax-keyword, #c678dd)",

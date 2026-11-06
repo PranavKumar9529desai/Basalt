@@ -29,7 +29,7 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * behavior means zero surprises for documents using `~~~`.
  */
 /** Built-in fence info tags → typed node names (source rows, ADR-026). */
-export const basaltFencedBlockTags: Readonly<Record<string, string>> = {
+const basaltFencedBlockTags: Readonly<Record<string, string>> = {
   tasks: "TasksQuery",
   task: "TasksQuery",
   dql: "DqlQuery",
@@ -85,7 +85,7 @@ export function allFencedBlockTags(): Record<string, string> {
 }
 
 /** Every typed node name the parser can emit (built-ins + contributions). */
-export const BASALT_FENCED_BLOCK_NODES: ReadonlySet<string> = new Set(
+const BASALT_FENCED_BLOCK_NODES: ReadonlySet<string> = new Set(
   Object.values(basaltFencedBlockTags),
 );
 
@@ -195,7 +195,3 @@ export function createFencedBlocksExtension(
   };
 }
 
-/** Base-tags instance (built-ins only) — kept for compatibility; the grammar
- * builder folds the full map via `createFencedBlocksExtension(allFencedBlockTags())`. */
-export const taggedFencedBlocksExtension: MarkdownConfig =
-  createFencedBlocksExtension(basaltFencedBlockTags);

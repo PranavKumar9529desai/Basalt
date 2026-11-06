@@ -298,6 +298,12 @@ In scope: primitives, path/organisation moves, listener migration, lint rules, d
 Out of scope: `WorkspaceLayout`, `useWorkspace`, the loader, the tab store, any
 rendering behaviour. **If D changes what a click does, D is wrong.**
 
+*Exception (added after review):* a file named here as out of scope is in scope
+for the *minimum* edit needed to satisfy a rule added in this phase. R2 named
+`WorkspaceLayout:118-132` as its target, so leaving the file untouched would have
+meant allowlisting the rule's raison d'être. The edits stay mechanically
+equivalent: a getter read becomes a subscription, dead fields are deleted.
+
 ### 6.2 Step D1 — primitives
 
 New files in `packages/utils/src/`, exported from `packages/utils/src/index.ts`:
@@ -470,6 +476,11 @@ A3-equivalent (contributions manifest) was considered for D and **excluded**: it
 touches boot, so bundling it with a mechanical listener sweep would make a single
 probe unable to attribute a regression.
 
+*Amended after review:* R-1 proved that `no-side-effects-in-barrels` cannot be
+`error` while the barrels still register, so the barrel split **and its manifest**
+moved into D as step D5a. A split without a manifest would leave the commands
+registered nowhere, so the two are one change, not two phases.
+
 ---
 
 ## 8. Verification protocol
@@ -579,3 +590,47 @@ plan changed as a result. Items are numbered so §6 can reference them.
   — Phase B, already implied, now with an explicit API.
 - **Portal-safe dismissal for custom modals** (R-9) — keep as a documented
   constraint in `CONVENTIONS.md` when the dismissal rules land.
+
+---
+
+## 12. Review outcome — round 1 (commit `028af9df`)
+
+Two independent reviewers audited the Phase D commit on separate axes
+(standards, spec). This section records the disposition of every finding, so a
+later reader does not re-argue settled decisions. **Applied** items are in the
+follow-up commit; **rejected** items carry the reason they stay rejected.
+
+### 12.1 Applied
+
+| Id | Finding | Change |
+| --- | --- | --- |
+| S1 | `useKeybindingScope` had zero consumers | `CommandPalette` now uses the hook for its isolated Escape scope (it previously hand-called `pushScope`/`popScope`). §2.7 was also split into "app-level shortcut" vs "leaf-local keymap" — the calendar and canvas cases are the latter and legitimately use `useEventListener` |
+| S2 | `vaultUiStore` in `lib/` violated §1.8 (`store/` for Zustand) | `features/vault/store.ts` → `store/index.ts`, `lib/vaultUiStore.ts` → `store/vaultUi.ts`. Import specifiers were unaffected (`./store` resolves to the directory index) |
+| S3 | `contributions.ts` claimed layout-effect timing | Comment corrected: registration runs in `useEffect` (after paint) on purpose |
+| B1 | Click swallower removed synchronously before the synthetic click | **Real regression, introduced by the previous commit.** The three cleanup removals are reverted; `{ once: true }` is the correct self-teardown |
+| B2 | Listener rule was a whole-file count heuristic | Compares per `(target, event)` and exempts `{ once: true }` additions, which cannot accumulate. The false positive is what caused B1 |
+| B2c | Budget script line counting and ledger parsing were brittle | Strips line comments, tolerates quote style, and counts lines the way `node.loc.end.line` does |
+| B2b | Rule comment implied only `*.contribution` may be bare-imported | Comment corrected: nested `…/index` is also exempt because that barrel is itself subject to the rule |
+| P2 | Listener migration incomplete | Calendar and canvas stay as `useEventListener` **by design** (see §12.2 P2); `popover/manager.ts` and the drag hooks are allowlisted with reasons; the two `packages/ui` sites remain open follow-ups |
+| P4 | File-naming table missing | Added to CONVENTIONS §1.8, with the "file named after the thing it exports" rule |
+| P5 | `no-deep-feature-imports` described as derived but left hardcoded | Implemented for real: any `features/<f>/<dir>/` is internal except `<f>/types.ts`. Verified it now catches `features/drawing/transclusion/loader`, which the old regex let through |
+
+### 12.2 Rejected, with reason
+
+| Id | Finding | Why it stays rejected |
+| --- | --- | --- |
+| P1 | `startPointerSession` + drag migration missing | Declared cut before implementation on risk grounds (pointer capture, drag thresholds, auto-scroll). Re-adding it later must be justified by a real defect, not by a plan checklist |
+| P3 | `no-getstate-in-getter` should also flag arrow properties | Both surviving sites (`WorkspaceLayout:154,333`) are `getActivePath: () => store.getState()…` — **callbacks invoked later**, which is the correct pattern: they must read the current note at call time. Flagging them would "fix" code into a stale-closure bug. The rule targets literal `get` accessors precisely because those are read during render |
+| P2 | Calendar should use a keybinding scope | A scope cannot express "ignore events while typing in the search box" without a context key, and capture-phase canvas interception must sit ahead of `KeybindingListener`. Migrating would trade a working guard for a regression |
+| P6 | `WorkspaceLayout` edits are scope creep | Rule R2's own target was those lines (§6.1 exception added) |
+| P7 | Boot runner belongs to Phase C | R-1: a barrel split without a runner registers nothing anywhere (§7 amended) |
+| P8 / B2b | Bare `…/index` imports should be forbidden | Nested barrels are pure by construction — the rule applies to every `index.ts` |
+| B3 | `shared/index.ts` re-exports are a Middle Man | That is the sanctioned cross-feature surface (§2.3); removing it would push callers into deep feature imports |
+
+### 12.3 Lesson recorded
+
+The listener rule's first version produced eight false positives on correctly
+paired code, and I "fixed" the code to satisfy the rule instead of questioning the
+rule. That turned a lint heuristic into a behavioural regression (B1). Rule for
+future phases: **when a new rule fires on code that looks correct, the default
+assumption is that the rule is wrong until proven otherwise.**

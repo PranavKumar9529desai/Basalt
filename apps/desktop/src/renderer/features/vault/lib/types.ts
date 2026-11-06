@@ -1,6 +1,6 @@
 /** A tree note chosen for opening (or instant-create, which flags a one-time
  * title-rename flow). */
-export interface NoteSelection {
+interface NoteSelection {
   name: string;
   path: string;
   /** Transient: enter the note's title-rename flow once on open (note creation). */

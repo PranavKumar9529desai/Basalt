@@ -4,7 +4,11 @@ import {
   togglePinnedCommand,
   usePinnedCommands,
 } from "@workspace/commands";
-import { formatHotkey, useKeybindingService } from "@workspace/keybindings";
+import {
+  formatHotkey,
+  useKeybindingScope,
+  useKeybindingService,
+} from "@workspace/keybindings";
 import { CommandPalette as BaseCommandPalette } from "@workspace/ui/components/command-palette";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,17 +29,22 @@ export function CommandPalette() {
     };
   }, [keybindingService]);
 
-  useEffect(() => {
-    if (!open) return;
-    const scope = keybindingService.pushScope(undefined, "CommandPalette", true);
-    scope.register("Escape", () => {
-      setOpen(false);
-      return true;
-    });
-    return () => {
-      keybindingService.popScope(scope);
-    };
-  }, [open, keybindingService]);
+  // Isolated scope: while the palette is open, Escape closes it and cannot fall
+  // through to a background binding. Registration/teardown is the hook's job.
+  const paletteBindings = useMemo(
+    () => ({
+      Escape: () => {
+        setOpen(false);
+        return true;
+      },
+    }),
+    [],
+  );
+  useKeybindingScope(paletteBindings, {
+    name: "CommandPalette",
+    isolate: true,
+    enabled: open,
+  });
   const pinnedSet = useMemo(() => new Set(pinnedCommands), [pinnedCommands]);
 
   const baseCommands = useMemo(() => {

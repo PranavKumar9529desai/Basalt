@@ -19,11 +19,11 @@ export type { LegacyFlatPaneId };
 export type { PaneId };
 export type { LayoutNode };
 
-export interface CloseTabOptions {
+interface CloseTabOptions {
   force?: boolean;
 }
 
-export interface OpenTabOptions {
+interface OpenTabOptions {
   activate?: boolean;
 }
 

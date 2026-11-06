@@ -1,4 +1,4 @@
-import { Emitter, type Event } from "@workspace/utils";
+import { Emitter } from "@workspace/utils";
 /**
  * fileDnd/state — module-global drag state for file-tree drags.
  *
@@ -27,12 +27,10 @@ interface PendingPointer {
 // ES module bindings are read-only for importers; writes go through setters.
 export let draggedFile: DraggedFile | null = null;
 export let pendingPointer: PendingPointer | null = null;
-export let cursor: { x: number; y: number } | null = null;
+let cursor: { x: number; y: number } | null = null;
 export let sessionCleanup: (() => void) | null = null;
 
 let changeEmitter = new Emitter<void>();
-
-export const onDidChangeFileDnd: Event<void> = (listener) => changeEmitter.event(listener);
 
 export function setDraggedFile(next: DraggedFile | null) {
   draggedFile = next;

@@ -73,14 +73,14 @@ export function refreshMermaidWidgets(): void {
 // change without a hard-coded theme. Defaults to "dark".
 // ---------------------------------------------------------------------------
 
-export function currentMermaidTheme(): "dark" | "default" {
+function currentMermaidTheme(): "dark" | "default" {
   if (typeof document === "undefined") return "dark";
   return document.documentElement.dataset.themeMode === "light"
     ? "default"
     : "dark";
 }
 
-export const mermaidThemeFacet = Facet.define<string, string>({
+const mermaidThemeFacet = Facet.define<string, string>({
   combine: (values) => (values.length > 0 ? values[0] : currentMermaidTheme()),
 });
 
@@ -122,7 +122,7 @@ function stableId(text: string): string {
 // Widget
 // ---------------------------------------------------------------------------
 
-export class MermaidWidget extends WidgetType {
+class MermaidWidget extends WidgetType {
   private readonly cacheVersion = svgCache.version;
   private dom: HTMLElement | null = null;
   private view: EditorView | null = null;

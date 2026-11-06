@@ -5,7 +5,7 @@ export type PluginStatus =
   | { kind: "failed"; reason: string };
 
 /** A dock view a plugin registered via `ui::register-view`. */
-export interface PluginViewInfo {
+interface PluginViewInfo {
   viewId: string;
   title: string;
   icon: string;
@@ -13,7 +13,7 @@ export interface PluginViewInfo {
 
 /** A palette command a plugin registered (mirrors Rust `PluginCommandInfo`).
  * `icon` is a Tabler name; empty = text-only row. */
-export interface PluginCommandInfo {
+interface PluginCommandInfo {
   commandId: string;
   title: string;
   icon: string;
@@ -37,7 +37,7 @@ export interface PluginInfo {
 }
 
 /** A custom workspace leaf a plugin registered via `ui::register-leaf` (ADR-049). */
-export interface PluginLeafInfo {
+interface PluginLeafInfo {
   leafType: string;
   name: string;
   extensions: string[];

@@ -36,7 +36,7 @@ export interface TtiRow {
   interval?: [number, number];
 }
 
-export interface TimelineEntry {
+interface TimelineEntry {
   mark: string;
   spawn: number;
   source: "js" | "rust";

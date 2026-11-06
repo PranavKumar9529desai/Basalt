@@ -24,8 +24,8 @@ export const CORE_SPECS: Record<string, SettingItemSpec[]> = {
 };
 
 export { GENERAL_SPECS } from "./general";
-export { ACCENT_PRESETS } from "./appearance";
-export { APPEARANCE_SPECS } from "./appearance";
+
+
 export { TEMPLATES_SPECS } from "./templates";
 export { DAILIES_SPECS } from "./dailies";
 export { TASKS_SPECS } from "./tasks";

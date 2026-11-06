@@ -25,7 +25,7 @@ import { GroupNode } from "../nodes/GroupNode";
 import { UnknownCardNode } from "../nodes/UnknownCardNode";
 import { GhostCardNode } from "../nodes/GhostCardNode";
 
-export type BuiltinCanvasNodeType =
+type BuiltinCanvasNodeType =
   | "canvasText"
   | "canvasFile"
   | "canvasLink"

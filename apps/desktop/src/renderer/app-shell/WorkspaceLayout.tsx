@@ -20,8 +20,6 @@ import {
   useTabsStore,
   PaneRenderer,
   TabDragGhost,
-  findLeaf,
-  getTabByPath,
   bandEdgePaneIds,
 } from "../features/tabs";
 import type { ViewRenderContext } from "../features/tabs";
@@ -37,7 +35,7 @@ import {
   LeafHeader,
   startEditorContextSync,
 } from "../shared";
-import { markInitialMountComplete } from "../shared/routerInvalidator";
+import { markInitialMountComplete } from "../shared/services/routerInvalidator";
 import { useActiveNoteStore } from "../features/editor";
 import { useSetting } from "../features/settings";
 import type { UseVaultMutationsReturn } from "../features/vault";
@@ -46,9 +44,9 @@ import {
   findLinkTarget,
   openNote,
   revealFolder,
-} from "../shared/workspaceActions";
+} from "../shared/actions/workspaceActions";
 import { DeferredView } from "./DeferredView";
-import { usePreviewDeps } from "../shared/usePreviewDeps";
+import { usePreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { ttiMark } from "./tti";
 import { setTaskContext } from "../features/tasks";
 import { RenderProbe } from "../shared/benchmarks/reactProfile";
@@ -83,19 +81,17 @@ export function WorkspaceLayout({
   // The shell is the composition layer: it owns the one vault-tree instance and
   // the one controller, then publishes them for registry-mounted views.
   const tree = useVaultTree(initialOpenFolders, useSetting("fileSortOrder"));
-  const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
+  // One subscription feeds both the editor interface and `ws.activeNote`.
+  const activeNote = useActiveNoteStore((s) => s.activeNote);
   const closeTabForWorkspace = useTabsStore((s) => s.closeTab);
   const editorInterface = useMemo(
     () => ({
-      activeNote: activeNotePath
-        ? {
-            path: activeNotePath,
-            name: useActiveNoteStore.getState().activeNote?.name ?? "",
-          }
+      activeNote: activeNote
+        ? { path: activeNote.path, name: activeNote.name }
         : null,
       closeTab: closeTabForWorkspace,
     }),
-    [activeNotePath, closeTabForWorkspace],
+    [activeNote, closeTabForWorkspace],
   );
   const workspace = useWorkspace({
     vaultPath,
@@ -110,32 +106,23 @@ export function WorkspaceLayout({
   });
   // Same shape the deleted AppContext exposed, assembled here explicitly so
   // every field has an obvious owner.
+  //
+  // `activeNote` is a subscribed value, not a getter: a getter reading
+  // `getState()` during render subscribes to nothing, so the field went stale
+  // until an unrelated store change happened to re-render the shell
+  // (enforced by basalt/no-getstate-in-getter).
   const ws = useMemo(
     () => ({
       ...tree,
       ...workspace,
       vaultPath,
-      get activeNote() {
-        return useActiveNoteStore.getState().activeNote;
-      },
-      get activeNoteBacklinks() {
-        return useActiveNoteStore.getState().activeNoteBacklinks;
-      },
-      get activeNoteTab() {
-        const activeNotePath = useActiveNoteStore.getState().activeNote?.path;
-        if (!activeNotePath) return null;
-        const s = useTabsStore.getState();
-        const leaf = findLeaf(s.root, s.activePaneId);
-        return leaf
-          ? getTabByPath(leaf.tabGroup.tabIds, s.tabs, activeNotePath)
-          : null;
-      },
+      activeNote,
       findLinkTarget,
       revealFolder,
       openNote,
       createNoteFromQuery,
     }),
-    [tree, workspace, vaultPath],
+    [tree, workspace, vaultPath, activeNote],
   );
   usePublishVaultUi(vaultPath, workspace);
   useRecentsTracking();

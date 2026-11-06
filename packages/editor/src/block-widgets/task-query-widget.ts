@@ -13,15 +13,12 @@ import type { OpenLinkFn, QueryResult, TypedValue } from "./query-types";
 import { openLinkFacet } from "./query-facets";
 import { createBoundedCache } from "./cache";
 
-export type {
+export type { 
   TaskQuery,
-  TaskFilter,
-  TaskSort,
-  TaskDisplayOptions,
   ParsedTaskQuery,
   RunTasksQueryFn,
 } from "./task-query-types";
-export { parseTaskQuery } from "./task-query-parser";
+
 export { TASK_WIDGET_THEME } from "./task-query-theme";
 export type { TypedValue, QueryResult };
 

@@ -210,18 +210,6 @@ export function healLayoutTree(node: LayoutNode | null): LayoutNode {
 
 
 /** Find the parent split of a leaf. */
-export function findParent(
-  root: LayoutNode,
-  childId: PaneId,
-): SplitNode | null {
-  if (root.type === "leaf") return null;
-  for (const child of root.children) {
-    if (child.id === childId) return root;
-    const found = findParent(child, childId);
-    if (found) return found;
-  }
-  return null;
-}
 
 /** Find a split node by id (sash resize targets a split, not a leaf). */
 export function findSplit(root: LayoutNode, splitId: PaneId): SplitNode | null {

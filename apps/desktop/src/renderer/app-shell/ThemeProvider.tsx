@@ -6,7 +6,7 @@ import {
 } from "@workspace/theme/manifest";
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import type React from "react";
-import { createContext, useContext, useLayoutEffect, useMemo } from "react";
+import { createContext, useLayoutEffect, useMemo } from "react";
 import { setSetting, useSetting } from "../features/settings";
 
 type ThemeContextValue = {
@@ -115,8 +115,3 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   );
 };
 
-export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme must be used inside ThemeProvider");
-  return ctx;
-}

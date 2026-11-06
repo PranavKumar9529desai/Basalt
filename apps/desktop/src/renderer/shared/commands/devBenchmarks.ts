@@ -48,7 +48,7 @@ import {
   startWatchdog,
   stopWatchdog,
 } from "@workspace/editor/watchdog";
-import { resolveActiveController } from "../activeEditor";
+import { resolveActiveController } from "../actions/activeEditor";
 import { getActiveView } from "./editorCommands";
 
 let watchdogActive = false;

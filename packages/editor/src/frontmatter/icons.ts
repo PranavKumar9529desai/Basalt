@@ -1,7 +1,7 @@
 import type { FrontmatterEntry } from "../types";
 import { valueType } from "./utils";
 
-export type FrontmatterIconName =
+type FrontmatterIconName =
   | "file-text"
   | "calendar"
   | "clock"

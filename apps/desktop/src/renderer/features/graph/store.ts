@@ -27,7 +27,7 @@ export interface GraphControlsData {
   textFadeMult: number;
 }
 
-export interface GraphControlsActions {
+interface GraphControlsActions {
   setQuery: (query: string) => void;
   setLocal: (local: boolean) => void;
   setShowOrphans: (showOrphans: boolean) => void;
@@ -57,7 +57,7 @@ export interface GraphControlsActions {
 
 export type GraphControlsState = GraphControlsData & GraphControlsActions;
 
-export const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
+const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   query: "",
   local: false,
   showOrphans: true,
@@ -112,6 +112,3 @@ export const useGraphControlsStore = create<GraphControlsState>((set) => ({
   resetControls: () => set(DEFAULT_GRAPH_CONTROLS),
 }));
 
-export const selectControlsOpen = (s: GraphControlsState) => s.controlsOpen;
-export const selectQuery = (s: GraphControlsState) => s.query;
-export const selectColorMode = (s: GraphControlsState) => s.colorMode;

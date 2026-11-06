@@ -1,6 +1,6 @@
 const FORBIDDEN_CHARS_REGEX = /[\\/:*?"<>|]/;
 
-export function hasForbiddenChars(str: string): boolean {
+function hasForbiddenChars(str: string): boolean {
   if (FORBIDDEN_CHARS_REGEX.test(str)) return true;
   for (let i = 0; i < str.length; i++) {
     if (str.charCodeAt(i) <= 31) return true;
@@ -8,7 +8,7 @@ export function hasForbiddenChars(str: string): boolean {
   return false;
 }
 
-export const WINDOWS_RESERVED_NAMES: Record<string, true> = {
+const WINDOWS_RESERVED_NAMES: Record<string, true> = {
   CON: true,
   PRN: true,
   AUX: true,

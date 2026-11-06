@@ -16,9 +16,6 @@
 //! never statically imports the worker module — the worker is loaded only via
 //! `new Worker(new URL(...))`, preserving the original side-effect boundary.
 export { useGraphEngine } from "./hook";
-export type {
-  EngineContext,
-  GraphEngine,
+export type { 
   GraphEngineControls,
-  GraphEngineOptions,
 } from "./context";

@@ -30,7 +30,7 @@ const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** JSON Canvas doc (text cards on a 50-col grid) sized to the tier. */
-export function makeCanvasDoc(size: number): {
+function makeCanvasDoc(size: number): {
   nodes: Array<{
     id: string;
     type: "text";

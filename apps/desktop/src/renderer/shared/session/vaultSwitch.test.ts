@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@workspace/platform";
 import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
-import { flushWorkspaceSaveNow } from "../workspacePersistence";
+import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
 import { workingCopyRegistry } from "@workspace/views";
 
@@ -9,7 +9,7 @@ vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
 }));
 
-vi.mock("../workspacePersistence", () => ({
+vi.mock("../hooks/workspacePersistence", () => ({
   flushWorkspaceSaveNow: vi.fn(),
 }));
 

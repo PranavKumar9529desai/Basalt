@@ -10,7 +10,7 @@ import { readThemeColors } from "../../lib/themeColors";
  * colors onto it. Shared by the initial setup and the draw loop's
  * resource-rebuild path (a disposed renderer must be recreated identically).
  */
-export function createRenderer(
+function createRenderer(
   ctx: EngineContext,
   glCanvas: HTMLCanvasElement,
 ): GraphRenderer {

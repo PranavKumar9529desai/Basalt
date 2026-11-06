@@ -4,7 +4,7 @@
 import { computeNodeSize } from "./nodeScale";
 
 /** Set of full indices reachable from `root` within `depth` hops with optional directional filtering. */
-export function bfsReachable(
+function bfsReachable(
   adj: number[][],
   root: number,
   depth: number,

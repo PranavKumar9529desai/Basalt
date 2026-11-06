@@ -7,9 +7,8 @@
  * `report.ts` (markdown only).
  */
 export { forceLayoutFlush, ttiMark } from "./marks";
-export {
+export { 
   buildTtiReportData,
   ttiBenchSpec,
   writeTtiReport,
-  type TtiBootMeta,
 } from "./report";

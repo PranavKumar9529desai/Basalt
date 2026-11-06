@@ -14,7 +14,7 @@ import type {
   PluginStatusBarRegistration,
 } from "./types";
 
-export interface PluginNoticeItem {
+interface PluginNoticeItem {
   id: string;
   message: string;
 }

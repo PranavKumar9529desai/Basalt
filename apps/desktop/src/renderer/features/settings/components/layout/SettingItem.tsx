@@ -14,11 +14,11 @@ export interface SettingItemProps {
   className?: string;
 }
 /** Badge naming the tier a setting value persists in (ADR-030 §6, ADR-083). */
-export interface ScopeBadgeProps {
+interface ScopeBadgeProps {
   scope: "app" | "vault";
 }
 /** Badge naming the tier a setting value persists in (ADR-030 §6, ADR-083). */
-export function ScopeBadge({ scope }: ScopeBadgeProps) {
+function ScopeBadge({ scope }: ScopeBadgeProps) {
   return (
     <Badge variant="secondary" className="shrink-0 select-none">
       {scope === "vault" ? "This vault" : "App-wide"}

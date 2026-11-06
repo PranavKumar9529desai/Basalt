@@ -3,7 +3,7 @@
  */
 import { EditorView, WidgetType } from "@codemirror/view";
 
-export class HorizontalRuleWidget extends WidgetType {
+class HorizontalRuleWidget extends WidgetType {
   eq() {
     return true;
   }

@@ -8,7 +8,7 @@ import {
 export { DEFAULT_RECENT_QUOTAS };
 
 /** Bound on the recent-files LRU (ticket T4). */
-export const RECENT_FILES_MAX = 55;
+const RECENT_FILES_MAX = 55;
 
 /**
  * Recent-files LRU: newest-first, bounded, in-memory Zustand store.

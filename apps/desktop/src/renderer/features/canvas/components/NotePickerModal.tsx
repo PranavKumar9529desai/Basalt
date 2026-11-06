@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
 import { IconSearch, IconFileText, IconX } from "@tabler/icons-react";
 import { segmentsOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
+import { useListKeyboardNav } from "@workspace/utils";
 
 interface NoteSuggestion {
   name: string;
@@ -24,13 +25,25 @@ export function NotePickerModal({
 }: NotePickerModalProps) {
   const [query, setQuery] = useState("");
   const [notes, setNotes] = useState<NoteSuggestion[]>([]);
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const {
+    selectedIndex,
+    setSelectedIndex,
+    reset: resetSelection,
+    onKeyDown,
+  } =
+    useListKeyboardNav({
+      items: notes,
+      onSelect: (item) => {
+        onSelect(item);
+        onClose();
+      },
+    });
 
   useEffect(() => {
     if (!isOpen) {
       setQuery("");
-      setSelectedIndex(0);
+      resetSelection();
       return;
     }
 
@@ -39,7 +52,7 @@ export function NotePickerModal({
       .then((results) => {
         if (isMounted) {
           setNotes(results || []);
-          setSelectedIndex(0);
+          resetSelection();
         }
       })
       .catch((err) => {
@@ -49,36 +62,13 @@ export function NotePickerModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, query]);
+  }, [isOpen, query, resetSelection]);
 
   useEffect(() => {
     if (isOpen) {
       setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [isOpen]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          notes.length > 0 ? (prev + 1) % notes.length : 0,
-        );
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          notes.length > 0 ? (prev - 1 + notes.length) % notes.length : 0,
-        );
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        if (notes[selectedIndex]) {
-          onSelect(notes[selectedIndex]);
-          onClose();
-        }
-      }
-    },
-    [notes, selectedIndex, onSelect, onClose],
-  );
 
   return (
     <Dialog
@@ -105,7 +95,7 @@ export function NotePickerModal({
             placeholder="Search note to add to canvas..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={handleKeyDown}
+            onKeyDown={onKeyDown}
           />
           <Button
             variant="ghost"

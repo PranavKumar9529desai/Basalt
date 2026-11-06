@@ -1,0 +1,37 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    "apps/desktop": {
+      "entry": [
+        "src/main/index.ts",
+        "src/preload/index.ts",
+        "src/renderer/main.tsx",
+        "src/renderer/routes/**/*.tsx"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
+    },
+    "packages/*": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ]
+    }
+  },
+  "ignore": [
+    "plugins/**",
+    "website/**",
+    "scripts/**",
+    "**/*.gen.ts",
+    "**/*.generated.ts",
+    "**/dist/**",
+    "**/target/**",
+    "packages/platform/src/generated/**"
+  ],
+  "ignoreDependencies": [
+    "@types/*"
+  ]
+}

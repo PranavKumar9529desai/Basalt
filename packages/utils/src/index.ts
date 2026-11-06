@@ -1,6 +1,11 @@
 /**
- * @workspace/utils — Pure algorithmic, path, lifecycle, and concurrency utilities.
- * Backend-free, DOM-free, and React-component-free.
+ * @workspace/utils — Pure algorithmic, path, lifecycle, concurrency, and
+ * React-lifecycle utilities.
+ *
+ * Host-free: never imports `electron`, host IPC, or business state. DOM-adjacent
+ * React hooks live here (`useDisposables`, `useEventListener`) because they are
+ * generic framework plumbing, not feature logic or visual components; visual
+ * primitives belong to `@workspace/ui`.
  */
 
 export {
@@ -40,6 +45,17 @@ export {
 } from "./disposable";
 
 export { Emitter, type Event } from "./event";
+
+export {
+  useEventListener,
+  type EventListenerOptions,
+} from "./eventListener";
+
+export {
+  useListKeyboardNav,
+  type ListKeyboardNav,
+  type ListNavigationKeyEvent,
+} from "./useListKeyboardNav";
 
 export { RunOnceScheduler, type TimeoutHandle } from "./scheduler";
 

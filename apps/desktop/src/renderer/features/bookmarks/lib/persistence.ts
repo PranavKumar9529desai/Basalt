@@ -7,7 +7,7 @@ function generateId(prefix: string): string {
   return `${prefix}-${Date.now()}-${idCounter}`;
 }
 
-export function ensureIds(rawItems: unknown[]): BookmarkItem[] {
+function ensureIds(rawItems: unknown[]): BookmarkItem[] {
   if (!Array.isArray(rawItems)) return [];
   return rawItems
     .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
@@ -69,7 +69,7 @@ export function ensureIds(rawItems: unknown[]): BookmarkItem[] {
     });
 }
 
-export function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
+function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
   return items.map((item) => {
     if (item.type === "group") {
       return {

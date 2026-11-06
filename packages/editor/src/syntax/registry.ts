@@ -201,7 +201,7 @@ export function unregisterSyntaxManifest(id: string): void {
 }
 
 /** Every manifest (built-ins then plugin contributions, in registration order). */
-export function syntaxManifests(): SyntaxManifest[] {
+function syntaxManifests(): SyntaxManifest[] {
   return [...basaltSyntaxManifests, ...registeredManifests];
 }
 

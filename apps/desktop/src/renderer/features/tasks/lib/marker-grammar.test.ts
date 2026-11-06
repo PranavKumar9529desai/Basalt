@@ -6,7 +6,7 @@ import {
   type EditorConfig,
 } from "@workspace/editor";
 import { commandService } from "@workspace/commands";
-import { registerTaskCommands } from "../lib/commands";
+import { registerTaskCommands } from "./commands";
 
 const config: EditorConfig = {
   onFetchLinks: async () => [],

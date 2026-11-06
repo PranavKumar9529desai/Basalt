@@ -1,5 +1,5 @@
 import { DockRecentFiles } from "../../features/tabs";
-import { openNote } from "../../shared/workspaceActions";
+import { openNote } from "../../shared/actions/workspaceActions";
 
 /**
  * Left-dock Recent files section (ADR-011 view registry). Shell glue only:

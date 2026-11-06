@@ -25,7 +25,7 @@ export function isFramePending(): boolean {
   return framePending;
 }
 
-export function markFramePending(): void {
+function markFramePending(): void {
   clearFramePending();
   framePending = true;
   // Two fences: rAF for the normal path, a timer for when rAF is starved

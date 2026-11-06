@@ -15,8 +15,8 @@ export interface PreviewWindow {
   isFullDoc?: boolean;
 }
 
-export const PREVIEW_WINDOW_LINES_BEFORE = 200;
-export const PREVIEW_WINDOW_LINES_AFTER = 200;
+const PREVIEW_WINDOW_LINES_BEFORE = 200;
+const PREVIEW_WINDOW_LINES_AFTER = 200;
 
 /**
  * Slice `text` to a window of lines around the match. The match line's

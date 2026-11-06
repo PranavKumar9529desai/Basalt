@@ -15,7 +15,7 @@ const STROKE_COLOR = "var(--sat-accent-primary, #6366f1)";
 
 /** Shape a completed handle-to-handle connection into a bezier edge with the
  * canvas's accent stroke + closed arrowhead. */
-export function makeConnectionEdge(connection: Connection): Edge {
+function makeConnectionEdge(connection: Connection): Edge {
   return {
     ...connection,
     id: `edge-${Date.now()}`,

@@ -1,0 +1,105 @@
+/**
+ * Cross-feature navigation actions, callable without React.
+ *
+ * These used to live behind `WorkspaceActionsContext`. They never needed
+ * component identity: each one reads the stores it operates on and calls the
+ * feature API directly. Being plain functions means a view that only *opens*
+ * notes never subscribes to anything, and cannot re-render when unrelated
+ * workspace state changes.
+ */
+import { invoke } from "@workspace/platform";
+import { isMarkdownPath, label } from "@workspace/ui";
+import type { OpenNoteOptions } from "@workspace/views";
+import {
+  refreshVaultTree,
+  useVaultTreeStore,
+} from "../../features/vault";
+import type { CreateNoteResult } from "../../features/vault";
+import { useTabsStore } from "../../features/tabs";
+import { openInSystem, routeEntry } from "./openEntry";
+import { prefetchNote } from "../../features/editor";
+import { useVaultUiStore } from "../../features/vault";
+
+/**
+ * Open a note by path — the single entry point for wikilinks, backlinks,
+ * search, tree clicks, and any view that needs "open this note".
+ *
+ * Dispatch: facts → registry route → registered view in a tab, or the OS
+ * default app. Nothing defaults to markdown. Resolves to the tab id, or null
+ * when the OS handled the file.
+ */
+export async function openNote(
+  path: string,
+  lineOrOptions?: number | OpenNoteOptions,
+): Promise<string | null> {
+  void prefetchNote(path).catch(() => {});
+  const opts: OpenNoteOptions =
+    typeof lineOrOptions === "number"
+      ? { line: lineOrOptions }
+      : (lineOrOptions ?? {});
+  const { line, subpath, split = false, mode = "preview" } = opts;
+  const { treeIndex } = useVaultTreeStore.getState();
+  const route = await routeEntry(path, treeIndex.byPath);
+  if (route.kind === "system") {
+    await openInSystem(path);
+    return null;
+  }
+
+  const tabs = useTabsStore.getState();
+  if (split) tabs.splitActivePane("vertical");
+
+  const title = label(path);
+  const input = {
+    path,
+    title,
+    line,
+    subpath,
+    focusOnOpen: true,
+    viewType: route.type,
+    renameOnOpen:
+      typeof lineOrOptions === "object" ? lineOrOptions.renameOnOpen : undefined,
+  };
+  const tabId =
+    mode === "pinned" ? tabs.openPinned(input) : tabs.openInPreview(input);
+  tabs.setTabTitle(tabId, title);
+  return tabId;
+}
+/** Resolve a wikilink target (note or folder) against the current tree in O(1). */
+export function findLinkTarget(name: string, sourcePath?: string) {
+  return useVaultTreeStore.getState().treeIndex.findLinkTarget(name, sourcePath);
+}
+
+/** Reveal a path in the file explorer: select it and expand the left dock. */
+export function revealFolder(relPath: string): void {
+  useVaultUiStore.getState().controller?.selectNode(relPath);
+  useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true });
+}
+
+/** Re-fetch the vault tree from Rust (coalesced across callers). */
+export async function refreshTree(): Promise<void> {
+  await refreshVaultTree();
+}
+
+/**
+ * Quick-switcher "Create new note: <query>" (Obsidian parity): create the
+ * named note at the vault root, refresh the tree, and open it.
+ */
+export async function createNoteFromQuery(name: string): Promise<boolean> {
+  const query = name.trim();
+  if (!query) return false;
+  const fileName = isMarkdownPath(query) ? query : `${query}.md`;
+  let result: CreateNoteResult | null = null;
+  try {
+    result = await invoke<CreateNoteResult>("create_note", {
+      name: fileName,
+      parent: null,
+    });
+  } catch (err) {
+    console.error("[workspaceActions] create_note failed:", err);
+    return false;
+  }
+  if (!result) return false;
+  await refreshVaultTree();
+  void openNote(result.path);
+  return true;
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
 import {
   IconSearch,
@@ -11,6 +11,7 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
+import { useListKeyboardNav } from "@workspace/utils";
 import type { AssetInfo } from "../../assets/types";
 import { formatSize } from "@workspace/ui";
 
@@ -30,14 +31,12 @@ export function AssetPickerModal({
   const [query, setQuery] = useState("");
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   const [filterType, setFilterType] = useState<string>("all");
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setQuery("");
       setFilterType("all");
-      setSelectedIndex(0);
       return;
     }
 
@@ -46,7 +45,6 @@ export function AssetPickerModal({
       .then((res) => {
         if (isMounted) {
           setAssets(res || []);
-          setSelectedIndex(0);
         }
       })
       .catch((err) => {
@@ -78,30 +76,29 @@ export function AssetPickerModal({
     });
   }, [assets, query, filterType]);
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          filteredAssets.length > 0 ? (prev + 1) % filteredAssets.length : 0,
-        );
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setSelectedIndex((prev) =>
-          filteredAssets.length > 0
-            ? (prev - 1 + filteredAssets.length) % filteredAssets.length
-            : 0,
-        );
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        if (filteredAssets[selectedIndex]) {
-          onSelect(filteredAssets[selectedIndex]);
-          onClose();
-        }
-      }
+  const {
+    selectedIndex,
+    setSelectedIndex,
+    reset: resetSelection,
+    onKeyDown,
+  } = useListKeyboardNav({
+    items: filteredAssets,
+    onSelect: (item) => {
+      onSelect(item);
+      onClose();
     },
-    [filteredAssets, selectedIndex, onSelect, onClose],
-  );
+  });
+
+  // Reset the highlight when the picker closes or a new asset list arrives, so a
+  // stale index can never point past the end. Declared after the hook because the
+  // hook owns `reset`.
+  useEffect(() => {
+    if (!isOpen) resetSelection();
+  }, [isOpen, resetSelection]);
+
+  useEffect(() => {
+    resetSelection();
+  }, [assets, resetSelection]);
 
   return (
     <Dialog
@@ -129,9 +126,9 @@ export function AssetPickerModal({
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
-              setSelectedIndex(0);
+              resetSelection();
             }}
-            onKeyDown={handleKeyDown}
+            onKeyDown={onKeyDown}
           />
           <Button
             variant="ghost"
@@ -152,7 +149,7 @@ export function AssetPickerModal({
               size="sm"
               onClick={() => {
                 setFilterType(ft);
-                setSelectedIndex(0);
+                resetSelection();
               }}
               aria-pressed={filterType === ft}
               className={`h-6 px-2 py-0.5 rounded text-xs capitalize ${

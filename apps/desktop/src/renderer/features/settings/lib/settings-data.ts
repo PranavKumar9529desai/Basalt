@@ -29,7 +29,7 @@ export type ThemeTransitionShape =
   | "triangle";
 
 /** Where pasted/dropped attachments are saved. */
-export const ATTACHMENT_FOLDER_DEFAULT = "_attachments";
+const ATTACHMENT_FOLDER_DEFAULT = "_attachments";
 
 /** Canonical defaults for every setting. Add new settings here. */
 const DEFAULTS = {
@@ -309,11 +309,6 @@ export function setSetting<K extends SettingsKey>(
   invoke("set_setting", { key, value }).catch((err) => {
     console.error(`Failed to persist setting "${key}":`, err);
   });
-}
-
-/** String-keyed read — delegates to the typed getter with an unsafe cast. */
-export function readSetting(key: string): unknown {
-  return getSetting(key as SettingsKey);
 }
 
 /** String-keyed write — delegates to the typed setter with unsafe casts. */

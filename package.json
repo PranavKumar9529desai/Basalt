@@ -11,7 +11,7 @@
     "test": "bash scripts/with-limits.sh light bunx vitest run",
     "dev": "node scripts/dev-electron.mjs",
     "dev:electron": "node scripts/dev-electron.mjs",
-    "lint": "oxlint && node scripts/gen-ipc.mjs --check && node scripts/check-tokens.mjs",
+    "lint": "oxlint && node scripts/check-file-budget.mjs && node scripts/gen-ipc.mjs --check && node scripts/check-tokens.mjs",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",
@@ -53,8 +53,8 @@
   },
   "overrides": {
     "@codemirror/state": "6.7.5",
-    "@types/react": "19.1.8",
-    "@types/react-dom": "19.1.6",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
     "@codemirror/view": "6.39.15"
   },
   "catalogs": {
@@ -63,8 +63,8 @@
       "@types/bun": "1.4.3",
       "react": "^19.1.0",
       "react-dom": "^19.1.0",
-      "@types/react": "19.1.8",
-      "@types/react-dom": "19.1.6",
+      "@types/react": "^19.2.0",
+      "@types/react-dom": "^19.2.0",
       "@base-ui/react": "^1.2.0",
       "tailwindcss": "4.3.3",
       "@tailwindcss/vite": "^4.2.0",

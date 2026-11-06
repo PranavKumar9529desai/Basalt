@@ -31,9 +31,9 @@ import { mergeSettings } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
-import { clipboardService } from "../shared/clipboardService";
-import { openInSystem } from "../shared/openEntry";
-import { refreshTree } from "../shared/workspaceActions";
+import { clipboardService } from "../shared/services/clipboardService";
+import { openInSystem } from "../shared/actions/openEntry";
+import { refreshTree } from "../shared/actions/workspaceActions";
 import { switchVaultOrchestrated } from "../shared/session";
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in

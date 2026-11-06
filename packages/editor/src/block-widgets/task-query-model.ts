@@ -22,7 +22,7 @@ const COL = {
 } as const;
 
 /** A single metadata chip (priority badge, date tag, #tag pill, etc.). */
-export interface TaskRowChip {
+interface TaskRowChip {
   text: string;
   className: string;
 }
@@ -80,7 +80,7 @@ export function buildTaskRowGroups(
 }
 
 /** Map a single raw QueryResult row into a view-model. */
-export function mapTaskRowView(
+function mapTaskRowView(
   row: TypedValue[],
   parsed: ParsedTaskQuery,
 ): TaskRowView {

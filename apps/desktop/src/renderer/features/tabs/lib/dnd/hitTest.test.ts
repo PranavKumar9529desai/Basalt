@@ -2,7 +2,7 @@ import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useTabsStore } from "../../store";
-import { collectLeaves } from "../../lib/layoutTree";
+import { collectLeaves } from "../layoutTree";
 import { useTabDnD, resetTabDnDStateForTests } from "../../hooks/useTabDnD";
 import {
   seedPane,

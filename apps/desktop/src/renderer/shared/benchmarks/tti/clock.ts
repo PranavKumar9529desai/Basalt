@@ -19,7 +19,7 @@ export interface ClockAnchor {
 
 /** Beyond this, cross-domain arithmetic is reported as unavailable rather
  *  than printed with a straight face. Covers clock skew plus IPC jitter. */
-export const MAX_CLOCK_RESIDUAL_MS = 5;
+const MAX_CLOCK_RESIDUAL_MS = 5;
 
 export interface ClockReading {
   anchor?: ClockAnchor;

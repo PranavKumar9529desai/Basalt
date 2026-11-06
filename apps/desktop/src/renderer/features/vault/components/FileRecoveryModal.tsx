@@ -12,7 +12,12 @@ import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Badge } from "@workspace/ui/components/ui/badge";
-import { basename, dirname, formatRelativeTimestamp } from "@workspace/ui";
+import {
+  basename,
+  dirname,
+  formatRelativeTimestamp,
+  formatSize,
+} from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
 
 export interface FileRecoveryModalProps {
@@ -198,8 +203,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                         </Badge>
                       </div>
                       <span className="text-[10px] text-[var(--sat-text-muted)] pl-4">
-                        {(file.size_bytes / 1024).toFixed(1)} KB (
-                        {file.size_bytes.toLocaleString()} bytes)
+                        {formatSize(file.size_bytes)}
                       </span>
                     </Button>
                   );
@@ -261,7 +265,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
               <span>
                 Deleted file size:{" "}
                 <strong className="text-[var(--sat-text-primary)] font-medium">
-                  {selectedFile.size_bytes.toLocaleString()} bytes
+                  {formatSize(selectedFile.size_bytes)}
                 </strong>
               </span>
             )}

@@ -1,4 +1,4 @@
-export interface IDisposable {
+interface IDisposable {
   dispose(): void;
 }
 

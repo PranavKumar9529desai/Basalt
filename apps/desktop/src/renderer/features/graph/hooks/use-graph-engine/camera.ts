@@ -19,7 +19,7 @@ export function project(
   return toScreen(wx, wy, ctx.viewRef.current);
 }
 
-export function syncCameraMotion(ctx: EngineContext): void {
+function syncCameraMotion(ctx: EngineContext): void {
   const v = ctx.viewRef.current;
   ctx.cameraMotionRef.current = {
     targetScale: v.scale,
@@ -113,7 +113,7 @@ export function fit(ctx: EngineContext): void {
   ctx.dirtyRef.current = true;
 }
 /** Fly the camera to a node (snap): center it and zoom to a readable scale. */
-export function centerOn(ctx: EngineContext, full: number): void {
+function centerOn(ctx: EngineContext, full: number): void {
   const f = ctx.frameRef.current;
   const sub = ctx.activeMapRef.current.indexOf(full);
   if (!f || sub < 0 || sub * 2 + 1 >= f.positions.length) return;

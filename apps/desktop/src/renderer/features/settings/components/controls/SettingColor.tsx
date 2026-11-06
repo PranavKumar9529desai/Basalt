@@ -2,7 +2,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 
-export interface SettingColorOption {
+interface SettingColorOption {
   label: string;
   value: string;
 }

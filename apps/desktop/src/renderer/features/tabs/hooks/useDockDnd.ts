@@ -17,7 +17,17 @@ import type { ViewSide } from "@workspace/views";
 import { DRAG_THRESHOLD_PX } from "../lib/dnd/dragState";
 import { resolveDropTarget, type DockDropTarget } from "../lib/dnd/dockDrag";
 
-export const DOCK_EDGE_SIZE_PX = 20;
+const DOCK_EDGE_SIZE_PX = 20;
+
+/**
+ * Swallows the click the browser synthesises after a drag's pointerup, so
+ * dropping a dock tab never also activates the tab underneath the cursor.
+ * Module scope so the same reference can be removed in the effect cleanup.
+ */
+function swallowClickAfterDrag(ev: MouseEvent): void {
+  ev.preventDefault();
+  ev.stopPropagation();
+}
 
 interface DockDndState {
   /** Drag past the threshold — non-null while actively dragging. */
@@ -173,14 +183,10 @@ export function useDockDnd(
         commit(target);
         // The pointerup that ends a drag also produces a click on the
         // origin button — swallow it so drags never activate tabs.
-        window.addEventListener(
-          "click",
-          (ev) => {
-            ev.preventDefault();
-            ev.stopPropagation();
-          },
-          { capture: true, once: true },
-        );
+        window.addEventListener("click", swallowClickAfterDrag, {
+          capture: true,
+          once: true,
+        });
       }
       pending = null;
       setState(IDLE);

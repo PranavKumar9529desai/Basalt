@@ -8,7 +8,8 @@
  * never `App.css`, never hard-coded hex.
  */
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
+import { useEventListener } from "@workspace/utils";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin, {
@@ -228,8 +229,12 @@ export const EventCalendarView = memo(function EventCalendarView({
 
   // Google/Notion muscle memory: T today, M/W/D/A views, arrows navigate,
   // N new event, H toggle hide-completed, / focuses search.
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
+  // Reader sees the latest handlers through useEffectEvent inside the hook, so
+  // this subscription is established once.
+  useEventListener<KeyboardEvent>(
+    typeof document === "undefined" ? null : document,
+    "keydown",
+    (ev) => {
       const target = ev.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -265,11 +270,8 @@ export const EventCalendarView = memo(function EventCalendarView({
         }
       }
       ev.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-    // Mounted once: the handlers only touch refs and setState.
-  }, []);
+    },
+  );
 
   const onSelectRange = (arg: DateSelectArg) => {
     openCreate(arg.startStr, arg.allDay, arg.endStr);

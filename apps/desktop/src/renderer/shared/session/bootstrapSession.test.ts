@@ -3,8 +3,8 @@ import type { BootResult, WorkspaceSnapshot } from "../../features/vault";
 import { bootstrapSession } from "./bootstrapSession";
 import { getSetting } from "../../features/settings";
 import { useTabsStore, useRecentsStore } from "../../features/tabs";
-import { useWorkspaceToggleStore } from "../useWorkspaceToggleStore";
-import * as WorkspacePersistence from "../workspacePersistence";
+import { getPinnedCommands, setPinnedCommands } from "@workspace/commands";
+import * as WorkspacePersistence from "../hooks/workspacePersistence";
 import * as EditorPins from "../../features/editor";
 
 describe("bootstrapSession", () => {
@@ -79,20 +79,20 @@ describe("bootstrapSession", () => {
     // 4. Recents
     expect(normalizeSpy).toHaveBeenCalledWith("/test/vault");
 
-    // 5. Pinned commands
+    // 5. Pinned commands — canonical store is @workspace/commands; the
+    // workspace-pins adapter seeds it from the snapshot and reports saves back.
     expect(initPinsSpy).toHaveBeenCalledWith(
       ["workspace:quick-switcher", "theme:toggle"],
       expect.any(Function),
     );
-    expect(useWorkspaceToggleStore.getState().get("pinnedCommands")).toEqual([
+    expect(getPinnedCommands()).toEqual([
       "workspace:quick-switcher",
       "theme:toggle",
     ]);
 
-    // Test callback passed to initWorkspacePins
-    const pinCallback = initPinsSpy.mock.calls[0]?.[1];
-    pinCallback?.(["new:command"]);
-    expect(useWorkspaceToggleStore.getState().get("pinnedCommands")).toEqual(["new:command"]);
+    // Pin changes route through the adapter and read back canonically.
+    setPinnedCommands(["new:command"]);
+    expect(getPinnedCommands()).toEqual(["new:command"]);
   });
 
   it("handles null vault_path safely without normalizing recents", () => {
@@ -108,7 +108,7 @@ describe("bootstrapSession", () => {
     bootstrapSession(noVaultBoot);
 
     expect(normalizeSpy).not.toHaveBeenCalled();
-    expect(useWorkspaceToggleStore.getState().get("pinnedCommands")).toEqual([]);
+    expect(getPinnedCommands()).toEqual([]);
   });
 
   it("executes under hydration lock and does not queue an auto-save", () => {

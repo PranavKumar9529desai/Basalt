@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabsStore } from "../../features/tabs";
 import { getSetting } from "../../features/settings";
 import { editorControllerRegistry } from "../../features/editor";
-import { resolveActiveController } from "../activeEditor";
+import { resolveActiveController } from "../actions/activeEditor";
 import "./editorCommands"; // side-effect: registers commands + key actions
 
 function mountActiveEditor(doc: string): EditorView {

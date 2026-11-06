@@ -16,14 +16,14 @@ import {
   isFormatActive,
 } from "./formatting";
 
-export interface ToolbarSubAction {
+interface ToolbarSubAction {
   id: string;
   label: string;
   swatchColor?: string;
   run: (view: EditorView) => boolean;
 }
 
-export interface ToolbarAction {
+interface ToolbarAction {
   id: string;
   label: string;
   shortcut?: string;
@@ -37,7 +37,7 @@ const isMac =
   typeof navigator !== "undefined" && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
 const mod = isMac ? "⌘" : "Ctrl+";
 
-export const TOOLBAR_ACTIONS: ToolbarAction[] = [
+const TOOLBAR_ACTIONS: ToolbarAction[] = [
   {
     id: "bold",
     label: "Bold",
@@ -98,7 +98,7 @@ export const TOOLBAR_ACTIONS: ToolbarAction[] = [
   },
 ];
 
-export const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
+const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
   ".cm-floating-toolbar": {
     position: "absolute",
     display: "inline-flex",
@@ -203,7 +203,7 @@ export const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
   },
 });
 
-export class FloatingToolbarPlugin implements PluginValue {
+class FloatingToolbarPlugin implements PluginValue {
   readonly dom: HTMLDivElement;
   readonly view: EditorView;
   private isPointerDown = false;
@@ -486,7 +486,7 @@ export class FloatingToolbarPlugin implements PluginValue {
   }
 }
 
-export const floatingToolbarPlugin = ViewPlugin.fromClass(
+const floatingToolbarPlugin = ViewPlugin.fromClass(
   FloatingToolbarPlugin,
 );
 

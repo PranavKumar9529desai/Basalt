@@ -12,9 +12,10 @@ import { useLoaderData } from "@tanstack/react-router";
 import { useVaultMutations, VaultSplash } from "../features/vault";
 import type { BootResult } from "../features/vault";
 import { switchVaultOrchestrated } from "../shared/session";
-import { useWorkspacePersistence } from "../shared/workspacePersistence";
+import { useWorkspacePersistence } from "../shared/hooks/workspacePersistence";
 import { ttiMark, forceLayoutFlush, writeTtiReport } from "./tti";
 import { scheduleDeferredPreloads } from "./deferred";
+import { runBootContributions } from "./contributions";
 import { WorkspaceLayout } from "./WorkspaceLayout";
 import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
 import "./registrations";
@@ -31,6 +32,13 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
 
   // Debounced save-back of the unified workspace snapshot (tabs, tree, pins, graph).
   useWorkspacePersistence();
+
+  // Every command/benchmark registration happens here exactly once. Barrels are
+  // pure, so this manifest is the only place the live set is defined; it runs
+  // after first paint to keep registration off the boot critical path.
+  useEffect(() => {
+    runBootContributions();
+  }, []);
 
   // TTI instrumentation & frame profiling
   useEffect(() => {
