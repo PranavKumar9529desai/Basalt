@@ -21,7 +21,8 @@ type SettingControlType =
   | "dropdown" // Select dropdown
   | "slider" // Range slider
   | "color" // Accent color swatch picker
-  | "font"; // Installed system font picker
+  | "font" // Installed system font picker
+  | "action"; // Button that runs a command (no stored value)
 
 export interface SettingOption {
   label: string;
@@ -43,6 +44,9 @@ export interface SettingItemSpec {
   type: SettingControlType;
   /** Placeholder for text/number inputs. */
   placeholder?: string;
+  /** Button label and handler for the `action` type. */
+  actionLabel?: string;
+  onAction?: () => void;
   /** Options list for dropdown type. */
   options?: SettingOption[];
   /** Min, max, step for slider / number types. */

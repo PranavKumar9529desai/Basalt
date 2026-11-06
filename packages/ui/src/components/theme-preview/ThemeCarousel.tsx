@@ -1,5 +1,5 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ThemePreviewCard } from "./ThemePreviewCard";
 
 export interface ThemeCarouselProps {
@@ -36,6 +36,20 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   className = "",
 }) => {
   const activeTheme = themes[activeIndex] ?? themes[0];
+
+  // The miniature is authored at 1180px; the card is never wider than the stage
+  // can hold, so a narrow window scales the whole window rather than clipping it.
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window === "undefined" ? 1440 : window.innerWidth,
+  );
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const cardWidth = Math.round(
+    Math.min(720, Math.max(360, Math.min(viewportWidth * 0.56, viewportWidth - 240))),
+  );
 
   // Stable refs for event callbacks
   const onSelectRef = React.useRef(onSelectIndex);
@@ -126,7 +140,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           const rotateY = isSelected ? 0 : -sign * 32;
           const translateX = isSelected
             ? 0
-            : sign * (440 + (absOffset - 1) * 90);
+            : sign * (cardWidth * 0.62 + 20 + (absOffset - 1) * 90);
           const translateZ = isSelected ? 60 : -absOffset * 120;
           const scale = isSelected ? 1 : Math.max(0.8, 1 - absOffset * 0.08);
           const opacity = isSelected ? 1 : Math.max(0.45, 1 - absOffset * 0.25);
@@ -159,6 +173,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
             >
               <ThemePreviewCard
                 theme={theme}
+                width={cardWidth}
                 isSelected={isSelected}
                 onClick={(e) => handleCardClick(theme, index, isSelected, e)}
               />

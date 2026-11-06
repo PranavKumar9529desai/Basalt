@@ -43,11 +43,15 @@ export function SettingItem({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
+        // Wrapping, not squeezing: the info column keeps a readable floor (220px)
+        // and the control drops below it when the settings pane is narrow — the
+        // same switch Obsidian makes with a container query, without needing a
+        // container to be established.
+        "flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
         className,
       )}
     >
-      <div className="flex flex-col flex-1 min-w-0 pr-4">
+      <div className="flex flex-col flex-1 min-w-[220px] pr-4">
         <span className="sat-type-body font-normal text-[var(--sat-text-primary)] select-none">
           {name}
         </span>

@@ -1,4 +1,7 @@
+import type { ThemeId } from "@workspace/theme/manifest";
 import { themes } from "@workspace/theme/manifest";
+import { useSettingsStore } from "../settings-data";
+import { useLiveThemePreviewStore } from "../useLiveThemePreview";
 import type { SettingItemSpec, SettingOption } from "../../types";
 
 /**
@@ -22,6 +25,18 @@ const ACCENT_PRESETS: SettingOption[] = [
 ];
 
 export const APPEARANCE_SPECS: SettingItemSpec[] = [
+  {
+    key: "themePicker",
+    name: "Theme picker",
+    description: "Browse every palette as a full preview, then apply it.",
+    type: "action",
+    actionLabel: "Open picker",
+    keywords: ["theme", "picker", "coverflow", "carousel", "preview"],
+    onAction: () => {
+      const current = useSettingsStore.getState().values.theme as ThemeId | undefined;
+      useLiveThemePreviewStore.getState().open(current ?? "dark");
+    },
+  },
   {
     key: "theme",
     name: "Base color scheme",

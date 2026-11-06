@@ -1,3 +1,4 @@
+import { Button } from "@workspace/ui/components/ui/button";
 import { useMemo } from "react";
 import {
   useSettingsStore,
@@ -159,6 +160,18 @@ function SettingRow({ spec, query }: { spec: SettingItemSpec; query: string }) {
           disabled={disabled}
           label={spec.name}
         />
+      );
+      break;
+    case "action":
+      control = (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => spec.onAction?.()}
+        >
+          {spec.actionLabel ?? "Open"}
+        </Button>
       );
       break;
     case "slider":

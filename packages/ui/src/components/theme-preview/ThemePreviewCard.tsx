@@ -27,10 +27,12 @@ export interface ThemePreviewCardProps {
   onClick?: (e: React.MouseEvent<HTMLElement>) => void;
   /** Optional extra classes on the card container. */
   className?: string;
+  /** Rendered width; the miniature scales with it (default 720). */
+  width?: number;
 }
 
 /** Chromium-only `zoom` keeps text crisp; `transform: scale()` would blur it. */
-const ZOOM = MINI_CARD_WIDTH / MINI_GEOMETRY.width;
+const BASE_ZOOM = MINI_CARD_WIDTH / MINI_GEOMETRY.width;
 
 /** The ribbon the app renders, as a fixture — same items, same order. */
 const RIBBON_TOP: RibbonItemData[] = [
@@ -109,18 +111,18 @@ const MiniCaptions: React.FC = () => (
  * or the accessibility tree.
  */
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
-  ({ theme, isSelected = false, onClick, className = "" }) => {
+  ({ theme, isSelected = false, onClick, className = "", width = MINI_CARD_WIDTH }) => {
+    // Narrow windows must still fit the fan, so the card scales instead of
+    // overflowing: zoom is the only knob, geometry stays the window's.
+    const zoom = (width / MINI_GEOMETRY.width) || BASE_ZOOM;
     return (
       <div
         data-theme={theme.id}
         data-theme-mode={theme.mode}
-        style={{
-          width: MINI_CARD_WIDTH,
-          height: Math.round(MINI_GEOMETRY.height * ZOOM),
-        }}
+        style={{ width, height: Math.round(MINI_GEOMETRY.height * zoom) }}
         className={`relative block shrink-0 cursor-pointer overflow-hidden rounded-[10px] border text-left select-none transition-[border-color,box-shadow] duration-150 ${
           isSelected
-            ? "border-[var(--sat-accent-primary)] ring-2 ring-[var(--sat-accent-primary)]/60 shadow-[0_18px_44px_-12px_rgba(0,0,0,0.65)]"
+            ? "border-[var(--sat-accent-fill)] ring-2 ring-[var(--sat-accent-fill)]/60 shadow-[0_18px_44px_-12px_rgba(0,0,0,0.65)]"
             : "border-[var(--sat-layout-border)] shadow-[0_10px_28px_-14px_rgba(0,0,0,0.6)] hover:border-[var(--sat-text-muted)]/40"
         } ${className}`}
       >
@@ -136,7 +138,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
           style={{
             width: MINI_GEOMETRY.width,
             height: MINI_GEOMETRY.height,
-            zoom: ZOOM,
+            zoom,
             display: "flex",
             flexDirection: "column",
             background: "var(--sat-surface-1)",

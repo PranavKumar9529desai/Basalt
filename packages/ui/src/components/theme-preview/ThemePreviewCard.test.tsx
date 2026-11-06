@@ -94,6 +94,16 @@ describe("ThemePreviewCard", () => {
     expect(handleClick).toHaveBeenCalledTimes(1);
   });
 
+  it("scales the miniature with the requested width", () => {
+    const { container } = render(<ThemePreviewCard theme={mockTheme} width={480} />);
+    const card = container.firstElementChild as HTMLElement;
+    expect(card.style.width).toBe("480px");
+    // The window itself stays at its authored size and is zoomed down; jsdom
+    // drops the non-standard `zoom` property, so only the frame size is checked.
+    const miniature = container.querySelector("[inert]") as HTMLElement | null;
+    expect(miniature?.style.width).toBe("1180px");
+  });
+
   it("applies the accent border and ring when selected", () => {
     const { rerender, container } = render(
       <ThemePreviewCard theme={mockTheme} isSelected={false} />,
@@ -102,7 +112,7 @@ describe("ThemePreviewCard", () => {
     expect(card.className).toContain("border-[var(--sat-layout-border)]");
 
     rerender(<ThemePreviewCard theme={mockTheme} isSelected={true} />);
-    expect(card.className).toContain("border-[var(--sat-accent-primary)]");
+    expect(card.className).toContain("border-[var(--sat-accent-fill)]");
     expect(card.className).toContain("ring-2");
   });
 });
