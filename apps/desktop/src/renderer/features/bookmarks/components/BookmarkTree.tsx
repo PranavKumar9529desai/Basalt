@@ -158,7 +158,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => void removeBookmark(group.id)}
-            className="flex items-center gap-2 text-xs text-[var(--sat-state-error)]"
+            className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)]"
           >
             <IconTrash size={13} />
             <span>Delete group</span>

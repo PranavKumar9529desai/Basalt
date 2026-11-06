@@ -43,7 +43,7 @@ export function SettingItem({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 rounded-[var(--sat-layout-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
+        "flex items-start justify-between gap-4 rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
         className,
       )}
     >

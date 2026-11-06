@@ -210,7 +210,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             variant="ghost"
             onClick={handleCreateCardClick}
             disabled={isIndexing}
-            className="group relative flex flex-col justify-between items-stretch h-auto p-6 text-left rounded-2xl border border-[var(--sat-border-default)] bg-[var(--sat-surface-2)]/50 hover:bg-[var(--sat-surface-2)] hover:border-[var(--sat-accent-primary)]/60 hover:shadow-[0_0_24px_rgba(255,106,0,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] transition-all duration-200 disabled:opacity-40 disabled:pointer-events-none cursor-pointer whitespace-normal"
+            className="group relative flex flex-col justify-between items-stretch h-auto p-6 text-left rounded-2xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/50 hover:bg-[var(--sat-surface-2)] hover:border-[var(--sat-accent-primary)]/60 hover:shadow-[0_0_24px_rgba(255,106,0,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] transition-all duration-200 disabled:opacity-40 disabled:pointer-events-none cursor-pointer whitespace-normal"
           >
             <div className="flex items-start justify-between w-full">
               {/* Plus Icon in badge */}

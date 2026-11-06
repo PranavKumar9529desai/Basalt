@@ -3,9 +3,8 @@
   "label": "Dark",
   "mode": "dark",
   "description": "Baseline Basalt Volcanic Obsidian & Magma Orange theme.",
-  "overrides": {
-    "excalidraw": {
-      "primaryLight": "color-mix(in srgb, var(--sat-accent-primary) 28%, var(--sat-surface-3))"
-    }
+  "seed": {
+    "hue": 44.8,
+    "chroma": 0.2
   }
 }

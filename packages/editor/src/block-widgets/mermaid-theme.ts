@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
  * - `.cm-mermaid-svg svg` forces max-width: 100% — fixing the #1 Obsidian
  *   Mermaid complaint (SVGs that overflow their containers and require manual
  *   CSS snippets to fix).
- * - Error state uses --sat-state-error (same as DQL error styling).
+ * - Error state uses --sat-state-danger (same as DQL error styling).
  */
 export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
@@ -44,7 +44,7 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     fontStyle: "italic",
   },
   ".cm-mermaid-error": {
-    color: "var(--sat-state-error, #f87171)",
+    color: "var(--sat-state-danger, #f87171)",
     fontSize: "0.85em",
     fontFamily: "var(--sat-font-mono)",
     whiteSpace: "pre-wrap",

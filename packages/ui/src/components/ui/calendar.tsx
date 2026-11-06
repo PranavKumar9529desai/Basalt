@@ -33,7 +33,7 @@ function Calendar({
     <DayPicker
       showOutsideDays={showOutsideDays}
       className={cn(
-        "group/calendar p-2 [--cell-radius:var(--sat-layout-radius-md)] [--cell-size:2rem]",
+        "group/calendar p-2 [--cell-radius:var(--sat-radius-md)] [--cell-size:2rem]",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
         String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
         className,
@@ -211,7 +211,7 @@ function CalendarDayButton({
       data-range-end={modifiers.range_end}
       data-range-middle={modifiers.range_middle}
       className={cn(
-        "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-[var(--sat-focus-ring)] group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-[var(--sat-focus-ring)]/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-[var(--sat-accent-primary)] data-[range-end=true]:text-[var(--sat-text-inverse)] data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-[var(--sat-surface-3)] data-[range-middle=true]:text-[var(--sat-text-primary)] data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-[var(--sat-accent-primary)] data-[range-start=true]:text-[var(--sat-text-inverse)] data-[selected-single=true]:bg-[var(--sat-accent-primary)] data-[selected-single=true]:text-[var(--sat-text-inverse)] hover:text-[var(--sat-text-primary)] [&>span]:text-xs [&>span]:opacity-70",
+        "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-[var(--sat-control-focus-ring)] group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-[var(--sat-control-focus-ring)]/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-[var(--sat-accent-primary)] data-[range-end=true]:text-[var(--sat-text-inverse)] data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-[var(--sat-surface-3)] data-[range-middle=true]:text-[var(--sat-text-primary)] data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-[var(--sat-accent-primary)] data-[range-start=true]:text-[var(--sat-text-inverse)] data-[selected-single=true]:bg-[var(--sat-accent-primary)] data-[selected-single=true]:text-[var(--sat-text-inverse)] hover:text-[var(--sat-text-primary)] [&>span]:text-xs [&>span]:opacity-70",
         defaultClassNames.day,
         className,
       )}

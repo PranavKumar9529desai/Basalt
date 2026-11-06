@@ -100,7 +100,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
         </div>
 
         {/* 3-Column Content Body */}
-        <div className="flex flex-1 min-h-0 bg-[var(--sat-surface-base)]">
+        <div className="flex flex-1 min-h-0 bg-[var(--sat-surface-1)]">
           {/* Column 1: Notes List */}
           <div className="w-64 border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex flex-col shrink-0">
             <div className="p-3 border-b border-[var(--sat-layout-border)]">
@@ -218,7 +218,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
           </div>
 
           {/* Column 3: Deleted Note Preview */}
-          <div className="flex-1 flex flex-col min-w-0 bg-[var(--sat-surface-base)]">
+          <div className="flex-1 flex flex-col min-w-0 bg-[var(--sat-surface-1)]">
             <div className="px-5 py-2.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-xs font-semibold text-[var(--sat-text-primary)] truncate">

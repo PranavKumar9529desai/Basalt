@@ -56,7 +56,7 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--available-height) origin-(--transform-origin) min-w-40 overflow-x-hidden overflow-y-auto rounded-[var(--sat-layout-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1.5 shadow-2xl outline-hidden",
+            "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--available-height) origin-(--transform-origin) min-w-40 overflow-x-hidden overflow-y-auto rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1.5 shadow-2xl outline-hidden",
             className,
           )}
           {...props}
@@ -105,7 +105,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/menu-item relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-layout-radius-sm)] px-2 py-1 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[variant=destructive]:text-[var(--sat-state-danger)] data-[variant=destructive]:data-[highlighted]:bg-[var(--sat-state-danger)]/10 data-[variant=destructive]:data-[highlighted]:text-[var(--sat-state-danger)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "group/menu-item relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[variant=destructive]:text-[var(--sat-state-danger)] data-[variant=destructive]:data-[highlighted]:bg-[var(--sat-state-danger)]/10 data-[variant=destructive]:data-[highlighted]:text-[var(--sat-state-danger)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       {...props}
@@ -123,7 +123,7 @@ function DropdownMenuCheckboxItem({
     <MenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       className={cn(
-        "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-layout-radius-sm)] py-1 pr-8 pl-2 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] py-1 pr-8 pl-2 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       checked={checked}
@@ -157,7 +157,7 @@ function DropdownMenuRadioItem({
     <MenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-layout-radius-sm)] py-1 pr-8 pl-2 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] py-1 pr-8 pl-2 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       {...props}
@@ -202,7 +202,7 @@ function DropdownMenuSubTrigger({
       data-slot="dropdown-menu-sub-trigger"
       data-inset={inset}
       className={cn(
-        "group/menu-item flex cursor-pointer items-center gap-2 rounded-[var(--sat-layout-radius-sm)] px-2 py-1 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-open:bg-[var(--sat-surface-3)] data-open:text-[var(--sat-text-primary)] data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "group/menu-item flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 text-[13px] text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-open:bg-[var(--sat-surface-3)] data-open:text-[var(--sat-text-primary)] data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className,
       )}
       {...props}

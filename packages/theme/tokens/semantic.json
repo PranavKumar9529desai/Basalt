@@ -4,10 +4,7 @@
     "1": "{palette.surface1}",
     "2": "{palette.surface2}",
     "3": "{palette.surface3}",
-    "4": "{palette.surface4}",
-    "base": "{palette.surface1}",
-    "hover": "{palette.surface3}",
-    "active": "{palette.surface3}"
+    "4": "{palette.surface4}"
   },
   "text": {
     "primary": "{palette.textPrimary}",
@@ -21,7 +18,6 @@
   "accent": {
     "primary": "{palette.accent}",
     "strong": "{palette.accentStrong}",
-    "hover": "{palette.accentStrong}",
     "secondary": "{palette.accentPurple}",
     "primaryMuted": "color-mix(in srgb, var(--sat-accent-primary) 70%, var(--sat-surface-1))",
     "blue": "{palette.accentBlue}",
@@ -35,19 +31,11 @@
   "editor": {
     "caret": "{accent.primary}"
   },
-  "border": {
-    "default": "{palette.border}"
-  },
   "state": {
     "success": "{palette.success}",
     "warning": "{palette.warning}",
     "danger": "{palette.danger}",
-    "error": "{palette.danger}",
-    "destructive": "{palette.danger}",
     "info": "{palette.info}"
-  },
-  "focus": {
-    "ring": "{palette.focusRing}"
   },
   "overlay": {
     "scrim": "{palette.overlayScrim}"

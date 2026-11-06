@@ -4,9 +4,19 @@
  *
  * Every `var(--sat-*)` referenced in app, package, and stylesheet sources must
  * exist in the generated globals.css. An undefined custom property silently
- * computes to nothing (colour falls back to inherit, background to
- * transparent), which is invisible in tests and in review — this check makes
- * it a hard failure.
+ * computes to nothing (colour falls back to inherit, background to transparent),
+ * which is invisible in tests and in review — this check makes it a hard failure.
+ *
+ * Two more contracts are enforced here rather than in a linter, because they are
+ * properties of the token graph and only the generator knows the graph:
+ *
+ * - **No dead tokens.** Every emitted token must be consumed by a source file or
+ *   be the alias target of another token (the primitive layer). `layout.surface*`
+ *   lived for months with zero references.
+ * - **No literal colours in derived layers.** `{semantic,component}.json` may
+ *   only reference `{tokens}` or `var()`. A hex there freezes a role at the dark
+ *   baseline and no theme override can reach it — the exact defect that made
+ *   headings invisible on light themes (ADR-093).
  *
  *   node scripts/check-tokens.mjs
  */
@@ -15,12 +25,21 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 const GLOBALS = path.join(root, "packages/ui/src/styles/globals.css");
+const DERIVED_LAYERS = ["semantic", "component"].map((name) =>
+  path.join(root, "packages/theme/tokens", `${name}.json`),
+);
 const SOURCE_ROOTS = ["apps", "packages", "plugins"];
 const EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-packages", "target", ".git"]);
 
+const globals = readFileSync(GLOBALS, "utf8");
+const rootBlock = globals.split("}", 1)[0];
 const defined = new Set(
-  [...readFileSync(GLOBALS, "utf8").matchAll(/(--sat-[a-z0-9-]+)\s*:/g)].map((m) => m[1]),
+  [...rootBlock.matchAll(/(--sat-[a-z0-9-]+)\s*:/g)].map((m) => m[1]),
+);
+/** Primitives are only ever consumed by another token, never by a component. */
+const aliasTargets = new Set(
+  [...rootBlock.matchAll(/var\((--sat-[a-z0-9-]+)\)/g)].map((m) => m[1]),
 );
 
 /** @returns {string[]} */
@@ -39,6 +58,7 @@ function walk(dir) {
 }
 
 const missing = new Map();
+const consumed = new Set();
 for (const sourceRoot of SOURCE_ROOTS) {
   const dir = path.join(root, sourceRoot);
   let files;
@@ -49,24 +69,77 @@ for (const sourceRoot of SOURCE_ROOTS) {
   }
   for (const file of files) {
     const text = readFileSync(file, "utf8");
+    // Tokens reach code two ways: `var(--sat-x)` in CSS/Tailwind arbitrary
+    // values, and by name through getPropertyValue("--sat-x") for canvas work.
     for (const match of text.matchAll(/var\((--sat-[a-z0-9-]+)/g)) {
-      if (defined.has(match[1])) continue;
+      const token = match[1];
+      consumed.add(token);
+      if (defined.has(token)) continue;
       const rel = path.relative(root, file);
-      if (!missing.has(match[1])) missing.set(match[1], new Set());
-      missing.get(match[1]).add(rel);
+      if (!missing.has(token)) missing.set(token, new Set());
+      missing.get(token).add(rel);
+    }
+    for (const match of text.matchAll(/["'`](--sat-[a-z0-9-]+)["'`]/g)) {
+      consumed.add(match[1]);
     }
   }
 }
 
-if (missing.size === 0) {
-  console.log(`check-tokens: ${defined.size} tokens defined, 0 undefined references`);
-  process.exit(0);
+const dead = [...defined].filter(
+  (token) => !consumed.has(token) && !aliasTargets.has(token),
+);
+
+/** Pure black/white are mix anchors, not theme colours. */
+const ALLOWED_LITERAL = /^#(?:000|fff|000000|ffffff)$/i;
+const literals = [];
+for (const file of DERIVED_LAYERS) {
+  const layer = JSON.parse(readFileSync(file, "utf8"));
+  const visit = (node, trail) => {
+    for (const [key, value] of Object.entries(node)) {
+      const here = trail ? `${trail}.${key}` : key;
+      if (value && typeof value === "object") {
+        visit(value, here);
+        continue;
+      }
+      if (typeof value !== "string") continue;
+      if (!/^#[0-9a-f]{3,8}$|^rgba?\(/i.test(value)) continue;
+      if (ALLOWED_LITERAL.test(value)) continue;
+      literals.push(`${path.basename(file)}: ${here} = ${value}`);
+    }
+  };
+  visit(layer, "");
 }
 
-console.error(`check-tokens: ${missing.size} undefined token(s) referenced:`);
-for (const [token, files] of [...missing].sort()) {
-  console.error(`  ${token}  ← ${[...files].join(", ")}`);
+let failed = false;
+
+if (missing.size > 0) {
+  failed = true;
+  console.error(`check-tokens: ${missing.size} undefined token(s) referenced:`);
+  for (const [token, files] of [...missing].sort()) {
+    console.error(`  ${token}  ← ${[...files].join(", ")}`);
+  }
+  console.error("\nDefine them in packages/theme/tokens/{semantic,component}.json and run:");
+  console.error("  bun run --cwd packages/theme build.ts");
 }
-console.error("\nDefine them in packages/theme/tokens/{semantic,component}.json and run:");
-console.error("  bun run --cwd packages/theme build.ts");
-process.exit(1);
+
+if (literals.length > 0) {
+  failed = true;
+  console.error(`check-tokens: ${literals.length} literal colour(s) in a derived token layer:`);
+  for (const entry of literals) console.error(`  ${entry}`);
+  console.error("\nReference a palette/semantic token with {name} instead — a literal");
+  console.error("freezes the role and no theme override can reach it (ADR-093).");
+}
+
+if (dead.length > 0) {
+  failed = true;
+  console.error(`check-tokens: ${dead.length} token(s) with no consumer and no alias target:`);
+  for (const token of dead.sort()) console.error(`  ${token}`);
+  console.error("\nDelete them from tokens/*.json (dead weight) — see ADR-093.");
+}
+
+if (failed) process.exit(1);
+
+console.log(
+  `check-tokens: ${defined.size} tokens defined, 0 undefined references, ` +
+    `0 dead tokens, 0 literal colours in derived layers`,
+);

@@ -3,64 +3,8 @@
   "label": "Catppuccin Latte",
   "mode": "light",
   "description": "Catppuccin pastel light variant.",
-  "overrides": {
-    "surface": {
-      "1": "#e6e9ef",
-      "2": "#dce0e8",
-      "3": "#ccd0da"
-    },
-    "text": {
-      "primary": "#4c4f69",
-      "muted": "#5c5f77",
-      "inverse": "#eff1f5"
-    },
-    "accent": {
-      "primary": "#8839ef",
-      "strong": "#1e66f5"
-    },
-    "layout": {
-      "border": "#bcc0cc"
-    },
-    "editor": {
-      "background": "#eff1f5",
-      "inlineBg": "#e6e9ef",
-      "blockquoteBorder": "#8839ef",
-      "blockquoteText": "#4c4f69",
-      "codeBg": "#e6e9ef",
-      "codeMuted": "#6c6f85",
-      "codeHoverBg": "#dce0e8",
-      "codeHoverText": "#4c4f69",
-      "popoverBg": "#eff1f5",
-      "popoverBorder": "#bcc0cc",
-      "popoverText": "#4c4f69",
-      "popoverMuted": "#6c6f85",
-      "popoverActiveBg": "#e2d9f5",
-      "popoverActiveText": "#8839ef",
-      "taskAccent": "#40a02b",
-      "heading7": "#4c4f69"
-    },
-    "syntax": {
-      "keyword": "#8839ef",
-      "string": "#40a02b",
-      "number": "#fe640b",
-      "comment": "#9ca0b0",
-      "function": "#1e66f5",
-      "type": "#df8e1d",
-      "variable": "#dd7878",
-      "operator": "#7c7f93",
-      "atom": "#fe640b",
-      "property": "#179299",
-      "tag": "#8839ef",
-      "attribute": "#df8e1d",
-      "punctuation": "#7c7f93",
-      "regexp": "#ea76cb",
-      "doc": "#9ca0b0",
-      "macro": "#e64553",
-      "meta": "#9ca0b0",
-      "link": "#04a5e5",
-      "changed": "#df8e1d",
-      "deleted": "#d20f39",
-      "inserted": "#40a02b"
-    }
+  "seed": {
+    "hue": 297,
+    "chroma": 0.2
   }
 }

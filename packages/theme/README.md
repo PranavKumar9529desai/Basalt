@@ -118,8 +118,9 @@ enumerates the base-layer families (`palette`, `radius`, `spacing`, `shadow`,
 
 ## Themes
 
-Each `themes/*.json` file ships only **overrides relative to the dark
-baseline** (which lives in `base.json` → `:root`), plus display metadata:
+A theme is a **seed**, not a palette. Hue identity is the only thing a theme
+author picks; the engine derives every colour from the lightness ladder in
+`palette/ladder.ts` (ADR-094):
 
 ```json
 {
@@ -127,16 +128,34 @@ baseline** (which lives in `base.json` → `:root`), plus display metadata:
   "label": "Light",
   "mode": "light",
   "description": "Bright neutral light theme.",
-  "overrides": { "surface": { "1": "#f8fafc" }, "...": "..." }
+  "seed": { "hue": 262.9, "chroma": 0.2 }
 }
 ```
 
-76 themes ship (dark/light baselines, Omarchy ports, tinted-theming base16
-curated flavors). The build emits each as a
-`[data-theme="<id>"]` block containing only the overriding vars — switching
-themes is a single `data-theme` attribute change on `<html>`, with no React
-re-render. `ThemeProvider` also reads the stored theme / system
-`color-scheme` at module load so the first paint is already themed.
+38 themes ship: Basalt's own dark/light baselines plus curated ports
+(Catppuccin, Gruvbox, Nord, Kanagawa, Ayu, Everforest, Horizon, Solarized,
+Tokyo Night, Obsidian community themes, …). The build emits one
+`[data-theme="<id>"]` block per theme carrying only the derived overrides —
+switching themes is a single `data-theme` attribute change on `<html>`, with no
+React re-render. `ThemeProvider` reads the stored theme / system `color-scheme`
+at module load so the first paint is already themed.
+
+> **Theme attribute goes on `<html>`.** Derived roles are aliases declared on
+> `:root`, and a custom property's computed value is substituted where it is
+> *declared*. Putting `data-theme` on an inner element (a preview card, an
+> iframe wrapper) leaves the aliases frozen at the root palette.
+
+### Deriving a palette
+
+| layer | file | responsibility |
+| --- | --- | --- |
+| ladder | `palette/ladder.ts` | hand-set L per mode (`canvas → chrome → raised → overlay`, text tiers), chroma budget, canonical role hues, curation order |
+| math | `palette/oklch.ts` | hex ↔ OKLCH, chroma-only gamut mapping, Gaussian chroma envelope |
+| derive | `palette/derive.ts` | seed → dotted token overrides; accent L is *solved* so it clears its APCA floor; syntax hues rotate with the theme hue |
+
+Adding a theme is one JSON file with a hue and a chroma. Two themes whose accent
+hue and chroma land within tolerance of each other are rejected by the
+distinctness gate — a seed must own an identity, not a copy.
 
 ### Importing themes
 
@@ -185,7 +204,7 @@ tokens, so shadcn components resolve through the token system ([ADR-002](../../d
 --border: var(--sat-layout-border);
 --input: var(--sat-layout-border);
 --ring: var(--sat-control-focus-ring);
---radius: var(--sat-layout-radius-md); /* …plus popover/secondary overrides */
+--radius: var(--sat-radius-md); /* …plus popover/secondary overrides */
 ```
 
 Bridge aliases are defined once in `:root` and inherit across theme blocks via

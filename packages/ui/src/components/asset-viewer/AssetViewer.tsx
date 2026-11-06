@@ -48,7 +48,7 @@ export function AssetViewer({
   }
 
   return (
-    <div className="flex h-full w-full items-center justify-center overflow-auto bg-[var(--sat-surface-base)] p-4">
+    <div className="flex h-full w-full items-center justify-center overflow-auto bg-[var(--sat-surface-1)] p-4">
       {kind === "image" ? (
         onOpenLightbox ? (
           <button

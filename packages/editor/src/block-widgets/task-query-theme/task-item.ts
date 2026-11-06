@@ -57,7 +57,7 @@ export const taskItem = {
     color: "var(--sat-text-secondary, #cbd5e1)",
   },
   ".cm-task-priority--highest": {
-    color: "var(--sat-state-error, #f87171)",
+    color: "var(--sat-state-danger, #f87171)",
   },
   ".cm-task-priority--high": {
     color: "#fb923c",

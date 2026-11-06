@@ -136,7 +136,7 @@ export function CalendarView({
         selected={undefined}
         showWeekNumber={showWeekNumbers}
         weekStartsOn={weekStartsOn}
-        className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-layout-radius-sm)]"
+        className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-radius-sm)]"
         classNames={{
           root: "w-full",
           months: "w-full flex flex-col gap-2",

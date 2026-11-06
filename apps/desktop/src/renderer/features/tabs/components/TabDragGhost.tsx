@@ -25,7 +25,7 @@ export function TabDragGhost() {
         style={{ left: dragState.cursor.x + 12, top: dragState.cursor.y + 14 }}
       >
         <div
-          className="flex items-center gap-2 rounded-[var(--sat-layout-radius-sm)] bg-[var(--sat-drag-ghost-background)] px-2 py-1.5 text-[13px] font-medium text-[var(--sat-drag-ghost-text)] max-w-[300px]"
+          className="flex items-center gap-2 rounded-[var(--sat-radius-sm)] bg-[var(--sat-drag-ghost-background)] px-2 py-1.5 text-[13px] font-medium text-[var(--sat-drag-ghost-text)] max-w-[300px]"
           style={{ boxShadow: "var(--sat-drag-ghost-shadow)" }}
         >
           <span className="max-w-[260px] truncate">{title ?? dragState.tabId}</span>

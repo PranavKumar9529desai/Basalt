@@ -21,7 +21,7 @@ import { escapeHtml } from "../block-widgets/utils";
 
 /** Priority badge colors via --sat-* tokens. */
 const PRIORITY_COLORS: Record<string, string> = {
-  highest: "var(--sat-state-error)",
+  highest: "var(--sat-state-danger)",
   high: "var(--sat-state-warning)",
   medium: "var(--sat-accent-primary)",
   low: "var(--sat-accent-secondary)",
@@ -81,7 +81,7 @@ export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
     whiteSpace: "nowrap",
   },
   ".cm-task-date-chip-overdue": {
-    color: "var(--sat-state-error, #ef4444)",
+    color: "var(--sat-state-danger, #ef4444)",
   },
   ".cm-task-tag-chip": {
     display: "inline-flex",

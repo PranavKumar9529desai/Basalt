@@ -194,7 +194,7 @@ const baseTheme = EditorView.theme({
   },
   ".cm-matchingBracket": {
     backgroundColor:
-      "color-mix(in srgb, var(--sat-surface-hover, rgba(255, 255, 255, 0.15)) 20%, transparent)",
+      "color-mix(in srgb, var(--sat-surface-3, rgba(255, 255, 255, 0.15)) 20%, transparent)",
     borderRadius: "2px",
   },
   ".cm-nonmatchingBracket": {

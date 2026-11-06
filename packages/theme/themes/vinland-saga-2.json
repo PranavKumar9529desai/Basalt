@@ -3,64 +3,8 @@
   "label": "Vinland Saga 2",
   "mode": "dark",
   "description": "Vinland Saga 2 ported from Omarchy.",
-  "overrides": {
-    "surface": {
-      "1": "#020419",
-      "2": "#020313",
-      "3": "#01020d"
-    },
-    "text": {
-      "primary": "#FCF2CE",
-      "muted": "#bdb69b",
-      "inverse": "#01020d"
-    },
-    "accent": {
-      "primary": "#5a77e2",
-      "strong": "#7c97ff"
-    },
-    "layout": {
-      "border": "#1b1d30"
-    },
-    "editor": {
-      "background": "#020419",
-      "inlineBg": "#020313",
-      "blockquoteBorder": "#5a77e2",
-      "blockquoteText": "#FCF2CE",
-      "codeBg": "#020313",
-      "codeMuted": "#bdb69b",
-      "codeHoverBg": "#1b1d30",
-      "codeHoverText": "#FCF2CE",
-      "popoverBg": "#020419",
-      "popoverBorder": "#1b1d30",
-      "popoverText": "#FCF2CE",
-      "popoverMuted": "#bdb69b",
-      "popoverActiveBg": "#1b1d30",
-      "popoverActiveText": "#5a77e2",
-      "taskAccent": "#949100",
-      "heading7": "#FCF2CE"
-    },
-    "syntax": {
-      "keyword": "#6177e3",
-      "string": "#949100",
-      "number": "#ac8b85",
-      "comment": "#bdb69b",
-      "function": "#7c97ff",
-      "type": "#bdc000",
-      "variable": "#fcf4d5",
-      "operator": "#5a77e2",
-      "atom": "#ac8b85",
-      "property": "#6185e6",
-      "tag": "#6177e3",
-      "attribute": "#d7de00",
-      "punctuation": "#bdb69b",
-      "regexp": "#8497ff",
-      "doc": "#bdb69b",
-      "macro": "#c69991",
-      "meta": "#bdb69b",
-      "link": "#83a6ff",
-      "changed": "#bdc000",
-      "deleted": "#9d7670",
-      "inserted": "#b9b900"
-    }
+  "seed": {
+    "hue": 269.5,
+    "chroma": 0.165
   }
 }

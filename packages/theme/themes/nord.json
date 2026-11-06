@@ -3,64 +3,8 @@
   "label": "Nord",
   "mode": "dark",
   "description": "Arctic, north-bluish clean and elegant dark palette.",
-  "overrides": {
-    "surface": {
-      "1": "#2e3440",
-      "2": "#222730",
-      "3": "#191c23"
-    },
-    "text": {
-      "primary": "#d8dee9",
-      "muted": "#667080",
-      "inverse": "#191c23"
-    },
-    "accent": {
-      "primary": "#81a1c1",
-      "strong": "#81a1c1"
-    },
-    "layout": {
-      "border": "#3b4252"
-    },
-    "editor": {
-      "background": "#2e3440",
-      "inlineBg": "#222730",
-      "blockquoteBorder": "#81a1c1",
-      "blockquoteText": "#d8dee9",
-      "codeBg": "#222730",
-      "codeMuted": "#667080",
-      "codeHoverBg": "#3b4252",
-      "codeHoverText": "#d8dee9",
-      "popoverBg": "#2e3440",
-      "popoverBorder": "#3b4252",
-      "popoverText": "#d8dee9",
-      "popoverMuted": "#667080",
-      "popoverActiveBg": "#3b4252",
-      "popoverActiveText": "#81a1c1",
-      "taskAccent": "#a3be8c",
-      "heading7": "#d8dee9"
-    },
-    "syntax": {
-      "keyword": "#b48ead",
-      "string": "#a3be8c",
-      "number": "#d5967a",
-      "comment": "#667080",
-      "function": "#81a1c1",
-      "type": "#ebcb8b",
-      "variable": "#adb5c4",
-      "operator": "#81a1c1",
-      "atom": "#d5967a",
-      "property": "#88c0d0",
-      "tag": "#b48ead",
-      "attribute": "#ebcb8b",
-      "punctuation": "#667080",
-      "regexp": "#b48ead",
-      "doc": "#667080",
-      "macro": "#bf616a",
-      "meta": "#667080",
-      "link": "#8fbcbb",
-      "changed": "#ebcb8b",
-      "deleted": "#bf616a",
-      "inserted": "#a3be8c"
-    }
+  "seed": {
+    "hue": 248.7,
+    "chroma": 0.059
   }
 }

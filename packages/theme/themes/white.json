@@ -3,64 +3,8 @@
   "label": "White",
   "mode": "light",
   "description": "Stark minimalist pure black on white paper.",
-  "overrides": {
-    "surface": {
-      "1": "#ffffff",
-      "2": "#f5f5f5",
-      "3": "#e8e8e8"
-    },
-    "text": {
-      "primary": "#000000",
-      "muted": "#c0c0c0",
-      "inverse": "#ffffff"
-    },
-    "accent": {
-      "primary": "#6e6e6e",
-      "strong": "#1a1a1a"
-    },
-    "layout": {
-      "border": "#c0c0c0"
-    },
-    "editor": {
-      "background": "#ffffff",
-      "inlineBg": "#f5f5f5",
-      "blockquoteBorder": "#6e6e6e",
-      "blockquoteText": "#000000",
-      "codeBg": "#f5f5f5",
-      "codeMuted": "#c0c0c0",
-      "codeHoverBg": "#c0c0c0",
-      "codeHoverText": "#000000",
-      "popoverBg": "#ffffff",
-      "popoverBorder": "#c0c0c0",
-      "popoverText": "#000000",
-      "popoverMuted": "#c0c0c0",
-      "popoverActiveBg": "#c0c0c0",
-      "popoverActiveText": "#6e6e6e",
-      "taskAccent": "#3a3a3a",
-      "heading7": "#000000"
-    },
-    "syntax": {
-      "keyword": "#2e2e2e",
-      "string": "#3a3a3a",
-      "number": "#4a4a4a",
-      "comment": "#c0c0c0",
-      "function": "#1a1a1a",
-      "type": "#4a4a4a",
-      "variable": "#000000",
-      "operator": "#6e6e6e",
-      "atom": "#4a4a4a",
-      "property": "#3e3e3e",
-      "tag": "#2e2e2e",
-      "attribute": "#4a4a4a",
-      "punctuation": "#c0c0c0",
-      "regexp": "#2e2e2e",
-      "doc": "#c0c0c0",
-      "macro": "#2a2a2a",
-      "meta": "#c0c0c0",
-      "link": "#3e3e3e",
-      "changed": "#4a4a4a",
-      "deleted": "#2a2a2a",
-      "inserted": "#3a3a3a"
-    }
+  "seed": {
+    "hue": 89.9,
+    "chroma": 0.02
   }
 }

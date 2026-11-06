@@ -48,7 +48,7 @@ function collectSatTokens(): Record<string, string> {
     "--sat-text-secondary",
     "--sat-text-muted",
     "--sat-accent-primary",
-    "--sat-accent-hover",
+    "--sat-accent-strong",
     "--sat-layout-border",
     "--sat-state-success",
     "--sat-state-warning",

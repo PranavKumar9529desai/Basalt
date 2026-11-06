@@ -300,7 +300,7 @@ export function DockSearch({
               <span>Searching…</span>
             </span>
           ) : dockSearchError ? (
-            <span className="text-[var(--sat-state-error)]">
+            <span className="text-[var(--sat-state-danger)]">
               {dockSearchError}
             </span>
           ) : dockSearchQuery.trim().length < 2 ? (

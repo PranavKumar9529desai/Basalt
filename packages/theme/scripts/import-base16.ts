@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { hexToLch } from "../palette/oklch";
 
 const BASE_URL =
   "https://raw.githubusercontent.com/tinted-theming/schemes/spec-0.11/base16";
@@ -11,32 +12,9 @@ const BASALT_THEMES_DIR = path.resolve(THEME_PACKAGE_ROOT, "themes");
 
 export interface ColorPalette {
   mode?: "dark" | "light";
+  /** The scheme's accent — the only colour that carries theme identity. */
   accent?: string;
-  selection?: string;
-  muted?: string;
-  background?: string;
-  dark_background?: string;
-  darker_background?: string;
-  lighter_background?: string;
-  foreground?: string;
-  dark_foreground?: string;
-  light_foreground?: string;
-  bright_foreground?: string;
-  red?: string;
-  yellow?: string;
-  orange?: string;
-  green?: string;
-  cyan?: string;
   blue?: string;
-  magenta?: string;
-  brown?: string;
-  bright_red?: string;
-  bright_yellow?: string;
-  bright_green?: string;
-  bright_cyan?: string;
-  bright_blue?: string;
-  bright_magenta?: string;
-  [key: string]: string | undefined;
 }
 
 export interface BasaltThemeJson {
@@ -44,66 +22,8 @@ export interface BasaltThemeJson {
   label: string;
   mode: "dark" | "light";
   description: string;
-  overrides: {
-    surface: {
-      "1": string;
-      "2": string;
-      "3": string;
-    };
-    text: {
-      primary: string;
-      muted: string;
-      inverse: string;
-    };
-    accent: {
-      primary: string;
-      strong: string;
-    };
-    layout: {
-      border: string;
-    };
-    editor: {
-      background: string;
-      inlineBg: string;
-      blockquoteBorder: string;
-      blockquoteText: string;
-      codeBg: string;
-      codeMuted: string;
-      codeHoverBg: string;
-      codeHoverText: string;
-      popoverBg: string;
-      popoverBorder: string;
-      popoverText: string;
-      popoverMuted: string;
-      popoverActiveBg: string;
-      popoverActiveText: string;
-      taskAccent: string;
-      heading7: string;
-    };
-    syntax: {
-      keyword: string;
-      string: string;
-      number: string;
-      comment: string;
-      function: string;
-      type: string;
-      variable: string;
-      operator: string;
-      atom: string;
-      property: string;
-      tag: string;
-      attribute: string;
-      punctuation: string;
-      regexp: string;
-      doc: string;
-      macro: string;
-      meta: string;
-      link: string;
-      changed: string;
-      deleted: string;
-      inserted: string;
-    };
-  };
+  /** Accent identity only — the palette engine owns every colour (ADR-094). */
+  seed: { hue: number; chroma: number };
 }
 
 interface CuratedEntry {
@@ -222,14 +142,6 @@ export const CURATED_BASE16: CuratedEntry[] = [
 ];
 
 /** Scale an #rrggbb hex; f < 1 darkens, f > 1 lightens. */
-export function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-  const rgb = (c(n >> 16) << 16) | (c((n >> 8) & 255) << 8) | c(n & 255);
-  return `#${rgb.toString(16).padStart(6, "0")}`;
-}
-
-/** base16 variant + base00–0F palette parsed from scheme yaml. */
 export function parseBase16Yaml(content: string): {
   variant: "dark" | "light";
   palette: Record<string, string>;
@@ -253,147 +165,40 @@ export function base16ToPalette(
   palette: Record<string, string>,
   mode: "dark" | "light",
 ): ColorPalette {
-  return {
-    mode,
-    accent: palette["base0D"]!,
-    selection: palette["base02"]!,
-    muted: palette["base03"]!,
-    background: palette["base00"]!,
-    dark_background: palette["base01"]!,
-    darker_background: shade(palette["base01"]!, 0.72),
-    lighter_background: palette["base02"]!,
-    foreground: palette["base05"]!,
-    dark_foreground: palette["base03"]!,
-    light_foreground: palette["base06"]!,
-    bright_foreground: palette["base07"]!,
-    red: palette["base08"]!,
-    orange: palette["base09"]!,
-    yellow: palette["base0A"]!,
-    green: palette["base0B"]!,
-    cyan: palette["base0C"]!,
-    blue: palette["base0D"]!,
-    magenta: palette["base0E"]!,
-    brown: palette["base0F"]!,
-    bright_red: palette["base08"]!,
-    bright_yellow: palette["base0A"]!,
-    bright_green: palette["base0B"]!,
-    bright_cyan: palette["base0C"]!,
-    bright_blue: shade(palette["base0D"]!, 1.18),
-    bright_magenta: palette["base0E"]!,
-  };
+  // base0D is base16's "blue" slot and is what a scheme's accent usually is.
+  return { mode, accent: palette["base0D"]!, blue: palette["base0D"]! };
 }
 
+/**
+ * Port a base16 scheme as a seed.
+ *
+ * base16 is a 16-colour *terminal* palette: its `base00-07` are shades of the
+ * background, not a perceptually spaced surface ramp, and `base08-0F` are ANSI
+ * hues chosen for terminal legibility. Mapping those slots onto Basalt's UI roles
+ * by index is what made ported themes uneven. Only the scheme's accent (its blue,
+ * or the scheme's declared accent) survives as identity; the ladder supplies
+ * everything else.
+ */
 export function convertPaletteToBasalt(
   slug: string,
   colors: ColorPalette,
 ): BasaltThemeJson {
   const mode = colors.mode === "light" ? "light" : "dark";
-  const isLight = mode === "light";
-
-  const bg =
-    colors.background || colors.bg || (isLight ? "#fafafa" : "#1e1e2e");
-  const darkBg = colors.dark_background || colors.dark_bg || bg;
-  const darkerBg = colors.darker_background || colors.darker_bg || darkBg;
-  const lighterBg =
-    colors.lighter_background ||
-    colors.lighter_bg ||
-    colors.selection ||
-    darkBg;
-
-  const fg =
-    colors.foreground || colors.fg || (isLight ? "#24292f" : "#cdd6f4");
-  const darkFg = colors.dark_foreground || colors.dark_fg || colors.muted || fg;
-  const lightFg = colors.light_foreground || colors.light_fg || fg;
-
-  const accent = colors.accent || colors.blue || "#89b4fa";
-  const strongAccent = colors.bright_blue || colors.blue || accent;
-
-  const red = colors.red || "#f38ba8";
-  const brightRed = colors.bright_red || red;
-  const yellow = colors.yellow || "#f9e2af";
-  const brightYellow = colors.bright_yellow || yellow;
-  const green = colors.green || "#a6e3a1";
-  const brightGreen = colors.bright_green || green;
-  const cyan = colors.cyan || "#94e2d5";
-  const brightCyan = colors.bright_cyan || cyan;
-  const blue = colors.blue || "#89b4fa";
-  const brightBlue = colors.bright_blue || blue;
-  const magenta = colors.magenta || "#f5c2e7";
-  const brightMagenta = colors.bright_magenta || magenta;
-  const orange = colors.orange || yellow;
-
-  const border = isLight
-    ? colors.selection || colors.dark_background || lighterBg
-    : lighterBg;
-  const inverseText = isLight
-    ? colors.background || "#ffffff"
-    : darkerBg || "#101019";
+  const accent = colors.accent || colors.blue || (mode === "light" ? "#086ddd" : "#89b4fa");
+  const lch = hexToLch(accent);
+  const seed = lch
+    ? {
+        hue: Math.round(lch.h * 10) / 10,
+        chroma: Math.round(Math.min(0.2, Math.max(0.02, lch.c)) * 1000) / 1000,
+      }
+    : { hue: 250, chroma: 0.12 };
 
   return {
     id: slug,
     label: slug,
     mode,
     description: `${slug} theme.`,
-    overrides: {
-      surface: {
-        "1": bg,
-        "2": darkBg,
-        "3": darkerBg,
-      },
-      text: {
-        primary: fg,
-        muted: darkFg,
-        inverse: inverseText,
-      },
-      accent: {
-        primary: accent,
-        strong: strongAccent,
-      },
-      layout: {
-        border,
-      },
-      editor: {
-        background: bg,
-        inlineBg: darkBg,
-        blockquoteBorder: accent,
-        blockquoteText: fg,
-        codeBg: darkBg,
-        codeMuted: darkFg,
-        codeHoverBg: lighterBg,
-        codeHoverText: fg,
-        popoverBg: bg,
-        popoverBorder: border,
-        popoverText: fg,
-        popoverMuted: darkFg,
-        popoverActiveBg: lighterBg,
-        popoverActiveText: accent,
-        taskAccent: green,
-        heading7: fg,
-      },
-      syntax: {
-        keyword: magenta,
-        string: green,
-        number: orange,
-        comment: darkFg,
-        function: brightBlue,
-        type: yellow,
-        variable: lightFg,
-        operator: accent,
-        atom: orange,
-        property: cyan,
-        tag: magenta,
-        attribute: brightYellow,
-        punctuation: darkFg,
-        regexp: brightMagenta,
-        doc: darkFg,
-        macro: brightRed,
-        meta: darkFg,
-        link: brightCyan,
-        changed: yellow,
-        deleted: red,
-        inserted: brightGreen,
-      },
-    },
+    seed,
   };
 }
 

@@ -109,7 +109,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
         </div>
 
         {/* Vaults List */}
-        <ScrollArea className="flex-1 min-h-0 bg-[var(--sat-surface-base)]">
+        <ScrollArea className="flex-1 min-h-0 bg-[var(--sat-surface-1)]">
           <div className="p-4 space-y-2">
             {vaults.map((vault) => {
               const isCurrent = vault.path === currentVaultPath;
@@ -164,7 +164,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
                       onClick={(e) => handleRemove(e, vault.id)}
                       disabled={isSwitching}
                       aria-label={`Remove ${vault.name} from list`}
-                      className="opacity-0 group-hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-state-destructive)] transition-opacity shrink-0 mr-2"
+                      className="opacity-0 group-hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-state-danger)] transition-opacity shrink-0 mr-2"
                     >
                       <IconTrash size={14} />
                     </Button>

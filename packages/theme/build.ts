@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { runGates } from "./gates";
+import { assertDistinct, runGates } from "./gates";
+import { deriveOverrides, type Seed } from "./palette";
 
 type Dict = Record<string, unknown>;
 
@@ -163,6 +164,8 @@ type ThemeMeta = {
 type ThemeBuild = {
   meta: ThemeMeta;
   overrides: Dict;
+  /** Present when the theme is generated; identity lives here, not in the output. */
+  seed?: Seed;
 };
 
 function loadThemes(baseMap: Dict): ThemeBuild[] {
@@ -172,11 +175,6 @@ function loadThemes(baseMap: Dict): ThemeBuild[] {
   return files.map((file) => {
     const full = path.join(THEME_DIR, file);
     const raw = readJson(full);
-    const overridesFlat = flatten((raw.overrides as Dict) ?? {});
-    const resolved: Dict = {};
-    for (const [k, v] of Object.entries(overridesFlat)) {
-      resolved[k] = resolveRefs(v, { ...baseMap, ...overridesFlat });
-    }
     const rawMode = raw.mode === undefined ? undefined : asString(raw.mode);
     if (rawMode !== undefined && rawMode !== "dark" && rawMode !== "light") {
       throw new Error(
@@ -190,6 +188,24 @@ function loadThemes(baseMap: Dict): ThemeBuild[] {
       description:
         raw.description === undefined ? undefined : asString(raw.description),
     };
+
+    // A theme is a seed, not a palette: the engine owns every colour decision so
+    // the ladder, chroma budget and contrast behaviour are identical everywhere.
+    // Files still carrying hand-authored overrides are resolved as before.
+    if (raw.seed) {
+      const seed = raw.seed as Seed;
+      return {
+        meta,
+        seed,
+        overrides: deriveOverrides(seed, rawMode === "light" ? "light" : "dark"),
+      };
+    }
+
+    const overridesFlat = flatten((raw.overrides as Dict) ?? {});
+    const resolved: Dict = {};
+    for (const [k, v] of Object.entries(overridesFlat)) {
+      resolved[k] = resolveRefs(v, { ...baseMap, ...overridesFlat });
+    }
     return {
       meta,
       overrides: resolved,
@@ -222,7 +238,7 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   lines.push("  --border: var(--sat-layout-border);");
   lines.push("  --input: var(--sat-layout-border);");
   lines.push("  --ring: var(--sat-accent-primary);");
-  lines.push("  --radius: var(--sat-layout-radius-md);");
+  lines.push("  --radius: var(--sat-radius-md);");
   lines.push("  --sat-graph-node-focused: var(--sat-accent-primary);");
   lines.push("  --sat-graph-tag: var(--sat-graph-node);");
   lines.push("  --sat-graph-attachment: var(--sat-graph-node);");
@@ -381,6 +397,8 @@ function main() {
     updateBaseline: args.has("--update-baseline"),
     writeReport: args.has("--report"),
   });
+
+  assertDistinct(themes);
 
   writeFileSync(OUTPUT_UI_GLOBALS, generateCss(emitted, themes));
   writeFileSync(MANIFEST_TS, generateManifest(themes, "dark"));

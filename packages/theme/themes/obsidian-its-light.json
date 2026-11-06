@@ -3,64 +3,8 @@
   "label": "ITS Theme Light (Obsidian)",
   "mode": "light",
   "description": "In The Shadows — deep gothic, sci-fi, and fantasy contrast. By SlRvb.",
-  "overrides": {
-    "surface": {
-      "1": "#f8fbff",
-      "2": "#eef1f5",
-      "3": "#eef3fd"
-    },
-    "text": {
-      "primary": "#30353a",
-      "muted": "#697580",
-      "inverse": "#ffffff"
-    },
-    "accent": {
-      "primary": "#912e2e",
-      "strong": "#c35c5c"
-    },
-    "layout": {
-      "border": "#b5c2d8"
-    },
-    "editor": {
-      "background": "#f8fbff",
-      "inlineBg": "#eef1f5",
-      "blockquoteBorder": "#912e2e",
-      "blockquoteText": "#697580",
-      "codeBg": "#eef1f5",
-      "codeMuted": "#697580",
-      "codeHoverBg": "#eef3fd",
-      "codeHoverText": "#30353a",
-      "popoverBg": "#f8fbff",
-      "popoverBorder": "#b5c2d8",
-      "popoverText": "#30353a",
-      "popoverMuted": "#697580",
-      "popoverActiveBg": "#eef3fd",
-      "popoverActiveText": "#912e2e",
-      "taskAccent": "#1a7f37",
-      "heading7": "#697580"
-    },
-    "syntax": {
-      "keyword": "#cf222e",
-      "string": "#1a7f37",
-      "number": "#bc4c00",
-      "comment": "#697580",
-      "function": "#8250df",
-      "type": "#946800",
-      "variable": "#30353a",
-      "operator": "#1b7c83",
-      "atom": "#bc4c00",
-      "property": "#912e2e",
-      "tag": "#cf222e",
-      "attribute": "#946800",
-      "punctuation": "#697580",
-      "regexp": "#cf222e",
-      "doc": "#697580",
-      "macro": "#8250df",
-      "meta": "#697580",
-      "link": "#912e2e",
-      "changed": "#946800",
-      "deleted": "#cf222e",
-      "inserted": "#1a7f37"
-    }
+  "seed": {
+    "hue": 24.2,
+    "chroma": 0.134
   }
 }

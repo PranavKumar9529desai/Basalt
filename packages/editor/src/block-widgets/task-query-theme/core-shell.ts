@@ -18,7 +18,7 @@ export const coreShell = {
     padding: "4px 0",
   },
   ".cm-task-error": {
-    color: "var(--sat-state-error, #f87171)",
+    color: "var(--sat-state-danger, #f87171)",
     fontSize: "13px",
     padding: "4px 0",
   },

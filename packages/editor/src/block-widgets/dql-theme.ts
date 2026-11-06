@@ -18,7 +18,7 @@ export const DQL_WIDGET_THEME = EditorView.baseTheme({
     padding: "0.25em 0",
   },
   ".cm-dql-error": {
-    color: "var(--sat-state-error, #ef4444)",
+    color: "var(--sat-state-danger, #ef4444)",
     fontFamily: "var(--sat-font-mono, monospace)",
     fontSize: "0.85em",
     padding: "0.5em",

@@ -120,7 +120,7 @@
 
 .basalt-drawing .excalidraw .library-menu-browse-button:hover,
 .basalt-drawing .excalidraw.theme--dark .library-menu-browse-button:hover {
-  background-color: var(--sat-accent-hover, var(--color-brand-hover));
+  background-color: var(--sat-accent-strong, var(--color-brand-hover));
 }
 
 .basalt-drawing .excalidraw .sidebar-tab-trigger[data-state="active"],

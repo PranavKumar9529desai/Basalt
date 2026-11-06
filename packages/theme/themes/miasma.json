@@ -3,64 +3,8 @@
   "label": "Miasma",
   "mode": "dark",
   "description": "Earthy, muted botanical swamp dark palette.",
-  "overrides": {
-    "surface": {
-      "1": "#222222",
-      "2": "#191919",
-      "3": "#121212"
-    },
-    "text": {
-      "primary": "#c2c2b0",
-      "muted": "#555555",
-      "inverse": "#121212"
-    },
-    "accent": {
-      "primary": "#78824b",
-      "strong": "#78824b"
-    },
-    "layout": {
-      "border": "#2c2c2c"
-    },
-    "editor": {
-      "background": "#222222",
-      "inlineBg": "#191919",
-      "blockquoteBorder": "#78824b",
-      "blockquoteText": "#c2c2b0",
-      "codeBg": "#191919",
-      "codeMuted": "#555555",
-      "codeHoverBg": "#2c2c2c",
-      "codeHoverText": "#c2c2b0",
-      "popoverBg": "#222222",
-      "popoverBorder": "#2c2c2c",
-      "popoverText": "#c2c2b0",
-      "popoverMuted": "#555555",
-      "popoverActiveBg": "#2c2c2c",
-      "popoverActiveText": "#78824b",
-      "taskAccent": "#5f875f",
-      "heading7": "#c2c2b0"
-    },
-    "syntax": {
-      "keyword": "#bb7744",
-      "string": "#5f875f",
-      "number": "#8d6242",
-      "comment": "#555555",
-      "function": "#78824b",
-      "type": "#b36d43",
-      "variable": "#8a8a7e",
-      "operator": "#78824b",
-      "atom": "#8d6242",
-      "property": "#c9a554",
-      "tag": "#bb7744",
-      "attribute": "#b36d43",
-      "punctuation": "#555555",
-      "regexp": "#bb7744",
-      "doc": "#555555",
-      "macro": "#685742",
-      "meta": "#555555",
-      "link": "#c9a554",
-      "changed": "#b36d43",
-      "deleted": "#685742",
-      "inserted": "#5f875f"
-    }
+  "seed": {
+    "hue": 117.3,
+    "chroma": 0.078
   }
 }

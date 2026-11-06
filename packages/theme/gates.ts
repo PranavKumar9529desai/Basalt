@@ -18,6 +18,8 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { contrast, lstar, parseHex } from "./color";
+import { KEEP_PRIORITY } from "./palette/ladder";
+import { hexToLch } from "./palette/oklch";
 
 export interface ContrastPair {
   id: string;
@@ -135,6 +137,8 @@ interface TokenLayers {
 interface ThemeLike {
   meta: { id: string; mode?: string };
   overrides: Record<string, unknown>;
+  /** Seed of a generated theme; identity is read from here when present. */
+  seed?: { hue: number; chroma: number };
 }
 
 /**
@@ -335,4 +339,96 @@ function renderReport(readings: ThemeReading[], regressions: string[]): string {
     lines.push("");
   }
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Identity is the accent family. Because every theme shares one lightness ladder
+ * and one chroma budget, two themes with the same accent hue and chroma are the
+ * same theme: their neutrals and syntax rotation both follow from that hue.
+ */
+const DUPLICATE_HUE_TOLERANCE = 10;
+const DUPLICATE_CHROMA_TOLERANCE = 0.03;
+/** Two near-grey accents collide on chroma alone: a grey accent has no usable hue. */
+const NEUTRAL_CHROMA_PAIR = 0.01;
+
+function accentIdentity(theme: ThemeLike): { hue: number; chroma: number } | null {
+  // The seed is the identity; a derived accent has its chroma attenuated by the
+  // lightness envelope, so comparing derived colours would call clearly different
+  // themes identical.
+  if (theme.seed) return { hue: theme.seed.hue, chroma: theme.seed.chroma };
+  const value = theme.overrides["accent.primary"];
+  const lch = typeof value === "string" ? hexToLch(value) : null;
+  return lch ? { hue: lch.h, chroma: lch.c } : null;
+}
+
+const NEUTRAL_CHROMA = 0.03;
+
+function hueDistance(a: number, b: number): number {
+  const delta = Math.abs(a - b) % 360;
+  return delta > 180 ? 360 - delta : delta;
+}
+
+/**
+ * Two themes whose accent sits within tolerance of each other are the same theme
+ * under a different name: the catalogue should carry identity, not copies.
+ */
+export function findDuplicates(
+  themes: ThemeLike[],
+): { keep: string; drop: string; hue: number; chroma: number }[] {
+  const kept: { id: string; mode: string; hue: number; chroma: number }[] = [];
+  const duplicates: { keep: string; drop: string; hue: number; chroma: number }[] = [];
+
+  const rank = (id: string) => {
+    const index = KEEP_PRIORITY.indexOf(id);
+    return index === -1 ? KEEP_PRIORITY.length : index;
+  };
+  const ordered = [...themes].sort(
+    (a, b) => rank(a.meta.id) - rank(b.meta.id) || a.meta.id.localeCompare(b.meta.id),
+  );
+  for (const theme of ordered) {
+    const identity = accentIdentity(theme);
+    if (!identity) continue;
+    const mode = theme.meta.mode ?? "dark";
+    const clash = kept.find((other) => {
+      // A light and a dark theme sharing a hue are a pair, not duplicates.
+      if (other.mode !== mode) return false;
+      const bothNeutral =
+        other.chroma < NEUTRAL_CHROMA && identity.chroma < NEUTRAL_CHROMA;
+      const tolerance = bothNeutral ? NEUTRAL_CHROMA_PAIR : DUPLICATE_CHROMA_TOLERANCE;
+      if (Math.abs(other.chroma - identity.chroma) > tolerance) return false;
+      // A grey accent has no meaningful hue, so monochrome themes collide on chroma alone.
+      return bothNeutral || hueDistance(other.hue, identity.hue) <= DUPLICATE_HUE_TOLERANCE;
+    });
+    if (clash) {
+      duplicates.push({
+        keep: clash.id,
+        drop: theme.meta.id,
+        hue: hueDistance(clash.hue, identity.hue),
+        chroma: Math.abs(clash.chroma - identity.chroma),
+      });
+      continue;
+    }
+    kept.push({ id: theme.meta.id, mode, ...identity });
+  }
+  return duplicates;
+}
+
+/** Fails when the catalogue carries two names for one palette. */
+export function assertDistinct(themes: ThemeLike[]): void {
+  const duplicates = findDuplicates(themes);
+  if (duplicates.length === 0) {
+    console.log(`distinctness gate: ${themes.length} themes, no near-duplicates`);
+    return;
+  }
+  console.error(
+    `distinctness gate: ${duplicates.length} theme(s) share another theme accent family — drop or re-hue:`,
+  );
+  for (const duplicate of duplicates) {
+    console.error(
+      `  ${duplicate.drop} ≈ ${duplicate.keep} (hue ${duplicate.hue.toFixed(1)}°, chroma ${duplicate.chroma.toFixed(3)})`,
+    );
+  }
+  throw new Error(
+    `${duplicates.length} near-duplicate theme(s). A theme must own a distinct hue, not a copy.`,
+  );
 }

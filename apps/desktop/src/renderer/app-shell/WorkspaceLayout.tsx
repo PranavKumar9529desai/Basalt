@@ -247,11 +247,11 @@ export function WorkspaceLayout({
               <CatchBoundary
                 getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
                 errorComponent={({ error, reset }) => (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-base)]">
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-1)]">
                     <p className="text-xs font-medium text-[var(--sat-text-primary)]">
                       Failed to render view: {tab.title}
                     </p>
-                    <p className="max-w-md truncate text-xs text-[var(--sat-state-error)] font-mono">
+                    <p className="max-w-md truncate text-xs text-[var(--sat-state-danger)] font-mono">
                       {error instanceof Error ? error.message : String(error)}
                     </p>
                     <Button

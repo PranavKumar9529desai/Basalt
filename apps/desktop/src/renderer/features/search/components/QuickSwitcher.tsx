@@ -387,7 +387,7 @@ export function QuickSwitcher({
         className="max-h-[320px] overflow-y-auto px-2 basalt-slim-scroll"
       >
         {switcherError ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-error)]">
+          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
             {switcherError}
           </p>
         ) : displayResults.length === 0 &&
@@ -443,7 +443,7 @@ export function QuickSwitcher({
           />
         )}
         {createError && (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-error)]">
+          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
             {createError}
           </p>
         )}

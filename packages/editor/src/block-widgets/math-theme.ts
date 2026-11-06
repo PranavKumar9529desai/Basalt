@@ -6,7 +6,7 @@ import { EditorView } from "@codemirror/view";
  * Uses Basalt's `--sat-*` design tokens:
  * - `.cm-math-block` centered display math with horizontal scroll if needed
  * - `.cm-math-inline` inline math styling matching surrounding text
- * - KaTeX color overrides via `--sat-text-primary` and `--sat-state-error`
+ * - KaTeX color overrides via `--sat-text-primary` and `--sat-state-danger`
  */
 export const MATH_WIDGET_THEME = EditorView.baseTheme({
   // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
@@ -30,7 +30,7 @@ export const MATH_WIDGET_THEME = EditorView.baseTheme({
     padding: "0 0.25rem",
   },
   ".cm-math-error": {
-    color: "var(--sat-state-error, #f87171)",
+    color: "var(--sat-state-danger, #f87171)",
     fontSize: "0.85em",
     fontFamily: "var(--sat-font-mono)",
     cursor: "help",

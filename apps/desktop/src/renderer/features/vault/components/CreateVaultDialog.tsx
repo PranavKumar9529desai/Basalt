@@ -191,7 +191,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
 
           {/* Error Message */}
           {activeError && (
-            <div className="p-2.5 rounded bg-[var(--sat-state-error)]/10 border border-[var(--sat-state-error)]/30 text-[var(--sat-state-error)] text-xs">
+            <div className="p-2.5 rounded bg-[var(--sat-state-danger)]/10 border border-[var(--sat-state-danger)]/30 text-[var(--sat-state-danger)] text-xs">
               {activeError}
             </div>
           )}
@@ -215,7 +215,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
                 !trimmedParent ||
                 Boolean(validationError)
               }
-              className="bg-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-hover)] text-[var(--sat-text-inverse)]"
+              className="bg-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-strong)] text-[var(--sat-text-inverse)]"
             >
               {isSubmitting ? "Creating…" : "Create Vault"}
             </Button>

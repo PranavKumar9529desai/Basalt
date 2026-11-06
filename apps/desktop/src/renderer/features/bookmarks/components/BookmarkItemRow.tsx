@@ -126,7 +126,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => void removeBookmark(item.id)}
-          className="flex items-center gap-2 text-xs text-[var(--sat-state-error)]"
+          className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)]"
         >
           <IconTrash size={13} />
           <span>Remove bookmark</span>

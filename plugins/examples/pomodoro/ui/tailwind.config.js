@@ -12,7 +12,7 @@ export default {
           textSecondary: "var(--sat-text-secondary)",
           textMuted: "var(--sat-text-muted)",
           accent: "var(--sat-accent-primary)",
-          accentHover: "var(--sat-accent-hover)",
+          accentHover: "var(--sat-accent-strong)",
           border: "var(--sat-layout-border)",
         },
       },

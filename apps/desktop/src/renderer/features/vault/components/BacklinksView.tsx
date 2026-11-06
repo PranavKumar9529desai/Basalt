@@ -259,7 +259,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
       {linkError && (
         <p
           role="alert"
-          className="px-3 py-1 text-xs text-[var(--sat-state-error)]"
+          className="px-3 py-1 text-xs text-[var(--sat-state-danger)]"
         >
           {linkError}
         </p>
