@@ -27,14 +27,12 @@ describe("DrawingWidget navigation and interactions", () => {
     const dom = widget.toDOM(view);
     parent.appendChild(dom);
 
-    const editBtn = dom.querySelector<HTMLButtonElement>(".cm-drawing-edit-btn");
-    expect(editBtn).not.toBeNull();
-
-    editBtn?.click();
-    expect(onOpenLink).toHaveBeenCalledWith("sketch.drawing", { split: false });
-
-    editBtn?.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }));
-    expect(onOpenLink).toHaveBeenCalledWith("sketch.drawing", { split: true });
+    // The drawing embed carries no hover chrome: no pencil, no `<>` raw toggle.
+    // Clicking the drawing itself is the only affordance (see the double-click
+    // test below), which matches Obsidian's Excalidraw embed.
+    expect(dom.querySelector(".cm-drawing-edit-btn")).toBeNull();
+    expect(dom.querySelector(".cm-code-btn-toggle")).toBeNull();
+    expect(onOpenLink).not.toHaveBeenCalled();
 
     parent.remove();
     view.destroy();

@@ -4,10 +4,8 @@ import { EditorView, WidgetType } from "@codemirror/view";
 import { isDrawingPath } from "@workspace/ui";
 import { renderModeFacet } from "../preview/render-mode";
 import { drawingSvgFacet, openLinkFacet } from "../facets";
-import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
 import { createBoundedCache } from "./cache";
-import { setEmbedRawMode } from "../input/embed-state";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 
 /** Module-level SVG cache. Key = drawing target path. */
@@ -40,28 +38,9 @@ class DrawingWidget extends WidgetType {
     const wrapper = document.createElement("div");
     wrapper.className = "cm-embed-drawing";
 
-    if (this.isLive) {
-      const editBtn = document.createElement("button");
-      editBtn.className = "cm-drawing-edit-btn";
-      editBtn.title = "Open drawing in editor (Ctrl+click to open in split)";
-      editBtn.innerHTML =
-        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
-      editBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const openLink = view.state.facet(openLinkFacet);
-        openLink?.(this.path, { split: e.ctrlKey || e.metaKey });
-      });
-      wrapper.appendChild(editBtn);
-
-      const codeBtn = createCodeToggleButton(view, (v) => {
-        v.dispatch({
-          effects: setEmbedRawMode.of({ from: this.from, to: this.to }),
-          selection: { anchor: this.from },
-        });
-      });
-      wrapper.appendChild(codeBtn);
-    }
+    // No hover chrome on the drawing embed: clicking it already opens the
+    // drawing, and the widget's `<>` toggle would reveal Excalidraw JSON rather
+    // than something a reader edits. Table/asset/DQL widgets keep both buttons.
     const themeMode =
       typeof document !== "undefined"
         ? (document.documentElement.dataset.themeMode ?? "dark")
