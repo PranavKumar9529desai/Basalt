@@ -393,12 +393,12 @@ export class FloatingToolbarPlugin implements PluginValue {
         return;
       }
 
-      // If selection changed without pointer drag (keyboard selection), dismiss toolbar
-      if (update.selectionSet) {
-        const isPointer = update.transactions.some((tr) =>
-          tr.isUserEvent("select.pointer")
+      // If selection changed via keyboard navigation, dismiss toolbar
+      if (update.selectionSet && !this.isPointerDown) {
+        const isKeyboardSelection = update.transactions.some(
+          (tr) => tr.isUserEvent("select") && !tr.isUserEvent("select.pointer"),
         );
-        if (!isPointer && update.docChanged) {
+        if (isKeyboardSelection) {
           this.dom.style.display = "none";
           this.closePopover();
           return;

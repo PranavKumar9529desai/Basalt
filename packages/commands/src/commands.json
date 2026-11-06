@@ -499,6 +499,41 @@
     "icon": "IconClipboard"
   },
   {
+    "id": "editor:delete-line",
+    "name": "Delete line",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:duplicate-line-up",
+    "name": "Duplicate line up",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:duplicate-line-down",
+    "name": "Duplicate line down",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:insert-line-below",
+    "name": "Insert line below",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:select-parent-syntax",
+    "name": "Expand selection",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:select-next-occurrence",
+    "name": "Select next occurrence",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:select-all-occurrences",
+    "name": "Select all occurrences",
+    "category": "Editor"
+  },
+  {
     "id": "export:note",
     "name": "Export as PDF",
     "category": "File",

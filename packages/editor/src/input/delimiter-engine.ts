@@ -9,9 +9,13 @@ export interface DelimiterPair {
 
 const SELECTION_WRAP_PAIRS: Record<string, DelimiterPair> = {
   "(": { open: "(", close: ")" },
+  ")": { open: "(", close: ")" },
   "[": { open: "[", close: "]" },
+  "]": { open: "[", close: "]" },
   "{": { open: "{", close: "}" },
+  "}": { open: "{", close: "}" },
   "<": { open: "<", close: ">" },
+  ">": { open: "<", close: ">" },
   '"': { open: '"', close: '"' },
   "'": { open: "'", close: "'" },
   "`": { open: "`", close: "`" },
@@ -40,9 +44,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
     const { state } = view;
     const hasSelection = state.selection.ranges.some((r) => !r.empty);
 
-    // ==========================================
-    // CASE A: SELECTION WRAPPING
-    // ==========================================
+    // Case A: Selection wrapping
     if (hasSelection) {
       const pair = SELECTION_WRAP_PAIRS[text];
       if (!pair) return false;
@@ -85,25 +87,29 @@ export const delimiterEngineExtension: Extension = Prec.high(
                   { from: range.from - 1, insert: "[" },
                   { from: range.to + 1, insert: "]" },
                 ],
-                range: EditorSelection.range(range.from, range.to),
+                range: EditorSelection.range(range.from + 1, range.to + 1),
               };
             }
           }
         }
 
-        // --- Specialized Wrap 2: Multi-line code fence wrap ---
+        // Specialized Wrap 2: Multi-line code fence wrap
         if (text === "`" && doc.lineAt(range.from).number !== doc.lineAt(range.to).number) {
           const startLine = doc.lineAt(range.from);
           const endLine = doc.lineAt(range.to);
+          const effectiveEndLine =
+            endLine.from === range.to && range.to > range.from
+              ? doc.lineAt(range.to - 1)
+              : endLine;
           handledAny = true;
           return {
             changes: [
               { from: startLine.from, insert: "```\n" },
-              { from: endLine.to, insert: "\n```" },
+              { from: effectiveEndLine.to, insert: "\n```" },
             ],
             range: EditorSelection.range(
               startLine.from + 4,
-              endLine.to + 4,
+              effectiveEndLine.to + 4,
             ),
           };
         }
@@ -138,9 +144,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return false;
     }
 
-    // ==========================================
-    // CASE B: COLLAPSED CURSOR AUTO-PAIRING & SKIP-OVER
-    // ==========================================
+    // Case B: Collapsed cursor auto-pairing & skip-over
     // Let native closeBrackets() handle plain parens, braces, and quotes
     if (text === "(" || text === "{" || text === '"' || text === "'") {
       return false;
@@ -228,62 +232,28 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // 5. Single markdown delimiter auto-pairing at empty cursor
-    if (text === "`") {
-      // If typing inside already closed pair: `|`
+    // 5. Delimiter auto-pairing at empty cursor
+    const EMPTY_PAIR_INSERTS: Record<
+      string,
+      { insert: string; cursorOffset: number }
+    > = {
+      "`": { insert: "``", cursorOffset: 1 },
+      "~": { insert: "~~~~", cursorOffset: 2 },
+      "=": { insert: "====", cursorOffset: 2 },
+      $: { insert: "$$", cursorOffset: 1 },
+      "*": { insert: "**", cursorOffset: 1 },
+      _: { insert: "__", cursorOffset: 1 },
+    };
+
+    const pairConfig = EMPTY_PAIR_INSERTS[text];
+    if (pairConfig) {
       view.dispatch({
-        changes: { from, to, insert: "``" },
-        selection: EditorSelection.cursor(from + 1),
+        changes: { from, to, insert: pairConfig.insert },
+        selection: EditorSelection.cursor(from + pairConfig.cursorOffset),
         userEvent: "input.type",
       });
       return true;
     }
-
-    if (text === "~") {
-      view.dispatch({
-        changes: { from, to, insert: "~~~~" },
-        selection: EditorSelection.cursor(from + 2),
-        userEvent: "input.type",
-      });
-      return true;
-    }
-
-    if (text === "=") {
-      view.dispatch({
-        changes: { from, to, insert: "====" },
-        selection: EditorSelection.cursor(from + 2),
-        userEvent: "input.type",
-      });
-      return true;
-    }
-
-    if (text === "$") {
-      view.dispatch({
-        changes: { from, to, insert: "$$" },
-        selection: EditorSelection.cursor(from + 1),
-        userEvent: "input.type",
-      });
-      return true;
-    }
-
-    if (text === "*") {
-      view.dispatch({
-        changes: { from, to, insert: "**" },
-        selection: EditorSelection.cursor(from + 1),
-        userEvent: "input.type",
-      });
-      return true;
-    }
-
-    if (text === "_") {
-      view.dispatch({
-        changes: { from, to, insert: "__" },
-        selection: EditorSelection.cursor(from + 1),
-        userEvent: "input.type",
-      });
-      return true;
-    }
-
     return false;
   })
 );

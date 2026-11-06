@@ -58,5 +58,30 @@
     "key": "CmdOrCtrl+Enter",
     "command": "tasks:toggle",
     "when": "editorFocused"
+  },
+  {
+    "key": "CmdOrCtrl+D",
+    "command": "editor:select-next-occurrence",
+    "when": "editorFocused"
+  },
+  {
+    "key": "CmdOrCtrl+Shift+L",
+    "command": "editor:select-all-occurrences",
+    "when": "editorFocused"
+  },
+  {
+    "key": "CmdOrCtrl+Shift+K",
+    "command": "editor:delete-line",
+    "when": "editorFocused"
+  },
+  {
+    "key": "Shift+Alt+ArrowUp",
+    "command": "editor:duplicate-line-up",
+    "when": "editorFocused"
+  },
+  {
+    "key": "Shift+Alt+ArrowDown",
+    "command": "editor:duplicate-line-down",
+    "when": "editorFocused"
   }
 ]
