@@ -289,3 +289,38 @@ Not "the code looks cleaner". These:
    differ more than they look).
 4. **Which R-item is worth dropping** if you want a smaller diff this round — my vote:
    R5 (menus), because it is the least measurable of the five.
+
+---
+
+## 9. Outcome so far (measured)
+
+| Signal | Before | After | Notes |
+| --- | --- | --- | --- |
+| `knip` unused files | 34 (unconfigured) | **3** | remaining 3 are the Rust addon entry chain knip cannot follow |
+| `knip` unused exports | 177 | **22** | 146 specifiers trimmed, 63 blocks deleted, 142 de-exported |
+| `knip` unused types | 145 | **11** | |
+| Renderer non-test files | 473 | **472** | 2 deleted, 1 spinner added |
+| Renderer non-test lines | 57,074 | **56,973** | net −101 despite ~200 lines of new tested primitives |
+
+The line target in §7 (<55,000) is **not met**, and cannot be by R1/R3/R4:
+those were surface and duplication fixes. The two items that actually delete
+hundreds of lines are R2 (overlay host) and the remaining unreferenced
+declarations, and R2 is gated on a TTI probe.
+
+### Status per workstream
+
+| Item | Status |
+| --- | --- |
+| R1 detector + deletions | **done** — `knip.json`, 3 files, 1 dep, 269 dead specifiers/blocks/declarations |
+| R3 `useListKeyboardNav` | **done (logic half)** — hook + 5 tests, both pickers migrated |
+| R3 `PickerModal` shell | **not done** — visual merge of two dialogs, needs eyes on the surfaces |
+| R4 `Spinner` | **done** — 3 identical ring spinners |
+| R4 `SearchInput` | **rejected** — 6 boxes differ by height/background/border/icon offset; a primitive would be overridden by every caller |
+| R5 menus as data | **not done** — least measurable item; still the one I would drop |
+| R6 helper sweep | **rejected** — `escapeHtml` exists once; `normalizePath` has different semantics than the call sites |
+| R2 overlay host | **deferred** — touches boot; needs a before/after TTI probe |
+
+Remaining unreferenced declarations (34 at time of writing, 22 exports + 11 types
+after the trim) need a per-symbol decision, not a rule: each is either dead code to
+delete or an API we intend to keep. That is the next cheap pass if the line count
+still matters.
