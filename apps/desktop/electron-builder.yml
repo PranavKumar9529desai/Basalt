@@ -41,3 +41,17 @@ linux:
   category: Utility
   maintainer: Basalt
   icon: build/icon.png
+win:
+  # Mark-only .ico (16…256). The wordmark lockup must never be used as an app
+  # icon: Windows renders it in a 16px shortcut square where the text is
+  # unreadable. Regenerate from `assets/branding/basalt-mark-transparent.png`.
+  icon: build/icon.ico
+  target:
+    - nsis
+mac:
+  # Source is build/icon.png (512² mark); electron-builder converts it to the
+  # .icns it needs. No committed .icns: ImageMagick has no ICNS encoder.
+  icon: build/icon.png
+  target:
+    - dmg
+    - zip

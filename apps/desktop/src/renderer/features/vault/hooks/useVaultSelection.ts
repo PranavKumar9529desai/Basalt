@@ -1,5 +1,5 @@
 import type { FileNode } from "@workspace/ui/components/file-tree";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { FlatTreeNode } from "../types";
 
 export interface VaultSelectionApi {
@@ -36,9 +36,13 @@ export function useVaultSelectionState(): VaultSelectionApi {
   }, []);
 
   const selectOne = useCallback((id: string) => {
-    setSelectedIds(new Set([id]));
-    setAnchorId(id);
-    setFocusedId(id);
+    // Reveal targets the already-selected row on every navigation; rewriting
+    // the same set would re-render the shell for no change.
+    setSelectedIds((prev) =>
+      prev.size === 1 && prev.has(id) ? prev : new Set([id]),
+    );
+    setAnchorId((prev) => (prev === id ? prev : id));
+    setFocusedId((prev) => (prev === id ? prev : id));
   }, []);
 
   const handleSelect = useCallback(
@@ -88,14 +92,26 @@ export function useVaultSelectionState(): VaultSelectionApi {
     [anchorId, selectedIds],
   );
 
-  return {
-    selectedIds,
-    anchorId,
-    focusedId,
-    handleSelect,
-    setSelection,
-    selectOne,
-    clearSelection,
-    setFocusedId,
-  };
+  return useMemo(
+    () => ({
+      selectedIds,
+      anchorId,
+      focusedId,
+      handleSelect,
+      setSelection,
+      selectOne,
+      clearSelection,
+      setFocusedId,
+    }),
+    [
+      selectedIds,
+      anchorId,
+      focusedId,
+      handleSelect,
+      setSelection,
+      selectOne,
+      clearSelection,
+      setFocusedId,
+    ],
+  );
 }

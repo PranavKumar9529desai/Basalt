@@ -1,7 +1,7 @@
 import { invoke } from "@workspace/platform";
 import { useRouter } from "@tanstack/react-router";
 import type { FileNode } from "@workspace/ui/components/file-tree";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useDeleteFlow } from "../lib/deleteFlow";
 import type { BootResult, CreateNoteResult } from "../types";
 
@@ -22,10 +22,7 @@ export interface UseVaultMutationsReturn {
   // Ghost / inline creation
   ghostNode: GhostNode | null;
   createNoteInline: (opts?: { parentPath?: string; depth?: number }) => void;
-  createFolderInline: (opts?: {
-    parentPath?: string;
-    depth?: number;
-  }) => void;
+  createFolderInline: (opts?: { parentPath?: string; depth?: number }) => void;
   clearGhost: () => void;
   // Inline rename (tree context-menu)
   /**
@@ -80,7 +77,9 @@ export interface UseVaultMutationsOptions {
   onSwitchVault: (path: string) => Promise<boolean>;
 }
 
-export function useVaultMutations({ onSwitchVault }: UseVaultMutationsOptions): UseVaultMutationsReturn {
+export function useVaultMutations({
+  onSwitchVault,
+}: UseVaultMutationsOptions): UseVaultMutationsReturn {
   const router = useRouter();
   const [ghostNode, setGhostNode] = useState<GhostNode | null>(null);
   const [renamingNode, setRenamingNode] = useState<GhostNode | null>(null);
@@ -128,7 +127,6 @@ export function useVaultMutations({ onSwitchVault }: UseVaultMutationsOptions): 
       setIsIndexing(false);
     }
   }, [onSwitchVault]);
-
 
   const reindexVault = useCallback(async () => {
     try {
@@ -318,44 +316,83 @@ export function useVaultMutations({ onSwitchVault }: UseVaultMutationsOptions): 
     [],
   );
 
-  return {
-    ghostNode,
-    createNoteInline,
-    createFolderInline,
-    clearGhost,
-    renamingNode,
-    startRename,
-    clearRename,
-    createNote,
-    createUntitledNote,
-    createUntitledCanvas,
-    createUntitledDrawing,
-    createUntitledKanban,
-    createUntitledCalendar,
-    createFolder,
-    movePaths,
-    isDeleteConfirmOpen,
-    setDeleteConfirmOpen,
-    pendingDeletePaths,
-    pendingDeletePath,
-    pendingDeleteNames,
-    pendingDeleteName:
-      pendingDeleteName ??
-      (pendingDeleteNames.length > 1
-        ? `${pendingDeleteNames.length} items`
-        : (pendingDeleteNames[0] ?? "")),
-    requestDelete,
-    requestDeleteMany,
-    confirmDelete,
-    isIndexing,
-    status,
-    setStatus,
-    pickAndSetVault,
-    reindexVault,
-    createNewVault,
-    getDefaultVaultParent,
-    pickVaultParent,
-    error,
-    isLoading,
-  };
+  // Published into `useVaultUiStore`: stable identity keeps dock views asleep.
+  return useMemo(
+    () => ({
+      ghostNode,
+      createNoteInline,
+      createFolderInline,
+      clearGhost,
+      renamingNode,
+      startRename,
+      clearRename,
+      createNote,
+      createUntitledNote,
+      createUntitledCanvas,
+      createUntitledDrawing,
+      createUntitledKanban,
+      createUntitledCalendar,
+      createFolder,
+      movePaths,
+      isDeleteConfirmOpen,
+      setDeleteConfirmOpen,
+      pendingDeletePaths,
+      pendingDeletePath,
+      pendingDeleteNames,
+      pendingDeleteName:
+        pendingDeleteName ??
+        (pendingDeleteNames.length > 1
+          ? `${pendingDeleteNames.length} items`
+          : (pendingDeleteNames[0] ?? "")),
+      requestDelete,
+      requestDeleteMany,
+      confirmDelete,
+      isIndexing,
+      status,
+      setStatus,
+      pickAndSetVault,
+      reindexVault,
+      createNewVault,
+      getDefaultVaultParent,
+      pickVaultParent,
+      error,
+      isLoading,
+    }),
+    [
+      ghostNode,
+      createNoteInline,
+      createFolderInline,
+      clearGhost,
+      renamingNode,
+      startRename,
+      clearRename,
+      createNote,
+      createUntitledNote,
+      createUntitledCanvas,
+      createUntitledDrawing,
+      createUntitledKanban,
+      createUntitledCalendar,
+      createFolder,
+      movePaths,
+      isDeleteConfirmOpen,
+      setDeleteConfirmOpen,
+      pendingDeletePaths,
+      pendingDeletePath,
+      pendingDeleteNames,
+      pendingDeleteName,
+      requestDelete,
+      requestDeleteMany,
+      confirmDelete,
+      isIndexing,
+      status,
+      setStatus,
+      pickAndSetVault,
+      reindexVault,
+      createNewVault,
+      getDefaultVaultParent,
+      pickVaultParent,
+      error,
+      isLoading,
+    ],
+  );
 }

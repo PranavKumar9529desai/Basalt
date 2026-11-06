@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { FlatTreeNode } from "../types";
 
 type VaultContextTargetKind = "file" | "folder" | "root";
@@ -56,11 +56,14 @@ export function useVaultContextMenuState(): VaultContextMenuApi {
     setMenuState({ anchor: null, target: null, isMultiSelect: false });
   }, []);
 
-  return {
-    menuState,
-    isOpen: menuState.target !== null,
-    openForNode,
-    openForRoot,
-    closeMenu,
-  };
+  return useMemo(
+    () => ({
+      menuState,
+      isOpen: menuState.target !== null,
+      openForNode,
+      openForRoot,
+      closeMenu,
+    }),
+    [menuState, openForNode, openForRoot, closeMenu],
+  );
 }

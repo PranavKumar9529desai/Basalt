@@ -299,12 +299,15 @@ def generate_icons(emblem):
         str(ico_path)
     ], check=True)
 
-    # ICNS for macOS:
+    # ICNS for macOS. Only emitted when a real ICNS encoder exists: ImageMagick
+    # has no ICNS coder and silently writes PNG bytes under a .icns name, which
+    # electron-builder then fails to read. Otherwise build/icon.png is the mac
+    # source — electron-builder converts it itself.
     icns_path = APP_ICONS / "icon.icns"
     if subprocess.run(['which', 'png2icns'], capture_output=True).returncode == 0:
         subprocess.run(['png2icns', str(icns_path), str(icon_512)], check=True)
     else:
-        subprocess.run(['magick', str(icon_512), str(icns_path)], check=True)
+        icns_path.unlink(missing_ok=True)
 
     # Web public favicons:
     subprocess.run(['magick', str(emblem), '-resize', '32x32', str(RENDERER_PUBLIC / "favicon.png")], check=True)

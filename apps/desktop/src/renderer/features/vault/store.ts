@@ -124,9 +124,16 @@ export const useVaultTreeStore = create<VaultTreeState>((set) => ({
     }),
 
   setOpenFolders: (folders) =>
-    set({
-      openFolders:
-        folders instanceof Set ? folders : new Set(folders),
+    set((state) => {
+      const next = folders instanceof Set ? folders : new Set<string>(folders);
+      const current = state.openFolders;
+      if (
+        next.size === current.size &&
+        [...next].every((folder) => current.has(folder))
+      ) {
+        return state;
+      }
+      return { openFolders: next };
     }),
 
   toggleFolder: (path) =>
@@ -144,16 +151,22 @@ export const useVaultTreeStore = create<VaultTreeState>((set) => ({
     set((state) => {
       if (!path) return state;
       const parts = segmentsOf(path);
-      const next = new Set(state.openFolders);
+      let next: Set<string> | null = null;
       let acc = "";
       for (const part of parts) {
         acc = acc ? `${acc}/${part}` : part;
+        // Check the pending set once it exists, so a path whose ancestors are
+        // all open never allocates — revealing the active note runs on every
+        // navigation and a rewrite would wake every tree subscriber.
+        if ((next ?? state.openFolders).has(acc)) continue;
+        next ??= new Set(state.openFolders);
         next.add(acc);
       }
-      return { openFolders: next };
+      return next ? { openFolders: next } : state;
     }),
 
-  setSortOrder: (sortOrder) => set({ sortOrder }),
+  setSortOrder: (sortOrder) =>
+    set((state) => (state.sortOrder === sortOrder ? state : { sortOrder })),
 
   resetTree: () =>
     set({

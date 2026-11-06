@@ -20,23 +20,21 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import { dirname } from "@workspace/ui";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import {
   setSetting,
   useSetting,
   type FileSortOrder,
 } from "../../features/settings";
-import { SORT_OPTIONS, useVaultNode } from "../../features/vault";
+import { SORT_OPTIONS } from "../../features/vault";
 import { useVaultTree, useVaultUiStore } from "../../shared";
 import { useActiveNoteStore } from "../../features/editor";
 
 export function FileExplorerToolbar() {
   const controller = useVaultUiStore((s) => s.controller);
   const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
-  const { openFolders, expandAll, collapseAll, openFolder, sortOrder, setSortOrder } =
+  const { openFolders, expandAll, collapseAll, sortOrder, setSortOrder } =
     useVaultTree();
-  const activeNode = useVaultNode(activeNotePath);
 
   const currentSortOrder = (useSetting("fileSortOrder") ??
     sortOrder ??
@@ -44,21 +42,22 @@ export function FileExplorerToolbar() {
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
 
   const revealActiveFile = useCallback(() => {
-    if (!activeNode || !controller) return;
+    if (!activeNotePath) return;
+    controller?.selectNode(activeNotePath);
+  }, [activeNotePath, controller]);
 
-    const parentDir = dirname(activeNode.path);
-    if (parentDir) {
-      openFolder(parentDir);
-    }
-    controller.selectNode(activeNode.path);
-  }, [activeNode, openFolder, controller]);
-
-  // Keep tree node revealed when auto-reveal mode is active
+  // Ref-read so the effect fires on navigation only: re-running `selectNode`
+  // when the controller identity changed fed the shell render back into
+  // itself ("Maximum update depth exceeded").
+  const revealRef = useRef(revealActiveFile);
+  useEffect(() => {
+    revealRef.current = revealActiveFile;
+  }, [revealActiveFile]);
   useEffect(() => {
     if (autoReveal && activeNotePath) {
-      revealActiveFile();
+      revealRef.current();
     }
-  }, [autoReveal, activeNotePath, revealActiveFile]);
+  }, [autoReveal, activeNotePath]);
 
   // The toolbar is inert until the shell has published the controller.
   if (!controller) return null;

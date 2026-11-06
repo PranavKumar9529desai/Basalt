@@ -68,7 +68,9 @@ export interface UseVaultTreeReturn {
  */
 export function useVaultTree(
   initialOpenFolders?: string[] | Set<string>,
-  initialSortOrder: FileSortOrder = "name-asc",
+  /** Persisted preference; only the shell that owns the workspace passes it.
+   *  Other consumers must not seed, or their defaults overwrite it on mount. */
+  initialSortOrder?: FileSortOrder,
 ): UseVaultTreeReturn {
   const sortOrder = useVaultTreeStore((s) => s.sortOrder);
   const setSortOrder = useVaultTreeStore((s) => s.setSortOrder);
@@ -79,7 +81,9 @@ export function useVaultTree(
   useLayoutEffect(() => {
     if (didSeedSortRef.current) return;
     didSeedSortRef.current = true;
-    if (initialSortOrder !== sortOrder) setSortOrder(initialSortOrder);
+    if (initialSortOrder && initialSortOrder !== sortOrder) {
+      setSortOrder(initialSortOrder);
+    }
   }, [initialSortOrder, setSortOrder, sortOrder]);
 
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
@@ -122,13 +126,19 @@ export function useVaultTree(
     setOpenFolders(new Set());
   }, [setOpenFolders]);
 
-  const toggleFolder = useCallback((relPath: string) => {
-    toggleFolderStore(relPath);
-  }, [toggleFolderStore]);
+  const toggleFolder = useCallback(
+    (relPath: string) => {
+      toggleFolderStore(relPath);
+    },
+    [toggleFolderStore],
+  );
 
-  const openFolder = useCallback((relPath: string) => {
-    openFolderStore(relPath);
-  }, [openFolderStore]);
+  const openFolder = useCallback(
+    (relPath: string) => {
+      openFolderStore(relPath);
+    },
+    [openFolderStore],
+  );
 
   const refreshTree = useCallback(async () => {
     await refreshVaultTree();

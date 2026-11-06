@@ -13,12 +13,12 @@
  * The shell owns writing; views own reading.
  */
 import { create } from "zustand";
+import { shallow } from "zustand/shallow";
 import type {
   UseVaultControllerReturn,
   UseVaultMutationsReturn,
   VaultSelectionApi,
 } from "../features/vault";
-
 
 export interface VaultUiState {
   /** Absolute path of the active vault; the shell publishes it on switch. */
@@ -50,13 +50,13 @@ export const useVaultUiStore = create<VaultUiState>((set) => ({
 
   publish: (next) =>
     set((state) => {
-      // Keep identity stable when nothing changed: the shell re-runs this
-      // effect on every render, and a fresh object would wake every subscriber.
+      // Compare one level deep: producers return fresh literals every render,
+      // and republishing identical members re-arms the effects views close over.
       if (
         state.vaultPath === next.vaultPath &&
-        state.controller === next.controller &&
-        state.mutations === next.mutations &&
-        state.selection === next.selection
+        shallow(state.controller, next.controller) &&
+        shallow(state.mutations, next.mutations) &&
+        shallow(state.selection, next.selection)
       ) {
         return state;
       }

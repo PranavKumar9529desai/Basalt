@@ -59,7 +59,11 @@ export function OverflowMenu({
           </Button>
         }
       />
-      <PopoverContent align="end" sideOffset={4} className="w-72 overflow-hidden rounded-lg p-1">
+      <PopoverContent
+        align="end"
+        sideOffset={4}
+        className="w-72 overflow-hidden rounded-lg p-1"
+      >
         {hasActions && (
           <div className="border-b border-[var(--sat-layout-border)] p-1 mb-1">
             {(actions ?? []).map((action) => (
@@ -93,28 +97,38 @@ export function OverflowMenu({
             )}
           </div>
         )}
-        {tabs.length > 0 ? tabs.map((tab) => (
-          <Button
-            key={tab.id}
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              onSelectTab?.(tab.id);
-              setOpen(false);
-            }}
-            className={cn(
-              "w-full justify-start cursor-pointer",
-              tab.isActive && "bg-[var(--sat-accent-primary)]/10 text-[var(--sat-accent-primary)]",
-            )}
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-left">
-              {tab.icon ?? (tab.isFile ? <FileIcon /> : null)}
-              <span className="truncate">{tab.title}</span>
-            </span>
-            {tab.isDirty && <span aria-hidden="true" className="ml-2 inline-block h-1.5 w-1.5 rounded-full shrink-0 bg-[var(--sat-accent-primary)]" />}
-          </Button>
-        )) : (
-          <div className="px-3 py-4 text-center text-xs text-[var(--sat-text-muted)]">No open tabs</div>
+        {tabs.length > 0 ? (
+          tabs.map((tab) => (
+            <Button
+              key={tab.id}
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                onSelectTab?.(tab.id);
+                setOpen(false);
+              }}
+              className={cn(
+                "w-full justify-start cursor-pointer",
+                tab.isActive &&
+                  "bg-[var(--sat-accent-primary)]/10 text-[var(--sat-accent-primary)]",
+              )}
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-left">
+                {tab.icon ?? tab.menuIcon ?? (tab.isFile ? <FileIcon /> : null)}
+                <span className="truncate">{tab.title}</span>
+              </span>
+              {tab.isDirty && (
+                <span
+                  aria-hidden="true"
+                  className="ml-2 inline-block h-1.5 w-1.5 rounded-full shrink-0 bg-[var(--sat-accent-primary)]"
+                />
+              )}
+            </Button>
+          ))
+        ) : (
+          <div className="px-3 py-4 text-center text-xs text-[var(--sat-text-muted)]">
+            No open tabs
+          </div>
         )}
       </PopoverContent>
     </Popover>

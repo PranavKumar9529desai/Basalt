@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState, Suspense } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  Suspense,
+} from "react";
 import type { ComponentType } from "react";
 import { viewRegistry, ViewServicesProvider } from "@workspace/views";
 import type { ViewProps } from "@workspace/views";
@@ -32,6 +39,7 @@ import {
 } from "../shared";
 import { markInitialMountComplete } from "../shared/routerInvalidator";
 import { useActiveNoteStore } from "../features/editor";
+import { useSetting } from "../features/settings";
 import type { UseVaultMutationsReturn } from "../features/vault";
 import {
   createNoteFromQuery,
@@ -74,7 +82,7 @@ export function WorkspaceLayout({
   }, []);
   // The shell is the composition layer: it owns the one vault-tree instance and
   // the one controller, then publishes them for registry-mounted views.
-  const tree = useVaultTree(initialOpenFolders);
+  const tree = useVaultTree(initialOpenFolders, useSetting("fileSortOrder"));
   const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
   const closeTabForWorkspace = useTabsStore((s) => s.closeTab);
   const editorInterface = useMemo(
@@ -127,11 +135,7 @@ export function WorkspaceLayout({
       openNote,
       createNoteFromQuery,
     }),
-    [
-      tree,
-      workspace,
-      vaultPath,
-    ],
+    [tree, workspace, vaultPath],
   );
   usePublishVaultUi(vaultPath, workspace);
   useRecentsTracking();
@@ -141,9 +145,7 @@ export function WorkspaceLayout({
   // (Obsidian stamps mod-top-left-space / mod-top-right-space on the edge
   // groups). Selected as ids so a split/close re-renders the bars, while dock
   // collapse or tab churn does not.
-  const bandEdges = useTabsStore(
-    useShallow((s) => bandEdgePaneIds(s.root)),
-  );
+  const bandEdges = useTabsStore(useShallow((s) => bandEdgePaneIds(s.root)));
 
   const activateTab = useTabsStore((s) => s.activateTab);
   const closeTab = useTabsStore((s) => s.closeTab);
@@ -168,7 +170,8 @@ export function WorkspaceLayout({
 
   useEffect(() => {
     setTaskContext({
-      getActivePath: () => useActiveNoteStore.getState().activeNote?.path ?? null,
+      getActivePath: () =>
+        useActiveNoteStore.getState().activeNote?.path ?? null,
     });
   }, []);
   const previewDeps = usePreviewDeps(ws, viewServices);
@@ -294,12 +297,7 @@ export function WorkspaceLayout({
         </div>
       );
     },
-    [
-      viewServices,
-      ws.renameNote,
-      ws.revealFolder,
-      renderTopBar,
-    ],
+    [viewServices, ws.renameNote, ws.revealFolder, renderTopBar],
   );
 
   // Primitive id only: subscribing to `s.root` would re-render the whole
@@ -347,7 +345,8 @@ export function WorkspaceLayout({
           onCreateNote={ws.createNoteFromQuery}
           previewDeps={previewDeps}
           taskModal={{
-            getActivePath: () => useActiveNoteStore.getState().activeNote?.path ?? null,
+            getActivePath: () =>
+              useActiveNoteStore.getState().activeNote?.path ?? null,
           }}
           vaultPath={ws.vaultPath}
         />

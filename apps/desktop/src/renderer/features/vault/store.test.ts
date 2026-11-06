@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useIndexingStore, useVaultModalStore } from "./store";
+import {
+  useIndexingStore,
+  useVaultModalStore,
+  useVaultTreeStore,
+} from "./store";
 
 describe("useVaultModalStore", () => {
   it("manages recovery and switcher modal visibility", () => {
     useVaultModalStore.getState().openRecovery("/path/to/note.md");
     expect(useVaultModalStore.getState().isRecoveryOpen).toBe(true);
-    expect(useVaultModalStore.getState().recoveryPath).toBe(
-      "/path/to/note.md",
-    );
+    expect(useVaultModalStore.getState().recoveryPath).toBe("/path/to/note.md");
 
     useVaultModalStore.getState().closeRecovery();
     expect(useVaultModalStore.getState().isRecoveryOpen).toBe(false);
@@ -94,5 +96,26 @@ describe("useIndexingStore", () => {
     const state = useIndexingStore.getState();
     expect(state.isIndexing).toBe(false);
     expect(state.isComplete).toBe(false);
+  });
+});
+
+describe("useVaultTreeStore", () => {
+  beforeEach(() => {
+    useVaultTreeStore.getState().resetTree();
+  });
+
+  it("keeps state identity when opening a folder whose ancestors are already open", () => {
+    useVaultTreeStore.getState().openFolder("dir/nested");
+    const opened = useVaultTreeStore.getState();
+    expect([...opened.openFolders].sort()).toEqual(["dir", "dir/nested"]);
+
+    useVaultTreeStore.getState().openFolder("dir/nested");
+    expect(useVaultTreeStore.getState()).toBe(opened);
+  });
+
+  it("keeps state identity when setting the sort order it already has", () => {
+    const before = useVaultTreeStore.getState();
+    useVaultTreeStore.getState().setSortOrder(before.sortOrder);
+    expect(useVaultTreeStore.getState()).toBe(before);
   });
 });

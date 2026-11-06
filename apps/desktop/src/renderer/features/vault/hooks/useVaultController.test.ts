@@ -320,9 +320,7 @@ describe("useVaultController", () => {
   });
 
   describe("handleCommitEdit", () => {
-    const fileNode = (
-      parentPath: string,
-    ): FileNode & { parentPath?: string } =>
+    const fileNode = (parentPath: string): FileNode & { parentPath?: string } =>
       ({
         id: "x",
         name: "x",
@@ -387,6 +385,15 @@ describe("useVaultController", () => {
     act(() => result.current.selectNode("dir"));
     expect(openFolder).toHaveBeenCalledWith("dir");
     expect([...result.current.selection.selectedIds]).toEqual(["dir"]);
+  });
+
+  it("reveals a note by opening its folder, never the note path as a folder", () => {
+    const note = node("dir/a.md", "file", 1);
+    const { result, openFolder } = setup({ treeNodes: [note] });
+    act(() => result.current.selectNode("dir/a.md"));
+    expect(openFolder).toHaveBeenCalledWith("dir");
+    expect(openFolder).not.toHaveBeenCalledWith("dir/a.md");
+    expect([...result.current.selection.selectedIds]).toEqual(["dir/a.md"]);
   });
 
   describe("onTreeFolderToggle", () => {

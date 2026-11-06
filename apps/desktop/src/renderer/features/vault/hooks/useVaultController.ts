@@ -1,3 +1,4 @@
+import { dirname } from "@workspace/ui";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { FlatTreeNode } from "../types";
@@ -119,7 +120,8 @@ export function useVaultController(
   const lastFileClickRef = useRef<{ path: string; atMs: number } | null>(null);
   const indexedNode = useVaultNode(editor.selected?.path);
   const selectedNode = useMemo(
-    () => indexedNode ?? treeNodes.find((n) => n.path === editor.selected?.path),
+    () =>
+      indexedNode ?? treeNodes.find((n) => n.path === editor.selected?.path),
     [indexedNode, treeNodes, editor.selected],
   );
   const deriveParentContext = useCallback(
@@ -167,7 +169,13 @@ export function useVaultController(
     (relPath: string) => {
       const target = findVaultNode(relPath, treeNodes);
       if (!target) return;
-      openFolder(relPath);
+      // `relPath` is a file: the parent folder is what needs opening.
+      if (target.kind === "folder") {
+        openFolder(target.path);
+      } else {
+        const parent = dirname(target.path);
+        if (parent) openFolder(parent);
+      }
       selectOne(target.path);
     },
     [openFolder, selectOne, treeNodes],
@@ -209,14 +217,7 @@ export function useVaultController(
         treeNodes,
         onRenameNode,
       }),
-    [
-      mutations,
-      openFolder,
-      refreshTree,
-      editor,
-      treeNodes,
-      onRenameNode,
-    ],
+    [mutations, openFolder, refreshTree, editor, treeNodes, onRenameNode],
   );
   const {
     onMenuRename,
@@ -287,36 +288,71 @@ export function useVaultController(
       lastFileClickRef,
     ],
   );
-  return {
-    createNoteInstant,
-    createCanvasInstant,
-    createDrawingInstant,
-    createKanbanInstant,
-    createCalendarInstant,
-    startFolderInline,
-    cutIds,
-    canPasteToMenuTarget,
-    isMultiSelectContextMenu: contextMenu.menuState.isMultiSelect,
-    handleCommitEdit,
-    handleCancelEdit,
-    handleCommitRename,
-    handleCancelRename,
-    handleConfirmDelete,
-    handleDeleteFromCommands,
-    onTreeFileClick,
-    onTreeFolderToggle,
-    onTreeContextMenu,
-    onTreeBackgroundContextMenu,
-    selectNode,
-    onMenuNewNote,
-    onMenuNewFolder,
-    onMenuCut,
-    onMenuPaste,
-    onMenuRename,
-    onMenuDelete,
-    onCopyPath,
-    onCopyAs,
-    selection,
-    contextMenu,
-  };
+  // Stable identity: views close over these methods; a new object per render
+  // re-arms their effects (auto-reveal re-enters the shell forever).
+  return useMemo(
+    () => ({
+      createNoteInstant,
+      createCanvasInstant,
+      createDrawingInstant,
+      createKanbanInstant,
+      createCalendarInstant,
+      startFolderInline,
+      cutIds,
+      canPasteToMenuTarget,
+      isMultiSelectContextMenu: contextMenu.menuState.isMultiSelect,
+      handleCommitEdit,
+      handleCancelEdit,
+      handleCommitRename,
+      handleCancelRename,
+      handleConfirmDelete,
+      handleDeleteFromCommands,
+      onTreeFileClick,
+      onTreeFolderToggle,
+      onTreeContextMenu,
+      onTreeBackgroundContextMenu,
+      selectNode,
+      onMenuNewNote,
+      onMenuNewFolder,
+      onMenuCut,
+      onMenuPaste,
+      onMenuRename,
+      onMenuDelete,
+      onCopyPath,
+      onCopyAs,
+      selection,
+      contextMenu,
+    }),
+    [
+      createNoteInstant,
+      createCanvasInstant,
+      createDrawingInstant,
+      createKanbanInstant,
+      createCalendarInstant,
+      startFolderInline,
+      cutIds,
+      canPasteToMenuTarget,
+      contextMenu,
+      handleCommitEdit,
+      handleCancelEdit,
+      handleCommitRename,
+      handleCancelRename,
+      handleConfirmDelete,
+      handleDeleteFromCommands,
+      onTreeFileClick,
+      onTreeFolderToggle,
+      onTreeContextMenu,
+      onTreeBackgroundContextMenu,
+      selectNode,
+      onMenuNewNote,
+      onMenuNewFolder,
+      onMenuCut,
+      onMenuPaste,
+      onMenuRename,
+      onMenuDelete,
+      onCopyPath,
+      onCopyAs,
+      selection,
+    ],
+  );
 }

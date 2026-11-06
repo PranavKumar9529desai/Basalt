@@ -4,6 +4,8 @@ export interface TabItemData {
   id: string;
   title: string;
   icon?: ReactNode;
+  /** Dropdown-only icon for tabs whose strip renders none (`view://` panes). */
+  menuIcon?: ReactNode;
   isFile?: boolean;
   isActive?: boolean;
   isDirty?: boolean;

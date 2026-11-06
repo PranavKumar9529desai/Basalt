@@ -1,6 +1,7 @@
 import { TabsBar as UITabsBar } from "@workspace/ui/components/tabs";
 import type { OverflowMenuAction } from "@workspace/ui/components/tabs/OverflowMenu";
 import { cn } from "@workspace/ui/lib/utils";
+import { viewRegistry } from "@workspace/views";
 import {
   type DragEvent,
   type PointerEvent,
@@ -83,22 +84,32 @@ export function TabsBar({
   const hoverTarget = tabDnD.dragState?.hoverTarget ?? null;
   const tabsBarTabs = useMemo(
     () =>
-      tabRefs.map((tab) => ({
-        id: tab.id,
-        title: tab.title,
-        isActive: activeTabId === tab.id,
-        isFile: !tab.path.startsWith("view://"),
-        isDirty: tab.isDirty,
-        isPinned: tab.isPinned,
-        isPreview: tab.isPreview,
-        canClose: true,
-        dropEdge:
-          hoverTarget?.kind === "tab" &&
-          hoverTarget.paneId === resolvedPaneId &&
-          hoverTarget.tabId === tab.id
-            ? hoverTarget.edge
-            : undefined,
-      })),
+      tabRefs.map((tab) => {
+        const viewType = tab.path.startsWith("view://")
+          ? tab.path.slice("view://".length)
+          : null;
+        const ViewIcon = viewType
+          ? viewRegistry.get(viewType)?.icon
+          : undefined;
+        return {
+          id: tab.id,
+          title: tab.title,
+          isActive: activeTabId === tab.id,
+          isFile: viewType === null,
+          // The strip shows no icons; pane views have no file to derive one.
+          menuIcon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
+          isDirty: tab.isDirty,
+          isPinned: tab.isPinned,
+          isPreview: tab.isPreview,
+          canClose: true,
+          dropEdge:
+            hoverTarget?.kind === "tab" &&
+            hoverTarget.paneId === resolvedPaneId &&
+            hoverTarget.tabId === tab.id
+              ? hoverTarget.edge
+              : undefined,
+        };
+      }),
     [tabRefs, activeTabId, hoverTarget, resolvedPaneId],
   );
   const onTabPointerDown = useCallback(
