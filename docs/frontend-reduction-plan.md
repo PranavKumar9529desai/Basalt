@@ -64,7 +64,13 @@ An audit that only adds proposals is not an audit.
 3. **No hand-rolled debounce remains in canvas/drawing/kanban** (0 `setTimeout`
    matches). The "4 debounce implementations" claim was wrong; `useDebouncedDocument`
    already covers the document path. **No action.**
-4. **`knip`'s 34 "unused files" are mostly false positives**: Electron entry
+4. **R6's two claims are both wrong.** `escapeHtml` is defined exactly once
+   (`packages/editor/src/block-widgets/utils.ts:8`) — no duplicate. And the manual
+   path normalisations (`PluginIframeLeaf.tsx:103`, `useViewServices.ts:62,227`)
+   cannot be swapped for `normalizePath`: that helper *strips leading slashes*
+   (`paths.ts:179-185`), while those call sites depend on preserving them.
+   Replacing them would be a behavioural change dressed as a cleanup. **R6 dropped.**
+5. **`knip`'s 34 "unused files" are mostly false positives**: Electron entry
    points (`main/index.ts`, `preload/index.ts`, `core/addon.ts`), standalone
    `scripts/*`, and the example plugin `plugins/examples/pomodoro/ui/**` are not in
    the app graph. Three are genuinely dead, verified individually:
@@ -250,7 +256,6 @@ rule already covers one third of this.
 | 1 | R1 knip config + delete the 4 verified items | `bun run deadcode` clean; `lint` + `tsc` + full suite |
 | 2 | R4 primitives | visual check on each replaced surface |
 | 3 | R3 picker consolidation | canvas picker opens/selects/escapes identically (manual) |
-| 4 | R6 helper sweep | lint + tests |
 | 5 | R5 menus as data | context menus on file tree, canvas, graph |
 | 6 | R2 overlay host | **TTI probe** (before/after) + Escape/focus behaviour per overlay |
 

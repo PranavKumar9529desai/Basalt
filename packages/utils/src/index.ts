@@ -51,6 +51,12 @@ export {
   type EventListenerOptions,
 } from "./eventListener";
 
+export {
+  useListKeyboardNav,
+  type ListKeyboardNav,
+  type ListNavigationKeyEvent,
+} from "./useListKeyboardNav";
+
 export { RunOnceScheduler, type TimeoutHandle } from "./scheduler";
 
 export { SingleFlight } from "./singleFlight";
