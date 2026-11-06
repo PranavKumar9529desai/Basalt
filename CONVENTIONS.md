@@ -475,6 +475,9 @@ Why: Named exports guarantee consistent symbol names during project-wide refacto
 
 ### 5.1 Colors → `--sat-*` Only
 
+The token contract behind this rule — three layers, alias-never-copy, one meaning
+per name, and which tool enforces each invariant — is ADR-096.
+
 ```tsx
 // ❌ WRONG
 <div className="bg-blue-600 text-white">

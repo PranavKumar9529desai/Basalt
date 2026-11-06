@@ -154,9 +154,19 @@ at module load so the first paint is already themed.
 | math | `palette/oklch.ts` | hex ↔ OKLCH, chroma-only gamut mapping, Gaussian chroma envelope |
 | derive | `palette/derive.ts` | seed → dotted token overrides; accent L is *solved* so it clears its APCA floor; syntax hues rotate with the theme hue |
 
-Adding a theme is one JSON file with a hue and a chroma. Two themes whose accent
-hue and chroma land within tolerance of each other are rejected by the
-distinctness gate — a seed must own an identity, not a copy.
+Adding a theme is one JSON file with a hue and a chroma:
+
+```bash
+cd packages/theme
+# 1. write themes/<id>.json  { id, label, mode, description, seed: { hue, chroma } }
+bun run build.ts           # 2. derives the palette and runs every gate
+bun run build.ts --report  # 3. per-pair APCA report → contrast-report.md
+```
+
+The build refuses the theme when it: misses a contrast floor or a surface-depth
+step, shares another theme's accent family (distinctness gate — a seed must own an
+identity, not a copy), or introduces a dead token or literal colour. Adding a rung
+to the *ladder* is a system change (ADR-094); adding a seed is not.
 
 ### Importing themes
 

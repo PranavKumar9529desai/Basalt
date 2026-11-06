@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-06
 - **Extends:** ADR-009 (prose typography), ADR-017 (editor surface typography), ADR-001 (SAT tokens)
+- **Contract:** ADR-096 (token layers and enforcement)
 - **Related:** ADR-093 (token indirection), ADR-094 (palette engine)
 
 ## Context

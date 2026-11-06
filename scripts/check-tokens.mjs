@@ -25,9 +25,10 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
 const GLOBALS = path.join(root, "packages/ui/src/styles/globals.css");
-const DERIVED_LAYERS = ["semantic", "component"].map((name) =>
+const TOKEN_LAYERS = ["base", "semantic", "component"].map((name) =>
   path.join(root, "packages/theme/tokens", `${name}.json`),
 );
+const DERIVED_LAYERS = TOKEN_LAYERS.slice(1);
 const SOURCE_ROOTS = ["apps", "packages", "plugins"];
 const EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-packages", "target", ".git"]);
@@ -110,7 +111,54 @@ for (const file of DERIVED_LAYERS) {
   visit(layer, "");
 }
 
+/**
+ * References may only point at the same or an earlier layer (ADR-096): a base
+ * value cannot depend on a semantic role, and a role cannot be resolved through a
+ * component-local alias. Layer-of-token is derived from the files themselves so a
+ * new family cannot quietly invert the direction.
+ */
+const layerIndex = new Map();
+TOKEN_LAYERS.forEach((file, index) => {
+  const walk = (node, trail) => {
+    for (const [key, value] of Object.entries(node)) {
+      const here = trail ? `${trail}.${key}` : key;
+      if (value && typeof value === "object") walk(value, here);
+      else layerIndex.set(here, index);
+    }
+  };
+  walk(JSON.parse(readFileSync(file, "utf8")), "");
+});
+
+const layerViolations = [];
+TOKEN_LAYERS.forEach((file, index) => {
+  const walk = (node, trail) => {
+    for (const [key, value] of Object.entries(node)) {
+      const here = trail ? `${trail}.${key}` : key;
+      if (value && typeof value === "object") {
+        walk(value, here);
+        continue;
+      }
+      if (typeof value !== "string") continue;
+      for (const match of value.matchAll(/\{([^}]+)\}/g)) {
+        const target = layerIndex.get(match[1]);
+        if (target === undefined || target <= index) continue;
+        layerViolations.push(
+          `${path.basename(file)}: ${here} = {${match[1]}} — target is in a later layer`,
+        );
+      }
+    }
+  };
+  walk(JSON.parse(readFileSync(file, "utf8")), "");
+});
+
 let failed = false;
+
+if (layerViolations.length > 0) {
+  failed = true;
+  console.error(`check-tokens: ${layerViolations.length} reference(s) point at a later token layer:`);
+  for (const entry of layerViolations) console.error(`  ${entry}`);
+  console.error("\nbase -> semantic -> component only (ADR-096).");
+}
 
 if (missing.size > 0) {
   failed = true;
@@ -141,5 +189,5 @@ if (failed) process.exit(1);
 
 console.log(
   `check-tokens: ${defined.size} tokens defined, 0 undefined references, ` +
-    `0 dead tokens, 0 literal colours in derived layers`,
+    `0 dead tokens, 0 literal colours in derived layers, layer direction intact`,
 );

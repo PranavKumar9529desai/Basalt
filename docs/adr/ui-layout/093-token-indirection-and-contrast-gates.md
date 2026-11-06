@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-11-06
 - **Extends:** ADR-001 (SAT CSS theme tokens), ADR-009 (prose typography), ADR-017 (editor surface typography)
+- **Contract:** ADR-096 (token layers and enforcement)
 - **Related:** ADR-030 (settings), ADR-050 (plugin iframe leaf)
 
 ## Context
