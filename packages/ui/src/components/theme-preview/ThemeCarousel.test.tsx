@@ -50,8 +50,8 @@ describe("ThemeCarousel", () => {
       />,
     );
 
-    // Inactive card has data-theme="light"
-    const lightButton = container.querySelector("button[data-theme='light']");
+    // The card's affordance is the hit-surface button inside the wrapper.
+    const lightButton = container.querySelector("[data-theme='light'] button");
     expect(lightButton).toBeTruthy();
     if (lightButton) {
       fireEvent.click(lightButton);
@@ -70,7 +70,7 @@ describe("ThemeCarousel", () => {
       />,
     );
 
-    const buttons = container.querySelectorAll("button[data-theme='dark']");
+    const buttons = container.querySelectorAll("[data-theme='dark'] button");
     expect(buttons.length).toBeGreaterThan(0);
     fireEvent.click(buttons[0]);
     expect(handleConfirm).toHaveBeenCalledWith(
@@ -92,12 +92,10 @@ describe("ThemeCarousel", () => {
       <ThemeCarousel themes={many} activeIndex={4} onSelectIndex={vi.fn()} />,
     );
 
-    const cards = [
-      ...container.querySelectorAll("button[data-theme]"),
-    ] as HTMLElement[];
+    const cards = [...container.querySelectorAll("[data-theme]")] as HTMLElement[];
     expect(cards).toHaveLength(7);
 
-    const staged = container.querySelector("button[data-theme='t1']")
+    const staged = container.querySelector("[data-theme='t1']")
       ?.parentElement as HTMLElement | null;
     // Hidden means not painted, not hit-testable, not in the tab order.
     expect(staged?.style.visibility).toBe("hidden");
@@ -119,6 +117,8 @@ describe("ThemeCarousel", () => {
     );
     const region = screen.getByRole("region", { name: "Theme carousel" });
     expect(region).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "Dark" })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Dark" }),
+    ).toBeTruthy();
   });
 });

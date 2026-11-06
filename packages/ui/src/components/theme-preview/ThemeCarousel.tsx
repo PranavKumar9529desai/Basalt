@@ -43,13 +43,12 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   const onConfirmRef = React.useRef(onConfirm);
   onConfirmRef.current = onConfirm;
 
-
   const handleCardClick = React.useCallback(
     (
       theme: ThemeMeta,
       index: number,
       isSelected: boolean,
-      e?: React.MouseEvent<HTMLButtonElement>,
+      e?: React.MouseEvent<HTMLElement>,
     ) => {
       if (isSelected) {
         const origin = e
