@@ -131,12 +131,12 @@ export function HotkeysSection() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search commands or keybindings..."
-          className="h-8 w-[280px] rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] focus:outline-hidden"
+          className="h-8 w-[280px] rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] focus:outline-hidden"
         />
         {notice && (
           <span
             className={
-              "flex items-center gap-1 text-xs " +
+              "flex items-center gap-1 sat-type-compact " +
               (notice.includes("conflicts")
                 ? "text-[var(--sat-state-warning)]"
                 : "text-[var(--sat-text-muted)]")
@@ -172,7 +172,7 @@ export function HotkeysSection() {
                 className="flex items-center justify-between gap-4 border-b border-[var(--sat-layout-border)] px-3"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate text-xs font-medium text-[var(--sat-text-primary)]">
+                  <span className="truncate sat-type-compact font-medium text-[var(--sat-text-primary)]">
                     {row.command.name}
                   </span>
                   <span className="shrink-0 rounded bg-[var(--sat-surface-3)] px-1.5 py-0.5 font-mono sat-type-micro text-[var(--sat-text-muted)]">
@@ -182,7 +182,7 @@ export function HotkeysSection() {
 
                 <div className="flex shrink-0 items-center gap-2">
                   {isRecording ? (
-                    <span className="text-xs font-medium text-[var(--sat-accent-primary)]">
+                    <span className="sat-type-compact font-medium text-[var(--sat-accent-primary)]">
                       Press desired shortcut… (Esc to cancel)
                     </span>
                   ) : (
@@ -205,7 +205,7 @@ export function HotkeysSection() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 px-2.5 text-xs"
+                        className="h-7 px-2.5 sat-type-compact"
                         onClick={() => {
                           setRecording(row.command.id);
                           setNotice(null);
@@ -221,7 +221,7 @@ export function HotkeysSection() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-7 px-2 text-xs"
+                                  className="h-7 px-2 sat-type-compact"
                                   aria-label={`Reset ${row.command.name} keybinding`}
                                   onClick={() => {
                                     service.resetBinding(row.command.id);
@@ -245,7 +245,7 @@ export function HotkeysSection() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-7 px-2 text-xs"
+                                  className="h-7 px-2 sat-type-compact"
                                   aria-label={`Unbind ${row.command.name}`}
                                   onClick={() => {
                                     service.unbind(row.command.id);
@@ -270,7 +270,7 @@ export function HotkeysSection() {
         </div>
       </div>
 
-      <p className="mt-2 text-xs text-[var(--sat-text-muted)]">
+      <p className="mt-2 sat-type-compact text-[var(--sat-text-muted)]">
         Click Customize, then press the new shortcut. Conflicts are allowed but
         flagged; Reset restores the default, Unbind removes the shortcut.
       </p>

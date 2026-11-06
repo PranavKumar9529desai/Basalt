@@ -65,7 +65,7 @@ export const LADDER: Record<"light" | "dark", Ladder> = {
  * dark themes look like dead grey rather than a designed hue.
  */
 export const CHROMA = {
-  surfaceFloor: { light: 0.01, dark: 0.018 },
+  surfaceFloor: { light: 0.006, dark: 0.008 },
   surface: 0.02,
   text: 0.012,
   accentText: 0.06,

@@ -26,7 +26,7 @@ export function SettingGroup({
             {heading}
           </h3>
           {description && (
-            <p className="text-xs text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
+            <p className="sat-type-compact text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
               {description}
             </p>
           )}

@@ -58,7 +58,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconPencil className="size-8 animate-pulse opacity-50" />
-        <span className="text-xs">Rendering drawing preview…</span>
+        <span className="sat-type-compact">Rendering drawing preview…</span>
       </div>
     );
   }
@@ -67,7 +67,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconPhotoOff className="size-8 opacity-40" />
-        <span className="text-xs">{error ?? "No preview available"}</span>
+        <span className="sat-type-compact">{error ?? "No preview available"}</span>
       </div>
     );
   }

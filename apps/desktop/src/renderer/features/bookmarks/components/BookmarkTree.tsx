@@ -103,11 +103,11 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 onKeyDown={handleKeyDown}
                 onBlur={() => void handleCommitRename()}
                 ref={(el) => el?.focus()}
-                className="h-6 text-xs px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
+                className="h-6 sat-type-compact px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
               />
             </div>
           ) : (
-            <div className="flex items-center gap-1 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] text-xs select-none">
+            <div className="flex items-center gap-1 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] sat-type-compact select-none">
               <Button
                 type="button"
                 variant="ghost"
@@ -140,10 +140,10 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
             </div>
           )}
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-40 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+        <ContextMenuContent className="w-40 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
           <ContextMenuItem
             onClick={() => void createGroup("New Group", group.id)}
-            className="flex items-center gap-2 text-xs"
+            className="flex items-center gap-2 sat-type-compact"
           >
             <IconFolderPlus size={13} />
             <span>New sub-group</span>
@@ -151,14 +151,14 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
           <ContextMenuSeparator />
           <ContextMenuItem
             onClick={handleStartRename}
-            className="flex items-center gap-2 text-xs"
+            className="flex items-center gap-2 sat-type-compact"
           >
             <IconEdit size={13} />
             <span>Rename</span>
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => void removeBookmark(group.id)}
-            className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)]"
+            className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)]"
           >
             <IconTrash size={13} />
             <span>Delete group</span>

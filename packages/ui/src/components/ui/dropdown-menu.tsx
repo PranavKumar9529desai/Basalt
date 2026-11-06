@@ -235,7 +235,7 @@ function DropdownMenuShortcut({
     <span
       data-slot="dropdown-menu-shortcut"
       className={cn(
-        "ml-auto text-xs tracking-widest text-[var(--sat-text-muted)] group-data-[highlighted]/menu-item:text-[var(--sat-text-primary)]",
+        "ml-auto sat-type-compact tracking-widest text-[var(--sat-text-muted)] group-data-[highlighted]/menu-item:text-[var(--sat-text-primary)]",
         className,
       )}
       {...props}

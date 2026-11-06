@@ -984,8 +984,13 @@ const maxFileLines = {
  *
  * Use `text-[var(--sat-type-<step>)]` (steps: xs sm md lg xl display).
  */
-/** Absolute sizes in a className — the token/role name carries the tracking. */
-const TYPE_LITERAL = /\btext-\[[0-9.]+(?:px|rem|em)\]/;
+/**
+ * Absolute sizes in a className — the token/role name carries the tracking.
+ * Tailwind's named scale (`text-xs` = 12px, `text-sm` = 14px, `text-base` = 16px)
+ * is a second, invisible ramp; it is rejected too.
+ */
+const TYPE_LITERAL =
+  /(?:\btext-\[(?:[0-9.]+(?:px|rem|em)|length:var\(--sat-type-[a-z]+-size\))\]|\btext-(?:xs|sm|base|lg|xl|[2-9]xl)\b)/;
 /** `em`/`%` are context-relative by design; px, rem and raw numbers are absolute. */
 const ABSOLUTE_FONT_SIZE = /^[0-9.]+(?:px|rem)$/;
 

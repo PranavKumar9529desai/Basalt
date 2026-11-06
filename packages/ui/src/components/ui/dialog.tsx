@@ -53,7 +53,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "bg-[var(--sat-surface-1)] data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 grid max-h-[85vh] max-w-[calc(100%-2rem)] gap-4 overflow-auto rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] p-4 text-sm duration-100 sm:max-w-[560px] fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-hidden",
+          "bg-[var(--sat-surface-1)] data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 grid max-h-[85vh] max-w-[calc(100%-2rem)] gap-4 overflow-auto rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] p-4 sat-type-body duration-100 sm:max-w-[560px] fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-hidden",
           className,
         )}
         {...props}
@@ -123,7 +123,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-base leading-none font-medium", className)}
+      className={cn("sat-type-title leading-none font-medium", className)}
       {...props}
     />
   );
@@ -137,7 +137,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3",
+        "text-muted-foreground *:[a]:hover:text-foreground sat-type-body *:[a]:underline *:[a]:underline-offset-3",
         className,
       )}
       {...props}

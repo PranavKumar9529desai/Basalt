@@ -9,7 +9,7 @@ const CANVAS_HANDLE_SIZE_PX = 14;
 /** Half a handle: React Flow anchors edges at the handle's outer edge. */
 export const CANVAS_EDGE_ANCHOR_OFFSET = CANVAS_HANDLE_SIZE_PX / 2;
 
-/** Card label size in document units (matches the leaf's `text-xs`). */
+/** Card label size in document units (matches the leaf's `sat-type-compact`). */
 const LABEL_FONT_SIZE = 12;
 /** Labels below this on-screen size are noise, so they are dropped. */
 const MIN_LABEL_SCREEN_PX = 8;

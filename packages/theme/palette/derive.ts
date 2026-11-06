@@ -120,6 +120,11 @@ export function deriveOverrides(seed: Seed, mode: Mode): Record<string, string> 
     "text.inverse": canvas,
     "text.onAccent": mode === "light" ? "#ffffff" : canvas,
     "accent.primary": accent,
+    "accent.fill": lchToHex({
+      l: mode === "light" ? 0.55 : 0.63,
+      c: seed.chroma,
+      h: hue,
+    }),
     "accent.strong": accentStrong,
     "accent.blue": chromatic(ROLE_HUE.blue),
     "accent.cyan": chromatic(ROLE_HUE.cyan),

@@ -51,7 +51,7 @@ export function LabeledSelect({
       <DropdownMenu>
         <DropdownMenuTrigger
           id={id}
-          className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 text-xs text-[var(--sat-text-primary)] outline-hidden transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+          className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] outline-hidden transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-accent-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
         >
           <span
             className={cn(

@@ -22,7 +22,7 @@ function EmptyState() {
           fill="none"
         />
       </svg>
-      <p className="text-xs text-[var(--sat-text-muted)] text-center leading-relaxed">
+      <p className="sat-type-compact text-[var(--sat-text-muted)] text-center leading-relaxed">
         No markdown files found.
         <br />
         Create a <code className="text-[var(--sat-text-muted)]">.md</code> file

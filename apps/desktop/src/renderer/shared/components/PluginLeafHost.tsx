@@ -48,7 +48,7 @@ export function PluginLeafHost({
     <div className="flex h-full w-full flex-col bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] select-none overflow-hidden">
       <div className="flex items-center justify-between px-4 py-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-[var(--sat-text-primary)]">
+          <span className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
             {tab.title || tab.path}
           </span>
           <Badge
@@ -71,7 +71,7 @@ export function PluginLeafHost({
 
       <div className="flex-1 p-4 overflow-auto">
         {data !== null ? (
-          <div className="flex flex-col gap-2 text-xs">
+          <div className="flex flex-col gap-2 sat-type-compact">
             {typeof data === "string" ? (
               <p className="text-[var(--sat-text-secondary)] whitespace-pre-wrap font-mono">
                 {data}
@@ -96,7 +96,7 @@ export function PluginLeafHost({
             )}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] gap-2">
+          <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] gap-2">
             <p className="font-medium text-[var(--sat-text-secondary)]">
               Dynamic Leaf Container
             </p>

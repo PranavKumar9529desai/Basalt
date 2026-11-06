@@ -121,7 +121,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
               size={15}
               className="text-[var(--sat-accent-blue)] shrink-0"
             />
-            <span className="text-xs font-semibold truncate text-[var(--sat-text-primary)]">
+            <span className="sat-type-compact font-semibold truncate text-[var(--sat-text-primary)]">
               {domain || "Web Link"}
             </span>
           </div>
@@ -200,7 +200,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   onBlur={commitUrl}
                   onDoubleClick={(e) => e.stopPropagation()}
                   placeholder="https://example.com"
-                  className="w-full text-xs font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
+                  className="w-full sat-type-compact font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-primary)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
                 />
                 <span className="sat-type-micro text-[var(--sat-text-muted)]">
                   Press Enter to save, Escape to cancel
@@ -228,7 +228,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                 className="flex-1 p-3 flex flex-col justify-center items-center cursor-pointer text-center"
                 onDoubleClick={startEditing}
               >
-                <span className="text-xs text-[var(--sat-text-muted)]">
+                <span className="sat-type-compact text-[var(--sat-text-muted)]">
                   Double-click to set website URL
                 </span>
               </div>

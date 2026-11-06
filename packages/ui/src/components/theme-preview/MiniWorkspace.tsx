@@ -122,7 +122,7 @@ export const MiniDock: FC = () => {
                 paddingRight: 6,
                 borderRadius: 5,
                 background: selected
-                  ? "color-mix(in srgb, var(--sat-accent-primary) 14%, var(--sat-surface-2))"
+                  ? "color-mix(in srgb, var(--sat-accent-fill) 14%, var(--sat-surface-2))"
                   : "transparent",
                 color: selected
                   ? "var(--sat-text-primary)"

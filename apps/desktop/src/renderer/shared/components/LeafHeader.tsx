@@ -212,7 +212,7 @@ export function LeafHeader({
                   }}
                   className="flex flex-col items-start gap-0.5"
                 >
-                  <span className="font-medium text-xs truncate max-w-full">
+                  <span className="font-medium sat-type-compact truncate max-w-full">
                     {entry.title}
                   </span>
                   <span className="sat-type-micro text-[var(--sat-text-muted)] truncate max-w-full">
@@ -277,7 +277,7 @@ export function LeafHeader({
                   }}
                   className="flex flex-col items-start gap-0.5"
                 >
-                  <span className="font-medium text-xs truncate max-w-full">
+                  <span className="font-medium sat-type-compact truncate max-w-full">
                     {entry.title}
                   </span>
                   <span className="sat-type-micro text-[var(--sat-text-muted)] truncate max-w-full">

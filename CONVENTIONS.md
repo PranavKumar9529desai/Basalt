@@ -557,8 +557,10 @@ nor a tracking value belongs in a component (ADR-095).
 // ✅ role class (size + tracking), or the token when a style object is required
 <span className="sat-type-compact">Note.md</span>
 <span style={{ fontSize: "var(--sat-type-compact)" }} />
-// ❌ machine-rejected by basalt/no-adhoc-font-size (px, rem, and raw numbers)
+// ❌ machine-rejected by basalt/no-adhoc-font-size (px, rem, raw numbers,
+//    and Tailwind's named ramp: text-xs / text-sm / text-base)
 <span className="text-[12px]">
+<span className="text-sm">
 <span style={{ fontSize: 12 }}>
 ```
 

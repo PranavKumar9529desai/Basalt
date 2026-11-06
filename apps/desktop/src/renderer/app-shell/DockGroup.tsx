@@ -173,7 +173,7 @@ export function DockGroup({
           return (
             <div
               key={id}
-              className="flex min-h-0 flex-1 items-center justify-center p-4 text-xs text-[var(--sat-text-muted)] select-none"
+              className="flex min-h-0 flex-1 items-center justify-center p-4 sat-type-compact text-[var(--sat-text-muted)] select-none"
             >
               View loading or unavailable: {tab.viewType}
             </div>

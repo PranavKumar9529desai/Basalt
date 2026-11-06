@@ -5,7 +5,7 @@
  */
 export function StatusLine({ status }: { status: string }) {
   return (
-    <div className="px-3 py-1 text-xs text-[var(--sat-text-muted)] shrink-0">
+    <div className="px-3 py-1 sat-type-compact text-[var(--sat-text-muted)] shrink-0">
       {status}
     </div>
   );

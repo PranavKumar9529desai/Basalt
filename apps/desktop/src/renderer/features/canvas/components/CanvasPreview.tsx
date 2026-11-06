@@ -78,7 +78,7 @@ export function CanvasPreview({
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconArtboard className="size-8 animate-pulse opacity-50" />
-        <span className="text-xs">Loading canvas preview…</span>
+        <span className="sat-type-compact">Loading canvas preview…</span>
       </div>
     );
   }
@@ -89,7 +89,7 @@ export function CanvasPreview({
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconArtboardOff className="size-8 opacity-40" />
-        <span className="text-xs">{error ?? "Empty canvas board."}</span>
+        <span className="sat-type-compact">{error ?? "Empty canvas board."}</span>
       </div>
     );
   }

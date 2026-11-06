@@ -146,7 +146,7 @@ export function DockSearch({
             onChange={handleQueryChange}
             onKeyDown={handleKeyDown}
             placeholder="Search in vault…"
-            className="h-8 pl-8 pr-7 text-xs bg-[var(--sat-surface-1)] dark:bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] placeholder:text-[var(--sat-text-muted)]"
+            className="h-8 pl-8 pr-7 sat-type-compact bg-[var(--sat-surface-1)] dark:bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] placeholder:text-[var(--sat-text-muted)]"
           />
           {dockSearchQuery && (
             <Button
@@ -216,32 +216,32 @@ export function DockSearch({
               />
               <DropdownMenuContent
                 align="start"
-                className="w-44 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
+                className="w-44 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
               >
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("relevance")}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between sat-type-compact"
                 >
                   <span>Relevance</span>
                   {dockSortOrder === "relevance" && <IconCheck size={13} />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("name-asc")}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between sat-type-compact"
                 >
                   <span>File name (A to Z)</span>
                   {dockSortOrder === "name-asc" && <IconCheck size={13} />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("name-desc")}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between sat-type-compact"
                 >
                   <span>File name (Z to A)</span>
                   {dockSortOrder === "name-desc" && <IconCheck size={13} />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("matches-desc")}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between sat-type-compact"
                 >
                   <span>Most matches</span>
                   {dockSortOrder === "matches-desc" && (
@@ -250,7 +250,7 @@ export function DockSearch({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("matches-asc")}
-                  className="flex items-center justify-between text-xs"
+                  className="flex items-center justify-between sat-type-compact"
                 >
                   <span>Least matches</span>
                   {dockSortOrder === "matches-asc" && (
@@ -359,7 +359,7 @@ function FileResultSection({
   return (
     <div className="group mb-1 rounded">
       {/* File row */}
-      <div className="flex items-center gap-0.5 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] text-xs select-none">
+      <div className="flex items-center gap-0.5 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] sat-type-compact select-none">
         <Button
           type="button"
           variant="ghost"
@@ -389,7 +389,7 @@ function FileResultSection({
             leafKind={file.leafKind}
             className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
           />
-          <span className="flex-1 truncate font-medium text-[var(--sat-text-primary)] text-xs">
+          <span className="flex-1 truncate font-medium text-[var(--sat-text-primary)] sat-type-compact">
             <HighlightedText text={file.title} query={query} />
           </span>
           {badge && (

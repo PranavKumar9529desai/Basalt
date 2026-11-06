@@ -43,7 +43,7 @@ export function PluginViewHost({
     <div className="flex h-full flex-col gap-3 p-4 text-[var(--sat-text-primary)] overflow-y-auto select-none">
       <div className="flex items-center justify-between pb-2 border-b border-[var(--sat-layout-border)]">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold">{title}</h2>
+          <h2 className="sat-type-body font-semibold">{title}</h2>
           <Badge
             variant="outline"
             className="border-[var(--sat-layout-border)] sat-type-micro text-[var(--sat-text-muted)] px-1.5 py-0"
@@ -54,7 +54,7 @@ export function PluginViewHost({
       </div>
 
       {data !== null ? (
-        <div className="flex flex-col gap-2 text-xs">
+        <div className="flex flex-col gap-2 sat-type-compact">
           {typeof data === "string" ? (
             <p className="text-[var(--sat-text-secondary)] whitespace-pre-wrap">
               {data}
@@ -79,7 +79,7 @@ export function PluginViewHost({
           )}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center h-32 text-center text-xs text-[var(--sat-text-muted)] gap-1">
+        <div className="flex flex-col items-center justify-center h-32 text-center sat-type-compact text-[var(--sat-text-muted)] gap-1">
           <p>Ready for plugin updates</p>
           <span className="sat-type-micro opacity-70">
             Channel: {pluginId}:view:{viewId}

@@ -13,11 +13,11 @@ export function NoteProperties() {
         Properties
       </div>
       {!activeNote ? (
-        <p className="text-xs text-[var(--sat-text-muted)]">
+        <p className="sat-type-compact text-[var(--sat-text-muted)]">
           Select a note to view its properties.
         </p>
       ) : (
-        <div className="flex flex-col gap-1.5 text-xs">
+        <div className="flex flex-col gap-1.5 sat-type-compact">
           <PropertyRow label="Title" value={activeNote.name} />
           <PropertyRow label="Type" value={activeNoteTab?.viewType ?? "note"} />
           <PropertyRow

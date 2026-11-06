@@ -47,7 +47,7 @@ export function CommunityPluginsSection() {
 
   if (isLoading && plugins.length === 0) {
     return (
-      <p className="text-xs text-[var(--sat-text-muted)]">
+      <p className="sat-type-compact text-[var(--sat-text-muted)]">
         Loading community plugins…
       </p>
     );
@@ -56,7 +56,7 @@ export function CommunityPluginsSection() {
   if (plugins.length === 0) {
     return (
       <div className="flex flex-col gap-3">
-        <p className="text-xs leading-relaxed text-[var(--sat-text-muted)]">
+        <p className="sat-type-compact leading-relaxed text-[var(--sat-text-muted)]">
           No community plugins installed. Place plugin directories in
           `.basalt/plugins/`.
         </p>
@@ -65,7 +65,7 @@ export function CommunityPluginsSection() {
             variant="outline"
             size="sm"
             onClick={() => void loadPlugins()}
-            className="flex items-center gap-1.5 text-xs"
+            className="flex items-center gap-1.5 sat-type-compact"
           >
             <IconRefresh size={14} />
             Reload plugins
@@ -78,7 +78,7 @@ export function CommunityPluginsSection() {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between pb-1">
-        <span className="text-xs text-[var(--sat-text-muted)]">
+        <span className="sat-type-compact text-[var(--sat-text-muted)]">
           {plugins.length} plugin{plugins.length === 1 ? "" : "s"} installed
         </span>
         <Button
@@ -86,7 +86,7 @@ export function CommunityPluginsSection() {
           size="sm"
           onClick={() => void loadPlugins()}
           disabled={isLoading}
-          className="flex h-7 items-center gap-1.5 px-2.5 text-xs"
+          className="flex h-7 items-center gap-1.5 px-2.5 sat-type-compact"
         >
           <IconRefresh size={13} className={isLoading ? "animate-spin" : ""} />
           Reload
@@ -94,7 +94,7 @@ export function CommunityPluginsSection() {
       </div>
 
       {error && (
-        <p className="text-xs text-[var(--sat-state-danger)]">{error}</p>
+        <p className="sat-type-compact text-[var(--sat-state-danger)]">{error}</p>
       )}
 
       <SettingGroup>
@@ -105,13 +105,13 @@ export function CommunityPluginsSection() {
             description={
               <div className="flex flex-col gap-1.5">
                 <span className="flex items-center gap-2">
-                  <span className="text-xs text-[var(--sat-text-muted)]">
+                  <span className="sat-type-compact text-[var(--sat-text-muted)]">
                     v{plugin.version}
                   </span>
                   <StatusBadge status={plugin.status} />
                 </span>
                 {plugin.status.kind === "failed" && (
-                  <span className="text-xs text-[var(--sat-state-danger)]">
+                  <span className="sat-type-compact text-[var(--sat-state-danger)]">
                     {plugin.status.reason}
                   </span>
                 )}

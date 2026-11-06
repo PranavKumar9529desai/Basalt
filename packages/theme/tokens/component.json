@@ -29,7 +29,7 @@
     "accent": "{accent.primary}",
     "inlineBg": "{palette.codeBg}",
     "hr": "var(--sat-layout-border)",
-    "blockquoteBorder": "var(--sat-accent-primary)",
+    "blockquoteBorder": "var(--sat-accent-fill)",
     "blockquoteText": "{text.secondary}",
     "codeBg": "{palette.codeBg}",
     "codeMuted": "{palette.codeMuted}",
@@ -42,7 +42,7 @@
     "popoverActiveBg": "{palette.popoverActiveBg}",
     "popoverActiveText": "{palette.popoverActiveText}",
     "taskAccent": "{state.success}",
-    "selection": "color-mix(in srgb, var(--sat-accent-primary) 28%, transparent)",
+    "selection": "color-mix(in srgb, var(--sat-accent-fill) 28%, transparent)",
     "selectionBlur": "color-mix(in srgb, var(--sat-surface-3) 50%, transparent)",
     "h1Size": "1.618em",
     "h1Weight": "700",
@@ -84,13 +84,13 @@
   },
   "excalidraw": {
     "primary": "{accent.primary}",
-    "primaryDarker": "color-mix(in srgb, var(--sat-accent-primary) 82%, #000000)",
-    "primaryDarkest": "color-mix(in srgb, var(--sat-accent-primary) 68%, #000000)",
-    "primaryHover": "color-mix(in srgb, var(--sat-accent-primary) 88%, #ffffff)",
-    "primaryLight": "color-mix(in srgb, var(--sat-accent-primary) 16%, var(--sat-surface-1))",
-    "primaryContrast": "color-mix(in srgb, var(--sat-accent-primary) 45%, var(--sat-text-primary))",
-    "selectHighlight": "color-mix(in srgb, var(--sat-accent-primary) 40%, transparent)",
-    "focusHighlight": "color-mix(in srgb, var(--sat-accent-primary) 35%, transparent)"
+    "primaryDarker": "color-mix(in srgb, var(--sat-accent-fill) 82%, #000000)",
+    "primaryDarkest": "color-mix(in srgb, var(--sat-accent-fill) 68%, #000000)",
+    "primaryHover": "color-mix(in srgb, var(--sat-accent-fill) 88%, #ffffff)",
+    "primaryLight": "color-mix(in srgb, var(--sat-accent-fill) 16%, var(--sat-surface-1))",
+    "primaryContrast": "color-mix(in srgb, var(--sat-accent-fill) 45%, var(--sat-text-primary))",
+    "selectHighlight": "color-mix(in srgb, var(--sat-accent-fill) 40%, transparent)",
+    "focusHighlight": "color-mix(in srgb, var(--sat-accent-fill) 35%, transparent)"
   },
   "syntax": {
     "keyword": "{palette.codeKeyword}",
@@ -116,7 +116,7 @@
     "inserted": "{palette.codeString}"
   },
   "control": {
-    "focusRing": "{accent.primary}"
+    "focusRing": "{accent.fill}"
   },
   "chrome": {
     "headerHeight": "40px",
@@ -152,7 +152,7 @@
     "stackedShadow": "-8px 0 8px 0 rgba(0, 0, 0, 0.05)"
   },
   "highlight": {
-    "bg": "color-mix(in srgb, var(--sat-accent-primary) 20%, transparent)",
+    "bg": "color-mix(in srgb, var(--sat-accent-fill) 20%, transparent)",
     "color": "{text.primary}",
     "blue": "color-mix(in srgb, var(--sat-accent-blue) 26%, transparent)",
     "green": "color-mix(in srgb, var(--sat-accent-green) 26%, transparent)",
@@ -166,9 +166,9 @@
     "headerColor": "{text.muted}"
   },
   "tag": {
-    "bg": "color-mix(in srgb, var(--sat-accent-primary) 14%, transparent)",
+    "bg": "color-mix(in srgb, var(--sat-accent-fill) 14%, transparent)",
     "color": "{accent.primary}",
-    "hoverBg": "color-mix(in srgb, var(--sat-accent-primary) 24%, transparent)"
+    "hoverBg": "color-mix(in srgb, var(--sat-accent-fill) 24%, transparent)"
   },
   "frontmatter": {
     "fenceColor": "{text.faint}",

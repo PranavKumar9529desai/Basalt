@@ -35,7 +35,7 @@ export function AssetViewer({
   if (unsupported || failed) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-6 text-center">
-        <span className="text-xs text-[var(--sat-text-muted)]">
+        <span className="sat-type-compact text-[var(--sat-text-muted)]">
           {failed ? `Could not load ${name}` : `No in-app preview for ${name}`}
         </span>
         {onOpenSystem ? (

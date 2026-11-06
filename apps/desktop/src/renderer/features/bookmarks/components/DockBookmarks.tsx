@@ -104,7 +104,7 @@ export function DockBookmarks({
       {/* Bookmarks Tree or Empty State */}
       <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
         {items.length === 0 ? (
-          <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center text-xs text-[var(--sat-text-muted)]">
+          <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
             <IconBookmark
               size={28}
               className="mb-2 opacity-40 text-[var(--sat-text-muted)]"

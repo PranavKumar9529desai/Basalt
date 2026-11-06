@@ -139,7 +139,7 @@ export function SettingFontPicker({
                   aria-pressed={option.value === value}
                   onMouseMove={() => setActiveIndex(item.index)}
                   onClick={() => choose(option.value)}
-                  className={`absolute left-0 top-0 h-8 w-full justify-start rounded-none px-2 text-sm ${activeIndex === item.index ? "bg-[var(--sat-surface-2)]" : ""}`}
+                  className={`absolute left-0 top-0 h-8 w-full justify-start rounded-none px-2 sat-type-body ${activeIndex === item.index ? "bg-[var(--sat-surface-2)]" : ""}`}
                   style={{ transform: `translateY(${item.start}px)` }}
                 >
                   <span className="truncate">{option.label}</span>
@@ -149,11 +149,11 @@ export function SettingFontPicker({
           </div>
         </fieldset>
         {loadError ? (
-          <p className="text-xs text-[var(--sat-state-warning)]">
+          <p className="sat-type-compact text-[var(--sat-state-warning)]">
             Unable to load installed fonts
           </p>
         ) : fonts?.length === 0 ? (
-          <p className="text-xs text-[var(--sat-text-muted)]">
+          <p className="sat-type-compact text-[var(--sat-text-muted)]">
             No installed fonts found
           </p>
         ) : null}

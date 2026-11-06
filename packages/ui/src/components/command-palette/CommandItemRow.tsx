@@ -59,9 +59,9 @@ export function CommandItemRow({
             style={{
               color: "var(--sat-accent-primary)",
               borderColor:
-                "color-mix(in srgb, var(--sat-accent-primary) 32%, transparent)",
+                "color-mix(in srgb, var(--sat-accent-fill) 32%, transparent)",
               backgroundColor:
-                "color-mix(in srgb, var(--sat-accent-primary) 10%, transparent)",
+                "color-mix(in srgb, var(--sat-accent-fill) 10%, transparent)",
             }}
           >
             {command.badge}

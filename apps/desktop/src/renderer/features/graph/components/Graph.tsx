@@ -279,7 +279,7 @@ export function Graph({ tab }: ViewProps) {
         )}
         {!loaded && !error && (
           <div className="absolute inset-0 z-[4] flex items-center justify-center pointer-events-none">
-            <div className="flex items-center gap-2 text-xs text-[var(--sat-text-muted)]">
+            <div className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-muted)]">
               <Spinner className="border-[var(--sat-text-muted)]/30 border-t-[var(--sat-accent-primary)]" />
               <span>Loading graph…</span>
             </div>

@@ -100,7 +100,7 @@ export function FileExplorerToolbar() {
             }
           />
           <TooltipContent side="bottom">
-            <span className="text-xs">Change sort order</span>
+            <span className="sat-type-compact">Change sort order</span>
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="center" side="bottom" className="min-w-52">

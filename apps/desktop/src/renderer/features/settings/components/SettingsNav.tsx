@@ -72,11 +72,11 @@ export function SettingsNav() {
 
           return (
             <div key={group} className="py-3">
-              <div className="px-3 py-2 text-xs font-semibold text-[var(--sat-text-muted)] select-none">
+              <div className="px-3 py-2 sat-type-compact font-semibold text-[var(--sat-text-muted)] select-none">
                 {GROUP_LABELS[group]}
               </div>
               {visible.length === 0 ? (
-                <p className="px-3 py-1 text-xs italic text-[var(--sat-text-muted)]">
+                <p className="px-3 py-1 sat-type-compact italic text-[var(--sat-text-muted)]">
                   {GROUP_EMPTY[group] ?? ""}
                 </p>
               ) : (

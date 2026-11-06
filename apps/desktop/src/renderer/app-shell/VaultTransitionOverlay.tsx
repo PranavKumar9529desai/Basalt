@@ -12,7 +12,7 @@ export function VaultTransitionOverlay() {
       aria-busy="true"
       aria-label="Changing vault"
     >
-      <span className="text-sm text-[var(--sat-text-muted)] tracking-wide">
+      <span className="sat-type-body text-[var(--sat-text-muted)] tracking-wide">
         Changing vault...
       </span>
     </div>

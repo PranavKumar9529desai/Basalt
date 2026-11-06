@@ -67,7 +67,7 @@ export function FileNodeContent({
           <Tooltip>
             <TooltipTrigger
               render={
-                <span className="text-xs font-semibold truncate text-[var(--sat-text-primary)]">
+                <span className="sat-type-compact font-semibold truncate text-[var(--sat-text-primary)]">
                   {fileName}
                 </span>
               }

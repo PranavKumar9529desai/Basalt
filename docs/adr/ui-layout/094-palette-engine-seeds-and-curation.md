@@ -40,20 +40,26 @@ not of 76 independent files.
    floor: surfaces keep a tint at their extremes (`#141414` dead grey → `#111419`
    blue-black), text keeps a trace of the hue, syntax stays below the accent's
    saturation.
-5. **Chromatic roles are solved, not picked.** The accent's lightness is solved to
+5. **Brand colour is split in two.** `accent.primary` is solved for text contrast
+   (links, active labels) and therefore desaturates on a dark canvas — an orange
+   becomes peach. `accent.fill` carries the brand at full chroma for fills: tag and
+   highlight mixes, selection, focus rings, blockquote borders, carets, and the
+   shadcn `--primary`/`--ring` bridge. Surfaces stay near-neutral (chroma floor
+   0.006 light / 0.008 dark) so hue identity belongs to the accent, not the canvas.
+6. **Chromatic roles are solved, not picked.** The accent's lightness is solved to
    clear Lc 75 on the canvas (and 90 for `accent.strong`); state hues stay
    semantically anchored (success green, danger red); syntax hues keep their
    relative distances but **rotate with the seed hue**, so a warm theme reads warm.
    Without the rotation every theme shared one syntax palette and the catalogue
    collapsed into copies.
-6. **Aliases are not emitted.** A generated theme overrides only the roles that
+7. **Aliases are not emitted.** A generated theme overrides only the roles that
    carry a decision (`surface.*`, `text.*`, `accent.*`, `state.*`, the seven
    `editor.*` roots and `syntax.*`); headings, tags, tables, callouts and graph
    colours inherit through the chain from ADR-093.
-7. **The catalogue is curated by a gate.** Two seeds within 10° of hue and 0.03 of
+8. **The catalogue is curated by a gate.** Two seeds within 10° of hue and 0.03 of
    chroma (or two near-grey seeds within 0.01) are the same theme; the one earlier
    in `KEEP_PRIORITY` survives. 76 → **38 themes**, all clean, no near-duplicates.
-8. **base16 is reduced to an accent.** The importer keeps a scheme's `base0D` as
+9. **base16 is reduced to an accent.** The importer keeps a scheme's `base0D` as
    hue/chroma and discards the rest — the ladder supplies the UI.
 
 ## Consequences

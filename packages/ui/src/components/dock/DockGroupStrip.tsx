@@ -124,7 +124,7 @@ const DockTabButton = memo(function DockTabButton({
       <Tooltip>
         {trigger}
         <TooltipContent side={tooltipSide}>
-          <span className="text-xs">{item.label}</span>
+          <span className="sat-type-compact">{item.label}</span>
         </TooltipContent>
       </Tooltip>
     );
@@ -135,7 +135,7 @@ const DockTabButton = memo(function DockTabButton({
       <Tooltip>
         <ContextMenuTrigger render={trigger}>{item.icon}</ContextMenuTrigger>
         <TooltipContent side={tooltipSide}>
-          <span className="text-xs">{item.label}</span>
+          <span className="sat-type-compact">{item.label}</span>
         </TooltipContent>
       </Tooltip>
       <ContextMenuContent align="start" className="min-w-44">
@@ -273,7 +273,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
               <IconDotsVertical size={14} stroke={2} />
             </TooltipTrigger>
             <TooltipContent side="bottom">
-              <span className="text-xs">More dock tabs</span>
+              <span className="sat-type-compact">More dock tabs</span>
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start" side="bottom">

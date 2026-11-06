@@ -77,7 +77,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           onKeyDown={handleKeyDown}
           onBlur={() => void handleCommitRename()}
           ref={(el) => el?.focus()}
-          className="h-6 text-xs px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
+          className="h-6 sat-type-compact px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
         />
       </div>
     );
@@ -90,7 +90,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           type="button"
           variant="ghost"
           onClick={() => onOpen(item)}
-          className="flex w-full items-center gap-1.5 px-2 py-1 h-auto rounded text-xs text-left justify-start font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-1)] select-none group"
+          className="flex w-full items-center gap-1.5 px-2 py-1 h-auto rounded sat-type-compact text-left justify-start font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-1)] select-none group"
         >
           <BookmarkIcon item={item} />
           <span className="flex-1 truncate">{displayTitle}</span>
@@ -101,17 +101,17 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           )}
         </Button>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-40 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+      <ContextMenuContent className="w-40 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
         <ContextMenuItem
           onClick={() => onOpen(item)}
-          className="flex items-center gap-2 text-xs"
+          className="flex items-center gap-2 sat-type-compact"
         >
           <IconExternalLink size={13} />
           <span>Open</span>
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => onOpen(item, { split: true })}
-          className="flex items-center gap-2 text-xs"
+          className="flex items-center gap-2 sat-type-compact"
         >
           <IconArrowRight size={13} />
           <span>Open to the side</span>
@@ -119,14 +119,14 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
         <ContextMenuSeparator />
         <ContextMenuItem
           onClick={handleStartRename}
-          className="flex items-center gap-2 text-xs"
+          className="flex items-center gap-2 sat-type-compact"
         >
           <IconEdit size={13} />
           <span>Rename</span>
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => void removeBookmark(item.id)}
-          className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)]"
+          className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)]"
         >
           <IconTrash size={13} />
           <span>Remove bookmark</span>

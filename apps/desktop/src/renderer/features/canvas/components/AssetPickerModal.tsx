@@ -121,7 +121,7 @@ export function AssetPickerModal({
           <Input
             ref={inputRef}
             type="text"
-            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-hidden text-sm"
+            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-hidden sat-type-body"
             placeholder="Search media or asset in vault..."
             value={query}
             onChange={(e) => {
@@ -140,7 +140,7 @@ export function AssetPickerModal({
           </Button>
         </div>
 
-        <div className="flex items-center gap-1 px-4 py-1.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 text-xs select-none">
+        <div className="flex items-center gap-1 px-4 py-1.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 sat-type-compact select-none">
           {FILTER_TYPES.map((ft) => (
             <Button
               key={ft}
@@ -152,7 +152,7 @@ export function AssetPickerModal({
                 resetSelection();
               }}
               aria-pressed={filterType === ft}
-              className={`h-6 px-2 py-0.5 rounded text-xs capitalize ${
+              className={`h-6 px-2 py-0.5 rounded sat-type-compact capitalize ${
                 filterType !== ft
                   ? "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
                   : ""
@@ -168,7 +168,7 @@ export function AssetPickerModal({
 
         <div className="flex-1 overflow-y-auto max-h-80 p-1 divide-y divide-[var(--sat-layout-border)]/30">
           {filteredAssets.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[var(--sat-text-muted)]">
+            <div className="p-6 text-center sat-type-compact text-[var(--sat-text-muted)]">
               No media found in vault matching &ldquo;{query}&rdquo;
             </div>
           ) : (
@@ -184,7 +184,7 @@ export function AssetPickerModal({
                     onClose();
                   }}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-left text-xs transition-colors rounded h-auto ${
+                  className={`w-full flex items-center justify-between px-3 py-2 text-left sat-type-compact transition-colors rounded h-auto ${
                     isSelected
                       ? "bg-accent text-accent-foreground *:[svg]:text-accent-foreground"
                       : "text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"

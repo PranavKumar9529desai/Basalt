@@ -17,7 +17,7 @@ export function PluginModalDialog() {
   return (
     <Dialog open={true} onOpenChange={(open) => !open && closeModal()}>
       <DialogFrame title={activeModal.title}>
-        <div className="py-2 text-xs text-[var(--sat-text-secondary)] whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto">
+        <div className="py-2 sat-type-compact text-[var(--sat-text-secondary)] whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto">
           {activeModal.body}
         </div>
         <DialogFooter className="mt-4">

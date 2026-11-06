@@ -22,7 +22,7 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
       type="button"
       variant="ghost"
       onClick={() => onOpen?.(asset.path)}
-      className="w-full items-center gap-2 px-2.5 py-1 text-left justify-start hover:bg-[var(--sat-surface-3)] group h-8 rounded text-xs"
+      className="w-full items-center gap-2 px-2.5 py-1 text-left justify-start hover:bg-[var(--sat-surface-3)] group h-8 rounded sat-type-compact"
     >
       <Tooltip>
         <TooltipTrigger
@@ -37,7 +37,7 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
         </TooltipContent>
       </Tooltip>
 
-      <span className="flex-1 truncate text-xs text-[var(--sat-text-primary)]">
+      <span className="flex-1 truncate sat-type-compact text-[var(--sat-text-primary)]">
         {asset.file_name}
       </span>
 

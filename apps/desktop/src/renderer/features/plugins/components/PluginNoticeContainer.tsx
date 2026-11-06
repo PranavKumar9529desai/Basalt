@@ -23,7 +23,7 @@ export function PluginNoticeContainer() {
           key={notice.id}
           variant="outline"
           onClick={() => removeNotice(notice.id)}
-          className="pointer-events-auto h-auto px-3.5 py-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-xs font-medium text-[var(--sat-text-primary)] shadow-lg animate-in fade-in slide-in-from-top-2 duration-200 cursor-pointer hover:bg-[var(--sat-surface-3)] hover:border-[var(--sat-accent-primary)] transition-colors select-none text-left justify-start"
+          className="pointer-events-auto h-auto px-3.5 py-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-lg animate-in fade-in slide-in-from-top-2 duration-200 cursor-pointer hover:bg-[var(--sat-surface-3)] hover:border-[var(--sat-accent-primary)] transition-colors select-none text-left justify-start"
         >
           {notice.message}
         </Button>

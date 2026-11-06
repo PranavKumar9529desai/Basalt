@@ -131,7 +131,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
           placeholder="Filter…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="h-7 flex-1 rounded bg-[var(--sat-surface-1)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
+          className="h-7 flex-1 rounded bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
         />
         <Tooltip>
           <TooltipTrigger
@@ -180,11 +180,11 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
       {/* Virtualized list */}
       <div ref={parentRef} className="flex-1 overflow-auto">
         {loading ? (
-          <div className="p-4 text-xs text-[var(--sat-text-muted)] text-center">
+          <div className="p-4 sat-type-compact text-[var(--sat-text-muted)] text-center">
             Loading…
           </div>
         ) : filteredAssets.length === 0 ? (
-          <div className="p-4 text-xs text-[var(--sat-text-muted)] text-center">
+          <div className="p-4 sat-type-compact text-[var(--sat-text-muted)] text-center">
             No assets found
           </div>
         ) : (

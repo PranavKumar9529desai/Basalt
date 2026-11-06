@@ -61,7 +61,7 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-tag": {
     display: "inline-block",
     backgroundColor:
-      "var(--sat-tag-bg, color-mix(in srgb, var(--sat-accent-primary) 12%, transparent))",
+      "var(--sat-tag-bg, color-mix(in srgb, var(--sat-accent-fill) 12%, transparent))",
     color: "var(--sat-tag-color, var(--sat-accent-primary))",
     borderRadius: "9999px",
     padding: "0.15rem 0.65rem",
@@ -72,7 +72,7 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-tag:hover": {
     cursor: "pointer",
     backgroundColor:
-      "var(--sat-tag-hover-bg, color-mix(in srgb, var(--sat-accent-primary) 20%, transparent))",
+      "var(--sat-tag-hover-bg, color-mix(in srgb, var(--sat-accent-fill) 20%, transparent))",
   },
   ".cm-live-strong": {
     fontWeight: "700",

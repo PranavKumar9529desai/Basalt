@@ -17,9 +17,10 @@
   },
   "accent": {
     "primary": "{palette.accent}",
+    "fill": "{palette.accent}",
     "strong": "{palette.accentStrong}",
     "secondary": "{palette.accentPurple}",
-    "primaryMuted": "color-mix(in srgb, var(--sat-accent-primary) 70%, var(--sat-surface-1))",
+    "primaryMuted": "color-mix(in srgb, var(--sat-accent-fill) 70%, var(--sat-surface-1))",
     "blue": "{palette.accentBlue}",
     "cyan": "{palette.accentCyan}",
     "green": "{palette.accentGreen}",
@@ -29,7 +30,7 @@
     "yellow": "{palette.accentYellow}"
   },
   "editor": {
-    "caret": "{accent.primary}"
+    "caret": "{accent.fill}"
   },
   "state": {
     "success": "{palette.success}",

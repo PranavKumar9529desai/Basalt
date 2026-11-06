@@ -290,7 +290,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
               onChange={(e) => setFilter(e.target.value)}
               placeholder="Search tags…"
               aria-label="Search tags"
-              className="h-7 w-full rounded bg-[var(--sat-surface-1)] pl-6 pr-6 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
+              className="h-7 w-full rounded bg-[var(--sat-surface-1)] pl-6 pr-6 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
             />
             {filter && (
               <Button
@@ -311,22 +311,22 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
       {/* Tag tree */}
       <div ref={parentRef} className="flex-1 overflow-auto px-3 py-2">
         {error ? (
-          <p className="px-1 py-3 text-xs text-[var(--sat-state-danger)]">
+          <p className="px-1 py-3 sat-type-compact text-[var(--sat-state-danger)]">
             {error}
           </p>
         ) : tags === null ? (
-          <p className="px-1 py-3 text-xs text-[var(--sat-text-muted)]">
+          <p className="px-1 py-3 sat-type-compact text-[var(--sat-text-muted)]">
             Loading…
           </p>
         ) : tags.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
-            <p className="text-xs text-[var(--sat-text-muted)] text-center">
+            <p className="sat-type-compact text-[var(--sat-text-muted)] text-center">
               No tags yet. Tag a note with{" "}
               <code className="text-[var(--sat-text-secondary)]">#tag</code>.
             </p>
           </div>
         ) : rows.length === 0 ? (
-          <p className="px-1 py-3 text-xs text-[var(--sat-text-muted)]">
+          <p className="px-1 py-3 sat-type-compact text-[var(--sat-text-muted)]">
             No matches for “{filter}”.
           </p>
         ) : (
@@ -364,7 +364,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                         onBlur={() => void handleCommitRename()}
                         ref={(el) => el?.focus()}
                         aria-label="Rename tag"
-                        className="h-6 w-full text-xs px-1.5 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus:border-[var(--sat-accent-primary)]"
+                        className="h-6 w-full sat-type-compact px-1.5 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus:border-[var(--sat-accent-primary)]"
                       />
                     </div>
                   ) : (
@@ -435,11 +435,11 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                           </span>
                         </div>
                       </ContextMenuTrigger>
-                      <ContextMenuContent className="w-36 text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+                      <ContextMenuContent className="w-36 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
                         {node.entry && (
                           <ContextMenuItem
                             onClick={() => handleStartRename(node.full)}
-                            className="flex items-center gap-2 text-xs text-[var(--sat-text-primary)]"
+                            className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
                           >
                             <IconPencil size={13} />
                             <span>Rename Tag</span>
@@ -448,7 +448,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                         {node.entry && (
                           <ContextMenuItem
                             onClick={() => setDeletingTag(node.full)}
-                            className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)] focus:text-[var(--sat-state-danger)]"
+                            className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)] focus:text-[var(--sat-state-danger)]"
                           >
                             <IconTrash size={13} />
                             <span>Delete Tag</span>

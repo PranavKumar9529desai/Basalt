@@ -62,7 +62,7 @@ function TextCardNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                 onCancel={handleCancel}
               />
             ) : (
-              <div className="w-full h-full p-2 text-xs text-[var(--sat-text-muted)] italic select-none">
+              <div className="w-full h-full p-2 sat-type-compact text-[var(--sat-text-muted)] italic select-none">
                 Double-click to edit
               </div>
             )

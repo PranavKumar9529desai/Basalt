@@ -48,7 +48,7 @@ export function OverflowMenu({
             type="button"
             variant="ghost"
             aria-label="Show all tabs"
-            className="flex h-full items-center gap-1 px-1.5 text-xs font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
+            className="flex h-full items-center gap-1 px-1.5 sat-type-compact font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
           >
             <IconChevronDown size={14} stroke={2} />
             {tabs.length > visibleTabCount && (
@@ -75,7 +75,7 @@ export function OverflowMenu({
                   action.onSelect();
                   setOpen(false);
                 }}
-                className="w-full justify-start cursor-pointer text-xs"
+                className="w-full justify-start cursor-pointer sat-type-compact"
               >
                 {action.icon}
                 {action.label}
@@ -89,7 +89,7 @@ export function OverflowMenu({
                   onToggleStacked();
                   setOpen(false);
                 }}
-                className="w-full justify-start cursor-pointer text-xs"
+                className="w-full justify-start cursor-pointer sat-type-compact"
               >
                 <IconStack2 size={14} stroke={2} />
                 {isStacked ? "Unstack tabs" : "Stack tabs"}
@@ -113,7 +113,7 @@ export function OverflowMenu({
                   "bg-[var(--sat-accent-primary)]/10 text-[var(--sat-accent-primary)]",
               )}
             >
-              <span className="flex min-w-0 flex-1 items-center gap-2 text-xs text-left">
+              <span className="flex min-w-0 flex-1 items-center gap-2 sat-type-compact text-left">
                 {tab.icon ?? tab.menuIcon ?? (tab.isFile ? <FileIcon /> : null)}
                 <span className="truncate">{tab.title}</span>
               </span>
@@ -126,7 +126,7 @@ export function OverflowMenu({
             </Button>
           ))
         ) : (
-          <div className="px-3 py-4 text-center text-xs text-[var(--sat-text-muted)]">
+          <div className="px-3 py-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
             No open tabs
           </div>
         )}

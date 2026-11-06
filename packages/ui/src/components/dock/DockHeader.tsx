@@ -33,7 +33,7 @@ export const DockHeaderActions: FC<{ actions: DockAction[] }> = memo(
             {action.icon}
           </TooltipTrigger>
           <TooltipContent side="bottom">
-            <span className="text-xs">{action.label}</span>
+            <span className="sat-type-compact">{action.label}</span>
           </TooltipContent>
         </Tooltip>
       ))}

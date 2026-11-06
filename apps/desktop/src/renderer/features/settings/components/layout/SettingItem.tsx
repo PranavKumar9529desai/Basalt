@@ -52,7 +52,7 @@ export function SettingItem({
           {name}
         </span>
         {description && (
-          <div className="text-xs text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
+          <div className="sat-type-compact text-[var(--sat-text-muted)] mt-0.5 leading-relaxed">
             {description}
           </div>
         )}

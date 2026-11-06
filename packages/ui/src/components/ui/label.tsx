@@ -14,7 +14,7 @@ function Label({ className, ...props }: React.ComponentProps<"label">) {
     <label
       data-slot="label"
       className={cn(
-        "text-xs font-medium text-[var(--sat-text-secondary)]",
+        "sat-type-compact font-medium text-[var(--sat-text-secondary)]",
         className,
       )}
       {...props}

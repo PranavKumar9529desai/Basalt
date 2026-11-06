@@ -77,7 +77,7 @@ export function KanbanPreview({
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconTableOff className="size-8 opacity-40" />
-        <span className="text-xs">{error ?? "Empty board."}</span>
+        <span className="sat-type-compact">{error ?? "Empty board."}</span>
       </div>
     );
   }
@@ -86,7 +86,7 @@ export function KanbanPreview({
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <IconLayoutKanban className="size-8 animate-pulse opacity-50" />
-        <span className="text-xs">Loading board preview…</span>
+        <span className="sat-type-compact">Loading board preview…</span>
       </div>
     );
   }

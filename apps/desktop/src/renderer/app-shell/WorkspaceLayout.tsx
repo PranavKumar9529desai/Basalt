@@ -248,17 +248,17 @@ export function WorkspaceLayout({
                 getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
                 errorComponent={({ error, reset }) => (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-1)]">
-                    <p className="text-xs font-medium text-[var(--sat-text-primary)]">
+                    <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
                       Failed to render view: {tab.title}
                     </p>
-                    <p className="max-w-md truncate text-xs text-[var(--sat-state-danger)] font-mono">
+                    <p className="max-w-md truncate sat-type-compact text-[var(--sat-state-danger)] font-mono">
                       {error instanceof Error ? error.message : String(error)}
                     </p>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={reset}
-                      className="text-xs"
+                      className="sat-type-compact"
                     >
                       Retry View
                     </Button>
@@ -267,7 +267,7 @@ export function WorkspaceLayout({
               >
                 <Suspense
                   fallback={
-                    <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
+                    <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
                       Loading…
                     </div>
                   }

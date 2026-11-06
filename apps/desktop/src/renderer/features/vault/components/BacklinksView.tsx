@@ -119,7 +119,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
             size={13}
             className="text-[var(--sat-text-muted)] shrink-0"
           />
-          <span className="text-xs font-semibold text-[var(--sat-text-primary)] uppercase tracking-wide">
+          <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)] uppercase tracking-wide">
             Backlinks
           </span>
         </div>
@@ -140,7 +140,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Filter mentions…"
             aria-label="Filter backlinks"
-            className="h-7 w-full rounded bg-[var(--sat-surface-1)] px-2 text-xs text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
+            className="h-7 w-full rounded bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
           />
         </div>
       )}
@@ -161,12 +161,12 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         {backlinks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
             <LinkIcon size={24} className="text-[var(--sat-text-muted)]" />
-            <p className="text-xs text-[var(--sat-text-muted)] text-center">
+            <p className="sat-type-compact text-[var(--sat-text-muted)] text-center">
               No notes link here yet.
             </p>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="px-4 py-3 text-xs text-[var(--sat-text-muted)]">
+          <p className="px-4 py-3 sat-type-compact text-[var(--sat-text-muted)]">
             No matches for “{filter}”.
           </p>
         ) : (
@@ -197,7 +197,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       size="xs"
                       title={entry.path}
                       onClick={() => onOpenNote(entry.path)}
-                      className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
+                      className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
                     >
                       <span className="truncate flex-1 text-left">
                         {entry.name}
@@ -223,7 +223,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                               onClick={() =>
                                 onOpenNote(entry.path, m.line)
                               }
-                              className="w-full justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-6 leading-normal truncate"
+                              className="w-full justify-start text-left sat-type-compact font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-6 leading-normal truncate"
                             >
                               <span className="truncate">
                                 {m.excerpt}
@@ -259,7 +259,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
       {linkError && (
         <p
           role="alert"
-          className="px-3 py-1 text-xs text-[var(--sat-state-danger)]"
+          className="px-3 py-1 sat-type-compact text-[var(--sat-state-danger)]"
         >
           {linkError}
         </p>
@@ -271,7 +271,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
           data-testid="unlinked-mentions-list"
         >
           {unlinkedRows.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-[var(--sat-text-muted)]">
+            <p className="px-3 py-3 sat-type-compact text-[var(--sat-text-muted)]">
               No unlinked mentions.
             </p>
           ) : (
@@ -302,7 +302,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       size="xs"
                       title={`${entry.name} · Line ${mention.line}`}
                       onClick={() => onOpenNote(entry.path, mention.line)}
-                      className="min-w-0 flex-1 justify-start text-left text-xs font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
+                      className="min-w-0 flex-1 justify-start text-left sat-type-compact font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
                     >
                       <span className="truncate">{mention.excerpt}</span>
                     </Button>
@@ -313,7 +313,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
                       disabled={!mention.matchText || linking}
                       aria-label={`Link mention in ${entry.name}`}
                       onClick={() => void handleLinkMention(entry.path, mention)}
-                      className="h-7 shrink-0 px-2 text-xs text-[var(--sat-accent-primary)]"
+                      className="h-7 shrink-0 px-2 sat-type-compact text-[var(--sat-accent-primary)]"
                     >
                       Link
                     </Button>

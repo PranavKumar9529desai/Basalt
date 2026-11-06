@@ -53,7 +53,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
         )}
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
-        <span className="text-xs">{label}</span>
+        <span className="sat-type-compact">{label}</span>
       </TooltipContent>
     </Tooltip>
   );

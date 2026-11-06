@@ -171,7 +171,7 @@ export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
   ".callout-content .cm-wikilink": {
     color: "var(--sat-accent-primary)",
     textDecoration: "underline",
-    textDecorationColor: "color-mix(in srgb, var(--sat-accent-primary) 50%, transparent)",
+    textDecorationColor: "color-mix(in srgb, var(--sat-accent-fill) 50%, transparent)",
     cursor: "pointer",
   },
   ".callout-content .cm-link": {

@@ -12,7 +12,7 @@ function UnknownCardInner({ data }: NodeProps<CanvasXYNode>) {
 
   return (
     <div className="w-full h-full rounded-md border-2 border-dashed border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/60 flex flex-col items-center justify-center gap-1 select-none">
-      <span className="text-xs font-medium text-[var(--sat-text-muted)]">
+      <span className="sat-type-compact font-medium text-[var(--sat-text-muted)]">
         Unsupported node
       </span>
       <span className="sat-type-micro text-[var(--sat-text-faint)] max-w-full truncate px-2">

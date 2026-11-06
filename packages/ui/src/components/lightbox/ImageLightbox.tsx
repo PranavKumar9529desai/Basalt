@@ -172,7 +172,7 @@ export function ImageLightbox({
       />
       {/* Top Header Bar */}
       <div className="z-10 flex h-12 w-full items-center justify-between px-4 bg-gradient-to-b from-black/60 to-transparent">
-        <div className="flex items-center gap-2 overflow-hidden text-xs text-[var(--sat-text-muted)]">
+        <div className="flex items-center gap-2 overflow-hidden sat-type-compact text-[var(--sat-text-muted)]">
           {items.length > 1 && (
             <span className="font-mono sat-type-label px-1.5 py-0.5 rounded bg-white/10 text-white/80 shrink-0">
               {activeIndex + 1} / {items.length}
@@ -279,7 +279,7 @@ export function ImageLightbox({
       >
         {hasError ? (
           <div className="flex flex-col items-center gap-2 p-6 text-center text-white/60">
-            <span className="text-sm">Could not load {currentItem.target}</span>
+            <span className="sat-type-body">Could not load {currentItem.target}</span>
           </div>
         ) : (
           <img

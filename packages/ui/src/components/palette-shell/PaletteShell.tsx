@@ -10,7 +10,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import React from "react";
 
 export const commandInputClassName =
-  "bg-transparent dark:bg-transparent flex-1 w-full text-base h-10 rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-[var(--sat-text-muted)]";
+  "bg-transparent dark:bg-transparent flex-1 w-full sat-type-title h-10 rounded-none border-0 border-none outline-hidden focus:ring-0 focus:outline-hidden focus-visible:ring-0 focus-visible:border-transparent shadow-none disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-[var(--sat-text-muted)]";
 export interface PaletteShellProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;

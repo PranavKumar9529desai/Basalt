@@ -71,10 +71,10 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
               <IconFolder size={18} />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-[var(--sat-text-primary)]">
+              <h2 className="sat-type-body font-semibold text-[var(--sat-text-primary)]">
                 Manage Vaults
               </h2>
-              <p className="text-xs text-[var(--sat-text-secondary)]">
+              <p className="sat-type-compact text-[var(--sat-text-secondary)]">
                 Switch between your existing vaults or open a new one
               </p>
             </div>
@@ -92,7 +92,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
 
         {/* Action Bar */}
         <div className="p-4 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] flex items-center justify-between shrink-0">
-          <span className="text-xs text-[var(--sat-text-secondary)] font-medium">
+          <span className="sat-type-compact text-[var(--sat-text-secondary)] font-medium">
             Registered Vaults ({vaults.length})
           </span>
           <Button
@@ -134,7 +134,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
                     </div>
                     <div className="min-w-0 flex flex-col gap-0.5 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-xs text-[var(--sat-text-primary)] truncate">
+                        <span className="font-semibold sat-type-compact text-[var(--sat-text-primary)] truncate">
                           {vault.name}
                         </span>
                         {isCurrent && (
@@ -174,7 +174,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
             })}
 
             {vaults.length === 0 && (
-              <div className="p-8 text-center text-xs text-[var(--sat-text-muted)] italic">
+              <div className="p-8 text-center sat-type-compact text-[var(--sat-text-muted)] italic">
                 No vaults registered. Click &quot;Open Folder as Vault&quot; to begin.
               </div>
             )}
@@ -183,7 +183,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
-          <span className="text-xs text-[var(--sat-text-muted)]">
+          <span className="sat-type-compact text-[var(--sat-text-muted)]">
             {isSwitching ? "Loading vault workspace…" : "Click any vault to open it."}
           </span>
           <Button

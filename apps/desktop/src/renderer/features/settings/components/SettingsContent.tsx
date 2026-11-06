@@ -36,7 +36,7 @@ export function SettingsContent() {
           {section.label}
         </h2>
         {section.description && (
-          <p className="mt-1.5 text-xs leading-relaxed text-[var(--sat-text-muted)]">
+          <p className="mt-1.5 sat-type-compact leading-relaxed text-[var(--sat-text-muted)]">
             {section.description}
           </p>
         )}
@@ -48,7 +48,7 @@ export function SettingsContent() {
           ) : section.specs ? (
             <SettingsFields specs={section.specs} query={searchQuery} />
           ) : (
-            <p className="text-xs text-[var(--sat-text-muted)]">
+            <p className="sat-type-compact text-[var(--sat-text-muted)]">
               No settings for this section yet.
             </p>
           )}

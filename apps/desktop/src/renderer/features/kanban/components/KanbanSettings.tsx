@@ -71,7 +71,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
       />
       <PopoverContent className="w-64" align="end">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+          <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             New cards
           </span>
           <div className="flex overflow-hidden rounded-md border border-[var(--sat-layout-border)]">
@@ -95,7 +95,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+          <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             Lane width
           </span>
           <div className="flex overflow-hidden rounded-md border border-[var(--sat-layout-border)]">
@@ -119,7 +119,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+          <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             Hide dates
           </span>
           <Switch.Root checked={hideDates} onCheckedChange={setHideDates}>
@@ -128,7 +128,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+          <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             Hide tags
           </span>
           <Switch.Root checked={hideTags} onCheckedChange={setHideTags}>

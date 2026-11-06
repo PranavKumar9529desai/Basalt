@@ -80,10 +80,10 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
               <IconHistory size={18} />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-[var(--sat-text-primary)]">
+              <h2 className="sat-type-body font-semibold text-[var(--sat-text-primary)]">
                 File Recovery
               </h2>
-              <p className="text-xs text-[var(--sat-text-secondary)]">
+              <p className="sat-type-compact text-[var(--sat-text-secondary)]">
                 Recover deleted notes from this vault
               </p>
             </div>
@@ -113,7 +113,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter notes..."
-                  className="h-8 pl-8 text-xs bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] focus-visible:ring-1"
+                  className="h-8 pl-8 sat-type-compact bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] focus-visible:ring-1"
                 />
               </div>
             </div>
@@ -134,7 +134,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                       type="button"
                       variant="ghost"
                       onClick={() => setSelectedPath(p)}
-                      className={`w-full justify-start h-auto py-2 px-2.5 text-xs flex flex-col items-start gap-0.5 rounded-md transition-all text-left ${
+                      className={`w-full justify-start h-auto py-2 px-2.5 sat-type-compact flex flex-col items-start gap-0.5 rounded-md transition-all text-left ${
                         isSelected
                           ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] font-medium border-l-2 border-[var(--sat-accent-primary)] shadow-xs"
                           : "text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
@@ -158,7 +158,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                   );
                 })}
                 {filteredPaths.length === 0 && (
-                  <div className="p-4 text-xs text-[var(--sat-text-muted)] italic text-center">
+                  <div className="p-4 sat-type-compact text-[var(--sat-text-muted)] italic text-center">
                     No deleted notes available.
                   </div>
                 )}
@@ -184,7 +184,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                       type="button"
                       variant="ghost"
                       onClick={() => setSelectedFile(file)}
-                      className={`w-full justify-start h-auto py-2 px-2.5 text-xs flex flex-col items-start gap-1 rounded-md transition-all text-left border ${
+                      className={`w-full justify-start h-auto py-2 px-2.5 sat-type-compact flex flex-col items-start gap-1 rounded-md transition-all text-left border ${
                         isSelected
                           ? "bg-[var(--sat-surface-3)] border-[var(--sat-accent-primary)]/50 shadow-xs ring-1 ring-[var(--sat-accent-primary)]/30 text-[var(--sat-text-primary)]"
                           : "border-transparent text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
@@ -209,7 +209,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                   );
                 })}
                 {files.length === 0 && (
-                  <div className="p-6 text-xs text-[var(--sat-text-muted)] italic text-center">
+                  <div className="p-6 sat-type-compact text-[var(--sat-text-muted)] italic text-center">
                     {isLoading ? "Loading deleted files..." : "No deleted files yet."}
                   </div>
                 )}
@@ -221,7 +221,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
           <div className="flex-1 flex flex-col min-w-0 bg-[var(--sat-surface-1)]">
             <div className="px-5 py-2.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs font-semibold text-[var(--sat-text-primary)] truncate">
+                <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)] truncate">
                   {selectedPath ? basename(selectedPath) : "Preview"}
                 </span>
                 {selectedFile && (
@@ -234,20 +234,20 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
                 )}
               </div>
               {selectedFile && (
-                <span className="text-xs text-[var(--sat-text-muted)] shrink-0 font-mono">
+                <span className="sat-type-compact text-[var(--sat-text-muted)] shrink-0 font-mono">
                   {new Date(selectedFile.timestamp).toLocaleString()}
                 </span>
               )}
             </div>
             <ScrollArea className="flex-1 min-h-0">
               {previewContent !== null ? (
-                <div className="p-5 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-[var(--sat-text-primary)] select-text">
+                <div className="p-5 font-mono sat-type-compact leading-relaxed whitespace-pre-wrap break-words text-[var(--sat-text-primary)] select-text">
                   {previewContent}
                 </div>
               ) : (
                 <div className="h-full flex flex-col items-center justify-center gap-2 p-8 text-center text-[var(--sat-text-muted)]">
                   <IconFileText size={32} className="opacity-40" />
-                  <p className="text-xs italic">
+                  <p className="sat-type-compact italic">
                     {selectedFile
                       ? "Loading preview..."
                       : "Select a deleted note to preview contents"}
@@ -260,7 +260,7 @@ export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
 
         {/* Modal Footer */}
         <div className="px-6 py-3.5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
-          <div className="text-xs text-[var(--sat-text-muted)] flex items-center gap-2">
+          <div className="sat-type-compact text-[var(--sat-text-muted)] flex items-center gap-2">
             {selectedFile && (
               <span>
                 Deleted file size:{" "}

@@ -142,7 +142,7 @@ export function CalendarView({
           months: "w-full flex flex-col gap-2",
           month: "w-full flex flex-col gap-2",
           month_caption:
-            "h-7 text-xs font-semibold text-[var(--sat-text-primary)] px-7",
+            "h-7 sat-type-compact font-semibold text-[var(--sat-text-primary)] px-7",
           nav: "h-7",
           button_previous:
             "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",

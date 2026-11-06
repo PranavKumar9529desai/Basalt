@@ -19,7 +19,7 @@ export function buildDecorations(
     Decoration.line({
       attributes: {
         style:
-          "background: color-mix(in srgb, var(--sat-accent-primary) 12%, transparent);",
+          "background: color-mix(in srgb, var(--sat-accent-fill) 12%, transparent);",
       },
     }).range(line.from),
   );

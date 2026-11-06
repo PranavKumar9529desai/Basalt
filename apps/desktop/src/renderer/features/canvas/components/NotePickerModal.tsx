@@ -96,7 +96,7 @@ export function NotePickerModal({
           <Input
             ref={inputRef}
             type="text"
-            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-hidden text-sm"
+            className="flex-1 bg-transparent text-[var(--sat-text-primary)] placeholder-[var(--sat-text-muted)] outline-hidden sat-type-body"
             placeholder="Search note to add to canvas..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -114,7 +114,7 @@ export function NotePickerModal({
 
         <div className="max-h-72 overflow-y-auto p-1.5 flex flex-col gap-0.5">
           {notes.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[var(--sat-text-muted)]">
+            <div className="py-6 text-center sat-type-compact text-[var(--sat-text-muted)]">
               No matching notes found
             </div>
           ) : (
@@ -125,7 +125,7 @@ export function NotePickerModal({
                   key={note.path}
                   type="button"
                   variant="ghost"
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left text-sm transition-colors h-auto ${
+                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left sat-type-body transition-colors h-auto ${
                     isSelected
                       ? "bg-accent text-accent-foreground font-medium *:[svg]:text-accent-foreground"
                       : "text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
@@ -143,7 +143,7 @@ export function NotePickerModal({
                   <span className="truncate flex-1">
                     {note.name.replace(/\.md$/, "")}
                   </span>
-                  <span className="text-xs text-[var(--sat-text-muted)] truncate max-w-[140px]">
+                  <span className="sat-type-compact text-[var(--sat-text-muted)] truncate max-w-[140px]">
                     {segmentsOf(note.path).slice(-2).join("/")}
                   </span>
                 </Button>

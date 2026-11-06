@@ -53,7 +53,7 @@ function CanvasEdgeInner({
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               pointerEvents: "all",
             }}
-            className="nodrag nopan bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] rounded px-2 py-0.5 text-xs font-medium shadow-sm"
+            className="nodrag nopan bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)] rounded px-2 py-0.5 sat-type-compact font-medium shadow-sm"
           >
             {label}
           </div>

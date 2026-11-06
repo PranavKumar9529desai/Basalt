@@ -116,10 +116,10 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px] bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] p-6">
         <DialogHeader className="gap-1.5">
-          <DialogTitle className="text-base font-semibold text-[var(--sat-text-primary)]">
+          <DialogTitle className="sat-type-title font-semibold text-[var(--sat-text-primary)]">
             Create New Vault
           </DialogTitle>
-          <DialogDescription className="text-xs text-[var(--sat-text-muted)]">
+          <DialogDescription className="sat-type-compact text-[var(--sat-text-muted)]">
             Initialize a new local Markdown workspace folder with instant
             indexing.
           </DialogDescription>
@@ -131,7 +131,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="vault-name-input"
-              className="text-xs font-medium text-[var(--sat-text-secondary)]"
+              className="sat-type-compact font-medium text-[var(--sat-text-secondary)]"
             >
               Vault Name
             </label>
@@ -152,7 +152,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="vault-location-input"
-              className="text-xs font-medium text-[var(--sat-text-secondary)]"
+              className="sat-type-compact font-medium text-[var(--sat-text-secondary)]"
             >
               Location
             </label>
@@ -162,7 +162,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
                 readOnly
                 value={parentPath}
                 placeholder="Choose parent directory…"
-                className="flex-1 font-mono text-xs bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] text-[var(--sat-text-primary)] select-all"
+                className="flex-1 font-mono sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] text-[var(--sat-text-primary)] select-all"
               />
               {onPickParent && (
                 <Button
@@ -183,7 +183,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
               <span className="sat-type-micro font-mono uppercase tracking-wider text-[var(--sat-text-muted)]">
                 Vault Destination
               </span>
-              <span className="font-mono text-xs text-[var(--sat-accent-primary)] break-all select-all">
+              <span className="font-mono sat-type-compact text-[var(--sat-accent-primary)] break-all select-all">
                 {destinationPath}
               </span>
             </div>
@@ -191,7 +191,7 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
 
           {/* Error Message */}
           {activeError && (
-            <div className="p-2.5 rounded bg-[var(--sat-state-danger)]/10 border border-[var(--sat-state-danger)]/30 text-[var(--sat-state-danger)] text-xs">
+            <div className="p-2.5 rounded bg-[var(--sat-state-danger)]/10 border border-[var(--sat-state-danger)]/30 text-[var(--sat-state-danger)] sat-type-compact">
               {activeError}
             </div>
           )}

@@ -21,10 +21,10 @@ export const DeferredView: FC<DeferredViewProps> = ({ tabId, title }) => {
           <IconFileText size={22} className="opacity-70" />
         </div>
         <div className="space-y-1">
-          <p className="text-sm font-medium text-[var(--sat-text-primary)]">
+          <p className="sat-type-body font-medium text-[var(--sat-text-primary)]">
             {title}
           </p>
-          <p className="text-xs text-[var(--sat-text-secondary)]">
+          <p className="sat-type-compact text-[var(--sat-text-secondary)]">
             Click to load view contents
           </p>
         </div>
@@ -33,7 +33,7 @@ export const DeferredView: FC<DeferredViewProps> = ({ tabId, title }) => {
           variant="outline"
           size="sm"
           onClick={() => loadIfDeferred(tabId)}
-          className="mt-2 text-xs"
+          className="mt-2 sat-type-compact"
         >
           Load View
         </Button>

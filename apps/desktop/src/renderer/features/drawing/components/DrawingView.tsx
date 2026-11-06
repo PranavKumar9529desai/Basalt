@@ -103,7 +103,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
 
   if (!isLoaded) {
     return (
-      <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
+      <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
         Loading drawing…
       </div>
     );
@@ -123,7 +123,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
       {viewMode === "canvas" ? (
         <Suspense
           fallback={
-            <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] text-xs">
+            <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
               Loading canvas…
             </div>
           }
@@ -138,7 +138,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
         <div className="relative flex-1 w-full h-full p-4 overflow-auto">
           <Textarea
             aria-label="Raw Markdown editor"
-            className="w-full h-full min-h-[400px] p-4 font-mono text-sm leading-relaxed rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] resize-none outline-hidden focus:ring-1 focus:ring-[var(--sat-accent-primary)]"
+            className="w-full h-full min-h-[400px] p-4 font-mono sat-type-body leading-relaxed rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] resize-none outline-hidden focus:ring-1 focus:ring-[var(--sat-accent-primary)]"
             value={rawMarkdown}
             onChange={(e) => setRawMarkdown(e.target.value)}
             spellCheck={false}

@@ -66,7 +66,7 @@ export const FrameNode = memo(function FrameNode({
       }}
       className="pointer-events-auto absolute z-10 flex flex-col overflow-hidden rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] shadow-sm"
     >
-      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-1 text-xs">
+      <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-1 sat-type-compact">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <IconFileText
             size={14}
@@ -97,7 +97,7 @@ export const FrameNode = memo(function FrameNode({
         )}
       </div>
 
-      <div className="flex-1 overflow-auto p-2.5 text-xs leading-relaxed">
+      <div className="flex-1 overflow-auto p-2.5 sat-type-compact leading-relaxed">
         {content === null ? (
           <div className="flex h-full items-center justify-center text-[var(--sat-text-muted)]">
             Loading note…

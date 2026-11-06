@@ -51,7 +51,7 @@ export function PaletteVirtualList<T>({
         // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="listbox"
         aria-label={ariaLabel}
-        className="px-4 py-8 text-center text-sm text-[var(--sat-text-muted)]"
+        className="px-4 py-8 text-center sat-type-body text-[var(--sat-text-muted)]"
       >
         <p>{emptyText}</p>
       </div>

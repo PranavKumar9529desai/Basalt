@@ -32,7 +32,7 @@ function ToggleRow({
   onChange: () => void;
 }) {
   return (
-    <label className="flex items-center gap-2 py-1.5 text-xs text-[var(--sat-text-primary)]">
+    <label className="flex items-center gap-2 py-1.5 sat-type-compact text-[var(--sat-text-primary)]">
       <Switch.Root
         checked={checked}
         onCheckedChange={onChange}
@@ -64,7 +64,7 @@ function SliderRow({
   format?: (v: number) => string;
 }) {
   return (
-    <div className="flex items-center gap-2 py-1.5 text-xs text-[var(--sat-text-primary)]">
+    <div className="flex items-center gap-2 py-1.5 sat-type-compact text-[var(--sat-text-primary)]">
       <span className="shrink-0">{label}</span>
       <Slider.Root
         min={min}
@@ -110,7 +110,7 @@ function ColorGroupRow({
         value={group.query}
         onChange={(e) => onChange({ ...group, query: e.target.value })}
         placeholder="tag:work  -path:archive"
-        className="h-6 flex-1 text-xs"
+        className="h-6 flex-1 sat-type-compact"
       />
       <Button
         variant="ghost"
@@ -179,7 +179,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
   return (
     <div className="absolute top-3 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
       <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] px-3 py-2">
-        <span className="text-xs font-semibold text-[var(--sat-text-primary)]">
+        <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)]">
           Graph Settings
         </span>
         <Button variant="ghost" size="icon-sm" onClick={() => setControlsOpen(false)} aria-label="Close">
@@ -198,7 +198,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               placeholder="Search notes…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="mb-2 h-7 text-xs"
+              className="mb-2 h-7 sat-type-compact"
             />
             <ToggleRow label="Show orphans" checked={showOrphans} onChange={() => setShowOrphans(!showOrphans)} />
             <ToggleRow label="Show tags" checked={showTags} onChange={() => setShowTags(!showTags)} />
@@ -216,7 +216,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
             <ToggleRow label="Local graph" checked={local} onChange={() => setLocal(!local)} />
             {local && (
               <>
-                <div className="mt-1 flex items-center gap-2 text-xs text-[var(--sat-text-primary)]">
+                <div className="mt-1 flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]">
                   <span className="shrink-0">Depth</span>
                   <Slider.Root
                     min={1}
@@ -345,7 +345,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
               onValueChange={(v) => setColorMode(v as GraphColorMode)}
               items={COLOR_MODES}
             >
-              <Select.Trigger className="h-7 w-full text-xs">
+              <Select.Trigger className="h-7 w-full sat-type-compact">
                 <Select.Value />
               </Select.Trigger>
               <Select.Portal>
@@ -386,7 +386,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                     { id: crypto.randomUUID(), query: "", color: "#888888" },
                   ])
                 }
-                className="mt-1 w-full text-xs"
+                className="mt-1 w-full sat-type-compact"
               >
                 <IconPlus className="mr-1 size-3" />
                 Add color group

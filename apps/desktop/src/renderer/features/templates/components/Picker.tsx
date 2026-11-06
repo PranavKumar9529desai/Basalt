@@ -39,7 +39,7 @@ function TemplateRow({
       ].join(" ")}
       onClick={onClick}
     >
-      <span className="text-sm font-medium truncate">
+      <span className="sat-type-body font-medium truncate">
         <HighlightedText text={displayName} query={query} />
       </span>
     </Button>
@@ -151,11 +151,11 @@ export function TemplatePicker() {
         className="max-h-[320px] overflow-y-auto px-2"
       >
         {error ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
+          <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
             {error}
           </p>
         ) : filtered.length === 0 && !isLoading ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-text-muted)]">
+          <p className="px-4 py-3 sat-type-body text-[var(--sat-text-muted)]">
             No templates yet — add Markdown files to your template folder
           </p>
         ) : (

@@ -110,7 +110,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
             className="w-[640px] sm:w-[720px] h-[400px] rounded-full blur-3xl opacity-30 transition-all duration-300 ease-out"
             style={{
               background:
-                "radial-gradient(ellipse at center, var(--sat-accent-primary) 0%, color-mix(in srgb, var(--sat-accent-primary) 35%, transparent) 45%, transparent 70%)",
+                "radial-gradient(ellipse at center, var(--sat-accent-primary) 0%, color-mix(in srgb, var(--sat-accent-fill) 35%, transparent) 45%, transparent 70%)",
               transform: "translateZ(-30px)",
             }}
           />
@@ -169,7 +169,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
       {/* Active Theme Spotlight */}
       {activeTheme && (
         <div className="mt-8 flex flex-col items-center text-center">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
+          <h2 className="sat-type-display sat-type-display font-bold tracking-tight text-[var(--sat-text-primary)] select-none drop-shadow-md">
             {activeTheme.label}
           </h2>
         </div>

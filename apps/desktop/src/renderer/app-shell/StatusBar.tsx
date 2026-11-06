@@ -24,7 +24,7 @@ export function StatusBar() {
   return (
     <footer
       data-basalt-status-bar=""
-      className="fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-radius-md)] border-l border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-1 text-xs tabular-nums text-[var(--sat-text-muted)] select-none"
+      className="fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-radius-md)] border-l border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-1 sat-type-compact tabular-nums text-[var(--sat-text-muted)] select-none"
     >
       <div className="flex items-center gap-3">
         <span className="opacity-70">Ready</span>
@@ -56,7 +56,7 @@ export function StatusBar() {
                   // Execute plugin status command if associated
                   commandService.execute(`plugin:${item.pluginId}:status`);
                 }}
-                className="h-5 px-1.5 py-0 text-xs font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
               >
                 <span>{item.text}</span>
               </Button>

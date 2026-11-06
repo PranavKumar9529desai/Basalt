@@ -235,7 +235,7 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   lines.push("  --card-foreground: var(--sat-text-primary);");
   lines.push("  --popover: var(--sat-surface-2);");
   lines.push("  --popover-foreground: var(--sat-text-primary);");
-  lines.push("  --primary: var(--sat-accent-primary);");
+  lines.push("  --primary: var(--sat-accent-fill);");
   lines.push("  --primary-foreground: var(--sat-text-inverse);");
   lines.push("  --secondary: var(--sat-surface-3);");
   lines.push("  --secondary-foreground: var(--sat-text-primary);");
@@ -247,7 +247,7 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   lines.push("  --destructive-foreground: var(--sat-text-inverse);");
   lines.push("  --border: var(--sat-layout-border);");
   lines.push("  --input: var(--sat-layout-border);");
-  lines.push("  --ring: var(--sat-accent-primary);");
+  lines.push("  --ring: var(--sat-accent-fill);");
   lines.push("  --radius: var(--sat-radius-md);");
   lines.push("  --sat-graph-node-focused: var(--sat-accent-primary);");
   lines.push("  --sat-graph-tag: var(--sat-graph-node);");

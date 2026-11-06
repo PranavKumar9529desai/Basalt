@@ -53,7 +53,7 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
           // and the hit renders as bold accent text — never an opaque block.
           ".cm-search-match-inline": {
             backgroundColor:
-              "color-mix(in srgb, var(--sat-accent-primary) 28%, transparent)",
+              "color-mix(in srgb, var(--sat-accent-fill) 28%, transparent)",
             color: "var(--sat-text-primary)",
             borderRadius: "2px",
           },

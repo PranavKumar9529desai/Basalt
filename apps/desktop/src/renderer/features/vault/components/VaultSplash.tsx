@@ -133,7 +133,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
 
           {/* Tagline */}
           <p
-            className="font-mono text-xs tracking-[0.28em] uppercase text-[var(--sat-text-muted)] transition-opacity duration-500 ease-out"
+            className="font-mono sat-type-compact tracking-[0.28em] uppercase text-[var(--sat-text-muted)] transition-opacity duration-500 ease-out"
             style={{
               opacity: ready ? 0.85 : 0,
               transitionDelay: "160ms",
@@ -195,10 +195,10 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             </div>
 
             <div className="mt-5">
-              <h3 className="text-sm font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
+              <h3 className="sat-type-body font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
                 Open Existing Vault
               </h3>
-              <p className="mt-1 text-xs text-[var(--sat-text-muted)] leading-relaxed">
+              <p className="mt-1 sat-type-compact text-[var(--sat-text-muted)] leading-relaxed">
                 Choose a folder containing your Markdown files.
               </p>
             </div>
@@ -248,10 +248,10 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             </div>
 
             <div className="mt-5">
-              <h3 className="text-sm font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
+              <h3 className="sat-type-body font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
                 Create New Vault
               </h3>
-              <p className="mt-1 text-xs text-[var(--sat-text-muted)] leading-relaxed">
+              <p className="mt-1 sat-type-compact text-[var(--sat-text-muted)] leading-relaxed">
                 Create a new empty workspace in a new folder.
               </p>
             </div>
@@ -276,12 +276,12 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                 size="md"
                 className="border-[var(--sat-accent-primary)]/30 border-t-[var(--sat-accent-primary)]"
               />
-              <span className="text-xs font-mono tracking-wide">
+              <span className="sat-type-compact font-mono tracking-wide">
                 {status ?? "Indexing vault…"}
               </span>
             </div>
           ) : status ? (
-            <p className="text-xs text-[var(--sat-state-danger)] max-w-md text-center">
+            <p className="sat-type-compact text-[var(--sat-state-danger)] max-w-md text-center">
               {status}
             </p>
           ) : null}

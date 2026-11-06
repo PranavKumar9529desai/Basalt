@@ -292,7 +292,7 @@ export function CanvasCardEditor({
       onPointerDownCapture={isEditing ? (e) => e.stopPropagation() : undefined}
     >
       {!hasContent && (
-        <div className="p-2 text-xs text-[var(--sat-text-muted)] italic select-none">
+        <div className="p-2 sat-type-compact text-[var(--sat-text-muted)] italic select-none">
           Double-click to edit
         </div>
       )}

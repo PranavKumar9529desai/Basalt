@@ -27,7 +27,7 @@ function GhostCardNodeInner({ data }: NodeProps<CanvasXYNode>) {
         className="w-full h-full border-2 border-dashed border-[var(--sat-accent-primary)] bg-[var(--sat-surface-1)]/70 text-[var(--sat-text-primary)] shadow-md flex flex-col items-center justify-center p-3 hover:bg-[var(--sat-surface-2)]/90 transition-all hover:scale-[1.02] backdrop-blur-sm group"
         onClick={() => onCommit?.()}
       >
-        <div className="flex items-center gap-1.5 text-sm font-medium text-[var(--sat-accent-primary)]">
+        <div className="flex items-center gap-1.5 sat-type-body font-medium text-[var(--sat-accent-primary)]">
           <svg
             xmlns="http://www.w3.org/2000/svg"
             width="18"
@@ -45,7 +45,7 @@ function GhostCardNodeInner({ data }: NodeProps<CanvasXYNode>) {
           </svg>
           <span>Click to create card</span>
         </div>
-        <span className="text-xs text-[var(--sat-text-muted)] mt-1">
+        <span className="sat-type-compact text-[var(--sat-text-muted)] mt-1">
           or click outside to cancel
         </span>
       </Button>

@@ -236,7 +236,7 @@ export function InlineTitle({
         className="block w-full bg-transparent py-0 outline-hidden"
       />
       {error && (
-        <div className="pt-1 text-xs text-[var(--sat-state-danger,var(--sat-accent-primary))]">
+        <div className="pt-1 sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">
           {error}
         </div>
       )}

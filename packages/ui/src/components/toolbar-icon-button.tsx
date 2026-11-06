@@ -63,7 +63,7 @@ export function ToolbarIconButton({
     <Tooltip>
       <TooltipTrigger render={trigger} />
       <TooltipContent side="bottom">
-        <span className="text-xs">{label}</span>
+        <span className="sat-type-compact">{label}</span>
       </TooltipContent>
     </Tooltip>
   );

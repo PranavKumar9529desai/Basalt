@@ -42,7 +42,7 @@ function SmartCheckbox({
         onCheckedChange={onChange}
         className="h-4 w-4"
       />
-      <Label htmlFor={id} className="text-xs text-[var(--sat-text-secondary)]">
+      <Label htmlFor={id} className="sat-type-compact text-[var(--sat-text-secondary)]">
         {label}
       </Label>
     </div>
@@ -111,7 +111,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
         className="flex w-full max-h-[80vh] flex-col overflow-hidden rounded-xl bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-[480px]"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--sat-layout-border)]">
-          <h2 className="text-sm font-semibold text-[var(--sat-text-primary)]">
+          <h2 className="sat-type-body font-semibold text-[var(--sat-text-primary)]">
             Export as PDF
           </h2>
           <Button
@@ -128,17 +128,17 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
           <ScrollArea className="h-full">
             <div className="space-y-4">
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
                   Note
                 </span>
-                <p className="text-sm text-[var(--sat-text-primary)] truncate">
+                <p className="sat-type-body text-[var(--sat-text-primary)] truncate">
                   {noteName}
                 </p>
               </div>
               <div className="space-y-1.5">
                 <Label
                   htmlFor="export-file-name"
-                  className="text-xs font-medium text-[var(--sat-text-secondary)]"
+                  className="sat-type-compact font-medium text-[var(--sat-text-secondary)]"
                 >
                   File name
                 </Label>
@@ -147,13 +147,13 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                   value={fileName}
                   onChange={(e) => setFileName(e.target.value)}
                   placeholder={noteName ?? "Untitled"}
-                  className="h-8 rounded-md border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-sm text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                  className="h-8 rounded-md border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-body text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                  <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
                     Page Size
                   </span>
                   <Select.Root
@@ -189,7 +189,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                  <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
                     Orientation
                   </span>
                   <Select.Root
@@ -229,7 +229,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
               <div className="space-y-1.5">
                 <Label
                   htmlFor="export-font-size"
-                  className="text-xs font-medium text-[var(--sat-text-secondary)]"
+                  className="sat-type-compact font-medium text-[var(--sat-text-secondary)]"
                 >
                   Font Size
                 </Label>
@@ -250,14 +250,14 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                       <Slider.Thumb />
                     </Slider.Control>
                   </Slider.Root>
-                  <span className="text-xs tabular-nums text-[var(--sat-text-muted)] w-8 text-right">
+                  <span className="sat-type-compact tabular-nums text-[var(--sat-text-muted)] w-8 text-right">
                     {options.fontSize}px
                   </span>
                 </div>
               </div>
 
               <div className="space-y-2">
-                <span className="text-xs font-medium text-[var(--sat-text-secondary)]">
+                <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
                   Include
                 </span>
                 <div className="grid grid-cols-2 gap-1.5">

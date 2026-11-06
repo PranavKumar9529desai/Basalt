@@ -74,7 +74,7 @@ const ResultRow = memo(function ResultRow({
         ].join(" ")}
       />
       <div className="suggestion-content flex flex-col min-w-0 flex-1 items-start text-left leading-tight">
-        <span className="suggestion-title text-sm font-medium text-[var(--sat-text-primary)] truncate w-full">
+        <span className="suggestion-title sat-type-body font-medium text-[var(--sat-text-primary)] truncate w-full">
           <HighlightedText
             text={displayName}
             query={query}
@@ -87,7 +87,7 @@ const ResultRow = memo(function ResultRow({
         </span>
         {dir && (
           <span
-            className="suggestion-note text-xs text-[var(--sat-text-muted)] truncate w-full"
+            className="suggestion-note sat-type-compact text-[var(--sat-text-muted)] truncate w-full"
             title={dir}
           >
             {dir}
@@ -139,7 +139,7 @@ const CreateNoteRow = memo(function CreateNoteRow({
         stroke={1.5}
         className="shrink-0 text-[var(--sat-accent-primary)]"
       />
-      <span className="text-sm font-medium truncate">
+      <span className="sat-type-body font-medium truncate">
         Create new note: <HighlightedText text={query} query={query} />
       </span>
       {isSelected && (
@@ -387,17 +387,17 @@ export function QuickSwitcher({
         className="max-h-[320px] overflow-y-auto px-2 basalt-slim-scroll"
       >
         {switcherError ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
+          <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
             {switcherError}
           </p>
         ) : displayResults.length === 0 &&
           switcherQuery &&
           !isSwitcherLoading ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-text-muted)]">
+          <p className="px-4 py-3 sat-type-body text-[var(--sat-text-muted)]">
             No files found
           </p>
         ) : isSwitcherLoading && displayResults.length === 0 ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-text-muted)]">
+          <p className="px-4 py-3 sat-type-body text-[var(--sat-text-muted)]">
             Searching…
           </p>
         ) : (
@@ -443,7 +443,7 @@ export function QuickSwitcher({
           />
         )}
         {createError && (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
+          <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
             {createError}
           </p>
         )}

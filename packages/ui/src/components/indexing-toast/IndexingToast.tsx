@@ -39,7 +39,7 @@ export function IndexingToast({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-col">
-          <span className="text-xs font-semibold text-[var(--sat-text-primary)]">
+          <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)]">
             {isComplete ? "Indexing complete" : "Indexing vault…"}
           </span>
           <span className="mt-0.5 sat-type-label text-[var(--sat-text-muted)] leading-tight">

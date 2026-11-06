@@ -44,10 +44,10 @@ export function ObsidianImportToast({
         className,
       )}
     >
-      <div className="text-sm font-semibold text-[var(--sat-text-primary)]">
+      <div className="sat-type-body font-semibold text-[var(--sat-text-primary)]">
         Import Obsidian settings?
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-[var(--sat-text-muted)]">
+      <p className="mt-1 sat-type-compact leading-relaxed text-[var(--sat-text-muted)]">
         Basalt found {total} setting{total === 1 ? "" : "s"} it can apply
         {conflicts > 0 ? `; ${conflicts} existing setting${conflicts === 1 ? "" : "s"} will be kept` : ""}.
       </p>
@@ -67,7 +67,7 @@ export function ObsidianImportToast({
 
       <label
         htmlFor="obsidian-import-dont-ask-again"
-        className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--sat-text-secondary)]"
+        className="mt-3 flex cursor-pointer items-center gap-2 sat-type-compact text-[var(--sat-text-secondary)]"
       >
         <CheckboxRoot
           id="obsidian-import-dont-ask-again"
@@ -81,7 +81,7 @@ export function ObsidianImportToast({
       </label>
 
       {error ? (
-        <p className="mt-2 text-xs text-[var(--sat-state-danger)]">{error}</p>
+        <p className="mt-2 sat-type-compact text-[var(--sat-state-danger)]">{error}</p>
       ) : null}
 
       <div className="mt-3 flex justify-end gap-2">

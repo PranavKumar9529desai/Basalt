@@ -88,7 +88,7 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
       {dockPosition && state.origin
         ? createPortal(
             <div
-              className="pointer-events-none fixed z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 text-xs text-[var(--sat-text-primary)] shadow-lg"
+              className="pointer-events-none fixed z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 sat-type-compact text-[var(--sat-text-primary)] shadow-lg"
               style={{ left: dockPosition.x + 10, top: dockPosition.y + 12 }}
             >
               {viewRegistry.get(

@@ -50,13 +50,13 @@ export function FileNodeBody({
     >
       {isVisible ? (
         isFolder ? (
-          <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] p-2">
+          <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] p-2">
             <IconFolder size={24} className="mb-1" />
             <span>{fileName}</span>
           </div>
         ) : isMarkdown ? (
           loadError ? (
-            <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] p-2">
+            <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] p-2">
               <IconAlertTriangle
                 size={20}
                 className="text-[var(--sat-accent-yellow)] mb-1"
@@ -67,7 +67,7 @@ export function FileNodeBody({
               </span>
             </div>
           ) : noteContent === null ? (
-            <div className="flex items-center justify-center h-full text-xs text-[var(--sat-text-muted)]">
+            <div className="flex items-center justify-center h-full sat-type-compact text-[var(--sat-text-muted)]">
               Loading...
             </div>
           ) : (
@@ -116,13 +116,13 @@ export function FileNodeBody({
               title={fileName}
             />
           ) : (
-            <div className="flex flex-col items-center justify-center h-full text-xs text-[var(--sat-text-muted)]">
+            <div className="flex flex-col items-center justify-center h-full sat-type-compact text-[var(--sat-text-muted)]">
               <IconFileCode size={24} className="mb-1" />
               <span>{fileName}</span>
             </div>
           )
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-center text-xs text-[var(--sat-text-muted)] p-2">
+          <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] p-2">
             <IconPhoto size={24} className="mb-1 opacity-50" />
             <span>{fileName}</span>
             <span className="sat-type-micro opacity-70">
