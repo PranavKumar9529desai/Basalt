@@ -265,11 +265,11 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
 
   it("assigns a custom binding and the matcher resolves the new key", () => {
     service.register({ key: "CmdOrCtrl+J", command: "hotkey:one" });
-    const result = service.setCustomBinding("hotkey:one", "CmdOrCtrl+K");
+    const result = service.setCustomBinding("hotkey:one", "CmdOrCtrl+U");
 
     expect(result).toEqual({ ok: true });
-    expect(service.bindingForCommand("hotkey:one")?.key).toBe("CmdOrCtrl+K");
-    expect(service.handleKeydown(ctrlKey("k"))).toBe(true);
+    expect(service.bindingForCommand("hotkey:one")?.key).toBe("CmdOrCtrl+U");
+    expect(service.handleKeydown(ctrlKey("u"))).toBe(true);
     expect(service.handleKeydown(ctrlKey("j"))).toBe(false);
   });
 

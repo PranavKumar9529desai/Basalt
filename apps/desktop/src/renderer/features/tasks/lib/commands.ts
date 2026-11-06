@@ -9,6 +9,7 @@
  * cursor and the note path from the context injected by the shell
  * (features never import each other, AGENTS.md §3).
  */
+import { insertBlankLine } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { findActiveMarkdownEditor } from "@workspace/editor";
@@ -83,7 +84,10 @@ export function registerTaskCommands() {
     const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
-    if (!marker) return;
+    if (!marker) {
+      insertBlankLine(view);
+      return;
+    }
     const status = statusFromCheckboxChar(marker.text[1] ?? " ");
     const next = status === "done" || status === "cancelled" ? "todo" : "done";
     replaceMarkerAtCursor(view, marker, next);

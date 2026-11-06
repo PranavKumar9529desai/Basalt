@@ -534,6 +534,16 @@
     "category": "Editor"
   },
   {
+    "id": "editor:toggle-comment",
+    "name": "Toggle comment",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:toggle-blockquote",
+    "name": "Toggle blockquote",
+    "category": "Format"
+  },
+  {
     "id": "export:note",
     "name": "Export as PDF",
     "category": "File",

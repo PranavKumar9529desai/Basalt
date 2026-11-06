@@ -21,6 +21,7 @@
   { "key": "CmdOrCtrl+I", "command": "editor:italic", "when": "editorFocused" },
   { "key": "CmdOrCtrl+Shift+X", "command": "editor:strikethrough", "when": "editorFocused" },
   { "key": "CmdOrCtrl+L", "command": "editor:link", "when": "editorFocused" },
+  { "key": "CmdOrCtrl+K", "command": "editor:link", "when": "editorFocused" },
   { "key": "CmdOrCtrl+Shift+L", "command": "editor:external-link", "when": "editorFocused" },
   { "key": "Alt+Enter", "command": "editor:follow-link", "when": "editorFocused" },
   { "key": "CmdOrCtrl+Alt+Enter", "command": "editor:open-link-in-new-split", "when": "editorFocused" },
@@ -82,6 +83,11 @@
   {
     "key": "Shift+Alt+ArrowDown",
     "command": "editor:duplicate-line-down",
+    "when": "editorFocused"
+  },
+  {
+    "key": "CmdOrCtrl+/",
+    "command": "editor:toggle-comment",
     "when": "editorFocused"
   }
 ]

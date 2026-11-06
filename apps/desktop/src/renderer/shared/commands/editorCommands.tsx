@@ -22,6 +22,7 @@ import {
   insertBlankLine,
   selectAll,
   selectParentSyntax,
+  toggleComment,
 } from "@codemirror/commands";
 import {
   openSearchPanel,
@@ -782,6 +783,24 @@ const editorCommands: EditorCommandDef[] = [
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) selectSelectionMatches(view);
+    },
+  },
+  {
+    id: "editor:toggle-comment",
+    name: "Toggle comment",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) toggleComment(view);
+    },
+  },
+  {
+    id: "editor:toggle-blockquote",
+    name: "Toggle blockquote",
+    category: "Format",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) applyToLineStart(view, "> ");
     },
   },
 ];
