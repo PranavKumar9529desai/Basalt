@@ -3,64 +3,8 @@
   "label": "Things Dark (Obsidian)",
   "mode": "dark",
   "description": "Inspired by Things 3 with clean slate styling and crisp blue accents. By Colin Eckert.",
-  "overrides": {
-    "surface": {
-      "1": "#1e1e24",
-      "2": "#282c34",
-      "3": "#2c313c"
-    },
-    "text": {
-      "primary": "#dadada",
-      "muted": "#8b949e",
-      "inverse": "#0d1117"
-    },
-    "accent": {
-      "primary": "#027aff",
-      "strong": "#028cff"
-    },
-    "layout": {
-      "border": "#3f3f3f"
-    },
-    "editor": {
-      "background": "#1e1e24",
-      "inlineBg": "#282c34",
-      "blockquoteBorder": "#027aff",
-      "blockquoteText": "#8b949e",
-      "codeBg": "#282c34",
-      "codeMuted": "#8b949e",
-      "codeHoverBg": "#2c313c",
-      "codeHoverText": "#dadada",
-      "popoverBg": "#1e1e24",
-      "popoverBorder": "#3f3f3f",
-      "popoverText": "#dadada",
-      "popoverMuted": "#8b949e",
-      "popoverActiveBg": "#2c313c",
-      "popoverActiveText": "#027aff",
-      "taskAccent": "#44cf6e",
-      "heading7": "#8b949e"
-    },
-    "syntax": {
-      "keyword": "#fb464c",
-      "string": "#44cf6e",
-      "number": "#e9973f",
-      "comment": "#8b949e",
-      "function": "#a882ff",
-      "type": "#e0de71",
-      "variable": "#dadada",
-      "operator": "#53dfdd",
-      "atom": "#e9973f",
-      "property": "#027aff",
-      "tag": "#fb464c",
-      "attribute": "#e0de71",
-      "punctuation": "#8b949e",
-      "regexp": "#fb464c",
-      "doc": "#8b949e",
-      "macro": "#a882ff",
-      "meta": "#8b949e",
-      "link": "#027aff",
-      "changed": "#e0de71",
-      "deleted": "#fb464c",
-      "inserted": "#44cf6e"
-    }
+  "seed": {
+    "hue": 257.5,
+    "chroma": 0.2
   }
 }

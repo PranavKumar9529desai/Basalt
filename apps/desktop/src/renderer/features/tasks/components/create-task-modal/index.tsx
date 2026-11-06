@@ -324,7 +324,7 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
           />
 
           {error && (
-            <p className="text-xs text-[var(--sat-state-error)]" role="alert">
+            <p className="text-xs text-[var(--sat-state-danger)]" role="alert">
               {error}
             </p>
           )}

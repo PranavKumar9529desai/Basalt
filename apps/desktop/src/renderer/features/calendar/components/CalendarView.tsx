@@ -136,7 +136,7 @@ export function CalendarView({
         selected={undefined}
         showWeekNumber={showWeekNumbers}
         weekStartsOn={weekStartsOn}
-        className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-layout-radius-sm)]"
+        className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-radius-sm)]"
         classNames={{
           root: "w-full",
           months: "w-full flex flex-col gap-2",
@@ -149,12 +149,12 @@ export function CalendarView({
           button_next:
             "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
           weekdays:
-            "flex w-full justify-between text-[10px] text-[var(--sat-text-muted)]",
+            "flex w-full justify-between sat-type-micro text-[var(--sat-text-muted)]",
           weekday:
-            "flex-1 text-center font-normal uppercase text-[10px] text-[var(--sat-text-muted)]",
+            "flex-1 text-center font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
           week: "flex w-full mt-0.5",
           day: "flex-1 aspect-square p-0",
-          week_number: "text-[10px] text-[var(--sat-text-muted)] opacity-60",
+          week_number: "sat-type-micro text-[var(--sat-text-muted)] opacity-60",
         }}
         components={{
           DayButton: (props) => (
@@ -165,7 +165,7 @@ export function CalendarView({
           ),
           WeekNumberHeader: () => (
             <th className="p-0">
-              <div className="flex h-7 w-8 items-center justify-center text-[10px] font-semibold text-[var(--sat-text-muted)]">
+              <div className="flex h-7 w-8 items-center justify-center sat-type-micro font-semibold text-[var(--sat-text-muted)]">
                 Wk
               </div>
             </th>
@@ -179,7 +179,7 @@ export function CalendarView({
                     variant="ghost"
                     size="icon-xs"
                     onClick={() => onSelectWeek?.(week.days[0].date)}
-                    className="h-7 w-8 p-0 text-[10px] text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
+                    className="h-7 w-8 p-0 sat-type-micro text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
                   >
                     W{week.weekNumber}
                   </Button>

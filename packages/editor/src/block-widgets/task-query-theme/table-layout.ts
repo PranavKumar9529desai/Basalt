@@ -15,7 +15,7 @@ export const tableLayout = {
     padding: "5px 0",
     borderBottom: "1px solid var(--sat-layout-border, #334155)",
     color: "var(--sat-text-muted, #94a3b8)",
-    fontSize: "10px",
+    fontSize: "var(--sat-type-micro)",
     fontWeight: "600",
     letterSpacing: "0.05em",
     textTransform: "uppercase",
@@ -30,7 +30,8 @@ export const tableLayout = {
     padding: "6px 0",
     borderBottom:
       "1px solid color-mix(in srgb, var(--sat-layout-border, #334155) 55%, transparent)",
-    fontSize: "12px",
+    fontSize: "var(--sat-type-compact)",
+    letterSpacing: "var(--sat-type-compact-tracking)",
   },
   ".cm-task-table-row:hover": {
     backgroundColor:
@@ -47,7 +48,8 @@ export const tableLayout = {
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     color: "var(--sat-text-secondary, #cbd5e1)",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-label)",
+    letterSpacing: "var(--sat-type-label-tracking)",
   },
   ".cm-task-table-task": {
     minWidth: "0",
@@ -60,7 +62,8 @@ export const tableLayout = {
     display: "inline-block",
     marginLeft: "8px",
     color: "var(--sat-text-muted, #94a3b8)",
-    fontSize: "10px",
+    fontSize: "var(--sat-type-micro)",
+    letterSpacing: "var(--sat-type-micro-tracking)",
   },
   ".cm-task-table-tags": {
     display: "flex",

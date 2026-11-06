@@ -9,6 +9,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./App.css";
 import "@workspace/ui/styles/globals.css";
+import "@workspace/ui/styles/typography.css";
 import "@workspace/ui/styles/editor.css";
 import "@workspace/ui/styles/obsidian-bridge.css";
 import { ThemeProvider } from "./app-shell/ThemeProvider";

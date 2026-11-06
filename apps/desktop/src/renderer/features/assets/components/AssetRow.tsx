@@ -41,12 +41,12 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
         {asset.file_name}
       </span>
 
-      <span className="shrink-0 text-[10px] text-[var(--sat-text-muted)] tabular-nums">
+      <span className="shrink-0 sat-type-micro text-[var(--sat-text-muted)] tabular-nums">
         {formatSize(asset.size_bytes)}
       </span>
 
       {totalRefs > 0 && (
-        <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1 py-px text-[10px] text-[var(--sat-text-muted)] tabular-nums">
+        <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1 py-px sat-type-micro text-[var(--sat-text-muted)] tabular-nums">
           {totalRefs}
         </span>
       )}
@@ -55,7 +55,7 @@ export function AssetRow({ asset, onOpen }: AssetRowProps) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <span className="shrink-0 rounded bg-[var(--sat-state-warning)]/15 px-1 py-px text-[10px] text-[var(--sat-state-warning)]">
+              <span className="shrink-0 rounded bg-[var(--sat-state-warning)]/15 px-1 py-px sat-type-micro text-[var(--sat-state-warning)]">
                 orphan
               </span>
             }

@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] focus-visible:ring-3 focus-visible:ring-[var(--sat-accent-primary)] focus-visible:outline-hidden",
+  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 sat-type-label focus-visible:ring-3 focus-visible:ring-[var(--sat-accent-primary)] focus-visible:outline-hidden",
   {
     variants: {
       variant: {

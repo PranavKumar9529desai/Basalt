@@ -15,10 +15,10 @@ export function LanePreview({ lane }: LanePreviewProps) {
   return (
     <div className="w-72 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 shadow-xl">
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--sat-text-primary)]">
+        <span className="min-w-0 flex-1 truncate sat-type-body font-medium text-[var(--sat-text-primary)]">
           {lane.title}
         </span>
-        <span className="shrink-0 rounded-full bg-[var(--sat-surface-2)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--sat-text-secondary)]">
+        <span className="shrink-0 rounded-full bg-[var(--sat-surface-2)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-secondary)]">
           {count}
         </span>
       </div>

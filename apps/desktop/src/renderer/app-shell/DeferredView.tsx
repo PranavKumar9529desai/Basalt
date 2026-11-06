@@ -14,7 +14,7 @@ export const DeferredView: FC<DeferredViewProps> = ({ tabId, title }) => {
   return (
     <section
       aria-label={`Deferred view: ${title}`}
-      className="flex h-full w-full flex-col items-center justify-center p-8 bg-[var(--sat-surface-base)] text-[var(--sat-text-muted)] select-none"
+      className="flex h-full w-full flex-col items-center justify-center p-8 bg-[var(--sat-surface-1)] text-[var(--sat-text-muted)] select-none"
     >
       <div className="flex flex-col items-center gap-3 max-w-sm text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--sat-surface-2)] text-[var(--sat-text-secondary)] border border-[var(--sat-layout-border)]">

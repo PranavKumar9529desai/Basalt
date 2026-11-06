@@ -120,7 +120,7 @@ const DEFAULT_HINTS: PaletteShellFooterHint[] = [
   },
   { icon: <IconCornerDownLeft size={10} />, label: "to open" },
   {
-    icon: <span className="px-1 py-0.5 rounded text-[9px] uppercase">esc</span>,
+    icon: <span className="px-1 py-0.5 rounded sat-type-micro uppercase">esc</span>,
     label: "to dismiss",
   },
 ];
@@ -133,7 +133,7 @@ export function PaletteShellFooter({
       {hints.map((h) => (
         <div
           key={h.label}
-          className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-medium"
+          className="flex items-center gap-1.5 sat-type-micro text-muted-foreground font-medium"
         >
           {h.icon}
           <span>{h.label}</span>

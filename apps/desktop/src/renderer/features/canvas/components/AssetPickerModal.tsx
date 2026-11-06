@@ -161,7 +161,7 @@ export function AssetPickerModal({
               {ft === "all" ? "All" : ft}
             </Button>
           ))}
-          <span className="ml-auto text-[11px] text-[var(--sat-text-muted)]">
+          <span className="ml-auto sat-type-label text-[var(--sat-text-muted)]">
             {filteredAssets.length} item{filteredAssets.length === 1 ? "" : "s"}
           </span>
         </div>
@@ -207,7 +207,7 @@ export function AssetPickerModal({
                         {asset.file_name}
                       </span>
                       <span
-                        className={`text-[10px] truncate ${
+                        className={`sat-type-micro truncate ${
                           isSelected
                             ? "text-accent-foreground/70"
                             : "text-[var(--sat-text-muted)]"
@@ -218,7 +218,7 @@ export function AssetPickerModal({
                     </div>
                   </div>
                   <span
-                    className={`text-[10px] shrink-0 ml-2 ${
+                    className={`sat-type-micro shrink-0 ml-2 ${
                       isSelected
                         ? "text-accent-foreground/70"
                         : "text-[var(--sat-text-muted)]"

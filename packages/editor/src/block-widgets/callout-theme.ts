@@ -17,7 +17,7 @@ export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
       "var(--callout-bg, color-mix(in oklch, var(--callout-color) 10%, transparent))",
     padding: "12px 16px",
     transition: "background-color 150ms ease",
-    fontSize: "0.95rem",
+    fontSize: "0.95em",
     lineHeight: "1.5",
   },
   ".callout[data-callout='note'], .callout[data-callout='info'], .callout[data-callout='todo']": {
@@ -58,7 +58,7 @@ export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    fontSize: "0.95rem",
+    fontSize: "0.95em",
     fontWeight: "600",
     color: "var(--callout-color)",
     lineHeight: "1.3",
@@ -107,19 +107,19 @@ export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
     lineHeight: "1.3",
   },
   ".callout-content h1": {
-    fontSize: "1.5em",
+    fontSize: "var(--sat-editor-h1-size)",
     color: "var(--sat-editor-heading1, var(--sat-text-primary))",
   },
   ".callout-content h2": {
-    fontSize: "1.35em",
+    fontSize: "var(--sat-editor-h2-size)",
     color: "var(--sat-editor-heading2, var(--sat-text-primary))",
   },
   ".callout-content h3": {
-    fontSize: "1.25em",
+    fontSize: "var(--sat-editor-h3-size)",
     color: "var(--sat-editor-heading3, var(--sat-text-primary))",
   },
   ".callout-content h4": {
-    fontSize: "1.1em",
+    fontSize: "var(--sat-editor-h4-size)",
     color: "var(--sat-editor-heading4, var(--sat-text-primary))",
   },
   ".callout-content p": {

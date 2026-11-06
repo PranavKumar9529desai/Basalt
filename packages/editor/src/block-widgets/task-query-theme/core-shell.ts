@@ -14,12 +14,14 @@ export const coreShell = {
   },
   ".cm-task-loading, .cm-task-empty": {
     color: "var(--sat-text-muted, #94a3b8)",
-    fontSize: "13px",
+    fontSize: "var(--sat-type-body)",
+    letterSpacing: "var(--sat-type-body-tracking)",
     padding: "4px 0",
   },
   ".cm-task-error": {
-    color: "var(--sat-state-error, #f87171)",
-    fontSize: "13px",
+    color: "var(--sat-state-danger, #f87171)",
+    fontSize: "var(--sat-type-body)",
+    letterSpacing: "var(--sat-type-body-tracking)",
     padding: "4px 0",
   },
   // Toolbar shell — hidden when empty so reading/search-preview render no

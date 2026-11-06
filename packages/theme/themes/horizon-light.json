@@ -3,64 +3,8 @@
   "label": "Horizon Light",
   "mode": "light",
   "description": "Horizon sunset light via tinted-theming base16.",
-  "overrides": {
-    "surface": {
-      "1": "#FDF0ED",
-      "2": "#FADAD1",
-      "3": "#b49d96"
-    },
-    "text": {
-      "primary": "#403C3D",
-      "muted": "#BDB3B1",
-      "inverse": "#FDF0ED"
-    },
-    "accent": {
-      "primary": "#DA103F",
-      "strong": "#ff134a"
-    },
-    "layout": {
-      "border": "#F9CBBE"
-    },
-    "editor": {
-      "background": "#FDF0ED",
-      "inlineBg": "#FADAD1",
-      "blockquoteBorder": "#DA103F",
-      "blockquoteText": "#403C3D",
-      "codeBg": "#FADAD1",
-      "codeMuted": "#BDB3B1",
-      "codeHoverBg": "#F9CBBE",
-      "codeHoverText": "#403C3D",
-      "popoverBg": "#FDF0ED",
-      "popoverBorder": "#F9CBBE",
-      "popoverText": "#403C3D",
-      "popoverMuted": "#BDB3B1",
-      "popoverActiveBg": "#F9CBBE",
-      "popoverActiveText": "#DA103F",
-      "taskAccent": "#94E1B0",
-      "heading7": "#403C3D"
-    },
-    "syntax": {
-      "keyword": "#1D8991",
-      "string": "#94E1B0",
-      "number": "#F6661E",
-      "comment": "#BDB3B1",
-      "function": "#ff134a",
-      "type": "#FBE0D9",
-      "variable": "#302C2D",
-      "operator": "#DA103F",
-      "atom": "#F6661E",
-      "property": "#DC3318",
-      "tag": "#1D8991",
-      "attribute": "#FBE0D9",
-      "punctuation": "#BDB3B1",
-      "regexp": "#1D8991",
-      "doc": "#BDB3B1",
-      "macro": "#F7939B",
-      "meta": "#BDB3B1",
-      "link": "#DC3318",
-      "changed": "#FBE0D9",
-      "deleted": "#F7939B",
-      "inserted": "#94E1B0"
-    }
+  "seed": {
+    "hue": 18.8,
+    "chroma": 0.2
   }
 }

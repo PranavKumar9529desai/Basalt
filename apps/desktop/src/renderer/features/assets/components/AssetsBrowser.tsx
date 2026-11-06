@@ -50,7 +50,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
       {/* Audit summary bar */}
       {auditReport && (
-        <div className="flex items-center gap-3 px-3 py-1.5 border-b border-[var(--sat-layout-border)] text-[10px] text-[var(--sat-text-muted)] shrink-0">
+        <div className="flex items-center gap-3 px-3 py-1.5 border-b border-[var(--sat-layout-border)] sat-type-micro text-[var(--sat-text-muted)] shrink-0">
           <span>{filteredAssets.length} assets</span>
           {auditReport.orphan_count > 0 && (
             <span className="text-[var(--sat-state-warning)]">
@@ -73,7 +73,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                     variant="ghost"
                     onClick={runCleanup}
                     aria-label="Delete orphaned assets and consolidate duplicates"
-                    className="ml-auto px-2 py-0.5 text-[10px] bg-[var(--sat-state-danger)]/15 text-[var(--sat-state-danger)] hover:bg-[var(--sat-state-danger)]/25"
+                    className="ml-auto px-2 py-0.5 sat-type-micro bg-[var(--sat-state-danger)]/15 text-[var(--sat-state-danger)] hover:bg-[var(--sat-state-danger)]/25"
                   >
                     Clean up
                   </Button>
@@ -92,7 +92,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                     variant="ghost"
                     onClick={runReorganize}
                     aria-label="Apply current organization/naming rules to every attachment"
-                    className="ml-auto px-2 py-0.5 text-[10px] bg-[var(--sat-accent-primary)]/15 text-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-primary)]/25"
+                    className="ml-auto px-2 py-0.5 sat-type-micro bg-[var(--sat-accent-primary)]/15 text-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-primary)]/25"
                   >
                     Reorganize
                   </Button>
@@ -114,7 +114,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
             type="button"
             variant={filter === tab.key ? "sat-primary" : "ghost"}
             onClick={() => setFilter(tab.key)}
-            className={`px-2 py-0.5 text-[11px] h-6 rounded ${
+            className={`px-2 py-0.5 sat-type-label h-6 rounded ${
               filter !== tab.key &&
               "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
             }`}

@@ -11,7 +11,7 @@
   --sat-text-secondary: #a0a0a8;
   --sat-text-muted: #666670;
   --sat-accent-primary: #e2b714;
-  --sat-accent-hover: #f3ca28;
+  --sat-accent-strong: #f3ca28;
   --sat-layout-border: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
 }

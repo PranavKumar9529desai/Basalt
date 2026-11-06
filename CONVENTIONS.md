@@ -475,6 +475,9 @@ Why: Named exports guarantee consistent symbol names during project-wide refacto
 
 ### 5.1 Colors → `--sat-*` Only
 
+The token contract behind this rule — three layers, alias-never-copy, one meaning
+per name, and which tool enforces each invariant — is ADR-096.
+
 ```tsx
 // ❌ WRONG
 <div className="bg-blue-600 text-white">
@@ -543,6 +546,48 @@ Do **not** add disables for convenience — a disable comment names the exempt
 category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`). A bare
 disable for a migratable site is itself a violation of the spirit; delete the
 site instead.
+
+### 5.4 Typography → type roles, not sizes
+
+Chrome type is expressed as a **role**: one class per role, carrying size and
+tracking. Prose is expressed through `--sat-editor-*` roles. Neither a pixel size
+nor a tracking value belongs in a component (ADR-095).
+
+```tsx
+// ✅ role class (size + tracking), or the token when a style object is required
+<span className="sat-type-compact">Note.md</span>
+<span style={{ fontSize: "var(--sat-type-compact)" }} />
+// ❌ machine-rejected by basalt/no-adhoc-font-size (px, rem, and raw numbers)
+<span className="text-[12px]">
+<span style={{ fontSize: 12 }}>
+```
+
+| role | size | tracking | used today (measured, not aspirational) |
+| --- | --- | --- | --- |
+| `sat-type-micro` | 10px | +0.3px | palette rows, badge counts, property icons/labels |
+| `sat-type-label` | 11px | +0.25px | palette section headers, metadata, helper text |
+| `sat-type-compact` | 12px | +0.15px | property rows, dialog body, secondary menu rows |
+| `sat-type-body` | 13px | 0 | file-tree rows, tab labels (`--sat-chrome-tab-font-size`), menus, buttons |
+| `sat-type-title` | 15px | −0.1px | settings section titles, dialog titles |
+| `sat-type-display` | 20px | −0.25px | empty states |
+
+Tracking follows size: small type gets air, large type gets tightened (Carbon
+ships +0.32px at 12px; Google Fonts: "track carefully or not at all"). Sizes live
+in `packages/theme/tokens/base.json` → `type.*`; the role classes live in
+`packages/ui/src/styles/typography.css`.
+
+**Prose is separate**: `--sat-editor-font-size` (16px),
+`--sat-type-leading-prose` (1.6), `--sat-editor-readable-width` (700px ≈ 88
+characters), heading scale `--sat-editor-h1..h6-size` (1.618 → 1.08 em), and the
+prose face `--sat-font-prose`. Callouts, table widgets and previews MUST use
+those heading tokens — never their own em ladder.
+
+Line height stays with the component for chrome (rows are height-constrained);
+prose leading is the token above. `em`/`%` sizes are allowed inside inline styles
+where text scales with its context (a widget inside prose); `px`, `rem` and raw
+numbers are not, and a Tailwind arbitrary value must be a role token. Canvas
+models (Excalidraw elements) and PDF points are exempt: their `fontSize` is not
+CSS type.
 
 ---
 

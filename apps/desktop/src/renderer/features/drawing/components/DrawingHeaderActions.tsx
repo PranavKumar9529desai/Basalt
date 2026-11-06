@@ -95,7 +95,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
           {/* Base UI Menu.GroupLabel throws MenuGroupRootContext outside a
               Menu.Group - every label must sit in its own group. */}
           <DropdownMenuGroup>
-            <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
+            <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
               Drawing
             </DropdownMenuLabel>
             <DropdownMenuItem onClick={onToggleViewMode}>
@@ -124,7 +124,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
+                <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
                   Export
                 </DropdownMenuLabel>
                 <DropdownMenuItem onClick={onExportSvg}>
@@ -139,7 +139,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
 
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-[10px] uppercase tracking-wide">
+                <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
                   Library
                 </DropdownMenuLabel>
                 {onLoadLibraryFromUrl && (

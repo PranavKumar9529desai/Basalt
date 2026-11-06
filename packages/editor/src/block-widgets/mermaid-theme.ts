@@ -9,7 +9,7 @@ import { EditorView } from "@codemirror/view";
  * - `.cm-mermaid-svg svg` forces max-width: 100% — fixing the #1 Obsidian
  *   Mermaid complaint (SVGs that overflow their containers and require manual
  *   CSS snippets to fix).
- * - Error state uses --sat-state-error (same as DQL error styling).
+ * - Error state uses --sat-state-danger (same as DQL error styling).
  */
 export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
@@ -44,7 +44,7 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     fontStyle: "italic",
   },
   ".cm-mermaid-error": {
-    color: "var(--sat-state-error, #f87171)",
+    color: "var(--sat-state-danger, #f87171)",
     fontSize: "0.85em",
     fontFamily: "var(--sat-font-mono)",
     whiteSpace: "pre-wrap",
@@ -72,12 +72,12 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   },
   ".mermaid-guard-title": {
     fontWeight: "600",
-    fontSize: "0.875rem",
+    fontSize: "0.875em",
     color: "var(--sat-text-primary, #f1f5f9)",
   },
   ".mermaid-guard-description": {
     color: "var(--sat-text-muted, #94a3b8)",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
   },
   ".mermaid-guard-actions": {
     display: "flex",
@@ -91,7 +91,7 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     border: "none",
     borderRadius: "4px",
     padding: "0.35rem 0.75rem",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     fontWeight: "500",
     cursor: "pointer",
     transition: "opacity 0.15s ease",

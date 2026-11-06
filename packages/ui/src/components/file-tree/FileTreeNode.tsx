@@ -137,10 +137,10 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
       <div style={rowStyle} className="px-2">
         <div
           className={cn(
-            "group flex h-[24px] my-[1px] items-center w-full text-left text-[13px] cursor-pointer select-none outline-hidden",
+            "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden",
             // Avoid transform transitions causing subpixel antialiasing weirdness on Webkit:
             "transform-gpu transition-colors duration-75",
-            "rounded-[var(--sat-layout-radius-md)] px-1.5",
+            "rounded-[var(--sat-radius-md)] px-1.5",
             isEditing
               ? "bg-[var(--sat-surface-2)] font-normal"
               : isSelected

@@ -25,28 +25,60 @@ layers with `{dotted.path}` references:
 
 `build.ts` (the `build:tokens` script, `bun run build.ts`):
 
-1. `buildBaseMap()` flattens each layer and resolves `{ref}` chains in stage
-   order base → semantic → component, so any layer may reference any earlier
-   layer (and the final pass re-resolves the combined map). `color-mix(...)`
-   values that reference CSS vars directly (`var(--sat-...)`) are passed
-   through untouched — only `{...}` references are resolved. Missing refs are
-   left as literal `{ref}` text.
-2. `toCssVars()` kebabifies each key and emits `--sat-<name>`.
-3. `generateCss()` writes `packages/ui/src/styles/globals.css`: all base vars
+1. `buildBaseMap()` flattens each layer in stage order base → semantic →
+   component and returns three views: `resolved` (literals, for the Rust surface
+   table and the gates), `emitted` (what the stylesheet carries), and `chain`
+   (pure `{ref}` aliases, so the gates can mirror the browser's var()
+   resolution). `color-mix(...)` values that reference `var(--sat-…)` directly
+   are passed through untouched.
+2. **Derived tokens are emitted as aliases, not copies** (ADR-093). A pure
+   `{ref}` becomes `var(--sat-<target>)`, so `--sat-editor-heading1` is
+   `var(--sat-text-primary)` and a theme that overrides `text.primary` moves the
+   headings with it. Inlining froze every derived token at the dark baseline —
+   that was the cause of headings invisible on light themes.
+3. `toCssVars()` kebabifies each key and emits `--sat-<name>`.
+4. `generateCss()` writes `packages/ui/src/styles/globals.css`: all emitted vars
    under `:root {}`, plus a shadcn bridge alias block, plus one
    `[data-theme="<id>"]` block per theme carrying only that theme's overrides
    (themes with no overrides are skipped).
-4. `loadThemes()` discovers themes by **reading the `themes/*.json` directory**
+5. `loadThemes()` discovers themes by **reading the `themes/*.json` directory**
    at build time (`readdirSync(...).filter(f => f.endsWith(".json"))`) and
-   resolves each theme's `overrides` against the base map.
-5. `generateManifest()` writes `themes/manifest.ts` from the loaded theme
+   resolves each theme's `overrides` against the resolved map.
+6. `runGates()` (see below) validates every palette **before** anything is
+   written, so a failing build leaves the checked-in CSS untouched.
+7. `generateManifest()` writes `themes/manifest.ts` from the loaded theme
    metadata; `defaultThemeId` is hardcoded to `"dark"` in `main()`.
 
 Regenerate after editing any token or theme file:
 
 ```bash
 cd packages/theme && bun run build:tokens
+
+# full per-pair APCA report → packages/theme/contrast-report.md
+cd packages/theme && bun run build.ts --report
+
+# ratchet the baseline after deliberately fixing debt (never to add a theme)
+cd packages/theme && bun run build.ts --update-baseline
 ```
+
+## Quality gates
+
+`gates.ts` runs two gate families and fails the build on an unrecorded failure
+(ADR-093):
+
+| gate | metric | pairs | floors |
+| --- | --- | --- | --- |
+| Contrast | APCA Lc | 39 role pairs (body, secondary, muted, faint, headings 1–7, accent-as-text, popover, code, syntax, states, blockquote, table, frontmatter, tag, list, highlight) | hard `minimum` + `preferred` target, calibrated against Obsidian 1.14.4, VS Code Dark+ and GitHub Dark |
+| Depth | CIE \|ΔL*\| | `surface.2→.1`, `surface.3→.2`, `popoverBg→surface.2` | ≥2.5 / 2.0 / 2.0 |
+
+APCA is used rather than WCAG 2.x because 2.x overstates contrast for dark
+colours — a "passing" 4.5:1 pair can be unreadable, which is how a dark-authored
+heading token survived on 26 light themes. Depth is measured in L* because APCA
+is a text metric and reports ≈0 between panels that are visibly different.
+
+`contrast-baseline.json` is a **shrink-only** ledger of pre-existing sub-floor
+pairs, recorded so the gates could land before the palettes were regenerated.
+The build fails when a pair is new or drops below its recorded value.
 
 `apps/desktop/src/renderer/main.tsx` imports the generated
 `packages/ui/src/styles/globals.css`; the manifest is consumed by
@@ -66,7 +98,8 @@ their casing):
 | `--sat-radius-*`     | base                 | Border radius scale (`sm`,`md`,`lg`,`pill`)                                                                                      |
 | `--sat-spacing-*`    | base                 | Spacing scale (`xs`,`sm`,`md`,`lg`,`xl`)                                                                                         |
 | `--sat-shadow-*`     | base                 | Box-shadow scale (`sm`,`md`,`lg`)                                                                                                |
-| `--sat-font-*`       | base                 | Font stacks (`sans`, `mono`)                                                                                                     |
+| `--sat-font-*`       | base + component     | Font stacks (`sans`, `mono`) and the prose role (`prose`, defaulting to sans) |
+| `--sat-type-*`       | base                 | Type roles (`micro…display`) with tracking, plus leading (`tight`, `normal`, `prose`). Role classes live in `packages/ui/src/styles/typography.css` — ADR-095 |                                                                                                     |
 | `--sat-surface-*`    | semantic             | Background layers (`1`,`2`,`3`)                                                                                                  |
 | `--sat-text-*`       | semantic             | Text (`primary`,`muted`,`inverse`)                                                                                               |
 | `--sat-accent-*`     | semantic             | Brand/action (`primary`,`strong`)                                                                                                |
@@ -86,8 +119,9 @@ enumerates the base-layer families (`palette`, `radius`, `spacing`, `shadow`,
 
 ## Themes
 
-Each `themes/*.json` file ships only **overrides relative to the dark
-baseline** (which lives in `base.json` → `:root`), plus display metadata:
+A theme is a **seed**, not a palette. Hue identity is the only thing a theme
+author picks; the engine derives every colour from the lightness ladder in
+`palette/ladder.ts` (ADR-094):
 
 ```json
 {
@@ -95,16 +129,44 @@ baseline** (which lives in `base.json` → `:root`), plus display metadata:
   "label": "Light",
   "mode": "light",
   "description": "Bright neutral light theme.",
-  "overrides": { "surface": { "1": "#f8fafc" }, "...": "..." }
+  "seed": { "hue": 262.9, "chroma": 0.2 }
 }
 ```
 
-66 themes ship (dark/light baselines, Omarchy ports, tinted-theming base16
-curated flavors). The build emits each as a
-`[data-theme="<id>"]` block containing only the overriding vars — switching
-themes is a single `data-theme` attribute change on `<html>`, with no React
-re-render. `ThemeProvider` also reads the stored theme / system
-`color-scheme` at module load so the first paint is already themed.
+38 themes ship: Basalt's own dark/light baselines plus curated ports
+(Catppuccin, Gruvbox, Nord, Kanagawa, Ayu, Everforest, Horizon, Solarized,
+Tokyo Night, Obsidian community themes, …). The build emits one
+`[data-theme="<id>"]` block per theme carrying only the derived overrides —
+switching themes is a single `data-theme` attribute change on `<html>`, with no
+React re-render. `ThemeProvider` reads the stored theme / system `color-scheme`
+at module load so the first paint is already themed.
+
+> **Theme attribute goes on `<html>`.** Derived roles are aliases declared on
+> `:root`, and a custom property's computed value is substituted where it is
+> *declared*. Putting `data-theme` on an inner element (a preview card, an
+> iframe wrapper) leaves the aliases frozen at the root palette.
+
+### Deriving a palette
+
+| layer | file | responsibility |
+| --- | --- | --- |
+| ladder | `palette/ladder.ts` | hand-set L per mode (`canvas → chrome → raised → overlay`, text tiers), chroma budget, canonical role hues, curation order |
+| math | `palette/oklch.ts` | hex ↔ OKLCH, chroma-only gamut mapping, Gaussian chroma envelope |
+| derive | `palette/derive.ts` | seed → dotted token overrides; accent L is *solved* so it clears its APCA floor; syntax hues rotate with the theme hue |
+
+Adding a theme is one JSON file with a hue and a chroma:
+
+```bash
+cd packages/theme
+# 1. write themes/<id>.json  { id, label, mode, description, seed: { hue, chroma } }
+bun run build.ts           # 2. derives the palette and runs every gate
+bun run build.ts --report  # 3. per-pair APCA report → contrast-report.md
+```
+
+The build refuses the theme when it: misses a contrast floor or a surface-depth
+step, shares another theme's accent family (distinctness gate — a seed must own an
+identity, not a copy), or introduces a dead token or literal colour. Adding a rung
+to the *ladder* is a system change (ADR-094); adding a seed is not.
 
 ### Importing themes
 
@@ -153,7 +215,7 @@ tokens, so shadcn components resolve through the token system ([ADR-002](../../d
 --border: var(--sat-layout-border);
 --input: var(--sat-layout-border);
 --ring: var(--sat-control-focus-ring);
---radius: var(--sat-layout-radius-md); /* …plus popover/secondary overrides */
+--radius: var(--sat-radius-md); /* …plus popover/secondary overrides */
 ```
 
 Bridge aliases are defined once in `:root` and inherit across theme blocks via

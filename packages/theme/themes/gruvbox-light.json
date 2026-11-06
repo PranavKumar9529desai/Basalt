@@ -3,64 +3,8 @@
   "label": "Gruvbox Light",
   "mode": "light",
   "description": "Gruvbox warm autumnal light via tinted-theming base16.",
-  "overrides": {
-    "surface": {
-      "1": "#fbf1c7",
-      "2": "#ebdbb2",
-      "3": "#a99e80"
-    },
-    "text": {
-      "primary": "#3c3836",
-      "muted": "#bdae93",
-      "inverse": "#fbf1c7"
-    },
-    "accent": {
-      "primary": "#458588",
-      "strong": "#519da0"
-    },
-    "layout": {
-      "border": "#d5c4a1"
-    },
-    "editor": {
-      "background": "#fbf1c7",
-      "inlineBg": "#ebdbb2",
-      "blockquoteBorder": "#458588",
-      "blockquoteText": "#3c3836",
-      "codeBg": "#ebdbb2",
-      "codeMuted": "#bdae93",
-      "codeHoverBg": "#d5c4a1",
-      "codeHoverText": "#3c3836",
-      "popoverBg": "#fbf1c7",
-      "popoverBorder": "#d5c4a1",
-      "popoverText": "#3c3836",
-      "popoverMuted": "#bdae93",
-      "popoverActiveBg": "#d5c4a1",
-      "popoverActiveText": "#458588",
-      "taskAccent": "#98971a",
-      "heading7": "#3c3836"
-    },
-    "syntax": {
-      "keyword": "#b16286",
-      "string": "#98971a",
-      "number": "#d65d0e",
-      "comment": "#bdae93",
-      "function": "#519da0",
-      "type": "#d79921",
-      "variable": "#282828",
-      "operator": "#458588",
-      "atom": "#d65d0e",
-      "property": "#689d6a",
-      "tag": "#b16286",
-      "attribute": "#d79921",
-      "punctuation": "#bdae93",
-      "regexp": "#b16286",
-      "doc": "#bdae93",
-      "macro": "#cc241d",
-      "meta": "#bdae93",
-      "link": "#689d6a",
-      "changed": "#d79921",
-      "deleted": "#cc241d",
-      "inserted": "#98971a"
-    }
+  "seed": {
+    "hue": 199.5,
+    "chroma": 0.066
   }
 }

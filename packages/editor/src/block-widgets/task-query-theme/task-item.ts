@@ -10,7 +10,8 @@ export const taskItem = {
     alignItems: "flex-start",
     gap: "8px",
     padding: "6px 0",
-    fontSize: "13px",
+    fontSize: "var(--sat-type-body)",
+    letterSpacing: "var(--sat-type-body-tracking)",
   },
   // (see src/styling/task-checkbox.ts). Static by default; live-preview rows
   // render it as a focusable button — opts into the pointer cursor + button
@@ -50,14 +51,15 @@ export const taskItem = {
   ".cm-task-chip": {
     borderRadius: "4px",
     padding: "0 6px",
-    fontSize: "11px",
+    fontSize: "var(--sat-type-label)",
+    letterSpacing: "var(--sat-type-label-tracking)",
     lineHeight: "18px",
     whiteSpace: "nowrap",
     backgroundColor: "var(--sat-surface-3, #1e293b)",
     color: "var(--sat-text-secondary, #cbd5e1)",
   },
   ".cm-task-priority--highest": {
-    color: "var(--sat-state-error, #f87171)",
+    color: "var(--sat-state-danger, #f87171)",
   },
   ".cm-task-priority--high": {
     color: "#fb923c",

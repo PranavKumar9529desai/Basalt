@@ -70,7 +70,7 @@ export const CODE_TOGGLE_BUTTON_THEME = EditorView.baseTheme({
     justifyContent: "center",
     width: "26px",
     height: "26px",
-    borderRadius: "var(--sat-layout-radius-sm, 4px)",
+    borderRadius: "var(--sat-radius-sm, 4px)",
     background: "rgba(15, 23, 42, 0.85)",
     backdropFilter: "blur(4px)",
     border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.2))",

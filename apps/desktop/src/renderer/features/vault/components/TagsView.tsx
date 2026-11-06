@@ -390,7 +390,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                           title={node.entry ? `Show notes tagged #${node.full}` : node.full}
                           style={{ paddingLeft: depth * 16 }}
                           className={cn(
-                            "group flex items-center w-full h-[26px] gap-1 rounded-md px-1 text-left text-[13px] font-normal cursor-pointer select-none outline-hidden",
+                            "group flex items-center w-full h-[26px] gap-1 rounded-md px-1 text-left sat-type-body font-normal cursor-pointer select-none outline-hidden",
                             "transform-gpu transition-colors duration-75",
                             "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
                           )}
@@ -430,7 +430,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                                 : `#${node.full}`
                               : node.leaf}
                           </span>
-                          <span className="ml-auto shrink-0 pl-2 text-[11px] tabular-nums text-[var(--sat-text-muted)]">
+                          <span className="ml-auto shrink-0 pl-2 sat-type-label tabular-nums text-[var(--sat-text-muted)]">
                             {node.count}
                           </span>
                         </div>

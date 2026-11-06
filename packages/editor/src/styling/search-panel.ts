@@ -32,7 +32,7 @@ export const SEARCH_PANEL_THEME = EditorView.baseTheme({
     backgroundColor: "transparent",
     backgroundImage: "none",
     border: "none",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
   },
   ".cm-search button:hover": {
     color: "var(--sat-text-primary)",
@@ -42,7 +42,7 @@ export const SEARCH_PANEL_THEME = EditorView.baseTheme({
     display: "inline-flex",
     alignItems: "center",
     gap: "0.25rem",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     color: "var(--sat-text-muted)",
   },
   ".cm-search .cm-textfield": {

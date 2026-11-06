@@ -3,64 +3,8 @@
   "label": "ITS Theme Dark (Obsidian)",
   "mode": "dark",
   "description": "In The Shadows — deep gothic, sci-fi, and fantasy contrast. By SlRvb.",
-  "overrides": {
-    "surface": {
-      "1": "#1a1e24",
-      "2": "#171a20",
-      "3": "#0b0f13"
-    },
-    "text": {
-      "primary": "#bccad8",
-      "muted": "#97a1b9",
-      "inverse": "#0d1117"
-    },
-    "accent": {
-      "primary": "#863737",
-      "strong": "#652121"
-    },
-    "layout": {
-      "border": "#283345"
-    },
-    "editor": {
-      "background": "#1a1e24",
-      "inlineBg": "#171a20",
-      "blockquoteBorder": "#863737",
-      "blockquoteText": "#97a1b9",
-      "codeBg": "#171a20",
-      "codeMuted": "#97a1b9",
-      "codeHoverBg": "#0b0f13",
-      "codeHoverText": "#bccad8",
-      "popoverBg": "#1a1e24",
-      "popoverBorder": "#283345",
-      "popoverText": "#bccad8",
-      "popoverMuted": "#97a1b9",
-      "popoverActiveBg": "#0b0f13",
-      "popoverActiveText": "#863737",
-      "taskAccent": "#3fb950",
-      "heading7": "#97a1b9"
-    },
-    "syntax": {
-      "keyword": "#ff7b72",
-      "string": "#3fb950",
-      "number": "#ffa657",
-      "comment": "#97a1b9",
-      "function": "#bc8cff",
-      "type": "#d29922",
-      "variable": "#bccad8",
-      "operator": "#39c5cf",
-      "atom": "#ffa657",
-      "property": "#863737",
-      "tag": "#ff7b72",
-      "attribute": "#d29922",
-      "punctuation": "#97a1b9",
-      "regexp": "#ff7b72",
-      "doc": "#97a1b9",
-      "macro": "#bc8cff",
-      "meta": "#97a1b9",
-      "link": "#863737",
-      "changed": "#d29922",
-      "deleted": "#ff7b72",
-      "inserted": "#3fb950"
-    }
+  "seed": {
+    "hue": 22.5,
+    "chroma": 0.109
   }
 }

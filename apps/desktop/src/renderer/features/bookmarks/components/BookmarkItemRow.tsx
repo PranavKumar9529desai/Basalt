@@ -95,7 +95,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           <BookmarkIcon item={item} />
           <span className="flex-1 truncate">{displayTitle}</span>
           {item.type === "search" && (
-            <span className="shrink-0 text-[10px] px-1 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)]">
+            <span className="shrink-0 sat-type-micro px-1 rounded bg-[var(--sat-surface-2)] text-[var(--sat-text-muted)]">
               search
             </span>
           )}
@@ -126,7 +126,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => void removeBookmark(item.id)}
-          className="flex items-center gap-2 text-xs text-[var(--sat-state-error)]"
+          className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)]"
         >
           <IconTrash size={13} />
           <span>Remove bookmark</span>

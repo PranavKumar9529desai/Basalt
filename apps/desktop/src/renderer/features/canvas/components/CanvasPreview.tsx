@@ -114,7 +114,7 @@ export function CanvasPreview({
       )}
       {matchedLabel && (
         <div className="shrink-0 border-t border-[var(--sat-layout-border)] px-3 py-2">
-          <p className="line-clamp-2 text-[11px] leading-relaxed text-[var(--sat-text-secondary)]">
+          <p className="line-clamp-2 sat-type-label leading-relaxed text-[var(--sat-text-secondary)]">
             <HighlightedText text={matchedLabel} query={query} />
           </p>
         </div>

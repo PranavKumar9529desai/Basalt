@@ -185,7 +185,7 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     cursor: "pointer",
     padding: "3px 8px",
     borderRadius: "4px",
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     fontFamily: "var(--sat-font-sans)",
     display: "inline-flex",
     alignItems: "center",
@@ -200,7 +200,7 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     transform: "scale(0.97)",
   },
   ".cm-code-lang-tag": {
-    fontSize: "0.75rem",
+    fontSize: "0.75em",
     letterSpacing: "0.05em",
     color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
     fontWeight: "600",

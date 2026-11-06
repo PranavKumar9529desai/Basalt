@@ -40,7 +40,7 @@ export function AddLane({ onAdd, laneWidth }: AddLaneProps) {
           type="button"
           variant="sat-ghost"
           onClick={() => setEditing(true)}
-          className="h-8 justify-start gap-1 text-[13px] font-normal"
+          className="h-8 justify-start gap-1 sat-type-body font-normal"
         >
           <span className="text-[var(--sat-accent-primary)]">+</span>
           New lane
@@ -68,7 +68,7 @@ export function AddLane({ onAdd, laneWidth }: AddLaneProps) {
           }
         }}
         onBlur={commit}
-        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] text-[13px] text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
+        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
       />
     </div>
   );

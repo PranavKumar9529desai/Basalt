@@ -34,7 +34,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
             aria-label={label}
             onClick={() => onClick?.(id)}
             className={cn(
-              "relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-layout-radius-sm,4px)] hover:bg-[var(--sat-surface-3)]",
+              "relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-sm,4px)] hover:bg-[var(--sat-surface-3)]",
               isActive
                 ? "text-[var(--sat-text-primary)]"
                 : "text-[var(--sat-text-muted)]",
@@ -47,7 +47,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
         )}
         {icon}
         {badge !== undefined && (
-          <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 text-[8px] font-bold text-[var(--sat-text-inverse)]">
+          <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 sat-type-micro font-bold text-[var(--sat-text-inverse)]">
             {typeof badge === "number" ? badge : ""}
           </div>
         )}

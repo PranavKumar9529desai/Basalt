@@ -19,7 +19,7 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
       <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--sat-layout-border)] text-[var(--sat-text-muted)]">
-        <span className="text-[11px] font-medium uppercase tracking-wider">
+        <span className="sat-type-label font-medium uppercase tracking-wider">
           Recent files
         </span>
         {paths.length > 0 && (
@@ -43,7 +43,7 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
             <p className="font-medium text-[var(--sat-text-primary)] mb-1">
               No recent files
             </p>
-            <p className="max-w-44 text-[11px] leading-relaxed">
+            <p className="max-w-44 sat-type-label leading-relaxed">
               Notes you open show up here, newest first.
             </p>
           </div>
@@ -61,11 +61,11 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
                     className="w-full justify-start gap-2 px-2 py-1.5 h-auto text-left font-normal"
                     title={path}
                   >
-                    <span className="text-[13px] font-normal truncate">
+                    <span className="sat-type-body font-normal truncate">
                       {stemOf(path)}
                     </span>
                     {dir.length > 0 && (
-                      <span className="ml-auto shrink-0 max-w-[45%] truncate text-[11px] text-[var(--sat-text-muted)]">
+                      <span className="ml-auto shrink-0 max-w-[45%] truncate sat-type-label text-[var(--sat-text-muted)]">
                         {dir.join("/")}
                       </span>
                     )}

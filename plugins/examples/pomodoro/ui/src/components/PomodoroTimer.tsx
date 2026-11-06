@@ -93,7 +93,7 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
           onClick={() => handleSetPhase("focus")}
           className={`px-5 py-1.5 rounded-full text-sm font-medium transition-all duration-200 ${
             phase === "focus"
-              ? "bg-[var(--sat-accent-primary,#e2b714)] text-[var(--sat-surface-base,#121214)] font-semibold shadow-md"
+              ? "bg-[var(--sat-accent-primary,#e2b714)] text-[var(--sat-surface-1,#121214)] font-semibold shadow-md"
               : "text-[var(--sat-text-secondary,#a0a0a8)] hover:text-[var(--sat-text-primary,#ededed)] hover:bg-[var(--sat-surface-3,rgba(255,255,255,0.06))]"
           }`}
         >
@@ -200,7 +200,7 @@ export function PomodoroTimer({ snapshot }: PomodoroTimerProps) {
           title="Start / Pause (Space)"
           className={`px-8 py-3.5 rounded-full font-semibold flex items-center gap-2.5 text-base transition-all duration-200 shadow-xl hover:scale-105 active:scale-95 ${
             running
-              ? "bg-[var(--sat-accent-primary,#e2b714)] hover:bg-[var(--sat-accent-hover,#f3ca28)] text-[var(--sat-surface-base,#121214)] shadow-[var(--sat-accent-primary,#e2b714)]/25"
+              ? "bg-[var(--sat-accent-primary,#e2b714)] hover:bg-[var(--sat-accent-strong,#f3ca28)] text-[var(--sat-surface-1,#121214)] shadow-[var(--sat-accent-primary,#e2b714)]/25"
               : "bg-[var(--sat-surface-2,rgba(255,255,255,0.1))] hover:bg-[var(--sat-surface-3,rgba(255,255,255,0.16))] text-[var(--sat-text-primary,#fafafa)] border border-[var(--sat-layout-border,rgba(255,255,255,0.15))]"
           }`}
         >

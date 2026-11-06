@@ -3,64 +3,8 @@
   "label": "Gruvbox",
   "mode": "dark",
   "description": "Retro groove warm autumnal dark palette.",
-  "overrides": {
-    "surface": {
-      "1": "#282828",
-      "2": "#1e1e1e",
-      "3": "#161616"
-    },
-    "text": {
-      "primary": "#d4be98",
-      "muted": "#7c6f64",
-      "inverse": "#161616"
-    },
-    "accent": {
-      "primary": "#7daea3",
-      "strong": "#7daea3"
-    },
-    "layout": {
-      "border": "#3c3836"
-    },
-    "editor": {
-      "background": "#282828",
-      "inlineBg": "#1e1e1e",
-      "blockquoteBorder": "#7daea3",
-      "blockquoteText": "#d4be98",
-      "codeBg": "#1e1e1e",
-      "codeMuted": "#7c6f64",
-      "codeHoverBg": "#3c3836",
-      "codeHoverText": "#d4be98",
-      "popoverBg": "#282828",
-      "popoverBorder": "#3c3836",
-      "popoverText": "#d4be98",
-      "popoverMuted": "#7c6f64",
-      "popoverActiveBg": "#3c3836",
-      "popoverActiveText": "#7daea3",
-      "taskAccent": "#a9b665",
-      "heading7": "#d4be98"
-    },
-    "syntax": {
-      "keyword": "#d3869b",
-      "string": "#a9b665",
-      "number": "#e1875c",
-      "comment": "#7c6f64",
-      "function": "#7daea3",
-      "type": "#d8a657",
-      "variable": "#bdae93",
-      "operator": "#7daea3",
-      "atom": "#e1875c",
-      "property": "#89b482",
-      "tag": "#d3869b",
-      "attribute": "#d8a657",
-      "punctuation": "#7c6f64",
-      "regexp": "#d3869b",
-      "doc": "#7c6f64",
-      "macro": "#ea6962",
-      "meta": "#7c6f64",
-      "link": "#89b482",
-      "changed": "#d8a657",
-      "deleted": "#ea6962",
-      "inserted": "#a9b665"
-    }
+  "seed": {
+    "hue": 179.2,
+    "chroma": 0.055
   }
 }

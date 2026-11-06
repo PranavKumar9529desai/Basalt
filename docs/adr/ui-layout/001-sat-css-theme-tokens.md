@@ -65,7 +65,7 @@ references across layers and emits exactly two artifacts:
 
 ## Built-in Theme System
 
-66 themes ship with the app (dark/light baselines, Omarchy ports, curated
+38 themes ship with the app after the ADR-094 curation (dark/light baselines, curated
 tinted-theming base16 flavors — see `packages/theme/README.md` §Themes for the
 import scripts). Each is a JSON file in `packages/theme/themes/` containing only the overrides relative to the dark baseline. The build pipeline emits them as:
 [data-theme="light"] {

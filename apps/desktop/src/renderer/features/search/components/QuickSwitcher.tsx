@@ -143,8 +143,8 @@ const CreateNoteRow = memo(function CreateNoteRow({
         Create new note: <HighlightedText text={query} query={query} />
       </span>
       {isSelected && (
-        <span className="ml-auto text-[10px] text-muted-foreground shrink-0 font-medium select-none">
-          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 text-[9px] font-mono leading-none">
+        <span className="ml-auto sat-type-micro text-muted-foreground shrink-0 font-medium select-none">
+          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 sat-type-micro font-mono leading-none">
             ↵
           </span>
         </span>
@@ -387,7 +387,7 @@ export function QuickSwitcher({
         className="max-h-[320px] overflow-y-auto px-2 basalt-slim-scroll"
       >
         {switcherError ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-error)]">
+          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
             {switcherError}
           </p>
         ) : displayResults.length === 0 &&
@@ -443,7 +443,7 @@ export function QuickSwitcher({
           />
         )}
         {createError && (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-error)]">
+          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
             {createError}
           </p>
         )}
@@ -463,7 +463,7 @@ export function QuickSwitcher({
           { icon: <IconCornerDownLeft size={10} />, label: "open" },
           {
             icon: (
-              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-muted/20 border border-border/40 text-[9px] font-mono leading-none">
+              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-muted/20 border border-border/40 sat-type-micro font-mono leading-none">
                 ⌘↵
               </span>
             ),
@@ -471,7 +471,7 @@ export function QuickSwitcher({
           },
           {
             icon: (
-              <span className="px-1 py-0.5 rounded text-[9px] uppercase leading-none">
+              <span className="px-1 py-0.5 rounded sat-type-micro uppercase leading-none">
                 esc
               </span>
             ),

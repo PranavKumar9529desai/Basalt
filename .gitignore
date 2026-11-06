@@ -32,3 +32,6 @@ omp-session-*.html
 /apps/desktop/dist-packages/
 
 /apps/desktop/libbasalt.node
+
+# Generated per-pair contrast report (packages/theme/build.ts --report)
+packages/theme/contrast-report.md

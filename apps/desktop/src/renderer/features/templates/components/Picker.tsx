@@ -151,7 +151,7 @@ export function TemplatePicker() {
         className="max-h-[320px] overflow-y-auto px-2"
       >
         {error ? (
-          <p className="px-4 py-3 text-sm text-[var(--sat-state-error)]">
+          <p className="px-4 py-3 text-sm text-[var(--sat-state-danger)]">
             {error}
           </p>
         ) : filtered.length === 0 && !isLoading ? (

@@ -133,7 +133,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                   className="shrink-0 text-[var(--sat-text-muted)]"
                 />
                 <span className="flex-1 truncate">{group.title}</span>
-                <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 text-[10px] tabular-nums text-[var(--sat-text-muted)]">
+                <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
                   {group.items.length}
                 </span>
               </Button>
@@ -158,7 +158,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => void removeBookmark(group.id)}
-            className="flex items-center gap-2 text-xs text-[var(--sat-state-error)]"
+            className="flex items-center gap-2 text-xs text-[var(--sat-state-danger)]"
           >
             <IconTrash size={13} />
             <span>Delete group</span>
@@ -169,7 +169,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
       {!isCollapsed && (
         <div className="ml-3 pl-1.5 border-l border-[var(--sat-layout-border)]">
           {group.items.length === 0 ? (
-            <div className="px-2 py-1 text-[11px] text-[var(--sat-text-muted)] italic">
+            <div className="px-2 py-1 sat-type-label text-[var(--sat-text-muted)] italic">
               Empty group
             </div>
           ) : (

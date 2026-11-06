@@ -40,7 +40,8 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     display: "none !important", // Hide the default Type icon (which displays as a missing glyph box)
   },
   ".cm-completionLabel": {
-    fontSize: "13px",
+    fontSize: "var(--sat-type-body)",
+    letterSpacing: "var(--sat-type-body-tracking)",
     fontWeight: "500",
     flex: "0 1 auto",
     minWidth: "0",
@@ -48,7 +49,8 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     textOverflow: "ellipsis",
   },
   ".cm-completionDetail": {
-    fontSize: "11px",
+    fontSize: "var(--sat-type-label)",
+    letterSpacing: "var(--sat-type-label-tracking)",
     color: "var(--sat-editor-popover-muted, #94a3b8)",
     marginTop: "0",
     fontStyle: "normal",

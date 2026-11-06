@@ -77,7 +77,7 @@ export function FileNodeContent({
             </TooltipContent>
           </Tooltip>
           {subpath && (
-            <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--sat-surface-3)] text-[var(--sat-text-muted)] shrink-0">
+            <span className="sat-type-micro px-1 py-0.5 rounded bg-[var(--sat-surface-3)] text-[var(--sat-text-muted)] shrink-0">
               {subpath}
             </span>
           )}

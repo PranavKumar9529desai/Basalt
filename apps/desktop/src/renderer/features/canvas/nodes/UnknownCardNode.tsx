@@ -15,7 +15,7 @@ function UnknownCardInner({ data }: NodeProps<CanvasXYNode>) {
       <span className="text-xs font-medium text-[var(--sat-text-muted)]">
         Unsupported node
       </span>
-      <span className="text-[10px] text-[var(--sat-text-faint)] max-w-full truncate px-2">
+      <span className="sat-type-micro text-[var(--sat-text-faint)] max-w-full truncate px-2">
         {label}
       </span>
     </div>

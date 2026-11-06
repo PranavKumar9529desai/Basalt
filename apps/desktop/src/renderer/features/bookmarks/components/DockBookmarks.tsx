@@ -80,7 +80,7 @@ export function DockBookmarks({
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
       {/* Top Header Actions */}
       <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--sat-layout-border)] text-[var(--sat-text-muted)]">
-        <span className="text-[11px] font-medium text-[var(--sat-text-muted)] uppercase tracking-wider">
+        <span className="sat-type-label font-medium text-[var(--sat-text-muted)] uppercase tracking-wider">
           Bookmarks
         </span>
         <div className="flex items-center gap-0.5">
@@ -112,7 +112,7 @@ export function DockBookmarks({
             <p className="font-medium text-[var(--sat-text-primary)] mb-1">
               No Bookmarks
             </p>
-            <p className="max-w-44 text-[11px] leading-relaxed">
+            <p className="max-w-44 sat-type-label leading-relaxed">
               Bookmark notes, searches, and headings for quick access.
             </p>
           </div>

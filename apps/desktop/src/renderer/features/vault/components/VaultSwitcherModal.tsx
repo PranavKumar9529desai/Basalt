@@ -109,7 +109,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
         </div>
 
         {/* Vaults List */}
-        <ScrollArea className="flex-1 min-h-0 bg-[var(--sat-surface-base)]">
+        <ScrollArea className="flex-1 min-h-0 bg-[var(--sat-surface-1)]">
           <div className="p-4 space-y-2">
             {vaults.map((vault) => {
               const isCurrent = vault.path === currentVaultPath;
@@ -140,17 +140,17 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
                         {isCurrent && (
                           <Badge
                             variant="secondary"
-                            className="text-[10px] px-1.5 py-0 font-medium gap-1 text-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10 border-transparent"
+                            className="sat-type-micro px-1.5 py-0 font-medium gap-1 text-[var(--sat-accent-primary)] bg-[var(--sat-accent-primary)]/10 border-transparent"
                           >
                             <IconCheck size={10} />
                             Active
                           </Badge>
                         )}
                       </div>
-                      <span className="font-mono text-[11px] text-[var(--sat-text-muted)] truncate">
+                      <span className="font-mono sat-type-label text-[var(--sat-text-muted)] truncate">
                         {vault.path}
                       </span>
-                      <span className="text-[10px] text-[var(--sat-text-muted)] mt-0.5">
+                      <span className="sat-type-micro text-[var(--sat-text-muted)] mt-0.5">
                         {formatLastOpened(vault.last_opened)}
                       </span>
                     </div>
@@ -164,7 +164,7 @@ export const VaultSwitcherModal: FC<VaultSwitcherModalProps> = ({
                       onClick={(e) => handleRemove(e, vault.id)}
                       disabled={isSwitching}
                       aria-label={`Remove ${vault.name} from list`}
-                      className="opacity-0 group-hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-state-destructive)] transition-opacity shrink-0 mr-2"
+                      className="opacity-0 group-hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-state-danger)] transition-opacity shrink-0 mr-2"
                     >
                       <IconTrash size={14} />
                     </Button>

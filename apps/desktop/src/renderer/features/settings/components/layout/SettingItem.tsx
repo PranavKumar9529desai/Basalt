@@ -43,12 +43,12 @@ export function SettingItem({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-4 rounded-[var(--sat-layout-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
+        "flex items-start justify-between gap-4 rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)] px-4 py-4",
         className,
       )}
     >
       <div className="flex flex-col flex-1 min-w-0 pr-4">
-        <span className="text-[13px] font-normal text-[var(--sat-text-primary)] select-none">
+        <span className="sat-type-body font-normal text-[var(--sat-text-primary)] select-none">
           {name}
         </span>
         {description && (

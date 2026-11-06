@@ -418,7 +418,7 @@ const editorCommands: EditorCommandDef[] = [
     id: "editor:highlight-red",
     name: "Highlight: Red",
     category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-error, #ef4444)" }} />,
+    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-danger, #ef4444)" }} />,
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();

@@ -3,64 +3,8 @@
   "label": "Wallhaven Gwmg23",
   "mode": "dark",
   "description": "Wallhaven Gwmg23 ported from Omarchy.",
-  "overrides": {
-    "surface": {
-      "1": "#0b0702",
-      "2": "#080502",
-      "3": "#060401"
-    },
-    "text": {
-      "primary": "#F2F2F3",
-      "muted": "#b6b6b6",
-      "inverse": "#060401"
-    },
-    "accent": {
-      "primary": "#668d4f",
-      "strong": "#75a557"
-    },
-    "layout": {
-      "border": "#23201b"
-    },
-    "editor": {
-      "background": "#0b0702",
-      "inlineBg": "#080502",
-      "blockquoteBorder": "#668d4f",
-      "blockquoteText": "#F2F2F3",
-      "codeBg": "#080502",
-      "codeMuted": "#b6b6b6",
-      "codeHoverBg": "#23201b",
-      "codeHoverText": "#F2F2F3",
-      "popoverBg": "#0b0702",
-      "popoverBorder": "#23201b",
-      "popoverText": "#F2F2F3",
-      "popoverMuted": "#b6b6b6",
-      "popoverActiveBg": "#23201b",
-      "popoverActiveText": "#668d4f",
-      "taskAccent": "#d1c66e",
-      "heading7": "#F2F2F3"
-    },
-    "syntax": {
-      "keyword": "#e4985b",
-      "string": "#d1c66e",
-      "number": "#c29f6e",
-      "comment": "#b6b6b6",
-      "function": "#75a557",
-      "type": "#fff187",
-      "variable": "#f4f4f5",
-      "operator": "#668d4f",
-      "atom": "#c29f6e",
-      "property": "#d5e674",
-      "tag": "#e4985b",
-      "attribute": "#fff064",
-      "punctuation": "#b6b6b6",
-      "regexp": "#ffa856",
-      "doc": "#b6b6b6",
-      "macro": "#d5a157",
-      "meta": "#b6b6b6",
-      "link": "#ebff6e",
-      "changed": "#fff187",
-      "deleted": "#b78e54",
-      "inserted": "#ecdd66"
-    }
+  "seed": {
+    "hue": 134.7,
+    "chroma": 0.099
   }
 }

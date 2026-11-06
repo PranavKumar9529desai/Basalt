@@ -51,16 +51,16 @@ export function ObsidianImportToast({
         Basalt found {total} setting{total === 1 ? "" : "s"} it can apply
         {conflicts > 0 ? `; ${conflicts} existing setting${conflicts === 1 ? "" : "s"} will be kept` : ""}.
       </p>
-      <p className="mt-1 text-[11px] text-[var(--sat-text-muted)]">
+      <p className="mt-1 sat-type-label text-[var(--sat-text-muted)]">
         {appSettings} app-wide · {vaultSettings} for this vault
       </p>
       {readyKeys.length > 0 ? (
-        <p className="mt-2 text-[11px] leading-relaxed text-[var(--sat-text-secondary)]">
+        <p className="mt-2 sat-type-label leading-relaxed text-[var(--sat-text-secondary)]">
           Will apply: {readyKeys.join(", ")}
         </p>
       ) : null}
       {conflictKeys.length > 0 ? (
-        <p className="mt-1 text-[11px] leading-relaxed text-[var(--sat-text-muted)]">
+        <p className="mt-1 sat-type-label leading-relaxed text-[var(--sat-text-muted)]">
           Keeps yours: {conflictKeys.join(", ")}
         </p>
       ) : null}

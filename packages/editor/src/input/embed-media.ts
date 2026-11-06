@@ -39,7 +39,7 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
     maxWidth: "100%",
     maxHeight: "70vh",
     objectFit: "contain",
-    borderRadius: "var(--sat-layout-radius-md, 8px)",
+    borderRadius: "var(--sat-radius-md, 8px)",
     cursor: "zoom-in",
   },
   [`.${EMBED_MEDIA_CLASS} audio`]: {
@@ -50,7 +50,7 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
     display: "block",
     maxWidth: "100%",
     maxHeight: "70vh",
-    borderRadius: "var(--sat-layout-radius-md, 8px)",
+    borderRadius: "var(--sat-radius-md, 8px)",
     border: "1px solid var(--sat-layout-border)",
   },
   [`.${EMBED_MEDIA_CLASS} iframe`]: {
@@ -58,7 +58,7 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
     width: "100%",
     height: "70vh",
     border: "1px solid var(--sat-layout-border)",
-    borderRadius: "var(--sat-layout-radius-md, 8px)",
+    borderRadius: "var(--sat-radius-md, 8px)",
   },
   [`.${EMBED_MEDIA_CLASS} .cm-embed-fallback`]: {
     display: "inline-flex",
