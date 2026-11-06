@@ -111,12 +111,6 @@ export function useFileDrag() {
         window.removeEventListener("blur", onWindowBlur);
         window.removeEventListener("keydown", onKeyDown);
         window.removeEventListener("selectstart", onSelectStart);
-        // Post-drag click swallower: `once` clears it on the first click, but a
-        // drag that ends without one would otherwise keep a capture-phase
-        // listener alive on window.
-        window.removeEventListener("click", swallowClickAfterDrag, {
-          capture: true,
-        });
       });
     },
     [],

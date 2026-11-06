@@ -215,11 +215,6 @@ export function useDockDnd(
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerCancel);
       window.removeEventListener("keydown", onKeyDown);
-      // `once` clears this on the first click; a drag that ends without one
-      // would otherwise leave a capture-phase listener on window.
-      window.removeEventListener("click", swallowClickAfterDrag, {
-        capture: true,
-      });
     };
   }, [containerRef, commit, side]);
 

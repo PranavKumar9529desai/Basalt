@@ -1,12 +1,12 @@
 import { create } from "zustand";
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
-import { VaultTreeIndex } from "./lib/treeIndex";
+import { VaultTreeIndex } from "../lib/treeIndex";
 import type {
   FileSortOrder,
   FlatTreeNode,
   IndexingCompletePayload,
   IndexingProgressPayload,
-} from "./types";
+} from "../types";
 
 interface VaultModalState {
   isRecoveryOpen: boolean;

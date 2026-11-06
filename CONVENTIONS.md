@@ -170,6 +170,21 @@ Rules:
 - **Feature commands** live in `features/<name>/lib/commands.ts`. Do not place command files at the feature root.
 - **Context definitions** that are not UI components live in `lib/` (e.g. `lib/CanvasContext.ts`), not inside `components/`.
 - **Pure logic** (parsers, geometry, filters) lives in `lib/`, never inside `components/` or `hooks/`.
+- **Zustand stores live in `store/`** — `store/index.ts` when a feature has several, or a bare `store.ts` only when it has exactly one and no other store will ever be added.
+
+**File naming.** A file is named after the one thing it exports:
+
+| File kind | Convention | Example |
+| --- | --- | --- |
+| Component | `PascalCase.tsx` | `FileExplorer.tsx` |
+| Hook | `useThing.ts` exporting `useThing` | `useVaultTree.ts` |
+| Store module | `store.ts` / `store/index.ts` exporting `useXStore` | `store/index.ts` |
+| Command registrations | `lib/commands.ts` exporting `registerXCommands()` | `features/search/lib/commands.ts` |
+| Pure helper | `camelCase.ts`, one job | `lib/treeIndex.ts` |
+| Type-only module | `types.ts` | `features/vault/types.ts` |
+| Test | beside its subject, same name + `.test` | `useVaultTree.test.ts` |
+
+Never name a file for a hook and export something else (`useWorkspaceToggleStore.ts` exporting `useWorkspaceToggle` was the violation): the importer cannot tell what it is getting, and the file drifts from its name.
 
 ---
 
@@ -331,20 +346,31 @@ the owning module, re-export it from that module's barrel, and list it in the
 manifest.
 
 **Listeners are disposable.** Every `window`/`document` listener must have a
-paired teardown:
+paired teardown. Which primitive depends on *what the key means*, not on where it
+is handled:
 
 | Situation | Use |
 | --- | --- |
-| React component subscribing to a DOM event | `useEventListener` from `@workspace/utils` |
+| **App-level shortcut** — a command binding, or "close this layer on Escape" | `useKeybindingScope` from `@workspace/keybindings` (see `features/editor/components/CommandPalette.tsx`) |
+| **Leaf-local keymap** that must ignore typing and only act while the leaf's DOM owns focus | `useEventListener` with an explicit input-target guard (see `features/calendar/components/EventCalendarView.tsx`, `features/canvas/hooks/useCanvasKeyboard.ts`) |
+| React component subscribing to any other DOM event | `useEventListener` from `@workspace/utils` |
 | Imperative class / service | `DisposableStore#addEventListener` from `@workspace/utils` |
-| Shortcut, or "close this layer on Escape" | `useKeybindingScope` from `@workspace/keybindings` |
 | Dismissal of a popover, menu, select, or dialog | the `@workspace/ui` primitive — Base UI owns Escape precedence across nested layers |
 | Inline editing inside one focused input | a plain `onKeyDown` prop (do **not** promote it to a window listener) |
+
+The first two rows are the line to get right. A shortcut belongs to the keybinding
+system because only that system knows scope precedence and user rebinding; a
+leaf-local keymap ("`t` = today, but only when I am not typing in the calendar
+search box") cannot be expressed as a global binding without a context key, and
+capture-phase interception (canvas Ctrl+C/V overriding WebKitGTK) must sit ahead
+of the `KeybindingListener`'s own window listener.
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only
 when the listener must be attached synchronously inside `pointerdown` (drag
 gestures), because a declarative `{ enabled }` hook attaches on the next commit
-and drops events in between.
+and drops events in between. `{ once: true }` listeners are also exempt: the
+browser detaches them after the first dispatch, so they cannot accumulate —
+`basalt/no-unregistered-listeners` skips them.
 
 **`shared/` mirrors `features/`.** Files live in `actions/` (imperative verbs),
 `hooks/` (React orchestration), `services/` (stateful singletons/ports),

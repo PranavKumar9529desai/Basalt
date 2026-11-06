@@ -155,21 +155,35 @@ const noUpwardLayerImports = {
  * Only the feature's types.ts (shared domain types) stays reachable for
  * type-only imports — the same carve-out no-cross-feature-imports uses.
  */
-const FEATURE_INTERNAL_DIRS =
-  /\/features\/[^/]+\/(?:hooks|lib|components|store|nodes|edges|state|canvas)\//;
-
 const noDeepFeatureImports = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
     const fromFeature = featureOf(file);
 
+    /**
+     * A target is a feature internal when it lives in any directory under a
+     * feature (`features/<f>/<dir>/…`). Derived, not enumerated: the previous
+     * hardcoded `hooks|lib|components|store|…` list silently left
+     * `templates/periodic/` and `drawing/transclusion/` importable from outside.
+     * `<f>/types.ts` stays reachable for type-only imports.
+     */
+    const isFeatureInternal = (target) => {
+      const marker = `/features/`;
+      const start = target.indexOf(marker);
+      if (start === -1) return false;
+      const rest = target.slice(start + marker.length);
+      const slash = rest.indexOf("/");
+      if (slash === -1) return false; // `features/<f>` — the barrel itself
+      return rest.slice(slash + 1) !== "types";
+    };
+
     const check = (node, sourceValue) => {
       if (typeof sourceValue !== "string" || !sourceValue.startsWith("."))
         return;
       const target = resolveRelative(sourceValue, file);
       const toFeature = featureOf(target);
-      if (!FEATURE_INTERNAL_DIRS.test(target)) return;
+      if (!isFeatureInternal(target)) return;
       // The importing file itself is inside the same feature: same-feature
       // internals are fine (hooks call each other, tests target modules).
       if (toFeature === fromFeature) return;
@@ -565,8 +579,10 @@ const noWindowChromeInPanes = {
  * (`app-shell/contributions.ts`), mirroring VS Code's `*.contribution.ts`.
  *
  * `*.contribution.ts(x)` is the one sanctioned target for a bare import: those
- * modules exist only to be imported for their registrations, and the manifest
- * is their single importer. CSS imports are exempt (styling, not behaviour).
+ * modules exist only to be imported for their registrations, and the manifest is
+ * their single importer. Two further exemptions: CSS (styling, not behaviour) and
+ * `…/index` (a nested barrel is itself subject to this rule, so importing it
+ * cannot execute anything the manifest does not already list).
  */
 const RENDERER = "/apps/desktop/src/renderer/";
 
@@ -724,20 +740,25 @@ const noGetStateInMemo = {
 /**
  * Rule: no-unregistered-listeners
  *
- * Catches *unpaired* global listeners — the actual leak. A file that adds N
- * listeners to `window`/`document` and removes fewer than N leaks the
- * difference (the component unmounts, the callback keeps running, and it usually
- * keeps a whole store or controller alive with it).
+ * Catches *unpaired* global listeners — the actual leak. Per `(target, event)`
+ * pair, a file that adds more listeners than it removes leaves the difference
+ * alive after unmount; the callback keeps running and usually keeps a whole
+ * store or controller alive with it.
  *
- * The check is intentionally syntactic and file-local: it cannot prove handler
- * identity, so it compares counts. That is enough to catch "added in
- * createPanels(), never removed" while never firing on correctly paired code
- * (which hand-rolled hooks legitimately do).
+ * `{ once: true }` additions are exempt: the browser detaches them after the
+ * first dispatch, so they cannot accumulate. They are the right tool for
+ * "swallow exactly the next click", and treating them as leaks pushed this rule
+ * into flagging correct code (which then got "fixed" into a real regression).
+ *
+ * The check is intentionally syntactic and file-local — it cannot prove handler
+ * identity, so it compares counts per (target, event). That is enough to catch
+ * "added in createPanels(), never removed" while never firing on correctly
+ * paired code.
  *
  * Preferred fixes, in order:
  *   - React components: `useEventListener` from `@workspace/utils`
  *   - imperative classes: `DisposableStore#addEventListener`
- *   - shortcuts/dismissal: `useKeybindingScope` from `@workspace/keybindings`
+ *   - app-level shortcuts: `useKeybindingScope` from `@workspace/keybindings`
  */
 const LISTENER_ALLOWLIST = new Map([
   [
@@ -758,6 +779,24 @@ function isGlobalListenerTarget(object) {
   return false;
 }
 
+/** `addEventListener(type, fn, { once: true })` — self-detaching, not a leak. */
+function isOnceListener(optionsNode) {
+  if (optionsNode?.type !== "ObjectExpression") return false;
+  return optionsNode.properties.some(
+    (prop) =>
+      prop.type === "Property" &&
+      !prop.computed &&
+      (prop.key?.name === "once" || prop.key?.value === "once") &&
+      prop.value?.type === "Literal" &&
+      prop.value.value === true,
+  );
+}
+
+function listenerKey(target, typeNode) {
+  const eventName = typeNode?.type === "Literal" ? String(typeNode.value) : "?";
+  return `${target?.name ?? target?.property?.name ?? "?"}:${eventName}`;
+}
+
 const noUnregisteredListeners = {
   meta: { type: "problem" },
   create(context) {
@@ -767,33 +806,49 @@ const noUnregisteredListeners = {
       if (file.endsWith(allowed)) return {};
     }
 
-    const additions = [];
-    let removals = 0;
+    const additions = new Map();
 
     return {
       CallExpression(node) {
         const callee = node.callee;
         if (callee?.type !== "MemberExpression") return;
         const method = callee.property?.name;
-        if (method === "removeEventListener") {
-          if (isGlobalListenerTarget(callee.object)) removals += 1;
-          return;
-        }
         if (method !== "addEventListener") return;
         if (!isGlobalListenerTarget(callee.object)) return;
-        additions.push(node);
+
+        const [typeNode, , optionsNode] = node.arguments;
+        if (isOnceListener(optionsNode)) return;
+
+        const key = listenerKey(callee.object, typeNode);
+        const entry = additions.get(key) ?? { count: 0, first: node };
+        entry.count += 1;
+        additions.set(key, entry);
       },
       "Program:exit"() {
-        const leaked = additions.length - removals;
-        if (leaked <= 0) return;
-        context.report({
-          node: additions[additions.length - leaked],
-          message:
-            `This file adds ${additions.length} global listener(s) but removes ${removals}, ` +
-            `so ${leaked} outlive their owner. Use \`useEventListener\` (@workspace/utils), ` +
-            `\`DisposableStore#addEventListener\`, or \`useKeybindingScope\` ` +
-            `(@workspace/keybindings) (CONVENTIONS §2.6).`,
-        });
+        if (additions.size === 0) return;
+        // Count removals per (target, event) in the same file, then compare.
+        const source = context.sourceCode ?? context.getSourceCode?.();
+        const text = source?.getText?.() ?? "";
+        const removals = new Map();
+        for (const match of text.matchAll(
+          /\b(window|document)(?:\s*\.\s*win)?\s*\.\s*removeEventListener\(\s*["'`]([^"'`]+)["'`]/g,
+        )) {
+          const key = `${match[1]}:${match[2]}`;
+          removals.set(key, (removals.get(key) ?? 0) + 1);
+        }
+
+        for (const [key, { count, first }] of additions) {
+          const removed = removals.get(key) ?? 0;
+          if (count <= removed) continue;
+          context.report({
+            node: first,
+            message:
+              `Adds ${count} \`${key}\` listener(s) but removes ${removed}, so ${count - removed} ` +
+              `outlive their owner. Use \`useEventListener\` (@workspace/utils), ` +
+              `\`DisposableStore#addEventListener\`, or \`useKeybindingScope\` ` +
+              `(@workspace/keybindings) (CONVENTIONS §2.7).`,
+          });
+        }
       },
     };
   },

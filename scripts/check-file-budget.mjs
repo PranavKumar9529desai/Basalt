@@ -33,11 +33,24 @@ if (!ledgerBlock) {
 }
 
 const ledger = new Map();
-for (const match of ledgerBlock[1].matchAll(/\[\s*"([^"]+)"\s*,\s*(\d+)\s*\]/g)) {
+// Strip line comments before scanning so commented-out entries cannot be read as
+// live ones; tolerate single or double quotes.
+const ledgerSource = ledgerBlock[1].replace(/\/\/.*$/gm, "");
+for (const match of ledgerSource.matchAll(/\[\s*["']([^"']+)["']\s*,\s*(\d+)\s*\]/g)) {
   ledger.set(match[1], Number(match[2]));
 }
 
-const countLines = (file) => readFileSync(file, "utf8").split("\n").length;
+/**
+ * Line count matching oxlint's `node.loc.end.line`: the line of the last token.
+ * `wc -l` and `split("\n")` disagree with it for files whose final newline is
+ * absent or doubled, which made the `warn` rule and this check cite different
+ * numbers for the same file.
+ */
+const countLines = (file) => {
+  const text = readFileSync(file, "utf8");
+  if (text.length === 0) return 0;
+  return text.replace(/\n+$/, "").split("\n").length;
+};
 
 const errors = [];
 

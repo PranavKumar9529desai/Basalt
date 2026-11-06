@@ -11,9 +11,11 @@
  * time; today command handlers all resolve state at execution time, so the list
  * is grouped for readability rather than dependency.
  *
- * Timing: `runBootContributions()` is called from `WorkspaceShell`'s layout
- * effect, i.e. before the first paint and long before any palette or shortcut
- * can be triggered.
+ * Timing: `runBootContributions()` runs from a `useEffect` in `WorkspaceShell`,
+ * i.e. after the first paint. That is deliberate — registration is ~30
+ * `Map.set`-sized calls but no reason to hold up the first frame, and nothing can
+ * trigger a command before the user can interact, which is later still. Do not
+ * move it into a layout effect without re-measuring TTI.
  */
 import { registerBenchmarkEntries } from "../shared";
 import { registerOnboardingCommands } from "../shared";
