@@ -5,6 +5,7 @@ import {
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
+import { dirname, stemOf } from "@workspace/utils";
 
 // Theme to style the autocomplete popup like Obsidian
 export const SUGGESTIONS_THEME = EditorView.baseTheme({
@@ -20,13 +21,15 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     maxHeight: "300px",
   },
   ".cm-tooltip-autocomplete > ul > li": {
-    padding: "6px 8px !important",
+    padding: "4px 8px !important",
     borderRadius: "4px",
     lineHeight: "1.4",
     color: "var(--sat-editor-popover-text, #e2e8f0)",
     display: "flex",
-    flexDirection: "column",
-    alignItems: "flex-start",
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: "8px",
+    whiteSpace: "nowrap",
     position: "relative",
   },
   ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
@@ -37,18 +40,24 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
     display: "none !important", // Hide the default Type icon (which displays as a missing glyph box)
   },
   ".cm-completionLabel": {
-    fontSize: "14px",
+    fontSize: "13px",
     fontWeight: "500",
+    flex: "0 1 auto",
+    minWidth: "0",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   ".cm-completionDetail": {
     fontSize: "11px",
     color: "var(--sat-editor-popover-muted, #94a3b8)",
-    marginTop: "2px",
+    marginTop: "0",
     fontStyle: "normal",
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis",
-    width: "100%",
+    flex: "0 1 auto",
+    minWidth: "0",
+    maxWidth: "65%",
   },
   ".cm-completionMatchedText": {
     textDecoration: "none",
@@ -137,12 +146,15 @@ export function createSuggestionsPlugin(
 
           return {
             from: linkMatch.from + 2, // Start replacing after `[[`
-            options: results.map(
-              (res) =>
-                ({
-                  label:
-                    res.type === "folder" ? `Folder · ${res.name}` : res.name,
-                  type: "text",
+            options: results.map((res) => {
+              // Obsidian parity: the label is the name without its extension, and
+              // the muted second line is the *folder*, shown only when the entry
+              // is nested. A vault-root note therefore renders as one clean line
+              // instead of repeating its own filename underneath.
+              const folder = dirname(res.path);
+              return {
+                label: res.type === "folder" ? `Folder · ${res.name}` : stemOf(res.name),
+                type: "text",
                   apply: (view, _completion, from, to) => {
                     // If closeBrackets already inserted ]], don't add more —
                     // just replace [from, to) with the name and jump past the existing ]].
@@ -156,9 +168,9 @@ export function createSuggestionsPlugin(
                       },
                     });
                   },
-                  detail: res.path,
-                }) as Completion,
-            ),
+                detail: folder || undefined,
+              } as Completion;
+            }),
             filter: false,
           };
         }
