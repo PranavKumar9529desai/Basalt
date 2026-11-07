@@ -16,6 +16,8 @@
     "target/**",
     "**/dist/**",
     "apps/desktop/src/renderer/routeTree.gen.ts",
-    "packages/theme/src/generated/**"
+    "packages/theme/src/generated/**",
+    "Basalt Improvisations/data/**",
+    "Basalt Improvisations/02-token-crosswalk.md"
   ]
 }
