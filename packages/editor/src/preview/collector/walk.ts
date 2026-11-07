@@ -99,8 +99,6 @@ export function buildPreviewWindow(
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
       complete: true,
-      parsedTo: w.to,
-      mapped: false,
     };
   }
 
@@ -133,8 +131,6 @@ export function buildPreviewWindow(
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
       complete: false,
-      parsedTo: tree.length,
-      mapped: false,
     };
   }
 
@@ -366,8 +362,6 @@ export function buildPreviewWindow(
     hasFocus: opts.hasFocus ?? false,
     mode: documentMode ? "document" : "window",
     complete,
-    parsedTo: complete ? w.to : Math.min(w.to, tree.length),
-    mapped: false,
   };
 }
 

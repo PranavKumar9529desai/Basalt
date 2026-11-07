@@ -214,7 +214,9 @@ export class EmbedMediaWidget extends WidgetType {
   }
   /** Pre-mount estimate. The widget is built inside a StateField (no view), so
    *  declared dimensions or a size learned on a previous load are the only
-   *  facts available; otherwise a typical box. */
+   *  facts available; otherwise a typical box. A declared width scales the
+   *  learned aspect ratio — a 3000px-wide photo rendered at 300px is not 3000px
+   *  tall. */
   get estimatedHeight(): number {
     switch (mediaKind(this.target)) {
       case "audio":
@@ -224,9 +226,15 @@ export class EmbedMediaWidget extends WidgetType {
       case "pdf":
         return 420;
       default: {
-        const known =
-          this.dimensions?.height ?? naturalSizeCache.get(this.url)?.height;
-        return known && known > 0 ? known : EMBED_DEFAULT_IMAGE_HEIGHT;
+        if (this.dimensions?.height) return this.dimensions.height;
+        const natural = naturalSizeCache.get(this.url);
+        if (natural && natural.width > 0 && natural.height > 0) {
+          const width = this.dimensions?.width;
+          return width
+            ? Math.max(1, Math.round((natural.height * width) / natural.width))
+            : natural.height;
+        }
+        return EMBED_DEFAULT_IMAGE_HEIGHT;
       }
     }
   }
@@ -286,6 +294,9 @@ export class EmbedMediaWidget extends WidgetType {
               width: el.naturalWidth,
               height: el.naturalHeight,
             });
+            // A replaced file can have a different aspect ratio; re-derive the
+            // reserved box instead of leaving the old one on the wrapper.
+            this.reserveNaturalBox(wrapper, el);
           }
           notifyEditorOfSizeChange(wrapper, view);
         };

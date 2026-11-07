@@ -28,8 +28,6 @@ function build(overrides: Partial<PreviewBuild> = {}): PreviewBuild {
     hasFocus: false,
     mode: "window",
     complete: true,
-    parsedTo: 900,
-    mapped: false,
     ...overrides,
   };
 }
@@ -44,33 +42,58 @@ describe("shouldKeepPreviousBuild", () => {
   it("keeps the fuller set when a scroll-time rebuild is truncated", () => {
     const previous = build({ window: { from: 0, to: 2000 } });
     const next = build({
-      window: { from: 1000, to: 3000 },
+      window: { from: 400, to: 700 },
       complete: false,
-      parsedTo: 1400,
     });
-    expect(shouldKeepPreviousBuild(previous, next, false)).toBe(true);
+    expect(
+      shouldKeepPreviousBuild(previous, next, { from: 600, to: 700 }, false),
+    ).toBe(true);
   });
 
   it("publishes when the document changed, even if truncated", () => {
     const previous = build();
-    const next = build({ complete: false, parsedTo: 500 });
-    expect(shouldKeepPreviousBuild(previous, next, true)).toBe(false);
+    const next = build({ window: { from: 400, to: 700 }, complete: false });
+    expect(
+      shouldKeepPreviousBuild(previous, next, { from: 600, to: 700 }, true),
+    ).toBe(false);
   });
 
   it("publishes on the next truncated rebuild so the parse keeps moving", () => {
-    const previous = build({ complete: false, parsedTo: 500, mapped: true });
-    const next = build({ complete: false, parsedTo: 700 });
-    expect(shouldKeepPreviousBuild(previous, next, false)).toBe(false);
+    const previous = build({ complete: false });
+    const next = build({ window: { from: 400, to: 700 }, complete: false });
+    expect(
+      shouldKeepPreviousBuild(previous, next, { from: 600, to: 700 }, false),
+    ).toBe(false);
   });
 
-  it("publishes when the previous set does not cover the new window", () => {
+  it("publishes when the previous set no longer covers what is visible", () => {
+    const previous = build({ window: { from: 0, to: 900 } });
+    const next = build({ window: { from: 700, to: 1800 }, complete: false });
+    expect(
+      shouldKeepPreviousBuild(previous, next, { from: 1200, to: 1400 }, false),
+    ).toBe(false);
+  });
+
+  it("publishes when the visible range is entirely outside the previous set", () => {
     const previous = build({ window: { from: 0, to: 500 } });
     const next = build({ window: { from: 900, to: 1800 }, complete: false });
-    expect(shouldKeepPreviousBuild(previous, next, false)).toBe(false);
+    expect(
+      shouldKeepPreviousBuild(previous, next, { from: 1000, to: 1200 }, false),
+    ).toBe(false);
+  });
+
+  it("keeps when the previous set still covers a partly shifted window", () => {
+    const previous = build({ window: { from: 0, to: 2000 } });
+    const next = build({ window: { from: 1500, to: 3500 }, complete: false });
+    expect(
+      shouldKeepPreviousBuild(previous, next, { from: 1600, to: 1900 }, false),
+    ).toBe(true);
   });
 
   it("publishes a complete rebuild", () => {
-    expect(shouldKeepPreviousBuild(build(), build(), false)).toBe(false);
+    expect(
+      shouldKeepPreviousBuild(build(), build(), { from: 200, to: 400 }, false),
+    ).toBe(false);
   });
 });
 
@@ -79,26 +102,26 @@ describe("withinRequestedBand", () => {
     const state = linesDoc(100);
     const decorated = {
       from: state.doc.line(10).from,
-      to: state.doc.line(50).to,
+      to: state.doc.line(80).to,
     };
-    const next = {
-      from: state.doc.line(26).from,
-      to: state.doc.line(34).to,
+    const coverage = {
+      from: state.doc.line(30).from,
+      to: state.doc.line(60).to,
     };
-    expect(withinRequestedBand(state.doc, decorated, next)).toBe(true);
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(true);
   });
 
   it("re-requests once the viewport leaves the band", () => {
     const state = linesDoc(100);
     const decorated = {
       from: state.doc.line(10).from,
-      to: state.doc.line(50).to,
+      to: state.doc.line(80).to,
     };
-    const next = {
-      from: state.doc.line(24).from,
-      to: state.doc.line(34).to,
+    const coverage = {
+      from: state.doc.line(20).from,
+      to: state.doc.line(60).to,
     };
-    expect(withinRequestedBand(state.doc, decorated, next)).toBe(false);
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(false);
   });
 
   it("never absorbs when the decorated window is narrower than the band", () => {
@@ -113,6 +136,24 @@ describe("withinRequestedBand", () => {
         to: state.doc.line(23).to,
       }),
     ).toBe(false);
+  });
+
+  it("treats the document edges as satisfied", () => {
+    const state = linesDoc(100);
+    expect(
+      withinRequestedBand(
+        state.doc,
+        { from: state.doc.line(1).from, to: state.doc.line(60).to },
+        { from: state.doc.line(1).from, to: state.doc.line(40).to },
+      ),
+    ).toBe(true);
+    expect(
+      withinRequestedBand(
+        state.doc,
+        { from: state.doc.line(40).from, to: state.doc.line(100).to },
+        { from: state.doc.line(60).from, to: state.doc.line(100).to },
+      ),
+    ).toBe(true);
   });
 });
 

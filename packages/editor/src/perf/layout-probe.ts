@@ -46,8 +46,8 @@ export interface LayoutProbeRow {
   sanitizePerKeystroke: number;
   /** Block-widget instances constructed per keystroke. */
   widgetsPerKeystroke: number;
-  /** Widget DOM actually built per keystroke (`toDOM` calls): the difference
-   *  from `widgetsPerKeystroke` is `eq()` reuse. */
+  /** Widget DOM actually built per keystroke (`toDOM` calls). `widgetsPerKeystroke`
+   *  minus this is the `eq()` DOM reuse that kept the work off the DOM. */
   toDomPerKeystroke: number;
   /** Frames that never arrived inside 250ms — non-zero means the window was
    * backgrounded and the frame column is not trustworthy. */
@@ -238,6 +238,12 @@ export async function runLayoutProbe(
         editorBenchmarkState.active = true;
 
         for (let i = 0; i < warmup + keystrokes; i++) {
+          // Warmup edits prime the parse and the height map; counting them
+          // would inflate every per-keystroke metric.
+          if (i === warmup) {
+            resetMeasureCount();
+            resetRebuildStats();
+          }
           const s = performance.now();
           // Realistic typing transaction: user-event tag + cursor after the
           // edit. A bare `{changes}` dispatch is not the path the editor sees.

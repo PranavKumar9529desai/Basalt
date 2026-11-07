@@ -12,6 +12,7 @@ import {
 import { buildEmbedWidget } from "../input/embed-media";
 import { isEmbedInRawMode } from "../input/embed-state";
 import { resolveAssetFacet } from "../facets";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 /**
  * Live-preview embed handling — `![[target]]` renders as real
@@ -181,8 +182,10 @@ export function handleMarkdownImageNode(
   const dimensions = parseEmbedDimensions(rawAlt);
 
   const resolveAsset = ctx.state.facet(resolveAssetFacet);
-  const url = resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
+  const url =
+    resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
   if (url) {
+    rebuildStats.widgets += 1;
     collector.addReplace(
       node.from,
       node.to,

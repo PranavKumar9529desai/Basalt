@@ -82,6 +82,10 @@ export const rebuildPreview = StateEffect.define<null>();
  *  ViewPlugin, never by user code. */
 export const setPreviewWindow = StateEffect.define<{
   window: PreviewWindow;
+  /** Visible range plus selection with no overscan: everything the user can
+   *  actually see. A truncated rebuild may keep the previous set only while it
+   *  still covers this, so keeping never leaves the viewport bare. */
+  coverage: PreviewWindow;
   mode: PreviewBuildMode;
 }>();
 
@@ -96,27 +100,12 @@ const OVERSCAN_LINES = 30;
  *  ordinary scrolling stays inside it; only crossing this band re-walks. */
 const WINDOW_HYSTERESIS_LINES = 15;
 
-export function withinRequestedBand(
-  doc: Text,
-  decorated: PreviewWindow,
-  next: PreviewWindow,
-): boolean {
-  const fromLine = doc.lineAt(decorated.from).number + WINDOW_HYSTERESIS_LINES;
-  const toLine = doc.lineAt(decorated.to).number - WINDOW_HYSTERESIS_LINES;
-  if (fromLine >= toLine) return false;
-  return (
-    doc.lineAt(next.from).number >= fromLine &&
-    doc.lineAt(next.to).number <= toLine
-  );
-}
-
-export function previewWindowFor(
-  view: EditorView,
-  mode: PreviewBuildMode,
-): PreviewWindow {
+/** Visible range plus every selection, with no overscan: the region that must
+ *  stay decorated. `previewWindowFor` pads this; the scroll band compares
+ *  against it, because both the requested and the decorated window carry the
+ *  same padding and would otherwise never nest. */
+export function coverageRangeFor(view: EditorView): PreviewWindow {
   const doc = view.state.doc;
-  if (mode === "document") return { from: 0, to: doc.length };
-
   let from = Number.POSITIVE_INFINITY;
   let to = Number.NEGATIVE_INFINITY;
   for (const range of view.visibleRanges) {
@@ -127,18 +116,56 @@ export function previewWindowFor(
     from = 0;
     to = Math.min(doc.length, 2000);
   }
-  const startLine = Math.max(1, doc.lineAt(from).number - OVERSCAN_LINES);
-  const endLine = Math.min(doc.lines, doc.lineAt(to).number + OVERSCAN_LINES);
-  from = doc.line(startLine).from;
-  to = doc.line(endLine).to;
-
-  // Guarantee atomic-range coverage for every selection, including selections
-  // moved programmatically (find, go-to-line, multi-pane forwarding).
   for (const range of view.state.selection.ranges) {
-    from = Math.min(from, doc.lineAt(range.from).from);
-    to = Math.max(to, doc.lineAt(range.to).to);
+    from = Math.min(from, range.from);
+    to = Math.max(to, range.to);
   }
-  return { from, to };
+  return {
+    from: Math.max(0, Math.min(from, doc.length)),
+    to: Math.max(0, Math.min(to, doc.length)),
+  };
+}
+
+/**
+ * True when `coverage` still sits WINDOW_HYSTERESIS_LINES inside the decorated
+ * window, so scrolling needs no new walk. Document edges count as satisfied —
+ * there is nothing beyond them to decorate.
+ */
+export function withinRequestedBand(
+  doc: Text,
+  decorated: PreviewWindow,
+  coverage: PreviewWindow,
+): boolean {
+  const decoratedFrom = doc.lineAt(decorated.from).number;
+  const decoratedTo = doc.lineAt(decorated.to).number;
+  if (decoratedFrom >= decoratedTo) return false;
+  const coverageFrom = doc.lineAt(coverage.from).number;
+  const coverageTo = doc.lineAt(coverage.to).number;
+  return (
+    (decoratedFrom === 1 ||
+      coverageFrom >= decoratedFrom + WINDOW_HYSTERESIS_LINES) &&
+    (decoratedTo === doc.lines ||
+      coverageTo <= decoratedTo - WINDOW_HYSTERESIS_LINES)
+  );
+}
+
+export function previewWindowFor(
+  view: EditorView,
+  mode: PreviewBuildMode,
+): PreviewWindow {
+  const doc = view.state.doc;
+  if (mode === "document") return { from: 0, to: doc.length };
+
+  const coverage = coverageRangeFor(view);
+  const startLine = Math.max(
+    1,
+    doc.lineAt(coverage.from).number - OVERSCAN_LINES,
+  );
+  const endLine = Math.min(
+    doc.lines,
+    doc.lineAt(coverage.to).number + OVERSCAN_LINES,
+  );
+  return { from: doc.line(startLine).from, to: doc.line(endLine).to };
 }
 
 export const livePreviewField = StateField.define<PreviewBuild>({
@@ -163,6 +190,8 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     let hasFocus = value.hasFocus;
     let windowChanged = false;
     let forced = false;
+    /** What the user can see, when this transaction carried a viewport. */
+    let coverage: PreviewWindow | null = null;
 
     for (const effect of tr.effects) {
       if (effect.is(setPreviewWindow)) {
@@ -171,6 +200,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
           effect.value.window.from !== window.from ||
           effect.value.window.to !== window.to;
         window = effect.value.window;
+        coverage = effect.value.coverage;
         mode = effect.value.mode;
       } else if (effect.is(setPreviewFocus)) {
         hasFocus = effect.value;
@@ -225,19 +255,19 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     });
 
     // Parse fall-behind: a truncated build drops every block that straddles
-    // its frontier (range-collector clamps at `parsedTo`), so publishing it
-    // pops a table/diagram out of the page mid-scroll. Keep the previous set —
-    // it still covers the window and its positions are valid because nothing
-    // was typed.
-    if (shouldKeepPreviousBuild(value, next, tr.docChanged)) {
+    // its frontier (range-collector clamps at the parse limit), so publishing
+    // it pops a table/diagram out of the page mid-scroll. Keep the previous set
+    // — its positions are valid because nothing was typed — whenever it still
+    // covers everything the user can see. Its `window` stays as-is: the set
+    // does not cover the wider request, so the field must not claim it does.
+    if (
+      shouldKeepPreviousBuild(value, next, coverage ?? window, tr.docChanged)
+    ) {
       return {
         ...value,
-        window: next.window,
         hasFocus,
         mode,
         complete: false,
-        parsedTo: next.parsedTo,
-        mapped: true,
       };
     }
 
@@ -282,23 +312,24 @@ function sameWindow(a: PreviewWindow, b: PreviewWindow): boolean {
  * Whether a truncated rebuild may be discarded in favour of the current set.
  *
  * Keeping is safe only when nothing was typed (a doc change needs fresh
- * content), when the previous build genuinely covers the requested window, and
- * once per window — `mapped` bounds it so `ensureSyntaxTree` is asked again on
- * the next transaction instead of stalling on an idle parse.
+ * content), when the current set still covers `required` — the visible range
+ * plus selection, so the viewport is never left bare — and while the
+ * previous keep flag is clear, so `ensureSyntaxTree` is asked again on the
+ * next transaction instead of stalling on an idle parse.
  */
 export function shouldKeepPreviousBuild(
   value: PreviewBuild,
   next: PreviewBuild,
+  required: PreviewWindow,
   docChanged: boolean,
 ): boolean {
   return (
     !next.complete &&
-    !value.mapped &&
     !docChanged &&
     value.complete &&
     value.mode === next.mode &&
-    value.window.to > next.window.from &&
-    value.window.from < next.window.to
+    value.window.from <= required.from &&
+    value.window.to >= required.to
   );
 }
 
@@ -343,6 +374,7 @@ class WindowSyncPlugin {
       const view = this.view;
       const mode = view.state.facet(previewBuildModeFacet);
       const window = previewWindowFor(view, mode);
+      const coverage = coverageRangeFor(view);
       const current = view.state.field(livePreviewField, false);
       if (
         current &&
@@ -355,11 +387,14 @@ class WindowSyncPlugin {
       // note: the window already carries OVERSCAN_LINES of slack per side.
       if (
         current &&
-        withinRequestedBand(view.state.doc, current.window, window)
+        current.mode === mode &&
+        withinRequestedBand(view.state.doc, current.window, coverage)
       ) {
         return;
       }
-      view.dispatch({ effects: setPreviewWindow.of({ window, mode }) });
+      view.dispatch({
+        effects: setPreviewWindow.of({ window, coverage, mode }),
+      });
     });
   }
 }

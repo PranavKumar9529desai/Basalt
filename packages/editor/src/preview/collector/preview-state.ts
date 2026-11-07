@@ -26,15 +26,9 @@ export interface PreviewBuild {
   hasFocus: boolean;
   /** Build mode that produced this value. */
   mode: "window" | "document";
-  /** False while the budgeted parse has not yet covered `window.to`; the
-   *  owning view plugin rebuilds when the background parse grows the tree. */
+  /** False while the parse has not covered the last requested window: either
+   *  this build stopped at the parse frontier, or it deliberately kept the
+   *  previous set because the fresh one would have dropped visible blocks. The
+   *  view plugin rebuilds when the background parse grows the tree. */
   complete: boolean;
-  /** End of the parsed input this build could cover: `window.to` when the
-   *  tree was complete, else the parse frontier. A rebuild that stops short of
-   *  it must not replace a fuller set (see `livePreviewField.update`). */
-  parsedTo: number;
-  /** True when this value was produced by mapping the previous build instead
-   *  of publishing a fresh one. Bounds the keep path to one rebuild per window
-   *  so parse progress is never starved. */
-  mapped: boolean;
 }

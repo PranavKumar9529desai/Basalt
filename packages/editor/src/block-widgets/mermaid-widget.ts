@@ -108,9 +108,9 @@ const svgCache = createBoundedCache<string>(128, {
 });
 
 /** Rendered height per `${theme}:${text}`, learned on mount and read by
- *  `estimatedHeight` on the next visit. Cleared with `svgCache` (theme/zoom/
- *  trust hooks) because a width or type-size change invalidates the measurement
- *  even though the diagram source does not change. */
+ *  `estimatedHeight` on the next visit. Cleared with `svgCache` on theme or
+ *  vault changes; a resize or type-size change keeps the old estimate until
+ *  the diagram is mounted again and re-measures. */
 const diagramHeightCache = createBoundedCache<number>(128, {
   contentKeyed: true,
 });
@@ -258,7 +258,6 @@ class MermaidWidget extends WidgetType {
     rebuildStats.toDom += 1;
 
     this.renderInto(container, view);
-    this.learnHeight(container);
     return container;
   }
 
@@ -269,13 +268,15 @@ class MermaidWidget extends WidgetType {
     return diagramHeightCache.get(this.cacheKey) ?? MERMAID_DEFAULT_HEIGHT;
   }
 
-  /** Remember the rendered height for the next visit. Deferred one frame:
-   *  `toDOM` runs before CM attaches the node (offsetHeight is 0 there), and a
-   *  synchronous read would force layout inside CM's own update. */
+  /** Remember the rendered height for the next visit. Deferred one frame and
+   *  only called once a real diagram is in the DOM — `toDOM` runs before CM
+   *  attaches the node (offsetHeight is 0 there), and a synchronous read would
+   *  force layout inside CM's own update. */
   private learnHeight(container: HTMLElement): void {
     if (typeof requestAnimationFrame !== "function") return;
     requestAnimationFrame(() => {
       if (!container.isConnected) return;
+      if (container.querySelector(".cm-mermaid-loading")) return;
       const height = container.offsetHeight;
       if (height > 0) diagramHeightCache.set(this.cacheKey, height);
     });
@@ -369,6 +370,7 @@ class MermaidWidget extends WidgetType {
         });
         if (!mounted.error) {
           this.mounted = mounted;
+          this.learnHeight(container);
           return;
         }
         mounted.destroy();
@@ -433,6 +435,7 @@ class MermaidWidget extends WidgetType {
       // Notify CM6 that this widget's height changed so the layout engine
       // can reflow the document around the newly rendered SVG.
       notifyEditorOfSizeChange(container, view);
+      this.learnHeight(container);
     } catch (err) {
       // Clean up any stray error elements Mermaid may have injected into document.body
       if (typeof document !== "undefined") {
@@ -449,6 +452,7 @@ class MermaidWidget extends WidgetType {
       errDiv.textContent = `Diagram error: ${String(err)}`;
       container.appendChild(errDiv);
       notifyEditorOfSizeChange(container, view);
+      this.learnHeight(container);
     }
   }
 

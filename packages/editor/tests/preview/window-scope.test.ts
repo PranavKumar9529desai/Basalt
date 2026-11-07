@@ -159,7 +159,11 @@ describe("livePreviewField window bridge", () => {
     const window = windowLines(view.state, 40, 90);
     resetRebuildStats();
     view.dispatch({
-      effects: setPreviewWindow.of({ window, mode: "window" }),
+      effects: setPreviewWindow.of({
+        window,
+        coverage: window,
+        mode: "window",
+      }),
     });
     const field = view.state.field(livePreviewField);
     expect(field.window).toEqual(window);
