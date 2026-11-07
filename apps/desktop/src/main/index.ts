@@ -140,6 +140,16 @@ async function bootApplication() {
       console.log(`[Renderer] dev fallback: ${indexPath} (exists=${indexExists}), devUrl=${devUrl}`);
       if (indexExists) {
         await mainWindow.loadFile(indexPath);
+        // A stale bundle looks exactly like a broken UI: no HMR, old CSS, old
+        // components. Say it on screen — the main-process log is invisible.
+        await mainWindow.webContents.executeJavaScript(`
+          (() => {
+            const banner = document.createElement('div');
+            banner.textContent = 'Bundled renderer — dev server unreachable. Changes you make are NOT live. Start it with: bun run dev';
+            banner.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:6px 10px;font:12px/1.4 ui-sans-serif,system-ui,sans-serif;background:#7c2d12;color:#fff;text-align:center;pointer-events:none';
+            document.body.appendChild(banner);
+          })();
+        `);
       } else {
         const missing = [
           `Basalt could not find a renderer bundle.`,
