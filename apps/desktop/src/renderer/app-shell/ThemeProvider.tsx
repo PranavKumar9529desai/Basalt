@@ -7,7 +7,11 @@ import {
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import type React from "react";
 import { createContext, useLayoutEffect, useMemo } from "react";
-import { setSetting, useSetting } from "../features/settings";
+import {
+  applyContrastLevel,
+  setSetting,
+  useSetting,
+} from "../features/settings";
 
 type ThemeContextValue = {
   themeId: ThemeId;
@@ -82,12 +86,14 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
   // "correcting" the other on every render → maximum update depth).
   // Deriving here keeps DOM/localStorage in sync without writing back.
   const storeTheme = useSetting("theme");
+  const contrastLevel = Number(useSetting("themeContrast") ?? 0);
   const themeId: ThemeId =
     storeTheme && themes.some((t) => t.id === storeTheme)
       ? (storeTheme as ThemeId)
       : initialThemeId;
   useLayoutEffect(() => {
     applyThemeAttributes(document.documentElement, themeId);
+    applyContrastLevel(themeId, contrastLevel);
     try {
       window.localStorage.setItem(STORAGE_KEY, themeId);
     } catch {
@@ -99,7 +105,7 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       m.clearMathCache();
       m.refreshMermaidWidgets();
     });
-  }, [themeId]);
+  }, [themeId, contrastLevel]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

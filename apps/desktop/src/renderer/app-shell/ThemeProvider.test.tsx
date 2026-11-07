@@ -5,6 +5,8 @@ import { themes, themeMode } from "@workspace/theme/manifest";
 vi.mock("../features/settings", () => ({
   useSetting: () => undefined,
   setSetting: vi.fn(),
+  // The provider applies the contrast level alongside the theme attributes.
+  applyContrastLevel: vi.fn(),
 }));
 
 function stubStorage() {

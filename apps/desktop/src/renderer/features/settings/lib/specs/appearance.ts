@@ -55,6 +55,20 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     ],
   },
   {
+    key: "themeContrast",
+    name: "Text contrast",
+    description:
+      "Scales how far text sits from the canvas. Surfaces and accents stay as designed; higher contrast is safe, lower still clears the minimums.",
+    type: "dropdown",
+    options: [
+      { label: "Designed", value: "0" },
+      { label: "Higher", value: "0.5" },
+      { label: "Highest", value: "1" },
+      { label: "Lower", value: "-0.5" },
+    ],
+    keywords: ["contrast", "readability", "accessibility", "apca", "text"],
+  },
+  {
     key: "themeTransitionShape",
     name: "Theme transition animation",
     description:

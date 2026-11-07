@@ -36,6 +36,8 @@ const DEFAULTS = {
   theme: "dark" as string,
   /** Geometric reveal shape when switching themes. */
   themeTransitionShape: "circle" as ThemeTransitionShape,
+  /** −1…+1 text-tier scaling; "0" is the designed ladder. */
+  themeContrast: "0",
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
   /** Folder where pasted/dropped attachments are stored, vault-relative. */
   attachmentFolder: ATTACHMENT_FOLDER_DEFAULT,

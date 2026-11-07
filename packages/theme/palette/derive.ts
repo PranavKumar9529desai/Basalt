@@ -66,8 +66,28 @@ function syntaxColour(mode: Mode, hue: number, chroma: number): string {
  * Derive the complete override set for a seed. Keys are dotted token paths, so
  * `build.ts` can emit them as `--sat-<kebab>` without a translation table.
  */
-export function deriveOverrides(seed: Seed, mode: Mode): Record<string, string> {
-  const ladder: Ladder = LADDER[mode];
+export function deriveOverrides(
+  seed: Seed,
+  mode: Mode,
+  /**
+   * −1…+1: scales how far each text tier sits from the canvas. 0 is the
+   * designed ladder; +1 pushes ~35% further (higher contrast), −1 pulls in.
+   * Floors are never crossed — the gates run on the default level, so raising
+   * contrast can only help, and lowering it still clears the minimums.
+   */
+  contrastLevel = 0,
+): Record<string, string> {
+  const base = LADDER[mode];
+  const pull = 1 + Math.max(-1, Math.min(1, contrastLevel)) * 0.35;
+  const fromCanvas = (l: number) =>
+    Math.min(0.995, Math.max(0.02, base.canvas + (l - base.canvas) * pull));
+  const ladder: Ladder = {
+    ...base,
+    tPrimary: fromCanvas(base.tPrimary),
+    tSecondary: fromCanvas(base.tSecondary),
+    tMuted: fromCanvas(base.tMuted),
+    tFaint: fromCanvas(base.tFaint),
+  };
   const tint = seed.tint ?? 1;
   const hue = seed.hue;
 

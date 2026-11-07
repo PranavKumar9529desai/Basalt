@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./manifest": "./themes/manifest.ts"
+    "./manifest": "./themes/manifest.ts",
+    "./palette": "./palette/index.ts"
   },
   "scripts": {
     "build:tokens": "bun run build.ts",
