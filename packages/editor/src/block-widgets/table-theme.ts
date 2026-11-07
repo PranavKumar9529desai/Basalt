@@ -12,31 +12,48 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     maxWidth: "100%",
     width: "100%",
   },
+  // Obsidian: `.table-wrapper { width: fit-content }` — the table is sized by
+  // its content (capped by the readable width), never stretched to fill it.
+  // A wide table keeps readable columns and scrolls inside `.cm-table-block`
+  // instead of compressing them.
   ".cm-table-block table.cm-table-rendered": {
-    width: "100%",
+    width: "fit-content",
+    maxWidth: "none",
     borderCollapse: "collapse",
     fontFamily: "inherit",
-    fontSize: "0.9em",
+    // Obsidian `--table-text-size: var(--font-text-size)` — tables do not
+    // shrink relative to body text.
+    fontSize: "inherit",
     margin: "0.25rem 0",
   },
   ".cm-table-block th": {
-    fontWeight: "600",
+    fontWeight: "700",
     textAlign: "left",
     padding: "4px 8px",
-    borderBottom: "2px solid var(--sat-layout-border)",
+    border: "1px solid var(--sat-table-border, var(--sat-layout-border))",
     color: "var(--sat-table-header-color, var(--sat-text-primary))",
-    // Obsidian: white-space: var(--table-white-space) = break-spaces —
-    // cells wrap so the table fits the readable width instead of forcing
-    // horizontal scroll (was nowrap).
-    whiteSpace: "break-spaces",
+    // Obsidian resets the editor's word-breaking on the table widget
+    // (`white-space/overflow-wrap/word-break: normal`). `.cm-content` carries
+    // CM6's `.cm-lineWrapping` (`overflow-wrap: anywhere`, `word-break:
+    // break-word`), which inherits into cells and lets a squeezed column break
+    // mid-word ("Analogu/e", "data.c/sv"). Resetting restores min-content =
+    // widest word, so a column can never be narrower than its longest word.
+    whiteSpace: "normal",
+    overflowWrap: "normal",
+    wordBreak: "normal",
+    // Obsidian `--table-column-min-width: 6ch`.
+    minWidth: "6ch",
   },
   ".cm-table-block td": {
     // Digits must not shift column width between rows.
     fontVariantNumeric: "tabular-nums",
     padding: "4px 8px",
-    borderBottom: "1px solid var(--sat-layout-border)",
+    border: "1px solid var(--sat-table-border, var(--sat-layout-border))",
     verticalAlign: "top",
-    whiteSpace: "break-spaces",
+    whiteSpace: "normal",
+    overflowWrap: "normal",
+    wordBreak: "normal",
+    minWidth: "6ch",
   },
   ".cm-table-block th code, .cm-table-block td code": {
     fontFamily: "var(--sat-font-mono)",
