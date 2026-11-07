@@ -90,7 +90,7 @@ export function manualChunks(id: string) {
     /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]/.test(
       id,
     ) ||
-    /[\\/]node_modules[\\/](mermaid|@mermaid-js)[\\/]/.test(id)
+    /[\\/]node_modules[\\/](mermaid|@mermaid-js|pele)[\\/]/.test(id)
   )
     return "mermaid-vendor";
   // Excalidraw whiteboard runtime & dependencies — isolated from main note view

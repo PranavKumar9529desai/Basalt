@@ -19,7 +19,7 @@ describe("DrawingWidget navigation and interactions", () => {
     document.body.appendChild(parent);
 
     const view = new EditorView({ state, parent });
-    const widget = drawingBlockSpec.render(
+    const widget = (drawingBlockSpec.render as NonNullable<typeof drawingBlockSpec.render>)(
       { target: "sketch.drawing", path: "sketch.drawing", from: 0, to: 18 },
       state,
     )!;
@@ -52,7 +52,7 @@ describe("DrawingWidget navigation and interactions", () => {
     document.body.appendChild(parent);
 
     const view = new EditorView({ state, parent });
-    const widget = drawingBlockSpec.render(
+    const widget = (drawingBlockSpec.render as NonNullable<typeof drawingBlockSpec.render>)(
       { target: "sketch.drawing", path: "sketch.drawing", from: 0, to: 18 },
       state,
     )!;

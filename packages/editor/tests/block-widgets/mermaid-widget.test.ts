@@ -202,10 +202,10 @@ describe("mermaidBlockSpec", () => {
       expect(w1.eq(wDiff)).toBe(false);
     });
 
-    it("renders loading placeholder then updates with SVG", async () => {
+    it("renders SVG immediately on first frame via Pele", () => {
       const state = EditorState.create({
         doc: "```mermaid\ngraph TD\n  A-->B\n```",
-        extensions: [renderModeFacet.of("live")],
+        extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
       });
       const model = {
         diagramText: "graph TD\n  A-->B",
@@ -220,20 +220,82 @@ describe("mermaidBlockSpec", () => {
         dispatch: vi.fn(),
         requestMeasure: vi.fn(),
         state,
-      } as any);
+      } as unknown as EditorView);
+      expect(container.classList.contains("cm-mermaid-container")).toBe(true);
+      // Synchronous Pele render: SVG is present immediately on first frame, no loading placeholder
+      expect(container.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
+      expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
+    });
+
+    it("falls back to async Mermaid when Pele fails on unsupported syntax", async () => {
+      const state = EditorState.create({
+        doc: "```mermaid\nunknownDiagramType\n  foo\n```",
+        extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
+      });
+      const model = {
+        diagramText: "unknownDiagramType\n  foo",
+        from: 0,
+        to: 35,
+        inCursor: false,
+        theme: "dark",
+        isTrusted: true,
+      };
+      const widget = mermaidBlockSpec.render!(model, state)!;
+      const container = widget.toDOM({
+        dispatch: vi.fn(),
+        requestMeasure: vi.fn(),
+        state,
+      } as unknown as EditorView);
       expect(container.classList.contains("cm-mermaid-container")).toBe(true);
       expect(container.querySelector(".cm-mermaid-loading")).not.toBeNull();
 
-      // Attach container to DOM so async render completes
       document.body.appendChild(container);
-
-      // Await until async import and render settle
       await vi.waitFor(() => {
         expect(container.querySelector(".cm-mermaid-svg")).not.toBeNull();
       });
       expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
-
       container.remove();
+    });
+
+    it("renders graph TD with subgraphs in vertical top-down layout (Obsidian parity)", () => {
+      const state = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  subgraph S1\n    A-->B\n  end\n```",
+        extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
+      });
+      const code = `graph TD
+    subgraph Linux World
+        L1["#!/bin/bash"] --> L2["systemd-run"]
+        L2 --> L3["File Descriptors"]
+    end
+    subgraph z/OS Mainframe World
+        M1["//JOB"] --> M2["//EXEC"]
+        M2 --> M3["//DD"]
+    end`;
+      const model = {
+        diagramText: code,
+        from: 0,
+        to: 100,
+        inCursor: false,
+        theme: "dark",
+        isTrusted: true,
+      };
+      const widget = mermaidBlockSpec.render!(model, state)!;
+      const container = widget.toDOM({
+        dispatch: vi.fn(),
+        requestMeasure: vi.fn(),
+        state,
+      } as unknown as EditorView);
+
+      const svg = container.querySelector(".cm-mermaid-svg svg");
+      expect(svg).not.toBeNull();
+      const viewBox = svg?.getAttribute("viewBox");
+      expect(viewBox).toBeDefined();
+      // Width ~568, Height ~391 (vertical aspect ratio, NOT the flat 1896x188 horizontal strip)
+      const parts = viewBox!.split(/\s+/).map(Number);
+      const width = parts[2] ?? 0;
+      const height = parts[3] ?? 0;
+      expect(width).toBeLessThan(800);
+      expect(height).toBeGreaterThan(250);
     });
 
     it("renders .is-guarded banner when vault is untrusted", () => {

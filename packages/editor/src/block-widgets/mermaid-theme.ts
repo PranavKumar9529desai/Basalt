@@ -1,27 +1,51 @@
 import { EditorView } from "@codemirror/view";
 
 /**
- * Theme for Mermaid diagram block widgets (ADR-032).
+ * Theme for Mermaid / Pele diagram block widgets (ADR-032).
  *
  * Key decisions:
- * - Container uses --sat-surface-2 / --sat-layout-border for consistency with
- *   other block widgets (HTML, DQL, table).
- * - `.cm-mermaid-svg svg` forces max-width: 100% — fixing the #1 Obsidian
- *   Mermaid complaint (SVGs that overflow their containers and require manual
- *   CSS snippets to fix).
- * - Error state uses --sat-state-danger (same as DQL error styling).
+ * - Container is transparent by default matching Obsidian, eliminating artificial
+ *   card borders around diagrams.
+ * - Maps --sat-* theme tokens directly to --pele-* variables for seamless dark/light
+ *   theming and 1:1 Obsidian layout parity.
+ * - `.cm-mermaid-svg svg` forces max-width: 100% and auto height.
+ * - Error state uses --sat-state-danger.
  */
 export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-mermaid-container": {
     position: "relative",
-    background: "var(--sat-surface-2, rgba(255,255,255,0.03))",
-    border: "1px solid var(--sat-layout-border, rgba(255,255,255,0.08))",
-    borderRadius: "8px",
-    padding: "1rem",
+    background: "transparent",
+    border: "none",
+    borderRadius: "0",
+    padding: "0.5rem 0",
     margin: "0",
     boxSizing: "border-box",
     overflow: "hidden",
+    "--pele-bg": "transparent",
+    "--pele-fg": "var(--sat-text-primary, #e2e8f0)",
+    "--pele-muted": "var(--sat-text-muted, #94a3b8)",
+    "--pele-line": "var(--sat-text-primary, #e2e8f0)",
+    "--pele-surface": "var(--sat-surface-2, rgba(255, 255, 255, 0.05))",
+    "--pele-surface-alt": "var(--sat-surface-3, rgba(255, 255, 255, 0.08))",
+    "--pele-border": "var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
+    "--pele-accent": "var(--sat-accent-fill, var(--sat-accent-primary, #3b82f6))",
+    "--pele-critical": "var(--sat-state-danger, #ef4444)",
+    "--pele-error": "var(--sat-state-danger, #ef4444)",
+    "--pele-font": "var(--sat-font-sans, inherit)",
+    "--pele-font-mono": "var(--sat-font-mono, monospace)",
+    "--pele-radius": "4px",
+    "--pele-title-weight": "600",
+    "--pele-heading-weight": "600",
+    "--pele-bold-weight": "700",
+    "--pele-series-1": "var(--sat-accent-blue, #3b82f6)",
+    "--pele-series-2": "var(--sat-accent-orange, #f59e0b)",
+    "--pele-series-3": "var(--sat-accent-green, #10b981)",
+    "--pele-series-4": "var(--sat-accent-red, #ef4444)",
+    "--pele-series-5": "var(--sat-accent-cyan, #06b6d4)",
+    "--pele-series-6": "var(--sat-accent-yellow, #eab308)",
+    "--pele-series-7": "var(--sat-accent-purple, #a855f7)",
+    "--pele-series-8": "var(--sat-accent-secondary, #ec4899)",
   },
   ".cm-mermaid-svg": {
     display: "block",
@@ -32,7 +56,7 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   // The SVG element itself must also be constrained — Mermaid sometimes sets
   // an explicit width attribute on the <svg> that overrides CSS max-width
   // unless targeted specifically.
-  ".cm-mermaid-svg svg": {
+  ".cm-mermaid-svg svg, .cm-mermaid-container svg.pele": {
     maxWidth: "100% !important",
     height: "auto !important",
     display: "block",
@@ -52,6 +76,9 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   },
   ".cm-mermaid-container.is-guarded": {
     padding: "0",
+    background: "var(--sat-surface-2, rgba(255, 255, 255, 0.03))",
+    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.08))",
+    borderRadius: "8px",
   },
   ".mermaid-wrapper": {
     display: "flex",
