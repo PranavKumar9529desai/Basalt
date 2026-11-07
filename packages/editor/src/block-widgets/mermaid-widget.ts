@@ -1,7 +1,7 @@
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import { render as peleRender, enableZoom, type Zoom } from "pele";
+import { mount as peleMount, supports as peleSupports, type Mounted } from "pele";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
@@ -177,7 +177,7 @@ class MermaidWidget extends WidgetType {
   private dom: HTMLElement | null = null;
   private view: EditorView | null = null;
   private cacheKey: string;
-  private zoom: Zoom | null = null;
+  private mounted: Mounted | null = null;
 
   constructor(
     private readonly diagramText: string,
@@ -207,9 +207,9 @@ class MermaidWidget extends WidgetType {
   }
 
   destroy(): void {
-    if (this.zoom) {
-      this.zoom.destroy();
-      this.zoom = null;
+    if (this.mounted) {
+      this.mounted.destroy();
+      this.mounted = null;
     }
     liveMermaidWidgets.delete(this);
     this.dom = null;
@@ -217,9 +217,9 @@ class MermaidWidget extends WidgetType {
   }
 
   refresh(): void {
-    if (this.zoom) {
-      this.zoom.destroy();
-      this.zoom = null;
+    if (this.mounted) {
+      this.mounted.destroy();
+      this.mounted = null;
     }
     if (!this.dom || !this.dom.isConnected || !this.view) return;
     const currentTrust = isMermaidVaultTrusted();
@@ -308,38 +308,32 @@ class MermaidWidget extends WidgetType {
       container.appendChild(codeBtn);
     }
 
-    // Synchronous fast path 1: serve cached SVG
-    const cached = svgCache.get(this.cacheKey);
-    if (cached) {
-      const svgWrapper = document.createElement("div");
-      svgWrapper.className = "cm-mermaid-svg";
-      svgWrapper.innerHTML = cached;
-      container.appendChild(svgWrapper);
-      this.attachZoom(svgWrapper);
-      return;
-    }
+    const svgWrapper = document.createElement("div");
+    svgWrapper.className = "cm-mermaid-svg";
+    container.appendChild(svgWrapper);
 
-    // Synchronous fast path 2: render via Pele (Obsidian 1:1 parity, zero-DOM, <1ms)
-    try {
-      const id = `cm-pele-${stableId(this.diagramText)}`;
-      const { sans, mono } = resolveDiagramFontFamily();
-      const result = peleRender(this.diagramText, {
-        idPrefix: id,
-        fontFamily: sans,
-        fontFamilyMono: mono,
-      });
-      svgCache.set(this.cacheKey, result.svg);
-      const svgWrapper = document.createElement("div");
-      svgWrapper.className = "cm-mermaid-svg";
-      svgWrapper.innerHTML = result.svg;
-      container.appendChild(svgWrapper);
-      this.attachZoom(svgWrapper);
-      return;
-    } catch {
-      // Pele parse/render failed (e.g. legacy/unsupported syntax) — fall back to async mermaid.js
+    // Fast path: mount via Pele (exact Obsidian 1:1 parity with responsive wrapping & zoom)
+    if (peleSupports(this.diagramText)) {
+      try {
+        const id = `cm-pele-${stableId(this.diagramText)}`;
+        const { sans, mono } = resolveDiagramFontFamily();
+        const mounted = peleMount(svgWrapper, this.diagramText, {
+          idPrefix: id,
+          fontFamily: sans,
+          fontFamilyMono: mono,
+          zoom: "auto",
+        });
+        if (!mounted.error) {
+          this.mounted = mounted;
+          return;
+        }
+        mounted.destroy();
+      } catch {
+        // Pele mount failed — fall back to async mermaid.js
+      }
     }
-
     // Async fallback path (Mermaid.js)
+    svgWrapper.remove();
     const placeholder = document.createElement("div");
     placeholder.className = "cm-mermaid-loading";
     placeholder.textContent = "Rendering diagram…";
@@ -414,16 +408,6 @@ class MermaidWidget extends WidgetType {
     }
   }
 
-  private attachZoom(svgWrapper: HTMLElement): void {
-    try {
-      this.zoom?.destroy();
-      this.zoom = enableZoom(svgWrapper, {
-        controls: true,
-      });
-    } catch {
-      // Graceful fallback if DOM is not mounted (e.g. virtualized/test runs)
-    }
-  }
 
   /** SVG diagrams let CM6 handle pointer events, except for interactive zoom/toggle buttons. */
   ignoreEvent(event: Event): boolean {
