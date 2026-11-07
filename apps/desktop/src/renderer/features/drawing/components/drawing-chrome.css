@@ -112,7 +112,7 @@
 
 .basalt-drawing .excalidraw .library-menu-browse-button,
 .basalt-drawing .excalidraw.theme--dark .library-menu-browse-button {
-  background-color: var(--sat-accent-primary);
+  background-color: var(--sat-accent-fill);
   color: var(--sat-text-inverse);
   border-radius: var(--border-radius-md, 6px);
   font-weight: 600;

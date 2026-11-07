@@ -22,7 +22,7 @@ const GROUP_FILL_OPACITY = 0.1;
 const SURFACE_1 = "var(--sat-surface-1, #1b1b1f)";
 const BORDER = "var(--sat-layout-border, #3a3a44)";
 const TEXT_PRIMARY = "var(--sat-text-primary, #e6e6ea)";
-const ACCENT = "var(--sat-accent-primary, #7c6cf0)";
+const ACCENT = "var(--sat-accent-fill, #7c6cf0)";
 
 interface PreviewRect {
   key: string;

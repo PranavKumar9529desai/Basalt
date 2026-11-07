@@ -81,10 +81,10 @@ export function Card({
       {...listeners}
       style={{ transform: transformString(transform), transition }}
       className={cn(
-        "cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-primary)] hover:shadow-md active:cursor-grabbing",
+        "cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-fill)] hover:shadow-md active:cursor-grabbing",
         done && "bg-[var(--sat-surface-2)]",
         isDragging && "opacity-40 saturate-50",
-        isOver && "ring-2 ring-inset ring-[var(--sat-accent-primary)]",
+        isOver && "ring-2 ring-inset ring-[var(--sat-accent-fill)]",
       )}
     >
       <div className="flex items-start gap-2">
@@ -157,7 +157,7 @@ export function Card({
             card.metadata.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]"
+                className="rounded bg-[var(--sat-accent-fill)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]"
               >
                 #{tag}
               </span>

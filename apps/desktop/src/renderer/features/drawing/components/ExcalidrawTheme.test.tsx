@@ -72,7 +72,7 @@ describe("drawing-chrome.css theme bridge", () => {
 
     // Library browse button uses Basalt accent with high-contrast inverse text
     expect(css).toContain(".library-menu-browse-button");
-    expect(css).toContain("background-color: var(--sat-accent-primary)");
+    expect(css).toContain("background-color: var(--sat-accent-fill)");
     expect(css).toContain("color: var(--sat-text-inverse)");
   });
 });

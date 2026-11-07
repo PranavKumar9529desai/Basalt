@@ -47,7 +47,7 @@ describe("buildCanvasPreviewMap", () => {
     expect(map.connections).toBe(1);
     expect(map.markers).toHaveLength(1);
     // parity with the leaf: an uncoloured edge uses the accent token, not the border
-    expect(map.paths[0]!.stroke).toContain("--sat-accent-primary");
+    expect(map.paths[0]!.stroke).toContain("--sat-accent-fill");
     // 2 screen px in document units, like the leaf's edge stroke
     expect(map.paths[0]!.strokeWidth * map.scale).toBeCloseTo(2, 1);
   });

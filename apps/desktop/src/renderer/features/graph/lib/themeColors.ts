@@ -71,7 +71,7 @@ export function readThemeColors(): ThemeColors {
     unresolved: resolve("--sat-graph-unresolved", "#64748b"),
     focused: resolve("--sat-graph-node-focused", "#8a8f9e"),
     tag: [
-      resolve("--sat-accent-primary", "#4cc2ff"),
+      resolve("--sat-accent-fill", "#4cc2ff"),
       resolve("--sat-state-success", "#3fb950"),
       resolve("--sat-state-warning", "#d29922"),
       resolve("--sat-state-danger", "#f85149"),

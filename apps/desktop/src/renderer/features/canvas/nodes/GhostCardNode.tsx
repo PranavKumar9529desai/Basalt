@@ -13,18 +13,18 @@ function GhostCardNodeInner({ data }: NodeProps<CanvasXYNode>) {
         type="target"
         position={Position.Left}
         id="left"
-        className="w-3! h-3! rounded-full! border-2! border-[var(--sat-accent-primary)]! bg-[var(--sat-surface-1)]! opacity-80"
+        className="w-3! h-3! rounded-full! border-2! border-[var(--sat-accent-fill)]! bg-[var(--sat-surface-1)]! opacity-80"
       />
       <Handle
         type="target"
         position={Position.Top}
         id="top"
-        className="w-3! h-3! rounded-full! border-2! border-[var(--sat-accent-primary)]! bg-[var(--sat-surface-1)]! opacity-80"
+        className="w-3! h-3! rounded-full! border-2! border-[var(--sat-accent-fill)]! bg-[var(--sat-surface-1)]! opacity-80"
       />
 
       <Button
         type="button"
-        className="w-full h-full border-2 border-dashed border-[var(--sat-accent-primary)] bg-[var(--sat-surface-1)]/70 text-[var(--sat-text-primary)] shadow-md flex flex-col items-center justify-center p-3 hover:bg-[var(--sat-surface-2)]/90 transition-all hover:scale-[1.02] backdrop-blur-sm group"
+        className="w-full h-full border-2 border-dashed border-[var(--sat-accent-fill)] bg-[var(--sat-surface-1)]/70 text-[var(--sat-text-primary)] shadow-md flex flex-col items-center justify-center p-3 hover:bg-[var(--sat-surface-2)]/90 transition-all hover:scale-[1.02] backdrop-blur-sm group"
         onClick={() => onCommit?.()}
       >
         <div className="flex items-center gap-1.5 sat-type-body font-medium text-[var(--sat-accent-primary)]">

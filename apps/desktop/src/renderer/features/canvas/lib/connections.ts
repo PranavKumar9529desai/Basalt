@@ -11,7 +11,7 @@ import type { CanvasXYNode } from "./mapper";
 import type { SceneCore } from "./scene";
 import { kindByDocumentType } from "./nodeKinds";
 
-const STROKE_COLOR = "var(--sat-accent-primary, #6366f1)";
+const STROKE_COLOR = "var(--sat-accent-fill, #6366f1)";
 
 /** Shape a completed handle-to-handle connection into a bezier edge with the
  * canvas's accent stroke + closed arrowhead. */

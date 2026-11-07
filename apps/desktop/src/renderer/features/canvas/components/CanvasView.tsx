@@ -114,7 +114,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
           connectionMode={ConnectionMode.Loose}
           connectionLineType={ConnectionLineType.Bezier}
           connectionLineStyle={{
-            stroke: "var(--sat-accent-primary)",
+            stroke: "var(--sat-accent-fill)",
             strokeWidth: 2,
           }}
           defaultEdgeOptions={{
@@ -124,7 +124,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
               color: "var(--sat-accent-primary)",
             },
             style: {
-              stroke: "var(--sat-accent-primary)",
+              stroke: "var(--sat-accent-fill)",
               strokeWidth: 2,
             },
           }}

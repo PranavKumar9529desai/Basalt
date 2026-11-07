@@ -41,7 +41,7 @@ export function CardPreview({
           className={cn(
             "mt-0.5 h-3.5 w-3.5 shrink-0 rounded-[4px] border",
             done
-              ? "border-transparent bg-[var(--sat-accent-primary)]"
+              ? "border-transparent bg-[var(--sat-accent-fill)]"
               : "border-[var(--sat-layout-border)]",
           )}
         />
@@ -75,7 +75,7 @@ export function CardPreview({
             card.metadata.tags.map((tag) => (
               <span
                 key={tag}
-                className="rounded bg-[var(--sat-accent-primary)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]"
+                className="rounded bg-[var(--sat-accent-fill)]/10 px-1 py-px sat-type-label text-[var(--sat-accent-primary)]"
               >
                 #{tag}
               </span>

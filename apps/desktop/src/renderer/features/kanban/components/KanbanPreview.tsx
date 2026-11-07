@@ -103,7 +103,7 @@ export function KanbanPreview({
               className={cn(
                 "flex h-full w-64 shrink-0 flex-col overflow-hidden rounded-lg border bg-[var(--sat-surface-2)]",
                 hasFocus
-                  ? "border-[var(--sat-accent-primary)]/50"
+                  ? "border-[var(--sat-accent-fill)]/50"
                   : "border-[var(--sat-layout-border)]",
               )}
             >
@@ -141,7 +141,7 @@ export function KanbanPreview({
                       "rounded-lg",
                       focus?.cardId ===
                         `card:${card.block_id ?? card.title_raw}` &&
-                        "ring-1 ring-[var(--sat-accent-primary)]",
+                        "ring-1 ring-[var(--sat-accent-fill)]",
                     )}
                   >
                     <CardPreview card={card} elevated={false} />

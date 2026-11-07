@@ -57,7 +57,7 @@ function DayCell({ cell, count, focused }: DayCellProps) {
           : "text-[var(--sat-text-muted)]/40",
         count > 0 && cell.inMonth && "bg-[var(--sat-surface-2)]",
         focused &&
-          "bg-[var(--sat-accent-primary)]/10 text-[var(--sat-text-primary)] ring-1 ring-[var(--sat-accent-primary)]",
+          "bg-[var(--sat-accent-fill)]/10 text-[var(--sat-text-primary)] ring-1 ring-[var(--sat-accent-fill)]",
       )}
     >
       <span>{cell.day}</span>
@@ -66,7 +66,7 @@ function DayCell({ cell, count, focused }: DayCellProps) {
           <span
             // Dots are a density read-out, not entities: positional keys are stable.
             key={index}
-            className="size-1 rounded-full bg-[var(--sat-accent-primary)]"
+            className="size-1 rounded-full bg-[var(--sat-accent-fill)]"
           />
         ))}
       </span>

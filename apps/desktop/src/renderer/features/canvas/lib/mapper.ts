@@ -50,7 +50,7 @@ export function mapToXYFlow(doc: CanvasDocument): {
     const toEnd = edge.toEnd ?? "arrow";
     const strokeColor = resolveCanvasColor(
       edge.color,
-      "var(--sat-accent-primary, #6366f1)",
+      "var(--sat-accent-fill, #6366f1)",
     );
     return {
       id: edge.id,

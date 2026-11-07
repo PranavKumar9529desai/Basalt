@@ -30,6 +30,13 @@ work.
       hardcoded `#0d0e12` in the horizon silhouette replaced with the token, so
       light themes no longer get a black strip.
 
+- [x] Canvas / drawing / graph / kanban / calendar use `accent.fill` for fills
+      (selection rings, strokes, active pills, drop targets) and keep
+      `accent.primary` for text. Literal-hex audit: canvas has 6 card colour
+      presets, drawing has the Excalidraw palette, graph has `resolve()` fallbacks
+      — all legitimate data, no theme leaks. Typography was already role-based
+      (37/13/11/34/14 `sat-type-*` usages) because the lint rule forbids literals.
+
 ## Queue (next, in order)
 
 1. **Screenshot matrix** (`scripts/theme-matrix.mjs`): render the shell per
