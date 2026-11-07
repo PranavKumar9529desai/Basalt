@@ -4,6 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { escapeHtml } from "./utils";
 import { sanitizeHtml } from "../preview/html-sanitize";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 /**
  * Plugin-contributed fenced-block widget (ADR-048 §5).
@@ -57,6 +58,7 @@ class PluginBlockWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     const container = document.createElement("div");
     container.className = `cm-plugin-block ${this.model.className}`.trim();
     // `model.html` is already DOMPurify-clean; insert as-is and never re-process

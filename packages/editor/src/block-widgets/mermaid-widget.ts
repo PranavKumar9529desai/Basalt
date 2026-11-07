@@ -1,12 +1,17 @@
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import { mount as peleMount, supports as peleSupports, type Mounted } from "pele";
+import {
+  mount as peleMount,
+  supports as peleSupports,
+  type Mounted,
+} from "pele";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { notifyEditorOfSizeChange } from "./utils";
 import { createBoundedCache } from "./cache";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 // ---------------------------------------------------------------------------
 // Mermaid Vault Trust Sandbox & Facet (Obsidian mermaid-vault-trust)
@@ -21,8 +26,8 @@ export function isMermaidVaultTrusted(vaultId?: string): boolean {
   if (typeof localStorage === "undefined") return false;
   try {
     const raw = vaultId
-      ? localStorage.getItem(`${vaultId}-${MERMAID_VAULT_TRUST_KEY}`) ??
-        localStorage.getItem(MERMAID_VAULT_TRUST_KEY)
+      ? (localStorage.getItem(`${vaultId}-${MERMAID_VAULT_TRUST_KEY}`) ??
+        localStorage.getItem(MERMAID_VAULT_TRUST_KEY))
       : localStorage.getItem(MERMAID_VAULT_TRUST_KEY);
     if (!raw) return false;
     return raw === "true" || JSON.parse(raw) === true;
@@ -51,7 +56,8 @@ export function setMermaidVaultTrust(trusted: boolean, vaultId?: string): void {
 }
 
 export const mermaidTrustFacet = Facet.define<boolean, boolean>({
-  combine: (values) => (values.length > 0 ? values[0] : isMermaidVaultTrusted()),
+  combine: (values) =>
+    values.length > 0 ? values[0] : isMermaidVaultTrusted(),
 });
 
 export const defaultMermaidTrust: Extension = mermaidTrustFacet.compute(
@@ -101,9 +107,21 @@ const svgCache = createBoundedCache<string>(128, {
   contentKeyed: true,
 });
 
+/** Rendered height per `${theme}:${text}`, learned on mount and read by
+ *  `estimatedHeight` on the next visit. Cleared with `svgCache` (theme/zoom/
+ *  trust hooks) because a width or type-size change invalidates the measurement
+ *  even though the diagram source does not change. */
+const diagramHeightCache = createBoundedCache<number>(128, {
+  contentKeyed: true,
+});
+
+/** Fallback box for a diagram that has never been mounted. */
+const MERMAID_DEFAULT_HEIGHT = 220;
+
 /** Exported so apps/desktop can clear on theme change or vault reload. */
 export function clearMermaidCache(): void {
   svgCache.clear();
+  diagramHeightCache.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -237,9 +255,30 @@ class MermaidWidget extends WidgetType {
     this.dom = container;
     this.view = view;
     liveMermaidWidgets.add(this);
+    rebuildStats.toDom += 1;
 
     this.renderInto(container, view);
+    this.learnHeight(container);
     return container;
+  }
+
+  /** CM sizes an off-screen block by `estimatedHeight` before any DOM exists;
+   *  a diagram's height is unknown until Pele mounts, so use what the last
+   *  mount measured. */
+  get estimatedHeight(): number {
+    return diagramHeightCache.get(this.cacheKey) ?? MERMAID_DEFAULT_HEIGHT;
+  }
+
+  /** Remember the rendered height for the next visit. Deferred one frame:
+   *  `toDOM` runs before CM attaches the node (offsetHeight is 0 there), and a
+   *  synchronous read would force layout inside CM's own update. */
+  private learnHeight(container: HTMLElement): void {
+    if (typeof requestAnimationFrame !== "function") return;
+    requestAnimationFrame(() => {
+      if (!container.isConnected) return;
+      const height = container.offsetHeight;
+      if (height > 0) diagramHeightCache.set(this.cacheKey, height);
+    });
   }
 
   private renderInto(container: HTMLElement, view: EditorView): void {
@@ -413,7 +452,6 @@ class MermaidWidget extends WidgetType {
     }
   }
 
-
   /**
    * Ignore all editor events inside the widget: a click must not move the
    * caret into the ```mermaid block (that collapses the decoration to raw source
@@ -482,8 +520,7 @@ const renderWidget = (
   state: EditorState,
 ): MermaidWidget | null => {
   if (model.inCursor) return null;
-  const isTrusted =
-    model.isTrusted ?? state.facet(mermaidTrustFacet);
+  const isTrusted = model.isTrusted ?? state.facet(mermaidTrustFacet);
   const theme = model.theme ?? state.facet(mermaidThemeFacet);
   return new MermaidWidget(
     model.diagramText,

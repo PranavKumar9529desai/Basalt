@@ -4,6 +4,7 @@ import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { escapeHtml } from "./utils";
 import { createBoundedCache } from "./cache";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 let mathCompletionPromise: {
   promise: Promise<void>;
@@ -244,6 +245,7 @@ class MathBlockWidget extends WidgetType {
   }
 
   toDOM(_view?: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     const container = document.createElement("div");
     container.className = "cm-math-block";
 

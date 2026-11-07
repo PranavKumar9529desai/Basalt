@@ -10,6 +10,7 @@ import { evaluateTableFormulas } from "../tables/formula";
 import { parseMarkdownTable, type TableBlockModel } from "../tables/model";
 import { createBoundedCache } from "./cache";
 import type { ResolveAssetFn } from "./table-html";
+import { rebuildStats } from "../perf/rebuild-stats";
 import { TABLE_BLOCK_THEME } from "./table-theme";
 import { buildTableElement, type TableRenderCallbacks } from "./table-render";
 import { buildInteractiveChrome } from "./table-chrome";
@@ -36,8 +37,6 @@ import { buildInteractiveChrome } from "./table-chrome";
 // is unchanged — parsing lives in table-parse.ts, HTML building in table-html.ts,
 // and the theme in table-theme.ts.
 export type { TableBlockModel } from "../tables/model";
-
-
 
 export { TABLE_BLOCK_THEME } from "./table-theme";
 
@@ -204,6 +203,7 @@ class TableBlockWidget extends WidgetType {
   }
 
   toDOM(view?: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     this.view = view;
     if (typeof document === "undefined") {
       return {} as HTMLElement;

@@ -7,6 +7,7 @@ import { createCodeToggleButton } from "./code-toggle-button";
 import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
 import { renderDqlResult } from "./dql-html";
 import { createBoundedCache } from "./cache";
+import { rebuildStats } from "../perf/rebuild-stats";
 import { openLinkFacet } from "./query-facets";
 import type { OpenLinkFn, QueryResult } from "./query-types";
 export type { RunQueryFn } from "./dql-types";
@@ -72,10 +73,7 @@ export class DqlResultWidget extends WidgetType {
   }
 
   eq(other: DqlResultWidget): boolean {
-    if (
-      this.queryText !== other.queryText ||
-      this.isLive !== other.isLive
-    ) {
+    if (this.queryText !== other.queryText || this.isLive !== other.isLive) {
       return false;
     }
     this.from = other.from;
@@ -150,7 +148,14 @@ export class DqlResultWidget extends WidgetType {
     });
   }
 
+  /** Result height is unknowable before the query runs (and changes on
+   *  reindex), so this is a constant — never a cached measurement. */
+  get estimatedHeight(): number {
+    return 64;
+  }
+
   toDOM(view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     const div = document.createElement("div");
     div.className = "cm-dql-result";
     this.dom = div;

@@ -2,12 +2,10 @@ import type { EditorState } from "@codemirror/state";
 import { type EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
-import {
-  CALLOUT_ALIASES,
-  CALLOUT_ICONS,
-} from "../preview/callout-data";
+import { CALLOUT_ALIASES, CALLOUT_ICONS } from "../preview/callout-data";
 import { linkTargetKindFacet, type LinkTargetKind } from "../facets";
 import { renderCalloutBodyMarkdown } from "./callout-render";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 export const CALLOUT_RE = /^>\s*\[!([a-zA-Z]+)\]([+-]?)(?:\s+(.*))?$/;
 
@@ -34,7 +32,9 @@ export class CalloutBlockWidget extends WidgetType {
 
   get estimatedHeight(): number {
     if (this.model.fold === "-") return 36;
-    const lines = this.model.bodyText ? this.model.bodyText.split("\n").length : 1;
+    const lines = this.model.bodyText
+      ? this.model.bodyText.split("\n").length
+      : 1;
     return Math.max(56, 36 + lines * 24);
   }
 
@@ -50,8 +50,8 @@ export class CalloutBlockWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
-    const canonical =
-      CALLOUT_ALIASES[this.model.type.toLowerCase()] ?? "note";
+    rebuildStats.toDom += 1;
+    const canonical = CALLOUT_ALIASES[this.model.type.toLowerCase()] ?? "note";
     const icon = CALLOUT_ICONS[canonical] ?? CALLOUT_ICONS.note;
 
     const container = document.createElement("div");
@@ -158,9 +158,7 @@ const parse = (
   const fold = match[2] ?? "";
   const title = match[3] ?? "";
 
-  const bodyLines = lines
-    .slice(1)
-    .map((line) => line.replace(/^>\s?/, ""));
+  const bodyLines = lines.slice(1).map((line) => line.replace(/^>\s?/, ""));
   const bodyText = bodyLines.join("\n");
 
   return {

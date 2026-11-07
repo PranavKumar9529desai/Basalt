@@ -9,6 +9,7 @@ import type {
 import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
 import { frontmatterValuesEqual, isNullValue } from "./utils";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 /** Render `text`, tinting the first query match like the editor completion. */
 function appendMatchedSuggestion(
@@ -50,7 +51,6 @@ export class FrontmatterWidget extends WidgetType {
     return Math.max(64, 40 + count * 32);
   }
 
-
   /** Dispatch a frontmatter edit through the view captured at toDOM. No-ops
    * safely if toDOM hasn't run (defensive; the widget is only visible once a
    * view exists). */
@@ -90,6 +90,7 @@ export class FrontmatterWidget extends WidgetType {
   }
 
   toDOM(_view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     // The edit callback is view-bound here — never a module-global "active
     // editor" (ADR-015 rule 10): widget DOM events happen outside CM's update
     // cycle, so dispatching through the owning view is safe and per-pane.

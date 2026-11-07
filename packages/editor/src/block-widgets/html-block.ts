@@ -4,6 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { sanitizeHtml } from "../preview/html-sanitize";
 import { HTML_TYPOGRAPHY_CSS } from "../preview/html-typography";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 let typographyInjected = false;
 // The shared .sat-html + .cm-content typography stylesheet covers both block
@@ -47,6 +48,7 @@ class HtmlBlockWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     ensureTypographyStyle();
     const container = document.createElement("div");
     container.className = "cm-live-html-block sat-html";

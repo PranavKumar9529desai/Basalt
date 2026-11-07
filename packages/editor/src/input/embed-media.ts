@@ -22,8 +22,22 @@ import {
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
 import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
 import { notifyEditorOfSizeChange } from "../block-widgets/utils";
+import { createBoundedCache } from "../block-widgets/cache";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 const EMBED_MEDIA_CLASS = "cm-embed-media";
+
+/** Box for an image whose natural size has never been seen. */
+const EMBED_DEFAULT_IMAGE_HEIGHT = 200;
+
+/** Natural pixel size per resolved URL, learned on first load. Basalt has no
+ *  renderer-side image-metadata cache, so this is the only way to reserve an
+ *  image's box before the file decodes — the jump after `onload` is what makes
+ *  scrolling past images feel unstable. Registered with `clearEditorCaches`
+ *  (a file on disk can change), unlike the content-keyed render caches. */
+const naturalSizeCache = createBoundedCache<{ width: number; height: number }>(
+  256,
+);
 
 const EMBED_MEDIA_THEME = EditorView.baseTheme({
   [`.${EMBED_MEDIA_CLASS}`]: {
@@ -81,9 +95,10 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
     opacity: "0",
     transition: "opacity 150ms ease",
   },
-  [`.${EMBED_MEDIA_CLASS}:hover .cm-embed-resize-handle, .${EMBED_MEDIA_CLASS}.is-resizing .cm-embed-resize-handle`]: {
-    opacity: "1",
-  },
+  [`.${EMBED_MEDIA_CLASS}:hover .cm-embed-resize-handle, .${EMBED_MEDIA_CLASS}.is-resizing .cm-embed-resize-handle`]:
+    {
+      opacity: "1",
+    },
   [`.${EMBED_MEDIA_CLASS} .cm-embed-resize-handle::after`]: {
     content: "''",
     position: "absolute",
@@ -175,7 +190,49 @@ export class EmbedMediaWidget extends WidgetType {
       img.alt = this.dimensions.alt;
     }
   }
+
+  /** Give the <img> a definite box from the size learned on a previous load so
+   *  it occupies space before `onload`. Declared dimensions win; a declared
+   *  width alone is scaled by the learned aspect ratio. */
+  private reserveNaturalBox(wrapper: HTMLElement, img: HTMLImageElement): void {
+    if (this.dimensions?.height) return;
+    const natural = naturalSizeCache.get(this.url);
+    if (!natural) return;
+    const width = this.dimensions?.width ?? natural.width;
+    const height = Math.max(
+      1,
+      Math.round(
+        this.dimensions?.width
+          ? (natural.height * width) / natural.width
+          : natural.height,
+      ),
+    );
+    img.setAttribute("width", String(width));
+    img.setAttribute("height", String(height));
+    img.style.height = "auto";
+    wrapper.style.aspectRatio = `${width} / ${height}`;
+  }
+  /** Pre-mount estimate. The widget is built inside a StateField (no view), so
+   *  declared dimensions or a size learned on a previous load are the only
+   *  facts available; otherwise a typical box. */
+  get estimatedHeight(): number {
+    switch (mediaKind(this.target)) {
+      case "audio":
+        return 44;
+      case "video":
+        return 360;
+      case "pdf":
+        return 420;
+      default: {
+        const known =
+          this.dimensions?.height ?? naturalSizeCache.get(this.url)?.height;
+        return known && known > 0 ? known : EMBED_DEFAULT_IMAGE_HEIGHT;
+      }
+    }
+  }
+
   toDOM(view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     const wrapper = document.createElement("div");
     wrapper.className = EMBED_MEDIA_CLASS;
     wrapper.dataset.embedUrl = this.url;
@@ -222,7 +279,16 @@ export class EmbedMediaWidget extends WidgetType {
         el.alt = this.dimensions?.alt || this.target;
         el.loading = "lazy";
         this.applyDimensions(wrapper, el);
-        el.onload = () => notifyEditorOfSizeChange(wrapper, view);
+        this.reserveNaturalBox(wrapper, el);
+        el.onload = () => {
+          if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+            naturalSizeCache.set(this.url, {
+              width: el.naturalWidth,
+              height: el.naturalHeight,
+            });
+          }
+          notifyEditorOfSizeChange(wrapper, view);
+        };
 
         el.addEventListener("click", (e) => {
           if (wrapper.classList.contains("is-resizing")) return;
@@ -273,7 +339,8 @@ export class EmbedMediaWidget extends WidgetType {
 
             const startX = downEv.clientX;
             const startWidth = el.offsetWidth || this.dimensions?.width || 300;
-            const startHeight = el.offsetHeight || this.dimensions?.height || 200;
+            const startHeight =
+              el.offsetHeight || this.dimensions?.height || 200;
             const aspectRatio = startWidth / (startHeight || 1);
             wrapper.classList.add("is-resizing");
             let currentWidth = startWidth;
@@ -333,9 +400,7 @@ export class EmbedMediaWidget extends WidgetType {
   ignoreEvent(event: Event): boolean {
     const target = event.target as HTMLElement | null;
     if (
-      target?.closest(
-        ".cm-embed-resize-handle, .cm-code-toggle-button, img",
-      )
+      target?.closest(".cm-embed-resize-handle, .cm-code-toggle-button, img")
     ) {
       return true;
     }
@@ -464,7 +529,8 @@ export function collectDocumentImages(view: EditorView): LightboxImageItem[] {
     const target = match[2];
     const title = match[3];
     const dims = parseEmbedDimensions(rawAlt);
-    const url = resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
+    const url =
+      resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
     if (url) {
       items.push({
         url,

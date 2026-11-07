@@ -31,6 +31,7 @@ import {
   StateEffect,
   StateField,
   type EditorState,
+  type Text,
 } from "@codemirror/state";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
@@ -90,6 +91,25 @@ export const setPreviewFocus = StateEffect.define<boolean>();
  *  one-line edit does not rebuild the world. */
 const OVERSCAN_LINES = 30;
 
+/** Scroll slack, in lines, that a decorated window absorbs without asking for
+ *  a new one. The window is already ±OVERSCAN_LINES around the viewport, so
+ *  ordinary scrolling stays inside it; only crossing this band re-walks. */
+const WINDOW_HYSTERESIS_LINES = 15;
+
+export function withinRequestedBand(
+  doc: Text,
+  decorated: PreviewWindow,
+  next: PreviewWindow,
+): boolean {
+  const fromLine = doc.lineAt(decorated.from).number + WINDOW_HYSTERESIS_LINES;
+  const toLine = doc.lineAt(decorated.to).number - WINDOW_HYSTERESIS_LINES;
+  if (fromLine >= toLine) return false;
+  return (
+    doc.lineAt(next.from).number >= fromLine &&
+    doc.lineAt(next.to).number <= toLine
+  );
+}
+
 export function previewWindowFor(
   view: EditorView,
   mode: PreviewBuildMode,
@@ -120,7 +140,6 @@ export function previewWindowFor(
   }
   return { from, to };
 }
-
 
 export const livePreviewField = StateField.define<PreviewBuild>({
   // A state can be created without a view (tests, export snapshots), and the
@@ -163,8 +182,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     // Background parse growth (the CM language worker) replaces the syntax
     // tree without a doc change; that is what re-decorates a large note after
     // the budgeted first parse — the job the deleted idle scheduler did.
-    const treeGrew =
-      syntaxTree(tr.state) !== syntaxTree(tr.startState);
+    const treeGrew = syntaxTree(tr.state) !== syntaxTree(tr.startState);
     const pointerHoldChanged =
       tr.startState.field(pointerHoldField, false) !==
       tr.state.field(pointerHoldField, false);
@@ -175,9 +193,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     const composing = tr.state.field(compositionField, false) ?? false;
     const pointerHeld = tr.state.field(pointerHoldField, false) ?? false;
     if (composing || pointerHeld) {
-      const mapped = tr.docChanged
-        ? mapPreviewBuild(value, tr.changes)
-        : value;
+      const mapped = tr.docChanged ? mapPreviewBuild(value, tr.changes) : value;
       // Effects that arrived during the gate are not lost: the window/focus
       // are recorded so the rebuild on release uses the latest viewport.
       if (
@@ -203,10 +219,29 @@ export const livePreviewField = StateField.define<PreviewBuild>({
       return value;
     }
 
-    return buildPreviewWindow(tr.state, window, {
+    const next = buildPreviewWindow(tr.state, window, {
       hasFocus,
       mode,
     });
+
+    // Parse fall-behind: a truncated build drops every block that straddles
+    // its frontier (range-collector clamps at `parsedTo`), so publishing it
+    // pops a table/diagram out of the page mid-scroll. Keep the previous set —
+    // it still covers the window and its positions are valid because nothing
+    // was typed.
+    if (shouldKeepPreviousBuild(value, next, tr.docChanged)) {
+      return {
+        ...value,
+        window: next.window,
+        hasFocus,
+        mode,
+        complete: false,
+        parsedTo: next.parsedTo,
+        mapped: true,
+      };
+    }
+
+    return next;
   },
 
   provide: (field) => [
@@ -215,9 +250,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     // ArrowUp/Down skip the HTML/frontmatter widget in one step rather than
     // sneaking through hidden positions. Empty while a block is raw (cursor on
     // it), so the caret can still enter to edit.
-    EditorView.atomicRanges.of(
-      (view) => view.state.field(field).atomicRanges,
-    ),
+    EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
   ],
 });
 
@@ -243,6 +276,30 @@ function mapPreviewBuild(
 
 function sameWindow(a: PreviewWindow, b: PreviewWindow): boolean {
   return a.from === b.from && a.to === b.to;
+}
+
+/**
+ * Whether a truncated rebuild may be discarded in favour of the current set.
+ *
+ * Keeping is safe only when nothing was typed (a doc change needs fresh
+ * content), when the previous build genuinely covers the requested window, and
+ * once per window — `mapped` bounds it so `ensureSyntaxTree` is asked again on
+ * the next transaction instead of stalling on an idle parse.
+ */
+export function shouldKeepPreviousBuild(
+  value: PreviewBuild,
+  next: PreviewBuild,
+  docChanged: boolean,
+): boolean {
+  return (
+    !next.complete &&
+    !value.mapped &&
+    !docChanged &&
+    value.complete &&
+    value.mode === next.mode &&
+    value.window.to > next.window.from &&
+    value.window.from < next.window.to
+  );
 }
 
 /**
@@ -291,6 +348,14 @@ class WindowSyncPlugin {
         current &&
         current.mode === mode &&
         sameWindow(current.window, window)
+      ) {
+        return;
+      }
+      // Scrolling that stays inside the decorated window must not re-walk the
+      // note: the window already carries OVERSCAN_LINES of slack per side.
+      if (
+        current &&
+        withinRequestedBand(view.state.doc, current.window, window)
       ) {
         return;
       }

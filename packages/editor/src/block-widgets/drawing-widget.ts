@@ -7,6 +7,7 @@ import { drawingSvgFacet, openLinkFacet } from "../facets";
 import { notifyEditorOfSizeChange } from "./utils";
 import { createBoundedCache } from "./cache";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
+import { rebuildStats } from "../perf/rebuild-stats";
 
 /** Module-level SVG cache. Key = drawing target path. */
 const drawingSvgCache = createBoundedCache<string>(128);
@@ -35,6 +36,7 @@ class DrawingWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     const wrapper = document.createElement("div");
     wrapper.className = "cm-embed-drawing";
 

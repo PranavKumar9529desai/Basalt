@@ -46,6 +46,9 @@ export interface LayoutProbeRow {
   sanitizePerKeystroke: number;
   /** Block-widget instances constructed per keystroke. */
   widgetsPerKeystroke: number;
+  /** Widget DOM actually built per keystroke (`toDOM` calls): the difference
+   *  from `widgetsPerKeystroke` is `eq()` reuse. */
+  toDomPerKeystroke: number;
   /** Frames that never arrived inside 250ms — non-zero means the window was
    * backgrounded and the frame column is not trustworthy. */
   frameTimeouts: number;
@@ -218,7 +221,9 @@ export async function runLayoutProbe(
       for (const size of sizes) {
         const doc = generateShapedDoc(size, shape, seed);
         const t0 = performance.now();
-        view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: doc } });
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: doc },
+        });
         const setDocMs = performance.now() - t0;
         await nextFrame();
 
@@ -264,6 +269,7 @@ export async function runLayoutProbe(
           measuresPerKeystroke: measureCount / Math.max(1, keystrokes),
           buildsPerKeystroke: rebuildStats.builds / Math.max(1, keystrokes),
           widgetsPerKeystroke: rebuildStats.widgets / Math.max(1, keystrokes),
+          toDomPerKeystroke: rebuildStats.toDom / Math.max(1, keystrokes),
           nodesPerKeystroke:
             rebuildStats.nodesVisited / Math.max(1, keystrokes),
           docBytesPerKeystroke:
@@ -291,13 +297,13 @@ export function formatLayoutReport(
   rows: LayoutProbeRow[],
 ): string {
   const head =
-    "| shape | sizeKB | dispatch p50 | dispatch p95 | frame p50 | frame p95 | measures/keystroke | builds/keystroke | widgets/keystroke | nodes/keystroke | bytes/keystroke | sanitize/keystroke | frame timeouts |";
+    "| shape | sizeKB | dispatch p50 | dispatch p95 | frame p50 | frame p95 | measures/keystroke | builds/keystroke | widgets/keystroke | toDom/keystroke | nodes/keystroke | bytes/keystroke | sanitize/keystroke | frame timeouts |";
   const sep =
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |";
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |";
   const body = rows
     .map(
       (r) =>
-        `| ${r.shape} | ${(r.sizeBytes / 1024).toFixed(1)} | ${r.dispatchP50Ms.toFixed(2)} | ${r.dispatchP95Ms.toFixed(2)} | ${r.frameP50Ms.toFixed(2)} | ${r.frameP95Ms.toFixed(2)} | ${r.measuresPerKeystroke.toFixed(2)} | ${r.buildsPerKeystroke.toFixed(2)} | ${r.widgetsPerKeystroke.toFixed(2)} | ${r.nodesPerKeystroke.toFixed(1)} | ${r.docBytesPerKeystroke.toFixed(0)} | ${r.sanitizePerKeystroke.toFixed(2)} | ${r.frameTimeouts} |`,
+        `| ${r.shape} | ${(r.sizeBytes / 1024).toFixed(1)} | ${r.dispatchP50Ms.toFixed(2)} | ${r.dispatchP95Ms.toFixed(2)} | ${r.frameP50Ms.toFixed(2)} | ${r.frameP95Ms.toFixed(2)} | ${r.measuresPerKeystroke.toFixed(2)} | ${r.buildsPerKeystroke.toFixed(2)} | ${r.widgetsPerKeystroke.toFixed(2)} | ${r.toDomPerKeystroke.toFixed(2)} | ${r.nodesPerKeystroke.toFixed(1)} | ${r.docBytesPerKeystroke.toFixed(0)} | ${r.sanitizePerKeystroke.toFixed(2)} | ${r.frameTimeouts} |`,
     )
     .join("\n");
   return `# ${title}\n\n- timestamp: ${new Date().toISOString()}\n- frame budget: 16.67ms\n- "frame" spans dispatch + the next rAF, so CM measure/layout land inside it\n\n${head}\n${sep}\n${body}\n`;

@@ -10,10 +10,11 @@ import { bindTaskQueryInteractions } from "./task-query-interactions";
 import { parseTaskQuery } from "./task-query-parser";
 import type { ParsedTaskQuery, RunTasksQueryFn } from "./task-query-types";
 import type { OpenLinkFn, QueryResult, TypedValue } from "./query-types";
+import { rebuildStats } from "../perf/rebuild-stats";
 import { openLinkFacet } from "./query-facets";
 import { createBoundedCache } from "./cache";
 
-export type { 
+export type {
   TaskQuery,
   ParsedTaskQuery,
   RunTasksQueryFn,
@@ -193,6 +194,7 @@ export class TaskQueryWidget extends WidgetType {
   }
 
   toDOM(view: EditorView): HTMLElement {
+    rebuildStats.toDom += 1;
     const div = document.createElement("div");
     div.className = "cm-task-result";
     this.dom = div;

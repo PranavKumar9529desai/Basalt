@@ -99,6 +99,8 @@ export function buildPreviewWindow(
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
       complete: true,
+      parsedTo: w.to,
+      mapped: false,
     };
   }
 
@@ -107,8 +109,7 @@ export function buildPreviewWindow(
   // clamp below) and the view plugin rebuilds when the background parse grows
   // the tree.
   const budget =
-    opts.budgetMs ??
-    (documentMode ? FULL_PARSE_BUDGET_MS : PARSE_BUDGET_MS);
+    opts.budgetMs ?? (documentMode ? FULL_PARSE_BUDGET_MS : PARSE_BUDGET_MS);
   // Lookahead gives scroll headroom (Obsidian uses viewport.to + 2000): the
   // parse often finishes this frame, so the next screenful is already built.
   const parseTo = documentMode
@@ -132,6 +133,8 @@ export function buildPreviewWindow(
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
       complete: false,
+      parsedTo: tree.length,
+      mapped: false,
     };
   }
 
@@ -212,7 +215,11 @@ export function buildPreviewWindow(
       // whole presentation (no auto-numbered list yet).
       const firstLine = doc.lineAt(node.from);
       if (/^\[\^[^\]]+\]:/.test(firstLine.text)) {
-        for (let ln = firstLine.number; ln <= doc.lineAt(node.to).number; ln++) {
+        for (
+          let ln = firstLine.number;
+          ln <= doc.lineAt(node.to).number;
+          ln++
+        ) {
           collector.addLineClass(doc.line(ln).from, "cm-footnote-def");
         }
       }
@@ -359,6 +366,8 @@ export function buildPreviewWindow(
     hasFocus: opts.hasFocus ?? false,
     mode: documentMode ? "document" : "window",
     complete,
+    parsedTo: complete ? w.to : Math.min(w.to, tree.length),
+    mapped: false,
   };
 }
 
@@ -377,9 +386,7 @@ export function buildPreviewState(
     {
       hasFocus,
       mode: "document",
-      ...(budgetOverrideMs !== undefined
-        ? { budgetMs: budgetOverrideMs }
-        : {}),
+      ...(budgetOverrideMs !== undefined ? { budgetMs: budgetOverrideMs } : {}),
     },
   );
 }
