@@ -14,7 +14,7 @@ export function manualChunks(id: string) {
   // remains (verify with: grep -oE 'from"\\./[a-zA-Z0-9_-]+\\.js"'
   // on the emitted index-*.js).
   if (
-    /[\\/]features[\\/]editor[\\/]lib[\\/](controller|pruneCache)/.test(
+    /[\\/]features[\\/]editor[\\/]lib[\\/](controller|pruneCache|adapter)/.test(
       id,
     )
   )

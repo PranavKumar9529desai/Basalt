@@ -11,11 +11,13 @@ import {
   runThemeTransition,
   type RevealOrigin,
 } from "./theme-transition";
-import {
-  clearMathCache,
-  clearMermaidCache,
-  refreshMermaidWidgets,
-} from "@workspace/editor";
+function refreshEditorThemeCaches() {
+  void import("@workspace/editor").then((m) => {
+    m.clearMermaidCache();
+    m.clearMathCache();
+    m.refreshMermaidWidgets();
+  });
+}
 
 /** Zustand store for live theme preview state. */
 interface LiveThemePreviewStore {
@@ -95,9 +97,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         runThemeTransition(candidateThemeId, shape, origin, () => {
           setSetting("theme", candidateThemeId);
           applyThemeToDOM(candidateThemeId);
-          clearMermaidCache();
-          clearMathCache();
-          refreshMermaidWidgets();
+          refreshEditorThemeCaches();
         });
         // Close store state
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
@@ -108,9 +108,7 @@ export const useLiveThemePreviewStore = create<LiveThemePreviewStore>()(
         if (!initialThemeId) return;
         // Restore the original theme on DOM
         applyThemeToDOM(initialThemeId);
-        clearMermaidCache();
-        clearMathCache();
-        refreshMermaidWidgets();
+        refreshEditorThemeCaches();
         set({ isOpen: false, initialThemeId: null, candidateThemeId: null });
       },
     }),

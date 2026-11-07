@@ -18,6 +18,7 @@ import type { SearchFilesArgs } from "./generated/types/SearchFilesArgs";
 import type { PathArgs } from "./generated/types/PathArgs";
 import type { PrefixArgs } from "./generated/types/PrefixArgs";
 import type { LineArgs } from "./generated/types/LineArgs";
+import type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 import type { TagRenameArgs } from "./generated/types/TagRenameArgs";
 import type { TagDeleteArgs } from "./generated/types/TagDeleteArgs";
 import type { TransportEndpoint } from "./generated/endpoints";
@@ -26,6 +27,7 @@ export type UnlistenFn = () => void;
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
 export type { Suggestion } from "./generated/types/Suggestion";
+export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 
 export interface PlatformBridge {
   readonly runtime: "electron" | "web";
@@ -86,7 +88,7 @@ export function invoke<T = unknown>(cmd: "get_backlinks", args: PathArgs): Promi
 export function invoke<T = unknown>(cmd: "get_unlinked_mentions", args: PathArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "autocomplete_tags", args: PrefixArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "get_task_line", args: LineArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "toggle_task", args: LineArgs): Promise<T>;
+export function invoke<T = unknown>(cmd: "toggle_task", args: ToggleTaskArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "tag_rename", args: TagRenameArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: "tag_delete", args: TagDeleteArgs): Promise<T>;
 export function invoke<T = unknown>(cmd: TransportEndpoint, args?: Record<string, unknown>): Promise<T>;

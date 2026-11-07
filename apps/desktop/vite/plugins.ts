@@ -53,15 +53,18 @@ export function severEntryPreloadEdges(): Plugin {
         for (const m of c.moduleIds) chunkOf.set(m, name);
       }
       const spuriousVendor = (f: string) =>
-        /^assets\/(editor-controller|codemirror-vendor)-[^/]+\.js$/.test(f);
+        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-[^/]+\.js$/.test(f);
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== "chunk" || !chunk.isEntry) continue;
         chunk.imports = chunk.imports.filter(
-          (f) => !/^assets\/(editor-controller|codemirror-vendor)-/.test(f),
+          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-/.test(f),
         );
         const stripped = chunk.code
           .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
-          .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "");
+          .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "")
+          .replace(/import"\.\/mermaid-vendor-[^"]+\.js";?/g, "")
+          .replace(/import"\.\/xyflow-vendor-[^"]+\.js";?/g, "")
+          .replace(/import"\.\/excalidraw-vendor-[^"]+\.js";?/g, "");
         if (stripped !== chunk.code) chunk.code = stripped;
       }
       for (const chunk of Object.values(bundle)) {

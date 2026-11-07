@@ -76,6 +76,18 @@ pub struct LineArgs {
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
+pub struct ToggleTaskArgs {
+    pub path: String,
+    pub line_number: usize,
+    #[serde(default)]
+    pub expected_line: Option<String>,
+    #[serde(default)]
+    pub status_sequence: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
 pub struct TagRenameArgs {
     pub old_tag: String,
     pub new_tag: String,
@@ -102,6 +114,7 @@ mod export_bindings {
         PrefixArgs::export().unwrap();
         SuggestArgs::export().unwrap();
         LineArgs::export().unwrap();
+        ToggleTaskArgs::export().unwrap();
         TagRenameArgs::export().unwrap();
         TagDeleteArgs::export().unwrap();
     }

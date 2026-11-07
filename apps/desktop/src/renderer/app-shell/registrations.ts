@@ -106,7 +106,7 @@ const Kanban = lazy(() =>
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
 // resolved by the backend document classifier (`classify_entry`).
 const EventCalendar = lazy(() =>
-  import("../features/calendar").then((m) => ({
+  import("../features/calendar/components/EventCalendarView").then((m) => ({
     default: m.EventCalendarView,
   })),
 );

@@ -95,7 +95,7 @@ export function registerBenchmarkEntries(): void {
     name: "Boot & TTI",
     // Dynamic import: spec evaluation deferred until benchmark runs.
     load: async () => {
-      const { ttiBenchSpec } = await import("./tti");
+      const { ttiBenchSpec } = await import("./tti/report");
       return ttiBenchSpec;
     },
   });

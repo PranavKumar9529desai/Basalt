@@ -385,8 +385,15 @@ pub fn h_toggle_task<'a>(
     payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let args: args::LineArgs = args::parse(payload)?;
-        let res = toggle_task(args.path, args.line_number, None, None, st).await?;
+        let args: args::ToggleTaskArgs = args::parse(payload)?;
+        let res = toggle_task(
+            args.path,
+            args.line_number,
+            args.expected_line,
+            args.status_sequence,
+            st,
+        )
+        .await?;
         Ok(Value::String(res))
     })
 }
