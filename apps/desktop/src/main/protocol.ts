@@ -10,6 +10,11 @@ export function registerAssetSchemes(): void {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        // The renderer fetches `asset://` for image copy/paste and drawing
+        // import. `supportFetchAPI` alone only allows same-origin calls;
+        // without `corsEnabled` Chromium rejects the request outright
+        // ("Cross origin requests are only supported for protocol schemes").
+        corsEnabled: true,
         stream: true,
         bypassCSP: true,
       },
