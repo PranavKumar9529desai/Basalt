@@ -89,9 +89,9 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     width: "24px",
     height: "24px",
     borderRadius: "var(--sat-radius-md, 6px)",
-    background: "var(--sat-surface-2, rgba(255, 255, 255, 0.08))",
-    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
-    color: "var(--sat-text-muted, #94a3b8)",
+    background: "var(--sat-surface-2)",
+    border: "1px solid var(--sat-layout-border)",
+    color: "var(--sat-text-muted)",
     cursor: "pointer",
     opacity: "0",
     transition:
@@ -103,141 +103,108 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
       opacity: "1",
     },
   ".cm-table-btn-code:hover": {
-    color: "var(--sat-text-primary, #f8fafc)",
+    color: "var(--sat-accent-fill)",
     background: "var(--sat-surface-3, rgba(255, 255, 255, 0.16))",
   },
+  // The add strips sit in gutters the widget reserves for them (Obsidian:
+  // `.cm-table-widget { padding: 16px; margin: 0 -16px }`), so they ride the
+  // table's own edge without widening the text column.
+  ".cm-table-block.cm-table-interactive": {
+    margin: "0 -26px",
+    padding: "8px 26px 26px",
+    width: "auto",
+    maxWidth: "none",
+    boxSizing: "border-box",
+  },
+  // Obsidian `.table-wrapper { width: fit-content }` — the container is the
+  // table's box, so the strips' `100%` resolves to the table edge, not to the
+  // readable line width.
   ".cm-table-container": {
     position: "relative",
     display: "inline-block",
-    minWidth: "100%",
-    paddingBottom: "0",
-    transition: "padding-bottom 120ms ease",
+    width: "fit-content",
+    maxWidth: "100%",
   },
-  ".cm-table-container.cm-zone-row-active, .cm-table-container.cm-zone-col-active":
-    {
-      paddingBottom: "24px",
-    },
-  ".cm-table-ghost-col-cell": {
-    display: "none",
-    width: "28px",
-    minWidth: "28px",
-    maxWidth: "28px",
+  // Obsidian `.table-col-btn`: invisible full-height strip on the right edge.
+  ".cm-table-btn-col": {
+    position: "absolute",
+    top: "0",
+    left: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "26px",
+    height: "100%",
+    flex: "0 0 auto",
     padding: "0",
-    boxSizing: "border-box",
+    background: "transparent",
+    border: "1px solid transparent",
+    color: "var(--sat-text-muted, #94a3b8)",
+    cursor: "e-resize",
+    opacity: "0",
+    transition: "opacity 100ms ease, background-color 100ms ease",
+    zIndex: "10",
   },
-  ".cm-zone-col-active .cm-table-ghost-col-cell": {
-    display: "table-cell",
-  },
-  ".cm-zone-col-active .cm-table-ghost-col-th": {
-    borderLeft: "1px solid var(--sat-table-border, #334155)",
-    borderBottom: "2px solid var(--sat-table-border, #334155)",
-    borderRight:
-      "1px dashed var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-    borderTop: "1px dashed var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-  },
-  ".cm-zone-col-active .cm-table-ghost-col-td": {
-    borderLeft: "1px solid var(--sat-table-border, #334155)",
-    borderBottom:
-      "1px solid var(--sat-layout-divider, rgba(255, 255, 255, 0.06))",
-    borderRight:
-      "1px dashed var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-  },
-  ".cm-table-ghost-row": {
-    display: "none",
-  },
-  ".cm-zone-row-active .cm-table-ghost-row": {
-    display: "table-row",
-  },
-  ".cm-zone-row-active .cm-table-ghost-row td": {
+  // Obsidian `.table-row-btn`: invisible full-width strip on the bottom edge.
+  ".cm-table-btn-row": {
+    position: "absolute",
+    top: "100%",
+    left: "0",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "100%",
     height: "26px",
     padding: "0",
-    borderBottom:
-      "1px dashed var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-    borderRight: "1px solid var(--sat-table-border, #334155)",
-    borderLeft: "1px solid var(--sat-table-border, #334155)",
-    boxSizing: "border-box",
+    background: "transparent",
+    border: "1px solid transparent",
+    color: "var(--sat-text-muted, #94a3b8)",
+    cursor: "s-resize",
+    opacity: "0",
+    transition: "opacity 100ms ease, background-color 100ms ease",
+    zIndex: "10",
   },
-  ".cm-table-ghost-btn-col": {
+  ".cm-table-btn-col:hover, .cm-table-btn-col:focus-visible, .cm-table-btn-row:hover, .cm-table-btn-row:focus-visible":
+    {
+      opacity: "1",
+      background: "var(--sat-surface-2)",
+      borderColor: "var(--sat-layout-border)",
+    },
+  // Tooltips stay inside the table box: a chip hanging past the widget would
+  // add scrollable overflow to `.cm-table-block`.
+  ".cm-table-label-col": {
     position: "absolute",
-    right: "4px",
+    right: "30px",
     top: "50%",
     transform: "translateY(-50%)",
-    width: "20px",
-    height: "20px",
+    padding: "2px 8px",
     borderRadius: "var(--sat-radius-sm, 4px)",
-    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-    background: "var(--sat-surface-2, rgba(255, 255, 255, 0.08))",
-    color: "var(--sat-text-muted, #94a3b8)",
-    cursor: "pointer",
-    display: "none",
-    alignItems: "center",
-    justifyContent: "center",
-    transition:
-      "background-color 150ms ease, color 150ms ease, border-color 150ms ease",
-    zIndex: "10",
-  },
-  ".cm-zone-col-active .cm-table-ghost-btn-col": {
-    display: "flex",
-  },
-  ".cm-table-ghost-btn-col:hover": {
-    background: "var(--sat-accent-primary, #60a5fa)",
-    color: "var(--sat-surface-1, #0f172a)",
-    borderColor: "var(--sat-accent-primary, #60a5fa)",
-  },
-  ".cm-table-ghost-label-col": {
-    position: "absolute",
-    right: "0",
-    bottom: "4px",
+    background: "var(--sat-surface-3)",
+    border: "1px solid var(--sat-layout-border)",
+    color: "var(--sat-text-primary)",
     fontSize: "0.75em",
-    color: "var(--sat-text-muted, #94a3b8)",
     whiteSpace: "nowrap",
     pointerEvents: "none",
     display: "none",
-    textAlign: "right",
+    zIndex: "11",
   },
-  ".cm-table-ghost-label-col.visible": {
-    display: "block",
-  },
-  ".cm-table-ghost-btn-row": {
+  ".cm-table-label-row": {
     position: "absolute",
     left: "50%",
-    bottom: "27px",
+    bottom: "30px",
     transform: "translateX(-50%)",
-    width: "20px",
-    height: "20px",
+    padding: "2px 8px",
     borderRadius: "var(--sat-radius-sm, 4px)",
-    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-    background: "var(--sat-surface-2, rgba(255, 255, 255, 0.08))",
-    color: "var(--sat-text-muted, #94a3b8)",
-    cursor: "pointer",
-    display: "none",
-    alignItems: "center",
-    justifyContent: "center",
-    transition:
-      "background-color 150ms ease, color 150ms ease, border-color 150ms ease",
-    zIndex: "10",
-  },
-  ".cm-zone-row-active .cm-table-ghost-btn-row": {
-    display: "flex",
-  },
-  ".cm-table-ghost-btn-row:hover": {
-    background: "var(--sat-accent-primary, #60a5fa)",
-    color: "var(--sat-surface-1, #0f172a)",
-    borderColor: "var(--sat-accent-primary, #60a5fa)",
-  },
-  ".cm-table-ghost-label-row": {
-    position: "absolute",
-    left: "50%",
-    transform: "translateX(-50%)",
-    bottom: "4px",
+    background: "var(--sat-surface-3)",
+    border: "1px solid var(--sat-layout-border)",
+    color: "var(--sat-text-primary)",
     fontSize: "0.75em",
-    color: "var(--sat-text-muted, #94a3b8)",
     whiteSpace: "nowrap",
     pointerEvents: "none",
     display: "none",
-    textAlign: "center",
+    zIndex: "11",
   },
-  ".cm-table-ghost-label-row.visible": {
+  ".cm-table-label-col.visible, .cm-table-label-row.visible": {
     display: "block",
   },
   '.cm-table-block th[contenteditable="plaintext-only"]:focus, .cm-table-block td[contenteditable="plaintext-only"]:focus, .cm-table-block th[contenteditable="true"]:focus, .cm-table-block td[contenteditable="true"]:focus':

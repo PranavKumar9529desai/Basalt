@@ -71,11 +71,12 @@ export const CODE_TOGGLE_BUTTON_THEME = EditorView.baseTheme({
     width: "26px",
     height: "26px",
     borderRadius: "var(--sat-radius-sm, 4px)",
-    background: "rgba(15, 23, 42, 0.85)",
-    backdropFilter: "blur(4px)",
-    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
-    color: "var(--sat-text-primary, #f8fafc)",
-    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.4)",
+    // Tokens only: this chip floats over a code block or a table in every theme,
+    // and a hardcoded slate fill made it a dark square on light themes.
+    background: "var(--sat-surface-2)",
+    border: "1px solid var(--sat-layout-border)",
+    color: "var(--sat-text-muted)",
+    boxShadow: "var(--sat-shadow-md)",
     cursor: "pointer",
     opacity: "0.75",
     transition:
@@ -84,8 +85,8 @@ export const CODE_TOGGLE_BUTTON_THEME = EditorView.baseTheme({
   },
   ".cm-code-btn-toggle:hover": {
     opacity: "1",
-    background: "rgba(30, 41, 59, 0.95)",
-    color: "var(--sat-accent-primary, #60a5fa)",
+    background: "var(--sat-surface-3)",
+    color: "var(--sat-accent-fill)",
     transform: "scale(1.05)",
   },
 });
