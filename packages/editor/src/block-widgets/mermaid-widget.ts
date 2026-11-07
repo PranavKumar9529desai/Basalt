@@ -414,18 +414,13 @@ class MermaidWidget extends WidgetType {
   }
 
 
-  /** SVG diagrams let CM6 handle pointer events, except for interactive zoom/toggle buttons. */
-  ignoreEvent(event: Event): boolean {
-    const target = event.target;
-    const el =
-      target instanceof Element
-        ? target
-        : target instanceof Node
-          ? target.parentElement
-          : null;
-    if (el?.closest("button") || el?.closest(".pele-zoom")) {
-      return false;
-    }
+  /**
+   * Ignore all editor events inside the widget: a click must not move the
+   * caret into the ```mermaid block (that collapses the decoration to raw source
+   * via `inCursor`), so zoom (+/-), pan, and links stay interactive.
+   * Only the code toggle button dispatches a selection to reveal raw markdown.
+   */
+  ignoreEvent(_event?: Event): boolean {
     return true;
   }
 }
