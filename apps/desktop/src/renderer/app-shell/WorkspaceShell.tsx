@@ -10,6 +10,7 @@
 import { useEffect } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import { useVaultMutations, VaultSplash } from "../features/vault";
+import { WindowControls } from "./WindowControls";
 import type { BootResult } from "../features/vault";
 import { switchVaultOrchestrated } from "../shared/session";
 import { useWorkspacePersistence } from "../shared/hooks/workspacePersistence";
@@ -98,7 +99,18 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
 
   if (!boot || !boot.vault_path) {
     return (
-      <>
+      <div className="relative flex h-screen w-full flex-col">
+        {/* Every platform is frameless, so the first screen needs the chrome
+            WorkspaceFrame usually owns: a drag strip and the caption buttons.
+            Without them a Windows user cannot move, minimise or close the app
+            before a vault is open. macOS keeps its native traffic lights. */}
+        <div
+          aria-hidden="true"
+          className="basalt-drag-region absolute inset-x-0 top-0 z-30 h-[var(--sat-chrome-header-height)]"
+        />
+        <div className="absolute right-0 top-0 z-40 flex h-[var(--sat-chrome-header-height)] items-center">
+          <WindowControls />
+        </div>
         <VaultSplash
           isIndexing={isIndexing}
           status={status}
@@ -108,7 +120,7 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
           getDefaultParentPath={getDefaultVaultParent}
         />
         <VaultTransitionOverlay />
-      </>
+      </div>
     );
   }
 

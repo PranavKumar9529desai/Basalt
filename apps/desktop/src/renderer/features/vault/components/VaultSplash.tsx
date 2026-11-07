@@ -1,3 +1,4 @@
+import { IconChevronRight, IconFolder, IconPlus } from "@tabler/icons-react";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import type { FC } from "react";
 import { useState, useEffect, useId } from "react";
@@ -67,7 +68,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
   return (
     <div className="relative flex flex-col items-center justify-center flex-1 w-full h-full min-h-screen overflow-hidden select-none bg-[var(--sat-surface-1)]">
       {/* ── Center Content Container ── */}
-      <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl px-6 gap-10">
+      <div className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl px-6 gap-8">
         {/* Brand Hero */}
         <div className="relative flex flex-col items-center gap-6 text-center">
           {/* ── Soft Atmospheric Magma Glow behind emblem & wordmark (clean, no harsh circular ring) ── */}
@@ -116,7 +117,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
               transitionDelay: "0ms",
             }}
           >
-            <BasaltMark size="6xl" />
+            <BasaltMark size="5xl" />
           </div>
 
           {/* Geometric Wordmark with illuminated ember */}
@@ -143,118 +144,68 @@ export const VaultSplash: FC<VaultSplashProps> = ({
           </p>
         </div>
 
-        {/* ── Dual Action Cards (Concept #5) ── */}
+        {/* ── Start actions: one surface, two rows ──
+             An app's first screen should look like the app, not a landing page:
+             a launcher list (VS Code's start list, Obsidian's vault picker) reads
+             as "this is a desktop tool"; two floating cards read as a web form.
+             Hover changes the row background and the chevron only — never the
+             label colour, which is what turned white text black before. */}
         <div
-          className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full transition-all duration-500 ease-out"
+          className="w-full max-w-[560px] overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-[0_1px_0_rgba(255,255,255,0.02)] transition-all duration-500 ease-out"
           style={{
             opacity: ready ? 1 : 0,
             transform: ready ? "translateY(0)" : "translateY(10px)",
             transitionDelay: "240ms",
           }}
         >
-          {/* Card 1: Open Existing Vault */}
           <Button
             type="button"
             variant="ghost"
             onClick={onOpenVault}
             disabled={isIndexing}
-            className="group relative flex flex-col justify-between items-stretch h-auto p-6 text-left rounded-2xl border border-[var(--sat-accent-primary)]/35 bg-[var(--sat-surface-2)]/75 hover:bg-[var(--sat-surface-2)] hover:border-[var(--sat-accent-primary)]/80 hover:shadow-[0_0_24px_rgba(255,106,0,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] transition-all duration-200 disabled:opacity-40 disabled:pointer-events-none cursor-pointer whitespace-normal"
+            className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
           >
-            <div className="flex items-start justify-between w-full">
-              {/* Folder Icon in badge */}
-              <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--sat-surface-3)] text-[var(--sat-accent-primary)] group-hover:scale-105 transition-transform duration-200">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.75"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="size-[22px]"
-                >
-                  <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-                </svg>
-              </div>
-
-              {/* Arrow Indicator */}
-              <div className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-accent-primary)] group-hover:translate-x-1 transition-all duration-200 pt-1">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="size-[18px]"
-                >
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <h3 className="sat-type-body font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[color-mix(in_srgb,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-accent-fill)]">
+              <IconFolder size={18} stroke={1.75} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block sat-type-body font-semibold text-[var(--sat-text-primary)]">
                 Open Existing Vault
-              </h3>
-              <p className="mt-1 sat-type-compact text-[var(--sat-text-muted)] leading-relaxed">
+              </span>
+              <span className="block sat-type-compact text-[var(--sat-text-muted)]">
                 Choose a folder containing your Markdown files.
-              </p>
-            </div>
+              </span>
+            </span>
+            <IconChevronRight
+              size={16}
+              className="shrink-0 text-[var(--sat-text-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--sat-text-secondary)]"
+            />
           </Button>
 
-          {/* Card 2: Create New Vault */}
+          <div className="mx-4 h-px bg-[var(--sat-layout-divider)]" />
+
           <Button
             type="button"
             variant="ghost"
             onClick={handleCreateCardClick}
             disabled={isIndexing}
-            className="group relative flex flex-col justify-between items-stretch h-auto p-6 text-left rounded-2xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/50 hover:bg-[var(--sat-surface-2)] hover:border-[var(--sat-accent-primary)]/60 hover:shadow-[0_0_24px_rgba(255,106,0,0.1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] transition-all duration-200 disabled:opacity-40 disabled:pointer-events-none cursor-pointer whitespace-normal"
+            className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
           >
-            <div className="flex items-start justify-between w-full">
-              {/* Plus Icon in badge */}
-              <div className="flex items-center justify-center w-11 h-11 rounded-xl bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] group-hover:text-[var(--sat-accent-primary)] group-hover:scale-105 transition-all duration-200">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="size-[22px]"
-                >
-                  <path d="M12 5v14" />
-                  <path d="M5 12h14" />
-                </svg>
-              </div>
-
-              {/* Arrow Indicator */}
-              <div className="text-[var(--sat-text-muted)] group-hover:text-[var(--sat-accent-primary)] group-hover:translate-x-1 transition-all duration-200 pt-1">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className="size-[18px]"
-                >
-                  <path d="M9 18l6-6-6-6" />
-                </svg>
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <h3 className="sat-type-body font-semibold text-[var(--sat-text-primary)] group-hover:text-[var(--sat-text-inverse)] transition-colors duration-150">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]">
+              <IconPlus size={18} stroke={1.75} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block sat-type-body font-semibold text-[var(--sat-text-primary)]">
                 Create New Vault
-              </h3>
-              <p className="mt-1 sat-type-compact text-[var(--sat-text-muted)] leading-relaxed">
+              </span>
+              <span className="block sat-type-compact text-[var(--sat-text-muted)]">
                 Create a new empty workspace in a new folder.
-              </p>
-            </div>
+              </span>
+            </span>
+            <IconChevronRight
+              size={16}
+              className="shrink-0 text-[var(--sat-text-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--sat-text-secondary)]"
+            />
           </Button>
         </div>
 
@@ -355,7 +306,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
           />
 
           {/* Base bottom strip */}
-          <rect x="0" y="195" width="1440" height="5" fill="#0d0e12" />
+          <rect x="0" y="195" width="1440" height="5" style={{ fill: "var(--sat-surface-1)" }} />
         </svg>
       </div>
     </div>

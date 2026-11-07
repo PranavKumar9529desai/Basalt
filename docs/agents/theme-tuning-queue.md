@@ -21,6 +21,15 @@ work.
 - [x] generic `action` setting control + a real entry point for the theme picker
 - [x] theme card scales to the viewport (fits an 820px window)
 
+## Done after the first in-app pass
+
+- [x] Vault splash (first-run): two "Open / Create" cards replaced by one
+      launcher surface with two rows (icon tile, label, description, chevron) —
+      hover changes the row fill and chevron, never the label colour (the old
+      `group-hover:text-inverse` turned white text black on a dark card);
+      hardcoded `#0d0e12` in the horizon silhouette replaced with the token, so
+      light themes no longer get a black strip.
+
 ## Queue (next, in order)
 
 1. **Screenshot matrix** (`scripts/theme-matrix.mjs`): render the shell per
