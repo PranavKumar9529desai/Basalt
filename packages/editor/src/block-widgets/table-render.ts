@@ -32,9 +32,7 @@ export interface TableRenderCallbacks {
 }
 
 /**
- * Build the `<table>` element (thead + tbody + ghost cells) and wire cell
- * editing events. Returns the table plus its thead, which the interactive
- * chrome needs for zone tracking.
+ * Build the `<table>` element (thead + tbody) and wire cell editing events.
  */
 export function buildTableElement(
   model: TableBlockModel,
@@ -42,7 +40,7 @@ export function buildTableElement(
   view: EditorView | undefined,
   wrapper: HTMLElement,
   cbs: TableRenderCallbacks,
-): { table: HTMLElement; thead: HTMLElement } {
+): HTMLElement {
   const table = document.createElement("table");
   table.className = "cm-table-rendered";
 
@@ -190,13 +188,6 @@ export function buildTableElement(
     headerTr.appendChild(th);
   }
 
-  // Trailing ghost column header (Live Preview only)
-  if (model.isLive) {
-    const ghostColTh = document.createElement("th");
-    ghostColTh.className =
-      "cm-table-ghost-col-cell cm-table-ghost-col-th cm-table-add-col-th";
-    headerTr.appendChild(ghostColTh);
-  }
   thead.appendChild(headerTr);
   table.appendChild(thead);
 
@@ -212,13 +203,6 @@ export function buildTableElement(
       if (a === "left") td.style.textAlign = "left";
       else if (a === "center") td.style.textAlign = "center";
       else if (a === "right") td.style.textAlign = "right";
-
-      if (c === headers.length - 1) {
-        td.classList.add("cm-table-col-last");
-      }
-      if (r === body.length - 1) {
-        td.classList.add("cm-table-row-last");
-      }
 
       const cellText = body[r]?.[c] ?? "";
       td.innerHTML = renderInlineCell(cellText, resolve);
@@ -238,33 +222,10 @@ export function buildTableElement(
       bodyTr.appendChild(td);
     }
 
-    if (model.isLive) {
-      const ghostColTd = document.createElement("td");
-      ghostColTd.className =
-        "cm-table-ghost-col-cell cm-table-ghost-col-td cm-table-add-col-td";
-      bodyTr.appendChild(ghostColTd);
-    }
     tbody.appendChild(bodyTr);
-  }
-
-  // Trailing ghost row with matching cell divisions (Live Preview only)
-  if (model.isLive) {
-    const ghostRowTr = document.createElement("tr");
-    ghostRowTr.className = "cm-table-ghost-row cm-table-add-row-tr";
-    for (let c = 0; c < headers.length; c++) {
-      const ghostRowCell = document.createElement("td");
-      ghostRowCell.className = "cm-table-ghost-row-cell";
-      ghostRowTr.appendChild(ghostRowCell);
-    }
-    // Corner cell for intersection with ghost column
-    const ghostCornerCell = document.createElement("td");
-    ghostCornerCell.className =
-      "cm-table-ghost-row-cell cm-table-ghost-corner-cell cm-table-add-row-td";
-    ghostRowTr.appendChild(ghostCornerCell);
-    tbody.appendChild(ghostRowTr);
   }
 
   table.appendChild(tbody);
 
-  return { table, thead };
+  return table;
 }

@@ -110,11 +110,16 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
   // `.cm-table-widget { padding: 16px; margin: 0 -16px }`), so they ride the
   // table's own edge without widening the text column.
   ".cm-table-block.cm-table-interactive": {
-    margin: "0 -26px",
-    padding: "8px 26px 26px",
+    margin: "0 -22px",
+    padding: "8px 22px 22px",
     width: "auto",
     maxWidth: "none",
     boxSizing: "border-box",
+  },
+  // Interactive tables keep the table box flush with the container so the
+  // edge strips line up with the grid; the widget's padding owns the rhythm.
+  ".cm-table-block.cm-table-interactive table.cm-table-rendered": {
+    margin: "0",
   },
   // Obsidian `.table-wrapper { width: fit-content }` — the container is the
   // table's box, so the strips' `100%` resolves to the table edge, not to the
@@ -133,7 +138,7 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    width: "26px",
+    width: "22px",
     height: "100%",
     flex: "0 0 auto",
     padding: "0",
@@ -154,7 +159,7 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     alignItems: "center",
     justifyContent: "center",
     width: "100%",
-    height: "26px",
+    height: "22px",
     padding: "0",
     background: "transparent",
     border: "1px solid transparent",
@@ -170,43 +175,43 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
       background: "var(--sat-surface-2)",
       borderColor: "var(--sat-layout-border)",
     },
-  // Tooltips stay inside the table box: a chip hanging past the widget would
-  // add scrollable overflow to `.cm-table-block`.
-  ".cm-table-label-col": {
-    position: "absolute",
-    right: "30px",
+  // Chip tooltips (same `data-tooltip` convention as the floating toolbar).
+  // They hang into the table box, never outside the reserved gutter, so a
+  // hover can never add scrollable overflow to `.cm-table-block`.
+  ".cm-table-btn-col[data-tooltip]::after, .cm-table-btn-row[data-tooltip]::after":
+    {
+      content: "attr(data-tooltip)",
+      position: "absolute",
+      padding: "3px 7px",
+      backgroundColor: "var(--sat-surface-2)",
+      color: "var(--sat-text-primary)",
+      border: "1px solid var(--sat-layout-border)",
+      borderRadius: "var(--sat-radius-sm, 4px)",
+      fontSize: "var(--sat-type-label, 0.72em)",
+      fontWeight: "500",
+      whiteSpace: "nowrap",
+      boxShadow: "0 4px 12px rgba(0, 0, 0, 0.4)",
+      pointerEvents: "none",
+      opacity: "0",
+      visibility: "hidden",
+      transition: "opacity 100ms ease, visibility 100ms ease",
+      zIndex: "12",
+    },
+  ".cm-table-btn-col[data-tooltip]::after": {
+    right: "calc(100% + 8px)",
     top: "50%",
     transform: "translateY(-50%)",
-    padding: "2px 8px",
-    borderRadius: "var(--sat-radius-sm, 4px)",
-    background: "var(--sat-surface-3)",
-    border: "1px solid var(--sat-layout-border)",
-    color: "var(--sat-text-primary)",
-    fontSize: "0.75em",
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-    display: "none",
-    zIndex: "11",
   },
-  ".cm-table-label-row": {
-    position: "absolute",
+  ".cm-table-btn-row[data-tooltip]::after": {
     left: "50%",
-    bottom: "30px",
+    bottom: "calc(100% + 8px)",
     transform: "translateX(-50%)",
-    padding: "2px 8px",
-    borderRadius: "var(--sat-radius-sm, 4px)",
-    background: "var(--sat-surface-3)",
-    border: "1px solid var(--sat-layout-border)",
-    color: "var(--sat-text-primary)",
-    fontSize: "0.75em",
-    whiteSpace: "nowrap",
-    pointerEvents: "none",
-    display: "none",
-    zIndex: "11",
   },
-  ".cm-table-label-col.visible, .cm-table-label-row.visible": {
-    display: "block",
-  },
+  ".cm-table-btn-col:hover::after, .cm-table-btn-col:focus-visible::after, .cm-table-btn-row:hover::after, .cm-table-btn-row:focus-visible::after":
+    {
+      opacity: "1",
+      visibility: "visible",
+    },
   '.cm-table-block th[contenteditable="plaintext-only"]:focus, .cm-table-block td[contenteditable="plaintext-only"]:focus, .cm-table-block th[contenteditable="true"]:focus, .cm-table-block td[contenteditable="true"]:focus':
     {
       outline: "2px solid var(--sat-accent-primary, #60a5fa)",

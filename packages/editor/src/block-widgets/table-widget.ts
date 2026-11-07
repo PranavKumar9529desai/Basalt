@@ -225,7 +225,7 @@ class TableBlockWidget extends WidgetType {
       onAddRow: () => this.handleAddRow(),
     };
 
-    const { table, thead } = buildTableElement(
+    const table = buildTableElement(
       this.model,
       this.resolve,
       view,
@@ -239,7 +239,7 @@ class TableBlockWidget extends WidgetType {
 
     // Live Preview interactive chrome
     if (this.model.isLive) {
-      buildInteractiveChrome(this.model, view, container, table, thead, cbs);
+      buildInteractiveChrome(this.model, view, container, cbs);
     }
 
     wrapper.appendChild(container);
