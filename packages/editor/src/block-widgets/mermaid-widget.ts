@@ -119,6 +119,40 @@ function stableId(text: string): string {
     .replace(/[^a-zA-Z0-9]/g, "x");
 }
 
+/** Resolves concrete CSS font-family strings for Canvas 2D text measurement.
+ *  HTML5 Canvas 2D ctx.font rejects CSS var() expressions and resets to 10px sans-serif.
+ *  Supplying concrete font stacks ensures Pele measures text at actual pixel size
+ *  so node text wraps accurately and never overflows node boundaries. */
+function resolveDiagramFontFamily(): { sans: string; mono: string } {
+  const fallbackSans =
+    'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, sans-serif';
+  const fallbackMono =
+    'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return { sans: fallbackSans, mono: fallbackMono };
+  }
+
+  try {
+    const bodyStyle = getComputedStyle(document.body);
+    const rawSans = bodyStyle.getPropertyValue("--sat-font-sans").trim();
+    const sans =
+      rawSans && !rawSans.startsWith("var(")
+        ? rawSans
+        : bodyStyle.fontFamily || fallbackSans;
+
+    const rawMono = bodyStyle.getPropertyValue("--sat-font-mono").trim();
+    const mono =
+      rawMono && !rawMono.startsWith("var(")
+        ? rawMono
+        : fallbackMono;
+
+    return { sans, mono };
+  } catch {
+    return { sans: fallbackSans, mono: fallbackMono };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Widget
 // ---------------------------------------------------------------------------
@@ -263,10 +297,11 @@ class MermaidWidget extends WidgetType {
     // Synchronous fast path 2: render via Pele (Obsidian 1:1 parity, zero-DOM, <1ms)
     try {
       const id = `cm-pele-${stableId(this.diagramText)}`;
+      const { sans, mono } = resolveDiagramFontFamily();
       const result = peleRender(this.diagramText, {
         idPrefix: id,
-        fontFamily: "var(--sat-font-sans, inherit)",
-        fontFamilyMono: "var(--sat-font-mono, monospace)",
+        fontFamily: sans,
+        fontFamilyMono: mono,
       });
       svgCache.set(this.cacheKey, result.svg);
       const svgWrapper = document.createElement("div");

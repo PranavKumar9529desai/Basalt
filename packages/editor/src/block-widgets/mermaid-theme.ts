@@ -17,11 +17,12 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     position: "relative",
     background: "transparent",
     border: "none",
-    borderRadius: "0",
+    borderRadius: "var(--sat-radius-sm, 4px)",
     padding: "0.5rem 0",
     margin: "0",
     boxSizing: "border-box",
     overflow: "hidden",
+    transition: "box-shadow 0.15s ease",
     "--pele-bg": "transparent",
     "--pele-fg": "var(--sat-text-primary, #e2e8f0)",
     "--pele-muted": "var(--sat-text-muted, #94a3b8)",
@@ -46,6 +47,21 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     "--pele-series-6": "var(--sat-accent-yellow, #eab308)",
     "--pele-series-7": "var(--sat-accent-purple, #a855f7)",
     "--pele-series-8": "var(--sat-accent-secondary, #ec4899)",
+  },
+  ".cm-mermaid-container:hover": {
+    boxShadow:
+      "0 0 0 1px var(--sat-layout-border, rgba(255, 255, 255, 0.12)), inset 0 0 0 1px var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
+    borderRadius: "var(--sat-radius-sm, 4px)",
+  },
+  ".cm-mermaid-container .cm-code-btn-toggle": {
+    opacity: "0",
+    transition: "opacity 0.15s ease, background 0.15s ease, color 0.15s ease",
+  },
+  ".cm-mermaid-container:hover .cm-code-btn-toggle": {
+    opacity: "0.85",
+  },
+  ".cm-mermaid-container .cm-code-btn-toggle:hover": {
+    opacity: "1",
   },
   ".cm-mermaid-svg": {
     display: "block",
