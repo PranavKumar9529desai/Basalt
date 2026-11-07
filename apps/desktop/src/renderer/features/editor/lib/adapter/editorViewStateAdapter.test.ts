@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
 import { codeFolding } from "@codemirror/language";
-import { EditorViewStateAdapter } from "./editorViewStateAdapter";
+import { EditorViewStateAdapter, sanitizeMarkdownViewState } from "./editorViewStateAdapter";
 
 describe("EditorViewStateAdapter", () => {
   describe("sanitize", () => {
@@ -73,6 +73,14 @@ describe("EditorViewStateAdapter", () => {
         folds: [{ from: 1, to: 3 }],
       });
       expect(next).toBeDefined();
+    });
+  });
+
+  describe("sanitizeMarkdownViewState standalone", () => {
+    it("delegates to EditorViewStateAdapter.sanitize", () => {
+      const doc = Text.of(["test"]);
+      const res = sanitizeMarkdownViewState(doc, { selection: { anchor: 2, head: 2 } });
+      expect(res.selection).toEqual({ anchor: 2, head: 2 });
     });
   });
 });

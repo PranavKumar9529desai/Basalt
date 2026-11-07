@@ -18,18 +18,22 @@ export interface CloseSlice {
 
 export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
   set,
+  get,
 ) => ({
   closeTab: (tabId, options) => {
     const force = options?.force ?? true;
+    const currentTab = get().tabs[tabId];
+    if (currentTab && (force || !currentTab.isDirty)) {
+      const vs = viewStateRegistry.harvest(tabId) ?? currentTab.viewState;
+      if (vs && currentTab.path && !currentTab.path.startsWith("view://")) {
+        void invoke("save_file_memento", { path: currentTab.path, memento: vs });
+      }
+    }
+
     set((state) => {
       const tab = state.tabs[tabId];
       if (!tab) return state;
       if (!force && tab.isDirty) return state;
-      const vs = viewStateRegistry.harvest(tabId) ?? tab.viewState;
-      if (vs && tab.path && !tab.path.startsWith("view://")) {
-        void invoke("save_file_memento", { path: tab.path, memento: vs });
-      }
-
       const tabs = { ...state.tabs };
       delete tabs[tabId];
       const ephemeralStates = { ...state.ephemeralStates };

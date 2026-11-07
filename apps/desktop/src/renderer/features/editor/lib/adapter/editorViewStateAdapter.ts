@@ -141,20 +141,24 @@ export class EditorViewStateAdapter {
       try {
         const block = view.lineBlockAt(targetLine.from);
         const currentTop = view.scrollDOM.scrollTop;
-        const drift = Math.abs((block.top - currentTop) - scroll.anchorOffset);
+        const currentOffset = Math.max(0, currentTop - block.top);
+        const drift = Math.abs(currentOffset - scroll.anchorOffset);
 
-        // If drift exceeds 24px (e.g. font difference or image load above viewport), snap to anchor
+        // If drift exceeds 24px (e.g. font difference or image load above viewport), re-align to anchor
         if (drift > 24) {
-          view.dispatch({
-            effects: EditorView.scrollIntoView(targetLine.from, {
-              y: "start",
-              yMargin: scroll.anchorOffset,
-            }),
-          });
+          view.scrollDOM.scrollTop = Math.max(0, block.top + scroll.anchorOffset);
         }
       } catch {
         // Fallback: keep pixel offset
       }
     });
   }
+}
+
+/** Standalone helper for CodeMirror 6 viewstate sanitization and bounds clamping. */
+export function sanitizeMarkdownViewState(
+  doc: Text,
+  raw: unknown,
+): ValidatedMarkdownViewState {
+  return EditorViewStateAdapter.sanitize(doc, raw);
 }

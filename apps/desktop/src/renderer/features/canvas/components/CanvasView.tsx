@@ -11,7 +11,7 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useViewServices, viewStateRegistry, type ViewProps } from "@workspace/views";
+import { viewStateRegistry, type ViewProps } from "@workspace/views";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -35,7 +35,6 @@ const edgeTypes = {
 const nodeTypes = assembleNodeTypes();
 
 function CanvasFlow({ tab, paneId }: ViewProps) {
-  const services = useViewServices();
   const reactFlowInstance = useReactFlow();
   const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
@@ -176,13 +175,6 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
           snapGrid={[12, 12]}
           deleteKeyCode={["Backspace", "Delete"]}
           fitView={!tab.viewState}
-          onMoveEnd={(_event, vp) => {
-            services.setTabViewState?.(tab.id, {
-              type: "canvas",
-              pan: { x: vp.x, y: vp.y },
-              zoom: vp.zoom,
-            });
-          }}
           minZoom={0.1}
           maxZoom={4}
           proOptions={{ hideAttribution: true }}

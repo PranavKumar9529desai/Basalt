@@ -65,23 +65,38 @@ impl WorkspaceDb {
             match Database::open(path) {
                 Ok(db) => db,
                 Err(err) => {
-                    eprintln!(
-                        "[WorkspaceDb] Database corrupted at {}: {err}. Quarantining...",
-                        path.display()
-                    );
-                    let timestamp = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs();
-                    let file_name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("workspace.redb");
-                    let quarantine_path =
-                        path.with_file_name(format!("{file_name}.corrupt.{timestamp}"));
-                    let _ = std::fs::rename(path, quarantine_path);
-                    Database::create(path)
-                        .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?
+                    let err_str = err.to_string();
+                    let is_corrupted = err_str.to_lowercase().contains("corrupt")
+                        || matches!(
+                            &err,
+                            redb::DatabaseError::Storage(redb::StorageError::Corrupted(_))
+                        );
+                    if is_corrupted {
+                        eprintln!(
+                            "[WorkspaceDb] Database corrupted at {}: {err}. Quarantining...",
+                            path.display()
+                        );
+                        let timestamp = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_secs();
+                        let file_name = path
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("workspace.redb");
+                        let quarantine_path =
+                            path.with_file_name(format!("{file_name}.corrupt.{timestamp}"));
+                        if let Err(rename_err) = std::fs::rename(path, &quarantine_path) {
+                            eprintln!(
+                                "[WorkspaceDb] Failed to rename corrupted database to {}: {rename_err}",
+                                quarantine_path.display()
+                            );
+                        }
+                        Database::create(path)
+                            .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?
+                    } else {
+                        return Err(WorkspaceDbError::Storage(err.to_string()));
+                    }
                 }
             }
         } else {

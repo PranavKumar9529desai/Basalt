@@ -88,9 +88,14 @@ export async function flushWorkspaceSaveNow(options?: { immediate?: boolean }): 
 
   // Harvest live viewstates from active leaves (Passive Harvest pattern)
   const harvested = viewStateRegistry.harvestAll();
+  const currentTabs = useTabsStore.getState().tabs;
   for (const [tabId, vs] of Object.entries(harvested)) {
     if (vs && typeof vs === "object") {
       useTabsStore.getState().setTabViewState(tabId, vs as LeafViewState);
+      const tabPath = currentTabs[tabId]?.path;
+      if (tabPath && !tabPath.startsWith("view://")) {
+        void invoke("save_file_memento", { path: tabPath, memento: vs });
+      }
     }
   }
 
