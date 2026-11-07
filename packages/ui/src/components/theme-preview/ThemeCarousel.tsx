@@ -111,7 +111,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
       <div
         className="relative w-full h-[430px] sm:h-[470px] md:h-[500px] flex items-center justify-center"
         style={{
-          perspective: "1200px",
+          perspective: "900px",
           transformStyle: "preserve-3d",
         }}
       >
@@ -137,13 +137,15 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
           // 3D positioning calculation with premium Omarchy depth
           // Center card: rotateY(0deg), translateZ(70px), scale(1)
           // Flanking cards: sleek 46deg tilt, tight cascading depth, crisp step offsets
-          const rotateY = isSelected ? 0 : -sign * 32;
+          const rotateY = isSelected ? 0 : -sign * 42;
           const translateX = isSelected
             ? 0
-            : sign * (cardWidth * 0.62 + 20 + (absOffset - 1) * 90);
-          const translateZ = isSelected ? 60 : -absOffset * 120;
-          const scale = isSelected ? 1 : Math.max(0.8, 1 - absOffset * 0.08);
-          const opacity = isSelected ? 1 : Math.max(0.45, 1 - absOffset * 0.25);
+            : sign * (cardWidth * 0.44 * absOffset + (absOffset - 1) * 40);
+          const translateZ = isSelected ? 90 : -absOffset * 150;
+          const scale = isSelected ? 1 : Math.max(0.84, 1 - absOffset * 0.05);
+          const opacity = isSelected ? 1 : Math.max(0.5, 1 - absOffset * 0.22);
+          // Depth of field: only the cards one step away stay crisp enough to read.
+          const cardBlur = staged || isSelected ? 0 : Math.min(absOffset * 1.1, 2.2);
           const zIndex = 50 - absOffset * 10;
 
           return (
@@ -151,7 +153,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
               key={theme.id}
               style={{
                 transform: `translate3d(${translateX}px, 0, ${translateZ}px) rotateY(${rotateY}deg) scale(${scale})`,
-                filter: "none",
+                filter: cardBlur > 0 ? `blur(${cardBlur}px)` : "none",
                 opacity: staged ? 0 : opacity,
                 zIndex,
                 // Staged: hold `visibility` until the fade-out finishes, so a
