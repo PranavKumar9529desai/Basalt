@@ -2,6 +2,7 @@ import { app, BrowserWindow } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createApplicationWindow } from './window';
+import { wireWindowLifecycle } from './lifecycle';
 import { setupRpcRouter } from './rpc';
 import { coreHost } from './coreHost';
 import { registerAssetSchemes, setupAssetProtocol } from './protocol';
@@ -52,6 +53,7 @@ async function bootApplication() {
   coreHost.start();
   mainWindow = createApplicationWindow();
   coreHost.setWindow(mainWindow);
+  wireWindowLifecycle(mainWindow);
 
   // Forward renderer console logs to stdout for full terminal observability
   mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
@@ -179,4 +181,14 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => coreHost.shutdown());
+app.on('activate', async () => {
+  if (BrowserWindow.getAllWindows().length === 0) {
+    await bootApplication();
+  } else if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+});
+
+app.on('will-quit', () => coreHost.shutdown());

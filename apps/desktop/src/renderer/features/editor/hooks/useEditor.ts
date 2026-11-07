@@ -102,6 +102,19 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     });
   }, [servicesRef, controller]);
 
+  // Link classification (note vs folder) is baked into the live-preview
+  // decorations. The tree index is replaced when notes/folders are created,
+  // renamed, or moved — folder creation is self-write-suppressed in Rust, so
+  // no file-change event fires — and without this rebuild a freshly created
+  // folder link would keep note styling until the next edit.
+  useEffect(() => {
+    const subscribe = servicesRef.current.onVaultTreeChanged;
+    if (!subscribe) return;
+    return subscribe(() => {
+      if (viewRef.current) requestPreviewRebuild(viewRef.current);
+    });
+  }, [servicesRef, viewRef]);
+
   // Window blur: flush the active tab's edits so focus loss never strands
   // work the autosave timer hadn't reached yet.
   useEffect(() => {

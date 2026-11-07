@@ -6,11 +6,12 @@ import {
   type EditorConfig,
 } from "@workspace/editor";
 import type { KeybindingService, Scope } from "@workspace/keybindings";
+import { createFolderLabel } from "./folderLabel";
 
 export interface HoverPopoverDeps {
   findLinkTarget: (
     target: string,
-  ) => { path: string; type?: string } | undefined;
+  ) => { path: string; type?: "note" | "folder" } | undefined;
   readFile: (path: string) => Promise<string>;
   onOpenLink: (
     link: string,
@@ -59,6 +60,19 @@ export class HoverPopoverManager {
 
     void (async () => {
       const resolved = this.deps.findLinkTarget(params.target);
+      // Folder links are a Basalt extension (`[[docs/]]` reveals the folder).
+      // They get a compact label, never a preview: there is no document to
+      // read, and "Note not found" would report a valid link as broken.
+      if (resolved?.type === "folder") {
+        if (
+          epoch === this.currentEpoch &&
+          params.anchorEl.isConnected &&
+          (this.onTarget || this.onPopover)
+        ) {
+          this.mountFolderLabel(params.anchorEl, params.target, resolved.path);
+        }
+        return;
+      }
       if (!resolved || resolved.type !== "note") {
         if (
           epoch === this.currentEpoch &&
@@ -291,7 +305,19 @@ export class HoverPopoverManager {
 
     popoverEl.append(header, bodyEl);
 
-    // Dual-hover lifecycle on popover
+    this.attachPopover(popoverEl, anchorEl);
+
+    return { popoverEl, bodyEl };
+  }
+
+  /** Mount + share the hover lifecycle with the overlay: dual-hover grace,
+   *  Escape scope, blur/pointerdown dismissal, and placement. Every popover
+   *  kind (note preview, folder label, empty state) goes through here. */
+  private attachPopover(
+    popoverEl: HTMLElement,
+    anchorEl: HTMLElement,
+    measureSize = false,
+  ): void {
     popoverEl.addEventListener("mouseover", (e) => {
       if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node)) return;
       this.onPopover = true;
@@ -324,10 +350,8 @@ export class HoverPopoverManager {
     window.addEventListener("blur", this.handleWindowBlur);
     window.addEventListener("pointerdown", this.handlePointerDown);
 
-    this.positionPopover(popoverEl, anchorEl);
+    this.positionPopover(popoverEl, anchorEl, measureSize);
     this.popoverEl = popoverEl;
-
-    return { popoverEl, bodyEl };
   }
 
   private mountPreview(
@@ -351,6 +375,8 @@ export class HoverPopoverManager {
           onOpenTag: this.deps.onOpenTag,
           openExternalLink: this.deps.openExternalLink,
           resolveAsset: this.deps.resolveAsset,
+          resolveLinkTargetKind: (target) =>
+            this.deps.findLinkTarget(target)?.type ?? "unresolved",
           getDrawingSvg: this.deps.getDrawingSvg,
           parseFrontmatter: this.deps.parseFrontmatter,
         }),
@@ -373,6 +399,20 @@ export class HoverPopoverManager {
     }
   }
 
+  /** Compact "folder link" label — no preview body, no child editor, no file
+   *  read: a folder target has no document to preview. */
+  private mountFolderLabel(
+    anchorEl: HTMLElement,
+    target: string,
+    path: string,
+  ): void {
+    const popoverEl = createFolderLabel(target, path, (link) => {
+      this.dismiss();
+      this.deps.onOpenLink(link);
+    });
+    this.attachPopover(popoverEl, anchorEl, true);
+  }
+
   private mountEmptyState(
     anchorEl: HTMLElement,
     target: string,
@@ -387,10 +427,20 @@ export class HoverPopoverManager {
     bodyEl.appendChild(empty);
   }
 
-  private positionPopover(popoverEl: HTMLElement, anchorEl: HTMLElement): void {
+  private positionPopover(
+    popoverEl: HTMLElement,
+    anchorEl: HTMLElement,
+    measureSize = false,
+  ): void {
     const anchorRect = anchorEl.getBoundingClientRect();
-    const width = Math.min(520, window.innerWidth - 32);
-    const height = Math.min(340, window.innerHeight - 32);
+    // The note preview has a known box (CSS 520×320); the folder label sizes
+    // to its content, so measure it after it is in the overlay.
+    const width = measureSize
+      ? popoverEl.offsetWidth
+      : Math.min(520, window.innerWidth - 32);
+    const height = measureSize
+      ? popoverEl.offsetHeight
+      : Math.min(340, window.innerHeight - 32);
 
     // Vertical placement: default above, flip below if colliding with window top
     let top = anchorRect.top - height - 8;

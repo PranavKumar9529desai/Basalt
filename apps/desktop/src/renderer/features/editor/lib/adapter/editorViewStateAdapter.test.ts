@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { EditorState, Text } from "@codemirror/state";
+import { codeFolding } from "@codemirror/language";
+import { EditorViewStateAdapter } from "./editorViewStateAdapter";
+
+describe("EditorViewStateAdapter", () => {
+  describe("sanitize", () => {
+    it("clamps selection offsets exceeding document length", () => {
+      const doc = Text.of(["line 1", "line 2"]); // length: 13
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        selection: { anchor: 9999, head: 8888 },
+        scroll: { top: 50, anchorLine: 1, anchorOffset: 0 },
+      });
+
+      expect(sanitized.selection.anchor).toBe(13);
+      expect(sanitized.selection.head).toBe(13);
+    });
+
+    it("clamps negative offsets to 0", () => {
+      const doc = Text.of(["hello world"]);
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        selection: { anchor: -50, head: -10 },
+        scroll: { top: -20, anchorLine: -2, anchorOffset: -5 },
+      });
+
+      expect(sanitized.selection.anchor).toBe(0);
+      expect(sanitized.selection.head).toBe(0);
+      expect(sanitized.scroll.top).toBe(0);
+      expect(sanitized.scroll.anchorLine).toBe(1);
+      expect(sanitized.scroll.anchorOffset).toBe(0);
+    });
+
+    it("discards folds if document line count changed externally", () => {
+      const doc = Text.of(["line 1", "line 2", "line 3"]); // lines: 3
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        folds: {
+          lines: 10, // previous line count was 10
+          folds: [{ from: 2, to: 5 }],
+        },
+      });
+
+      expect(sanitized.folds).toBeUndefined();
+    });
+
+    it("preserves folds when line count matches", () => {
+      const doc = Text.of(["line 1", "line 2", "line 3"]); // lines: 3
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        folds: {
+          lines: 3,
+          folds: [{ from: 1, to: 2 }],
+        },
+      });
+
+      expect(sanitized.folds).toEqual({
+        lines: 3,
+        folds: [{ from: 1, to: 2 }],
+      });
+    });
+  });
+
+  describe("preapplyFolds", () => {
+    it("returns unchanged state when no folds provided", () => {
+      const state = EditorState.create({ doc: "test", extensions: [codeFolding()] });
+      const next = EditorViewStateAdapter.preapplyFolds(state);
+      expect(next).toBe(state);
+    });
+
+    it("applies valid fold ranges atomically", () => {
+      const doc = "# Heading\n\nBody content\n\n# Next";
+      const state = EditorState.create({ doc, extensions: [codeFolding()] });
+      const next = EditorViewStateAdapter.preapplyFolds(state, {
+        lines: 5,
+        folds: [{ from: 1, to: 3 }],
+      });
+      expect(next).toBeDefined();
+    });
+  });
+});

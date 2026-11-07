@@ -1,6 +1,7 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import type { Parser, SyntaxNodeRef } from "@lezer/common";
 import { createBasaltGrammar } from "../syntax/registry";
+import type { LinkTargetKind } from "../facets";
 import { renderMath } from "./math-widget";
 
 let cachedParser: Parser | null = null;
@@ -20,6 +21,7 @@ function renderInlineChildren(
   text: string,
   parentEl: HTMLElement,
   onLinkClick?: (target: string) => void,
+  resolveKind?: (target: string) => LinkTargetKind,
 ): void {
   let curPos = node.from;
   let child = node.node.firstChild;
@@ -44,26 +46,26 @@ function renderInlineChildren(
       }
       case "StrongEmphasis": {
         const strong = document.createElement("strong");
-        renderInlineChildren(child, text, strong, onLinkClick);
+        renderInlineChildren(child, text, strong, onLinkClick, resolveKind);
         parentEl.appendChild(strong);
         break;
       }
       case "Emphasis": {
         const em = document.createElement("em");
-        renderInlineChildren(child, text, em, onLinkClick);
+        renderInlineChildren(child, text, em, onLinkClick, resolveKind);
         parentEl.appendChild(em);
         break;
       }
       case "Strikethrough": {
         const s = document.createElement("s");
-        renderInlineChildren(child, text, s, onLinkClick);
+        renderInlineChildren(child, text, s, onLinkClick, resolveKind);
         parentEl.appendChild(s);
         break;
       }
       case "Highlight": {
         const mark = document.createElement("mark");
         mark.className = "cm-highlight";
-        renderInlineChildren(child, text, mark, onLinkClick);
+        renderInlineChildren(child, text, mark, onLinkClick, resolveKind);
         parentEl.appendChild(mark);
         break;
       }
@@ -76,11 +78,20 @@ function renderInlineChildren(
       }
       case "WikiLink": {
         const link = document.createElement("span");
-        link.className = "cm-wikilink";
         const inner = childText.replace(/^\[\[|\]\]$/g, "");
         const pipeIdx = inner.indexOf("|");
         const target = pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner;
         const label = pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : inner;
+        // Same folder-link distinction as live preview — the resolver is the
+        // host's link-identity table, never a trailing-slash guess.
+        const kind = resolveKind?.(target.trim());
+        link.className =
+          kind === "folder"
+            ? "cm-wikilink cm-wikilink-folder"
+            : "cm-wikilink";
+        if (kind && kind !== "unresolved") {
+          link.dataset.linkType = kind;
+        }
         link.textContent = label;
         link.dataset.target = target;
         if (onLinkClick) {
@@ -118,7 +129,7 @@ function renderInlineChildren(
         break;
       default: {
         if (child.firstChild) {
-          renderInlineChildren(child, text, parentEl, onLinkClick);
+          renderInlineChildren(child, text, parentEl, onLinkClick, resolveKind);
         } else {
           parentEl.appendChild(document.createTextNode(childText));
         }
@@ -138,6 +149,7 @@ function renderInlineChildren(
 export function renderCalloutBodyMarkdown(
   bodyText: string,
   onLinkClick?: (target: string) => void,
+  resolveKind?: (target: string) => LinkTargetKind,
 ): HTMLElement {
   const container = document.createElement("div");
   container.className = "callout-content markdown-rendered";
@@ -162,7 +174,7 @@ export function renderCalloutBodyMarkdown(
         const level = blockName.slice(-1);
         const headingEl = document.createElement(`h${level}`);
         headingEl.className = `cm-heading cm-heading-${level}`;
-        renderInlineChildren(curBlock, bodyText, headingEl, onLinkClick);
+        renderInlineChildren(curBlock, bodyText, headingEl, onLinkClick, resolveKind);
         container.appendChild(headingEl);
         break;
       }
@@ -176,7 +188,7 @@ export function renderCalloutBodyMarkdown(
 
       case "Paragraph": {
         const p = document.createElement("p");
-        renderInlineChildren(curBlock, bodyText, p, onLinkClick);
+        renderInlineChildren(curBlock, bodyText, p, onLinkClick, resolveKind);
         container.appendChild(p);
         break;
       }
@@ -203,7 +215,7 @@ export function renderCalloutBodyMarkdown(
               li.appendChild(checkbox);
               li.classList.add("task-list-item");
             }
-            renderInlineChildren(item, bodyText, li, onLinkClick);
+            renderInlineChildren(item, bodyText, li, onLinkClick, resolveKind);
             listEl.appendChild(li);
           }
           item = item.nextSibling;
@@ -235,7 +247,7 @@ export function renderCalloutBodyMarkdown(
 
       case "Blockquote": {
         const bq = document.createElement("blockquote");
-        renderInlineChildren(curBlock, bodyText, bq, onLinkClick);
+        renderInlineChildren(curBlock, bodyText, bq, onLinkClick, resolveKind);
         container.appendChild(bq);
         break;
       }

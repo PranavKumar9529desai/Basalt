@@ -20,6 +20,8 @@ const ONBOARDING_STATE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("onboarding_state");
 pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("theme_bundle");
+pub const FILE_MEMENTO_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("file_memento");
 mod named;
 mod onboarding_state;
 mod paths;
@@ -60,7 +62,28 @@ impl WorkspaceDb {
         }
 
         let db = if path.exists() {
-            Database::open(path).map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+            match Database::open(path) {
+                Ok(db) => db,
+                Err(err) => {
+                    eprintln!(
+                        "[WorkspaceDb] Database corrupted at {}: {err}. Quarantining...",
+                        path.display()
+                    );
+                    let timestamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs();
+                    let file_name = path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("workspace.redb");
+                    let quarantine_path =
+                        path.with_file_name(format!("{file_name}.corrupt.{timestamp}"));
+                    let _ = std::fs::rename(path, quarantine_path);
+                    Database::create(path)
+                        .map_err(|e| WorkspaceDbError::Storage(e.to_string()))?
+                }
+            }
         } else {
             Database::create(path).map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
         };
@@ -117,6 +140,9 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .open_table(THEME_BUNDLE_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(FILE_MEMENTO_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .commit()
@@ -214,12 +240,24 @@ impl WorkspaceDb {
     }
 
     pub fn save_snapshot(&self, snapshot: &WorkspaceSnapshot) -> Result<(), WorkspaceDbError> {
+        self.save_snapshot_with_durability(snapshot, false)
+    }
+
+    pub fn save_snapshot_with_durability(
+        &self,
+        snapshot: &WorkspaceSnapshot,
+        immediate: bool,
+    ) -> Result<(), WorkspaceDbError> {
         let encoded = serde_json::to_vec(snapshot)?;
         let mut write_txn = self
             .db
             .begin_write()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        write_txn.set_durability(redb::Durability::Eventual);
+        if immediate {
+            write_txn.set_durability(redb::Durability::Immediate);
+        } else {
+            write_txn.set_durability(redb::Durability::Eventual);
+        }
         {
             let mut table = write_txn
                 .open_table(SNAPSHOT_TABLE)
@@ -246,6 +284,43 @@ impl WorkspaceDb {
             .commit()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         Ok(())
+    }
+
+    pub fn save_file_memento(&self, path: &str, memento: &[u8]) -> Result<(), WorkspaceDbError> {
+        let mut write_txn = self
+            .db
+            .begin_write()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn.set_durability(redb::Durability::Eventual);
+        {
+            let mut table = write_txn
+                .open_table(FILE_MEMENTO_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            table
+                .insert(path, memento)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        }
+        write_txn
+            .commit()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        Ok(())
+    }
+
+    pub fn get_file_memento(&self, path: &str) -> Result<Option<Vec<u8>>, WorkspaceDbError> {
+        let read_txn = self
+            .db
+            .begin_read()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let table = read_txn
+            .open_table(FILE_MEMENTO_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let Some(entry) = table
+            .get(path)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(entry.value().to_vec()))
     }
 
     pub fn migrate_legacy_values(&self, map: &HashMap<String, Value>) -> WorkspaceSnapshot {
@@ -634,5 +709,34 @@ mod tests {
         // load_snapshot_or_recover() recovers `first`
         let recovered = db.load_snapshot_or_recover().expect("recover");
         assert_eq!(recovered, first);
+    }
+
+    #[test]
+    fn file_memento_roundtrip_and_durability() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("workspace.redb");
+        let db = WorkspaceDb::open_or_create(&path).expect("open");
+
+        let memento = serde_json::json!({
+            "type": "markdown",
+            "scroll": { "top": 142, "anchorLine": 12, "anchorOffset": 4 },
+            "selection": { "anchor": 250, "head": 250 },
+            "folds": { "lines": 50, "folds": [{ "from": 5, "to": 10 }] }
+        });
+        let bytes = serde_json::to_vec(&memento).expect("to_vec");
+
+        // Non-existent path returns None
+        assert_eq!(db.get_file_memento("non_existent.md").expect("get"), None);
+
+        // Save and load
+        db.save_file_memento("Notes/Daily.md", &bytes)
+            .expect("save_file_memento");
+        let loaded_bytes = db
+            .get_file_memento("Notes/Daily.md")
+            .expect("get_file_memento")
+            .expect("some");
+        let loaded_memento: serde_json::Value =
+            serde_json::from_slice(&loaded_bytes).expect("from_slice");
+        assert_eq!(loaded_memento, memento);
     }
 }

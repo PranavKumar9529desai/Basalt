@@ -111,6 +111,9 @@ function reconcileIncoming(
     if (note.viewType && note.viewType !== existing.viewType) {
       updated = { ...updated, viewType: note.viewType };
     }
+    if (note.viewState && !existing.viewState) {
+      updated = { ...updated, viewState: note.viewState };
+    }
     if (updated === existing) return s;
     return {
       tabs: {
@@ -241,6 +244,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         subpath: note.subpath,
         focusOnOpen: note.focusOnOpen,
         renameOnOpen: note.renameOnOpen,
+        viewState: note.viewState,
       };
 
       return {
@@ -302,6 +306,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         subpath: note.subpath,
         focusOnOpen: note.focusOnOpen,
         renameOnOpen: note.renameOnOpen,
+        viewState: note.viewState,
       };
 
       const paneId =

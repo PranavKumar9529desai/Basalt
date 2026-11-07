@@ -17,6 +17,7 @@ function buildInitialState() {
 
 export interface PersistenceSyncSlice {
   updateTabPaths: TabsState["updateTabPaths"];
+  setTabViewState: TabsState["setTabViewState"];
   reset: TabsState["reset"];
 }
 
@@ -66,6 +67,19 @@ export const createPersistenceSyncSlice: StateCreator<
       };
     });
   },
+  setTabViewState: (tabId, viewState) => {
+    set((state) => {
+      const tab = state.tabs[tabId];
+      if (!tab) return state;
+      return {
+        tabs: {
+          ...state.tabs,
+          [tabId]: { ...tab, viewState },
+        },
+      };
+    });
+  },
+
 
   reset: () => {
     set(buildInitialState());

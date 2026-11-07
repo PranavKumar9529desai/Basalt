@@ -13,6 +13,22 @@ export const resolveAssetFacet = Facet.define<
   ((target: string) => string | null) | undefined
 >({ combine: (values) => values[0] });
 
+/** What a wikilink target names: a note, a folder, or nothing in the vault.
+ *
+ * Folder links are a Basalt extension over Obsidian (`[[docs/]]` reveals the
+ * folder instead of opening a note), so they must be visually distinguishable
+ * from note links — resolved by the host's link-identity table, never by
+ * sniffing trailing slashes or extensions on this side. */
+export type LinkTargetKind = "note" | "folder" | "unresolved";
+
+/** Classify a wikilink target (`"Folder/"`, `"Note"`, …). Injected by the
+ * feature layer so `packages/editor` stays pure; absent = "unresolved", which
+ * paints note-link styling. */
+export const linkTargetKindFacet = Facet.define<
+  ((target: string) => LinkTargetKind) | undefined,
+  ((target: string) => LinkTargetKind) | undefined
+>({ combine: (values) => values[0] });
+
 /** Open an external (http/https) URL in the system browser. Injected by the
  * feature layer so `packages/editor` stays pure. */
 export const openExternalLinkFacet = Facet.define<

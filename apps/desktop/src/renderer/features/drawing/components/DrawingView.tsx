@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useRef } from "react";
-import type { ViewProps } from "@workspace/views";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import type { ExcalidrawImperativeAPI, NormalizedZoomValue } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
 import { setActiveDrawing } from "../lib/activeDrawing";
@@ -39,7 +39,43 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   const handleApiReady = useCallback((api: ExcalidrawImperativeAPI) => {
     apiRef.current = api;
     setActiveDrawing(api);
-  }, []);
+    const vs = tab.viewState;
+    if (
+      vs &&
+      typeof vs === "object" &&
+      "type" in vs &&
+      vs.type === "drawing" &&
+      "scrollX" in vs &&
+      typeof vs.scrollX === "number" &&
+      "scrollY" in vs &&
+      typeof vs.scrollY === "number" &&
+      "zoom" in vs &&
+      typeof vs.zoom === "number"
+    ) {
+      api.updateScene({
+        appState: {
+          scrollX: vs.scrollX,
+          scrollY: vs.scrollY,
+          zoom: { value: vs.zoom as unknown as NormalizedZoomValue },
+        },
+      });
+    }
+  }, [tab.viewState]);
+
+  useEffect(() => {
+    return viewStateRegistry.register(tab.id, {
+      getViewState: () => {
+        const appState = apiRef.current?.getAppState();
+        if (!appState) return null;
+        return {
+          type: "drawing",
+          scrollX: appState.scrollX,
+          scrollY: appState.scrollY,
+          zoom: appState.zoom.value,
+        };
+      },
+    }).dispose;
+  }, [tab.id]);
 
   const handleExportSvg = useCallback(async () => {
     try {

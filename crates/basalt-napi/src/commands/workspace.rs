@@ -17,7 +17,15 @@ pub fn get_workspace_snapshot(state: State<'_, AppState>) -> AppResult<Workspace
 }
 
 pub fn save_workspace_snapshot(
+    snapshot: WorkspaceSnapshot,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    save_workspace_snapshot_with_durability(snapshot, false, state)
+}
+
+pub fn save_workspace_snapshot_with_durability(
     mut snapshot: WorkspaceSnapshot,
+    immediate: bool,
     state: State<'_, AppState>,
 ) -> AppResult<()> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
@@ -57,8 +65,56 @@ pub fn save_workspace_snapshot(
                 .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
         }
     };
-    db.save_snapshot(&snapshot)?;
+    db.save_snapshot_with_durability(&snapshot, immediate)?;
     Ok(())
+}
+
+pub fn save_file_memento(
+    path: String,
+    memento: serde_json::Value,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
+    let mut normalized_path = path;
+    crate::workspace::normalize_workspace_path(Path::new(&vault_path), &mut normalized_path);
+
+    let db = match state.current_workspace_db() {
+        Some(db) => db,
+        None => {
+            state.install_workspace_db(&vault_path)?;
+            state
+                .current_workspace_db()
+                .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
+        }
+    };
+    let encoded =
+        serde_json::to_vec(&memento).map_err(|e| AppError::Other(e.to_string()))?;
+    db.save_file_memento(&normalized_path, &encoded)
+        .map_err(|e| AppError::Other(e.to_string()))?;
+    Ok(())
+}
+
+pub fn get_file_memento(
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<Option<serde_json::Value>> {
+    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
+    let mut normalized_path = path;
+    crate::workspace::normalize_workspace_path(Path::new(&vault_path), &mut normalized_path);
+
+    let db = match state.current_workspace_db() {
+        Some(db) => db,
+        None => open_workspace_db(&vault_path)?,
+    };
+    let Some(bytes) = db
+        .get_file_memento(&normalized_path)
+        .map_err(|e| AppError::Other(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    let val: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| AppError::Other(e.to_string()))?;
+    Ok(Some(val))
 }
 
 pub fn save_named_workspace(

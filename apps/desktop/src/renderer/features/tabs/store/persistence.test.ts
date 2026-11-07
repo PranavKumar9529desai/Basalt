@@ -93,6 +93,27 @@ describe("tabs persistence", () => {
     store.getState().hydrateFromWorkspaceSnapshot(snapshot);
     expect(activeGroup(store)?.isStacked).toBe(true);
   });
+  it("persists and restores tab viewState across snapshots", () => {
+    const id = store.getState().openPinned({ path: "note.md" });
+    const viewState = {
+      type: "markdown" as const,
+      scroll: { top: 320, anchorLine: 18, anchorOffset: 6 },
+      selection: { anchor: 400, head: 400 },
+      folds: { lines: 100, folds: [{ from: 5, to: 12 }] },
+      mode: "edit" as const,
+    };
+    store.getState().setTabViewState(id, viewState);
+
+    const snapshot = store.getState().toWorkspaceSnapshot();
+    expect(snapshot.tabs[0]?.viewState).toEqual(viewState);
+
+    store.getState().reset();
+    expect(store.getState().tabs[id]).toBeUndefined();
+
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    expect(store.getState().tabs[id]?.viewState).toEqual(viewState);
+  });
+
   it("round-trips: snapshot -> reset -> hydrate restores state", () => {
     const a = store
       .getState()

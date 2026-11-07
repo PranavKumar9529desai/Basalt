@@ -942,7 +942,7 @@ const noUnregisteredListeners = {
  */
 const FILE_BUDGET_LINES = 500;
 const FILE_BUDGET_LEDGER = new Map([
-  ["/features/editor/lib/controller/controller.ts", 1471],
+  ["/features/editor/lib/controller/controller.ts", 1503],
   ["/shared/commands/editorCommands.tsx", 853],
   ["/features/graph/lib/interactions.ts", 610],
   ["/shared/commands/devBenchmarks.ts", 587],

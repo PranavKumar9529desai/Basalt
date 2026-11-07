@@ -1,0 +1,160 @@
+import { EditorState, type Text } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  captureFoldInfo,
+  foldEffectsFor,
+  type FoldInfo,
+} from "@workspace/editor";
+import type { MarkdownTabViewState } from "../../../tabs/types";
+
+export interface ValidatedMarkdownViewState {
+  scroll: {
+    top: number;
+    anchorLine: number;
+    anchorOffset: number;
+  };
+  selection: {
+    anchor: number;
+    head: number;
+  };
+  folds?: FoldInfo;
+  mode?: "edit" | "reading";
+  sourceMode?: boolean;
+}
+
+export class EditorViewStateAdapter {
+  /**
+   * Captures the live editor state into a clean, serializable record.
+   * Hides foldedRanges extraction, scrollDOM measurements, and anchor calculations.
+   */
+  static capture(
+    view: EditorView,
+    mode: "edit" | "reading" = "edit",
+    isSource = false,
+  ): MarkdownTabViewState {
+    const state = view.state;
+    const doc = state.doc;
+    const scrollTop = view.scrollDOM ? Math.max(0, view.scrollDOM.scrollTop) : 0;
+
+    let anchorLine = 1;
+    let anchorOffset = 0;
+
+    if (view.scrollDOM && doc.lines > 0) {
+      try {
+        const topBlock = view.lineBlockAtHeight(scrollTop);
+        const line = doc.lineAt(Math.max(0, Math.min(topBlock.from, doc.length)));
+        anchorLine = line.number;
+        anchorOffset = Math.max(0, scrollTop - topBlock.top);
+      } catch {
+        anchorLine = 1;
+        anchorOffset = 0;
+      }
+    }
+
+    const sel = state.selection.main;
+
+    return {
+      type: "markdown",
+      scroll: {
+        top: scrollTop,
+        anchorLine,
+        anchorOffset,
+      },
+      selection: {
+        anchor: sel.anchor,
+        head: sel.head,
+      },
+      folds: captureFoldInfo(state),
+      mode,
+      sourceMode: isSource,
+    };
+  }
+
+  /**
+   * Validates and boundary-clamps all coordinates against document length and line count.
+   * Protects against RangeError crashes when files change externally while Basalt was closed.
+   */
+  static sanitize(
+    doc: Text,
+    raw: unknown,
+  ): ValidatedMarkdownViewState {
+    const docLen = doc.length;
+    const numLines = Math.max(1, doc.lines);
+
+    const r = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<MarkdownTabViewState>;
+    const rawScroll = r.scroll ?? { top: 0, anchorLine: 1, anchorOffset: 0 };
+    const rawSel = r.selection ?? { anchor: 0, head: 0 };
+
+    const anchor = Math.max(0, Math.min(typeof rawSel.anchor === "number" ? rawSel.anchor : 0, docLen));
+    const head = Math.max(0, Math.min(typeof rawSel.head === "number" ? rawSel.head : anchor, docLen));
+    const top = Math.max(0, typeof rawScroll.top === "number" ? rawScroll.top : 0);
+    const anchorLine = Math.max(1, Math.min(typeof rawScroll.anchorLine === "number" ? rawScroll.anchorLine : 1, numLines));
+    const anchorOffset = Math.max(0, typeof rawScroll.anchorOffset === "number" ? rawScroll.anchorOffset : 0);
+
+    let folds: FoldInfo | undefined;
+    if (r.folds && r.folds.lines === numLines && Array.isArray(r.folds.folds)) {
+      const validFolds = r.folds.folds.filter(
+        (f) => typeof f.from === "number" && typeof f.to === "number" && f.from >= 1 && f.to <= numLines && f.from <= f.to,
+      );
+      if (validFolds.length > 0) {
+        folds = { lines: numLines, folds: validFolds };
+      }
+    }
+
+    return {
+      scroll: { top, anchorLine, anchorOffset },
+      selection: { anchor, head },
+      folds,
+      mode: r.mode === "reading" ? "reading" : "edit",
+      sourceMode: Boolean(r.sourceMode),
+    };
+  }
+
+  /**
+   * Pre-applies fold effects directly onto the EditorState prior to view attachment.
+   * Prevents secondary layout passes and double paints.
+   */
+  static preapplyFolds(state: EditorState, folds?: FoldInfo): EditorState {
+    if (!folds || folds.folds.length === 0) return state;
+    const effects = foldEffectsFor(state, folds);
+    if (effects.length === 0) return state;
+    return state.update({ effects }).state;
+  }
+
+  /**
+   * Restores scroll position using Dual-Anchor verification.
+   * Attempts pixel-exact scrollTop first, and re-anchors to line if height shifts occurred.
+   */
+  static restoreScroll(view: EditorView, scroll: ValidatedMarkdownViewState["scroll"]): void {
+    if (!view.scrollDOM) return;
+
+    // 1. Initial pixel restore
+    view.scrollDOM.scrollTop = scroll.top;
+
+    // 2. Post-measurement anchor verification (handles async image/math expands and line wraps)
+    requestAnimationFrame(() => {
+      if (!view.scrollDOM || view.state.doc.lines === 0) return;
+
+      const targetLineNum = Math.max(1, Math.min(scroll.anchorLine, view.state.doc.lines));
+      const targetLine = view.state.doc.line(targetLineNum);
+
+      try {
+        const block = view.lineBlockAt(targetLine.from);
+        const currentTop = view.scrollDOM.scrollTop;
+        const drift = Math.abs((block.top - currentTop) - scroll.anchorOffset);
+
+        // If drift exceeds 24px (e.g. font difference or image load above viewport), snap to anchor
+        if (drift > 24) {
+          view.dispatch({
+            effects: EditorView.scrollIntoView(targetLine.from, {
+              y: "start",
+              yMargin: scroll.anchorOffset,
+            }),
+          });
+        }
+      } catch {
+        // Fallback: keep pixel offset
+      }
+    });
+  }
+}

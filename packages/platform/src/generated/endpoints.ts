@@ -33,6 +33,7 @@ export type QueryEndpoint =
   | "get_clock_anchor"
   | "get_default_vault_parent"
   | "get_deleted_file"
+  | "get_file_memento"
   | "get_nav_marks"
   | "get_system_fonts"
   | "get_tag_counts"
@@ -83,6 +84,7 @@ export type QueryEndpoint =
   | "save_calendar"
   | "save_canvas"
   | "save_drawing"
+  | "save_file_memento"
   | "save_kanban"
   | "save_named_workspace"
   | "save_note"
@@ -153,6 +155,7 @@ export const ENDPOINT_IDS = {
   get_clock_anchor: 27,
   get_default_vault_parent: 28,
   get_deleted_file: 29,
+  get_file_memento: 97,
   get_nav_marks: 30,
   get_system_fonts: 31,
   get_tag_counts: 32,
@@ -203,6 +206,7 @@ export const ENDPOINT_IDS = {
   save_calendar: 77,
   save_canvas: 78,
   save_drawing: 79,
+  save_file_memento: 98,
   save_kanban: 80,
   save_named_workspace: 81,
   save_note: 82,

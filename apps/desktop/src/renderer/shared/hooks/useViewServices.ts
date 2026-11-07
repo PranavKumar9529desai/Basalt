@@ -11,10 +11,11 @@ import { commandService } from "@workspace/commands";
 import { isInAppAsset } from "@workspace/ui";
 
 import { usePluginsStore, pluginEventBus } from "../../features/plugins";
-import { useTabsStore } from "../../features/tabs";
+import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { getSetting, useSettingsStore } from "../../features/settings";
 import { editTaskRow, toggleTaskRow } from "../../features/tasks";
+import { useVaultTreeStore } from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
 import {
@@ -84,6 +85,15 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         last = s.persistVersion;
         cb();
       }
+    });
+  }, []);
+
+  // The tree index is replaced (not mutated) whenever Rust re-derives it, so
+  // identity is the change signal — link classification baked into editor
+  // decorations must be re-derived on it.
+  const onVaultTreeChanged = useCallback((cb: () => void) => {
+    return useVaultTreeStore.subscribe((state, prev) => {
+      if (state.treeIndex !== prev.treeIndex) cb();
     });
   }, []);
 
@@ -160,8 +170,12 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       onTabStructureChanged,
       onFileChanged: (handler) =>
         appEventBridge.subscribe("vault:files-changed", handler),
+      onVaultTreeChanged,
       getGraphState: getWorkspaceGraphState,
       persistGraphState: setWorkspaceGraphState,
+      setTabViewState: (tabId: string, state: unknown) => {
+        useTabsStore.getState().setTabViewState(tabId, state as LeafViewState);
+      },
       openPinned,
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);
@@ -253,6 +267,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getOpenTabPaths,
       getTabInfo,
       onTabStructureChanged,
+      onVaultTreeChanged,
       onToggleTask,
       openPinned,
       ws.renameNote,

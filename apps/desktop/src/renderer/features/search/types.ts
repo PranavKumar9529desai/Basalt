@@ -1,5 +1,5 @@
 import type { FrontmatterModel } from "@workspace/editor/types";
-import type { QueryResult, TaskQuery } from "@workspace/editor";
+import type { LinkTargetKind, QueryResult, TaskQuery } from "@workspace/editor";
 
 export type SearchSortOrder =
   | "relevance"
@@ -81,6 +81,8 @@ export interface PreviewDeps {
   runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
   /** Resolve an embed target (`![[file]]`) to a loadable asset URL, or null. */
   resolveAsset: (target: string) => string | null;
+  /** Classify a wikilink target (note vs folder link) for its decoration. */
+  resolveLinkTargetKind?: (target: string) => LinkTargetKind;
   /** Render a saved drawing to SVG for `![[drawing]]` embeds, or null. */
   getDrawingSvg?: (path: string) => Promise<string | null>;
   onOpenLink: (name: string) => void;

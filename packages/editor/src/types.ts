@@ -14,8 +14,8 @@ export type {
 } from "./block-widgets/task-query-widget";
 import type { LinkHoverTarget } from "./syntax/link-hover-plugin";
 export type { LinkHoverTarget };
-import type { OpenImageLightboxFn } from "./facets";
-export type { OpenImageLightboxFn } from "./facets";
+import type { LinkTargetKind, OpenImageLightboxFn } from "./facets";
+export type { LinkTargetKind, OpenImageLightboxFn } from "./facets";
 export type FetchLinksFn = (
   query: string,
 ) => Promise<Array<{ name: string; path: string; type?: "note" | "folder" }>>;
@@ -238,6 +238,13 @@ export interface EditorConfig {
    * resolvable file. Injected so `packages/editor` stays pure.
    */
   resolveAsset?: (target: string) => string | null;
+  /**
+   * Classify a wikilink target as a note, a folder, or unknown. Folder links
+   * (`[[docs/]]`) get their own styling; injected by the feature layer from
+   * the vault's link-identity table so `packages/editor` never infers a kind
+   * from the spelled target.
+   */
+  resolveLinkTargetKind?: (target: string) => LinkTargetKind;
   /**
    * Render a saved drawing file to an SVG string for `![[drawing]]` embeds.
    * Returns null when the drawing can't load — the embed falls back to the

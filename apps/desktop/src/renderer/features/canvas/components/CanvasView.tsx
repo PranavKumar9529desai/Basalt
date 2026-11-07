@@ -11,7 +11,7 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import type { ViewProps } from "@workspace/views";
+import { useViewServices, viewStateRegistry, type ViewProps } from "@workspace/views";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -35,6 +35,7 @@ const edgeTypes = {
 const nodeTypes = assembleNodeTypes();
 
 function CanvasFlow({ tab, paneId }: ViewProps) {
+  const services = useViewServices();
   const reactFlowInstance = useReactFlow();
   const scene = useCanvasScene({ tab, paneId, reactFlowInstance });
   useCanvasKeyboard({ scene, containerRef: scene.containerRef });
@@ -64,6 +65,40 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
     });
     return () => setActiveCanvas(null);
   }, [scene]);
+  useEffect(() => {
+    return viewStateRegistry.register(tab.id, {
+      getViewState: () => {
+        const vp = reactFlowInstance.getViewport();
+        return {
+          type: "canvas",
+          pan: { x: vp.x, y: vp.y },
+          zoom: vp.zoom,
+        };
+      },
+    }).dispose;
+  }, [reactFlowInstance, tab.id]);
+
+  useEffect(() => {
+    const vs = tab.viewState;
+    if (
+      vs &&
+      typeof vs === "object" &&
+      "type" in vs &&
+      vs.type === "canvas" &&
+      "pan" in vs &&
+      vs.pan &&
+      typeof vs.pan === "object" &&
+      "x" in vs.pan &&
+      typeof vs.pan.x === "number" &&
+      "y" in vs.pan &&
+      typeof vs.pan.y === "number" &&
+      "zoom" in vs &&
+      typeof vs.zoom === "number"
+    ) {
+      reactFlowInstance.setViewport({ x: vs.pan.x, y: vs.pan.y, zoom: vs.zoom });
+    }
+  }, [reactFlowInstance, tab.viewState]);
+
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -140,7 +175,14 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
           snapToGrid={true}
           snapGrid={[12, 12]}
           deleteKeyCode={["Backspace", "Delete"]}
-          fitView
+          fitView={!tab.viewState}
+          onMoveEnd={(_event, vp) => {
+            services.setTabViewState?.(tab.id, {
+              type: "canvas",
+              pan: { x: vp.x, y: vp.y },
+              zoom: vp.zoom,
+            });
+          }}
           minZoom={0.1}
           maxZoom={4}
           proOptions={{ hideAttribution: true }}

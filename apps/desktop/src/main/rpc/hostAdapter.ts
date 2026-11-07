@@ -1,3 +1,4 @@
+import { handleFlushAndClose } from '../lifecycle';
 import { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, shell } from 'electron';
 
 /**
@@ -70,7 +71,7 @@ export async function handleHostCommand(
     }
 
     case 'flush_and_close': {
-      window?.close();
+      handleFlushAndClose(window);
       return;
     }
 

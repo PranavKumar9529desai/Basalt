@@ -5,8 +5,8 @@
  * pointermove and commits through the identical `applyMutation` seam.
  */
 
-import { memo, useState } from "react";
-import type { ViewProps } from "@workspace/views";
+import { memo, useEffect, useRef, useState } from "react";
+import { viewStateRegistry, type ViewProps } from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
   addCard,
@@ -35,6 +35,36 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
   // Just-created lane: Board reveals it, opens its header editor, then clears
   // the flag via onFreshConsumed.
   const [freshLaneIndex, setFreshLaneIndex] = useState<number | null>(null);
+  const boardContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return viewStateRegistry.register(tab.id, {
+      getViewState: () => {
+        const left = boardContainerRef.current?.scrollLeft ?? 0;
+        return {
+          type: "kanban",
+          boardScrollLeft: left,
+        };
+      },
+    }).dispose;
+  }, [tab.id]);
+
+  useEffect(() => {
+    const vs = tab.viewState;
+    if (
+      vs &&
+      typeof vs === "object" &&
+      "type" in vs &&
+      vs.type === "kanban" &&
+      "boardScrollLeft" in vs &&
+      typeof vs.boardScrollLeft === "number"
+    ) {
+      if (boardContainerRef.current) {
+        boardContainerRef.current.scrollLeft = vs.boardScrollLeft;
+      }
+    }
+  }, [tab.viewState, isLoaded]);
+
 
   if (!isLoaded) {
     return (
@@ -118,6 +148,7 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
           hideDates={hideDates}
           hideTags={hideTags}
           dnd={dnd}
+          containerRef={boardContainerRef}
         />
       </div>
 

@@ -123,6 +123,7 @@
   --sat-editor-property-gap: 8px;
   --sat-editor-property-title-gap: 28px;
   --sat-editor-accent: var(--sat-accent-primary);
+  --sat-editor-folder-link: var(--sat-text-secondary);
   --sat-editor-inline-bg: var(--sat-palette-code-bg);
   --sat-editor-hr: var(--sat-layout-border);
   --sat-editor-blockquote-border: var(--sat-accent-fill);
@@ -352,6 +353,7 @@
   --sat-editor-property-value-color: var(--sat-text-primary);
   --sat-editor-property-empty-color: var(--sat-text-muted);
   --sat-editor-accent: var(--sat-accent-primary);
+  --sat-editor-folder-link: var(--sat-text-secondary);
   --sat-editor-inline-bg: var(--sat-palette-code-bg);
   --sat-editor-hr: var(--sat-layout-border);
   --sat-editor-blockquote-border: var(--sat-accent-fill);

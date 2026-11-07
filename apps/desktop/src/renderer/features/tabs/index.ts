@@ -22,6 +22,11 @@ export type {
   DockGroupState,
   DockTabState,
   DockState,
+  LeafViewState,
+  MarkdownTabViewState,
+  CanvasTabViewState,
+  KanbanTabViewState,
+  DrawingTabViewState,
 } from "./types";
 export { 
   createLeaf,

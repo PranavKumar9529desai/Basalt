@@ -5,3 +5,8 @@ export {
   workingCopyRegistry,
   type WorkingCopy,
 } from "./workingCopyRegistry";
+export {
+  ViewStateRegistry,
+  viewStateRegistry,
+  type ViewStateProvider,
+} from "./viewStateRegistry";

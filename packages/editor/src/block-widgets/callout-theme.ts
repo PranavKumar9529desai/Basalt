@@ -174,6 +174,28 @@ export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
     textDecorationColor: "color-mix(in srgb, var(--sat-accent-fill) 50%, transparent)",
     cursor: "pointer",
   },
+  // Folder links (`[[docs/]]`) — same glyph-first distinction as the editor.
+  ".callout-content .cm-wikilink-folder": {
+    color: "var(--sat-editor-folder-link, var(--sat-text-secondary))",
+  },
+  ".callout-content .cm-wikilink-folder::before": {
+    content: '""',
+    display: "inline-block",
+    width: "0.8em",
+    height: "0.8em",
+    marginRight: "0.25em",
+    verticalAlign: "-0.05em",
+    backgroundColor: "currentColor",
+    opacity: "0.8",
+    maskImage:
+      "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z'/></svg>\")",
+    WebkitMaskImage:
+      "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z'/></svg>\")",
+    maskSize: "contain",
+    WebkitMaskSize: "contain",
+    maskRepeat: "no-repeat",
+    WebkitMaskRepeat: "no-repeat",
+  },
   ".callout-content .cm-link": {
     color: "var(--sat-accent-primary)",
     textDecoration: "underline",

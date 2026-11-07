@@ -6,6 +6,7 @@ import {
   CALLOUT_ALIASES,
   CALLOUT_ICONS,
 } from "../preview/callout-data";
+import { linkTargetKindFacet, type LinkTargetKind } from "../facets";
 import { renderCalloutBodyMarkdown } from "./callout-render";
 
 export const CALLOUT_RE = /^>\s*\[!([a-zA-Z]+)\]([+-]?)(?:\s+(.*))?$/;
@@ -22,7 +23,12 @@ export interface CalloutModel {
 }
 
 export class CalloutBlockWidget extends WidgetType {
-  constructor(private readonly model: CalloutModel) {
+  constructor(
+    private readonly model: CalloutModel,
+    /** Link classifier read from the state at build time — `toDOM` only gets a
+     *  view, and the facet lives on the state. */
+    private readonly resolveKind?: (target: string) => LinkTargetKind,
+  ) {
     super();
   }
 
@@ -97,6 +103,9 @@ export class CalloutBlockWidget extends WidgetType {
         });
         view.focus();
       },
+      // Folder links inside a callout get the same styling as the editor's —
+      // one resolver (the host's link-identity table) for every surface.
+      this.resolveKind,
     );
     container.appendChild(content);
 
@@ -173,10 +182,10 @@ const span = (model: CalloutModel): { from: number; to: number } => ({
 
 const render = (
   model: CalloutModel,
-  _state: EditorState,
+  state: EditorState,
 ): CalloutBlockWidget | null => {
   if (model.active) return null;
-  return new CalloutBlockWidget(model);
+  return new CalloutBlockWidget(model, state.facet(linkTargetKindFacet));
 };
 
 export const calloutBlockSpec: BlockWidgetSpec<CalloutModel> = {

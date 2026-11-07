@@ -51,6 +51,7 @@ describe("workspace snapshot persistence", () => {
 
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("save_workspace_snapshot", {
+      immediate: false,
       snapshot: expect.objectContaining({
         version: 1,
         pinnedCommands: ["command.pin"],

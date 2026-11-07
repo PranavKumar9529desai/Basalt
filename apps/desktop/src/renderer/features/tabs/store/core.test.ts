@@ -9,6 +9,7 @@ import { createLeaf, findLeaf } from "../lib/layoutTree";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 type TestStore = UseBoundStore<StoreApi<TabsState>>;

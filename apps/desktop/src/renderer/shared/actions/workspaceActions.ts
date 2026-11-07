@@ -15,7 +15,7 @@ import {
   useVaultTreeStore,
 } from "../../features/vault";
 import type { CreateNoteResult } from "../../features/vault";
-import { useTabsStore } from "../../features/tabs";
+import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
 import { prefetchNote } from "../../features/editor";
 import { useVaultUiStore } from "../../features/vault";
@@ -49,6 +49,24 @@ export async function openNote(
   if (split) tabs.splitActivePane("vertical");
 
   const title = label(path);
+  const existingTab = Object.values(tabs.tabs).find((t) => t.path === path);
+  let viewState = existingTab?.viewState;
+  if (!viewState && !line && !subpath && !path.startsWith("view://")) {
+    try {
+      const memento = await invoke<unknown>("get_file_memento", { path });
+      if (
+        memento &&
+        typeof memento === "object" &&
+        "type" in memento &&
+        typeof memento.type === "string"
+      ) {
+        viewState = memento as LeafViewState;
+      }
+    } catch {
+      // Fallback: no memento
+    }
+  }
+
   const input = {
     path,
     title,
@@ -56,6 +74,7 @@ export async function openNote(
     subpath,
     focusOnOpen: true,
     viewType: route.type,
+    viewState,
     renameOnOpen:
       typeof lineOrOptions === "object" ? lineOrOptions.renameOnOpen : undefined,
   };

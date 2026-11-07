@@ -6,6 +6,7 @@ import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 describe("openClose slice", () => {

@@ -40,8 +40,8 @@ export interface BoardProps {
   laneWidth: number;
   hideDates: boolean;
   hideTags: boolean;
+  containerRef?: React.RefObject<HTMLDivElement | null>;
 }
-
 export function Board({
   board,
   onToggle,
@@ -58,19 +58,24 @@ export function Board({
   laneWidth,
   hideDates,
   hideTags,
+  containerRef,
 }: BoardProps) {
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const internalScrollRef = useRef<HTMLDivElement | null>(null);
+  const activeRef = containerRef ?? internalScrollRef;
 
   // New lane extends the w-max strip past the viewport edge — reveal it,
   // then clear the flag so a later rename doesn't reopen the editor.
   useEffect(() => {
     if (freshLaneIndex == null) return;
-    scrollRef.current?.scrollTo({
-      left: scrollRef.current.scrollWidth,
-      behavior: "smooth",
-    });
+    const el = activeRef.current;
+    if (el) {
+      el.scrollTo({
+        left: el.scrollWidth,
+        behavior: "smooth",
+      });
+    }
     onFreshConsumed();
-  }, [freshLaneIndex, board.lanes.length, onFreshConsumed]);
+  }, [freshLaneIndex, board.lanes.length, onFreshConsumed, activeRef]);
 
   const overlay =
     dnd.activeDrag?.kind === "card" ? (
@@ -85,7 +90,7 @@ export function Board({
 
   return (
     <div
-      ref={scrollRef}
+      ref={activeRef}
       className="h-full min-h-0 overflow-x-auto overflow-y-hidden bg-[var(--sat-surface-1)]"
     >
       <DndContext sensors={dnd.sensors} {...dnd.dndProps}>

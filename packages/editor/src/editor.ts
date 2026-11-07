@@ -13,6 +13,7 @@ import { renderModeReading } from "./preview/render-mode";
 import type { EditorConfig } from "./types";
 import {
   drawingSvgFacet,
+  linkTargetKindFacet,
   openExternalLinkFacet,
   openImageLightboxFacet,
   openLinkFacet,
@@ -64,6 +65,7 @@ interface ReadingSurfaceConfig {
   onOpenTag?: EditorConfig["onOpenTag"];
   openExternalLink?: EditorConfig["openExternalLink"];
   resolveAsset?: EditorConfig["resolveAsset"];
+  resolveLinkTargetKind?: EditorConfig["resolveLinkTargetKind"];
   getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
   openImageLightbox?: EditorConfig["openImageLightbox"];
@@ -82,6 +84,7 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       onOpenLink: config.onOpenLink,
     }),
     resolveAssetFacet.of(config.resolveAsset),
+    linkTargetKindFacet.of(config.resolveLinkTargetKind),
     drawingSvgFacet.of(config.getDrawingSvg),
     openLinkFacet.of(config.onOpenLink),
     openImageLightboxFacet.of(config.openImageLightbox),

@@ -28,7 +28,7 @@ export async function flushBeforeQuit(): Promise<void> {
           editorControllerRegistry.flushAllDirty(),
           workingCopyRegistry.flushAllDirty(),
         ]);
-        await flushWorkspaceSaveNow();
+        await flushWorkspaceSaveNow({ immediate: true });
       })(),
       new Promise<void>((resolve) => setTimeout(resolve, QUIT_FLUSH_TIMEOUT_MS)),
     ]);

@@ -79,7 +79,8 @@ pub use templates::{list_templates, read_template};
 pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};
 pub use vault_registry::{list_vaults, remove_vault};
 pub use workspace::{
-    delete_named_workspace, flush_and_close, get_workspace_snapshot, list_named_workspaces,
-    load_named_workspace, save_named_workspace, save_workspace_snapshot,
+    delete_named_workspace, flush_and_close, get_file_memento, get_workspace_snapshot,
+    list_named_workspaces, load_named_workspace, save_file_memento, save_named_workspace,
+    save_workspace_snapshot, save_workspace_snapshot_with_durability,
 };
 pub use router::{cached_binary, route_invoke, route_invoke_binary};

@@ -11,6 +11,7 @@ import type {
   DockGroupId,
   DockTabId,
   DockState,
+  LeafViewState,
 } from "../types";
 import type { ViewSide } from "@workspace/views";
 import type { LayoutPresetId } from "../lib/presets";
@@ -168,6 +169,7 @@ export interface TabsState {
   dockOpenInPane: (tabId: DockTabId) => void;
   applyLayoutPreset: (presetId: LayoutPresetId) => void;
 
+  setTabViewState: (tabId: TabId, viewState: LeafViewState) => void;
   toWorkspaceSnapshot: () => TabsWorkspaceSnapshot;
   hydrateFromWorkspaceSnapshot: (snapshot: TabsWorkspaceSnapshot) => void;
   reset: () => void;

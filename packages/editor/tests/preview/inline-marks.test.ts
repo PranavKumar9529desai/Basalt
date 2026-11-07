@@ -17,6 +17,8 @@ import {
   handleInlineNode,
   handleTagsInLine,
 } from "../../src/preview/inline-marks";
+import { EditorState } from "@codemirror/state";
+import { linkTargetKindFacet } from "../../src/facets";
 import { makeCollector } from "../_helpers";
 import { parseMarkdown } from "../_helpers/parse-markdown";
 import type { SyntaxNodeRef } from "@lezer/common";
@@ -68,6 +70,59 @@ describe("handleInlineNode", () => {
     handleInlineNode(nodeRef(node!.from, node!.to, "WikiLink"), collector);
     expect(collector.marks).toEqual([
       { from: node!.from, to: node!.to, className: "cm-live-wikilink" },
+    ]);
+  });
+
+  it("marks a folder wikilink distinctly and tags its resolved kind", () => {
+    const doc = "see [[docs/]] pls";
+    const { tree } = parseMarkdown(doc);
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        linkTargetKindFacet.of((target) =>
+          target === "docs/" ? "folder" : "note",
+        ),
+      ],
+    });
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    expect(collector.marks).toEqual([
+      {
+        from: node!.from,
+        to: node!.to,
+        className: "cm-live-wikilink cm-live-wikilink-folder",
+        attributes: { "data-link-target": "docs/", "data-link-type": "folder" },
+      },
+    ]);
+  });
+
+  it("keeps plain note styling for a note wikilink", () => {
+    const doc = "see [[note]] pls";
+    const { tree } = parseMarkdown(doc);
+    const node = firstNode(tree, "WikiLink");
+    const state = EditorState.create({
+      doc,
+      extensions: [linkTargetKindFacet.of(() => "note")],
+    });
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    expect(collector.marks).toEqual([
+      {
+        from: node!.from,
+        to: node!.to,
+        className: "cm-live-wikilink",
+        attributes: { "data-link-target": "note", "data-link-type": "note" },
+      },
     ]);
   });
 

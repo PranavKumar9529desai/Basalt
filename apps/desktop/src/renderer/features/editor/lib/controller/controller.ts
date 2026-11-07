@@ -1,7 +1,9 @@
 import { RunOnceScheduler } from "@workspace/ui";
 import {
   Compartment,
+  EditorSelection,
   EditorState,
+  Text,
   Transaction,
   type ChangeSet,
   type Extension,
@@ -33,8 +35,10 @@ import { evictLruDocs } from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 import { openExternalUrl, openLinkedNote } from "./linkFetch";
+import { linkSurfaceConfig } from "./linkSurface";
 import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../pasteAsPicker";
+import { EditorViewStateAdapter } from "../adapter/editorViewStateAdapter";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { invalidateNoteCache } from "../noteIO";
 import { useActiveNoteStore, useLightboxStore } from "../../store/activeNote";
@@ -341,8 +345,7 @@ export class EditorController {
       runTasksQuery: this.io.runTasksQuery,
       onToggleTask: this.toggleTask,
       onEditTask: this.services.onEditTask,
-      resolveAsset: this.services.resolveAsset,
-      getDrawingSvg: this.services.getDrawingSvg,
+      ...linkSurfaceConfig(this.services),
       onTableCursorChange,
       openImageLightbox: (items, initialIndex, sourceRect) => {
         useLightboxStore.getState().openLightbox(
@@ -421,8 +424,7 @@ export class EditorController {
               onOpenLink: this.handleOpenLink,
               onOpenTag: this.handleOpenTag,
               openExternalLink: this.openExternalLink,
-              resolveAsset: this.services.resolveAsset,
-              getDrawingSvg: this.services.getDrawingSvg,
+              ...linkSurfaceConfig(this.services),
               parseFrontmatter: this.io.parseFrontmatter,
               openImageLightbox: (items, initialIndex, sourceRect) => {
                 useLightboxStore.getState().openLightbox(
@@ -632,14 +634,30 @@ export class EditorController {
       // Capture tab-scoped view state for the outgoing tab, and refresh its
       // document's cache entry from the live view (the freshest copy: cursor
       // and selection only live here).
-      this.scrollRef.set(this.currentTab.id, this.view.scrollDOM.scrollTop);
+      const vs = EditorViewStateAdapter.capture(
+        this.view,
+        this.currentMode,
+        this.isSourceMode(),
+      );
+      this.scrollRef.set(this.currentTab.id, vs.scroll.top);
       this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
       if (this.appliedDoc) {
         this.docs.set(this.appliedDoc.docKey, this.view.state);
       }
+      this.services.setTabViewState?.(this.currentTab.id, vs);
     }
     this.currentTab = tab;
   }
+  /** Capture live viewstate for the active view. */
+  captureCurrentViewState() {
+    if (!this.view) return null;
+    return EditorViewStateAdapter.capture(
+      this.view,
+      this.currentMode,
+      this.isSourceMode(),
+    );
+  }
+
 
   /** Document key a tab currently names (null before it has ever been shown). */
   private docKeyForTab(tabId: string): string | null {
@@ -962,10 +980,18 @@ export class EditorController {
       ) {
         return;
       }
-      const state = EditorState.create({
+      const validated = EditorViewStateAdapter.sanitize(
+        Text.of(text.split("\n")),
+        t.viewState,
+      );
+      let state = EditorState.create({
         doc: text,
+        selection: (!t.line && !t.subpath)
+          ? EditorSelection.single(validated.selection.anchor, validated.selection.head)
+          : undefined,
         extensions: this.extensions,
       });
+      state = EditorViewStateAdapter.preapplyFolds(state, validated.folds);
       noteOpenTrace.mark("EditorState.create done");
       this.docs.set(docKey, state);
       if (isLiveDirty) this.dirtyDocs.add(docKey);
@@ -975,13 +1001,6 @@ export class EditorController {
       noteOpenTrace.mark("view.setState done");
       this.queueDocStats(text);
       this.applySelectionStats(state);
-      // Reset scroll asynchronously on the next animation frame so CodeMirror's
-      // setState does not trigger a forced synchronous layout/reflow during showTab.
-      requestAnimationFrame(() => {
-        if (view.scrollDOM) {
-          view.scrollDOM.scrollTop = 0;
-        }
-      });
       noteOpenTrace.mark("showTab ready");
       useActiveNoteStore.getState().setActiveNote({
         path: t.path,
@@ -1047,7 +1066,20 @@ export class EditorController {
     this.applyPendingMentionLinks(t.path);
     this.setTabMode(t.viewMode ?? "edit");
     this.restoreFolds(t.path);
-    view.scrollDOM.scrollTop = this.scrollRef.get(t.id) ?? 0;
+    const memScroll = this.scrollRef.get(t.id);
+    if (typeof memScroll === "number") {
+      view.scrollDOM.scrollTop = memScroll;
+    } else if (
+      t.viewState &&
+      typeof t.viewState === "object" &&
+      "type" in t.viewState &&
+      t.viewState.type === "markdown"
+    ) {
+      const validated = EditorViewStateAdapter.sanitize(view.state.doc, t.viewState);
+      EditorViewStateAdapter.restoreScroll(view, validated.scroll);
+    } else {
+      view.scrollDOM.scrollTop = 0;
+    }
   }
 
 

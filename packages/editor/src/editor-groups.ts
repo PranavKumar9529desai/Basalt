@@ -111,6 +111,7 @@ import {
 import type { EditorConfig } from "./types";
 import {
   drawingSvgFacet,
+  linkTargetKindFacet,
   openImageLightboxFacet,
   openLinkFacet,
   resolveAssetFacet,
@@ -320,6 +321,7 @@ export function createEditorExtensionGroups(
       // (ADR-027 part C); the reading-mode path re-feeds this inside
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
+      linkTargetKindFacet.of(config.resolveLinkTargetKind),
       drawingSvgFacet.of(config.getDrawingSvg),
       openLinkFacet.of(config.onOpenLink),
       openImageLightboxFacet.of(config.openImageLightbox),

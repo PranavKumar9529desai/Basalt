@@ -154,6 +154,8 @@ export function CanvasCardEditor({
       openExternalLink,
       runQuery,
       resolveAsset: services?.resolveAsset,
+      resolveLinkTargetKind: (target) =>
+        services?.findLinkTarget?.(target)?.type ?? "unresolved",
       getDrawingSvg: services?.getDrawingSvg,
     };
 
@@ -234,8 +236,7 @@ export function CanvasCardEditor({
     onOpenLink,
     openExternalLink,
     runQuery,
-    services?.resolveAsset,
-    services?.getDrawingSvg,
+    services,
     commit,
     cancel,
   ]);

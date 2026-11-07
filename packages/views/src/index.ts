@@ -39,6 +39,9 @@ export {
   WorkingCopyRegistry,
   workingCopyRegistry,
   type WorkingCopy,
+  ViewStateRegistry,
+  viewStateRegistry,
+  type ViewStateProvider,
 } from "./registry/index";
 
 export {

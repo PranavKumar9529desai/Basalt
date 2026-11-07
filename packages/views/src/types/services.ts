@@ -52,10 +52,16 @@ export interface ViewServices {
   onTabStructureChanged: (cb: () => void) => () => void;
   /** Fires when files change on disk (ADR-078 coalesced micro-batch). */
   onFileChanged?: (handler: (batch: FileChangeBatch) => void) => () => void;
+  /** Fires when the vault tree's link index is replaced (create/rename/move
+   *  settled). Link resolution is read fresh from the tree, so surfaces that
+   *  baked a resolution into a decoration must re-derive it. */
+  onVaultTreeChanged?: (handler: () => void) => () => void;
   /** Persist one graph tab's view state in the workspace snapshot. */
   persistGraphState: (tabPath: string, state: unknown | null) => void;
   /** Read one graph tab's state from the boot-hydrated workspace snapshot. */
   getGraphState: (tabPath: string) => unknown;
+  /** Update a tab's persisted view state (scroll, cursor, folds, viewport). */
+  setTabViewState?: (tabId: string, state: unknown) => void;
   /** Active note {path,name} (or null) — graph's local-graph root. */
   activeNote: { path: string; name: string } | null;
   /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */

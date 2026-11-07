@@ -575,10 +575,54 @@ pub fn h_save_workspace_snapshot<'a>(
     payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let snapshot: basalt_types::WorkspaceSnapshot =
-            serde_json::from_value(payload).map_err(|e| napi::Error::from_reason(e.to_string()))?;
-        save_workspace_snapshot(snapshot, st)?;
+        let (snapshot, immediate) = if let Some(snap_val) = payload.get("snapshot") {
+            let snapshot: basalt_types::WorkspaceSnapshot =
+                serde_json::from_value(snap_val.clone())
+                    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+            let imm = payload.get("immediate").and_then(|v| v.as_bool()).unwrap_or(false);
+            (snapshot, imm)
+        } else {
+            let snapshot: basalt_types::WorkspaceSnapshot =
+                serde_json::from_value(payload)
+                    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+            (snapshot, false)
+        };
+        save_workspace_snapshot_with_durability(snapshot, immediate, st)?;
         Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_save_file_memento<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("missing 'path'"))?
+            .to_string();
+        let memento = payload
+            .get("memento")
+            .cloned()
+            .unwrap_or(Value::Null);
+        save_file_memento(path, memento, st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_get_file_memento<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| napi::Error::from_reason("missing 'path'"))?
+            .to_string();
+        let res = get_file_memento(path, st)?;
+        Ok(serde_json::to_value(res)?)
     })
 }
 

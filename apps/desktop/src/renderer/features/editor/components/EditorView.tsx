@@ -1,6 +1,6 @@
 import { commandService } from "@workspace/commands";
 import { attachScrollHeader } from "@workspace/editor";
-import { type ViewProps } from "@workspace/views";
+import { viewStateRegistry, type ViewProps } from "@workspace/views";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { InlineTitle } from "./InlineTitle";
@@ -47,6 +47,12 @@ export function EditorView({ tab, paneId }: ViewProps) {
   const renameEpoch = useRenameSignalStore((s) =>
     s.tabId === tab.id ? s.seq : 0,
   );
+
+  useEffect(() => {
+    return viewStateRegistry.register(tab.id, {
+      getViewState: () => controller.captureCurrentViewState(),
+    }).dispose;
+  }, [controller, tab.id]);
 
   useEffect(() => {
     if (!view) return;

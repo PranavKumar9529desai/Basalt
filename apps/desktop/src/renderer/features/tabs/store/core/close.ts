@@ -1,4 +1,6 @@
 import type { StateCreator } from "zustand";
+import { invoke } from "@workspace/platform";
+import { viewStateRegistry } from "@workspace/views";
 import type { TabsState } from "../types";
 import {
   collectLeaves,
@@ -23,6 +25,10 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       const tab = state.tabs[tabId];
       if (!tab) return state;
       if (!force && tab.isDirty) return state;
+      const vs = viewStateRegistry.harvest(tabId) ?? tab.viewState;
+      if (vs && tab.path && !tab.path.startsWith("view://")) {
+        void invoke("save_file_memento", { path: tab.path, memento: vs });
+      }
 
       const tabs = { ...state.tabs };
       delete tabs[tabId];

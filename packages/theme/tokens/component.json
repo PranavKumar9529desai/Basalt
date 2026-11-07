@@ -27,6 +27,7 @@
     "propertyGap": "8px",
     "propertyTitleGap": "28px",
     "accent": "{accent.primary}",
+    "folderLink": "{text.secondary}",
     "inlineBg": "{palette.codeBg}",
     "hr": "var(--sat-layout-border)",
     "blockquoteBorder": "var(--sat-accent-fill)",

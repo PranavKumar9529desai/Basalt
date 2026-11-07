@@ -27,6 +27,8 @@ export interface OpenableTabInput {
    * editing) on first show. Mirrors `line` — never persisted.
    */
   renameOnOpen?: boolean;
+  /** Optional initial viewstate to hydrate into the tab (e.g. from file memento). */
+  viewState?: LeafViewState;
 }
 
 export interface NavigationHistoryEntry {
@@ -37,6 +39,56 @@ export interface NavigationHistoryEntry {
   line?: number;
   timestamp: number;
 }
+export interface MarkdownTabViewState {
+  type: "markdown";
+  scroll: {
+    top: number;
+    anchorLine: number;
+    anchorOffset: number;
+  };
+  selection: {
+    anchor: number;
+    head: number;
+  };
+  folds?: {
+    lines: number;
+    folds: Array<{ from: number; to: number }>;
+  };
+  mode?: NoteViewMode;
+  sourceMode?: boolean;
+}
+
+export interface CanvasTabViewState {
+  type: "canvas";
+  pan: { x: number; y: number };
+  zoom: number;
+}
+
+export interface KanbanTabViewState {
+  type: "kanban";
+  boardScrollLeft?: number;
+  columnScrolls?: Record<string, number>;
+}
+
+export interface DrawingTabViewState {
+  type: "drawing";
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+}
+
+export interface GenericTabViewState {
+  type: string;
+  [key: string]: unknown;
+}
+
+export type LeafViewState =
+  | MarkdownTabViewState
+  | CanvasTabViewState
+  | KanbanTabViewState
+  | DrawingTabViewState
+  | GenericTabViewState;
+
 
 export interface TabModel {
   id: TabId;
@@ -82,6 +134,8 @@ export interface TabModel {
   linkedGroup?: string;
   /** Whether this tab view is currently deferred until focused (Obsidian parity). */
   isDeferred?: boolean;
+  /** Opaque viewstate persisted across sessions (scroll, cursor, folds, viewport). */
+  viewState?: LeafViewState;
 }
 
 export interface LegacyFlatPane {
@@ -137,8 +191,9 @@ export interface SerializedTab {
   historyIndex?: number;
   /** Optional group id for linked views synchronized across panes. */
   linkedGroup?: string;
+  /** Opaque viewstate persisted across sessions. */
+  viewState?: LeafViewState;
 }
-
 interface SerializedLegacyFlatPane {
   id: LegacyFlatPaneId;
   tabIds: TabId[];

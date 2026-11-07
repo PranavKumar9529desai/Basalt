@@ -2,7 +2,8 @@ import { Throttler, RunOnceScheduler } from "@workspace/ui";
 import { invoke } from "@workspace/platform";
 import { useEffect, useRef } from "react";
 import { getPinnedCommands } from "@workspace/commands";
-import { useRecentsStore, useTabsStore } from "../../features/tabs";
+import { useRecentsStore, useTabsStore, type LeafViewState } from "../../features/tabs";
+import { viewStateRegistry } from "@workspace/views";
 import { useTemplatePickerStore } from "../../features/templates";
 import { useVaultTreeStore } from "../../features/vault";
 import type { WorkspaceSnapshot } from "../../features/vault/types";
@@ -82,8 +83,16 @@ export function triggerWorkspaceSave(debounceMs = DEFAULT_WORKSPACE_SAVE_DEBOUNC
   saveScheduler.schedule(debounceMs);
 }
 
-export async function flushWorkspaceSaveNow(): Promise<void> {
+export async function flushWorkspaceSaveNow(options?: { immediate?: boolean }): Promise<void> {
   saveScheduler.cancel();
+
+  // Harvest live viewstates from active leaves (Passive Harvest pattern)
+  const harvested = viewStateRegistry.harvestAll();
+  for (const [tabId, vs] of Object.entries(harvested)) {
+    if (vs && typeof vs === "object") {
+      useTabsStore.getState().setTabViewState(tabId, vs as LeafViewState);
+    }
+  }
 
   const snapshot: WorkspaceSnapshot = {
     version: 1,
@@ -97,7 +106,10 @@ export async function flushWorkspaceSaveNow(): Promise<void> {
 
   try {
     await saveThrottler.queue(() =>
-      invoke<void>("save_workspace_snapshot", { snapshot }),
+      invoke<void>("save_workspace_snapshot", {
+        snapshot,
+        immediate: options?.immediate ?? false,
+      }),
     );
   } catch (error) {
     if (error instanceof Error && error.message === "Superseded by newer task") {

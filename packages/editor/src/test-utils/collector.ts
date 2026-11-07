@@ -13,7 +13,12 @@
 
 export interface RecordingCollector {
   lines: { pos: number; className: string }[];
-  marks: { from: number; to: number; className: string }[];
+  marks: {
+    from: number;
+    to: number;
+    className: string;
+    attributes?: Record<string, string>;
+  }[];
   replaces: {
     from: number;
     to: number;
@@ -23,7 +28,12 @@ export interface RecordingCollector {
   }[];
   points: { pos: number; widget: unknown }[];
   addLineClass(pos: number, className: string): void;
-  addMark(from: number, to: number, className: string): void;
+  addMark(
+    from: number,
+    to: number,
+    className: string,
+    attributes?: Record<string, string>,
+  ): void;
   addReplace(
     from: number,
     to: number,
@@ -57,8 +67,12 @@ export function makeCollector(): RecordingCollector {
     addLineClass(pos, className) {
       lines.push({ pos, className });
     },
-    addMark(from, to, className) {
-      marks.push({ from, to, className });
+    addMark(from, to, className, attributes) {
+      // Attributes are only recorded when supplied, so assertions that pin
+      // a bare `{from, to, className}` stay exact.
+      marks.push(
+        attributes ? { from, to, className, attributes } : { from, to, className },
+      );
     },
     addReplace(from, to, widget, block = false, atomic = false) {
       replaces.push({ from, to, widget, block, atomic });

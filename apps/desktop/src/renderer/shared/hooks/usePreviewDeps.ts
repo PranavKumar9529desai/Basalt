@@ -38,6 +38,8 @@ export function usePreviewDeps(
           query,
         }),
       resolveAsset: viewServices.resolveAsset ?? (() => null),
+      resolveLinkTargetKind: (target) =>
+        findLinkTarget(target)?.type ?? "unresolved",
       getDrawingSvg: viewServices.getDrawingSvg,
       onOpenLink: (name: string) => {
         const target = findLinkTarget(name);

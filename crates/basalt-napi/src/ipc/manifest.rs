@@ -223,6 +223,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_deleted_file,
     },
     EndpointSpec {
+        name: "get_file_memento",
+        id: 97,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_file_memento,
+    },
+    EndpointSpec {
         name: "get_nav_marks",
         id: 30,
         kind: EndpointKind::Query,
@@ -571,6 +578,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_save_drawing,
+    },
+    EndpointSpec {
+        name: "save_file_memento",
+        id: 98,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_save_file_memento,
     },
     EndpointSpec {
         name: "save_kanban",

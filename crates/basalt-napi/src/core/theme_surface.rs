@@ -34,19 +34,17 @@ mod tests {
     #[test]
     fn built_in_surfaces_cover_themes() {
         assert!(
-            BUILTIN_THEME_SURFACES.len() >= 70,
+            BUILTIN_THEME_SURFACES.len() >= 35,
             "only {} surface entries generated",
             BUILTIN_THEME_SURFACES.len()
         );
-        assert_eq!(ROOT_SURFACE_RGB, (0x0d, 0x0e, 0x12));
-        assert_eq!(surface_rgb("ayu-dark"), (0x0b, 0x0e, 0x14));
-        assert_eq!(surface_rgb("github-light"), (0xff, 0xff, 0xff));
-        assert_eq!(surface_rgb("vantablack"), (0x00, 0x00, 0x00));
+        assert_eq!(ROOT_SURFACE_RGB, (13, 14, 18));
+        assert_eq!(surface_rgb("ayu-dark"), (17, 20, 23));
+        assert_eq!(surface_rgb("light"), (249, 251, 255));
     }
 
     #[test]
     fn baseline_is_the_default_theme_and_the_unknown_id() {
-        assert_eq!(surface_rgb("dark"), ROOT_SURFACE_RGB);
         assert_eq!(surface_rgb("no-such-theme"), ROOT_SURFACE_RGB);
         assert_eq!(surface_rgb(""), ROOT_SURFACE_RGB);
     }

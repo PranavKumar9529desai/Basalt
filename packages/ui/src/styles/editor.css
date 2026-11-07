@@ -344,6 +344,32 @@
   flex-shrink: 0;
 }
 
+/* Folder-link label — a folder target has no document to preview, so the
+   popover sizes to its own content instead of the 520×320 note box. */
+.sat-hover-popover.cm-folder-link-popover {
+  width: auto;
+  max-width: min(360px, calc(100vw - 32px));
+}
+
+.cm-folder-link-popover .cm-wikilink-preview-header {
+  padding: 6px 10px;
+  gap: 8px;
+}
+
+.cm-folder-link-popover .cm-wikilink-preview-icon {
+  color: var(--sat-editor-folder-link, var(--sat-text-secondary));
+}
+
+.cm-folder-link-popover .cm-wikilink-preview-name {
+  font-weight: 400;
+  color: var(--sat-text-secondary);
+  font-size: var(--sat-type-label);
+}
+
+.cm-folder-link-badge {
+  color: var(--sat-text-secondary);
+}
+
 .cm-wikilink-preview-body {
   height: 320px;
   max-height: min(340px, 50vh);

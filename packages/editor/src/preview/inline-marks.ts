@@ -4,6 +4,7 @@ import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector } from "./types";
 import { isInCodeBlock } from "./types";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
+import { linkTargetKindFacet } from "../facets";
 import { HIGHLIGHT_COLOR_BY_EMOJI } from "../input/formatting";
 
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
@@ -26,6 +27,34 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
   },
   ".cm-live-wikilink:hover": {
     textDecorationColor: "var(--sat-editor-accent, var(--sat-accent-primary))",
+  },
+  // Folder links (`[[docs/]]`) are a Basalt extension — Obsidian has no
+  // folder target, so there is no parity style to match. A leading folder
+  // glyph plus a de-emphasized hue separates them from note links for
+  // color-blind readers (the glyph carries the meaning, not the color).
+  ".cm-live-wikilink-folder": {
+    color: "var(--sat-editor-folder-link, var(--sat-text-secondary))",
+  },
+  ".cm-live-wikilink-folder::before": {
+    content: '""',
+    display: "inline-block",
+    width: "0.8em",
+    height: "0.8em",
+    marginRight: "0.25em",
+    verticalAlign: "-0.05em",
+    backgroundColor: "currentColor",
+    opacity: "0.8",
+    maskImage:
+      "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z'/></svg>\")",
+    WebkitMaskImage:
+      "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='black' d='M2 6.5A2.5 2.5 0 0 1 4.5 4h3.6c.5 0 1 .2 1.4.6L11 6h8.5A2.5 2.5 0 0 1 22 8.5v9A2.5 2.5 0 0 1 19.5 20h-15A2.5 2.5 0 0 1 2 17.5z'/></svg>\")",
+    maskSize: "contain",
+    WebkitMaskSize: "contain",
+    maskRepeat: "no-repeat",
+    WebkitMaskRepeat: "no-repeat",
+  },
+  ".cm-live-wikilink-folder:hover": {
+    textDecorationColor: "var(--sat-editor-folder-link, var(--sat-text-secondary))",
   },
   ".cm-live-highlight": {
     backgroundColor:
@@ -107,8 +136,9 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
 export function handleInlineNode(
   node: SyntaxNodeRef,
   collector: DecorationCollector,
-  doc?: EditorState["doc"],
+  state?: EditorState,
 ): boolean {
+  const doc = state?.doc;
   const name = node.type.name;
 
   if (name === "FootnoteRef") {
@@ -128,17 +158,30 @@ export function handleInlineNode(
 
   if (name === "WikiLink") {
     let targetAttr: Record<string, string> | undefined;
+    let isFolderLink = false;
     if (doc && node.from + 2 < node.to - 2) {
       const raw = doc.sliceString(node.from + 2, node.to - 2);
       const target = parseWikiLinkTarget(raw);
       if (target && (target.path || target.subpath)) {
+        // Folder links are a Basalt extension: the host's link-identity table
+        // classifies the target (never a trailing-slash/extension guess here).
+        const kind = target.path
+          ? state?.facet(linkTargetKindFacet)?.(target.path)
+          : undefined;
+        isFolderLink = kind === "folder";
         targetAttr = {
           "data-link-target": target.path,
           ...(target.subpath ? { "data-link-subpath": target.subpath } : {}),
+          ...(kind && kind !== "unresolved" ? { "data-link-type": kind } : {}),
         };
       }
     }
-    collector.addMark(node.from, node.to, "cm-live-wikilink", targetAttr);
+    collector.addMark(
+      node.from,
+      node.to,
+      isFolderLink ? "cm-live-wikilink cm-live-wikilink-folder" : "cm-live-wikilink",
+      targetAttr,
+    );
     return true;
   }
 

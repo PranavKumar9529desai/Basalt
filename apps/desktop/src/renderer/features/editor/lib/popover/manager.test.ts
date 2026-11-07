@@ -13,12 +13,17 @@ describe("HoverPopoverManager", () => {
     document.body.appendChild(anchorEl);
 
     deps = {
-      findLinkTarget: vi.fn((target: string) => {
-        if (target === "FoundNote") {
-          return { path: "FoundNote.md", type: "note" };
-        }
-        return undefined;
-      }),
+      findLinkTarget: vi.fn(
+        (target: string): { path: string; type?: "note" | "folder" } | undefined => {
+          if (target === "FoundNote") {
+            return { path: "FoundNote.md", type: "note" };
+          }
+          if (target === "docs/") {
+            return { path: "docs", type: "folder" };
+          }
+          return undefined;
+        },
+      ),
       readFile: vi.fn(async () => "# Hello from FoundNote\nSome body text"),
       onOpenLink: vi.fn(),
     };
@@ -153,6 +158,49 @@ describe("HoverPopoverManager", () => {
 
     const status = document.querySelector(".cm-wikilink-preview-status");
     expect(status?.textContent).toBe("Note not found");
+  });
+
+  it("shows a compact folder label for a folder link — no preview, no error", async () => {
+    manager.show({
+      target: "docs/",
+      anchorEl,
+      event: new MouseEvent("mouseover"),
+    });
+
+    await vi.runAllTimersAsync();
+
+    const popover = document.querySelector(".sat-hover-popover") as HTMLElement;
+    expect(popover.classList.contains("cm-folder-link-popover")).toBe(true);
+    expect(popover.querySelector(".cm-folder-link-badge")?.textContent).toBe(
+      "Folder link",
+    );
+    expect(popover.querySelector(".cm-wikilink-preview-name")?.textContent).toBe(
+      "docs",
+    );
+    // No body, no child editor, and never the "Note not found" error.
+    expect(popover.querySelector(".cm-wikilink-preview-body")).toBeNull();
+    expect(popover.querySelector(".cm-editor")).toBeNull();
+    expect(popover.querySelector(".cm-wikilink-preview-status")).toBeNull();
+    expect(deps.readFile).not.toHaveBeenCalled();
+  });
+
+  it("reveals the folder from the label and dismisses", async () => {
+    manager.show({
+      target: "docs/",
+      anchorEl,
+      event: new MouseEvent("mouseover"),
+    });
+
+    await vi.runAllTimersAsync();
+
+    const revealBtn = document.querySelector(
+      ".cm-folder-link-popover .cm-wikilink-preview-open",
+    ) as HTMLButtonElement;
+    expect(revealBtn).not.toBeNull();
+    revealBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(deps.onOpenLink).toHaveBeenCalledWith("docs/");
+    expect(document.querySelector(".sat-hover-popover")).toBeNull();
   });
 
   it("dismisses after grace timer when leaving anchor and not entering popover", async () => {

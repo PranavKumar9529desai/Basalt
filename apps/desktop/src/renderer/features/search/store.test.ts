@@ -178,8 +178,9 @@ describe("useSearchStore", () => {
       expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
       expect(useSearchStore.getState().switcherQuery).toBe("");
       expect(useSearchStore.getState().switcherSelectedIndex).toBe(0);
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("search_files", {
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("suggest", {
         query: "",
+        mode: "open",
         limit: 20,
       });
       expect(useSearchStore.getState().switcherResults).toEqual([
@@ -205,8 +206,9 @@ describe("useSearchStore", () => {
         file("b.md", "B"),
       ]);
       await useSearchStore.getState().runSwitcher("ab");
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("search_files", {
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("suggest", {
         query: "ab",
+        mode: "open",
         limit: 20,
       });
       expect(useSearchStore.getState().switcherResults).toEqual([
@@ -218,8 +220,9 @@ describe("useSearchStore", () => {
     it("runSwitcher invokes search_files for single-character queries", async () => {
       vi.mocked(invoke).mockResolvedValue([file("r.md", "Rust")]);
       await useSearchStore.getState().runSwitcher("r");
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("search_files", {
+      expect(vi.mocked(invoke)).toHaveBeenCalledWith("suggest", {
         query: "r",
+        mode: "open",
         limit: 20,
       });
       expect(useSearchStore.getState().switcherResults).toEqual([

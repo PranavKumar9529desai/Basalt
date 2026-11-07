@@ -36,6 +36,8 @@ export interface ViewTabInfo {
   renameOnOpen?: boolean;
   /** Whether this tab view is currently deferred until focused. */
   isDeferred?: boolean;
+  /** Opaque viewstate persisted across sessions. */
+  viewState?: unknown;
 }
 
 export interface ViewProps {
