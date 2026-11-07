@@ -28,8 +28,11 @@ work.
    capture via CDP `Page.captureScreenshot`, write WebP + a markdown index, and
    fail `bun run lint` on drift against committed baselines. This is the visual
    gate that contrast math cannot provide.
-2. **`contrastLevel` slider** (−1…+1): shift the ladder's text tiers, expose in
-   Appearance, keep gates at the *minimum* floor so high contrast can only help.
+2. [x] **`contrastLevel`** (Designed / Higher / Highest / Lower): the engine
+   scales each text tier's distance from the canvas (pull 0.65…1.35); the
+   renderer re-derives from the manifest seed and writes inline on `<html>`, so
+   surfaces and accents keep the designed palette. Unit-tested in
+   `settings/lib/contrast-level.test.ts`.
 3. **Bundle Inter Variable + JetBrains Mono** with `@font-face` metric overrides
    (`ascent-override`/`size-adjust`) so macOS/Windows/Linux render identically;
    needs the packaging check (AGENTS §9) before landing.
