@@ -1,7 +1,7 @@
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import { render as peleRender } from "pele";
+import { render as peleRender, enableZoom, type Zoom } from "pele";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
@@ -119,37 +119,52 @@ function stableId(text: string): string {
     .replace(/[^a-zA-Z0-9]/g, "x");
 }
 
+/** Concrete font family stacks for Canvas 2D text measurement. */
+export interface DiagramFontFamily {
+  sans: string;
+  mono: string;
+}
+
+/** Canonical base font stacks matching tokens/base.json for fallback measurement. */
+const CANONICAL_FALLBACK_SANS =
+  'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+const CANONICAL_FALLBACK_MONO =
+  "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace";
+
+function readConcreteFont(
+  style: CSSStyleDeclaration | null,
+  varName: string,
+  fallback: string,
+): string {
+  if (!style) return fallback;
+  const raw = style.getPropertyValue(varName).trim();
+  return raw && !raw.startsWith("var(") ? raw : fallback;
+}
+
 /** Resolves concrete CSS font-family strings for Canvas 2D text measurement.
  *  HTML5 Canvas 2D ctx.font rejects CSS var() expressions and resets to 10px sans-serif.
  *  Supplying concrete font stacks ensures Pele measures text at actual pixel size
  *  so node text wraps accurately and never overflows node boundaries. */
-function resolveDiagramFontFamily(): { sans: string; mono: string } {
-  const fallbackSans =
-    'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, Inter, sans-serif';
-  const fallbackMono =
-    'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-
+export function resolveDiagramFontFamily(): DiagramFontFamily {
   if (typeof document === "undefined" || typeof window === "undefined") {
-    return { sans: fallbackSans, mono: fallbackMono };
+    return { sans: CANONICAL_FALLBACK_SANS, mono: CANONICAL_FALLBACK_MONO };
   }
 
   try {
     const bodyStyle = getComputedStyle(document.body);
-    const rawSans = bodyStyle.getPropertyValue("--sat-font-sans").trim();
-    const sans =
-      rawSans && !rawSans.startsWith("var(")
-        ? rawSans
-        : bodyStyle.fontFamily || fallbackSans;
-
-    const rawMono = bodyStyle.getPropertyValue("--sat-font-mono").trim();
-    const mono =
-      rawMono && !rawMono.startsWith("var(")
-        ? rawMono
-        : fallbackMono;
-
+    const sans = readConcreteFont(
+      bodyStyle,
+      "--sat-font-sans",
+      bodyStyle.fontFamily || CANONICAL_FALLBACK_SANS,
+    );
+    const mono = readConcreteFont(
+      bodyStyle,
+      "--sat-font-mono",
+      CANONICAL_FALLBACK_MONO,
+    );
     return { sans, mono };
   } catch {
-    return { sans: fallbackSans, mono: fallbackMono };
+    return { sans: CANONICAL_FALLBACK_SANS, mono: CANONICAL_FALLBACK_MONO };
   }
 }
 
@@ -162,6 +177,7 @@ class MermaidWidget extends WidgetType {
   private dom: HTMLElement | null = null;
   private view: EditorView | null = null;
   private cacheKey: string;
+  private zoom: Zoom | null = null;
 
   constructor(
     private readonly diagramText: string,
@@ -191,12 +207,20 @@ class MermaidWidget extends WidgetType {
   }
 
   destroy(): void {
+    if (this.zoom) {
+      this.zoom.destroy();
+      this.zoom = null;
+    }
     liveMermaidWidgets.delete(this);
     this.dom = null;
     this.view = null;
   }
 
   refresh(): void {
+    if (this.zoom) {
+      this.zoom.destroy();
+      this.zoom = null;
+    }
     if (!this.dom || !this.dom.isConnected || !this.view) return;
     const currentTrust = isMermaidVaultTrusted();
     const currentTheme = currentMermaidTheme();
@@ -291,6 +315,7 @@ class MermaidWidget extends WidgetType {
       svgWrapper.className = "cm-mermaid-svg";
       svgWrapper.innerHTML = cached;
       container.appendChild(svgWrapper);
+      this.attachZoom(svgWrapper);
       return;
     }
 
@@ -308,6 +333,7 @@ class MermaidWidget extends WidgetType {
       svgWrapper.className = "cm-mermaid-svg";
       svgWrapper.innerHTML = result.svg;
       container.appendChild(svgWrapper);
+      this.attachZoom(svgWrapper);
       return;
     } catch {
       // Pele parse/render failed (e.g. legacy/unsupported syntax) — fall back to async mermaid.js
@@ -388,8 +414,23 @@ class MermaidWidget extends WidgetType {
     }
   }
 
-  /** SVG diagrams are not interactive — let CM6 handle all pointer events. */
-  ignoreEvent(): boolean {
+  private attachZoom(svgWrapper: HTMLElement): void {
+    try {
+      this.zoom?.destroy();
+      this.zoom = enableZoom(svgWrapper, {
+        controls: true,
+      });
+    } catch {
+      // Graceful fallback if DOM is not mounted (e.g. virtualized/test runs)
+    }
+  }
+
+  /** SVG diagrams let CM6 handle pointer events, except for interactive zoom/toggle buttons. */
+  ignoreEvent(event: Event): boolean {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("button") || target?.closest(".pele-zoom")) {
+      return false;
+    }
     return true;
   }
 }
