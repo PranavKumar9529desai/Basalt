@@ -1,6 +1,7 @@
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
+import { render as peleRender } from "pele";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
@@ -249,7 +250,7 @@ class MermaidWidget extends WidgetType {
       container.appendChild(codeBtn);
     }
 
-    // Synchronous fast path: serve cached SVG
+    // Synchronous fast path 1: serve cached SVG
     const cached = svgCache.get(this.cacheKey);
     if (cached) {
       const svgWrapper = document.createElement("div");
@@ -259,7 +260,25 @@ class MermaidWidget extends WidgetType {
       return;
     }
 
-    // Async first-render path
+    // Synchronous fast path 2: render via Pele (Obsidian 1:1 parity, zero-DOM, <1ms)
+    try {
+      const id = `cm-pele-${stableId(this.diagramText)}`;
+      const result = peleRender(this.diagramText, {
+        idPrefix: id,
+        fontFamily: "var(--sat-font-sans, inherit)",
+        fontFamilyMono: "var(--sat-font-mono, monospace)",
+      });
+      svgCache.set(this.cacheKey, result.svg);
+      const svgWrapper = document.createElement("div");
+      svgWrapper.className = "cm-mermaid-svg";
+      svgWrapper.innerHTML = result.svg;
+      container.appendChild(svgWrapper);
+      return;
+    } catch {
+      // Pele parse/render failed (e.g. legacy/unsupported syntax) — fall back to async mermaid.js
+    }
+
+    // Async fallback path (Mermaid.js)
     const placeholder = document.createElement("div");
     placeholder.className = "cm-mermaid-loading";
     placeholder.textContent = "Rendering diagram…";
@@ -267,6 +286,7 @@ class MermaidWidget extends WidgetType {
 
     this.renderAsync(container, placeholder, view, this.cacheKey);
   }
+
   private async renderAsync(
     container: HTMLElement,
     placeholder: HTMLElement,
