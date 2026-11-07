@@ -317,10 +317,15 @@ class MermaidWidget extends WidgetType {
       try {
         const id = `cm-pele-${stableId(this.diagramText)}`;
         const { sans, mono } = resolveDiagramFontFamily();
+        const availableWidth =
+          view.scrollDOM?.clientWidth ||
+          view.dom?.clientWidth ||
+          (typeof window !== "undefined" ? window.innerWidth : 700);
         const mounted = peleMount(svgWrapper, this.diagramText, {
           idPrefix: id,
           fontFamily: sans,
           fontFamilyMono: mono,
+          maxWidth: availableWidth,
           zoom: "auto",
         });
         if (!mounted.error) {
@@ -411,8 +416,14 @@ class MermaidWidget extends WidgetType {
 
   /** SVG diagrams let CM6 handle pointer events, except for interactive zoom/toggle buttons. */
   ignoreEvent(event: Event): boolean {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("button") || target?.closest(".pele-zoom")) {
+    const target = event.target;
+    const el =
+      target instanceof Element
+        ? target
+        : target instanceof Node
+          ? target.parentElement
+          : null;
+    if (el?.closest("button") || el?.closest(".pele-zoom")) {
       return false;
     }
     return true;

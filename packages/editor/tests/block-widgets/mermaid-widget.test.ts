@@ -299,6 +299,42 @@ describe("mermaidBlockSpec", () => {
       expect(height).toBeGreaterThan(250);
     });
 
+    it("ignoreEvent safely handles text nodes without throwing and allows button clicks", () => {
+      const state = EditorState.create({
+        doc: "```mermaid\ngraph TD\n  A-->B\n```",
+        extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
+      });
+      const model = {
+        diagramText: "graph TD\n  A-->B",
+        from: 0,
+        to: 30,
+        inCursor: false,
+        theme: "dark",
+        isTrusted: true,
+      };
+      const widget = mermaidBlockSpec.render!(model, state)!;
+      const container = widget.toDOM({
+        dispatch: vi.fn(),
+        requestMeasure: vi.fn(),
+        state,
+      } as unknown as EditorView);
+
+      // 1. Text node target (e.g. text inside diagram) — must not throw TypeError
+      const textNode = document.createTextNode("A");
+      container.appendChild(textNode);
+      expect(() => widget.ignoreEvent({ target: textNode } as unknown as Event)).not.toThrow();
+      expect(widget.ignoreEvent({ target: textNode } as unknown as Event)).toBe(true);
+
+      // 2. Button target (e.g. code toggle or zoom button) — must return false to allow click
+      const btn = container.querySelector("button")!;
+      expect(btn).not.toBeNull();
+      expect(widget.ignoreEvent({ target: btn } as unknown as Event)).toBe(false);
+
+      // 3. Child inside button (e.g. SVG path or text in button) — must resolve parent button
+      const btnChild = btn.firstElementChild ?? btn;
+      expect(widget.ignoreEvent({ target: btnChild } as unknown as Event)).toBe(false);
+    });
+
     it("renders .is-guarded banner when vault is untrusted", () => {
       const state = EditorState.create({
         doc: "```mermaid\ngraph TD\n  A-->B\n```",

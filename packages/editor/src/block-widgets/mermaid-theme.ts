@@ -71,10 +71,25 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     outlineOffset: "1px",
   },
   ".cm-mermaid-svg": {
+    position: "relative",
     display: "block",
     maxWidth: "100%",
     height: "auto",
     overflow: "hidden",
+  },
+  ".cm-mermaid-svg > div": {
+    background: "var(--sat-surface-2) !important",
+    border: "1px solid var(--sat-layout-border) !important",
+    borderRadius: "var(--sat-radius-sm, 4px) !important",
+    color: "var(--sat-text-primary) !important",
+    boxShadow: "var(--sat-shadow-md)",
+    zIndex: "10",
+  },
+  ".cm-mermaid-svg > div button": {
+    color: "var(--sat-text-primary) !important",
+  },
+  ".cm-mermaid-svg > div button:hover": {
+    background: "var(--sat-surface-3) !important",
   },
   // The SVG element itself must also be constrained — Mermaid sometimes sets
   // an explicit width attribute on the <svg> that overrides CSS max-width
