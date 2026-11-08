@@ -15,9 +15,12 @@ const TAG_RE = /#([a-zA-Z][a-zA-Z0-9/_-]*)/g;
 export const INLINE_MARKS_THEME = EditorView.baseTheme({
   ".cm-live-inline-code": {
     fontFamily: "var(--sat-font-mono)",
-    backgroundColor: "var(--sat-editor-inline-bg, var(--sat-surface-2))",
+    // One step below body size, the same box the fenced block uses, and a
+    // padding that scales with the glyphs rather than the root font.
+    fontSize: "0.875em",
+    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
     borderRadius: "var(--sat-radius-sm, 4px)",
-    padding: "0.1rem 0.35rem",
+    padding: "0.15em 0.3em",
   },
   ".cm-live-wikilink": {
     color: "var(--sat-editor-accent, var(--sat-accent-primary))",

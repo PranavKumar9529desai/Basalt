@@ -69,7 +69,7 @@
     "h6Weight": "600",
     "h6LineHeight": "{type.leadingNormal}",
     "h6LetterSpacing": "0em",
-    "codeStrip": "calc(var(--sat-editor-line-height) * 1.5em)",
+    "codeStrip": "calc(var(--sat-type-leading-normal) * 1em)",
     "delimiter": "{text.faint}",
     "gutterGap": "8px"
   },

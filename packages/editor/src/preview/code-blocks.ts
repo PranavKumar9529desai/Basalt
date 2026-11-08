@@ -129,7 +129,7 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     fontSize: "0.875em",
     lineHeight: "1.5",
     paddingInlineStart: "16px",
-    paddingInlineEnd: "16px",
+    paddingInlineEnd: "0",
     direction: "ltr",
     tabSize: 4,
   },
@@ -139,11 +139,11 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // Declared BEFORE begin so a single-line block (which carries both begin and
   // end) resolves its height from the begin rule below.
   ".cm-line.cm-live-code-end": {
-    borderBottomLeftRadius: "6px",
-    borderBottomRightRadius: "6px",
+    borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
     backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
     paddingInlineStart: "16px",
-    paddingInlineEnd: "16px",
+    paddingInlineEnd: "0",
   },
   // Begin (top) strip: fixed height so the code block's top edge is invariant
   // whether the caret is inside (raw fence sits in the reserved strip) or
@@ -151,14 +151,14 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   ".cm-line.cm-live-code-begin": {
     position: "relative",
     height: "var(--sat-editor-code-strip, 2.25em)",
-    borderTopLeftRadius: "6px",
-    borderTopRightRadius: "6px",
+    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
     backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
     paddingInlineStart: "16px",
-    paddingInlineEnd: "16px",
+    paddingInlineEnd: "0",
   },
   ".cm-line.cm-live-code-begin.cm-line.cm-live-code-end": {
-    borderRadius: "6px",
+    borderRadius: "var(--sat-radius-sm, 4px)",
   },
   ".cm-code-header": {
     position: "absolute",
@@ -171,8 +171,8 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     justifyContent: "space-between",
     padding: "0 12px",
     backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
-    borderTopLeftRadius: "6px",
-    borderTopRightRadius: "6px",
+    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
     userSelect: "none",
     pointerEvents: "none",
     zIndex: 1,
