@@ -72,6 +72,16 @@ describe("editor:find / editor:replace", () => {
     expect(document.activeElement).toBe(replace);
   });
 
+  it("find stays executable while its own panel has focus", () => {
+    expect(commandService.execute("editor:find")).toBe(true);
+    const input = view.dom.querySelector<HTMLInputElement>(".basalt-find-input");
+    expect(input).not.toBeNull();
+    input?.focus();
+
+    expect(commandService.execute("editor:find")).toBe(true);
+    expect(document.activeElement).toBe(input);
+  });
+
   it("keybinding manifest: Cmd+F → editor:find when editor focused", () => {
     const binding = keybindingService.bindingForCommand("editor:find");
     expect(binding?.key).toBe("CmdOrCtrl+F");

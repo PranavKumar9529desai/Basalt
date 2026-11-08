@@ -262,6 +262,9 @@ export function createEditorExtensionGroups(
       findModeField,
       unfoldOnSearchSelection,
       search({ top: true, createPanel: createFindPanel }),
+      // Shared by edit AND reading mode: the input group is swapped out in
+      // reading mode, which would otherwise drop F3 / Mod-G / Escape.
+      keymap.of(searchKeymap),
       SEARCH_PANEL_THEME,
       // Invisible and control character guard (Obsidian CM6 parity)
       highlightSpecialChars(),
@@ -290,18 +293,16 @@ export function createEditorExtensionGroups(
       // 3. Outliner list operations (outlinerKeymap: Tab/Shift-Tab/Mod-Shift-Arrows/Alt-Arrows/Mod-Enter in lists)
       // 4. Multi-character markdown pair deletion (markdownPairDeletionKeymap: Backspace in **|**, ~~|~~, ==|==)
       // 5. Paired bracket deletion (closeBracketsKeymap)
-      // 6. Search and multi-cursor (searchKeymap: Mod-d selectNextOccurrence, findNext, gotoLine)
-      // 7. Undo/redo history (historyKeymap)
-      // 8. Markdown list continuation and deletion (markdownKeymap)
-      // 9. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
-      // 10. Tab/Shift-Tab indentation outside tables (indentWithTab)
+      // 6. Undo/redo history (historyKeymap)
+      // 7. Markdown list continuation and deletion (markdownKeymap)
+      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
+      // 9. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
         ...tableNavigationKeymap,
         ...outlinerKeymap,
         ...markdownPairDeletionKeymap,
         ...closeBracketsKeymap,
-        ...searchKeymap,
         ...historyKeymap,
         ...markdownKeymap,
         ...defaultKeymap,

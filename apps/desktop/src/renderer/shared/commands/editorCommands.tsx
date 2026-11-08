@@ -204,6 +204,8 @@ keybindingService.registerAction("renameActiveNote", renameActiveNote);
 interface CommandGuardOptions {
   /** Available in reading (preview) mode. */
   allowPreview?: boolean;
+  /** Available while the find panel has focus (its own commands only). */
+  allowFindPanel?: boolean;
 }
 
 /**
@@ -232,7 +234,7 @@ function isEditorCommandAvailable(
   if (activeEl.closest?.('[role="combobox"], [data-palette], [data-command-palette]')) {
     return true;
   }
-  if (activeEl.closest?.(".basalt-find")) return false;
+  if (activeEl.closest?.(".basalt-find")) return options.allowFindPanel === true;
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
     return false;
   }
@@ -832,12 +834,16 @@ const editorCommands: EditorCommandDef[] = [
     },
   },
 ];
+/** Find/replace must stay reachable while their own panel has focus. */
+const FIND_COMMANDS = new Set(["editor:find", "editor:replace"]);
+
 const commands = editorCommands.map((cmd) => ({
   ...cmd,
   checkCallback: (checking = true) =>
     isEditorCommandAvailable(
       {
         allowPreview: cmd.allowPreview,
+        allowFindPanel: FIND_COMMANDS.has(cmd.id),
       },
       checking,
     ),

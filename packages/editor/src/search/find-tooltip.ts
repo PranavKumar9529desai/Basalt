@@ -2,6 +2,11 @@
  * Token-themed hover label for find-panel icon buttons. The browser's native
  * `title` bubble ignores the app theme and duplicates the ARIA label, so the
  * panel renders its own fixed-position label instead.
+ *
+ * Styling is inline and the node lives on `document.body` on purpose:
+ * `EditorView.baseTheme` scopes its selectors under the editor root, and the
+ * panel's `overflow: hidden` would clip a child tooltip. Both constraints
+ * disappear only by escaping the editor subtree.
  */
 const TOOLTIP_GAP = 6;
 

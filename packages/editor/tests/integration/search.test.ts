@@ -130,6 +130,20 @@ describe("find panel", () => {
     expect(view.state.doc.toString()).toBe("alpha beta alpha\nfrontmatter alpha");
   });
 
+  it("keeps replace focus when Cmd+H is pressed on an already-open panel", async () => {
+    const { view } = buildView("alpha beta alpha");
+    openFind(view, "find");
+    type(searchInput(view), "alpha");
+    await Promise.resolve();
+
+    openFind(view, "replace");
+
+    const replace = panel(view).querySelector<HTMLElement>(".basalt-find-replace");
+    expect(replace?.hidden).toBe(false);
+    expect(document.activeElement).toBe(replaceInput(view));
+    expect(searchInput(view).value).toBe("alpha");
+  });
+
   it("shows an invalid-pattern state and disables navigation", () => {
     const { view } = buildView("alpha");
     openFind(view);
@@ -188,7 +202,7 @@ describe("find panel", () => {
   });
 
   it("reading mode keeps find and omits replace", async () => {
-    const { view } = buildView("# Title\ncontent", true);
+    const { view } = buildView("# Title\ncontent content", true);
     openFind(view);
 
     expect(panel(view).querySelector(".basalt-find-replace")).toBeNull();
@@ -196,7 +210,15 @@ describe("find panel", () => {
 
     type(searchInput(view), "content");
     await Promise.resolve();
-    expect(counterText(view)).toBe("1 / 1");
+    expect(counterText(view)).toBe("1 / 2");
+
+    // searchKeymap lives in the shared base group, so F3 navigates in reading
+    // mode too (the input group is swapped out there).
+    const first = view.state.selection.main.from;
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "F3", bubbles: true, cancelable: true }),
+    );
+    expect(view.state.selection.main.from).toBeGreaterThan(first);
 
     closeSearchPanel(view);
   });

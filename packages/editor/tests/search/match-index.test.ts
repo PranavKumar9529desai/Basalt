@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SearchQuery } from "@codemirror/search";
 import { EditorState } from "@codemirror/state";
 import {
@@ -95,16 +95,21 @@ describe("scanMatches", () => {
     expect(index.ranges.map((range) => range.from)).toEqual([39_990, 79_996]);
   });
 
-  it("cancels a large-document scan before it reports", async () => {
-    const doc = "x".repeat(39_990) + "needle" + "x".repeat(120_000);
-    let calls = 0;
-    const handle = scanMatches(state(doc), new SearchQuery({ search: "needle" }), {
-      onMatches: () => {
-        calls += 1;
-      },
-    });
-    handle.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(calls).toBe(0);
+  it("cancels a large-document scan before it reports", () => {
+    vi.useFakeTimers();
+    try {
+      const doc = "x".repeat(39_990) + "needle" + "x".repeat(120_000);
+      let calls = 0;
+      const handle = scanMatches(state(doc), new SearchQuery({ search: "needle" }), {
+        onMatches: () => {
+          calls += 1;
+        },
+      });
+      handle.cancel();
+      vi.runAllTimers();
+      expect(calls).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

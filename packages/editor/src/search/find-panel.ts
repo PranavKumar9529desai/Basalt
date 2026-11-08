@@ -48,8 +48,8 @@ export class FindPanel implements Panel {
   private readonly tooltip = new FindTooltip();
 
   private query: SearchQuery;
-  /** Search-affecting fields only: replace-text edits must not rescan. */
-  private queryKey: string;
+  /** Last scanned search fields: replace-text edits must not rescan. */
+  private scannedSearch: SearchFields;
   private matches: MatchRange[] = [];
   private truncated = false;
   private scan: MatchScan | undefined;
@@ -69,7 +69,7 @@ export class FindPanel implements Panel {
   constructor(private readonly view: EditorView) {
     const state = view.state;
     this.query = getSearchQuery(state);
-    this.queryKey = searchKeyOf(this.query);
+    this.scannedSearch = searchFieldsOf(this.query);
     this.caseSensitive = this.query.caseSensitive;
     this.wholeWord = this.query.wholeWord;
     this.regexp = this.query.regexp;
@@ -176,9 +176,9 @@ export class FindPanel implements Panel {
           if (effect.is(setSearchQuery)) {
             this.query = effect.value;
             this.syncFromQuery();
-            const key = searchKeyOf(this.query);
-            if (key !== this.queryKey) {
-              this.queryKey = key;
+            const fields = searchFieldsOf(this.query);
+            if (!sameSearchFields(fields, this.scannedSearch)) {
+              this.scannedSearch = fields;
               this.startScan();
             }
           } else if (effect.is(setFindMode) && this.replaceRow) {
@@ -393,6 +393,7 @@ export class FindPanel implements Panel {
       this.replaceInput?.select();
     } else if (!open) {
       this.searchInput.focus();
+      this.searchInput.select();
     }
   }
 
@@ -487,8 +488,29 @@ export class FindPanel implements Panel {
   }
 }
 
-function searchKeyOf(query: SearchQuery): string {
-  return `${query.regexp ? 1 : 0}${query.caseSensitive ? 1 : 0}${query.wholeWord ? 1 : 0}:${query.search}`;
+interface SearchFields {
+  search: string;
+  caseSensitive: boolean;
+  wholeWord: boolean;
+  regexp: boolean;
+}
+
+function searchFieldsOf(query: SearchQuery): SearchFields {
+  return {
+    search: query.search,
+    caseSensitive: query.caseSensitive,
+    wholeWord: query.wholeWord,
+    regexp: query.regexp,
+  };
+}
+
+function sameSearchFields(a: SearchFields, b: SearchFields): boolean {
+  return (
+    a.search === b.search &&
+    a.caseSensitive === b.caseSensitive &&
+    a.wholeWord === b.wholeWord &&
+    a.regexp === b.regexp
+  );
 }
 
 export function createFindPanel(view: EditorView): Panel {

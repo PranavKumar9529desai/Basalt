@@ -4,7 +4,13 @@
  * layer share one behaviour: an active editor selection pre-fills the query on
  * every open (Chrome/Obsidian convention), otherwise the previous query stays.
  */
-import { getSearchQuery, openSearchPanel, SearchQuery, setSearchQuery } from "@codemirror/search";
+import {
+  getSearchQuery,
+  openSearchPanel,
+  SearchQuery,
+  searchPanelOpen,
+  setSearchQuery,
+} from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
 import { setFindMode, type FindMode } from "./find-state";
 
@@ -27,11 +33,16 @@ export function openFind(view: EditorView, mode: FindMode = "find"): boolean {
     replace: previous.replace,
   });
 
+  const alreadyOpen = searchPanelOpen(view.state);
   view.dispatch({
     effects: [
       setFindMode.of(mode),
       ...(query.eq(previous) ? [] : [setSearchQuery.of(query)]),
     ],
   });
-  return openSearchPanel(view);
+
+  // Re-opening a live panel is handled by the panel's mode effect. Calling
+  // `openSearchPanel` here would re-seed the query from the selection and
+  // steal focus back from the replace field.
+  return alreadyOpen ? true : openSearchPanel(view);
 }
