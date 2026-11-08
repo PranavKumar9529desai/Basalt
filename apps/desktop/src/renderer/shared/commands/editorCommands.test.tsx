@@ -49,22 +49,24 @@ describe("editor:find / editor:replace", () => {
     useTabsStore.setState({ tabs: {}, root: undefined, activePaneId: undefined });
   });
 
-  it("editor:find opens the search panel on the active editor", () => {
+  it("editor:find opens the find-only panel on the active editor", () => {
     expect(resolveActiveController()?.getView()).toBe(view);
-    expect(view.dom.querySelector(".cm-search")).toBeNull();
+    expect(view.dom.querySelector(".basalt-find")).toBeNull();
 
     commandService.execute("editor:find");
 
-    expect(view.dom.querySelector(".cm-search")).not.toBeNull();
+    const panel = view.dom.querySelector<HTMLDivElement>(".basalt-find");
+    expect(panel).not.toBeNull();
+    expect(panel?.querySelector<HTMLElement>(".basalt-find-replace")?.hidden).toBe(true);
   });
 
-  it("editor:replace opens the panel and focuses the replace field", () => {
+  it("editor:replace opens the panel with the replace row revealed and focused", () => {
     commandService.execute("editor:replace");
 
-    const panel = view.dom.querySelector<HTMLDivElement>(".cm-search");
+    const panel = view.dom.querySelector<HTMLDivElement>(".basalt-find");
     expect(panel).not.toBeNull();
     const replace = panel?.querySelector<HTMLInputElement>(
-      'input[name="replace"]',
+      '.basalt-find-input[name="replace"]',
     );
     expect(replace).not.toBeNull();
     expect(document.activeElement).toBe(replace);

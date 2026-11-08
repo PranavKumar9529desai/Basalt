@@ -281,6 +281,9 @@
   --sat-callout-quote-bg: color-mix(in srgb, var(--sat-text-muted) 8%, transparent);
   --sat-callout-quote-border: var(--sat-text-muted);
   --sat-callout-quote-icon: var(--sat-text-muted);
+  --sat-find-match: color-mix(in srgb, var(--sat-accent-fill) 24%, transparent);
+  --sat-find-match-active: color-mix(in srgb, var(--sat-accent-fill) 44%, transparent);
+  --sat-find-match-active-border: var(--sat-accent-primary);
   /* shadcn bridge vars */
   --background: var(--sat-surface-1);
   --foreground: var(--sat-text-primary);
@@ -439,6 +442,7 @@
   --sat-callout-example-icon: var(--sat-accent-purple);
   --sat-callout-quote-border: var(--sat-text-muted);
   --sat-callout-quote-icon: var(--sat-text-muted);
+  --sat-find-match-active-border: var(--sat-accent-primary);
 }
 
 

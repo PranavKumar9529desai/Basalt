@@ -45,6 +45,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "parsePluginExtension",
   "isPointInsideSelection",
   "linkHoverPlugin",
+  "openFind",
   "pluginBlockWidgetSpec",
   "readingExtensions",
   "readingModeExtras",

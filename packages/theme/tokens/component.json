@@ -245,5 +245,10 @@
       "border": "{text.muted}",
       "icon": "{text.muted}"
     }
+  },
+  "find": {
+    "match": "color-mix(in srgb, var(--sat-accent-fill) 24%, transparent)",
+    "matchActive": "color-mix(in srgb, var(--sat-accent-fill) 44%, transparent)",
+    "matchActiveBorder": "{accent.primary}"
   }
 }

@@ -60,6 +60,9 @@ import {
 } from "./editor-settings";
 import { BASE_EDITOR_THEME } from "./styling/base";
 import { SEARCH_PANEL_THEME } from "./styling/search-panel";
+import { createFindPanel } from "./search/find-panel";
+import { findModeField } from "./search/find-state";
+import { unfoldOnSearchSelection } from "./search/find-unfold";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import { clickableLinksPlugin } from "./syntax/wiki-links";
 import { linkHoverPlugin } from "./syntax/link-hover-plugin";
@@ -254,8 +257,11 @@ export function createEditorExtensionGroups(
       ...foldIndicatorExtension,
       keymap.of(foldKeymap),
       // Find & Replace (Cmd+F / Cmd+H): panel lives outside the mode
-      // compartment so it works in edit AND reading mode.
-      search({ top: true }),
+      // compartment so it works in edit AND reading mode. The engine is
+      // @codemirror/search; only its panel UI is replaced.
+      findModeField,
+      unfoldOnSearchSelection,
+      search({ top: true, createPanel: createFindPanel }),
       SEARCH_PANEL_THEME,
       // Invisible and control character guard (Obsidian CM6 parity)
       highlightSpecialChars(),

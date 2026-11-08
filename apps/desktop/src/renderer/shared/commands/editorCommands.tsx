@@ -25,7 +25,6 @@ import {
   toggleComment,
 } from "@codemirror/commands";
 import {
-  openSearchPanel,
   selectNextOccurrence,
   selectSelectionMatches,
 } from "@codemirror/search";
@@ -37,7 +36,7 @@ import {
   syntaxTree,
   unfoldAll,
 } from "@codemirror/language";
-import { targetFromWikiLinkNode } from "@workspace/editor";
+import { openFind, targetFromWikiLinkNode } from "@workspace/editor";
 import {
   IconBold,
   IconClearFormatting,
@@ -233,7 +232,7 @@ function isEditorCommandAvailable(
   if (activeEl.closest?.('[role="combobox"], [data-palette], [data-command-palette]')) {
     return true;
   }
-  if (activeEl.closest?.(".cm-search")) return false;
+  if (activeEl.closest?.(".basalt-find")) return false;
   if (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA") {
     return false;
   }
@@ -589,7 +588,7 @@ const editorCommands: EditorCommandDef[] = [
     icon: <IconSearch size={16} />,
     callback: () => {
       const view = getActiveView();
-      if (view) openSearchPanel(view);
+      if (view) openFind(view, "find");
     },
   },
   {
@@ -600,13 +599,7 @@ const editorCommands: EditorCommandDef[] = [
     callback: () => {
       const view = getActiveView();
       if (!view) return;
-      // The default panel hosts find + replace; focus the replace field.
-      openSearchPanel(view);
-      const replace = view.dom.querySelector<HTMLInputElement>(
-        '.cm-search input[name="replace"]',
-      );
-      replace?.focus();
-      replace?.select();
+      openFind(view, "replace");
     },
   },
   {

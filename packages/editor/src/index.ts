@@ -33,6 +33,7 @@ export {
   readingExtensions,
   readingModeExtras,
 } from "./editor";
+export { openFind } from "./search/find-commands";
 export type { LinkHoverTarget } from "./types";
 export { linkHoverPlugin } from "./syntax/link-hover-plugin";
 
