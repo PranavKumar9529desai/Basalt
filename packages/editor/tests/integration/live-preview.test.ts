@@ -57,16 +57,18 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report).toHaveMark(4, 5, "cm-live-list-bullet");
   });
 
-  it("renders a code header only when the caret is outside the block (live)", () => {
+  it("hides the fence text and floats the flair only when the caret is outside (live)", () => {
     const doc = "before\n```js\ncode\n```";
     const { report } = testMarkdownFixture(doc, { selection: 0 }); // caret in "before"
-    expect(report).toHaveReplace(7, 12, "CodeHeaderWidget");
+    expect(report).toHaveMark(7, 12, "cm-live-hide");
+    expect(report).toHaveReplace(12, 12, "CodeFlairWidget");
   });
 
   it("keeps a fenced block raw when the caret is inside it (live reveal)", () => {
     const doc = "```js\ncode\n```";
     const { report } = testMarkdownFixture(doc, { selection: 5 }); // caret inside
-    expect(report.replaces.some((r) => r.widget === "CodeHeaderWidget")).toBe(
+    expect(report.marks.some((m) => m.class === "cm-live-hide")).toBe(false);
+    expect(report.replaces.some((r) => r.widget === "CodeFlairWidget")).toBe(
       false,
     );
   });
@@ -89,7 +91,7 @@ describe("live-preview full pipeline — reading mode (never raw)", () => {
       renderMode: "reading",
       selection: 5,
     });
-    expect(report).toHaveReplace(0, 5, "CodeHeaderWidget");
+    expect(report).toHaveReplace(5, 5, "CodeFlairWidget");
   });
 
   it("renders a callout header with the caret off the first line (reading)", () => {

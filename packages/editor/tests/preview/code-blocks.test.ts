@@ -1,6 +1,6 @@
 /**
  * Tier 2 — preview handler tests for `src/preview/code-blocks.ts`
- * (`handleCodeBlockNode`, `CodeHeaderWidget`, `CodeFooterWidget`).
+ * (`handleCodeBlockNode`, `CodeFlairWidget`).
  *
  * Behavior contract (from source; values pinned from real Lezer trees):
  *  - Typed Basalt blocks (`DqlQuery`) and FencedCode with a Basalt info tag
@@ -12,9 +12,12 @@
  *    line carries the base `cm-live-code`; the first line additionally gets
  *    `cm-live-code-begin`, the last `cm-live-code-end`, and a single-line block
  *    gets `cm-live-code-begin` + `cm-live-code-end`. Returns `true`.
- *  - Header/footer widgets are added ONLY when there is no cursor inside the
- *    block. `hasCursor` requires renderModeFacet === "live" AND the head inside
- *    [node.from..node.to]; in reading mode the widgets always render.
+ *  - With no cursor inside the block, the fence text on both fence lines is
+ *    concealed with `cm-live-hide` marks and one `CodeFlairWidget` is placed at
+ *    the end of the opening line. The fence LINES stay, which is what keeps the
+ *    block's height identical between caret states.
+ *    `hasCursor` requires renderModeFacet === "live" AND the head inside
+ *    [node.from..node.to]; in reading mode the chrome always renders.
  */
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
@@ -26,8 +29,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { describe, expect, it } from "vitest";
 import {
-  CodeFooterWidget,
-  CodeHeaderWidget,
+  CodeFlairWidget,
   handleCodeBlockNode,
 } from "../../src/preview/code-blocks";
 import { renderModeFacet } from "../../src/preview/render-mode";
@@ -96,7 +98,14 @@ function invoke(
     ctx,
     c,
   );
-  return { handled, ranges, lines: c.lines, replaces: c.replaces };
+  return {
+    handled,
+    ranges,
+    lines: c.lines,
+    marks: c.marks,
+    replaces: c.replaces,
+    points: c.points,
+  };
 }
 
 describe("handleCodeBlockNode — FencedCode (js)", () => {
@@ -112,29 +121,34 @@ describe("handleCodeBlockNode — FencedCode (js)", () => {
     ]);
   });
 
-  it("does not render header/footer when the cursor is inside (live mode)", () => {
+  it("adds no chrome when the cursor is inside (live mode)", () => {
     const doc = "```js\ncode\n```";
-    const { replaces } = invoke(doc, 5, "FencedCode");
-    expect(replaces).toHaveLength(0);
+    const { marks, points } = invoke(doc, 5, "FencedCode");
+    expect(marks).toHaveLength(0);
+    expect(points).toHaveLength(0);
   });
 
-  it("renders header/footer when the cursor is outside (live mode)", () => {
+  it("conceals both fence lines and floats one flair when the cursor is outside", () => {
     const doc = "before\n```js\ncode\n```\nafter";
-    // FencedCode node spans the ```js ... ``` block; cursor on "after" is outside
-    const { replaces } = invoke(doc, doc.length - 1, "FencedCode");
-    expect(replaces).toHaveLength(2);
-    expect(replaces[0].widget).toBeInstanceOf(CodeHeaderWidget);
-    expect(replaces[1].widget).toBeInstanceOf(CodeFooterWidget);
+    const { marks, points } = invoke(doc, doc.length - 1, "FencedCode");
+    // opening fence line (7..12) and closing fence line (18..21)
+    expect(marks).toEqual([
+      { from: 7, to: 12, className: "cm-live-hide" },
+      { from: 18, to: 21, className: "cm-live-hide" },
+    ]);
+    expect(points).toHaveLength(1);
+    expect(points[0].pos).toBe(12);
+    expect(points[0].widget).toBeInstanceOf(CodeFlairWidget);
   });
 
-  it("renders header/footer in reading mode even with the cursor inside", () => {
+  it("adds chrome in reading mode even with the cursor inside", () => {
     const doc = "```js\ncode\n```";
-    const { replaces } = invoke(doc, 5, "FencedCode", [
+    const { marks, points } = invoke(doc, 5, "FencedCode", [
       renderModeFacet.of("reading"),
     ]);
-    expect(replaces.length).toBeGreaterThan(0);
-    expect(replaces[0].widget).toBeInstanceOf(CodeHeaderWidget);
-    expect(replaces[1].widget).toBeInstanceOf(CodeFooterWidget);
+    expect(marks).toHaveLength(2);
+    expect(points).toHaveLength(1);
+    expect(points[0].widget).toBeInstanceOf(CodeFlairWidget);
   });
 });
 
@@ -230,27 +244,24 @@ describe("code-block box — constant height invariant", () => {
     expect(codeLineClasses(12)).toHaveLength(3);
   });
 
-  it("still reveals the header/footer chrome only when the caret is outside (live)", () => {
+  it("floats the flair only when the caret is outside (live)", () => {
     const outside = testMarkdownFixture(doc, { selection: 0 });
     const inside = testMarkdownFixture(doc, { selection: 12 });
     expect(
-      outside.report.replaces.filter((r) => r.widget === "CodeHeaderWidget"),
+      outside.report.replaces.filter((r) => r.widget === "CodeFlairWidget"),
     ).toHaveLength(1);
     expect(
-      outside.report.replaces.filter((r) => r.widget === "CodeFooterWidget"),
-    ).toHaveLength(1);
-    expect(
-      inside.report.replaces.some((r) => r.widget === "CodeHeaderWidget"),
+      inside.report.replaces.some((r) => r.widget === "CodeFlairWidget"),
     ).toBe(false);
   });
 
-  it("forces chrome in reading mode even with the caret inside the block", () => {
+  it("forces the flair in reading mode even with the caret inside the block", () => {
     const reading = testMarkdownFixture(doc, {
       renderMode: "reading",
       selection: 12,
     });
     expect(
-      reading.report.replaces.some((r) => r.widget === "CodeHeaderWidget"),
+      reading.report.replaces.some((r) => r.widget === "CodeFlairWidget"),
     ).toBe(true);
   });
 });

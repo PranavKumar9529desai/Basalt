@@ -9,7 +9,7 @@ import {
   isBasaltFenceTag,
 } from "../syntax/fenced-blocks";
 
-export class CodeHeaderWidget extends WidgetType {
+export class CodeFlairWidget extends WidgetType {
   constructor(
     private readonly lang: string,
     private readonly codeFrom: number,
@@ -17,34 +17,40 @@ export class CodeHeaderWidget extends WidgetType {
   ) {
     super();
   }
-  eq(other: CodeHeaderWidget) {
-    return other.lang === this.lang;
-  }
 
-  get estimatedHeight(): number {
-    return 36;
+  eq(other: CodeFlairWidget) {
+    return other.lang === this.lang && other.codeTo === this.codeTo;
   }
 
   toDOM(view: EditorView) {
-    const container = document.createElement("div");
-    container.className = "cm-code-header";
+    // A span pinned to the fence line's corner: it floats, so it contributes
+    // no height and cannot change the block's size between caret states.
+    const flair = document.createElement("span");
+    flair.className = "cm-code-flair";
+    flair.contentEditable = "false";
+    flair.title = "Copy";
 
-    const langSpan = document.createElement("span");
-    langSpan.className = "cm-code-lang-tag";
-    langSpan.textContent = this.lang;
-    container.appendChild(langSpan);
+    const icon = document.createElement("span");
+    icon.className = "cm-code-flair-icon";
+    const copyIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+    icon.innerHTML = copyIcon;
+    flair.appendChild(icon);
 
-    const copyBtn = document.createElement("button");
-    copyBtn.className = "cm-code-copy-btn";
-    copyBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> Copy`;
+    if (this.lang) {
+      const label = document.createElement("span");
+      label.className = "cm-code-flair-lang";
+      label.textContent = this.lang;
+      flair.appendChild(label);
+    }
 
-    copyBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    flair.addEventListener("mousedown", (event) => event.preventDefault());
+    flair.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
 
       let fullText = "";
       try {
-        const pos = view.posAtDOM(container);
+        const pos = view.posAtDOM(flair);
         const tree = syntaxTree(view.state);
         let node: SyntaxNode | null = tree.resolveInner(pos, 1);
         while (node && node.name !== "FencedCode" && node.parent) {
@@ -54,74 +60,42 @@ export class CodeHeaderWidget extends WidgetType {
           fullText = view.state.doc.sliceString(node.from, node.to);
         }
       } catch {
-        // Fallback for detached or mock environments
+        // Detached or mock environment: fall back to the recorded range.
       }
-
       if (!fullText) {
         fullText = view.state.doc.sliceString(this.codeFrom, this.codeTo);
       }
 
       const lines = fullText.split("\n");
-      if (lines.length >= 2) {
-        const innerCode = lines.slice(1, -1).join("\n");
-        navigator.clipboard
-          .writeText(innerCode)
-          .then(() => {
-            const originalHtml = copyBtn.innerHTML;
-            copyBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Copied!`;
-            setTimeout(() => {
-              copyBtn.innerHTML = originalHtml;
-            }, 2000);
-          })
-          .catch(() => {
-            // Clipboard write failed (permissions, HTTPS, or host policy).
-            // Fallback: restore original button and briefly show a fallback indicator.
-            const originalHtml = copyBtn.innerHTML;
-            copyBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg> Failed`;
-            setTimeout(() => {
-              copyBtn.innerHTML = originalHtml;
-            }, 2000);
-          });
-      }
+      const body = lines.length >= 2 ? lines.slice(1, -1).join("\n") : fullText;
+      const restore = () => {
+        flair.classList.remove("is-copied", "is-failed");
+        icon.innerHTML = copyIcon;
+      };
+      navigator.clipboard
+        .writeText(body)
+        .then(() => {
+          flair.classList.add("is-copied");
+          setTimeout(restore, 1500);
+        })
+        .catch(() => {
+          flair.classList.add("is-failed");
+          setTimeout(restore, 1500);
+        });
     });
 
-    container.contentEditable = "false";
-    container.appendChild(copyBtn);
-    return container;
+    return flair;
   }
 
   ignoreEvent() {
-    return true;
+    return false;
   }
 }
-
-export class CodeFooterWidget extends WidgetType {
-  eq() {
-    return true;
-  }
-  toDOM() {
-    // The end strip's fixed height comes from `.cm-live-code-end`, not this
-    // widget — this node only hides the closing fence text when the chrome is
-    // shown, so it contributes no height of its own.
-    const div = document.createElement("div");
-    div.className = "cm-code-footer";
-    div.setAttribute("aria-hidden", "true");
-    return div;
-  }
-  ignoreEvent() {
-    return true;
-  }
-}
-
-const codeFooterWidget = new CodeFooterWidget();
 
 export const CODE_BLOCKS_THEME = EditorView.baseTheme({
-  // Obsidian-style invariant-height box: the whole block background is painted
-  // with per-line begin/mid/end classes that are present in BOTH caret states,
-  // and the begin/end lines are pinned to a fixed strip height. The header and
-  // footer chrome is absolutely positioned so it never consumes line height.
-  // Together this makes the block's total height identical whether the caret is
-  // inside (raw source) or outside (chrome) — no layout jump on reveal.
+  // The block is painted per line; only the outer corners are rounded. No rule
+  // here reserves height, so the block is the same size whether the fence text
+  // is concealed or shown.
   ".cm-line.cm-live-code": {
     backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
     fontFamily:
@@ -132,81 +106,59 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     paddingInlineEnd: "0",
     direction: "ltr",
     tabSize: 4,
+    // A fence line whose text is concealed has no content left; without a
+    // floor the line collapses and the block loses exactly one line.
+    minHeight: "1.5em",
   },
-  // End (bottom) strip: rounded bottom corners. No fixed height — this line is
-  // a normal line in both caret states (raw closing fence when editing, empty
-  // footer widget when the chrome is shown), so its height is already invariant.
-  // Declared BEFORE begin so a single-line block (which carries both begin and
-  // end) resolves its height from the begin rule below.
+  ".cm-line.cm-live-code-begin": {
+    position: "relative",
+    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
+  },
   ".cm-line.cm-live-code-end": {
     borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
     borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
-    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
-    paddingInlineStart: "16px",
-    paddingInlineEnd: "0",
-  },
-  // Begin (top) strip: fixed height so the code block's top edge is invariant
-  // whether the caret is inside (raw fence sits in the reserved strip) or
-  // outside (header bar overlays it). This is what prevents the height jump.
-  ".cm-line.cm-live-code-begin": {
-    position: "relative",
-    height: "var(--sat-editor-code-strip, 2.25em)",
-    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
-    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
-    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
-    paddingInlineStart: "16px",
-    paddingInlineEnd: "0",
   },
   ".cm-line.cm-live-code-begin.cm-line.cm-live-code-end": {
     borderRadius: "var(--sat-radius-sm, 4px)",
   },
-  ".cm-code-header": {
+  // Copy flair: a floating span on the opening fence line. Absolute positioning
+  // keeps it out of layout, so it can neither change the block's height nor be
+  // pushed against the block's edge.
+  ".cm-code-flair": {
     position: "absolute",
-    top: "0",
-    left: "0",
-    right: "0",
-    height: "var(--sat-editor-code-strip, 2.25em)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "0 12px",
-    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
-    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
-    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
-    userSelect: "none",
-    pointerEvents: "none",
-    zIndex: 1,
-  },
-  ".cm-code-copy-btn": {
-    pointerEvents: "auto",
-    background: "transparent",
-    border: "none",
-    color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
-    cursor: "pointer",
-    padding: "3px 8px",
-    borderRadius: "4px",
-    fontSize: "0.75em",
-    fontFamily: "var(--sat-font-sans)",
+    top: "4px",
+    right: "8px",
     display: "inline-flex",
     alignItems: "center",
-    gap: "5px",
+    gap: "4px",
+    padding: "3px 8px",
+    borderRadius: "var(--sat-radius-sm, 4px)",
+    fontFamily: "var(--sat-font-sans)",
+    fontSize: "0.75em",
+    lineHeight: "1",
+    color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
+    cursor: "pointer",
+    userSelect: "none",
     transition: "background-color 120ms ease, color 120ms ease",
   },
-  ".cm-code-copy-btn:hover": {
+  ".cm-code-flair:hover": {
     backgroundColor: "var(--sat-editor-code-hover-bg, var(--sat-surface-3))",
     color: "var(--sat-editor-code-hover-text, var(--sat-text-primary))",
   },
-  ".cm-code-copy-btn:active": {
-    transform: "scale(0.97)",
+  ".cm-code-flair.is-copied": {
+    color: "var(--sat-state-success)",
   },
-  ".cm-code-lang-tag": {
-    fontSize: "0.75em",
-    letterSpacing: "0.05em",
-    color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
-    fontWeight: "600",
-    fontFamily: "var(--sat-font-mono)",
+  ".cm-code-flair.is-failed": {
+    color: "var(--sat-state-danger)",
+  },
+  ".cm-code-flair-icon": {
+    display: "inline-flex",
+    alignItems: "center",
+  },
+  ".cm-code-flair-lang": {
+    letterSpacing: "0.04em",
     textTransform: "lowercase",
-    opacity: "0.9",
   },
 });
 
@@ -304,19 +256,19 @@ export function handleCodeBlockNode(
   addCodeLineClasses(startRenderLine, endRenderLine, doc, collector);
 
   if (name === "FencedCode") {
-    // Add header/footer widget decorations when cursor is outside
+    // Caret outside the block: conceal the fence text only. The fence lines
+    // stay in place, so the block measures the same with the caret inside it as
+    // with the caret outside — no reveal jump to maintain.
     if (!hasCursor) {
       const lang = startLine.text.match(/^```([^\s]*)/)?.[1] ?? "";
-
-      collector.addReplace(
-        startLine.from,
-        startLine.to,
-        new CodeHeaderWidget(lang, node.from, node.to),
-      );
-
+      collector.addMark(startLine.from, startLine.to, "cm-live-hide");
       if (endLine.number > startLine.number) {
-        collector.addReplace(endLine.from, endLine.to, codeFooterWidget);
+        collector.addMark(endLine.from, endLine.to, "cm-live-hide");
       }
+      collector.addPoint?.(
+        startLine.to,
+        new CodeFlairWidget(lang, node.from, node.to),
+      );
     }
   }
 

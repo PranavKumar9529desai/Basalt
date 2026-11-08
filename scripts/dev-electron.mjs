@@ -77,14 +77,18 @@ if (!isOpen) {
 // 4. Launch Electron
 console.log("[dev:electron] Launching Electron...");
 const electronBin = path.join(root, "node_modules/.bin/electron");
-const electronProc = spawn(electronBin, ["apps/desktop"], {
-  cwd: root,
-  stdio: "inherit",
-  env: {
-    ...process.env,
-    VITE_DEV_SERVER_URL: `http://${HOST}:${PORT}`,
+const electronProc = spawn(
+  electronBin,
+  ["--remote-debugging-port=9222", "apps/desktop"],
+  {
+    cwd: root,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      VITE_DEV_SERVER_URL: `http://${HOST}:${PORT}`,
+    },
   },
-});
+);
 
 function cleanup() {
   if (viteChild) {
