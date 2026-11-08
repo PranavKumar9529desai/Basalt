@@ -62,6 +62,114 @@ describe("handleInlineNode", () => {
     ]);
   });
 
+  it("conceals the target and pipe of an aliased wikilink", () => {
+    // `[[target|alias]]` shows only the alias until the cursor enters.
+    const doc = "see [[note|Alias]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    const pipePos = doc.indexOf("|");
+    expect(collector.marks).toContainEqual({
+      from: node!.from + 2,
+      to: pipePos + 1,
+      className: "cm-live-hide",
+    });
+  });
+
+  it("keeps a wikilink fully visible while the cursor is inside it", () => {
+    const doc = "see [[note|Alias]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false, selection: 6 });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    const hidden = collector.marks.filter(
+      (m) => m.className === "cm-live-hide",
+    );
+    expect(hidden).toHaveLength(0);
+  });
+
+  it("keeps the target concealed during a range selection (no line reflow)", () => {
+    const doc = "see [[note|Alias]] pls";
+    const { tree, state } = parseMarkdown(doc, {
+      pipes: false,
+      selection: { anchor: 5, head: 12 },
+    });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    expect(
+      collector.marks.filter((m) => m.className === "cm-live-hide"),
+    ).not.toHaveLength(0);
+  });
+
+  it("keeps the source visible for an empty alias", () => {
+    const doc = "see [[note|]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    const hidden = collector.marks.filter(
+      (m) => m.className === "cm-live-hide",
+    );
+    expect(hidden).toHaveLength(0);
+  });
+
+  it("does not conceal anything for an alias without a target", () => {
+    const doc = "see [[|Alias]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    const hidden = collector.marks.filter(
+      (m) => m.className === "cm-live-hide",
+    );
+    expect(hidden).toHaveLength(0);
+  });
+
+  it("conceals only up to the first pipe", () => {
+    const doc = "see [[note|a|b]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+    );
+    const hidden = collector.marks.filter(
+      (m) => m.className === "cm-live-hide",
+    );
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0].to).toBe(doc.indexOf("|") + 1);
+  });
+
   it("maps WikiLink -> cm-live-wikilink", () => {
     const { tree } = parseMarkdown("see [[note]] pls");
     const node = firstNode(tree, "WikiLink");

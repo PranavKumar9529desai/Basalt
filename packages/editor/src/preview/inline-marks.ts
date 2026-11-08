@@ -3,6 +3,7 @@ import { EditorView } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector } from "./types";
 import { isInCodeBlock } from "./types";
+import { selectionTouchesSpan } from "./mark-hiding";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { linkTargetKindFacet } from "../facets";
 import { HIGHLIGHT_COLOR_BY_EMOJI } from "../input/formatting";
@@ -54,11 +55,11 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
     WebkitMaskRepeat: "no-repeat",
   },
   ".cm-live-wikilink-folder:hover": {
-    textDecorationColor: "var(--sat-editor-folder-link, var(--sat-text-secondary))",
+    textDecorationColor:
+      "var(--sat-editor-folder-link, var(--sat-text-secondary))",
   },
   ".cm-live-highlight": {
-    backgroundColor:
-      "var(--sat-highlight-bg, rgba(234, 179, 8, 0.25))",
+    backgroundColor: "var(--sat-highlight-bg, rgba(234, 179, 8, 0.25))",
     color: "var(--sat-highlight-color, inherit)",
     borderRadius: "var(--sat-radius-sm, 3px)",
     padding: "0.08rem 0.25rem",
@@ -159,8 +160,9 @@ export function handleInlineNode(
   if (name === "WikiLink") {
     let targetAttr: Record<string, string> | undefined;
     let isFolderLink = false;
-    if (doc && node.from + 2 < node.to - 2) {
-      const raw = doc.sliceString(node.from + 2, node.to - 2);
+    const hasInner = Boolean(doc) && node.from + 2 < node.to - 2;
+    const raw = hasInner ? doc!.sliceString(node.from + 2, node.to - 2) : "";
+    if (hasInner) {
       const target = parseWikiLinkTarget(raw);
       if (target && (target.path || target.subpath)) {
         // Folder links are a Basalt extension: the host's link-identity table
@@ -179,9 +181,28 @@ export function handleInlineNode(
     collector.addMark(
       node.from,
       node.to,
-      isFolderLink ? "cm-live-wikilink cm-live-wikilink-folder" : "cm-live-wikilink",
+      isFolderLink
+        ? "cm-live-wikilink cm-live-wikilink-folder"
+        : "cm-live-wikilink",
       targetAttr,
     );
+    // `[[target|alias]]` shows only the alias: the target and its pipe are
+    // noise the reader does not need. The full source returns while the cursor
+    // is inside the link, and stays concealed during a range selection so
+    // dragging never reflows the line (ADR-061). An empty alias keeps the
+    // source visible: hiding the target would leave nothing to render.
+    const pipe = raw.indexOf("|");
+    const alias = pipe > 0 ? raw.slice(pipe + 1) : "";
+    const collapsed = state?.selection.main.empty ?? false;
+    const editing =
+      collapsed && selectionTouchesSpan(state, node.from, node.to);
+    if (alias.trim().length > 0 && !editing) {
+      collector.addMark(
+        node.from + 2,
+        node.from + 2 + pipe + 1,
+        "cm-live-hide",
+      );
+    }
     return true;
   }
 
