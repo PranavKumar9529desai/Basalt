@@ -23,12 +23,17 @@ if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
 
 function createTestEditor(
   doc: string,
-  selection: { anchor: number; head?: number } | EditorSelection = { anchor: 0 },
+  selection: { anchor: number; head?: number } | EditorSelection = {
+    anchor: 0,
+  },
 ): EditorView {
   const sel =
     selection instanceof EditorSelection
       ? selection
-      : EditorSelection.single(selection.anchor, selection.head ?? selection.anchor);
+      : EditorSelection.single(
+          selection.anchor,
+          selection.head ?? selection.anchor,
+        );
 
   const state = EditorState.create({
     doc,
@@ -86,7 +91,9 @@ describe("delimiterEngineExtension", () => {
       const view = createTestEditor(text, { anchor: 0, head: text.length });
       const handled = simulateInput(view, "`");
       expect(handled).toBe(true);
-      expect(view.state.doc.toString()).toBe("```\nconst a = 1;\nconst b = 2;\n```");
+      expect(view.state.doc.toString()).toBe(
+        "```\nconst a = 1;\nconst b = 2;\n```",
+      );
     });
 
     it("wraps selection with asterisks and trims whitespace", () => {
@@ -166,20 +173,69 @@ describe("delimiterEngineExtension", () => {
       expect(view.state.selection.main.head).toBe(1);
     });
 
-    it("auto-pairs ~ to ~~~~ with cursor inside", () => {
+    it("leaves ~ to the default insert (no pair)", () => {
       const view = createTestEditor("", { anchor: 0 });
-      const handled = simulateInput(view, "~");
-      expect(handled).toBe(true);
-      expect(view.state.doc.toString()).toBe("~~~~");
-      expect(view.state.selection.main.head).toBe(2);
+      expect(simulateInput(view, "~")).toBe(false);
+      expect(view.state.doc.toString()).toBe("");
     });
 
-    it("auto-pairs = to ==== with cursor inside", () => {
+    it("leaves = to the default insert (no pair)", () => {
       const view = createTestEditor("", { anchor: 0 });
-      const handled = simulateInput(view, "=");
+      expect(simulateInput(view, "=")).toBe(false);
+      expect(view.state.doc.toString()).toBe("");
+    });
+
+    it("leaves $ to the default insert (no pair)", () => {
+      const view = createTestEditor("", { anchor: 0 });
+      expect(simulateInput(view, "$")).toBe(false);
+      expect(view.state.doc.toString()).toBe("");
+    });
+
+    it("leaves a newline to the default insert inside a fence", () => {
+      const view = createTestEditor("```\n\n```", { anchor: 4 });
+      expect(simulateInput(view, "\n")).toBe(false);
+    });
+
+    it("completes a fenced block from the backtick pair plus one stroke", () => {
+      // Two strokes leave `` with the cursor after it (pair, then skip-over);
+      // the third stroke is what the user expects to open a fence.
+      const view = createTestEditor("``", { anchor: 2 });
+      const handled = simulateInput(view, "`");
       expect(handled).toBe(true);
-      expect(view.state.doc.toString()).toBe("====");
-      expect(view.state.selection.main.head).toBe(2);
+      expect(view.state.doc.toString()).toBe("```\n\n```");
+      expect(view.state.selection.main.head).toBe(4);
+    });
+
+    it("does not turn a mid-line backtick pair into a fence", () => {
+      // Mid-line keeps the ordinary pair behaviour; only a line that holds the
+      // pair alone may become a fence.
+      const view = createTestEditor("text ``", { anchor: 7 });
+      simulateInput(view, "`");
+      expect(view.state.doc.toString()).toBe("text ````");
+      expect(view.state.doc.toString()).not.toContain("\n");
+    });
+
+    it("completes a fence inside a three-space indent", () => {
+      const view = createTestEditor("   ``", { anchor: 5 });
+      const handled = simulateInput(view, "`");
+      expect(handled).toBe(true);
+      expect(view.state.doc.toString()).toBe("   ```\n\n   ```");
+      expect(view.state.selection.main.head).toBe(7);
+    });
+
+    it("completes a fence when trailing spaces follow the pair", () => {
+      const view = createTestEditor("``  ", { anchor: 2 });
+      const handled = simulateInput(view, "`");
+      expect(handled).toBe(true);
+      expect(view.state.doc.toString()).toBe("```\n\n```");
+    });
+
+    it("skips over a closing double underscore", () => {
+      const view = createTestEditor("__bold__", { anchor: 6 });
+      const handled = simulateInput(view, "_");
+      expect(handled).toBe(true);
+      expect(view.state.selection.main.head).toBe(8);
+      expect(view.state.doc.toString()).toBe("__bold__");
     });
 
     it("upgrades * to ** when typing inside *|* (bold typing without skip-over lockout)", () => {

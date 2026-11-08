@@ -21,11 +21,21 @@ const SELECTION_WRAP_PAIRS: Record<string, DelimiterPair> = {
   "'": { open: "'", close: "'" },
   "`": { open: "`", close: "`" },
   "*": { open: "*", close: "*" },
-  "_": { open: "_", close: "_" },
+  _: { open: "_", close: "_" },
   "~": { open: "~~", close: "~~" },
   "=": { open: "==", close: "==" },
-  "$": { open: "$", close: "$" },
+  $: { open: "$", close: "$" },
   "%": { open: "%%", close: "%%" },
+};
+
+/** Delimiters that have a symmetric markdown pair, and what one stroke inserts. */
+const EMPTY_PAIR_INSERTS: Record<
+  string,
+  { insert: string; cursorOffset: number }
+> = {
+  "`": { insert: "``", cursorOffset: 1 },
+  "*": { insert: "**", cursorOffset: 1 },
+  _: { insert: "__", cursorOffset: 1 },
 };
 
 /**
@@ -34,8 +44,11 @@ const SELECTION_WRAP_PAIRS: Record<string, DelimiterPair> = {
  * 1. Safe delimiter selection wrapping across multi-cursor ranges (trims whitespace for CommonMark flanking).
  * 2. Compounding wikilink wrapping: typing `[` on `[selection]` upgrades to `[[selection]]`.
  * 3. Multi-line code fence wrapping: typing ` ` ` on multi-line selection wraps in triple backticks.
- * 4. Symmetric markdown auto-pairing without the CodeMirror 6 "bold lockout" skip-over bug.
- * 5. Type-through skip-over when typing closing delimiters.
+ * 4. Markdown auto-pairing for the delimiters that have a symmetric pair
+ *    (`*`, `_`, `` ` ``) without the CodeMirror 6 "bold lockout" skip-over bug.
+ * 5. Fence completion: the backtick pair plus one more stroke on a line of its
+ *    own becomes a fenced code block.
+ * 6. Type-through skip-over when typing closing delimiters.
  */
 export const delimiterEngineExtension: Extension = Prec.high(
   EditorView.inputHandler.of((view, from, to, text) => {
@@ -67,7 +80,11 @@ export const delimiterEngineExtension: Extension = Prec.high(
           if (isSingleLine) {
             // Check if selection itself includes brackets: e.g. `[My Note]`
             const selText = doc.sliceString(range.from, range.to);
-            if (selText.startsWith("[") && selText.endsWith("]") && selText.length >= 2) {
+            if (
+              selText.startsWith("[") &&
+              selText.endsWith("]") &&
+              selText.length >= 2
+            ) {
               handledAny = true;
               return {
                 changes: [
@@ -79,8 +96,12 @@ export const delimiterEngineExtension: Extension = Prec.high(
             }
 
             // Check if selection is inside brackets: e.g. `[` + `My Note` + `]`
-            const charBefore = range.from > 0 ? doc.sliceString(range.from - 1, range.from) : "";
-            const charAfter = range.to < doc.length ? doc.sliceString(range.to, range.to + 1) : "";
+            const charBefore =
+              range.from > 0 ? doc.sliceString(range.from - 1, range.from) : "";
+            const charAfter =
+              range.to < doc.length
+                ? doc.sliceString(range.to, range.to + 1)
+                : "";
             if (charBefore === "[" && charAfter === "]") {
               handledAny = true;
               return {
@@ -95,7 +116,10 @@ export const delimiterEngineExtension: Extension = Prec.high(
         }
 
         // Specialized Wrap 2: Multi-line code fence wrap
-        if (text === "`" && doc.lineAt(range.from).number !== doc.lineAt(range.to).number) {
+        if (
+          text === "`" &&
+          doc.lineAt(range.from).number !== doc.lineAt(range.to).number
+        ) {
           const startLine = doc.lineAt(range.from);
           const endLine = doc.lineAt(range.to);
           const effectiveEndLine =
@@ -154,17 +178,33 @@ export const delimiterEngineExtension: Extension = Prec.high(
     // Guard: ignore multi-char insertions like paste or snippets
     if (text.length !== 1) return false;
 
-    // Currency guard: $ followed by a digit should not auto-pair (e.g. $50)
-    if (text === "$") {
-      const after = state.doc.sliceString(from, from + 1);
-      if (/^\d/.test(after)) return false;
-    }
-
     const doc = state.doc;
     const charBefore = from > 0 ? doc.sliceString(from - 1, from) : "";
     const charAfter = from < doc.length ? doc.sliceString(from, from + 1) : "";
 
-    // 1. Skip-Over (Type-Through)
+    // 1. Fence completion: the backtick pair plus a third stroke on a line of
+    //    its own opens a fenced block with the cursor on the empty body line.
+    if (text === "`") {
+      const line = doc.lineAt(from);
+      const before = doc.sliceString(line.from, from);
+      const after = doc.sliceString(from, line.to);
+      const leading = /^( {0,3})(``)$/.exec(before);
+      if (leading && /^[ \t]*$/.test(after)) {
+        const indent = leading[1];
+        view.dispatch({
+          changes: {
+            from: line.from,
+            to: line.to,
+            insert: `${indent}\`\`\`\n\n${indent}\`\`\``,
+          },
+          selection: EditorSelection.cursor(line.from + indent.length + 4),
+          userEvent: "input.type",
+        });
+        return true;
+      }
+    }
+
+    // 2. Skip-Over (Type-Through)
     // If typing closing character directly before it, advance cursor past it
     if (
       (text === ")" && charAfter === ")") ||
@@ -181,11 +221,10 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // Skip-over for double-delimiter markdown (~~, ==, **)
+    // Skip-over for the double-delimiter markdown pairs we create (** and __)
     if (
-      (text === "~" && doc.sliceString(from, from + 2) === "~~") ||
-      (text === "=" && doc.sliceString(from, from + 2) === "==") ||
-      (text === "*" && doc.sliceString(from, from + 2) === "**")
+      (text === "*" && doc.sliceString(from, from + 2) === "**") ||
+      (text === "_" && doc.sliceString(from, from + 2) === "__")
     ) {
       view.dispatch({
         selection: EditorSelection.cursor(from + 2),
@@ -194,7 +233,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // 2. Wikilink auto-pair: cursor is inside `[|]`, typing `[` upgrades to `[[|]]`
+    // 3. Wikilink auto-pair: cursor is inside `[|]`, typing `[` upgrades to `[[|]]`
     if (text === "[" && charBefore === "[" && charAfter === "]") {
       view.dispatch({
         changes: [
@@ -208,7 +247,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // 3. Bold upgrade: cursor is inside `*|*`, typing `*` upgrades to `**|**`
+    // 4. Bold upgrade: cursor is inside `*|*`, typing `*` upgrades to `**|**`
     if (text === "*" && charBefore === "*" && charAfter === "*") {
       view.dispatch({
         changes: [
@@ -221,7 +260,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // 4. Underscore upgrade: cursor is inside `_|_`, typing `_` upgrades to `__|__`
+    // 5. Underscore upgrade: cursor is inside `_|_`, typing `_` upgrades to `__|__`
     if (text === "_" && charBefore === "_" && charAfter === "_") {
       view.dispatch({
         changes: [
@@ -234,19 +273,7 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // 5. Delimiter auto-pairing at empty cursor
-    const EMPTY_PAIR_INSERTS: Record<
-      string,
-      { insert: string; cursorOffset: number }
-    > = {
-      "`": { insert: "``", cursorOffset: 1 },
-      "~": { insert: "~~~~", cursorOffset: 2 },
-      "=": { insert: "====", cursorOffset: 2 },
-      $: { insert: "$$", cursorOffset: 1 },
-      "*": { insert: "**", cursorOffset: 1 },
-      _: { insert: "__", cursorOffset: 1 },
-    };
-
+    // 6. Delimiter auto-pairing at empty cursor
     const pairConfig = EMPTY_PAIR_INSERTS[text];
     if (pairConfig) {
       view.dispatch({
@@ -257,5 +284,5 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
     return false;
-  })
+  }),
 );
