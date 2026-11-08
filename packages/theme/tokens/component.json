@@ -153,14 +153,14 @@
     "stackedShadow": "-8px 0 8px 0 rgba(0, 0, 0, 0.05)"
   },
   "highlight": {
-    "bg": "color-mix(in srgb, var(--sat-accent-fill) 20%, transparent)",
+    "bg": "color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent)",
     "color": "{text.primary}",
-    "blue": "color-mix(in srgb, var(--sat-accent-blue) 26%, transparent)",
-    "green": "color-mix(in srgb, var(--sat-accent-green) 26%, transparent)",
-    "orange": "color-mix(in srgb, var(--sat-accent-orange) 26%, transparent)",
-    "purple": "color-mix(in srgb, var(--sat-accent-purple) 26%, transparent)",
-    "red": "color-mix(in srgb, var(--sat-accent-red) 26%, transparent)",
-    "yellow": "color-mix(in srgb, var(--sat-accent-yellow) 26%, transparent)"
+    "blue": "color-mix(in srgb, oklch(from var(--sat-accent-blue) 0.86 0.1 h) 30%, transparent)",
+    "green": "color-mix(in srgb, oklch(from var(--sat-accent-green) 0.86 0.1 h) 30%, transparent)",
+    "orange": "color-mix(in srgb, oklch(from var(--sat-accent-orange) 0.86 0.1 h) 30%, transparent)",
+    "purple": "color-mix(in srgb, oklch(from var(--sat-accent-purple) 0.86 0.1 h) 30%, transparent)",
+    "red": "color-mix(in srgb, oklch(from var(--sat-accent-red) 0.86 0.1 h) 30%, transparent)",
+    "yellow": "color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent)"
   },
   "table": {
     "border": "{layout.border}",
