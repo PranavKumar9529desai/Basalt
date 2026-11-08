@@ -5,6 +5,19 @@ import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
 import { COLOR_EMOJIS } from "../input/formatting";
 import type { DecorationCollector, DecorationContext } from "./types";
 
+/**
+ * True when the marker's line holds nothing but the marker itself (`###`).
+ *
+ * A marker-only heading line stays readable instead of being concealed: hiding
+ * the marker on an otherwise empty heading leaves a blank line the user cannot
+ * see or click into.
+ */
+function isMarkerOnlyLine(node: SyntaxNodeRef, state: EditorState): boolean {
+  const line = state.doc.lineAt(node.from);
+  const mark = state.sliceDoc(node.from, node.to).trim();
+  return mark.length > 0 && line.text.trim() === mark;
+}
+
 /** Count trailing spaces after a position on the same line (no sliceString calls). */
 function skipTrailingSpaces(pos: number, state: EditorState): number {
   const line = state.doc.lineAt(pos);
@@ -54,6 +67,33 @@ export const MARK_HIDING_THEME = EditorView.baseTheme({
  *
  * Returns true if the node was handled.
  */
+/** True when the node sits entirely on the line the cursor is on. */
+function isNodeOnActiveLine(
+  node: SyntaxNodeRef,
+  ctx: DecorationContext,
+): boolean {
+  return ctx.activeLine
+    ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
+    : false;
+}
+
+/** True when any selection range touches `[from, to]`. */
+export function selectionTouchesSpan(
+  state: EditorState | undefined,
+  from: number,
+  to: number,
+): boolean {
+  const ranges = state?.selection?.ranges;
+  if (!ranges || ranges.length === 0) return false;
+  for (const range of ranges) {
+    const touches = range.empty
+      ? range.head >= from && range.head <= to
+      : Math.max(from, range.from) <= Math.min(to, range.to);
+    if (touches) return true;
+  }
+  return false;
+}
+
 export function isSelectionTouchingSpan(
   from: number,
   to: number,
@@ -64,18 +104,27 @@ export function isSelectionTouchingSpan(
   if (!ranges || ranges.length === 0) {
     return ctx.headPos >= from && ctx.headPos <= to;
   }
-  for (const range of ranges) {
-    if (range.empty) {
-      if (range.head >= from && range.head <= to) {
-        return true;
-      }
-    } else {
-      if (Math.max(from, range.from) <= Math.min(to, range.to)) {
-        return true;
-      }
-    }
+  return selectionTouchesSpan(ctx.state, from, to);
+}
+
+/**
+ * Backslash escapes (`\*`, `\_`, `\#`).
+ *
+ * The backslash is concealed and the escaped character stays visible. Line
+ * granularity: the backslash reappears while the cursor is on its line. The
+ * Lezer node spans `backslash + escaped char`, so only the first character is
+ * concealed.
+ */
+export function handleEscapeNode(
+  node: SyntaxNodeRef,
+  ctx: DecorationContext,
+  collector: DecorationCollector,
+): boolean {
+  if (!isNodeOnActiveLine(node, ctx)) {
+    const end = Math.min(node.from + 1, node.to);
+    if (end > node.from) collector.addMark(node.from, end, "cm-live-hide");
   }
-  return false;
+  return true;
 }
 
 export function handleMarkHidingNode(
@@ -88,13 +137,14 @@ export function handleMarkHidingNode(
   // register after load, so consult the live registry too.
   if (!HIDE_MARKS.has(name) && !isSyntaxHiddenMark(name)) return false;
 
-  const onActiveLine = ctx.activeLine
-    ? node.from >= ctx.activeLine.from && node.to <= ctx.activeLine.to
-    : false;
+  const onActiveLine = isNodeOnActiveLine(node, ctx);
 
   const isBlockMark = name === "HeaderMark" || name === "QuoteMark";
 
   if (isBlockMark) {
+    // A heading marker alone on its line stays raw text — no decoration —
+    // wherever the cursor is.
+    if (name === "HeaderMark" && isMarkerOnlyLine(node, ctx.state)) return true;
     if (onActiveLine) {
       const markTo = skipTrailingSpaces(node.to, ctx.state);
       collector.addMark(node.from, markTo, "cm-live-block-mark");
@@ -105,7 +155,7 @@ export function handleMarkHidingNode(
     return true;
   }
 
-  // Inline mark: token-level scoping (Obsidian parity).
+  // Inline mark: token-level scoping.
   // Delimiters only reveal when cursor/selection intersects the formatted span.
   const parent = node.node?.parent;
   const spanFrom = parent ? parent.from : node.from;

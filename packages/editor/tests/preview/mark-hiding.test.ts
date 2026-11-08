@@ -16,6 +16,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HIDE_MARKS,
+  handleEscapeNode,
   handleMarkHidingNode,
 } from "../../src/preview/mark-hiding";
 import { makeContext, makeUnfocusedContext } from "../_helpers/mock-context";
@@ -198,6 +199,85 @@ describe("handleMarkHidingNode unfocused", () => {
     handleMarkHidingNode(nodeRef(0, 1, "HeaderMark"), ctx, collector);
     expect(collector.marks).toEqual([
       { from: 0, to: 2, className: "cm-live-hide" },
+    ]);
+  });
+});
+
+describe("handleMarkHidingNode marker-only heading line", () => {
+  // A marker-only line is never concealed: it stays raw text so an otherwise
+  // empty heading remains visible and clickable.
+  it("leaves a marker-only heading raw on a non-active line", () => {
+    const { ctx } = makeContext("###\nbody", { headPos: 4 });
+    const collector = makeCollector();
+    const handled = handleMarkHidingNode(
+      nodeRef(0, 3, "HeaderMark"),
+      ctx,
+      collector,
+    );
+    expect(handled).toBe(true);
+    expect(collector.marks).toHaveLength(0);
+  });
+
+  it("leaves a marker-only heading raw on the active line too", () => {
+    const { ctx } = makeContext("###", { headPos: 0 });
+    const collector = makeCollector();
+    handleMarkHidingNode(nodeRef(0, 3, "HeaderMark"), ctx, collector);
+    expect(collector.marks).toHaveLength(0);
+  });
+
+  it("leaves a marker-only heading raw when the line has trailing spaces", () => {
+    const { ctx } = makeContext("##   \nbody", { headPos: 6 });
+    const collector = makeCollector();
+    handleMarkHidingNode(nodeRef(0, 2, "HeaderMark"), ctx, collector);
+    expect(collector.marks).toHaveLength(0);
+  });
+
+  it("still hides a marker that shares its line with content", () => {
+    const { ctx } = makeContext("### text\nbody", { headPos: 9 });
+    const collector = makeCollector();
+    handleMarkHidingNode(nodeRef(0, 3, "HeaderMark"), ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 0, to: 4, className: "cm-live-hide" },
+    ]);
+  });
+
+  it("does not apply the marker-only rule to QuoteMark", () => {
+    // `>` alone is a separate rule — keep the existing concealment here.
+    const { ctx } = makeContext(">\nbody", { headPos: 2 });
+    const collector = makeCollector();
+    handleMarkHidingNode(nodeRef(0, 1, "QuoteMark"), ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 0, to: 1, className: "cm-live-hide" },
+    ]);
+  });
+});
+
+describe("handleEscapeNode", () => {
+  // The backslash is concealed, the escaped character stays visible, and the
+  // backslash reappears while the cursor is on its line.
+  it("hides only the backslash on a non-active line", () => {
+    const { ctx } = makeContext("a \\*b\\*\nbody", { headPos: 9 });
+    const collector = makeCollector();
+    const handled = handleEscapeNode(nodeRef(2, 4, "Escape"), ctx, collector);
+    expect(handled).toBe(true);
+    expect(collector.marks).toEqual([
+      { from: 2, to: 3, className: "cm-live-hide" },
+    ]);
+  });
+
+  it("leaves the backslash visible on the active line", () => {
+    const { ctx } = makeContext("a \\*b", { headPos: 0 });
+    const collector = makeCollector();
+    handleEscapeNode(nodeRef(2, 4, "Escape"), ctx, collector);
+    expect(collector.marks).toHaveLength(0);
+  });
+
+  it("hides the backslash in reading mode (activeLine null)", () => {
+    const { ctx } = makeUnfocusedContext("a \\*b");
+    const collector = makeCollector();
+    handleEscapeNode(nodeRef(2, 4, "Escape"), ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 2, to: 3, className: "cm-live-hide" },
     ]);
   });
 });

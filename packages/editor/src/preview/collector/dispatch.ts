@@ -22,7 +22,7 @@ import { handleEmbedNode, handleMarkdownImageNode } from "../embeds";
 import { handleHeadingNode } from "../headings";
 import { handleInlineNode } from "../inline-marks";
 import { handleListNode } from "../lists";
-import { handleMarkHidingNode } from "../mark-hiding";
+import { handleEscapeNode, handleMarkHidingNode } from "../mark-hiding";
 import { handleTableNode } from "../tables";
 import type { DecorationCollector, DecorationContext } from "../types";
 import { horizontalRuleWidget } from "./hr-widget";
@@ -192,6 +192,10 @@ export function dispatchNodeCategory(
     case "Emphasis":
       handleInlineNode(node, collector, ctx.state);
       return false;
+
+    case "Escape":
+      handleEscapeNode(node, ctx, collector);
+      return true;
 
     case "HeaderMark":
     case "QuoteMark":
