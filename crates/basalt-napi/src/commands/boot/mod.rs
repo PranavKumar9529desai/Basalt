@@ -257,19 +257,22 @@ pub(super) fn clear_session_if_current(
 }
 
 /// Compare-and-swap the active session under its write guard, publishing the
-/// session's vault-tier settings in the same critical section.
+/// session's vault-tier settings and disarming the replaced session in the same
+/// critical section.
 ///
 /// A boot / vault-switch lane that lost the generation race must never install
 /// its session: the swap is the last destructive step and would replace the
 /// newer vault's session with a stale one. On mismatch the new session is
-/// dropped and the previously installed session stays in place. The settings
-/// are written while the slot is still held, so a later switch either happens
-/// first (our token is stale, nothing is written) or after us (it overwrites
-/// the cache with its own values).
+/// dropped, the previously installed session stays in place, and `previous` is
+/// not cancelled — that would leave the survivor without its watcher. The
+/// settings are written while the slot is still held, so a later switch either
+/// happens first (our token is stale, nothing is written) or after us (it
+/// overwrites the cache with its own values).
 pub(super) fn install_session_for_token(
     state: &AppState,
     token: &basalt_types::GenerationToken,
     new_session: Arc<crate::core::session::VaultSession>,
+    previous: Option<Arc<crate::core::session::VaultSession>>,
     vault_settings: std::collections::HashMap<String, serde_json::Value>,
 ) -> bool {
     let mut slot = state.session.write();
@@ -278,22 +281,6 @@ pub(super) fn install_session_for_token(
     }
     *slot = Some(new_session);
     state.load_vault_settings_cache(vault_settings);
-    true
-}
-
-/// Install a vault-switch session and disarm the session it replaced, but only
-/// when the swap wins. A superseded switch must not cancel the survivor: that
-/// would leave the live vault without its watcher or cancel flag.
-pub(super) fn install_switch_session(
-    state: &AppState,
-    token: &basalt_types::GenerationToken,
-    new_session: Arc<crate::core::session::VaultSession>,
-    previous: Option<Arc<crate::core::session::VaultSession>>,
-    vault_settings: std::collections::HashMap<String, serde_json::Value>,
-) -> bool {
-    if !install_session_for_token(state, token, new_session, vault_settings) {
-        return false;
-    }
     if let Some(previous) = previous {
         previous.cancel();
     }

@@ -311,6 +311,7 @@ fn stale_generation_session_swap_is_rejected() {
         &state,
         &old_token,
         new_session,
+        None,
         std::collections::HashMap::from([(
             "attachmentFolderPath".to_string(),
             serde_json::json!("_stale"),
@@ -346,6 +347,7 @@ fn current_generation_install_publishes_session_and_settings_together() {
         &state,
         &token,
         session,
+        None,
         std::collections::HashMap::from([(
             "attachmentFolderPath".to_string(),
             serde_json::json!("_attachments"),
@@ -377,7 +379,7 @@ fn superseded_switch_does_not_cancel_the_live_session() {
         std::path::PathBuf::from("/vault-b"),
         token.clone(),
     ));
-    assert!(!super::install_switch_session(
+    assert!(!super::install_session_for_token(
         &state,
         &token,
         new_session,
@@ -408,7 +410,7 @@ fn winning_switch_cancels_the_session_it_replaced() {
         std::path::PathBuf::from("/vault-b"),
         token.clone(),
     ));
-    assert!(super::install_switch_session(
+    assert!(super::install_session_for_token(
         &state,
         &token,
         new_session,

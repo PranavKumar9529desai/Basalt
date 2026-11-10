@@ -118,6 +118,8 @@ impl AssetIndex {
         let name_lower = info.file_name.to_ascii_lowercase();
         let stem = stem_lower(&info.file_name).unwrap_or_default();
         let content_hash = info.content_hash.clone();
+        // `path` is the key, so an identical row is a no-op for observers.
+        let changed = self.assets.get(&path) != Some(&info);
 
         if let Some(old) = self.assets.get(&path) {
             let old_name_lower = old.file_name.to_ascii_lowercase();
@@ -163,7 +165,12 @@ impl AssetIndex {
         // deleting a row cannot invalidate another row's references, and a
         // later re-add goes through this path.
         self.relationships_rebuilt = false;
-        self.revision = self.revision.wrapping_add(1);
+        // Bump only on an actual row delta: replacing a row with an identical
+        // one must not invalidate the graph snapshot and tree caches. This is
+        // the same discipline `rebuild_relationships` follows.
+        if changed {
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     /// Remove an asset by its vault-relative path.

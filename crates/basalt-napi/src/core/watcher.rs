@@ -284,9 +284,16 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
 }
 
 fn watcher_session_is_current(session: &VaultSession, vault_path: &str) -> bool {
-    !session.is_cancelled.load(Ordering::Relaxed)
-        && session.token.is_current()
-        && session.path.as_path() == Path::new(vault_path)
+    if session.is_cancelled.load(Ordering::Relaxed) || !session.token.is_current() {
+        return false;
+    }
+    // `session.path` is canonical by construction: boot and set_vault both
+    // canonicalize the vault root before creating the session. Only the
+    // requested path can arrive in a different spelling, so only it is
+    // resolved (falling back to the raw path when resolution fails).
+    let wanted = basalt_types::path_utils::canonicalize(std::path::Path::new(vault_path))
+        .unwrap_or_else(|_| std::path::PathBuf::from(vault_path));
+    session.path == wanted
 }
 
 pub fn start_watcher_for_session(
@@ -439,8 +446,10 @@ mod tests {
         let path_b = vault_b.path().to_str().unwrap();
 
         let source = basalt_types::GenerationSource::new(1);
+        // Sessions are created from a canonicalized root; mirror that here so
+        // the guard's one-sided canonicalization is exercised faithfully.
         let session = Arc::new(crate::core::session::VaultSession::new(
-            std::path::PathBuf::from(path_a),
+            std::fs::canonicalize(vault_a.path()).unwrap(),
             source.token(),
         ));
         let state = crate::app_state::AppState::default();

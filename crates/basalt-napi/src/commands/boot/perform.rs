@@ -135,7 +135,8 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     };
     phase(&mut timings, "rust:workspace_db_open", t);
 
-    if !super::install_session_for_token(state, &token, Arc::clone(&session), vault_settings) {
+    if !super::install_session_for_token(state, &token, Arc::clone(&session), None, vault_settings)
+    {
         phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }

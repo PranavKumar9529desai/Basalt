@@ -234,6 +234,26 @@ fn register_embeds_bumps_only_when_a_reference_is_added() {
 }
 
 #[test]
+fn upsert_with_an_identical_row_does_not_bump_revision() {
+    let mut idx = AssetIndex::new();
+    let asset = sample_asset("a.png");
+    idx.upsert(asset.clone());
+    let revision = idx.revision();
+
+    idx.upsert(asset);
+    assert_eq!(
+        idx.revision(),
+        revision,
+        "an identical row is not a change"
+    );
+
+    let mut updated = sample_asset("a.png");
+    updated.size_bytes = 2048;
+    idx.upsert(updated);
+    assert_eq!(idx.revision(), revision + 1, "a real delta still bumps");
+}
+
+#[test]
 fn upsert_after_a_replay_requires_a_new_replay() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));

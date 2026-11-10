@@ -156,7 +156,13 @@ async fn perform_set_vault(
 
     // 3. Atomic pointer swap — gated on the generation: a concurrent newer
     // switch must win, and this lane's session is dropped on mismatch.
-    if !super::install_switch_session(state, token, new_session.clone(), previous, vault_settings) {
+    if !super::install_session_for_token(
+        state,
+        token,
+        new_session.clone(),
+        previous,
+        vault_settings,
+    ) {
         return Err(AppError::Other("vault switch superseded".to_string()));
     }
     update_last_vault(app, &vault_path);
