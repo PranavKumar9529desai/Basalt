@@ -180,19 +180,8 @@ mod tests {
         use basalt_types::AssetInfo;
 
         let (root, state) = temp_vault();
-        let b_str = "b.md".to_string();
 
-        // Cleanup refuses an index that never replayed its relationships; this
-        // test fabricates the reverse references directly, so mark the index
-        // rebuilt first (the replay itself is covered by the vault tests).
-        state
-            .session()
-            .unwrap()
-            .vault
-            .write()
-            .rebuild_asset_relationships();
-
-        let add_asset = |name: &str, hash: &str, embeds_by: Vec<String>| {
+        let add_asset = |name: &str, hash: &str| {
             std::fs::write(root.join(name), [0x89u8]).unwrap();
             state
                 .session()
@@ -209,19 +198,34 @@ mod tests {
                     content_hash: hash.into(),
                     width: None,
                     height: None,
-                    embeds_by,
+                    embeds_by: vec![],
                     linked_by: vec![],
                 });
         };
 
         // Referenced asset + an unreferenced identical copy.
-        add_asset("ref.png", "H", vec![b_str.clone()]);
-        add_asset("refdup.png", "H", vec![]);
+        add_asset("ref.png", "H");
+        add_asset("refdup.png", "H");
         // Unique orphan.
-        add_asset("orphan.png", "O", vec![]);
+        add_asset("orphan.png", "O");
         // Unreferenced duplicate pair — exactly one copy must survive.
-        add_asset("k1.png", "K", vec![]);
-        add_asset("k2.png", "K", vec![]);
+        add_asset("k1.png", "K");
+        add_asset("k2.png", "K");
+
+        // Make the reference real: b.md embeds ref.png, then the replay
+        // derives ref.png's reverse reference and arms the cleanup guard.
+        {
+            let b_abs = root.join("b.md").to_string_lossy().to_string();
+            let session = state.session().unwrap();
+            let mut vault = session.vault.write();
+            vault.add_note(&b_abs, "![[ref.png]]");
+            vault.rebuild_asset_relationships();
+            assert_eq!(
+                vault.asset_index.get("ref.png").unwrap().embeds_by,
+                vec![b_abs],
+                "replay resolves the embed to the indexed asset"
+            );
+        }
 
         let res = cleanup_assets_impl(&state).unwrap();
 
@@ -257,6 +261,43 @@ mod tests {
             embeds_by: vec![],
             linked_by: vec![],
         }
+    }
+
+    /// The rebuilt marker means "a replay covered these rows", not "a replay
+    /// ran". Until the asset rows exist and reconcile replays them, cleanup
+    /// must stay closed.
+    #[test]
+    fn cleanup_is_closed_until_the_warm_boot_replay_runs() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("photo.png"), b"png").unwrap();
+        let session = state.session().unwrap();
+        {
+            let mut vault = session.vault.write();
+            // Warm-boot shape: note metadata is hydrated, assets are not.
+            vault.add_note("note.md", "![[photo.png]]");
+            // The row existing before the replay is the guarded state: it has
+            // no reverse references, and the flag must still be false.
+            vault.asset_index.upsert(sample_png("photo.png"));
+            assert!(!vault.asset_index.relationships_rebuilt());
+        }
+
+        let error = match cleanup_assets_impl(&state) {
+            Ok(_) => panic!("cleanup must be closed before the replay"),
+            Err(error) => error,
+        };
+        assert!(error.to_string().contains("relationships"), "got {error}");
+
+        {
+            let mut vault = session.vault.write();
+            basalt_vault::reconcile_assets_from_disk(&mut vault, &root);
+            assert!(vault.asset_index.relationships_rebuilt());
+            assert_eq!(vault.asset_index.audit().orphan_count, 0);
+        }
+
+        let res = cleanup_assets_impl(&state).expect("cleanup after the replay");
+        assert_eq!(res.orphans_deleted, 0);
+        assert_eq!(res.duplicates_deleted, 0);
+        assert!(root.join("photo.png").exists());
     }
 
     /// Deleting an attachment is irreversible: an index whose relationships

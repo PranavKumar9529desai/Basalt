@@ -795,10 +795,18 @@ mod tests {
             restored.asset_index.get("attachments/photo.png").is_none(),
             "assets are not persisted in redb"
         );
+        assert!(
+            !restored.asset_index.relationships_rebuilt(),
+            "hydration alone must not arm the cleanup guard"
+        );
 
         let (added, removed) = reconcile_assets_from_disk(&mut restored, &temp_dir);
         assert_eq!(added, vec!["attachments/photo.png".to_string()]);
         assert!(removed.is_empty());
+        assert!(
+            restored.asset_index.relationships_rebuilt(),
+            "reconcile replays relationships and arms the guard"
+        );
         assert_eq!(
             restored.asset_index.audit().orphan_count,
             0,

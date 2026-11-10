@@ -20,8 +20,8 @@ use pipeline::{read_external, save_attachment_impl};
 mod tests {
     use super::*;
 
-    use basalt_vault::attachment::Settings;
     use crate::commands::common::tests::temp_vault;
+    use basalt_vault::attachment::Settings;
 
     /// Build settings from legacy keys — the same shape the settings UI has
     /// always written, which also exercises the legacy template mapping.
@@ -77,14 +77,21 @@ mod tests {
         assert!(root.join("_attachments/pic.png").exists());
 
         // Same content → dedup returns the existing path rather than pic-1.png.
-        let second = save_attachment_impl("pic.png", bytes, None, &settings, &root, &state).unwrap();
+        let second =
+            save_attachment_impl("pic.png", bytes, None, &settings, &root, &state).unwrap();
         assert_eq!(second.path, "_attachments/pic.png");
         assert!(!root.join("_attachments/pic-1.png").exists());
 
         // Different bytes → collision counter kicks in.
-        let third =
-            save_attachment_impl("pic.png", b"different-bytes", None, &settings, &root, &state)
-                .unwrap();
+        let third = save_attachment_impl(
+            "pic.png",
+            b"different-bytes",
+            None,
+            &settings,
+            &root,
+            &state,
+        )
+        .unwrap();
         assert_eq!(third.path, "_attachments/pic-1.png");
     }
 
@@ -197,10 +204,10 @@ mod tests {
         let settings = legacy("by_note", "{original_name}");
         let bytes = b"identical-screenshot";
 
-        let a = save_attachment_impl("pic.png", bytes, Some("a.md"), &settings, &root, &state)
-            .unwrap();
-        let b = save_attachment_impl("pic.png", bytes, Some("b.md"), &settings, &root, &state)
-            .unwrap();
+        let a =
+            save_attachment_impl("pic.png", bytes, Some("a.md"), &settings, &root, &state).unwrap();
+        let b =
+            save_attachment_impl("pic.png", bytes, Some("b.md"), &settings, &root, &state).unwrap();
 
         assert_eq!(a.path, "_attachments/a/pic.png");
         assert_eq!(b.path, "_attachments/b/pic.png");

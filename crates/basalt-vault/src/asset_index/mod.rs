@@ -289,9 +289,16 @@ impl AssetIndex {
     /// and nothing replays the edges afterwards. This is that replay: clear
     /// both lists, then re-resolve every note's embeds and links.
     ///
-    /// Bumps `revision` exactly once. Registering per note would bump it N
+    /// Bumps `revision` at most once. Registering per note would bump it N
     /// times and republish the tree N times.
+    ///
+    /// An empty asset set is a no-op and does **not** arm the rebuilt marker:
+    /// a replay with no rows cannot have covered any asset, and arming it was
+    /// what let warm-boot cleanup treat referenced attachments as orphans.
     pub fn rebuild_relationships(&mut self, notes: &[(&str, &FileMetadata)]) {
+        if self.assets.is_empty() {
+            return;
+        }
         self.clear_references();
         for &(path, meta) in notes {
             self.register_relationship(path, &meta.embeds, |a| &mut a.embeds_by);

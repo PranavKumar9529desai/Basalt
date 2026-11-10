@@ -99,6 +99,12 @@ pub(super) fn spawn_background_cache_load(
                     basalt_vault::encode_flat_tree_binary(&tree),
                     graph_revision,
                 );
+                // Readiness may fire before the mtime-sync replay. That is
+                // safe: assets are not hydrated here, so the asset index is
+                // empty and cleanup has nothing to plan. The sync's
+                // `reconcile_assets` adds the rows and replays relationships
+                // inside one vault-write section, so no reader can observe
+                // assets whose relationships were never rebuilt.
                 state.publish_ready(token.id(), boot);
             } else {
                 let session = match state.session() {
