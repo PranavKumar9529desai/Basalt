@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { FlatTreeNode } from "../types";
-import { findLinkTarget } from "./links";
+import { VaultTreeIndex } from "./treeIndex";
+
+const findLinkTarget = (nodes: FlatTreeNode[], name: string) =>
+  VaultTreeIndex.from(nodes).findLinkTarget(name);
 
 const folder: FlatTreeNode = {
   path: "Projects/Active",
