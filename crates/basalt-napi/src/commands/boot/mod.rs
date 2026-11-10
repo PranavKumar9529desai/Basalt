@@ -140,7 +140,6 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
         "invoke_wait_on_stage_us".into(),
         wait_start.elapsed().as_micros() as u64,
     );
-    stamp_ui_marks(&mut result.timings);
     log_boot_timeline(&result.status, &result.timings);
     Ok(slim(result))
 }
@@ -188,7 +187,6 @@ fn serve_ready(ready: Arc<BootResult>, arrival_ms: u64, waited: Duration) -> Boo
     result
         .timings
         .insert("invoke_wait_on_stage_us".into(), waited.as_micros() as u64);
-    stamp_ui_marks(&mut result.timings);
     log_boot_timeline(&result.status, &result.timings);
     slim(result)
 }
@@ -203,29 +201,6 @@ pub(crate) fn slim(mut r: BootResult) -> BootResult {
         .insert("tree_rows_omitted".into(), r.tree.len() as u64);
     r.tree = Vec::new();
     r
-}
-
-/// Spawn-relative UI bring-up marks for the TTI report (see lib.rs).
-/// Values are time since PROCESS_START (µs), not elapsed-since-mark —
-/// stamped at invoke so the cached-preboot path reports them too.
-fn stamp_ui_marks(timings: &mut std::collections::HashMap<String, u64>) {
-    for (key, us) in collect_ui_marks() {
-        timings.insert(key, us);
-    }
-}
-
-/// Current spawn-relative UI marks (µs since PROCESS_START). Safe to call
-/// again at report-write time — page_load/focus can land after `boot` returns.
-pub fn collect_ui_marks() -> Vec<(String, u64)> {
-    // Rust window lifecycle marks were host-specific; in Electron,
-    // window creation and renderer load timings are measured in the host/renderer process.
-    Vec::new()
-}
-
-/// TTI report helper: re-read UI marks after first paint so late events
-/// (`page_load_finished`, focus) appear even when they beat the `boot` return.
-pub fn get_tti_marks() -> HashMap<String, u64> {
-    collect_ui_marks().into_iter().collect()
 }
 
 /// Returns the default parent directory for a new vault (e.g. ~/Documents or ~).

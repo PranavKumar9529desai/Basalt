@@ -379,7 +379,7 @@ async function fetchProcessRoles(port: number): Promise<Map<number, string>> {
     }
     browser.ws.close();
   } catch {
-    // Older CEF builds may not expose SystemInfo; fall back to cmdline labels.
+    // Chromium only exposes SystemInfo on recent builds; fall back to cmdline labels.
   }
   return roles;
 }

@@ -118,32 +118,6 @@ describe("KeybindingService — when-clause resolution", () => {
     expect(service.handleKeydown(repeat)).toBe(false);
     expect(handler).toHaveBeenCalledTimes(1);
   });
-
-  it("handleAccelerated fires an action binding matching the accelerated combo", () => {
-    const handler = vi.fn();
-    service.registerAction("x", handler);
-    service.register({ key: "CmdOrCtrl+Shift+T", action: "x" });
-
-    expect(service.handleAccelerated("CmdOrCtrl+Shift+T")).toBe(true);
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-
-  it("handleAccelerated evaluates when context", () => {
-    const handler = vi.fn();
-    service.registerAction("x", handler);
-    service.register({ key: "CmdOrCtrl+Shift+T", action: "x", when: "editorFocused" });
-
-    expect(service.handleAccelerated("CmdOrCtrl+Shift+T")).toBe(false);
-    expect(handler).not.toHaveBeenCalled();
-
-    service.setContext("editorFocused", true);
-    expect(service.handleAccelerated("CmdOrCtrl+Shift+T")).toBe(true);
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-
-  it("handleAccelerated returns false when no binding matches", () => {
-    expect(service.handleAccelerated("CmdOrCtrl+Shift+Z")).toBe(false);
-  });
   it("executes command bindings through the command service", () => {
     const callback = vi.fn();
     commandService.registerCommand("search:open", callback);

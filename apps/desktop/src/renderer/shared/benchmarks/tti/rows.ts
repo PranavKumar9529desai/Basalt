@@ -1,12 +1,9 @@
-import { invoke } from "@workspace/platform";
-
 import { readClockAnchor, type ClockAnchor } from "./clock";
 import {
   bootLongTasks,
   marks,
   RUST_PREFIX,
   rustKeyName,
-  rustUs,
   usToMs,
 } from "./marks";
 
@@ -59,22 +56,6 @@ export interface TtiDerivation {
 }
 
 export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
-  // Late marks (page_load_finished, focus) can land after `boot` returns —
-  // refresh spawn-relative UI marks at report-write time.
-  try {
-    const fresh = await invoke<Record<string, number>>("get_tti_marks");
-    if (meta.timings) Object.assign(meta.timings, fresh);
-  } catch {
-    // older backend without the command — keep boot-time stamps
-  }
-  // CEF frame-event marks (real navigation start — earlier than OnLoadStart).
-  try {
-    const navMarks = await invoke<Record<string, number>>("get_nav_marks");
-    if (meta.timings) Object.assign(meta.timings, navMarks);
-  } catch {
-    // older backend without the command — keep boot-time stamps
-  }
-
   const m = (n: string) => marks[n];
   const has = (...ns: string[]) => ns.every((n) => marks[n] !== undefined);
   const inlineStart = m("inline_script");
@@ -90,17 +71,6 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
   ) => {
     if (ms !== undefined && Number.isFinite(ms) && ms >= 0) {
       rows.push({ phase, ms, interval });
-    }
-  };
-  /** Duration between two values already in the same domain. */
-  const span = (
-    phase: string,
-    from: number | undefined,
-    to: number | undefined,
-    interval?: [number, number],
-  ) => {
-    if (from !== undefined && to !== undefined && to >= from) {
-      push(phase, to - from, interval);
     }
   };
   /** Webview segment; carries its interval so ranking can drop composites. */
@@ -223,62 +193,6 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
 
   const clock = await readClockAnchor();
   const anchor = clock.anchor;
-  const rust = (name: string): number | undefined => {
-    const us = rustUs(meta.timings, name);
-    return us === undefined ? undefined : usToMs(us);
-  };
-  const runtimeConfigured = rust("runtime_configured");
-  const builderReady = rust("builder_ready");
-  const setupEnter = rust("setup_enter");
-  const setupExit = rust("setup_exit");
-  const windowReady = rust("window_ready");
-  const navStarted = rust("nav_started");
-  const pageNavBegan = rust("page_nav_began");
-  const pageLoadStarted = rust("page_load_started");
-  const pageLoadFinished = rust("page_load_finished");
-  const windowMapped = rust("window_mapped");
-  const windowShown = rust("window_shown");
-
-  // The old "spawn → setup_enter" bucket is now three rows: runtime config,
-  // plugin/handler registration, and CEF initialize (`Builder::run`).
-  span(
-    "rust: run() → runtime configured (args, settings)",
-    0,
-    runtimeConfigured,
-  );
-  span(
-    "rust: runtime configured → builder ready (plugins, handlers)",
-    runtimeConfigured,
-    builderReady,
-  );
-  span(
-    "rust: builder ready → setup_enter (CEF initialize)",
-    builderReady,
-    setupEnter,
-  );
-  span("rust: setup_enter → setup_exit (setup body)", setupEnter, setupExit);
-  span("rust: setup_exit → window_ready", setupExit, windowReady);
-  span(
-    "rust: window_ready → nav_started (CEF app navigation admitted)",
-    windowReady,
-    navStarted,
-  );
-  span(
-    "rust: nav_started → page_load_started (admission → OnLoadStart)",
-    navStarted,
-    pageLoadStarted,
-  );
-  span(
-    "rust: page_load_started → page_nav_began (OnLoadStart vs loading state)",
-    pageLoadStarted,
-    pageNavBegan,
-  );
-  span(
-    "rust: page_load_started → page_load_finished (document load)",
-    pageLoadStarted,
-    pageLoadFinished,
-  );
-  span("rust: window_mapped → window_shown (focus)", windowMapped, windowShown);
   if (anchor?.exec_to_main_ms != null) {
     push("rust: exec → run() (procfs, ±10 ms)", anchor.exec_to_main_ms);
   }
@@ -292,16 +206,6 @@ export async function deriveTti(meta: TtiBootMeta): Promise<TtiDerivation> {
     // Headline: what the user waits from launch. The webview-only number
     // excludes exec→run and all of Rust setup.
     push("TTI (process, anchored): spawn → painted", paintedSpawn);
-    span(
-      "rust: window_mapped → first paint (anchored)",
-      windowMapped,
-      paintedSpawn,
-    );
-    span(
-      "rust: page_load_finished → first paint (anchored)",
-      pageLoadFinished,
-      paintedSpawn,
-    );
   }
 
   // Main-thread truth: how much of the JS window was blocked by long tasks.

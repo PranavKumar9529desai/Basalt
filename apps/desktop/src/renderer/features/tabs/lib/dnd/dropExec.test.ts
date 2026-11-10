@@ -220,7 +220,7 @@ describe("dropExec", () => {
     });
   });
 
-  describe("pointer-event drag (WebKitGTK path, ADR-025)", () => {
+  describe("pointer-event drag (pointer path, ADR-025)", () => {
     it("dropping on a pill slot reorders within the pane", () => {
       const { result } = renderHook(() => useTabDnD());
       const { moveTabWithinPane, activateTab, paneId } = seedPane([

@@ -158,13 +158,13 @@ pub fn delete_named_workspace(name: String, state: State<'_, AppState>) -> AppRe
         .map_err(|e| AppError::Other(e.to_string()))
 }
 
-/// Close the window after the webview flushed unsaved documents.
+/// Close the window after the renderer flushed unsaved documents.
 ///
-/// The window's first close request is prevented by `lib.rs` and re-broadcast as
-/// `app://request-close`; the UI writes its dirty documents, then calls this. The
-/// flag makes the second close request pass through.
+/// The host's close handler (`main/lifecycle.ts`) prevents the first close
+/// request and asks the renderer to flush via `app://request-close`; the UI
+/// writes its dirty documents, then calls this, and the host lets the closure
+/// through.
 pub fn flush_and_close(window: crate::host::Window) -> AppResult<()> {
-    crate::QUIT_FLUSHED.store(true, std::sync::atomic::Ordering::SeqCst);
     window
         .close()
         .map_err(|e| AppError::Io(format!("failed to close window: {e}")))

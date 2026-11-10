@@ -15,7 +15,6 @@ import type {
 } from "../../features/vault/types";
 import { useIndexingStore } from "../../features/vault";
 import { normalizePath } from "@workspace/ui";
-import { keybindingService } from "@workspace/keybindings";
 import { flushBeforeQuit } from "../actions/quitFlush";
 
 export class AppEventBridge {
@@ -92,13 +91,6 @@ export class AppEventBridge {
       listen<IndexingCompletePayload>("vault://indexing-complete", (payload) => {
         useIndexingStore.getState().setComplete(payload);
         this.emit("vault:indexing-complete", payload);
-      }),
-    );
-
-    // 5. Host-accelerated keybindings
-    this.disposables.add(
-      listen<string>("app://accelerator", (payload) => {
-        keybindingService.handleAccelerated(payload);
       }),
     );
   }

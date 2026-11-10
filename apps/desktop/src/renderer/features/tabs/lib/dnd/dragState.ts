@@ -29,9 +29,10 @@ export interface DraggedTabState {
   sourcePaneId: string;
 }
 
-/** The pointer-drag hover target (ADR-025 Phase 6/7). Replaces the HTML5
- * `dataTransfer` payload entirely — WebKitGTK (Tauri on Linux) never fires
- * HTML5 dragstart, so tab drags run on pointer events (<-> #6695/#12052). */
+/** The pointer-drag hover target (ADR-025 Phase 6/7). Tab drags run on
+ * pointer events, so the drop target is shared state rather than an HTML5
+ * `dataTransfer` payload; `dataTransfer` is still set for drags that start
+ * from the strip's native handlers. */
 export type DropTarget =
   | { kind: "tab"; tabId: string; paneId: string; edge: "left" | "right" }
   | { kind: "pane-body"; paneId: string }
@@ -54,7 +55,7 @@ export let draggedTab: DraggedTabState | null = null;
 let dragSnapshot: PointerDragState | null = null;
 const changeEmitter = new Emitter<void>();
 
-// Pointer-drag session state (Linux WebKitGTK has no HTML5 drag machinery).
+// Pointer-drag session state (custom ghost + cross-pane rect hit-testing).
 export const DRAG_THRESHOLD_PX = 5;
 interface PendingPointer {
   tabId: string;
@@ -135,9 +136,9 @@ export const swallowClickAfterDrag = (e: MouseEvent) => {
   e.stopPropagation();
 };
 
-// Read the shared drag state first, then fall back to dataTransfer. This is
-// necessary because on macOS WebKit (Tauri), `dragend` can fire before `drop`,
-// which would null the shared state before the drop handler runs.
+// Read the shared drag state first, then fall back to dataTransfer. A pointer
+// drag never populates dataTransfer, and a native drag's `dragend` can land
+// before the drop handler runs, so the shared state is the reliable source.
 export function readDraggedTab(
   event: DragEvent<Element>,
 ): DraggedTabState | null {

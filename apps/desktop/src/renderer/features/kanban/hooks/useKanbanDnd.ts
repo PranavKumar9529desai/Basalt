@@ -2,8 +2,8 @@
  * Kanban drag-and-drop — @dnd-kit multiple-containers sorting (cards within
  * lanes, lanes within the board), the industry-standard dnd-kit setup. Two
  * sensors: PointerSensor with a 5 px activation threshold (clicks still
- * toggle/edit cards; WebKitGTK does not block pointer events the way it
- * blocks the HTML5 drag API), and KeyboardSensor for keyboard reordering.
+ * toggle/edit cards — the pointer path lets dnd-kit own the gesture instead of
+ * the browser's HTML5 drag API), and KeyboardSensor for keyboard reordering.
  *
  * The board is the source of truth. A drag snapshots the layout once
  * (`buildSnapshot`), live-reorders an id-only `Items` view (`itemsRef`),

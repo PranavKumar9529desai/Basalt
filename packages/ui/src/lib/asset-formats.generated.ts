@@ -25,7 +25,7 @@ export interface AssetFormatEntry {
 /** Every recognised extension, keyed by bare lowercase extension. */
 export const ASSET_FORMATS: Readonly<Record<string, AssetFormatEntry>> = {
   "3gp": { kind: "video", mime: "video/3gpp", surface: "system" },
-  aac: { kind: "audio", mime: "audio/aac", surface: "system" },
+  aac: { kind: "audio", mime: "audio/aac", surface: "in-app" },
   aif: { kind: "audio", mime: "audio/aiff", surface: "system" },
   aiff: { kind: "audio", mime: "audio/aiff", surface: "system" },
   avi: { kind: "video", mime: "video/x-msvideo", surface: "system" },
@@ -48,12 +48,12 @@ export const ASSET_FORMATS: Readonly<Record<string, AssetFormatEntry>> = {
   jpeg: { kind: "image", mime: "image/jpeg", surface: "in-app" },
   jpg: { kind: "image", mime: "image/jpeg", surface: "in-app" },
   jxl: { kind: "image", mime: "image/jxl", surface: "system" },
-  m4a: { kind: "audio", mime: "audio/mp4", surface: "system" },
-  m4v: { kind: "video", mime: "video/x-m4v", surface: "system" },
-  mkv: { kind: "video", mime: "video/x-matroska", surface: "system" },
-  mov: { kind: "video", mime: "video/quicktime", surface: "system" },
+  m4a: { kind: "audio", mime: "audio/mp4", surface: "in-app" },
+  m4v: { kind: "video", mime: "video/x-m4v", surface: "in-app" },
+  mkv: { kind: "video", mime: "video/x-matroska", surface: "in-app" },
+  mov: { kind: "video", mime: "video/quicktime", surface: "in-app" },
   mp3: { kind: "audio", mime: "audio/mpeg", surface: "in-app" },
-  mp4: { kind: "video", mime: "video/mp4", surface: "system" },
+  mp4: { kind: "video", mime: "video/mp4", surface: "in-app" },
   mpeg: { kind: "video", mime: "video/mpeg", surface: "system" },
   mpg: { kind: "video", mime: "video/mpeg", surface: "system" },
   odp: {
@@ -114,6 +114,7 @@ export const UNKNOWN_MIME = "application/octet-stream";
 
 /** Extensions rendered by an in-app view, dot-prefixed, in table order. */
 export const IN_APP_ASSET_EXTENSIONS: readonly string[] = [
+  ".aac",
   ".avif",
   ".bmp",
   ".flac",
@@ -122,7 +123,12 @@ export const IN_APP_ASSET_EXTENSIONS: readonly string[] = [
   ".jfif",
   ".jpeg",
   ".jpg",
+  ".m4a",
+  ".m4v",
+  ".mkv",
+  ".mov",
   ".mp3",
+  ".mp4",
   ".oga",
   ".ogg",
   ".opus",

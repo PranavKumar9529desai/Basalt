@@ -17,9 +17,9 @@ use crate::host::State;
 /// can no longer persist over this run (and this run's tail cannot overwrite
 /// it either).
 ///
-/// The walk runs on its own thread, never the command thread: on the CEF
-/// runtime the IPC handler runs inline on the main thread, so a synchronous
-/// 25k walk here would freeze the webview. Progress is emitted as events
+/// The walk runs on its own thread, never the command thread: the IPC handler
+/// runs inline, so a synchronous 25k walk here would block every other core
+/// call and freeze the renderer. Progress is emitted as events
 /// (`vault://indexing-progress` / `vault://indexing-complete`) so the frontend
 /// can drive its progress banner on a separate channel — the command layer
 /// must never block the main thread to push UI progress, and the frontend

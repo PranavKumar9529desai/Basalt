@@ -73,7 +73,7 @@ contract — new external imports must update both `src/index.ts` and the test.
   followed by `markdownKeymap` (Obsidian-parity list continuation on Enter, double-Enter
   list exit, Backspace list unindent via `deleteMarkupBackward`), `closeBracketsKeymap`
   (pair deletion), `defaultKeymap` (Backspace `deleteCharBackward`, Delete, word
-  deletions with `preventDefault()` preventing WebKitGTK event queue backlog), and
+  deletions with `preventDefault()` keeping the key-event queue from backing up), and
   `indentWithTab` (Tab/Shift-Tab indent/outdent outside tables while table navigation
   preserves cell navigation precedence).
 - **Selection & caret stability (Obsidian parity):** The `base` group registers

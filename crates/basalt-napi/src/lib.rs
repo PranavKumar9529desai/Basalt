@@ -95,28 +95,6 @@ pub use error::{AppError, AppResult};
 
 static STATE: std::sync::LazyLock<AppState> = std::sync::LazyLock::new(AppState::default);
 
-pub static WINDOW_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static WINDOW_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static WINDOW_MAPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static SETUP_EXIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static SETUP_ENTER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static RUNTIME_CONFIGURED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-pub static QUIT_FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static PAGE_LOAD_STARTED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-pub static PAGE_LOAD_FINISHED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-pub static BUILDER_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub fn since_spawn(_t: &std::time::Instant) -> Option<u64> {
-    Some(0)
-}
-
-pub fn collect_nav_marks() -> std::collections::HashMap<String, u64> {
-    std::collections::HashMap::new()
-}
-
 pub fn get_state() -> &'static AppState {
     &STATE
 }
@@ -141,6 +119,13 @@ pub fn init_app() -> napi::Result<String> {
     // `boot` reports `no_vault` even when a vault was opened in a prior run.
     let app = host_compat::AppHandle::default();
     let initial_config = core::config::load_config(&app);
+    // Seed the host-readable mirror so a preference set in an earlier session is
+    // in place even when nothing writes it this run.
+    core::gpu_preference::write_mirror(
+        initial_config
+            .settings
+            .get(core::gpu_preference::SETTING_KEY),
+    );
     *state.config.write() = initial_config;
     // Pool before any work is dispatched, so the first vault scan already runs
     // off the renderer-facing cores (ADR-091 Invariant 5).

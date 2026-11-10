@@ -22,12 +22,12 @@ import { appEventBridge } from "./shared/events";
 // webview navigation start remains the frontend clock's zero.
 ttiMark("js_entry");
 // Show the main window once the dark inline splash has painted. The window is
-// created `visible: false`, so the native/CEF white first frame never reaches
-// the screen (Electron's `show:false` → `ready-to-show` pattern; CEF#3841
-// confirmed background_color cannot be trusted for this on CEF 152).
-// A second launch of the app focuses this window instead of dying in CEF's
-// process singleton (Rust: core/single_instance.rs). A compositor that refuses
-// an activate request still gets the window back on screen.
+// created `visible: false`, so the native white first frame never reaches the
+// screen (Electron's `show:false` → `ready-to-show` pattern; a custom
+// `backgroundColor` alone is not reliable for this).
+// A second launch of the app focuses this window instead of dying in the
+// single-instance lock (Rust: core/single_instance.rs). A compositor that
+// refuses an activate request still gets the window back on screen.
 const currentWindow = getCurrentWindow();
 void currentWindow.show();
 
@@ -43,10 +43,10 @@ appEventBridge.subscribe("app:focus", () => {
 // (window.__basaltStart is stamped by an inline script in index.html, before
 // any module was fetched).
 const basaltStart = window.__basaltStart ?? performance.now();
-// Route webview console output through the Rust stdout relay so the app can be
-// driven/inspected from the terminal without opening the WebKitGTK devtools
-// (which can't be attached to from a script). Keeping the local console
-// available too so devtools stay usable. In release builds BASALT_DEV_CONSOLE
+// Route renderer console output through the Rust stdout relay so the app can
+// be driven/inspected from the terminal without a devtools window attached.
+// Keeping the local console available too so devtools stay usable.
+// In release builds BASALT_DEV_CONSOLE
 // is unset and the invoke is a no-op on the Rust side.
 if (import.meta.env.DEV) {
   for (const level of ["log", "info", "warn", "error"] as const) {

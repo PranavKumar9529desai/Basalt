@@ -86,6 +86,6 @@ export interface PreviewDeps {
   /** Render a saved drawing to SVG for `![[drawing]]` embeds, or null. */
   getDrawingSvg?: (path: string) => Promise<string | null>;
   onOpenLink: (name: string) => void;
-  /** Open an external http(s) link in the system browser (Tauri opener). */
+  /** Open an external http(s) link in the system browser (host `host_open_url`). */
   openExternalLink: (url: string) => void;
 }

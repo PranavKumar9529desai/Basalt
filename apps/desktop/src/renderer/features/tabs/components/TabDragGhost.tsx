@@ -2,8 +2,9 @@ import { useTabDnD } from "../hooks/useTabDnD";
 import { useTabsStore } from "../store";
 
 /** Floating tab pill that follows the pointer while a tab drag is in flight.
- * Universal for all platforms (incl. WebKitGTK, which has no native HTML5
- * drag ghost — see useTabDnD#handleTabPointerDown). */
+ * The custom ghost for pointer-driven tab drags (see
+ * useTabDnD#handleTabPointerDown), so the tab can follow the pointer across
+ * panes instead of the browser drawing its own drag image. */
 export function TabDragGhost() {
   const dragState = useTabDnD().dragState;
   const title = useTabsStore((s) =>

@@ -3,7 +3,7 @@
  * app: fixture creation/teardown via vault IPC, tab open/close via
  * useTabsStore, view-type routing via the view registry (viewTypeFor).
  *
- * The ONLY Tauri-touching seam in the benchmark framework; the kernel
+ * The ONLY host-touching seam in the benchmark framework; the kernel
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
  */
@@ -210,7 +210,7 @@ export const benchServices: BenchServices = {
   },
 };
 
-/** Write a benchmark report markdown file to disk via Tauri IPC. */
+/** Write a benchmark report markdown file to disk through the core process. */
 export async function writeReport(
   fileName: string,
   contents: string,

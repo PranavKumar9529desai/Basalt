@@ -1,6 +1,6 @@
 /**
  * External file-change reconciliation — the decision table, separate from
- * the Tauri event wiring so each branch is unit-testable.
+ * the core-event wiring so each branch is unit-testable.
  *
  * Model: vim's FileChangedShell. Self-write suppression lives in Rust
  * (watcher.rs), so events reaching the editor are "external by contract" —

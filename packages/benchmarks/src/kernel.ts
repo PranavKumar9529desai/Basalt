@@ -173,7 +173,7 @@ async function runSurfaceSpec(
   let failure: string | undefined;
   let leaf: unknown;
 
-  // Precondition is checked per PHASE, not once per surface: CEF clamps a
+  // Precondition is checked per PHASE, not once per surface: Chromium clamps a
   // window that loses foreground to ~1 fps mid-run, so a healthy start says
   // nothing about the phases after it.
   const cadenceOf = async (): Promise<number | null> => {
@@ -593,8 +593,8 @@ function errorRow(
 
 /** Median frame interval over a few rAF hops — the run's own precondition.
  *
- *  CEF throttles a backgrounded/occluded window to ~1 frame per second, and a
- *  contended host stretches frames far past 16.7ms. Either way the numbers
+ *  Chromium throttles a backgrounded/occluded window to ~1 frame per second,
+ *  and a contended host stretches frames far past 16.7ms. Either way the numbers
  *  that follow measure the environment, so a surface records the fact instead
  *  of publishing fiction as latency. */
 export async function measureFrameCadence(samples = 5): Promise<number> {

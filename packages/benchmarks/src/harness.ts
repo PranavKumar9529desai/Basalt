@@ -41,7 +41,7 @@ export interface StatRow {
    *  surfaced as a failure, never averaged or silently dropped. */
   failed?: boolean;
   /** Frame cadence was unhealthy while this phase ran, so its paint figures
-   *  measure the host (CEF clamps a non-foreground window to ~1 fps), not the
+   *  measure the host (Chromium clamps an occluded window to ~1 fps), not the
    *  app. Reported, never used for a verdict. */
   contaminated?: boolean;
 }

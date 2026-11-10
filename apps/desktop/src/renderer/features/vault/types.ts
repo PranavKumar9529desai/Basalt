@@ -171,7 +171,8 @@ export interface BootResult {
 }
 
 /**
- * Payload emitted on the `vault::stage` Tauri event (ADR-054): the boot
+ * Payload emitted on the `vault::stage` core event (ADR-054), delivered to the
+ * renderer through the preload bridge: the boot
  * readiness stage and its generation. The only stage emitted is `ready` —
  * the tree bytes for that generation are published, so `get_vault_tree`
  * serves them. A wake-up, not a source of truth: the boot stage is
@@ -184,7 +185,7 @@ export interface BootStageEvent {
 }
 
 /**
- * Payload emitted on the `vault://batch-file-changed` Tauri event.
+ * Payload emitted on the `vault://batch-file-changed` core event.
  */
 export interface BatchFileChangeEvent {
   changes: FileChangeEvent[];
@@ -209,7 +210,7 @@ export interface CreateNoteResult {
   name: string;
 }
 
-/** Payload emitted on `vault://indexing-progress` Tauri event. */
+/** Payload emitted on the `vault://indexing-progress` core event. */
 export interface IndexingProgressPayload {
   total: number;
   indexed: number;
@@ -217,7 +218,7 @@ export interface IndexingProgressPayload {
   phase: string;
 }
 
-/** Payload emitted on `vault://indexing-complete` Tauri event. */
+/** Payload emitted on the `vault://indexing-complete` core event. */
 export interface IndexingCompletePayload {
   total: number;
   duration_ms: number;

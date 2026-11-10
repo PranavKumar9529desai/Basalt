@@ -1,8 +1,9 @@
 /**
  * useDockDnd — pointer-based dock tab drag (ADR-043 §3).
  *
- * WebKitGTK kills HTML5 drag events, so this is a hand-rolled pointer
- * state machine on the dock container (same approach as useTabDnD):
+ * A hand-rolled pointer state machine on the dock container, the same
+ * approach as useTabDnD — the gesture needs a custom ghost and rect-based
+ * hit-testing across panes, which the browser's HTML5 drag API cannot give:
  * pointer down on a strip tab starts a candidate drag, crossing a small
  * threshold activates it, the live pointer position resolves to a drop
  * target from measured DOM rects, and one reducer call commits at

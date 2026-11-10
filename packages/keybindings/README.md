@@ -66,7 +66,6 @@ import {
 | `resolve(event)`                   | Find matching binding against context, or `null`                           |
 | `execute(binding)`                 | Run the binding's command/action; returns `boolean`                         |
 | `handleKeydown(event)`             | Resolve + execute; handles scopes, repeat gating, and inputs               |
-| `handleAccelerated(comboKey)`      | Dispatch accelerator intercepted by CEF host                               |
 
 `handleKeydown` runs in the window **capture phase** (`{ capture: true }`). It:
 1. Checks `shouldIgnoreKeyboardEvent(e)` — in-flight IME composition (`isComposing`, `keyCode 229`), dead keys (`Dead`), and standalone modifier keys are never intercepted.
@@ -75,12 +74,11 @@ import {
 4. Protects input elements — when focused inside `<input>` or `<textarea>`, commands with `when: "editorFocused"` do not hijack native editing (`Cmd+A`, `Cmd+C`, `Cmd+V`, `Cmd+X`).
 5. Only calls `event.preventDefault()` if the command actually executed.
 6. Checks `commandService.isRepeatable(command)` before allowing auto-repeat (`event.repeat`).
-### CEF accelerator-swallow recovery (auto-repeat keydown + keyup)
+### Accelerator-swallow recovery (auto-repeat keydown + keyup)
 
-Under the Chromium/CEF webview (ADR-053), the **initial `keydown`** of a combo
-that collides with a registered Chromium browser accelerator — e.g.
-`Ctrl+Shift+T` ("reopen closed tab") — is consumed by the browser process
-before the page sees it; only key-auto-repeat events leak through.
+When the **initial `keydown`** of a combo is consumed before the page sees it —
+by the host (`before-input-event`), the OS, or a browser-level shortcut — only
+key-auto-repeat events leak through.
 
 `handleKeydown` allows the first auto-repeat event to fire if the initial
 keydown was swallowed, so holding the shortcut triggers immediately rather

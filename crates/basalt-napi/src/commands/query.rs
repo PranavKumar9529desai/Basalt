@@ -7,9 +7,9 @@ use crate::error::AppError;
 
 /// Execute a DQL query against the vault's indexed metadata.
 ///
-/// blocks the WebView renderer on Linux WebKitGTK for the duration of the
-/// query — the same freeze mode DQL blocks shared with task blocks before
-/// the async migration.
+/// Runs on a blocking worker: a synchronous query would stall the core's
+/// command thread and freeze the renderer for its duration — the freeze mode
+/// DQL blocks shared with task blocks before the async migration.
 pub async fn run_query(dql: String, state: State<'_, AppState>) -> Result<QueryResult, AppError> {
     let session = state.session()?;
     let vault = Arc::clone(&session.vault);

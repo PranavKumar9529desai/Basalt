@@ -23,14 +23,6 @@ pub fn write_dev_report(file_name: String, contents: String) -> Result<String, A
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// CEF frame-event marks (spawn-relative µs) for the TTI report: the earliest
-/// app-navigation signals, which `PAGE_LOAD_STARTED` (OnLoadStart) lags.
-/// Kept out of boot.rs's `collect_ui_marks` because the frame-event handler is
-/// registered in lib.rs alongside the marks.
-pub fn get_nav_marks() -> std::collections::HashMap<String, u64> {
-    crate::collect_nav_marks().into_iter().collect()
-}
-
 /// Clock bridge for the TTI report: wall-clock epoch captured at
 /// PROCESS_START, current spawn-relative uptime, and the exec→run gap.
 ///
@@ -55,9 +47,9 @@ pub fn get_clock_anchor() -> ClockAnchor {
     }
 }
 
-/// Print a webview console message to Rust stdout so agents/logs can read it
-/// without opening devtools (WebKitGTK has no CDP so we can't attach from the
-/// shell otherwise). Debug-build-only; no stdout spam in release.
+/// Print a renderer console message to Rust stdout so agents/logs can read it
+/// without a devtools window attached. Debug-build-only; no stdout spam in
+/// release.
 pub fn dev_console(msg: String) {
     if std::env::var("BASALT_DEV_CONSOLE").ok().as_deref() == Some("1") {
         println!("[webview] {msg}");

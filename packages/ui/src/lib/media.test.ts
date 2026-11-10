@@ -26,14 +26,11 @@ describe("asset format table", () => {
   });
 
   it("sends formats this renderer cannot decode to the OS", () => {
-    // No H.264/AAC in the CEF distribution.
-    expect(assetSurface("mp4")).toBe("system");
-    expect(assetSurface("mov")).toBe("system");
-    expect(assetSurface("m4a")).toBe("system");
-    expect(assetSurface("aac")).toBe("system");
-    // Containers Chromium does not demux.
-    expect(assetSurface("mkv")).toBe("system");
+    // Containers Chromium does not demux (measured in the running app).
     expect(assetSurface("avi")).toBe("system");
+    expect(assetSurface("flv")).toBe("system");
+    expect(assetSurface("wmv")).toBe("system");
+    expect(assetSurface("wma")).toBe("system");
     // No decoder in Chromium.
     expect(assetSurface("tiff")).toBe("system");
     expect(assetSurface("heic")).toBe("system");
@@ -56,11 +53,15 @@ describe("asset format table", () => {
       expect(assetSurface(ext)).toBe("in-app");
       expect(classifyMediaExtension(ext)).toBe("image");
     }
-    for (const ext of ["mp3", "wav", "flac", "ogg", "oga", "opus"]) {
+    for (const ext of ["mp3", "wav", "flac", "ogg", "oga", "opus", "m4a", "aac"]) {
       expect(assetSurface(ext)).toBe("in-app");
       expect(classifyMediaExtension(ext)).toBe("audio");
     }
-    expect(assetSurface("webm")).toBe("in-app");
+    // H.264/AAC are decoded by this renderer, so MP4-family video stays in-app.
+    for (const ext of ["webm", "mp4", "mov", "m4v", "mkv"]) {
+      expect(assetSurface(ext)).toBe("in-app");
+      expect(classifyMediaExtension(ext)).toBe("video");
+    }
   });
 
   it("is case-insensitive on the extension", () => {
@@ -71,7 +72,8 @@ describe("asset format table", () => {
 
   it("resolves paths, not just bare extensions", () => {
     expect(isInAppAsset("attachments/deep/photo.webp")).toBe(true);
-    expect(isInAppAsset("attachments/deep/clip.mp4")).toBe(false);
+    expect(isInAppAsset("attachments/deep/clip.mp4")).toBe(true);
+    expect(isInAppAsset("attachments/deep/clip.avi")).toBe(false);
     expect(isInAppAsset("noext")).toBe(false);
     expect(assetMimeType("unknown")).toBe("application/octet-stream");
   });

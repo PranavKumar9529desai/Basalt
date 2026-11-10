@@ -10,7 +10,7 @@ export type TimeoutHandle = ReturnType<typeof setTimeout>;
  *
  * Features:
  * - Implements `IDisposable` so it plugs directly into `DisposableStore` and `useDisposables()`.
- * - Cross-environment timer handle abstraction (works identically in WebKit/CEF webviews, Node, and Vitest).
+ * - Cross-environment timer handle abstraction (works identically in the renderer, Node, and Vitest).
  * - Safe against re-entrancy and post-unmount execution.
  */
 export class RunOnceScheduler implements IDisposable {

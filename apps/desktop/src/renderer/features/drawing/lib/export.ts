@@ -96,9 +96,9 @@ export async function exportSceneToSvg(
       files: (files || {}) as unknown as BinaryFiles,
     }),
   );
-  // Excalidraw sets `filter` as an XML attribute on the <svg>, but WebKit
-  // (WebKitGTK on Linux) and stylesheet rules require `style.filter` to
-  // properly apply CSS filter functions like `invert(93%) hue-rotate(180deg)`.
+  // Excalidraw sets `filter` as an XML attribute on the <svg>, but stylesheet
+  // rules only apply `style.filter`, so CSS filter functions like
+  // `invert(93%) hue-rotate(180deg)` need the inline declaration.
   const filterAttr = svg.getAttribute("filter");
   if (filterAttr && !svg.style.filter) {
     svg.style.filter = filterAttr;

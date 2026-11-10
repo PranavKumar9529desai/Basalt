@@ -257,7 +257,7 @@ const procs = last.map((p) => {
   const b = firstByPid.get(p.pid);
   return {
     ...p,
-    type: kinds.get(p.pid) ?? (p.type === "main" ? "browser" : "cef-child"),
+    type: kinds.get(p.pid) ?? (p.type === "main" ? "browser" : "child"),
     cpuDelta: Math.max(0, p.cpu - (b?.cpu ?? p.cpu)),
     readDelta: Math.max(0, p.read - (b?.read ?? p.read)),
     writeDelta: Math.max(0, p.write - (b?.write ?? p.write)),

@@ -74,7 +74,7 @@ export function AssetViewer({
         )
       ) : kind === "pdf" ? (
         // Chromium's built-in PDF viewer renders this: PDFium and the viewer
-        // extension are both inside the CEF we ship (ADR-084). No `sandbox`
+        // extension ship inside Electron's Chromium (ADR-084). No `sandbox`
         // attribute — the viewer is an extension-host page and a sandboxed
         // frame would never load it. The viewport fragment (`#page=N`) is how
         // search results will open at a page (Phase 3).

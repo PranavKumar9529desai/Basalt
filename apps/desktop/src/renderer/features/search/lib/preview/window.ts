@@ -1,7 +1,7 @@
 //! Match-window slicing. The search preview feeds an *entire* file into
 //! CodeMirror, which parses and decorates the whole doc synchronously on the
-//! WebCore main thread — O(doc) work on every result navigation, and past
-//! WebKitGTK's 10s watchdog the web process aborts (`crashAfter10Seconds`).
+//! renderer main thread — O(doc) work on every result navigation, which shows
+//! up as jank on large files and long DQL fences.
 //! `windowPreview` caps the parse to a few hundred lines around the match.
 
 import type { Highlight } from "../../types";

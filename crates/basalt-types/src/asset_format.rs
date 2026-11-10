@@ -6,13 +6,14 @@
 //! `commands/assets/infer.rs`); every one of them now reads this table, and the
 //! TypeScript copy is generated from it (`gen-asset-formats` bin).
 //!
-//! `Surface` is a claim about **this** renderer (CEF 152, open-source-codec
-//! distribution), not a copy of another app's list. Measured facts behind the
-//! non-obvious rows:
+//! `Surface` is a claim about **this** renderer, not a copy of another app's
+//! list. Measured on Electron 45 / Chromium 156 by playing one file per
+//! container through the `asset://` protocol in the running app:
 //!
-//! - H.264/AAC are absent from the CEF binary, so `mp4`/`mov`/`m4a`/`aac` are
-//!   `System` even though the containers themselves are fine.
-//! - `mkv`/`avi`/`flv`/`wmv` containers are not demuxed by Chromium at all.
+//! - H.264 and AAC decode here, so `mp4`/`mov`/`m4v`/`m4a`/`aac` are `InApp`.
+//!   HEVC (`hvc1`) is absent, so HEVC-in-MP4 files fail to decode.
+//! - Matroska demuxes (`.mkv` with H.264 plays); `.avi`/`.flv`/`.wmv`/`.wma`
+//!   do not.
 //! - `tiff`/`heic`/`jxl` have no decoder in Chromium.
 //!
 //! An extension that is not listed here is `Other` / `System` — the honest
@@ -96,7 +97,7 @@ pub struct AssetFormat {
 /// Every extension Basalt recognises. Sorted by `ext`.
 pub static ASSET_FORMATS: &[AssetFormat] = &[
     AssetFormat { ext: "3gp", kind: AssetKind::Video, mime: "video/3gpp", surface: Surface::System },
-    AssetFormat { ext: "aac", kind: AssetKind::Audio, mime: "audio/aac", surface: Surface::System },
+    AssetFormat { ext: "aac", kind: AssetKind::Audio, mime: "audio/aac", surface: Surface::InApp },
     AssetFormat { ext: "aif", kind: AssetKind::Audio, mime: "audio/aiff", surface: Surface::System },
     AssetFormat { ext: "aiff", kind: AssetKind::Audio, mime: "audio/aiff", surface: Surface::System },
     AssetFormat { ext: "avi", kind: AssetKind::Video, mime: "video/x-msvideo", surface: Surface::System },
@@ -120,12 +121,12 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
     AssetFormat { ext: "jpeg", kind: AssetKind::Image, mime: "image/jpeg", surface: Surface::InApp },
     AssetFormat { ext: "jpg", kind: AssetKind::Image, mime: "image/jpeg", surface: Surface::InApp },
     AssetFormat { ext: "jxl", kind: AssetKind::Image, mime: "image/jxl", surface: Surface::System },
-    AssetFormat { ext: "m4a", kind: AssetKind::Audio, mime: "audio/mp4", surface: Surface::System },
-    AssetFormat { ext: "m4v", kind: AssetKind::Video, mime: "video/x-m4v", surface: Surface::System },
-    AssetFormat { ext: "mkv", kind: AssetKind::Video, mime: "video/x-matroska", surface: Surface::System },
-    AssetFormat { ext: "mov", kind: AssetKind::Video, mime: "video/quicktime", surface: Surface::System },
+    AssetFormat { ext: "m4a", kind: AssetKind::Audio, mime: "audio/mp4", surface: Surface::InApp },
+    AssetFormat { ext: "m4v", kind: AssetKind::Video, mime: "video/x-m4v", surface: Surface::InApp },
+    AssetFormat { ext: "mkv", kind: AssetKind::Video, mime: "video/x-matroska", surface: Surface::InApp },
+    AssetFormat { ext: "mov", kind: AssetKind::Video, mime: "video/quicktime", surface: Surface::InApp },
     AssetFormat { ext: "mp3", kind: AssetKind::Audio, mime: "audio/mpeg", surface: Surface::InApp },
-    AssetFormat { ext: "mp4", kind: AssetKind::Video, mime: "video/mp4", surface: Surface::System },
+    AssetFormat { ext: "mp4", kind: AssetKind::Video, mime: "video/mp4", surface: Surface::InApp },
     AssetFormat { ext: "mpeg", kind: AssetKind::Video, mime: "video/mpeg", surface: Surface::System },
     AssetFormat { ext: "mpg", kind: AssetKind::Video, mime: "video/mpeg", surface: Surface::System },
     AssetFormat {
@@ -151,9 +152,9 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
     AssetFormat { ext: "ogv", kind: AssetKind::Video, mime: "video/ogg", surface: Surface::System },
     // `.opus` files are Ogg-encapsulated, and Ogg+Opus decodes in this renderer.
     AssetFormat { ext: "opus", kind: AssetKind::Audio, mime: "audio/ogg", surface: Surface::InApp },
-    // Chromium's PDF viewer (PDFium + the viewer extension) is compiled into the
-    // CEF we ship, so the leaf renders PDFs itself. Chromium's viewer honours the
-    // `#page=N` fragment, which is what Phase 3's search anchors will use.
+    // Chromium's PDF viewer (PDFium + the viewer extension) ships inside
+    // Electron's Chromium, so the leaf renders PDFs itself. The viewer honours
+    // the `#page=N` fragment, which is what Phase 3's search anchors will use.
     AssetFormat { ext: "pdf", kind: AssetKind::Pdf, mime: "application/pdf", surface: Surface::InApp },
     AssetFormat { ext: "png", kind: AssetKind::Image, mime: "image/png", surface: Surface::InApp },
     AssetFormat { ext: "ppt", kind: AssetKind::Document, mime: "application/vnd.ms-powerpoint", surface: Surface::System },
@@ -285,16 +286,22 @@ mod tests {
     }
 
     #[test]
-    fn codec_absent_formats_are_not_claimed_in_app() {
-        // Measured: H.264/AAC missing from the CEF distribution, and these
-        // containers are not demuxed by Chromium at all.
-        for ext in ["mp4", "mov", "m4v", "m4a", "aac", "avi", "mkv", "flv", "wmv", "wma", "tiff", "heic"] {
+    fn formats_this_renderer_cannot_decode_stay_system() {
+        // Measured in the running app: these containers never produce
+        // `loadeddata` out of `asset://`, so they must open in the OS player.
+        for ext in ["avi", "flv", "wmv", "wma", "tiff", "tif", "heic"] {
             assert_eq!(surface_of(ext), Surface::System, "{ext} must not be in-app");
         }
+    }
+
+    #[test]
+    fn measured_playable_formats_are_in_app() {
+        // Measured in the running app: one real file per container played to
+        // `readyState === 4` through `asset://`.
         for ext in ["png", "jpg", "webp", "avif", "svg", "gif", "bmp", "ico"] {
             assert_eq!(surface_of(ext), Surface::InApp, "{ext} must be in-app");
         }
-        for ext in ["webm", "mp3", "flac", "wav", "ogg", "oga", "opus"] {
+        for ext in ["webm", "mkv", "mp4", "mov", "m4v", "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus"] {
             assert_eq!(surface_of(ext), Surface::InApp, "{ext} must be in-app");
         }
     }

@@ -34,12 +34,10 @@ export type QueryEndpoint =
   | "get_default_vault_parent"
   | "get_deleted_file"
   | "get_file_memento"
-  | "get_nav_marks"
   | "get_system_fonts"
   | "get_tag_counts"
   | "get_task_line"
   | "get_tasks"
-  | "get_tti_marks"
   | "get_unlinked_mentions"
   | "get_unresolved_links"
   | "get_workspace_snapshot"
@@ -156,12 +154,10 @@ export const ENDPOINT_IDS = {
   get_default_vault_parent: 28,
   get_deleted_file: 29,
   get_file_memento: 97,
-  get_nav_marks: 30,
   get_system_fonts: 31,
   get_tag_counts: 32,
   get_task_line: 33,
   get_tasks: 34,
-  get_tti_marks: 35,
   get_unlinked_mentions: 36,
   get_unresolved_links: 37,
   get_workspace_snapshot: 38,

@@ -7,7 +7,7 @@
 //   which keep their own focus.
 //
 // Window capture handlers so the pane works even when focus sits on a
-// non-editable element (WebKitGTK emits no native copy/paste events then).
+// non-editable element, where the browser fires no copy/paste on its own.
 
 import { useEventListener } from "@workspace/utils";
 import type { RefObject } from "react";

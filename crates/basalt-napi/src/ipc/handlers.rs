@@ -565,26 +565,6 @@ pub fn h_get_unresolved_links<'a>(
     })
 }
 
-pub fn h_get_tti_marks<'a>(
-    _st: State<'a, crate::AppState>,
-    _payload: Value,
-) -> BoxFuture<'a, napi::Result<Value>> {
-    Box::pin(async move {
-        let res = get_tti_marks();
-        Ok(serde_json::to_value(res)?)
-    })
-}
-
-pub fn h_get_nav_marks<'a>(
-    _st: State<'a, crate::AppState>,
-    _payload: Value,
-) -> BoxFuture<'a, napi::Result<Value>> {
-    Box::pin(async move {
-        let res = get_nav_marks();
-        Ok(serde_json::to_value(res)?)
-    })
-}
-
 pub fn h_get_clock_anchor<'a>(
     _st: State<'a, crate::AppState>,
     _payload: Value,

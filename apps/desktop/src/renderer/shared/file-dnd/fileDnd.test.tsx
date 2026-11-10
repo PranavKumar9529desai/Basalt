@@ -60,7 +60,7 @@ function pointerUp(x: number, y: number) {
   act(() => window.dispatchEvent(pointerEvent("pointerup", x, y)));
 }
 
-describe("fileDnd drag state (WebKitGTK pointer path)", () => {
+describe("fileDnd drag state (pointer path)", () => {
   beforeEach(() => {
     resetFileDnDStateForTests();
     // jsdom has no elementFromPoint; the drag-state tests treat any drop as

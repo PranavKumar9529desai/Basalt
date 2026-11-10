@@ -4,8 +4,8 @@ import "@excalidraw/excalidraw/index.css";
 import "./drawing-chrome.css";
 // WebKit canvas-filter polyfill: importing this installs the
 // strokeStyle/fillStyle interception that re-applies Excalidraw's dark-mode
-// color mapping on engines where ctx.filter is silently disabled
-// (WebKitGTK/WKWebView); no-op on Chromium. The render-phase flag sync
+// color mapping at `strokeStyle`/`fillStyle` set time instead of one CSS
+// filter pass over the whole bitmap per frame. The render-phase flag sync
 // (setDarkCanvasMapping) tells it when a dark surface is mounted so the
 // detached per-element cache canvases map too.
 import { setDarkCanvasMapping } from "../lib/darkCanvasColors";
@@ -163,10 +163,11 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
 
   /**
    * Paste fallback: Excalidraw's own clipboard paths run first and only call
-   * `onPaste` when the event yielded no image. On WebKitGTK the paste
-   * dataTransfer omits images (WebKit bug 218519); `handleDrawingPaste` then
-   * probes the OS clipboard via the injected reader and re-injects the image
-   * as a synthetic paste into Excalidraw's own handler.
+   * `onPaste` when the event yielded no image. Pastes from sources that hand
+   * over no `dataTransfer` file (a file manager, another app's image copy)
+   * arrive that way, so `handleDrawingPaste` probes the OS clipboard via the
+   * injected reader and re-injects the image as a synthetic paste into
+   * Excalidraw's own handler.
    */
   const onPaste = useCallback<NonNullable<ExcalidrawProps["onPaste"]>>(
     async (pasteData, event) =>

@@ -1,14 +1,14 @@
 /**
  * Frame-gated key repeat coalescing extension (ADR-033).
  *
- * WebKitGTK on Linux Wayland does not automatically coalesce or discard
- * auto-repeat keydown events when the repeat rate (e.g. 40 Hz / 25ms)
- * outpaces browser frame rendering. This extension intercepts repeating
- * deletion keys (Backspace / Delete) and drops intermediate events if the
- * previous deletion has not yet finished painting to an animation frame.
+ * When the OS repeat rate (e.g. 40 Hz / 25 ms) outpaces frame rendering,
+ * several auto-repeat keydowns queue up between paints. This extension
+ * intercepts repeating deletion keys (Backspace / Delete) and drops
+ * intermediate events if the previous deletion has not yet finished painting
+ * to an animation frame.
  *
- * Keeps the OS/webview event queue completely empty so deletion stops
- * instantaneously when the key is physically released (zero overshoot).
+ * Keeps the event queue empty so deletion stops instantaneously when the key
+ * is physically released (zero overshoot).
  */
 import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";

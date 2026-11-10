@@ -84,7 +84,7 @@ struct WatcherContext {
 
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
 /// threads, updates Tantivy search, flushes to VaultDb in a single ACID transaction,
-/// and emits a consolidated batch event to the CEF webview.
+/// and emits a consolidated batch event to the renderer.
 struct ClassifiedBatch {
     upsert_paths: Vec<String>,
     removals: Vec<String>,

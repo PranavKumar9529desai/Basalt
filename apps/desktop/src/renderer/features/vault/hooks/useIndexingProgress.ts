@@ -14,7 +14,8 @@ export interface UseIndexingProgressReturn {
  * Connects to the background vault indexing store.
  *
  * Exposes live progress (total notes, indexed count, percentage) to drive
- * the non-blocking Obsidian-parity progress toast. Zero local Tauri listeners.
+ * the non-blocking Obsidian-parity progress toast. Subscribes to core events
+ * only; no host-side listeners.
  */
 export function useIndexingProgress(): UseIndexingProgressReturn {
   return useIndexingStore(

@@ -8,10 +8,11 @@ import { Emitter } from "@workspace/utils";
  * component tree is unrelated to the source's. A per-instance ref would be
  * empty on every receiver, so the drag payload and cursor are module-global.
  *
- * WebKitGTK (Tauri on Linux) never fires HTML5 dragstart (#6695/#12052), so
- * file drags run on pointer events — the same reason tab drags do. The drag
- * source arms a pending pointer; only after it travels past DRAG_THRESHOLD_PX
- * does a real drag begin (plain clicks stay clicks).
+ * File drags run on pointer events, the same path tab drags use: the drop is
+ * resolved by hit-testing registered panes, which needs live pointer
+ * coordinates rather than an HTML5 `dataTransfer` payload. The drag source
+ * arms a pending pointer; only after it travels past DRAG_THRESHOLD_PX does a
+ * real drag begin (plain clicks stay clicks).
  */
 import type { DraggedFile } from "../../features/vault";
 

@@ -134,7 +134,7 @@ export function useVaultMutations({
       setStatus("Re-indexing…");
 
       // Fire-and-forget on the Rust side: the rebuild runs on the indexer
-      // lane (a sync walk here would freeze the CEF message pump) and reports
+      // lane (a sync walk here would freeze the renderer) and reports
       // through the vault://indexing-progress / -complete events.
       await invoke("reindex_vault");
 

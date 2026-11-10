@@ -4,14 +4,14 @@ import type { PastedImageData } from "@workspace/views";
  * Drawing-canvas image-paste fallback (Ctrl+V / paste menu into Excalidraw).
  *
  * Excalidraw only calls its `onPaste` prop after its own clipboard paths
- * found no image in the event. On WebKitGTK the paste `dataTransfer`
- * frequently omits images entirely (WebKit bug 218519), so nothing would be
- * inserted. When that happens we probe the OS clipboard through the
- * workbench's reader (which also falls back to the Tauri clipboard plugin,
- * yielding RGBA + dimensions) and re-inject the image as a *synthetic paste*
- * into Excalidraw's own document-level paste handler — the exact mechanism
- * Excalidraw's `createPasteEvent` helper exposes — so its proven insert
- * pipeline (centering, dimension init, selection, undo) runs unchanged.
+ * found no image in the event — which is what a paste from another app or a
+ * file manager looks like, since those hand over no `dataTransfer` file.
+ * When that happens we probe the OS clipboard through the workbench's reader
+ * (the host's clipboard bridge, yielding RGBA + dimensions) and re-inject the
+ * image as a *synthetic paste* into Excalidraw's own document-level paste
+ * handler — the exact mechanism Excalidraw's `createPasteEvent` helper
+ * exposes — so its proven insert pipeline (centering, dimension init,
+ * selection, undo) runs unchanged.
  */
 
 /** Structural shape of Excalidraw's assembled `ClipboardData` — kept local so

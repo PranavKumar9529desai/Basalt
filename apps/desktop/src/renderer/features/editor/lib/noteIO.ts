@@ -48,8 +48,8 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
 
 /**
  * In-flight single-flight map for active open_note requests.
- * Deduplicates concurrent and speculative pre-reads across the CEF bridge
- * without introducing a secondary in-memory cache above Rust Moka.
+ * Deduplicates concurrent and speculative pre-reads on the way to the core
+ * process without introducing a secondary in-memory cache above Rust Moka.
  */
 const readFlight = new SingleFlight<string>();
 

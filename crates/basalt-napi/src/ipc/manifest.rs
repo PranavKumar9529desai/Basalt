@@ -230,13 +230,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_file_memento,
     },
     EndpointSpec {
-        name: "get_nav_marks",
-        id: 30,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_nav_marks,
-    },
-    EndpointSpec {
         name: "get_system_fonts",
         id: 31,
         kind: EndpointKind::Query,
@@ -263,13 +256,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_get_tasks,
-    },
-    EndpointSpec {
-        name: "get_tti_marks",
-        id: 35,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_tti_marks,
     },
     EndpointSpec {
         name: "get_unlinked_mentions",

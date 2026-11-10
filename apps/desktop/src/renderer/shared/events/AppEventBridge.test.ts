@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppEventBridge } from "./AppEventBridge";
 import type { BatchedFileChangeEvent } from "./types";
-import { keybindingService } from "@workspace/keybindings";
 
 let capturedListeners: Record<string, (payload: unknown) => void> = {};
 vi.mock("@workspace/platform", () => ({
@@ -9,11 +8,6 @@ vi.mock("@workspace/platform", () => ({
     capturedListeners[event] = handler;
     return Promise.resolve(() => {});
   }),
-}));
-vi.mock("@workspace/keybindings", () => ({
-  keybindingService: {
-    handleAccelerated: vi.fn(),
-  },
 }));
 
 describe("AppEventBridge", () => {
@@ -194,14 +188,5 @@ describe("AppEventBridge", () => {
     vi.advanceTimersByTime(20);
 
     expect(batch).toBeNull();
-  });
-
-  it("dispatches app://accelerator to keybindingService.handleAccelerated", async () => {
-    await bridge.init("/my-vault");
-
-    const handler = capturedListeners["app://accelerator"];
-    expect(handler).toBeDefined();
-    handler("CmdOrCtrl+Shift+T");
-    expect(keybindingService.handleAccelerated).toHaveBeenCalledWith("CmdOrCtrl+Shift+T");
   });
 });

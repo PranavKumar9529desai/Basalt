@@ -8,7 +8,7 @@ type EventHandler = (payload: unknown) => void;
  *
  * Facilitates two-way communication:
  * 1. Webview components subscribe with `on(eventName, handler)` to receive events from plugins or other components.
- * 2. `emitLocal(eventName, payload)` dispatches to local listeners only (used when Tauri IPC `plugin://event` arrives).
+ * 2. `emitLocal(eventName, payload)` dispatches to local listeners only (used when a `plugin://event` arrives from the core plugin host).
  * 3. `emit(eventName, payload)` dispatches locally AND forwards to the Rust plugin host via `dispatchPluginEvent`.
  */
 class PluginEventBus {

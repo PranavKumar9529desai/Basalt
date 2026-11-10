@@ -306,7 +306,8 @@ export function runThemeTransition(
     return;
   }
 
-  // 1. Native Chromium CEF View Transitions API (Zero DOM cloning)
+  // 1. Native View Transitions API (Chromium; the renderer runs Electron's
+  //    Chromium, so this path is live)
   type ViewTransitionDoc = Document & {
     startViewTransition?: (callback: () => Promise<void> | void) => {
       ready?: Promise<void>;

@@ -40,7 +40,7 @@ export function seedPane(tabIds: string[]) {
   return { moveTabWithinPane, activateTab, paneId: leafId };
 }
 
-// Pointer-drag helpers. The WebKitGTK path uses real window listeners and DOM
+// Pointer-drag helpers. The pointer path uses real window listeners and DOM
 // hit-testing, so tests drive those directly.
 
 const pointerEvent = (

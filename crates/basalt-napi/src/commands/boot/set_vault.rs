@@ -176,8 +176,8 @@ async fn perform_set_vault(
         app,
     );
 
-    // (Re-)start the watcher off the command thread so recursive inotify
-    // walk does not block the CEF event loop.
+    // (Re-)start the watcher off the command thread so the recursive inotify
+    // walk does not block the core process's command thread.
     {
         let app = app.clone();
         let watcher_session = Arc::clone(&new_session);

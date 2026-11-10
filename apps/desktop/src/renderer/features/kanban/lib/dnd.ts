@@ -1,8 +1,9 @@
 /**
  * Kanban DnD — id scheme + pure layout helpers for the @dnd-kit
  * multiple-containers drag (ADR-042 §2.5 rework). dnd-kit's PointerSensor
- * listens to pointer events, which WebKitGTK does not block the way it
- * blocks the HTML5 drag-and-drop API.
+ * drives the gesture on pointer events; the browser's HTML5 drag-and-drop API
+ * is not involved, which is what lets clicks, keyboard and drag share one
+ * state machine.
  *
  * Only cards are sortable; raw separator lines are inert and keep their
  * byte position (the mutation layer in `lib/board.ts` is DnD-agnostic and

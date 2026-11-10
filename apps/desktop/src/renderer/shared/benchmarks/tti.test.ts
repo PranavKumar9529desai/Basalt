@@ -23,8 +23,8 @@ const { buildTtiReportData, ttiMark } = await import("./tti");
  * Regression cover for the three defects the 2026-10-20 prod report exposed:
  * - `nav → js_entry` was `js_entry - __basaltStart` (99.5) instead of the
  *   nav-relative 423.3 — the inline script is not navigation start;
- * - the bottleneck table ranked `page_load_finished → window_mapped`, a
- *   composite that re-labelled JS eval + React as a compositor stall;
+ * - the bottleneck table ranked a composite row that re-labelled JS eval +
+ *   React as a compositor stall;
  * - `TTI (process est.)` was inferred from an IPC duration, 127 ms off.
  */
 const ANCHOR_EPOCH_OFFSET = 120;
@@ -44,14 +44,6 @@ describe("buildTtiReportData", () => {
     }
 
     invokeMock.mockImplementation(async (cmd: string) => {
-      if (cmd === "get_tti_marks")
-        return {
-          "rust:setup_enter": 322_960,
-          "rust:page_load_started": 554_580,
-          "rust:page_load_finished": 590_180,
-          "rust:window_mapped": 1_025_420,
-        };
-      if (cmd === "get_nav_marks") return { "rust:nav_started": 545_950 };
       if (cmd === "get_clock_anchor")
         return {
           process_epoch_ms: performance.timeOrigin - ANCHOR_EPOCH_OFFSET,
@@ -66,7 +58,9 @@ describe("buildTtiReportData", () => {
     const { md } = await buildTtiReportData({
       status: "loaded_cache",
       note_count: 889,
-      timings: {},
+      // `BootResult.timings` is the only live Rust source; host-lifecycle
+      // had no producer after the Electron port.
+      timings: { "rust:boot_total": 123_400 },
     });
 
     // Nav-relative truth: 423.3 from responseEnd → js_entry, and the inline
@@ -82,7 +76,6 @@ describe("buildTtiReportData", () => {
       md.indexOf("## End-to-end"),
     );
     expect(critical).toContain("| nav: responseEnd → js_entry");
-    expect(critical).not.toContain("page_load_finished → window_mapped");
     expect(critical).not.toContain("nav → js_entry");
 
     // Spawn timeline puts both domains on one clock (js marks shifted by the
@@ -90,7 +83,7 @@ describe("buildTtiReportData", () => {
     expect(md).toContain(
       `| ${(423.3 + ANCHOR_EPOCH_OFFSET).toFixed(1)} | js_entry | js |`,
     );
-    expect(md).toContain("| 546.0 | nav_started | rust |");
+    expect(md).toContain("| 123.4 | boot_total | rust |");
 
     // Process TTI is the anchor conversion, not an IPC extrapolation.
     expect(md).toContain(

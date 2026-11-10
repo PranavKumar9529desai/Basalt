@@ -350,50 +350,6 @@ export class KeybindingService {
     return true;
   }
 
-  /**
-   * Dispatches a key combination intercepted by the host CEF runtime
-   * (e.g. CmdOrCtrl+Shift+T, which Chromium consumes as a browser accelerator).
-   */
-  handleAccelerated(comboKey: string): boolean {
-    const target = parseHotkey(comboKey);
-    const candidates: PreparedBinding[] = [];
-
-    for (const binding of this.prepared) {
-      if (
-        binding.parsed.key !== target.key ||
-        binding.parsed.ctrl !== target.ctrl ||
-        binding.parsed.meta !== target.meta ||
-        binding.parsed.shift !== target.shift ||
-        binding.parsed.alt !== target.alt
-      ) {
-        continue;
-      }
-      if (binding.broken) continue;
-      if (
-        binding.original.command &&
-        !commandService.hasCommand(binding.original.command)
-      )
-        continue;
-      if (binding.original.action && !this.actions.has(binding.original.action))
-        continue;
-
-      candidates.push(binding);
-    }
-
-    for (const binding of candidates) {
-      if (binding.evaluate && binding.evaluate(this.context)) {
-        this.execute(binding.original);
-        return true;
-      }
-    }
-    for (const binding of candidates) {
-      if (!binding.evaluate) {
-        this.execute(binding.original);
-        return true;
-      }
-    }
-    return false;
-  }
 }
 
 export const keybindingService = new KeybindingService();

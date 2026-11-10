@@ -178,7 +178,7 @@ pub struct IndexingCompletePayload {
 const PROGRESS_THROTTLE_MS: u64 = 100;
 
 /// Throttles `vault://indexing-progress` events to at most once per 100ms (or on completion)
-/// to prevent saturating the WebKitGTK IPC socket during 25k vault indexing.
+/// to keep the core→renderer event channel from saturating during 25k vault indexing.
 pub(crate) fn emit_indexing_progress_throttled(
     app_handle: &AppHandle,
     last_emit: &mut Instant,

@@ -20,8 +20,8 @@ export function openLinkedNote(
     });
 }
 
-/** Open an external http(s) link in the system browser (Tauri opener plugin) —
- * never `window.open` in the WebView. */
+/** Open an external http(s) link in the system browser through the host
+ *  (`host_open_url`) — never `window.open` inside the app shell. */
 export function openExternalUrl(url: string): void {
   void openUrl(url);
 }

@@ -385,7 +385,7 @@ export class EditorController {
   handleOpenTag = (tag: string) => {
     this.services.openSearch?.(`tag:${tag}`);
   };
-  /** Open an external http(s) link in the system browser (Tauri opener plugin),
+  /** Open an external http(s) link in the system browser (host open_url),
    * injected into the reading-mode link handler — never `window.open` in the
    * WebView. */
   openExternalLink = (url: string) => {
