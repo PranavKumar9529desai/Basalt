@@ -193,7 +193,7 @@ describe("mermaidBlockSpec", () => {
       expect(w1.eq(wDiff)).toBe(false);
     });
 
-    it("renders SVG immediately on first frame via Pele", () => {
+    it("renders SVG once the diagram runtime loads", async () => {
       const state = EditorState.create({
         doc: "```mermaid\ngraph TD\n  A-->B\n```",
         extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
@@ -213,12 +213,19 @@ describe("mermaidBlockSpec", () => {
         state,
       } as unknown as EditorView);
       expect(container.classList.contains("cm-mermaid-container")).toBe(true);
-      // Synchronous Pele render: SVG is present immediately on first frame, no loading placeholder
-      expect(container.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
+      // Pele is a lazy module: a placeholder shows first, then the SVG.
+      expect(container.querySelector(".cm-mermaid-loading")).not.toBeNull();
+      // The async mount only renders while the widget is attached, exactly as
+      // CM6 keeps it in a live editor.
+      document.body.appendChild(container);
+      await vi.waitFor(() => {
+        expect(container.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
+      });
       expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
+      container.remove();
     });
 
-    it("reports a diagram it cannot render instead of loading a second engine", () => {
+    it("reports a diagram it cannot render instead of loading a second engine", async () => {
       const state = EditorState.create({
         doc: "```mermaid\nunknownDiagramType\n  foo\n```",
         extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
@@ -238,16 +245,20 @@ describe("mermaidBlockSpec", () => {
         state,
       } as unknown as EditorView);
       expect(container.classList.contains("cm-mermaid-container")).toBe(true);
+      document.body.appendChild(container);
       // Pele is the only renderer: unsupported syntax surfaces an error box,
-      // never a loading placeholder for a runtime that no longer ships.
-      expect(container.querySelector(".cm-mermaid-error")?.textContent).toBe(
-        "Diagram could not be rendered.",
-      );
+      // never a handle to a runtime that no longer ships.
+      await vi.waitFor(() => {
+        expect(container.querySelector(".cm-mermaid-error")?.textContent).toBe(
+          "Diagram could not be rendered.",
+        );
+      });
       expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
       expect(container.querySelector(".cm-mermaid-svg")).toBeNull();
+      container.remove();
     });
 
-    it("renders graph TD with subgraphs in vertical top-down layout (Obsidian parity)", () => {
+    it("renders graph TD with subgraphs in vertical top-down layout (Obsidian parity)", async () => {
       const state = EditorState.create({
         doc: "```mermaid\ngraph TD\n  subgraph S1\n    A-->B\n  end\n```",
         extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
@@ -276,6 +287,10 @@ describe("mermaidBlockSpec", () => {
         state,
       } as unknown as EditorView);
 
+      document.body.appendChild(container);
+      await vi.waitFor(() => {
+        expect(container.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
+      });
       const svg = container.querySelector(".cm-mermaid-svg svg");
       expect(svg).not.toBeNull();
       const viewBox = svg?.getAttribute("viewBox");
@@ -286,6 +301,7 @@ describe("mermaidBlockSpec", () => {
       const height = parts[3] ?? 0;
       expect(width).toBeLessThan(800);
       expect(height).toBeGreaterThan(250);
+      container.remove();
     });
 
     it("ignoreEvent always returns true so clicks on diagram or buttons do not collapse to raw markdown", () => {

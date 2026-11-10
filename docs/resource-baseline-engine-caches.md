@@ -92,3 +92,36 @@ allocator, and it does not move when Chromium's shared pages are redistributed.
 - The +12 MB renderer delta needs its own investigation before any renderer work is planned.
 - The batch-order sort landed after the pre-sort runs and is included in r5/r6 only; it is
   the only code difference between those runs and r3/r4.
+
+## Renderer: lazy diagram runtime (2026-11-11)
+
+The renderer's 100 MB of anonymous memory was not Chromium machinery. A
+deterministic memory-infra dump split it as `partition_alloc` 52.0, `v8` 42.5,
+`blink_gc` **5.0** — the DOM, CSS and layout of the whole UI is 5 MB. A V8 heap
+snapshot then showed **22.1 MB of external string data**, and **18.9 MB of that
+in ten strings larger than 64 KB**, sized exactly like the 3.77 MB vendor chunk
+retained twice (Blink resource string + V8 script source).
+
+That chunk is labelled `mermaid-vendor` by `apps/desktop/vite/manualChunks.ts`,
+but it is **Pele**: removing the `mermaid` dependency and its unreachable
+fallback changed it by 208 bytes. The 582 `pele-` symbols and 70 `mermaid` ones
+say which library is inside.
+
+It loaded at boot because the editor barrel statically re-exported the diagram
+widget, and shell components import that barrel for `useActiveNoteStore` and
+`prefetchNote`. Pele is now imported on first diagram mount (`loadPele()`), so
+no import graph can pull it at boot.
+
+| Run | Total PSS | Renderer PSS |
+|---|---:|---:|
+| before (4 runs, median) | 494.9 MB | 154.2 MB |
+| after, r1 | 466.8 MB | 123.5 MB |
+| after, r2 | 475.5 MB | 124.2 MB |
+
+**Renderer −30.3 MB (−20 %), total ≈ −24 MB.** The engine line was unchanged by
+this edit; its 134→143 MB difference between the two after-runs is the known
+run-to-run variance of that component.
+
+Remaining renderer after this change: V8 heap ≈42 MB (old_space 27), the rest of
+`partition_alloc` ≈33 MB, `blink_gc` 5 MB, and ~53 MB of file-backed Chromium
+code and ICU data that no application change removes.

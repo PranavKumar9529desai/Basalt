@@ -194,10 +194,10 @@ export async function loadMathJax(): Promise<void> {
 // ---------------------------------------------------------------------------
 
 /** Block math HTML cache. Key = latex source string. */
-const mathBlockCache = createBoundedCache<string>(256, { contentKeyed: true });
+const mathBlockCache = /*#__PURE__*/ createBoundedCache<string>(256, { contentKeyed: true });
 
 /** Inline math HTML cache. Key = latex source string. */
-const mathInlineCache = createBoundedCache<string>(256, { contentKeyed: true });
+const mathInlineCache = /*#__PURE__*/ createBoundedCache<string>(256, { contentKeyed: true });
 
 /** Exported so apps/desktop can clear on vault reload or theme change. */
 export function clearMathCache(): void {

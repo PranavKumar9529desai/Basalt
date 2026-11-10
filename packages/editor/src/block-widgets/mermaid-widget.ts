@@ -1,11 +1,7 @@
 import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import {
-  mount as peleMount,
-  supports as peleSupports,
-  type Mounted,
-} from "pele";
+import type { Mounted } from "pele";
 import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
 import { renderModeFacet, type RenderMode } from "../preview/render-mode";
 import { createCodeToggleButton } from "./code-toggle-button";
@@ -55,7 +51,7 @@ export function setMermaidVaultTrust(trusted: boolean, vaultId?: string): void {
   refreshMermaidWidgets();
 }
 
-export const mermaidTrustFacet = Facet.define<boolean, boolean>({
+export const mermaidTrustFacet = /*#__PURE__*/ Facet.define<boolean, boolean>({
   combine: (values) =>
     values.length > 0 ? values[0] : isMermaidVaultTrusted(),
 });
@@ -87,13 +83,25 @@ function currentMermaidTheme(): "dark" | "default" {
     : "dark";
 }
 
-const mermaidThemeFacet = Facet.define<string, string>({
+const mermaidThemeFacet = /*#__PURE__*/ Facet.define<string, string>({
   combine: (values) => (values.length > 0 ? values[0] : currentMermaidTheme()),
 });
 
 // ---------------------------------------------------------------------------
 // Module-level SVG cache (content-keyed)
 // ---------------------------------------------------------------------------
+
+/**
+ * Pele is loaded on first diagram, not with the module: it is 3.8 MB of
+ * script, and a widget module that imports it statically drags the whole
+ * runtime into every chunk that touches the editor barrel.
+ */
+type PeleModule = typeof import("pele");
+let pelePromise: Promise<PeleModule> | null = null;
+function loadPele(): Promise<PeleModule> {
+  pelePromise ??= import("pele");
+  return pelePromise;
+}
 
 /** Bumped when the diagram caches are cleared, so widgets mounted before a
  *  theme or vault change are never reused by CM6's `eq()`. */
@@ -102,7 +110,7 @@ let diagramCacheVersion = 0;
 /** Rendered height per `${theme}:${text}`, learned on mount and read by
  *  `estimatedHeight` on the next visit. A resize or type-size change keeps the
  *  old estimate until the diagram is mounted again and re-measures. */
-const diagramHeightCache = createBoundedCache<number>(128, {
+const diagramHeightCache = /*#__PURE__*/ createBoundedCache<number>(128, {
   contentKeyed: true,
 });
 
@@ -343,41 +351,62 @@ class MermaidWidget extends WidgetType {
     svgWrapper.className = "cm-mermaid-svg";
     container.appendChild(svgWrapper);
 
-    // Pele is the only renderer: it covers every Mermaid diagram type, so a
-    // diagram it cannot mount is reported rather than handed to a second
-    // engine (that engine cost ~3 MB of resident script source at boot).
-    if (peleSupports(this.diagramText)) {
-      try {
-        const id = `cm-pele-${stableId(this.diagramText)}`;
-        const { sans, mono } = resolveDiagramFontFamily();
-        const availableWidth =
-          view.scrollDOM?.clientWidth ||
-          view.dom?.clientWidth ||
-          (typeof window !== "undefined" ? window.innerWidth : 700);
-        const mounted = peleMount(svgWrapper, this.diagramText, {
-          idPrefix: id,
-          fontFamily: sans,
-          fontFamilyMono: mono,
-          maxWidth: availableWidth,
-          zoom: "auto",
-        });
-        if (!mounted.error) {
-          this.mounted = mounted;
-          this.learnHeight(container);
-          return;
-        }
-        mounted.destroy();
-      } catch {
-        // Pele mount threw — fall through to the error surface.
+    const placeholder = document.createElement("div");
+    placeholder.className = "cm-mermaid-loading";
+    placeholder.textContent = "Rendering diagram…";
+    container.appendChild(placeholder);
+
+    void this.mountDiagram(svgWrapper, placeholder, container, view);
+  }
+
+  /** Loads Pele on demand, then mounts. Anything it cannot render — an
+   *  unsupported type, or a mount error — becomes an explicit error box. */
+  private async mountDiagram(
+    svgWrapper: HTMLElement,
+    placeholder: HTMLElement,
+    container: HTMLElement,
+    view: EditorView,
+  ): Promise<void> {
+    try {
+      // Dynamic import interop: a CJS bundle surfaces its API on `default`.
+      const mod = await loadPele();
+      const pele = (mod as { default?: PeleModule }).default ?? mod;
+      if (!container.isConnected) return;
+      if (!pele.supports(this.diagramText)) {
+        throw new Error("unsupported diagram");
       }
+      const id = `cm-pele-${stableId(this.diagramText)}`;
+      const { sans, mono } = resolveDiagramFontFamily();
+      const availableWidth =
+        view.scrollDOM?.clientWidth ||
+        view.dom?.clientWidth ||
+        (typeof window !== "undefined" ? window.innerWidth : 700);
+      const mounted = pele.mount(svgWrapper, this.diagramText, {
+        idPrefix: id,
+        fontFamily: sans,
+        fontFamilyMono: mono,
+        maxWidth: availableWidth,
+        zoom: "auto",
+      });
+      if (mounted.error) {
+        mounted.destroy();
+        throw mounted.error;
+      }
+      placeholder.remove();
+      this.mounted = mounted;
+      notifyEditorOfSizeChange(container, view);
+      this.learnHeight(container);
+    } catch {
+      if (!container.isConnected) return;
+      placeholder.remove();
+      svgWrapper.remove();
+      const errDiv = document.createElement("div");
+      errDiv.className = "cm-mermaid-error";
+      errDiv.textContent = "Diagram could not be rendered.";
+      container.appendChild(errDiv);
+      notifyEditorOfSizeChange(container, view);
+      this.learnHeight(container);
     }
-    svgWrapper.remove();
-    const errDiv = document.createElement("div");
-    errDiv.className = "cm-mermaid-error";
-    errDiv.textContent = "Diagram could not be rendered.";
-    container.appendChild(errDiv);
-    notifyEditorOfSizeChange(container, view);
-    this.learnHeight(container);
   }
 
   /**

@@ -125,7 +125,7 @@ import {
  * `createBasaltGrammar()` afresh per creation instead, so plugin manifests and
  * fence tags registered at runtime are included. This snapshot is kept for
  * consumers that need the built-in-only list. */
-export const basaltMarkdownExtensions = createBasaltGrammar();
+export const basaltMarkdownExtensions = /*#__PURE__*/ createBasaltGrammar();
 
 /**
  * Editor extensions grouped by concern, so the benchmark harness can run
