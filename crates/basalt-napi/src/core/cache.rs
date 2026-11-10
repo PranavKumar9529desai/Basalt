@@ -32,10 +32,35 @@ pub(crate) fn db_path(app: &crate::host::AppHandle, vault_path: &str) -> PathBuf
         .join(db_filename(vault_path))
 }
 
+/// Why a warm cache load did not produce a vault.
+#[derive(Debug)]
+pub enum CacheLoadError {
+    /// Another live handle owns the cache file. The cache is healthy; a cold
+    /// rebuild would fight that handle, so callers must not fall back to one.
+    Busy,
+    /// Missing, corrupt, unreadable, or superseded. A cold rebuild is safe
+    /// (callers still re-check the generation afterwards).
+    Unavailable(String),
+}
+
+impl std::fmt::Display for CacheLoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Busy => f.write_str("vault database is in use by another session"),
+            Self::Unavailable(reason) => f.write_str(reason),
+        }
+    }
+}
+
 /// Fast (<0.05ms) check that the vault's redb cache exists and is valid.
 /// Boot-path cache probe: the cached note count when the redb cache is
 /// readable, `None` otherwise (missing/corrupt → cold boot). One open; the
 /// full populate stays on the background lane.
+///
+/// A cache locked by a live handle reads as `None` here (the count cannot be
+/// read without the lock); `load_cached_vault` reports that case as
+/// [`CacheLoadError::Busy`] so its callers never cold-rebuild over a live
+/// database.
 pub fn cached_note_count(app: &crate::host::AppHandle, vault_path: &str) -> Option<u64> {
     VaultDb::cached_note_count(&db_path(app, vault_path))
 }
@@ -49,35 +74,53 @@ pub fn load_cached_vault(
     state: &AppState,
     app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
-) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
+) -> Result<(usize, std::collections::HashMap<String, u64>), CacheLoadError> {
     let redb_file = db_path(app, vault_path);
-    if !VaultDb::is_valid_database(&redb_file) {
-        return Err("cache missing or invalid".to_string());
-    }
-    if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-        let mut vault = basalt_vault::Vault::new();
-        if db.populate_vault(&mut vault).is_ok() {
-            let note_count = vault.note_count();
-            let mtimes = db.get_all_mtimes().unwrap_or_default();
-            // Hold the session slot across resolve + install: a swap between
-            // resolving the session and writing into it would land the loaded
-            // vault in an object nobody reads, and the caller would then apply
-            // this load's mtimes to the wrong session. The guard blocks the
-            // swap for the duration of the install.
-            let session_slot = state.session.read();
-            let Some(session) = session_slot.as_ref() else {
-                return Err("cache load superseded".to_string());
-            };
-            if !cache_load_target(session, token, Path::new(vault_path)) {
-                return Err("cache load superseded".to_string());
-            }
-            if !install_cached_vault(session, token, vault, db) {
-                return Err("cache load superseded".to_string());
-            }
-            return Ok((note_count, mtimes));
+    match VaultDb::probe(&redb_file) {
+        basalt_vault::VaultDbProbe::Busy => return Err(CacheLoadError::Busy),
+        basalt_vault::VaultDbProbe::Invalid => {
+            return Err(CacheLoadError::Unavailable(
+                "cache missing or invalid".to_string(),
+            ))
         }
+        basalt_vault::VaultDbProbe::Ready => {}
     }
-    Err("cache missing or invalid".to_string())
+    let db = match VaultDb::open_or_create(&redb_file) {
+        Ok(db) => db,
+        Err(error) if error.is_database_already_open() => return Err(CacheLoadError::Busy),
+        Err(error) => {
+            return Err(CacheLoadError::Unavailable(format!(
+                "cache open failed: {error}"
+            )))
+        }
+    };
+    let mut vault = basalt_vault::Vault::new();
+    db.populate_vault(&mut vault)
+        .map_err(|error| CacheLoadError::Unavailable(format!("cache populate failed: {error}")))?;
+    let note_count = vault.note_count();
+    let mtimes = db.get_all_mtimes().unwrap_or_default();
+    // Hold the session slot across resolve + install: a swap between
+    // resolving the session and writing into it would land the loaded
+    // vault in an object nobody reads, and the caller would then apply
+    // this load's mtimes to the wrong session. The guard blocks the
+    // swap for the duration of the install.
+    let session_slot = state.session.read();
+    let Some(session) = session_slot.as_ref() else {
+        return Err(CacheLoadError::Unavailable(
+            "cache load superseded".to_string(),
+        ));
+    };
+    if !cache_load_target(session, token, Path::new(vault_path)) {
+        return Err(CacheLoadError::Unavailable(
+            "cache load superseded".to_string(),
+        ));
+    }
+    if !install_cached_vault(session, token, vault, db) {
+        return Err(CacheLoadError::Unavailable(
+            "cache load superseded".to_string(),
+        ));
+    }
+    Ok((note_count, mtimes))
 }
 
 /// Whether `session` is still the session a cache load may fill: same

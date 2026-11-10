@@ -62,6 +62,29 @@ pub enum VaultDbError {
     VersionMismatch { found: u32, expected: u32 },
 }
 
+/// Result of probing a cache file without keeping it open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VaultDbProbe {
+    /// Openable, valid cache.
+    Ready,
+    /// Locked by another live handle. The file is healthy and in use — neither
+    /// missing nor corrupt, so callers must not recreate or cold-rebuild.
+    Busy,
+    /// Missing, version-mismatched, or corrupt.
+    Invalid,
+}
+
+impl VaultDbError {
+    /// True for redb's "another live handle owns this file" error.
+    pub fn is_database_already_open(&self) -> bool {
+        matches!(
+            self,
+            VaultDbError::Database(inner)
+                if matches!(inner.as_ref(), DatabaseError::DatabaseAlreadyOpen)
+        )
+    }
+}
+
 /// Whether an open failure justifies replacing the cache file.
 ///
 /// A cache is disposable, so an incompatible *format* or unreadable pages can
@@ -107,12 +130,28 @@ pub struct VaultDb {
 }
 
 impl VaultDb {
-    /// Fast (<0.05ms) check if a valid database exists at `path`.
+    /// Fast (<0.05ms) check that the vault's redb cache exists and is healthy.
+    /// A cache locked by another live handle is healthy and in use, not
+    /// invalid, so it counts as valid here; callers that need to act on the
+    /// difference should use [`Self::probe`].
     pub fn is_valid_database(path: &Path) -> bool {
+        matches!(Self::probe(path), VaultDbProbe::Ready | VaultDbProbe::Busy)
+    }
+
+    /// Classify a cache file without keeping it open.
+    ///
+    /// `DatabaseAlreadyOpen` means a live handle owns the file: the cache is
+    /// healthy, and treating it as missing/corrupt (the old
+    /// `open_existing().is_ok()` check) downgraded boot to a cold rebuild.
+    pub fn probe(path: &Path) -> VaultDbProbe {
         if !path.exists() {
-            return false;
+            return VaultDbProbe::Invalid;
         }
-        Self::open_existing(path).is_ok()
+        match Self::open_existing(path) {
+            Ok(_) => VaultDbProbe::Ready,
+            Err(error) if error.is_database_already_open() => VaultDbProbe::Busy,
+            Err(_) => VaultDbProbe::Invalid,
+        }
     }
 
     /// Boot-path cache probe: the cached note count, or `None` when the cache is
@@ -153,7 +192,10 @@ impl VaultDb {
                     "[vault-db] recreating corrupted or outdated database at {}: {error}",
                     path.display()
                 );
-                let _ = std::fs::remove_file(path);
+                // A failed unlink must not be followed by `create_fresh`: the
+                // bad file is still there, and creating over it either fails
+                // misleadingly or leaves two owners of one path.
+                std::fs::remove_file(path)?;
                 Self::create_fresh(path)
             }
             Err(error) => Err(error),
@@ -665,6 +707,47 @@ mod tests {
         assert!(
             first.get_note_metadata("keep.md").unwrap().is_some(),
             "the first handle's data must survive"
+        );
+    }
+
+    #[test]
+    fn probe_distinguishes_busy_from_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("live.redb");
+        let db = VaultDb::open_or_create(&live).unwrap();
+
+        assert_eq!(VaultDb::probe(&live), VaultDbProbe::Busy);
+        assert!(
+            VaultDb::is_valid_database(&live),
+            "a cache in use is healthy, not invalid"
+        );
+
+        drop(db);
+        assert_eq!(VaultDb::probe(&live), VaultDbProbe::Ready);
+        assert_eq!(
+            VaultDb::probe(&dir.path().join("missing.redb")),
+            VaultDbProbe::Invalid
+        );
+    }
+
+    #[test]
+    fn failed_recreate_does_not_create_over_the_bad_path() {
+        // A directory cannot be opened as a database, and it cannot be
+        // unlinked with `remove_file` either. The recreate path must surface
+        // the unlink failure instead of calling `create_fresh` as if the path
+        // were gone.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.redb");
+        std::fs::create_dir(&path).unwrap();
+
+        let error = match VaultDb::open_or_create(&path) {
+            Ok(_) => panic!("a directory is not a database"),
+            Err(error) => error,
+        };
+        assert!(matches!(error, VaultDbError::Io(_)), "got {error}");
+        assert!(
+            path.is_dir(),
+            "a failed unlink must not be followed by create_fresh"
         );
     }
 

@@ -45,6 +45,13 @@ pub(super) fn spawn_background_cache_load(
             let warm_loaded = if mode == CacheLoadMode::Warm {
                 match crate::cache::load_cached_vault(&vault_path, &state, &app, &token) {
                     Ok(data) => Some(data),
+                    Err(crate::cache::CacheLoadError::Busy) => {
+                        // A live handle owns this cache (another lane or
+                        // process). Cold-indexing over it would fight that
+                        // owner; this lane yields and leaves readiness to it.
+                        eprintln!("[cache] vault database is in use; not cold-rebuilding");
+                        return;
+                    }
                     Err(e) => {
                         eprintln!("[cache] warm background load failed ({e}), falling back to cold indexing");
                         None

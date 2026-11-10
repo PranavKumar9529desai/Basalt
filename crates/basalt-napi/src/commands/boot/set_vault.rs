@@ -27,13 +27,31 @@ fn warm_switch_from_cache(
     app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
     vault_path: &str,
-) -> AppResult<(
-    usize,
-    std::collections::HashMap<String, u64>,
-    Vec<basalt_vault::FlatTreeNode>,
-)> {
-    let (note_count, known_mtimes) = crate::cache::load_cached_vault(vault_path, state, app, token)
-        .map_err(|e| AppError::Other(format!("cache load failed: {e}")))?;
+) -> AppResult<
+    Option<(
+        usize,
+        std::collections::HashMap<String, u64>,
+        Vec<basalt_vault::FlatTreeNode>,
+    )>,
+> {
+    let (note_count, known_mtimes) =
+        match crate::cache::load_cached_vault(vault_path, state, app, token) {
+            Ok(data) => data,
+            // A live handle owns this cache. Cold-indexing over it would fight
+            // that owner, so fail the switch instead of degrading.
+            Err(crate::cache::CacheLoadError::Busy) => {
+                return Err(AppError::Other(
+                    "vault database is in use by another session".to_string(),
+                ))
+            }
+            // Missing or unreadable: the caller degrades to a cold boot.
+            Err(error) => {
+                eprintln!(
+                    "[cache] warm switch load failed ({error}), falling back to cold indexing"
+                );
+                return Ok(None);
+            }
+        };
     let session = state.session()?;
     let (tree, graph_revision) = {
         let vault = session.vault.read();
@@ -64,7 +82,7 @@ fn warm_switch_from_cache(
         eprintln!("[cache] search index fast open failed ({index_dir:?}); mtime sync will retry the install");
     }
 
-    Ok((note_count, known_mtimes, tree))
+    Ok(Some((note_count, known_mtimes, tree)))
 }
 
 /// Set a vault by path (e.g. after the user picks one via the folder dialog).
@@ -184,9 +202,19 @@ async fn perform_set_vault(
     // never touches the filesystem, where it used to join a full
     // `fast_scan_flat_tree` on the command thread while the cache loader
     // rebuilt the identical tree from redb in the background.
-    let has_cache = crate::cache::cached_note_count(app, &vault_path).is_some();
+    // A cache locked by a live handle is healthy, not missing. Cold-indexing
+    // over it would fight that owner, so refuse the switch instead.
+    let has_cache = match basalt_vault::VaultDb::probe(&crate::cache::db_path(app, &vault_path)) {
+        basalt_vault::VaultDbProbe::Busy => {
+            return Err(AppError::Other(
+                "vault database is in use by another session".to_string(),
+            ))
+        }
+        basalt_vault::VaultDbProbe::Ready => true,
+        basalt_vault::VaultDbProbe::Invalid => false,
+    };
     let warm = if has_cache {
-        Some(warm_switch_from_cache(state, app, token, &vault_path).ok())
+        Some(warm_switch_from_cache(state, app, token, &vault_path)?)
     } else {
         None
     };
