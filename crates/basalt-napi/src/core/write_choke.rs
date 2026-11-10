@@ -79,18 +79,8 @@ pub(crate) fn resolve_or_open_vault_db(
     app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
 ) -> Option<basalt_vault::VaultDb> {
-    let cached = vault_db.read().clone();
-    if cached.is_some() {
-        return cached;
-    }
     let app = app_handle.read().clone()?;
-    let redb_file = crate::cache::db_path(&app, &vault_path.to_string_lossy());
-    if let Ok(db) = basalt_vault::VaultDb::open_or_create(&redb_file) {
-        *vault_db.write() = Some(db.clone());
-        Some(db)
-    } else {
-        None
-    }
+    crate::core::cache::open_vault_db_if_missing(vault_db, &app, vault_path)
 }
 
 pub(crate) fn sync_note_to_vault_db(

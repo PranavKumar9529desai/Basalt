@@ -5,14 +5,14 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use basalt_vault::fast_scan_flat_tree;
 use crate::host::{Manager, State};
+use basalt_vault::fast_scan_flat_tree;
 
 use super::{slim, BootResult};
 use crate::app_state::AppState;
 use crate::cache::update_last_vault;
 use crate::error::{AppError, AppResult};
-use crate::watcher::{start_search_flusher, start_watcher};
+use crate::watcher::{start_search_flusher, start_watcher_for_session};
 
 /// Warm vault switch: rebuild the tree from the redb cache and settle the
 /// stage, with no disk walk.
@@ -32,7 +32,7 @@ fn warm_switch_from_cache(
     std::collections::HashMap<String, u64>,
     Vec<basalt_vault::FlatTreeNode>,
 )> {
-    let (note_count, known_mtimes) = crate::cache::load_cached_vault(vault_path, state, app)
+    let (note_count, known_mtimes) = crate::cache::load_cached_vault(vault_path, state, app, token)
         .map_err(|e| AppError::Other(format!("cache load failed: {e}")))?;
     let session = state.session()?;
     let (tree, graph_revision) = {
@@ -132,8 +132,11 @@ async fn perform_set_vault(
         old.cancel();
     }
 
-    // 3. Atomic Pointer Swap in 15 ns:
-    *state.session.write() = Some(new_session.clone());
+    // 3. Atomic pointer swap — gated on the generation: a concurrent newer
+    // switch must win, and this lane's session is dropped on mismatch.
+    if !super::install_session_for_token(state, token, new_session.clone()) {
+        return Err(AppError::Other("vault switch superseded".to_string()));
+    }
     update_last_vault(app, &vault_path);
 
     // One-time read of the Obsidian attachment plugin's config. Runs before
@@ -149,12 +152,15 @@ async fn perform_set_vault(
     // walk does not block the CEF event loop.
     {
         let app = app.clone();
+        let watcher_session = Arc::clone(&new_session);
         let vault_path = vault_path.clone();
         std::thread::Builder::new()
             .name("watcher".into())
             .spawn(move || {
                 let state = app.state::<AppState>();
-                if let Err(e) = start_watcher(&state, &vault_path, &app) {
+                if let Err(e) =
+                    start_watcher_for_session(&watcher_session, &state, &vault_path, &app)
+                {
                     eprintln!("[watcher] deferred start failed: {e}");
                 }
                 start_search_flusher(&state);
@@ -184,7 +190,8 @@ async fn perform_set_vault(
     let theme_bundle = state
         .current_workspace_db()
         .and_then(|db| {
-            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path)).ok()
+            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path))
+                .ok()
         })
         .map(|b| b.compiled_css);
 

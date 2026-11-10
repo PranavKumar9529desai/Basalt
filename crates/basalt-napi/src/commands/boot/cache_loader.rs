@@ -6,8 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use basalt_vault::fast_scan_flat_tree;
 use crate::host::{AppHandle, Emitter, Manager};
+use basalt_vault::fast_scan_flat_tree;
 
 use super::BootResult;
 use crate::app_state::AppState;
@@ -43,7 +43,7 @@ pub(super) fn spawn_background_cache_load(
             }
             let t = Instant::now();
             let warm_loaded = if mode == CacheLoadMode::Warm {
-                match crate::cache::load_cached_vault(&vault_path, &state, &app) {
+                match crate::cache::load_cached_vault(&vault_path, &state, &app, &token) {
                     Ok(data) => Some(data),
                     Err(e) => {
                         eprintln!("[cache] warm background load failed ({e}), falling back to cold indexing");

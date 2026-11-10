@@ -15,7 +15,7 @@ use super::{
 };
 use crate::app_state::AppState;
 use crate::error::AppResult;
-use crate::watcher::{start_search_flusher, start_watcher};
+use crate::watcher::{start_search_flusher, start_watcher_for_session};
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
 /// preboot thread (ADR-020).
@@ -129,7 +129,10 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     }
     phase(&mut timings, "rust:workspace_db_open", t);
 
-    *state.session.write() = Some(session);
+    if !super::install_session_for_token(state, &token, Arc::clone(&session)) {
+        phase(&mut timings, "rust:boot_total", boot_start);
+        return Ok(superseded_boot(timings));
+    }
 
     let mut app_handle_guard = state.app_handle.write();
     if app_handle_guard.is_none() {
@@ -152,12 +155,15 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let t = Instant::now();
     {
         let app = app.clone();
+        let watcher_session = Arc::clone(&session);
         let vault_path = vault_path.clone();
         std::thread::Builder::new()
             .name("watcher".into())
             .spawn(move || {
                 let state = app.state::<AppState>();
-                if let Err(e) = start_watcher(&state, &vault_path, &app) {
+                if let Err(e) =
+                    start_watcher_for_session(&watcher_session, &state, &vault_path, &app)
+                {
                     eprintln!("[watcher] deferred start failed: {e}");
                 }
                 start_search_flusher(&state);
@@ -195,7 +201,8 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     let theme_bundle = state
         .current_workspace_db()
         .and_then(|db| {
-            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path)).ok()
+            db.get_or_reconcile_theme_bundle(&std::path::PathBuf::from(&vault_path))
+                .ok()
         })
         .map(|b| b.compiled_css);
 

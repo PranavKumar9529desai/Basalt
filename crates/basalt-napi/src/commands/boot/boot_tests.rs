@@ -142,7 +142,10 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
     let token = state.generation_token();
     state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3], (0, 0));
 
-    assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), Some(vec![1, 2, 3]));
+    assert_eq!(
+        state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
+        Some(vec![1, 2, 3])
+    );
     assert_eq!(
         state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
         Some(vec![1, 2, 3]),
@@ -169,7 +172,10 @@ fn stale_generation_tree_bytes_are_not_served() {
     assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), None);
 
     state.publish_tree_bytes(&token1, "/vault", vec![8], (0, 0));
-    assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), Some(vec![8]));
+    assert_eq!(
+        state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
+        Some(vec![8])
+    );
 }
 
 #[test]
@@ -227,7 +233,10 @@ fn session_generation_remains_current_across_indexing_jobs() {
 
     // Cache tree is published for the session
     state.publish_tree_bytes(&session_token, "/test-vault", vec![42], (0, 0));
-    assert_eq!(state.cached_tree_bytes("/test-vault").map(|b| b.to_vec()), Some(vec![42]));
+    assert_eq!(
+        state.cached_tree_bytes("/test-vault").map(|b| b.to_vec()),
+        Some(vec![42])
+    );
 
     // Worker gets initial indexing token
     let index_token_0 = session.indexing_source.token();
@@ -267,10 +276,44 @@ fn graph_tree_cache_is_rejected_after_vault_graph_changes() {
     let source_revision = session.vault.read().graph_revision();
 
     state.publish_tree_bytes(&token, "/vault", vec![1], source_revision);
-    assert!(session.cached_tree(&state.cached_tree, &session.vault.read()).is_some());
+    assert!(session
+        .cached_tree(&state.cached_tree, &session.vault.read())
+        .is_some());
 
     session.vault.write().add_note("new.md", "# new note");
-    assert!(session.cached_tree(&state.cached_tree, &session.vault.read()).is_none());
+    assert!(session
+        .cached_tree(&state.cached_tree, &session.vault.read())
+        .is_none());
+}
+
+#[test]
+fn stale_generation_session_swap_is_rejected() {
+    let state = AppState::default();
+    let old_token = state.generation_token();
+    let old_session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-old"),
+        old_token.clone(),
+    ));
+    *state.session.write() = Some(Arc::clone(&old_session));
+
+    // A newer generation claims the counter while this lane still holds the
+    // old token — the swap must lose.
+    state.generation_source.bump();
+    let new_session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-new"),
+        old_token.clone(),
+    ));
+    assert!(!super::install_session_for_token(
+        &state,
+        &old_token,
+        new_session
+    ));
+
+    let installed = state.session().expect("a session stays installed");
+    assert!(
+        Arc::ptr_eq(&installed, &old_session),
+        "stale swap must leave the old session in place"
+    );
 }
 
 #[test]

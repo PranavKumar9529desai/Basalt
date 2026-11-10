@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use crate::host::{Emitter, Manager};
 use basalt_types::{is_searchable_path, FileMetadata, VaultPath};
 use basalt_vault::watcher::VaultWatcher;
 use serde::Serialize;
-use crate::host::{Emitter, Manager};
 
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
@@ -58,7 +58,9 @@ pub fn start_search_flusher(state: &AppState) {
                 if let Some(app) = app_handle_slot.read().as_ref() {
                     let state = app.state::<AppState>();
                     if let Ok(session) = state.session() {
-                        if !session.is_cancelled.load(Ordering::Relaxed) && session.token.is_current() {
+                        if !session.is_cancelled.load(Ordering::Relaxed)
+                            && session.token.is_current()
+                        {
                             let mut guard = session.search.write();
                             if let Some(search) = &mut *guard {
                                 let _ = search.flush_if_due();
@@ -72,15 +74,6 @@ pub fn start_search_flusher(state: &AppState) {
             }
         });
     });
-}
-
-pub fn start_watcher(
-    state: &AppState,
-    vault_path: &str,
-    app: &crate::host::AppHandle,
-) -> Result<(), String> {
-    let session = state.session().map_err(|e| e.to_string())?;
-    start_watcher_for_session(&session, state, vault_path, app)
 }
 
 struct WatcherContext {
@@ -289,6 +282,17 @@ pub fn start_watcher_for_session(
     vault_path: &str,
     app: &crate::host::AppHandle,
 ) -> Result<(), String> {
+    // The caller spawns this onto its own thread, so by the time it runs the
+    // vault may already have switched. Pin to the session that requested the
+    // watch instead of re-resolving `state.session()`: the old path installed
+    // vault A's watcher into session B when the start was delayed.
+    if session.is_cancelled.load(Ordering::Relaxed)
+        || !session.token.is_current()
+        || session.path.as_path() != Path::new(vault_path)
+    {
+        return Err("watcher start superseded".to_string());
+    }
+
     let vault_arc = Arc::clone(&session.vault);
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
@@ -345,6 +349,12 @@ pub fn start_watcher_for_session(
         },
     )
     .map_err(|e| format!("failed to start watcher: {e}"))?;
+
+    // The recursive registration above is slow (557ms at 25k notes); a switch
+    // during it cancels this session. Do not install a dead watcher.
+    if session.is_cancelled.load(Ordering::Relaxed) || !session.token.is_current() {
+        return Err("watcher start superseded".to_string());
+    }
 
     *session.watcher.write() = Some(watcher);
     Ok(())

@@ -7,16 +7,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::app_state::AppState;
-use crate::cache::{db_path, search_index_dir};
+use crate::cache::search_index_dir;
 use crate::core::session::VaultSession;
+use crate::host::{AppHandle, Emitter, Manager};
 use basalt_types::{is_searchable_path, mtime_secs, VaultPath};
 use basalt_vault::{
     assets_in_sync, prepare_note_batch, reconcile_assets, sync_incremental_updates_to_db,
-    PreparedNote, VaultDb,
+    PreparedNote,
 };
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
-use crate::host::{AppHandle, Emitter, Manager};
 
 const COMMIT_INTERVAL_DOCS: usize = 2500;
 const YIELD_SLEEP_MS: u64 = 5;
@@ -388,19 +388,13 @@ pub fn start_fused_indexing(
                 vault_guard.clone()
             };
 
-            // Persist to ACID VaultDb (ADR-052)
-            let redb_file = db_path(&app_handle, &vault_path);
-            let db_opt = {
-                let cached = vault_db_arc.read().clone();
-                if cached.is_some() {
-                    cached
-                } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-                    *vault_db_arc.write() = Some(db.clone());
-                    Some(db)
-                } else {
-                    None
-                }
-            };
+            // Persist to ACID VaultDb (ADR-052). The slot write guard is held
+            // across the open so a concurrent lane cannot open twice.
+            let db_opt = crate::core::cache::open_vault_db_if_missing(
+                &vault_db_arc,
+                &app_handle,
+                Path::new(&vault_path),
+            );
             if let Some(db) = db_opt {
                 if let Err(e) = db.persist_vault(&vault_clone, Path::new(&vault_path)) {
                     eprintln!("[vault-db] fused-index persist failed: {e}");
@@ -716,18 +710,11 @@ pub fn start_background_mtime_sync(
                 && token.is_current()
                 && session_token.is_current()
             {
-                let redb_file = db_path(&app_handle, &vault_path);
-                let db_opt = {
-                    let cached = vault_db_arc.read().clone();
-                    if cached.is_some() {
-                        cached
-                    } else if let Ok(db) = VaultDb::open_or_create(&redb_file) {
-                        *vault_db_arc.write() = Some(db.clone());
-                        Some(db)
-                    } else {
-                        None
-                    }
-                };
+                let db_opt = crate::core::cache::open_vault_db_if_missing(
+                    &vault_db_arc,
+                    &app_handle,
+                    Path::new(&vault_path),
+                );
                 if let Some(db) = db_opt {
                     let vault_guard = vault_arc.read();
                     if let Err(e) = sync_incremental_updates_to_db(

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
 use crate::host::{AppHandle, Manager, State};
+use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
@@ -236,6 +236,25 @@ pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {
 #[cfg(test)]
 #[path = "boot_tests.rs"]
 pub(crate) mod tests;
+
+/// Compare-and-swap the active session under its write guard.
+///
+/// A boot / vault-switch lane that lost the generation race must never install
+/// its session: the swap is the last destructive step and would replace the
+/// newer vault's session with a stale one. On mismatch the new session is
+/// dropped and the previously installed session stays in place.
+pub(super) fn install_session_for_token(
+    state: &AppState,
+    token: &basalt_types::GenerationToken,
+    new_session: Arc<crate::core::session::VaultSession>,
+) -> bool {
+    let mut slot = state.session.write();
+    if token.is_stale() || new_session.token != *token {
+        return false;
+    }
+    *slot = Some(new_session);
+    true
+}
 
 /// Create a new vault folder with an initial note and immediately set it as the active vault.
 pub async fn create_new_vault(

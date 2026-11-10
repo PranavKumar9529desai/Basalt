@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use basalt_vault::VaultDb;
 use crate::host::Manager;
+use basalt_vault::VaultDb;
 
 use crate::app_state::AppState;
 use crate::config::{load_config, save_config};
@@ -42,11 +42,13 @@ pub fn cached_note_count(app: &crate::host::AppHandle, vault_path: &str) -> Opti
 
 /// Fast cache load (redb). Populates `state.vault` directly from the redb
 /// cache without running synchronous disk scans or cache reserialization
-/// during boot.
+/// during boot. The install is generation-guarded: a vault switch that lands
+/// while the cache is being read must win.
 pub fn load_cached_vault(
     vault_path: &str,
     state: &AppState,
     app: &crate::host::AppHandle,
+    token: &basalt_types::GenerationToken,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), String> {
     let redb_file = db_path(app, vault_path);
     if !VaultDb::is_valid_database(&redb_file) {
@@ -63,12 +65,64 @@ pub fn load_cached_vault(
             let note_count = vault.note_count();
             let mtimes = db.get_all_mtimes().unwrap_or_default();
             let session = state.session().map_err(|e| e.to_string())?;
-            *session.vault.write() = vault;
-            *session.vault_db.write() = Some(db);
+            if !install_cached_vault(&session, token, vault, db) {
+                return Err("cache load superseded".to_string());
+            }
             return Ok((note_count, mtimes));
         }
     }
     Err("cache missing or invalid".to_string())
+}
+
+/// Install a hydrated vault + database pair into `session` only while `token`
+/// still names the live generation.
+///
+/// The previous unconditional assignment ran after the caller's token check
+/// and could land in a session that a newer vault switch had just replaced.
+/// Holding the slot's write guard across the check makes "stale ⇒ no
+/// assignment" atomic from the caller's point of view.
+pub(crate) fn install_cached_vault(
+    session: &crate::core::session::VaultSession,
+    token: &basalt_types::GenerationToken,
+    vault: basalt_vault::Vault,
+    db: VaultDb,
+) -> bool {
+    let mut vault_guard = session.vault.write();
+    let mut db_guard = session.vault_db.write();
+    if session.token != *token || token.is_stale() {
+        return false;
+    }
+    *vault_guard = vault;
+    *db_guard = Some(db);
+    true
+}
+
+/// Open (or reuse) the vault database for `vault_path`.
+///
+/// Holds the slot's write guard across `open_or_create` so two concurrent
+/// callers can never both open the file. The loser of a lock race gets redb's
+/// `DatabaseAlreadyOpen`, and under the old recreate-on-any-error policy that
+/// path unlinked the winner's live database.
+pub(crate) fn open_vault_db_if_missing(
+    vault_db: &parking_lot::RwLock<Option<VaultDb>>,
+    app: &crate::host::AppHandle,
+    vault_path: &Path,
+) -> Option<VaultDb> {
+    let mut slot = vault_db.write();
+    if let Some(db) = slot.as_ref() {
+        return Some(db.clone());
+    }
+    let redb_file = db_path(app, &vault_path.to_string_lossy());
+    match VaultDb::open_or_create(&redb_file) {
+        Ok(db) => {
+            *slot = Some(db.clone());
+            Some(db)
+        }
+        Err(error) => {
+            eprintln!("[vault-db] open failed ({}): {error}", redb_file.display());
+            None
+        }
+    }
 }
 
 pub fn update_last_vault(app: &crate::host::AppHandle, vault_path: &str) {
@@ -79,9 +133,40 @@ pub fn update_last_vault(app: &crate::host::AppHandle, vault_path: &str) {
 }
 /// Returns the directory where the tantivy search index for `vault_path` is stored.
 /// Uses the same djb2 hash as `db_filename` so the index lives alongside the redb cache.
-pub(crate) fn search_index_dir(app: &crate::host::AppHandle, vault_path: &str) -> std::path::PathBuf {
+pub(crate) fn search_index_dir(
+    app: &crate::host::AppHandle,
+    vault_path: &str,
+) -> std::path::PathBuf {
     app.path()
         .app_cache_dir()
         .expect("app cache dir unavailable")
         .join(format!("search_{:08x}", djb2_hash(vault_path)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use basalt_types::GenerationSource;
+
+    /// The warm cache loader used to assign unconditionally, after the
+    /// caller's token check — a vault switch in that window clobbered the new
+    /// session. A stale token must leave the session untouched.
+    #[test]
+    fn stale_token_never_assigns_the_loaded_vault() {
+        let source = GenerationSource::new(7);
+        let token = source.token();
+        let session = crate::core::session::VaultSession::new(
+            PathBuf::from("/cache-test-vault"),
+            token.clone(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let db = VaultDb::open_or_create(&dir.path().join("cache.redb")).unwrap();
+        let mut vault = basalt_vault::Vault::new();
+        vault.add_note("note.md", "body");
+
+        source.bump();
+        assert!(!install_cached_vault(&session, &token, vault, db));
+        assert_eq!(session.vault.read().note_count(), 0);
+        assert!(session.vault_db.read().is_none());
+    }
 }

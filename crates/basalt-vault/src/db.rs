@@ -3,11 +3,11 @@
 //! Provides sub-millisecond incremental updates for single-note edits and avoids
 //! serializing monolithic 29MB cache files across 25k notes.
 
+use basalt_types::{FileMetadata, FrontmatterPool, VaultPath};
+use redb::{Database, DatabaseError, ReadableTable, ReadableTableMetadata, TableDefinition};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use basalt_types::{FileMetadata, FrontmatterPool, VaultPath};
-use redb::{Database, DatabaseError, ReadableTable, ReadableTableMetadata, TableDefinition};
 use thiserror::Error;
 
 /// On-disk schema version for the vault cache.
@@ -62,6 +62,28 @@ pub enum VaultDbError {
     VersionMismatch { found: u32, expected: u32 },
 }
 
+/// Whether an open failure justifies replacing the cache file.
+///
+/// A cache is disposable, so an incompatible *format* or unreadable pages can
+/// be recreated. A lock conflict means another live handle owns the file, and
+/// an I/O error says nothing about the file's contents — neither may unlink.
+fn is_recoverable_corruption(error: &VaultDbError) -> bool {
+    match error {
+        VaultDbError::VersionMismatch { .. }
+        | VaultDbError::Storage(_)
+        | VaultDbError::Table(_)
+        | VaultDbError::Transaction(_) => true,
+        VaultDbError::Database(inner) => matches!(
+            inner.as_ref(),
+            DatabaseError::Storage(_) | DatabaseError::UpgradeRequired(_)
+        ),
+        VaultDbError::Io(_)
+        | VaultDbError::Commit(_)
+        | VaultDbError::Serialization(_)
+        | VaultDbError::FrontmatterPoolGap { .. } => false,
+    }
+}
+
 macro_rules! impl_boxed_from {
     ($from_ty:ty, $variant:ident) => {
         impl From<$from_ty> for VaultDbError {
@@ -109,7 +131,12 @@ impl VaultDb {
     }
 
     /// Open or create a `VaultDb` at the specified file path.
-    /// If the database version is incompatible or corrupted, it cleanly recreates the file.
+    ///
+    /// Only a version mismatch or confirmed corruption replaces the file. A
+    /// `DatabaseAlreadyOpen` error (a second concurrent open of the same cache)
+    /// and I/O failures leave the file alone — unlinking a healthy database
+    /// that the live handle is still using would destroy the cache (and fail
+    /// outright on Windows, where the file is locked).
     pub fn open_or_create(path: &Path) -> Result<Self, VaultDbError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -121,15 +148,15 @@ impl VaultDb {
 
         match Self::open_existing(path) {
             Ok(db) => Ok(db),
-            Err(e) => {
-                // Version mismatch or corruption: remove and recreate cleanly
+            Err(error) if is_recoverable_corruption(&error) => {
                 eprintln!(
-                    "[vault-db] recreating corrupted or outdated database at {}: {e}",
+                    "[vault-db] recreating corrupted or outdated database at {}: {error}",
                     path.display()
                 );
                 let _ = std::fs::remove_file(path);
                 Self::create_fresh(path)
             }
+            Err(error) => Err(error),
         }
     }
 
@@ -533,12 +560,14 @@ mod tests {
         assert!(restored.tag_counts().iter().any(|(t, _)| t == "tag2"));
         // Remove note1 from in-memory vault and re-persist: note1 must be pruned from db
         vault.remove_note("note1.md");
-        db.persist_vault(&vault, dir.path()).expect("persist updated vault");
+        db.persist_vault(&vault, dir.path())
+            .expect("persist updated vault");
         assert_eq!(db.note_count().unwrap(), 1);
         assert_eq!(db.get_note_metadata("note1.md").unwrap(), None);
 
         let mut restored2 = crate::Vault::new();
-        db.populate_vault(&mut restored2).expect("hydrate updated vault");
+        db.populate_vault(&mut restored2)
+            .expect("hydrate updated vault");
         assert!(restored2.backlink_sources("note2.md").is_empty());
     }
 
@@ -613,6 +642,32 @@ mod tests {
         assert!(restored.metadata("bad.md").unwrap().frontmatter.is_none());
         assert_eq!(db.get_mtime("bad.md").unwrap(), None);
     }
+    #[test]
+    fn second_concurrent_open_keeps_the_live_database_file() {
+        // A second open of the same cache hits redb's file lock. The old
+        // recreate-on-any-error policy unlinked the winner's live database.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vault.redb");
+        let first = VaultDb::open_or_create(&path).expect("first open wins");
+        first
+            .upsert_note("keep.md", 7, &FileMetadata::new(), None)
+            .unwrap();
+
+        let error = match VaultDb::open_or_create(&path) {
+            Ok(_) => panic!("second open must fail, not recreate"),
+            Err(error) => error,
+        };
+        assert!(
+            !is_recoverable_corruption(&error),
+            "a lock conflict must not justify deleting the cache: {error}"
+        );
+        assert!(path.exists(), "the live database file must survive");
+        assert!(
+            first.get_note_metadata("keep.md").unwrap().is_some(),
+            "the first handle's data must survive"
+        );
+    }
+
     #[test]
     fn non_contiguous_pool_ids_fail_closed_without_large_allocation() {
         let tmp = NamedTempFile::new().unwrap();
