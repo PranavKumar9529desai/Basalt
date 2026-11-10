@@ -115,17 +115,32 @@ pub fn h_save_note<'a>(
     payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let path = payload
-            .get("path")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
-        let content = payload
-            .get("content")
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-        let res = save_note(path.to_string(), content.to_string(), st)?;
+        let (path, content) = take_note_write_payload(payload)?;
+        let res = save_note(path, content, st)?;
         Ok(Value::String(res))
     })
+}
+
+/// Extract `{ path, content }` from a `save_note` / `write_file` payload.
+///
+/// `content` is required: defaulting it to `""` turned a malformed payload
+/// into a truncating write. Both endpoints share this handler, and every
+/// renderer caller sends `content`, so a missing key is a caller bug.
+fn take_note_write_payload(payload: Value) -> napi::Result<(String, String)> {
+    let Value::Object(mut fields) = payload else {
+        return Err(napi::Error::from_reason("Payload must be an object"));
+    };
+    let path = fields
+        .get("path")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?
+        .to_string();
+    let content = match fields.remove("content") {
+        Some(Value::String(content)) => content,
+        Some(_) => return Err(napi::Error::from_reason("'content' must be a string")),
+        None => return Err(napi::Error::from_reason("Missing 'content'")),
+    };
+    Ok((path, content))
 }
 
 pub fn h_delete_file<'a>(
@@ -453,7 +468,9 @@ pub fn h_suggest<'a>(
             .link_suggest
             .read()
             .as_ref()
-            .filter(|(cached_root, cached_rev, _)| cached_root == &vault_root && *cached_rev == revision)
+            .filter(|(cached_root, cached_rev, _)| {
+                cached_root == &vault_root && *cached_rev == revision
+            })
             .map(|(_, _, index)| std::sync::Arc::clone(index));
 
         let index = match cached {
@@ -464,7 +481,8 @@ pub fn h_suggest<'a>(
                     build_suggest_index(&vault)
                 };
                 let built = std::sync::Arc::new(built);
-                *st.link_suggest.write() = Some((vault_root, revision, std::sync::Arc::clone(&built)));
+                *st.link_suggest.write() =
+                    Some((vault_root, revision, std::sync::Arc::clone(&built)));
                 built
             }
         };
@@ -586,12 +604,14 @@ pub fn h_save_workspace_snapshot<'a>(
             let snapshot: basalt_types::WorkspaceSnapshot =
                 serde_json::from_value(snap_val.clone())
                     .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-            let imm = payload.get("immediate").and_then(|v| v.as_bool()).unwrap_or(false);
+            let imm = payload
+                .get("immediate")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             (snapshot, imm)
         } else {
-            let snapshot: basalt_types::WorkspaceSnapshot =
-                serde_json::from_value(payload)
-                    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+            let snapshot: basalt_types::WorkspaceSnapshot = serde_json::from_value(payload)
+                .map_err(|e| napi::Error::from_reason(e.to_string()))?;
             (snapshot, false)
         };
         save_workspace_snapshot_with_durability(snapshot, immediate, st)?;
@@ -609,10 +629,7 @@ pub fn h_save_file_memento<'a>(
             .and_then(|v| v.as_str())
             .ok_or_else(|| napi::Error::from_reason("missing 'path'"))?
             .to_string();
-        let memento = payload
-            .get("memento")
-            .cloned()
-            .unwrap_or(Value::Null);
+        let memento = payload.get("memento").cloned().unwrap_or(Value::Null);
         save_file_memento(path, memento, st)?;
         Ok(serde_json::json!({ "success": true }))
     })
@@ -1390,4 +1407,43 @@ pub fn h_plugin_ui_prompt_result<'a>(
         plugin_ui_prompt_result(prompt_id, value, st)?;
         Ok(serde_json::json!({ "success": true }))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::common::tests::temp_vault;
+
+    /// A payload without `content` used to become `""`, truncating the note
+    /// through `atomic_write_file`. It must be rejected before any write.
+    #[test]
+    fn save_note_without_content_is_rejected_and_leaves_the_file_untouched() {
+        let (root, state) = temp_vault();
+        let target = root.join("existing.md");
+        std::fs::write(&target, "keep me").unwrap();
+
+        let payload = serde_json::json!({ "path": target.to_string_lossy() });
+        let error = futures::executor::block_on(h_save_note(crate::State(&state), payload))
+            .expect_err("missing content must not write");
+        assert!(error.to_string().contains("content"), "got {error}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me");
+    }
+
+    /// `write_file` shares this handler; a non-string `content` is equally a
+    /// caller bug and must not coerce to an empty body.
+    #[test]
+    fn save_note_with_non_string_content_is_rejected() {
+        let (root, state) = temp_vault();
+        let target = root.join("existing.md");
+        std::fs::write(&target, "keep me").unwrap();
+
+        let payload = serde_json::json!({
+            "path": target.to_string_lossy(),
+            "content": 7,
+        });
+        let error = futures::executor::block_on(h_save_note(crate::State(&state), payload))
+            .expect_err("non-string content must not write");
+        assert!(error.to_string().contains("string"), "got {error}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me");
+    }
 }
