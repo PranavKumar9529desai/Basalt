@@ -10,10 +10,10 @@
     },
     "basalt": {
       "file": "packages/ui/src/styles/globals.css",
-      "sha256": "a1e1f0595eb6f9f98dc017710a5084a405125aa428c45164fe6a35bac51e7bab",
-      "declarations": 2618,
-      "distinct": 283,
-      "modeVarying": 129,
+      "sha256": "1de30b4ff71b2375e67a5fb366f5afcfa8ce3e4d3ec1d3f1e9db7664de7049cf",
+      "declarations": 2620,
+      "distinct": 284,
+      "modeVarying": 130,
       "perTheme": 58
     },
     "families": 66
@@ -1362,6 +1362,7 @@
     "--sat-control-focus-ring",
     "--sat-editor-accent",
     "--sat-editor-delimiter",
+    "--sat-editor-folder-link",
     "--sat-editor-font-size",
     "--sat-editor-gutter-gap",
     "--sat-editor-heading1",

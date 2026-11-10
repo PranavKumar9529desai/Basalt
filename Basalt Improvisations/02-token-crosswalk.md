@@ -36,7 +36,7 @@ typography mismatches. A missing token is a guaranteed literal somewhere.
    literal at the call site.
 3. **The theme model is the weakest link, and it is measurable.** All 38 themes
    are `{mode, hue, chroma}` with **zero** explicit overrides, and every theme
-   can override exactly the same **58** tokens of 283. Result: light themes span
+   can override exactly the same **58** tokens of 284. Result: light themes span
    `0.9610–0.9661` relative luminance on `--sat-surface-1`, dark themes
    `0.0066–0.0071`. The "many white themes look identical" report is not a
    subjective impression; the surfaces are numerically indistinguishable and
@@ -48,9 +48,9 @@ typography mismatches. A missing token is a guaranteed literal somewhere.
 | Side | File | Declarations | Distinct tokens | Notes |
 |---|---|---:|---:|---|
 | Obsidian 1.14.4 | `app-1.14.4.css` | 2228 | 1177 | 1113 app-owned, 64 vendored (pdf.js / MathJax / csstools) |
-| Basalt | `packages/ui/src/styles/globals.css` | 2618 | 283 | 3 layers: 154 structural, 129 mode-varying, 58 per-theme palette |
+| Basalt | `packages/ui/src/styles/globals.css` | 2620 | 284 | 3 layers: 154 structural, 130 mode-varying, 58 per-theme palette |
 
-Input hashes (provenance): Obsidian `866e50ac84dd8ad2`, Basalt `a1e1f0595eb6f9f9`.
+Input hashes (provenance): Obsidian `866e50ac84dd8ad2`, Basalt `1de30b4ff71b2375`.
 
 Regenerate with `node scripts/compare/tokens.mjs`. Raw per-token evidence sits in
 `data/obsidian-tokens.json` and `data/basalt-tokens.json` — every row carries

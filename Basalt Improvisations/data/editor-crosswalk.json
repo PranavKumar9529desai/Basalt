@@ -1,0 +1,613 @@
+{
+  "rows": [
+    {
+      "id": "live-preview",
+      "label": "Live preview decoration engine",
+      "obsidian": {
+        "anchor": "entry.js:1437",
+        "hit": "editorLivePreviewField () {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/live-preview.ts:52",
+        "hit": "export const LIVE_PREVIEW_THEME = ["
+      },
+      "status": "both"
+    },
+    {
+      "id": "live-preview-state",
+      "label": "Per-view live-preview state plugin",
+      "obsidian": {
+        "anchor": "entry.js:183235",
+        "hit": "livePreviewState = ViewPlugin.define(function() {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/collector/preview-state.ts:10",
+        "hit": "export interface PreviewBuild {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "mark-concealment",
+      "label": "Formatting-mark concealment",
+      "obsidian": {
+        "anchor": "app.css:11609",
+        "hit": ".cm-formatting-quote {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/mark-hiding.ts:31",
+        "hit": "export const HIDE_MARKS = new Set(["
+      },
+      "status": "both"
+    },
+    {
+      "id": "viewport-gating",
+      "label": "Viewport-gated decoration building",
+      "obsidian": {
+        "anchor": "entry.js:12242",
+        "hit": "visibleRanges = [];"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/input/task-list.ts:414",
+        "hit": "for (const range of view.visibleRanges) {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "table-widget",
+      "label": "Rendered table block widget",
+      "obsidian": {
+        "anchor": "app.css:3744",
+        "hit": ".cm-table-widget {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/table-widget.ts:35",
+        "hit": "// Re-exports from split modules (ADR-031 §3): the public surface of this module"
+      },
+      "status": "both"
+    },
+    {
+      "id": "table-chrome",
+      "label": "Table chrome: drag handles, add row/col",
+      "obsidian": {
+        "anchor": "app.css:2866",
+        "hit": "table-drag-handle-background: transparent;"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/table-chrome.ts:52",
+        "hit": "export function buildInteractiveChrome("
+      },
+      "status": "both"
+    },
+    {
+      "id": "table-model",
+      "label": "Table model: columns/rows/sort/formula",
+      "obsidian": {
+        "anchor": "entry.js:70963",
+        "hit": "insertTable()"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/tables/columns.ts:30",
+        "hit": "export function insertColumnLeft("
+      },
+      "status": "both"
+    },
+    {
+      "id": "callout",
+      "label": "Callout / admonition block",
+      "obsidian": {
+        "anchor": "app.css:3240",
+        "hit": ".callout-content {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/callout-widget.ts:12",
+        "hit": "export const CALLOUT_RE = /^>\\s*\\[!([a-zA-Z]+)\\]([+-]?)(?:\\s+(.*))?$/;"
+      },
+      "status": "both"
+    },
+    {
+      "id": "embed",
+      "label": "Note/asset embed `![[…]]`",
+      "obsidian": {
+        "anchor": "app.css:12171",
+        "hit": ".internal-embed.pdf-embed:not(.image-embed) {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/embeds.ts:32",
+        "hit": "export const EMBED_PREVIEW_THEME = EditorView.baseTheme({"
+      },
+      "status": "both"
+    },
+    {
+      "id": "embed-subpath",
+      "label": "Embed subpath (`#Heading`, `^block`)",
+      "obsidian": {
+        "anchor": "entry.js:89585",
+        "hit": "subpath: t === -1 ? \"\" : e.substring(t)"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/subpath.ts:18",
+        "hit": "export function findSubpathOffset("
+      },
+      "status": "both"
+    },
+    {
+      "id": "mermaid",
+      "label": "Mermaid diagram rendering",
+      "obsidian": {
+        "anchor": "app.css:11875",
+        "hit": ".mermaid > svg {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/mermaid-widget.ts:15",
+        "hit": "export const MERMAID_VAULT_TRUST_KEY = \"mermaid-vault-trust\";"
+      },
+      "status": "both"
+    },
+    {
+      "id": "math",
+      "label": "LaTeX math rendering",
+      "obsidian": {
+        "anchor": "entry.js:1443",
+        "hit": "RenderMath () {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/math-widget.ts:43",
+        "hit": "export function finishRenderMath(): Promise<void> {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "footnote",
+      "label": "Footnotes (syntax + rendering)",
+      "obsidian": {
+        "anchor": "app.css:2294",
+        "hit": "footnote-divider-color-active: var(--metadata-divider-color-"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/syntax/footnotes.ts:10",
+        "hit": "export const footnoteExtension: MarkdownConfig = {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "indent-guides",
+      "label": "List indentation guides",
+      "obsidian": {
+        "anchor": "app.css:2407",
+        "hit": "indentation-guide-width: var(--border-width);"
+      },
+      "basalt": {
+        "anchor": "apps/desktop/src/renderer/features/canvas/lib/guidelines.ts:3",
+        "hit": "export interface GuidelinesState {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "list-continuation",
+      "label": "List continuation on Enter",
+      "obsidian": {
+        "anchor": "entry.js:134109",
+        "hit": "HyperMD-list-line-nobullet line-HyperMD-list-line\";"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/input/outliner-keymap.ts:280",
+        "hit": "export const outlinerKeymap: KeyBinding[] = ["
+      },
+      "status": "both"
+    },
+    {
+      "id": "list-outliner",
+      "label": "Outliner keymap (indent/outdent/move)",
+      "obsidian": {
+        "anchor": "entry.js:685",
+        "hit": "moveLineUp () {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/input/outliner-keymap.ts:280",
+        "hit": "export const outlinerKeymap: KeyBinding[] = ["
+      },
+      "status": "both"
+    },
+    {
+      "id": "folding",
+      "label": "Heading/list folding",
+      "obsidian": {
+        "anchor": "app.css:8270",
+        "hit": ".cm-foldPlaceholder {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/fold-indicator.ts:168",
+        "hit": "export const foldIndicatorExtension = ["
+      },
+      "status": "both"
+    },
+    {
+      "id": "task-checkbox",
+      "label": "Task checkbox toggle",
+      "obsidian": {
+        "anchor": "app.css:14470",
+        "hit": "task-list-item-checkbox {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/input/task-list.ts:40",
+        "hit": "export const TASK_CHECKBOX_THEME = EditorView.baseTheme({"
+      },
+      "status": "both"
+    },
+    {
+      "id": "code-block",
+      "label": "Code block rendering + decoration",
+      "obsidian": {
+        "anchor": "app.css:11961",
+        "hit": ".HyperMD-codeblock {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/code-blocks.ts:12",
+        "hit": "export class CodeHeaderWidget extends WidgetType {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "code-copy-button",
+      "label": "Copy button on code blocks",
+      "obsidian": {
+        "anchor": "entry.js:126888",
+        "hit": "copy-code-button\").length > 0) {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/code-toggle-button.ts:3",
+        "hit": "export interface CodeToggleButtonOptions {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "frontmatter-editor",
+      "label": "Frontmatter / properties editing",
+      "obsidian": {
+        "anchor": "app.css:3233",
+        "hit": ".metadata-container {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/frontmatter-block.ts:19",
+        "hit": "export const frontmatterParserFacet = Facet.define<"
+      },
+      "status": "both"
+    },
+    {
+      "id": "wikilink",
+      "label": "Wikilink decoration",
+      "obsidian": {
+        "anchor": "app.css:12989",
+        "hit": ".internal-link .multi-select-pill-content {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/syntax/wiki-links.ts:9",
+        "hit": "export const EMBED_MARK = \"EmbedMark\";"
+      },
+      "status": "both"
+    },
+    {
+      "id": "unresolved-link",
+      "label": "Unresolved link styling",
+      "obsidian": {
+        "anchor": "app.css:13790",
+        "hit": ".is-unresolved,"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/callout-render.ts:92",
+        "hit": "if (kind && kind !== \"unresolved\") {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "link-hover",
+      "label": "Link hover interaction",
+      "obsidian": {
+        "anchor": "app.css:4697",
+        "hit": ".hover-popover .inline-title,"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/syntax/link-hover-plugin.ts:3",
+        "hit": "export interface LinkHoverTarget {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "suggest",
+      "label": "Autocomplete / suggest popover",
+      "obsidian": {
+        "anchor": "entry.js:115131",
+        "hit": "EditorSuggest = ((PopoverSuggest_1)=>{"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/input/suggestions.ts:11",
+        "hit": "export const SUGGESTIONS_THEME = EditorView.baseTheme({"
+      },
+      "status": "both"
+    },
+    {
+      "id": "paste-handler",
+      "label": "Paste handling (cleaner / URL → link)",
+      "obsidian": {
+        "anchor": "entry.js:70468",
+        "hit": "handlePaste = function(e) {};"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/input/paste-cleaner.ts:19",
+        "hit": "export interface CleanPasteOptions {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "drop-handler",
+      "label": "Drop handling (files → embeds)",
+      "obsidian": {
+        "anchor": "entry.js:70542",
+        "hit": "handleDrop(n.containerEl, n.handleDrop.bind(n));"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/task-query-widget.ts:186",
+        "hit": "/** CM removes this widget's DOM (scroll-away, rebuild, mode switch): drop"
+      },
+      "status": "both"
+    },
+    {
+      "id": "reading-mode",
+      "label": "Reading (rendered) mode",
+      "obsidian": {
+        "anchor": "app.css:3225",
+        "hit": ".markdown-preview-view {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/render-mode.ts:13",
+        "hit": "export type RenderMode = \"live\" | \"reading\" | \"source\";"
+      },
+      "status": "both"
+    },
+    {
+      "id": "source-mode",
+      "label": "Source mode (raw text, no widgets)",
+      "obsidian": {
+        "anchor": "entry.js:70723",
+        "hit": "sourceMode;"
+      },
+      "basalt": {
+        "anchor": "apps/desktop/src/renderer/features/editor/lib/controller/controller.ts:143",
+        "hit": "private sourceModeRef = new Map<string, boolean>();"
+      },
+      "status": "both"
+    },
+    {
+      "id": "outline",
+      "label": "Heading outline / scroll-to-heading",
+      "obsidian": {
+        "anchor": "entry.js:162976",
+        "hit": "OutlineViewer.outline;"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/headings.ts:23",
+        "hit": "export function handleHeadingNode("
+      },
+      "status": "both"
+    },
+    {
+      "id": "html-block",
+      "label": "Raw HTML block rendering + sanitize",
+      "obsidian": {
+        "anchor": "app.css:3742",
+        "hit": ".cm-html-embed,"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/html-block.ts:12",
+        "hit": "export function ensureTypographyStyle(): void {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "hr-widget",
+      "label": "Horizontal rule widget",
+      "obsidian": {
+        "anchor": "app.css:12111",
+        "hit": ".cm-hr {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/preview/collector/hr-widget.ts:23",
+        "hit": "export const horizontalRuleWidget = new HorizontalRuleWidget();"
+      },
+      "status": "both"
+    },
+    {
+      "id": "image-lightbox",
+      "label": "Image lightbox / zoom",
+      "obsidian": {
+        "anchor": "app.css:2450",
+        "hit": "lightbox-background: black;"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/facets.ts:67",
+        "hit": "export const openImageLightboxFacet = Facet.define<"
+      },
+      "status": "both"
+    },
+    {
+      "id": "block-widget",
+      "label": "Block widget registry",
+      "obsidian": {
+        "anchor": "app.css:11895",
+        "hit": ".cm-embed-block .mermaid-guard-header {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/registry.ts:35",
+        "hit": "export interface BlockWidgetEnv {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "atomic-ranges",
+      "label": "Atomic ranges (widget cursor skip)",
+      "obsidian": {
+        "anchor": "entry.js:14753",
+        "hit": "atomicRanges = Fi;"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/registry.ts:162",
+        "hit": "// handled independently by the atomicRanges re-exposure below/above."
+      },
+      "status": "both"
+    },
+    {
+      "id": "perf-instrumentation",
+      "label": "Editor perf instrumentation (watchdog, rebuild stats)",
+      "obsidian": {
+        "anchor": "entry.js:13313",
+        "hit": "requestMeasure();"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/perf/layout-probe.ts:22",
+        "hit": "export type DocShape = \"prose\" | \"mixed\" | \"blocks\" | \"dql\";"
+      },
+      "status": "both"
+    },
+    {
+      "id": "plugin-hook",
+      "label": "Third-party block/widget hook",
+      "obsidian": {
+        "anchor": "entry.js:151924",
+        "hit": "registerMarkdownPostProcessor = function(e, t) {"
+      },
+      "basalt": {
+        "anchor": "packages/editor/src/block-widgets/plugin-block-widget.ts:27",
+        "hit": "export interface PluginBlockWidgetConfig {"
+      },
+      "status": "both"
+    },
+    {
+      "id": "key-repeat-coalescing",
+      "label": "Key-repeat coalescing (hold-key lag control)",
+      "obsidian": null,
+      "basalt": {
+        "anchor": "packages/editor/src/preview/key-repeat.ts:15",
+        "hit": "export function setKeyRepeating(repeating: boolean): void {"
+      },
+      "status": "basalt-only"
+    },
+    {
+      "id": "pair-deletion",
+      "label": "Paired-delimiter deletion",
+      "obsidian": null,
+      "basalt": {
+        "anchor": "packages/editor/src/input/markdown-pair-deletion.ts:22",
+        "hit": "export const markdownPairDeletionKeymap: KeyBinding[] = ["
+      },
+      "status": "basalt-only"
+    },
+    {
+      "id": "spellcheck",
+      "label": "Spellcheck",
+      "obsidian": {
+        "anchor": "entry.js:14386",
+        "hit": "spellcheck: \"false\","
+      },
+      "basalt": null,
+      "status": "obsidian-only"
+    }
+  ],
+  "mechanisms": [
+    {
+      "pattern": "ViewPlugin.fromClass",
+      "basaltFiles": 9,
+      "basaltSample": "packages/editor/src/input/embed-media.ts",
+      "obsidianAnchor": "entry.js:15510"
+    },
+    {
+      "pattern": "Decoration.mark",
+      "basaltFiles": 4,
+      "basaltSample": "packages/editor/src/input/task-list.ts",
+      "obsidianAnchor": "entry.js:13818"
+    },
+    {
+      "pattern": "Decoration.widget",
+      "basaltFiles": 4,
+      "basaltSample": "packages/editor/src/input/task-list.ts",
+      "obsidianAnchor": "entry.js:16017"
+    },
+    {
+      "pattern": "Decoration.replace",
+      "basaltFiles": 3,
+      "basaltSample": "packages/editor/src/input/embed-media.ts",
+      "obsidianAnchor": "entry.js:9107"
+    },
+    {
+      "pattern": "Decoration.line",
+      "basaltFiles": 3,
+      "basaltSample": "packages/editor/src/plugin-runtime.ts",
+      "obsidianAnchor": "entry.js:15941"
+    },
+    {
+      "pattern": "StateField.define",
+      "basaltFiles": 7,
+      "basaltSample": "packages/editor/src/block-widgets/table-state.ts",
+      "obsidianAnchor": "entry.js:15494"
+    },
+    {
+      "pattern": "StateEffect.define",
+      "basaltFiles": 6,
+      "basaltSample": "packages/editor/src/block-widgets/table-state.ts",
+      "obsidianAnchor": "entry.js:3992"
+    },
+    {
+      "pattern": "syntaxTree(",
+      "basaltFiles": 16,
+      "basaltSample": "packages/editor/src/input/context-menu.ts",
+      "obsidianAnchor": "entry.js:22293"
+    },
+    {
+      "pattern": "ensureSyntaxTree",
+      "basaltFiles": 4,
+      "basaltSample": "packages/editor/src/input/context-menu.ts",
+      "obsidianAnchor": "entry.js:371"
+    },
+    {
+      "pattern": "EditorView.updateListener",
+      "basaltFiles": 3,
+      "basaltSample": "packages/editor/src/tables/navigation.ts",
+      "obsidianAnchor": "entry.js:14745"
+    },
+    {
+      "pattern": "EditorView.atomicRanges",
+      "basaltFiles": 2,
+      "basaltSample": "packages/editor/src/preview/fold-indicator.ts",
+      "obsidianAnchor": "entry.js:14753"
+    },
+    {
+      "pattern": "EditorView.inputHandler",
+      "basaltFiles": 1,
+      "basaltSample": "packages/editor/src/input/delimiter-engine.ts",
+      "obsidianAnchor": "entry.js:14736"
+    },
+    {
+      "pattern": "EditorView.domEventHandlers",
+      "basaltFiles": 8,
+      "basaltSample": "packages/editor/src/input/context-menu.ts",
+      "obsidianAnchor": "entry.js:14844"
+    },
+    {
+      "pattern": "requestMeasure",
+      "basaltFiles": 3,
+      "basaltSample": "packages/editor/src/block-widgets/utils.ts",
+      "obsidianAnchor": "entry.js:13304"
+    },
+    {
+      "pattern": "RangeSetBuilder",
+      "basaltFiles": 3,
+      "basaltSample": "packages/editor/src/input/task-list.ts",
+      "obsidianAnchor": "entry.js:45"
+    },
+    {
+      "pattern": "Compartment",
+      "basaltFiles": 6,
+      "basaltSample": "packages/editor/src/editor-groups.ts",
+      "obsidianAnchor": "entry.js:18"
+    }
+  ]
+}
