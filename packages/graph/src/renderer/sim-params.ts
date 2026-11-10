@@ -38,7 +38,7 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
   repulsion: 1000.0,
   springLength: 250.0,
   springStrength: 1.0,
-  gravity: 0.26,
+  gravity: 0.1,
   damping: 0.54,
   maxVelocity: 15.0,
   dt: 1.0,

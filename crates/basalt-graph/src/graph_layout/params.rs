@@ -28,7 +28,7 @@ impl Default for GraphParams {
             repulsion: 1000.0,
             spring_length: 250.0,
             spring_strength: 1.0,
-            gravity: 0.26,
+            gravity: 0.1,
             damping: 0.54,
             theta: 2.0,
             max_velocity: 15.0,
