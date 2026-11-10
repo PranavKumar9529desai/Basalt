@@ -244,23 +244,58 @@ impl AssetIndex {
         })
     }
 
-    fn register_relationship<F>(&mut self, note_path: &str, targets: &[CompactString], field: F)
+    fn register_relationship<F>(
+        &mut self,
+        note_path: &str,
+        targets: &[CompactString],
+        field: F,
+    ) -> bool
     where
         F: Fn(&mut AssetInfo) -> &mut Vec<String>,
     {
         if self.assets.is_empty() || targets.is_empty() {
-            return;
+            return false;
         }
+        let mut changed = false;
         let source_dir = Path::new(note_path).parent().and_then(|p| p.to_str());
         for target in targets {
             if let Some(asset) = self.resolve_asset(target.as_str(), source_dir) {
                 let asset_path = asset.path.clone();
                 if let Some(a) = self.assets.get_mut(&asset_path) {
                     let list = field(a);
-                    if !list.contains(&note_path.to_string()) {
+                    if !list.iter().any(|p| p == note_path) {
                         list.push(note_path.to_string());
+                        changed = true;
                     }
                 }
+            }
+        }
+        changed
+    }
+
+    fn collect_relationships<F>(
+        &self,
+        note_path: &str,
+        targets: &[CompactString],
+        out: &mut HashMap<String, (Vec<String>, Vec<String>)>,
+        field: F,
+    ) where
+        F: Fn(&mut (Vec<String>, Vec<String>)) -> &mut Vec<String>,
+    {
+        let source_dir = Path::new(note_path).parent().and_then(|p| p.to_str());
+        for target in targets {
+            let Some(asset_path) = self
+                .resolve_asset(target.as_str(), source_dir)
+                .map(|asset| asset.path.as_str())
+            else {
+                continue;
+            };
+            let list = field(
+                out.get_mut(asset_path)
+                    .expect("resolved path is an indexed asset"),
+            );
+            if !list.iter().any(|p| p == note_path) {
+                list.push(note_path.to_string());
             }
         }
     }
@@ -268,14 +303,16 @@ impl AssetIndex {
     /// Register a note's embed targets.  Each `target` string is resolved
     /// against the asset index by basename and canonical path.
     pub fn register_embeds(&mut self, note_path: &str, targets: &[CompactString]) {
-        self.register_relationship(note_path, targets, |a| &mut a.embeds_by);
-        self.revision = self.revision.wrapping_add(1);
+        if self.register_relationship(note_path, targets, |a| &mut a.embeds_by) {
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     /// Register a note's wikilink targets (non-embed).
     pub fn register_links(&mut self, note_path: &str, targets: &[CompactString]) {
-        self.register_relationship(note_path, targets, |a| &mut a.linked_by);
-        self.revision = self.revision.wrapping_add(1);
+        if self.register_relationship(note_path, targets, |a| &mut a.linked_by) {
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     /// Whether a full relationship replay has run against this index.
@@ -300,14 +337,47 @@ impl AssetIndex {
     /// An empty asset set is a no-op and does **not** arm the rebuilt marker:
     /// a replay with no rows cannot have covered any asset, and arming it was
     /// what let warm-boot cleanup treat referenced attachments as orphans.
+    ///
+    /// Bumps `revision` at most once, and not at all when the sets were already
+    /// identical. "No-op" means: no asset rows, or every asset's sorted
+    /// `embeds_by`/`linked_by` equals the re-derived set. The bump invalidates
+    /// the graph snapshot and tree caches, so unchanged replays must not bump.
     pub fn rebuild_relationships(&mut self, notes: &[(&str, &FileMetadata)]) {
         if self.assets.is_empty() {
             return;
         }
-        self.clear_references();
-        for &(path, meta) in notes {
-            self.register_relationship(path, &meta.embeds, |a| &mut a.embeds_by);
-            self.register_relationship(path, &meta.links, |a| &mut a.linked_by);
+
+        // Build the target sets off to the side, then swap them in. Sorting
+        // also makes the order deterministic (note metadata iteration order is
+        // not).
+        let mut next: HashMap<String, (Vec<String>, Vec<String>)> = self
+            .assets
+            .keys()
+            .map(|path| (path.clone(), (Vec::new(), Vec::new())))
+            .collect();
+        for &(note_path, meta) in notes {
+            self.collect_relationships(note_path, &meta.embeds, &mut next, |sets| &mut sets.0);
+            self.collect_relationships(note_path, &meta.links, &mut next, |sets| &mut sets.1);
+        }
+
+        let mut changed = false;
+        for (path, (mut embeds, mut links)) in next {
+            embeds.sort_unstable();
+            links.sort_unstable();
+            let asset = self
+                .assets
+                .get_mut(&path)
+                .expect("path came from the asset index");
+            asset.embeds_by.sort_unstable();
+            asset.linked_by.sort_unstable();
+            if asset.embeds_by != embeds || asset.linked_by != links {
+                changed = true;
+                asset.embeds_by = embeds;
+                asset.linked_by = links;
+            }
+        }
+        if changed {
+            self.revision = self.revision.wrapping_add(1);
         }
         self.relationships_rebuilt = true;
     }

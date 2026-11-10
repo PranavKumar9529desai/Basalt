@@ -183,6 +183,57 @@ fn rebuild_relationships_replays_metadata_and_bumps_revision_once() {
 }
 
 #[test]
+fn rebuild_relationships_is_a_no_op_when_sets_are_unchanged() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("a.png"));
+    let mut meta = FileMetadata::new();
+    meta.embeds = vec!["a.png".into()].into();
+
+    idx.rebuild_relationships(&[("note.md", &meta)]);
+    let revision = idx.revision();
+    assert!(idx.relationships_rebuilt());
+
+    idx.rebuild_relationships(&[("note.md", &meta)]);
+    assert_eq!(
+        idx.revision(),
+        revision,
+        "an unchanged replay must not invalidate snapshots"
+    );
+}
+
+#[test]
+fn rebuild_relationships_without_assets_does_not_arm_or_bump() {
+    let mut idx = AssetIndex::new();
+    let before = idx.revision();
+    let mut meta = FileMetadata::new();
+    meta.embeds = vec!["a.png".into()].into();
+
+    idx.rebuild_relationships(&[("note.md", &meta)]);
+
+    assert!(!idx.relationships_rebuilt());
+    assert_eq!(idx.revision(), before);
+}
+
+#[test]
+fn register_embeds_bumps_only_when_a_reference_is_added() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("a.png"));
+    let target = [basalt_types::CompactString::from("a.png")];
+
+    let before = idx.revision();
+    idx.register_embeds("note.md", &target);
+    assert_eq!(idx.revision(), before + 1);
+
+    let after = idx.revision();
+    idx.register_embeds("note.md", &target);
+    assert_eq!(
+        idx.revision(),
+        after,
+        "a duplicate reference is not a change"
+    );
+}
+
+#[test]
 fn upsert_after_a_replay_requires_a_new_replay() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));

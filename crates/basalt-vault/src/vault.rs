@@ -366,7 +366,10 @@ mod tests {
         vault.add_note("note.md", "# topic\n[[target]]");
         let after_note = vault.graph_revision();
         assert_ne!(after_note.note_revision, initial.note_revision);
-        assert_ne!(after_note.asset_revision, initial.asset_revision);
+        assert_eq!(
+            after_note.asset_revision, initial.asset_revision,
+            "a note whose references resolve to no asset must not bump the asset revision"
+        );
 
         vault.asset_index.upsert(basalt_types::AssetInfo {
             path: "image.png".into(),
