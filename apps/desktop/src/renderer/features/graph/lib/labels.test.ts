@@ -1,7 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, type Mock } from "vitest";
 import { drawOverlayLabels } from "./labels";
 
-function makeContext() {
+/** Canvas stub whose drawing calls stay typed as mocks, so assertions can read
+ *  `.mock.calls` without casting at every use. */
+type MockContext = CanvasRenderingContext2D & {
+  clearRect: Mock;
+  fillText: Mock;
+  strokeText: Mock;
+  measureText: Mock;
+};
+
+function makeContext(): MockContext {
   return {
     clearRect: vi.fn(),
     fillText: vi.fn(),
@@ -13,7 +22,7 @@ function makeContext() {
     font: "",
     fillStyle: "",
     globalAlpha: 1,
-  } as unknown as CanvasRenderingContext2D;
+  } as unknown as MockContext;
 }
 
 const base = {
