@@ -46,6 +46,8 @@ export {
 
 export { Emitter, type Event } from "./event";
 
+export { isObjectRecord } from "./guards";
+
 export {
   useEventListener,
   type EventListenerOptions,

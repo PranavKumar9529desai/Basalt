@@ -3,7 +3,6 @@ import type {
   LegacyFlatPaneId,
   TabId,
   TabModel,
-  TabEphemeralState,
   NoteViewMode,
   TabsWorkspaceSnapshot,
   PaneId,
@@ -30,12 +29,6 @@ interface OpenTabOptions {
 
 export interface TabsState {
   tabs: Record<TabId, TabModel>;
-  ephemeralStates: Record<TabId, TabEphemeralState>;
-  setTabEphemeralState: (
-    tabId: TabId,
-    state: Partial<TabEphemeralState>,
-  ) => void;
-  getTabEphemeralState: (tabId: TabId) => TabEphemeralState | undefined;
   /**
    * Monotonically increasing version counter bumped on workspace mutations
    * that must be persisted. Dirty state remains ephemeral because the editor

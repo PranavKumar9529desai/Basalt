@@ -1,24 +1,11 @@
 import type { WorkspaceSnapshot } from "../../vault/types";
 
-import type { TabsWorkspaceSnapshot } from "../types";
 import { useTabsStore } from "../store";
+import { isRestorableTabSnapshot } from "./snapshotShape";
 
 export interface RestoreWorkspaceOptions {
   workspace?: WorkspaceSnapshot;
   vaultPath?: string;
-}
-
-function isTabSnapshot(value: unknown): value is TabsWorkspaceSnapshot {
-  if (!value || typeof value !== "object") return false;
-  const candidate = value as Partial<TabsWorkspaceSnapshot>;
-  // v2 = split-pane layout root (ADR-025); v1 = legacy flat `panes` format.
-  if (candidate.version === 2) return candidate.root !== undefined;
-  if (candidate.version !== 1) return false;
-  return (
-    Array.isArray(candidate.panes) ||
-    Array.isArray(candidate.groups) ||
-    Array.isArray(candidate.groupOrder)
-  );
 }
 
 /**
@@ -30,14 +17,22 @@ function isTabSnapshot(value: unknown): value is TabsWorkspaceSnapshot {
  * a second full render inside the Shell-committed → first-paint window
  * (~120 ms of the TTI tail on a 25k restore).
  *
- * Malformed/absent snapshots are left to the store's registry defaults.
+ * A snapshot that fails structural validation is rejected here and the store
+ * keeps its registry defaults. Hydration trusts its input (`group.tabIds`,
+ * `node.children`), so letting a malformed snapshot through throws in the
+ * loader and the workspace cannot load at all.
  */
 export function restoreTabWorkspace({
   workspace,
   vaultPath: _vaultPath,
 }: RestoreWorkspaceOptions = {}): void {
   const snapshot = workspace?.tabs;
-  if (!isTabSnapshot(snapshot)) {
+  if (!isRestorableTabSnapshot(snapshot)) {
+    if (snapshot !== undefined && snapshot !== null) {
+      console.warn(
+        "[tabs] ignoring malformed persisted workspace layout; kept defaults",
+      );
+    }
     useTabsStore.getState().reset();
     return;
   }

@@ -1,4 +1,4 @@
-import { type ReactNode, Fragment, useCallback, useRef } from "react";
+import { type ReactNode, Fragment, useCallback, useEffect, useRef } from "react";
 
 export interface SplitPaneProps {
   orientation: "horizontal" | "vertical";
@@ -23,6 +23,12 @@ export function SplitPane({
   onResize,
 }: SplitPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  /** Teardown for the in-flight sash drag, if any. A pane can unmount while
+   *  the mouse is still down (tab closed, layout replaced); the window
+   *  listeners and the pending frame must die with it, not outlive it. */
+  const dragSessionRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => dragSessionRef.current?.(), []);
 
   const items = Array.isArray(children) ? children : [children];
   const count = items.length;
@@ -89,14 +95,23 @@ export function SplitPane({
         }
       };
 
-      const onUp = () => {
-        if (rafId !== null) cancelAnimationFrame(rafId);
+      const endSession = () => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         window.removeEventListener("mousemove", onMove);
         window.removeEventListener("mouseup", onUp);
+        dragSessionRef.current = null;
+      };
+
+      const onUp = () => {
+        endSession();
         // Commit final normalized sizes once on pointer release (ADR-087)
         onResize(pendingSizes);
       };
 
+      dragSessionRef.current = endSession;
       window.addEventListener("mousemove", onMove);
       window.addEventListener("mouseup", onUp);
     },

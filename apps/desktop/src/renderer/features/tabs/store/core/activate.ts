@@ -13,8 +13,6 @@ export interface ActivateSlice {
   setTabTitle: TabsState["setTabTitle"];
   setLinkedGroup: TabsState["setLinkedGroup"];
   setTabViewMode: TabsState["setTabViewMode"];
-  setTabEphemeralState: TabsState["setTabEphemeralState"];
-  getTabEphemeralState: TabsState["getTabEphemeralState"];
 }
 
 export const createActivateSlice: StateCreator<
@@ -22,7 +20,7 @@ export const createActivateSlice: StateCreator<
   [],
   [],
   ActivateSlice
-> = (set, get) => ({
+> = (set) => ({
   activateTab: (tabId) => {
     set((state) => {
       const tab = state.tabs[tabId];
@@ -145,15 +143,4 @@ export const createActivateSlice: StateCreator<
       };
     });
   },
-
-  setTabEphemeralState: (tabId, ephemeral) => {
-    set((state) => ({
-      ephemeralStates: {
-        ...state.ephemeralStates,
-        [tabId]: { ...state.ephemeralStates[tabId], ...ephemeral },
-      },
-    }));
-  },
-
-  getTabEphemeralState: (tabId) => get().ephemeralStates[tabId],
 });

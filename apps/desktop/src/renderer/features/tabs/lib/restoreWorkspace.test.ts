@@ -32,6 +32,52 @@ describe("restoreTabWorkspace", () => {
     });
     expect(useTabsStore.getState().root.type).toBe(before.type);
   });
+
+  // Shapes hydration cannot survive: it spreads the leaf's tabGroup, filters
+  // `tabIds`, and maps `children`. Each of these threw before the shape check,
+  // which failed the route loader and made the app unopenable.
+  it.each([
+    ["leaf without a tab group body", { id: "p1", type: "leaf", tabGroup: {} }],
+    ["split without children", { id: "p1", type: "split", orientation: "horizontal" }],
+    ["root that is not a node", 5],
+    ["root that is an empty object", {}],
+  ])("survives a snapshot with %s", (_label, root) => {
+    useTabsStore.getState().reset();
+    expect(() =>
+      restoreTabWorkspace({
+        workspace: {
+          version: 1,
+          tabs: { version: 2, root, tabs: [] } as never,
+        },
+      }),
+    ).not.toThrow();
+    expect(useTabsStore.getState().root.type).toBe("leaf");
+  });
+
+  it("survives a v2 snapshot whose tab list is not an array", () => {
+    useTabsStore.getState().reset();
+    expect(() =>
+      restoreTabWorkspace({
+        workspace: {
+          version: 1,
+          tabs: {
+            version: 2,
+            root: {
+              id: "p1",
+              type: "leaf",
+              tabGroup: {
+                id: "g1",
+                tabIds: [],
+                activeTabId: null,
+                previewTabId: null,
+              },
+            },
+            tabs: null,
+          } as never,
+        },
+      }),
+    ).not.toThrow();
+  });
   it("builds default docks for both sides when the snapshot has none", () => {
     const snap = useTabsStore.getState().toWorkspaceSnapshot();
     restoreTabWorkspace({ workspace: { version: 1, tabs: snap } });
@@ -95,7 +141,7 @@ describe("restoreTabWorkspace", () => {
       root: {
         id: "split-1",
         type: "split" as const,
-        direction: "horizontal" as const,
+        orientation: "horizontal" as const,
         children: [
           {
             id: "p1",

@@ -4,13 +4,6 @@ export type PaneId = string;
 export type TabGroupId = string;
 export type NoteViewMode = "edit" | "reading";
 
-export interface TabEphemeralState {
-  scrollTop?: number;
-  scrollLeft?: number;
-  cursor?: { line: number; ch: number };
-  selection?: { anchor: number; head: number };
-}
-
 export interface OpenableTabInput {
   path: string;
   title?: string;

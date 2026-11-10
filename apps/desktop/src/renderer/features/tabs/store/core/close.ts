@@ -36,8 +36,6 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       if (!force && tab.isDirty) return state;
       const tabs = { ...state.tabs };
       delete tabs[tabId];
-      const ephemeralStates = { ...state.ephemeralStates };
-      delete ephemeralStates[tabId];
 
       const leaf = findLeafByTab(state.root, tabId);
       if (!leaf) return { ...state, tabs };
@@ -60,7 +58,6 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
             ? (remainingLeaves[0]?.id ?? state.activePaneId)
             : state.activePaneId;
         return {
-          ephemeralStates,
           tabs,
           root: newRoot,
           activePaneId,
@@ -75,7 +72,6 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
           : group.activeTabId;
 
       return {
-        ephemeralStates,
         tabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
@@ -103,14 +99,9 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       for (const candidateId of leaf.tabGroup.tabIds) {
         if (candidateId !== tabId) delete tabs[candidateId];
       }
-      const ephemeralStates = { ...state.ephemeralStates };
-      for (const candidateId of leaf.tabGroup.tabIds) {
-        if (candidateId !== tabId) delete ephemeralStates[candidateId];
-      }
 
       return {
         tabs,
-        ephemeralStates,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
           tabGroup: {
@@ -140,14 +131,9 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       for (const candidateId of leaf.tabGroup.tabIds) {
         if (!keepSet.has(candidateId)) delete tabs[candidateId];
       }
-      const ephemeralStates = { ...state.ephemeralStates };
-      for (const candidateId of leaf.tabGroup.tabIds) {
-        if (!keepSet.has(candidateId)) delete ephemeralStates[candidateId];
-      }
 
       return {
         tabs,
-        ephemeralStates,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
           tabGroup: {
