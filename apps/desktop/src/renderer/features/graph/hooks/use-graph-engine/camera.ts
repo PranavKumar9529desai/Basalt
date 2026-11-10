@@ -1,5 +1,8 @@
-//! Camera control: fit-to-viewport, center-on-node (snap), and world→screen
-//! projection used by interactions, the draw loop, and overlay labels.
+//! Camera control: fit-to-viewport, center-on-node (snap), and the per-frame
+//! integrator that runs the wheel/keyboard intents. The integrator is a port of
+//! Obsidian's `updateZoom` (`recovered/modules/entry.js:148639`): the scale
+//! closes a fixed *fraction* of its remaining ratio per frame while the pan is
+//! re-derived from a screen anchor, so a zoom never drifts under the cursor.
 
 import type { EngineContext } from "./context";
 import {
@@ -9,6 +12,31 @@ import {
   fitView,
   toScreen,
 } from "../../lib/geometry";
+
+/** Share of the remaining zoom gap closed per 60 Hz frame. Obsidian's
+ *  `t$(scale, target, 0.85)` keeps 85% of the current value — 15% per frame. */
+const ZOOM_STEP = 0.15;
+/** Stop easing once the scale is within this ratio of its target (Obsidian). */
+const ZOOM_SETTLE_RATIO = 0.01;
+/** Pan/velocity deadband in CSS px. */
+const PAN_SETTLE_PX = 0.05;
+/** Held zoom key: 3% per frame, 10% with shift (Obsidian `keyboardActions`). */
+const KEY_ZOOM_STEP = 0.03;
+const KEY_ZOOM_FAST_STEP = 0.1;
+/** Held arrow key pan speed in CSS px/ms, 3x with shift (Obsidian's `panv`). */
+const KEY_PAN_SPEED = 1;
+const KEY_PAN_FAST_SPEED = 3;
+/** Velocity retention per 60 Hz frame: 10% of the gap closed each frame. */
+const VELOCITY_RETENTION = 0.9;
+/** Every per-frame constant above is calibrated against this frame time. */
+const REFERENCE_FRAME_MS = 16.67;
+/** Below this the released-pan velocity is treated as stopped (CSS px/ms). */
+const VELOCITY_STOP = 0.02;
+
+/** Time factor for the per-frame constants, so 120/144 Hz matches 60 Hz. */
+function frameFactor(dtMs: number): number {
+  return Math.min(4, Math.max(0.25, dtMs / REFERENCE_FRAME_MS));
+}
 
 /** World → screen projection under the current view transform. */
 export function project(
@@ -25,32 +53,126 @@ function syncCameraMotion(ctx: EngineContext): void {
     targetScale: v.scale,
     targetOx: v.ox,
     targetOy: v.oy,
+    anchor: null,
   };
 }
 
-/** Advance the camera toward its target without overshoot. */
-export function advanceCamera(ctx: EngineContext): boolean {
-  const motion = ctx.cameraMotionRef.current;
-  if (!motion) {
-    syncCameraMotion(ctx);
-    return false;
-  }
+/**
+ * Run one frame of camera motion: held keys, released-pan inertia, anchored
+ * zoom easing, then the pan flight. Returns true while anything is still
+ * moving. `dtMs` is the frame time; the default is the 60 Hz reference.
+ */
+export function advanceCamera(
+  ctx: EngineContext,
+  dtMs = REFERENCE_FRAME_MS,
+): boolean {
   const v = ctx.viewRef.current;
-  const ease = 0.85;
-  v.scale += (motion.targetScale - v.scale) * ease;
-  v.ox += (motion.targetOx - v.ox) * ease;
-  v.oy += (motion.targetOy - v.oy) * ease;
-  v.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, v.scale));
-  const settled =
-    Math.abs(motion.targetScale - v.scale) < 0.001 &&
-    Math.abs(motion.targetOx - v.ox) < 0.05 &&
-    Math.abs(motion.targetOy - v.oy) < 0.05;
-  if (settled) {
-    v.scale = motion.targetScale;
-    v.ox = motion.targetOx;
-    v.oy = motion.targetOy;
+  const motion = ctx.cameraMotionRef.current ?? {
+    targetScale: v.scale,
+    targetOx: v.ox,
+    targetOy: v.oy,
+    anchor: null,
+  };
+  ctx.cameraMotionRef.current = motion;
+  const k = frameFactor(dtMs);
+  // Clamped frame time: a background tab can hand us a multi-second gap, and a
+  // velocity applied over it would teleport the camera.
+  const frameMs = REFERENCE_FRAME_MS * k;
+  const canvas = ctx.glRef?.current;
+  let active = false;
+
+  // ── Held keys: they write the same target the wheel writes, so zoom always
+  // settles through the one integrator (Obsidian's `keyboardActions`).
+  const keys = ctx.keysRef?.current;
+  const velocity = ctx.panVelocityRef?.current;
+  if (keys?.zoomIn || keys?.zoomOut) {
+    const zoomStep = keys.fast ? KEY_ZOOM_FAST_STEP : KEY_ZOOM_STEP;
+    const factor = Math.pow(1 + zoomStep, keys.zoomIn ? k : -k);
+    // Keyboard zoom is always canvas-centre anchored (Obsidian).
+    motion.anchor = canvas
+      ? { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }
+      : null;
+    motion.targetScale = Math.max(
+      MIN_SCALE,
+      Math.min(MAX_SCALE, motion.targetScale * factor),
+    );
   }
-  return !settled;
+
+  // Pan velocity (released drag inertia and held arrows): CSS px/ms, so it is
+  // frame-rate independent by construction. Applied BEFORE the velocity is
+  // retargeted, matching Obsidian's render order (`panX += panv`, then
+  // `panv = t$(panv, target, 0.9)`).
+  if (velocity && (velocity.x !== 0 || velocity.y !== 0)) {
+    const dx = velocity.x * frameMs;
+    const dy = velocity.y * frameMs;
+    v.ox += dx;
+    v.oy += dy;
+    motion.targetOx += dx;
+    motion.targetOy += dy;
+    active = true;
+  }
+  if (velocity) {
+    // Obsidian's ArrowLeft/Up move the *viewport* left/up, i.e. the content
+    // right/down: +panX / +panY.
+    const dirX = (keys?.left ? 1 : 0) - (keys?.right ? 1 : 0);
+    const dirY = (keys?.up ? 1 : 0) - (keys?.down ? 1 : 0);
+    // An arrow is an explicit pan, so it takes the pan back from a still-
+    // settling zoom anchor instead of being overwritten by it.
+    if (dirX !== 0 || dirY !== 0) motion.anchor = null;
+    const speed = keys?.fast ? KEY_PAN_FAST_SPEED : KEY_PAN_SPEED;
+    const decay = 1 - Math.pow(VELOCITY_RETENTION, k);
+    velocity.x += (dirX * speed - velocity.x) * decay;
+    velocity.y += (dirY * speed - velocity.y) * decay;
+    if (dirX === 0 && Math.abs(velocity.x) < VELOCITY_STOP) velocity.x = 0;
+    if (dirY === 0 && Math.abs(velocity.y) < VELOCITY_STOP) velocity.y = 0;
+  }
+
+  // Zoom: close a fixed share of the remaining ratio, then either glue the
+  // anchored world point or leave the pan to the flight below.
+  const target = motion.targetScale;
+  const step = 1 - Math.pow(1 - ZOOM_STEP, k);
+  const offRatio = Math.abs(target / Math.max(v.scale, MIN_SCALE) - 1);
+  const nextScale =
+    offRatio >= ZOOM_SETTLE_RATIO
+      ? Math.max(
+          MIN_SCALE,
+          Math.min(MAX_SCALE, v.scale + (target - v.scale) * step),
+        )
+      : target;
+  if (nextScale !== v.scale) {
+    if (motion.anchor) {
+      // World point under the anchor, captured at the current scale, then
+      // re-projected at the new one: the zoom never slides out from under it.
+      const { x: ax, y: ay } = motion.anchor;
+      const wx = (ax - v.ox) / v.scale;
+      const wy = (ay - v.oy) / v.scale;
+      v.scale = nextScale;
+      v.ox = ax - wx * v.scale;
+      v.oy = ay - wy * v.scale;
+    } else {
+      v.scale = nextScale;
+    }
+    active = true;
+  }
+
+  if (motion.anchor) {
+    // Anchored zoom owns the pan; keep the derived target in sync so a later
+    // flight starts from where the camera actually is.
+    motion.targetOx = v.ox;
+    motion.targetOy = v.oy;
+  } else {
+    const ex = motion.targetOx - v.ox;
+    const ey = motion.targetOy - v.oy;
+    if (Math.abs(ex) > PAN_SETTLE_PX || Math.abs(ey) > PAN_SETTLE_PX) {
+      v.ox += ex * step;
+      v.oy += ey * step;
+      active = true;
+    } else if (ex !== 0 || ey !== 0) {
+      v.ox = motion.targetOx;
+      v.oy = motion.targetOy;
+    }
+  }
+  return active;
 }
 
 /** Check if the current camera transform has any visible nodes in or near the canvas. */

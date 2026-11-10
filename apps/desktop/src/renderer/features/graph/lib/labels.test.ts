@@ -54,7 +54,13 @@ describe("drawOverlayLabels", () => {
       neighbors: [1],
     });
 
-    expect(ctx.fillText).toHaveBeenCalledTimes(1);
-    expect(ctx.fillText).toHaveBeenCalledWith("note-1.md", 40, expect.closeTo(50.66, 1));
+    // Focused label plus one neighbor: the focused label is drawn even when
+    // the graph is dense (Obsidian pins it to screen size when zoomed out).
+    expect(ctx.fillText).toHaveBeenCalledTimes(2);
+    expect(ctx.fillText).toHaveBeenCalledWith(
+      "note-1.md",
+      40,
+      expect.closeTo(40 + (8 + 5) * Math.sqrt(2), 1),
+    );
   });
 });

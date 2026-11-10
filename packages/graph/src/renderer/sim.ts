@@ -50,6 +50,7 @@ import {
   type GraphSimParams,
 } from "./sim-params";
 import { csrNeighbors, goldenSpiralSeed, nodeDegrees } from "./sim-build";
+import type { GpuTimer } from "./timings";
 
 const FLOATS_PER_NODE = 4;
 
@@ -57,10 +58,15 @@ const FLOATS_PER_NODE = 4;
 export class GraphSim {
   private readonly gl: WebGL2RenderingContext;
   private readonly params: GraphSimParams;
+  /** Optional per-pass GPU timing (dev/bench only; see `timings.ts`). */
+  private timer: GpuTimer | null = null;
   private nodeCount = 0;
   private tw = 0;
   private th = 0;
   private alpha = 1;
+  /** Steps left before the sim calls itself settled (see `build`). `Infinity`
+   *  means "cool all the way down", which is the cold-layout behaviour. */
+  private stepsRemaining = Number.POSITIVE_INFINITY;
   private pinIndex = -1;
   private pinPos: [number, number] = [0, 0];
   private readonly setPosBuf = new Float32Array(4);
@@ -97,6 +103,11 @@ export class GraphSim {
   private offW = 0;
   private positionBuffers = [new Float32Array(0), new Float32Array(0)];
   private positionTurn = 0;
+
+  /** Attach a GPU timer so each step pass is measured. `null` detaches. */
+  attachTimer(timer: GpuTimer | null): void {
+    this.timer = timer;
+  }
 
   constructor(gl: WebGL2RenderingContext, params?: Partial<GraphSimParams>) {
     this.gl = gl;
@@ -155,11 +166,38 @@ export class GraphSim {
     }
   }
 
-  build(nodeCount: number, edges: Uint32Array): void {
+  /**
+   * Rebuild the sim for a (possibly filtered) node set.
+   *
+   * `seedPositions` restores a previously settled layout — interleaved
+   * `[x0,y0,x1,y1,…]` for exactly these `nodeCount` nodes, in this order. When
+   * it is supplied the warmup ticks are skipped and the sim starts `settled`,
+   * because the layout it would have converged to is already in hand
+   * (`lib/layoutCache.ts`). A mismatched or absent seed falls back to the
+   * reference seed spiral + warmup, i.e. today's behaviour.
+   *
+   * `options` tunes a *seeded* build:
+   *   - `startAlpha` seeds the cooling schedule instead of `ALPHA_MIN` (which
+   *     means "already settled"). An incremental rebuild uses a low value so
+   *     the placed nodes barely move while the new ones relax into place.
+   *   - `stepBudget` bounds the run: after that many steps the sim reports
+   *     `settled` even though `alpha` is still above `STOP_ALPHA`. That is how
+   *     an incremental rebuild pays for the nodes that moved, not for a full
+   *     convergence of a graph that is already laid out.
+   * Omit both for a cold layout, which must cool all the way down to match the
+   * CPU engine.
+   */
+  build(
+    nodeCount: number,
+    edges: Uint32Array,
+    seedPositions?: Float32Array | null,
+    options: { startAlpha?: number; stepBudget?: number } = {},
+  ): void {
     this.nodeCount = nodeCount;
     this.tw = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
     this.th = Math.max(1, Math.ceil(nodeCount / this.tw));
     this.alpha = 1;
+    this.stepsRemaining = options.stepBudget ?? Number.POSITIVE_INFINITY;
     this.pinIndex = -1;
     const gl = this.gl;
 
@@ -174,13 +212,26 @@ export class GraphSim {
       new Float32Array(nodeCount * 2),
     ];
 
-    // Same seed as `ForceGraph::new`: phyllotaxis spiral, zero velocity.
-    // The array must cover the full padded texture (tw * th), not just the
-    // node count: the texture is square-ish, so any count that is not a
-    // perfect padding multiple would otherwise be rejected by texImage2D and
-    // silently leave the state at zero.
+    // Same seed as `ForceGraph::new`: phyllotaxis spiral, zero velocity — or
+    // the cached settled layout when one was supplied. Either way the array
+    // must cover the full padded texture (tw * th), not just the node count:
+    // the texture is square-ish, so any count that is not a perfect padding
+    // multiple would otherwise be rejected by texImage2D and silently leave
+    // the state at zero.
     const state = new Float32Array(this.tw * this.th * FLOATS_PER_NODE);
-    state.set(goldenSpiralSeed(nodeCount, this.params.center));
+    const seed =
+      nodeCount > 0 && seedPositions && seedPositions.length >= nodeCount * 2
+        ? seedPositions
+        : null;
+    if (seed) {
+      for (let i = 0; i < nodeCount; i++) {
+        const at = i * FLOATS_PER_NODE;
+        state[at] = seed[i * 2];
+        state[at + 1] = seed[i * 2 + 1];
+      }
+    } else {
+      state.set(goldenSpiralSeed(nodeCount, this.params.center));
+    }
     gl.bindTexture(gl.TEXTURE_2D, this.stateA);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, state);
     gl.bindTexture(gl.TEXTURE_2D, this.stateB);
@@ -247,20 +298,30 @@ export class GraphSim {
 
     // Seed the bounding box, then run the same 15 warmup ticks the CPU worker
     // runs before its first post, so both engines paint the same first frame.
+    // A cached layout is already converged: starting `settled` keeps the open
+    // at zero sim work instead of replaying ~255 steps.
     if (nodeCount > 0) {
       this.readPositions();
-      for (let i = 0; i < WARMUP_STEPS; i++) this.step();
+      if (seed) {
+        this.alpha = options.startAlpha ?? ALPHA_MIN;
+      } else {
+        for (let i = 0; i < WARMUP_STEPS; i++) this.step();
+      }
       this.readPositions();
     }
   }
 
   step(): boolean {
-    if (this.alpha < STOP_ALPHA || this.nodeCount === 0) return false;
+    if (this.settled || this.nodeCount === 0) return false;
     const gl = this.gl;
     const p = this.params;
+    const timer = this.timer;
+    timer?.begin("sim.bounds");
     const bboxTex = this.reduceBounds();
+    timer?.end();
 
     // 1. Base cell grid: additive splat of (1, x, y) per body.
+    timer?.begin("sim.cells");
     const gw = GRID_WIDTH;
     const gh = GRID_WIDTH;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboPyramid[0]);
@@ -281,8 +342,11 @@ export class GraphSim {
     gl.bindVertexArray(this.quadVao);
     gl.drawArraysInstanced(gl.POINTS, 0, 1, this.nodeCount);
 
+    timer?.end();
+
     // 2. Pyramid: sum 2x2 children per level. Full overwrite (no blending) —
     // levels are rebuilt from scratch each step.
+    timer?.begin("sim.pyramid");
     gl.disable(gl.BLEND);
     gl.useProgram(this.pyramidProg);
     gl.uniform1i(this.uloc(this.pyramidProg, "uPyr"), 0);
@@ -303,7 +367,10 @@ export class GraphSim {
       if (dstW <= 1 && dstH <= 1) break;
     }
 
+    timer?.end();
+
     // 3. Local separation field (additive, exact for the linear kernel).
+    timer?.begin("sim.collide");
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboCollide);
     gl.viewport(0, 0, COLLISION_SIZE, COLLISION_SIZE);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -321,7 +388,10 @@ export class GraphSim {
     gl.bindVertexArray(this.collideVao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nodeCount);
 
+    timer?.end();
+
     // 4. Integrate into the back state texture.
+    timer?.begin("sim.integrate");
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.front === 0 ? this.fboStateB : this.fboA);
     gl.viewport(0, 0, this.tw, this.th);
     gl.disable(gl.BLEND);
@@ -371,6 +441,8 @@ export class GraphSim {
     gl.bindVertexArray(this.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
+    timer?.end();
+
     // Restore the scene renderer's blend state.
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -379,6 +451,7 @@ export class GraphSim {
 
     this.front = 1 - this.front;
     this.alpha = Math.max(this.alpha * ALPHA_DECAY, ALPHA_MIN);
+    if (Number.isFinite(this.stepsRemaining)) this.stepsRemaining--;
     return true;
   }
 
@@ -411,11 +484,15 @@ export class GraphSim {
 
   reheat(): void {
     this.alpha = 1;
+    // A reheat is an explicit request to run the physics — the incremental
+    // budget from the last build must not cut it short.
+    this.stepsRemaining = Number.POSITIVE_INFINITY;
   }
 
   updateParams(params: Partial<GraphSimParams>): void {
     Object.assign(this.params, params);
     this.alpha = Math.min(1.0, this.alpha + 0.35);
+    this.stepsRemaining = Number.POSITIVE_INFINITY;
   }
 
   get alphaValue(): number {
@@ -423,7 +500,7 @@ export class GraphSim {
   }
 
   get settled(): boolean {
-    return this.alpha < STOP_ALPHA;
+    return this.alpha < STOP_ALPHA || this.stepsRemaining <= 0;
   }
 
   get ready(): boolean {

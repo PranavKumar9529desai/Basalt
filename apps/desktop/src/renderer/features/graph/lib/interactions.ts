@@ -4,10 +4,16 @@
 // once per mount via `createInteractions`.
 import { basename } from "@workspace/ui";
 import { noteExcerpt } from "./excerpt";
-import { MAX_SCALE, MIN_SCALE } from "./geometry";
+import { createWheelInput } from "./wheelInput";
+import {
+  applyCameraKey,
+  clearCameraKeys,
+  isEditableTarget,
+} from "./cameraKeys";
 import type { GraphFrame } from "../types";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
+import type { CameraKeys } from "./cameraKeys";
 
 /** Mutable reference slot (usable with React's stable `useRef` objects). */
 export interface Ref<T> {
@@ -17,6 +23,10 @@ export interface CameraMotion {
   targetScale: number;
   targetOx: number;
   targetOy: number;
+  /** Screen point (CSS px) the zoom stays glued to; null = plain pan flight.
+   *  The camera integrator re-derives the pan from it every frame, which is
+   *  what keeps Obsidian's zoom from drifting under the cursor. */
+  anchor: { x: number; y: number } | null;
 }
 
 export interface HoverState {
@@ -36,7 +46,7 @@ export interface MenuState {
   isFolder: boolean;
 }
 
-type ViewTransformLike = {
+export type ViewTransformLike = {
   scale: number;
   ox: number;
   oy: number;
@@ -73,6 +83,8 @@ export interface InteractionsContext {
   hoverFull: Ref<number>;
   dirty: Ref<boolean>;
   lastWheel: Ref<number>;
+  keys: Ref<CameraKeys>;
+  panVelocity: Ref<{ x: number; y: number }>;
   worker: Ref<Worker | null>;
   sim: Ref<GraphSim | null>;
   openNote: Ref<(path: string) => void>;
@@ -93,70 +105,19 @@ export interface GraphHandlers {
   onLeave: () => void;
   onContext: (e: MouseEvent) => void;
   onKeyDown: (e: KeyboardEvent) => void;
+  onKeyUp: (e: KeyboardEvent) => void;
+  onBlur: () => void;
   destroy: () => void;
 }
 
 export function createInteractions(ctx: InteractionsContext): GraphHandlers {
-  const zoomAt = (mx: number, my: number, deltaY: number) => {
-    const v = ctx.view.current;
-    const motion =
-      ctx.cameraMotion.current ??
-      (ctx.cameraMotion.current = {
-        targetScale: v.scale,
-        targetOx: v.ox,
-        targetOy: v.oy,
-      });
-    const factor = Math.pow(1.5, -deltaY / 120);
-    const nextScale = Math.max(
-      MIN_SCALE,
-      Math.min(MAX_SCALE, motion.targetScale * factor),
-    );
-    motion.targetOx =
-      mx - (mx - motion.targetOx) * (nextScale / motion.targetScale);
-    motion.targetOy =
-      my - (my - motion.targetOy) * (nextScale / motion.targetScale);
-    motion.targetScale = nextScale;
-  };
-  // Frame-aligned input coalescing (Chromium/Zed pattern):
-  // High-frequency pointer and wheel bursts (up to 1000Hz on Wayland/gaming mice)
-  // coalesce to one camera/pin update per display frame, eliminating event backlogs.
-  let wheelRaf = 0;
-  let accumulatedZoomDelta = 0;
-  let accumulatedPanX = 0;
-  let accumulatedPanY = 0;
-  let lastWheelX = 0;
-  let lastWheelY = 0;
-
-  const flushWheel = () => {
-    wheelRaf = 0;
-    if (accumulatedZoomDelta !== 0) {
-      zoomAt(lastWheelX, lastWheelY, accumulatedZoomDelta);
-      accumulatedZoomDelta = 0;
-    }
-    if (accumulatedPanX !== 0 || accumulatedPanY !== 0) {
-      const v = ctx.view.current;
-      v.ox -= accumulatedPanX;
-      v.oy -= accumulatedPanY;
-      const motion = ctx.cameraMotion.current;
-      if (motion) {
-        motion.targetOx -= accumulatedPanX;
-        motion.targetOy -= accumulatedPanY;
-      }
-      accumulatedPanX = 0;
-      accumulatedPanY = 0;
-    }
-    ctx.dirty.current = true;
-  };
-
-  const cancelWheel = () => {
-    if (wheelRaf !== 0) {
-      cancelAnimationFrame(wheelRaf);
-      wheelRaf = 0;
-    }
-    accumulatedZoomDelta = 0;
-    accumulatedPanX = 0;
-    accumulatedPanY = 0;
-  };
+  const wheel = createWheelInput({
+    canvas: ctx.canvas,
+    view: ctx.view,
+    cameraMotion: ctx.cameraMotion,
+    lastWheel: ctx.lastWheel,
+    dirty: ctx.dirty,
+  });
 
   let dragRaf = 0;
   let pendingPin: { index: number; x: number; y: number } | null = null;
@@ -368,32 +329,6 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     ctx.canvas.style.cursor = "pointer";
   };
 
-  const onWheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const [mx, my] = canvasCoords(e);
-    lastWheelX = mx;
-    lastWheelY = my;
-    ctx.lastWheel.current = performance.now();
-
-    if (e.ctrlKey) {
-      // Pinch-to-zoom on trackpad (or Ctrl + mouse wheel)
-      accumulatedZoomDelta += e.deltaY;
-    } else if (Math.abs(e.deltaX) > 0 || e.shiftKey) {
-      // Two-finger trackpad pan or Shift + wheel horizontal scroll
-      const dx = e.shiftKey ? e.deltaY : e.deltaX;
-      const dy = e.shiftKey ? 0 : e.deltaY;
-      accumulatedPanX += dx;
-      accumulatedPanY += dy;
-    } else {
-      // Standard mouse wheel notch -> Zoom at pointer
-      accumulatedZoomDelta += e.deltaY;
-    }
-
-    if (wheelRaf === 0) {
-      wheelRaf = requestAnimationFrame(flushWheel);
-    }
-  };
-
   const onDown = (e: MouseEvent) => {
     if (e.button !== 0) return; // ignore right/middle — context menu handles those
     ctx.setMenu(null);
@@ -407,6 +342,12 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       ctx.canvas.style.cursor = "grabbing";
     } else {
       ctx.pan.current = { x: mx, y: my };
+      ctx.panVelocity.current = { x: 0, y: 0 };
+      panVx = panVy = 0;
+      lastPanAt = performance.now();
+      // A drag owns the pan: an anchored zoom would snap it back each frame.
+      const motion = ctx.cameraMotion.current;
+      if (motion) motion.anchor = null;
       ctx.canvas.style.cursor = "grabbing";
     }
   };
@@ -417,6 +358,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   // tooltip synchronously so it never freezes mid-flight.
   let panVx = 0;
   let panVy = 0;
+  let lastPanAt = 0;
   const onMove = (e: MouseEvent) => {
     const [mx, my] = canvasCoords(e);
     if (ctx.drag.current) {
@@ -449,8 +391,13 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     if (ctx.pan.current) {
       const dx = mx - ctx.pan.current.x;
       const dy = my - ctx.pan.current.y;
-      panVx = panVx * 0.7 + dx * 0.3;
-      panVy = panVy * 0.7 + dy * 0.3;
+      const now = performance.now();
+      const dt = Math.max(1, now - lastPanAt);
+      lastPanAt = now;
+      // Velocity in CSS px/ms (Obsidian's `panv`), so release inertia is
+      // frame-rate independent. EMA 0.8 on the previous sample damps jitter.
+      panVx = panVx * 0.8 + (dx / dt) * 0.2;
+      panVy = panVy * 0.8 + (dy / dt) * 0.2;
       const v = ctx.view.current;
       v.ox += dx;
       v.oy += dy;
@@ -503,18 +450,9 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       }
       ctx.drag.current = null;
     }
-    if (ctx.pan.current && (Math.abs(panVx) > 1 || Math.abs(panVy) > 1)) {
-      const motion =
-        ctx.cameraMotion.current ??
-        (ctx.cameraMotion.current = {
-          targetScale: ctx.view.current.scale,
-          targetOx: ctx.view.current.ox,
-          targetOy: ctx.view.current.oy,
-        });
-      motion.targetOx += panVx * 4;
-      motion.targetOy += panVy * 4;
-      panVx = 0;
-      panVy = 0;
+    if (ctx.pan.current) {
+      ctx.panVelocity.current = { x: panVx, y: panVy };
+      panVx = panVy = 0;
     }
     ctx.pan.current = null;
     ctx.down.current = null;
@@ -522,36 +460,25 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     ctx.dirty.current = true;
   };
 
+  // Keys record intent for the per-frame camera integrator; holding one ramps
+  // up smoothly instead of firing a jump per key-repeat.
   const onKeyDown = (e: KeyboardEvent) => {
-    const target = e.target as HTMLElement | null;
-    if (
-      target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement ||
-      target?.isContentEditable ||
-      target?.closest?.(".cm-editor") ||
-      target?.closest?.("[contenteditable='true']")
-    ) {
-      return;
+    if (isEditableTarget(e.target)) return;
+    if (e.repeat) return;
+    if (applyCameraKey(ctx.keys.current, e, true)) {
+      e.preventDefault();
+      ctx.lastWheel.current = performance.now();
+      ctx.dirty.current = true;
     }
-    const mult = e.shiftKey ? 3 : 1;
-    const v = ctx.view.current;
-    if (e.key === "ArrowLeft") {
-      v.ox += 40 * mult;
-      ctx.dirty.current = true;
-    } else if (e.key === "ArrowRight") {
-      v.ox -= 40 * mult;
-      ctx.dirty.current = true;
-    } else if (e.key === "ArrowUp") {
-      v.oy += 40 * mult;
-      ctx.dirty.current = true;
-    } else if (e.key === "ArrowDown") {
-      v.oy -= 40 * mult;
-      ctx.dirty.current = true;
-    } else if (e.key === "+" || e.key === "=") {
-      zoomAt(ctx.canvas.clientWidth / 2, ctx.canvas.clientHeight / 2, -120 * mult);
-    } else if (e.key === "-") {
-      zoomAt(ctx.canvas.clientWidth / 2, ctx.canvas.clientHeight / 2, 120 * mult);
-    }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    applyCameraKey(ctx.keys.current, e, false);
+  };
+  // keyup lands nowhere while the window is unfocused; a stuck key would pan
+  // forever.
+  const onBlur = () => {
+    clearCameraKeys(ctx.keys.current);
+    ctx.panVelocity.current = { x: 0, y: 0 };
   };
   const onLeave = () => {
     cachedRect = null;
@@ -570,6 +497,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     ctx.dirty.current = true;
     ctx.pan.current = null;
     ctx.drag.current = null;
+    ctx.panVelocity.current = { x: 0, y: 0 };
   };
 
   // Right-click a node -> context menu (Open / Open in New Tab / Center / Local).
@@ -590,16 +518,19 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     }
   };
   return {
-    onWheel,
+    onWheel: wheel.onWheel,
     onDown,
     onMove,
     onUp,
     onLeave,
     onContext,
     onKeyDown,
+    onKeyUp,
+    onBlur,
     destroy: () => {
       cancelHover();
-      cancelWheel();
+      wheel.cancel();
+      clearCameraKeys(ctx.keys.current);
       if (dragRaf !== 0) {
         cancelAnimationFrame(dragRaf);
         dragRaf = 0;

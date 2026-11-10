@@ -7,13 +7,15 @@ import { Emitter, DisposableStore } from "@workspace/utils";
  * iteration per frame with zero listeners.
  */
 import type { GraphFrame, ViewTransform } from "../types";
-import type { GraphRenderStats } from "@workspace/graph";
+import type { GpuPassTimings, GraphRenderStats } from "@workspace/graph";
 
 export interface GraphBenchHandle {
   canvas: HTMLCanvasElement;
   view(): ViewTransform;
   frame(): GraphFrame | null;
   renderStats?(): GraphRenderStats | null;
+  /** Per-pass GPU milliseconds (dev/bench only; see `GraphRenderer.enableGpuTimings`). */
+  gpuTimings?(): GpuPassTimings | null;
   pickNode?(sx: number, sy: number): number;
   refit?(): void;
   isSettled?(target?: number): boolean;

@@ -6,6 +6,8 @@ import type { EngineContext } from "./context";
 import { buildVisible } from "../../lib/filters";
 import { buildSubset, localSubset } from "../../lib/localGraph";
 import { buildColorArray } from "../../lib/themeColors";
+import { layoutKey, loadLayout, saveLayout } from "../../lib/layoutCache";
+import { buildLayoutSeed } from "../../lib/layoutSeed";
 import { buildColorContext } from "./theme";
 
 /**
@@ -14,6 +16,12 @@ import { buildColorContext } from "./theme";
  * stays stable; callers invoke it via the hook's stable `rebuild()`.
  */
 export function initRebuild(ctx: EngineContext): void {
+  /** Layout key for the subset the last `rebuild` produced (the key that a
+   *  settle result would be stored under). */
+  let layoutKeyForSave: string | null = null;
+  /** True when the store already describes this build exactly — nothing to write. */
+  let storeUpToDate = false;
+
   const rebuild = () => {
     const paths = ctx.pathsRef.current;
     if (!paths.length) return;
@@ -124,13 +132,54 @@ export function initRebuild(ctx: EngineContext): void {
           springStrength: strength,
           gravity,
         });
-        ctx.simRef.current.build(map.length, subset.edges);
+        // Positions survive rebuilds: the store is keyed by node path, so a
+        // filter toggle, a file edit or an indexing run reuses the layout it
+        // already had instead of re-converging from the seed spiral.
+        layoutKeyForSave = layoutKey(paths, ctx.edgesRef.current, {
+          query: c.query,
+          scope: {
+            local: !!c.local,
+            root: c.localRoot ?? c.activeNotePath ?? null,
+            depth: c.localDepth,
+            forelinks: c.localForelinks ?? true,
+            backlinks: c.localBacklinks ?? true,
+            interlinks: c.localInterlinks ?? true,
+          },
+          filters: {
+            orphans: !!c.showOrphans,
+            tags: !!c.showTags,
+            folders: !!c.showFolders,
+            attachments: !!c.showAttach,
+            hideUnresolved: c.hideUnresolved ?? true,
+          },
+          forces: {
+            repulsion: repel,
+            springLength: dist,
+            springStrength: strength,
+            gravity,
+          },
+        });
+        const stored = loadLayout();
+        const seeded = buildLayoutSeed(map, paths, ctx.adjRef.current, stored);
+        // Same topology and every node already placed → these positions are
+        // exactly what this graph settles to: start settled, spend no steps.
+        // Anything less must still cool all the way down — a partial seed only
+        // keeps the layout from being thrown away, it cannot skip convergence.
+        const settledAlready =
+          seeded !== null && stored?.key === layoutKeyForSave && seeded.coverage === 1;
+        storeUpToDate = settledAlready;
+        ctx.simRef.current.build(
+          map.length,
+          subset.edges,
+          seeded?.positions ?? null,
+          settledAlready ? { stepBudget: 0 } : {},
+        );
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();
         ctx.frameRef.current = {
           positions: freshPositions,
           nodeCount: map.length,
-          alpha: 1.0,
+          alpha: ctx.simRef.current.alphaValue,
         };
         ctx.rendererRef.current?.setPositions(freshPositions);
       } else {
@@ -153,4 +202,20 @@ export function initRebuild(ctx: EngineContext): void {
     ctx.dirtyRef.current = true;
   };
   ctx.rebuildRef.current = rebuild;
+
+  // The draw loop reports the one settle transition; keeping persistence here
+  // means the hot loop never touches storage or cache keys.
+  ctx.onSettledRef.current = (positions) => {
+    if (!layoutKeyForSave || storeUpToDate) return;
+    const map = ctx.activeMapRef.current;
+    const paths = ctx.pathsRef.current;
+    const entries = new Map<string, [number, number]>();
+    for (let slot = 0; slot < map.length; slot++) {
+      const path = paths[map[slot]];
+      if (path === undefined) continue;
+      entries.set(path, [positions[slot * 2], positions[slot * 2 + 1]]);
+    }
+    saveLayout(layoutKeyForSave, entries);
+    storeUpToDate = true;
+  };
 }

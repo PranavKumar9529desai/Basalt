@@ -3,12 +3,9 @@
 // fit/center/zoom mutate it in place so the sibling `fitted` flag survives.
 import type { ViewTransform } from "../types";
 
-// Node radius in screen px — matches the renderer's constant-size glyph.
-export const NODE_R = 2.6;
 export const MIN_SCALE = 1 / 128;
 export const MAX_SCALE = 8;
 export const LABEL_MIN_SCALE = 0.65; // minimum zoom level before labels start rendering
-export const LABEL_SCALE = 1.4; // show node labels once zoomed past this
 export const LABEL_CAP = 1500; // skip labels above this many visible nodes
 const CENTER_SCALE = 2.2; // zoom level used when flying to a node
 export const ARROW_EDGE_CAP = 20000; // skip per-frame arrowheads past this many edges

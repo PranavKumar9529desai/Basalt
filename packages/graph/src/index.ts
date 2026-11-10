@@ -2,4 +2,4 @@ export { GraphRenderer } from "./renderer";
 export { GraphSim } from "./renderer/sim";
 export { DEFAULT_SIM_PARAMS } from "./renderer/sim-params";
 export type { GraphSimParams } from "./renderer/sim-params";
-export type { GraphTransform, GraphRenderStats } from "./renderer";
+export type { GraphTransform, GraphRenderStats, GpuPassTimings } from "./renderer";

@@ -122,17 +122,21 @@ dims avoids a per-frame realloc.
 
 ## Node rendering & masking
 
-Nodes are `gl.POINTS` masked by a **pre-rendered 64×64 R8 sprite texture**
-(solid disc with a smoothstep AA ramp across the outer 10% of radius — the
-Pixi/Obsidian technique), sampled at `gl_PointCoord` in both the scene and
-pick fragment shaders. A full-width gaussian sprite reads as a blurry star
-with lit quad corners; the solid-core sprite stays a crisp circle down to the
-2px point-size clamp. No `discard`-based circle math in the scene shader.
+Nodes are `gl.POINTS` whose fragment builds the disc **analytically** from the
+point size — no texture. `rPx = max(vSize·uDpr/2, 0.5)` and
+`dPx = length(gl_PointCoord − 0.5)·vSize·uDpr`, so
+`alpha = clamp(rPx − dPx + 0.5, 0, 1)` gives a 1-device-px antialiased rim at
+every size. This is the counterpart of Obsidian's tessellated Pixi circle: a
+pre-rendered sprite cannot stay round when it is minified to a 3px node (the
+64px texture's only samples land in the solid core, so the glyph degrades into
+a soft square), and a sub-texel rim is no rim at all.
 
-Point size is per-node: `gl_PointSize = clamp(aSize · uScale, 2.0, 22.0) ·
+Point size is per-node: `gl_PointSize = clamp(aSize·√scale·mult, 0.75, 45) ·
 uDpr` (device px; sizes supplied by the feature via `lib/nodeScale.ts`,
-degree/tag-count based). The pick pass adds +5px hit padding and **discards
-sprite texels with alpha < 0.5**, so only the visible disc grabs hover.
+degree/tag-count based). The 0.75px floor is only a rasterizer guard — Obsidian
+has no minimum, so overview nodes are sub-pixel AA dots, not blobs. The pick
+pass adds +6px hit padding and uses the same disc test, so the square quad's
+corners never grab hover.
 
 The renderer clears to transparent `(0, 0, 0, 0)` and composites with
 premultiplied alpha (`blendFunc(ONE, ONE_MINUS_SRC_ALPHA)`); every fragment
@@ -161,9 +165,11 @@ off-screen geometry. Nodes cull with a 22px glyph margin; **edges trivial-
 reject the whole edge** (both endpoints outside the same hull side), never
 single vertices — pushing one vertex of a straddling edge would stretch the
 quad toward the pushed corner ("oversized edges flying to the top-right").
-Edges also fade smoothly on sub-pixel screen length
-(`smoothstep(0.5, 4.0, len)`). Arrow triangles are ~10px and always emit real
-clip coords; the rasterizer clips them.
+Edges are drawn at their full theme alpha and configured width at every zoom
+(Obsidian culls nothing at overview, so the resting graph is the complete web);
+only degenerate edges under 0.6px are rejected. Arrow triangles are ~10px, always
+emit real clip coords (the rasterizer clips them), and fade out with
+`clamp(2·(scale − 0.3), 0, 1)` — the arrow-only fade Obsidian applies.
 
 ## Hover / highlight model
 
@@ -203,9 +209,9 @@ when the camera moves. Details:
   reading a stale-size FBO returns wrong pixels after a resize.
 - Coordinates are CSS px with the GL bottom-left origin flipped
   (`py = (cssH − cssY) · dpr`).
-- Off-screen nodes are culled the same way as the scene pass; sprite
-  alpha `< 0.5` is discarded so hover matches the visible disc; +5px padding
-  makes small nodes forgiving.
+- Off-screen nodes are culled the same way as the scene pass; the pick
+  fragment discards outside the same analytic disc, so hover matches the
+  visible glyph; +6px padding makes small nodes forgiving.
 
 ## API (`GraphRenderer`)
 

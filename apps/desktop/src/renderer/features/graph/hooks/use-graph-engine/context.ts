@@ -11,6 +11,7 @@ import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
 import type { GraphFrame } from "../../types";
 import { SpatialGrid } from "../../lib/spatialGrid";
+import { createCameraKeys, type CameraKeys } from "../../lib/cameraKeys";
 
 /** Live mirror of the leaf controls, written during render so the mount-only
  * engine reads current values without re-mounting. */
@@ -138,8 +139,16 @@ export interface EngineContext {
   arrowOutRef: Ref<Float32Array>;
   lastArrowFrameRef: Ref<GraphFrame | null>;
   lastArrowScaleRef: Ref<number>;
-  /** performance.now() of the last wheel event — shared gesture LOD clock. */
+  /** Called once each time the sim reaches `settled` with its positions.
+   *  The draw loop reports; layout persistence subscribes (see `rebuild.ts`). */
+  onSettledRef: Ref<((positions: Float32Array) => void) | null>;
+  /** performance.now() of the last camera gesture (wheel or held key) — the
+   *  shared "gesture in flight" clock that makes physics yield to the input. */
   lastWheelRef: Ref<number>;
+  /** Held pan/zoom keys; the camera integrator consumes them per frame. */
+  keysRef: Ref<CameraKeys>;
+  /** Released-pan inertia in CSS px/ms (zero when the camera is at rest). */
+  panVelocityRef: Ref<{ x: number; y: number }>;
   dirtyRef: Ref<boolean>;
   excerptCacheRef: Ref<Map<string, string>>;
   hoverFetchRef: Ref<number>;
@@ -232,8 +241,11 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const scaleInputsRef = useRef<Float32Array>(new Float32Array(0));
   const arrowOutRef = useRef(new Float32Array(0));
   const lastWheelRef = useRef(Number.NEGATIVE_INFINITY);
+  const keysRef = useRef<CameraKeys>(createCameraKeys());
+  const panVelocityRef = useRef({ x: 0, y: 0 });
   const lastArrowFrameRef = useRef<GraphFrame | null>(null);
   const lastArrowScaleRef = useRef(1);
+  const onSettledRef = useRef<((positions: Float32Array) => void) | null>(null);
   const dirtyRef = useRef(true);
   const excerptCacheRef = useRef<Map<string, string>>(new Map());
   const hoverFetchRef = useRef(0);
@@ -297,7 +309,10 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     arrowOutRef,
     lastArrowFrameRef,
     lastWheelRef,
+    keysRef,
+    panVelocityRef,
     lastArrowScaleRef,
+    onSettledRef,
     dirtyRef,
     excerptCacheRef,
     hoverFetchRef,

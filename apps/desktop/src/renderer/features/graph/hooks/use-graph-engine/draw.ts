@@ -49,11 +49,33 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   let lastCpuReadAt = 0;
   let lastReadSettled = false;
   let lastShowArrows = false;
+  // Resolution is halved while a LARGE layout converges and restored the frame
+  // it settles. Below the threshold the frame is not fill-bound, so the trade
+  // buys no frames and only blurs a graph the user is already reading.
+  // Starts at native, so a graph that opens from the layout store never drops.
+  const CONVERGE_SCALE = 0.5;
+  const CONVERGE_MIN_NODES = 5000;
+  let appliedScale = 1;
+  // How long after the last camera gesture the gesture still counts as live.
+  const WHEEL_IDLE_MS = 150;
+  // Frame clock for the camera integrator, whose constants are per 60 Hz frame.
+  let lastFrameAt = 0;
 
   /** Advance the GPU sim one step and mirror the result into ctx.frameRef. */
   const pumpSim = () => {
     const sim = ctx.simRef.current;
     if (!sim || !sim.ready || sim.settled || ctx.syntheticRef.current) return;
+    // Physics yields while the camera moves. One step costs as much GPU time as
+    // the entire scene at 25k (~140 ms on an iGPU), so a step taken during a
+    // gesture is paid by the gesture's own frames — zoom drops from 60 fps to
+    // ~13 fps. Nothing is lost by waiting: positions already live in the sim
+    // texture and the camera is a shader uniform, so pan/zoom/hover/labels keep
+    // working, and `alpha` is preserved, so stepping resumes mid-layout from
+    // the same state once the gesture ends. Dragging is exempt — a pinned node
+    // must carry its neighbours, which is exactly what the step computes.
+    const gestureInFlight =
+      performance.now() - ctx.lastWheelRef.current < WHEEL_IDLE_MS;
+    if (ctx.dragRef.current === null && gestureInFlight) return;
     const useSimTex = !!ctx.rendererRef.current?.usesSimTexture;
 
     sim.step();
@@ -105,6 +127,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       alpha: sim.alphaValue,
     };
     emitGraphFrame(ctx.frameRef.current);
+    // One-shot: whoever owns the layout cache decides whether to keep it.
+    ctx.onSettledRef.current?.(p);
     lastReadSettled = true;
     lastCpuReadAt = performance.now();
     ctx.dirtyRef.current = true;
@@ -136,7 +160,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     // 1. Zoomed OUT (v.scale < 0.65 && !hovered): No labels exist on screen
     //    (drawOverlayLabels returns early). Dragging runs 100% on the GPU
     //    (vertex shaders sample simTexture directly in VRAM) with zero
-    //    gl.readPixels stalls, keeping 25k WebKitGTK completely smooth.
+    //    gl.readPixels stalls, keeping 25k nodes completely smooth.
     // 2. Zoomed IN (v.scale >= 0.65 || hovered): Labels are actively visible
     //    on screen. readPositions() syncs live coordinates (throttled to ~30ms)
     //    so 2D overlay labels stay locked to their moving nodes and spring-connected
@@ -215,7 +239,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       renderer.render();
     }
     // Labels on the transparent 2D overlay (only when zoomed past
-    // LABEL_SCALE); the hovered node's neighborhood is always labeled.
+    // LABEL_MIN_SCALE); the hovered node's neighborhood is always labeled.
     if (labelCtx) {
       drawOverlayLabels(labelCtx, {
         canvasW: glCanvas?.clientWidth || 800,
@@ -244,9 +268,28 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   };
 
   const draw = () => {
+    const now = performance.now();
+    const dt = lastFrameAt === 0 ? 16.67 : now - lastFrameAt;
+    lastFrameAt = now;
+    const sim = ctx.simRef.current;
+    // Convergence is fill-bound on a large canvas: one 25k layout frame costs
+    // ~26 ms of passes, and quartering the pixels while alpha is high turns
+    // that into a steady 60 fps. Restored the frame it settles, so the resting
+    // view is always native resolution.
+    const nodeCount = ctx.frameRef.current?.nodeCount ?? 0;
+    if (sim) {
+      const wantedScale =
+        sim.settled || nodeCount < CONVERGE_MIN_NODES ? 1 : CONVERGE_SCALE;
+      if (wantedScale !== appliedScale) {
+        appliedScale = wantedScale;
+        ctx.rendererRef.current?.setResolutionScale(wantedScale);
+        ctx.dirtyRef.current = true;
+      }
+    }
     pumpSim();
     collectSettledFrame();
-    if (advanceCamera(ctx)) ctx.dirtyRef.current = true;
+    const cameraEasing = advanceCamera(ctx, dt);
+    if (cameraEasing) ctx.dirtyRef.current = true;
     // New build/reheat pushes alpha back up — re-arm the settle read.
     if (ctx.simRef.current && ctx.simRef.current.alphaValue > 0.5) {
       lastReadSettled = false;

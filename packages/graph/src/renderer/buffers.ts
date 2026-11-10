@@ -14,52 +14,7 @@
 //   - CPU gather (fallback): per-frame gather of endpoint positions into a
 //     vec4 attribute (the driver rejected texelFetch in a vertex shader).
 
-// Pre-rendered node sprite: solid disc with a short AA ramp at the rim
-// (Pixi/Obsidian technique). Generated once on the CPU, bilinear-filtered
-// on the GPU. A full-width gaussian (exp(-4d²)) left alpha ~0.14 at the
-// point-quad corners — every node read as a blurry star with lit diagonal
-// corners. A solid core + ~0.2-radius smoothstep rim reads as a crisp
-// circle that stays round at 2px minimum sizes.
 import type { GraphSim } from "./sim";
-
-const SPRITE_SIZE = 64;
-
-function makeGlowTexture(gl: WebGL2RenderingContext): WebGLTexture {
-  const tex = gl.createTexture()!;
-  const data = new Uint8Array(SPRITE_SIZE * SPRITE_SIZE);
-  const c = (SPRITE_SIZE - 1) / 2;
-  for (let y = 0; y < SPRITE_SIZE; y++) {
-    for (let x = 0; x < SPRITE_SIZE; x++) {
-      const dx = (x - c) / c;
-      const dy = (y - c) / c;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      // Solid core, smoothstep AA ramp across the outer 10% of radius
-      // (cosmograph: 1 - smoothstep(0.9, 1.0, r2); sigma: 2px border fade).
-      // Alpha is 1.0 across the whole disc — a crisp round node at every
-      // size, with the rim softening only the last texel.
-      const t = Math.min(1, Math.max(0, (d - 0.9) / 0.1));
-      data[y * SPRITE_SIZE + x] = Math.round(255 * (1 - t * t * (3 - 2 * t)));
-    }
-  }
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(
-    gl.TEXTURE_2D,
-    0,
-    gl.R8,
-    SPRITE_SIZE,
-    SPRITE_SIZE,
-    0,
-    gl.RED,
-    gl.UNSIGNED_BYTE,
-    data,
-  );
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  return tex;
-}
 
 export class BufferSet {
   readonly gl: WebGL2RenderingContext;
@@ -78,8 +33,6 @@ export class BufferSet {
   arrowBuf: WebGLBuffer;
 
   arrowMeshBuf: WebGLBuffer | null = null;
-  // Node sprite texture (radial gradient) shared by the scene program.
-  readonly spriteTex: WebGLTexture;
 
   vaoScene: WebGLVertexArrayObject;
   vaoEdges: WebGLVertexArrayObject;
@@ -148,8 +101,6 @@ export class BufferSet {
       gl.STATIC_DRAW,
     );
     this.arrowBuf = gl.createBuffer()!;
-
-    this.spriteTex = makeGlowTexture(gl);
 
     if (edgeTexelFetch) {
       const tex = gl.createTexture()!;
@@ -493,7 +444,6 @@ export class BufferSet {
     gl.deleteBuffer(this.edgeFolderBuf);
     gl.deleteBuffer(this.arrowBuf);
     if (this.arrowMeshBuf) gl.deleteBuffer(this.arrowMeshBuf);
-    gl.deleteTexture(this.spriteTex);
     if (this.positionsTex) gl.deleteTexture(this.positionsTex);
     gl.deleteVertexArray(this.vaoScene);
     gl.deleteVertexArray(this.vaoEdges);

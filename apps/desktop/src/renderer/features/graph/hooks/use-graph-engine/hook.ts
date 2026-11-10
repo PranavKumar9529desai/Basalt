@@ -46,6 +46,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       view: () => ctx.viewRef.current,
       frame: () => ctx.frameRef.current,
       renderStats: () => ctx.rendererRef.current?.getLastRenderStats() ?? null,
+      gpuTimings: () => ctx.rendererRef.current?.getGpuTimings() ?? null,
       pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
       refit: () => {
         ctx.viewRef.current.fitted = false;

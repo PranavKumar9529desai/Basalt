@@ -23,12 +23,14 @@ import { ProgramSet } from "./setup";
 import { BufferSet } from "./buffers";
 import { FrameRenderer } from "./render";
 import type { GraphTransform, GraphRenderStats } from "./types";
+import { GpuTimer, type GpuPassTimings } from "./timings";
 
 export class GraphRenderer {
   private readonly ctx: ContextTracker;
   private readonly progs: ProgramSet;
   private readonly buffers: BufferSet;
   private readonly frame: FrameRenderer;
+  private timer: GpuTimer | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.ctx = new ContextTracker(canvas);
@@ -42,12 +44,41 @@ export class GraphRenderer {
     this.frame = new FrameRenderer(this.ctx, gl, this.progs, this.buffers);
   }
 
+  /**
+   * Turn on per-pass GPU timing (`EXT_disjoint_timer_query_webgl2`). Dev/bench
+   * only: it adds a query pair per pass per frame. Safe to call twice.
+   */
+  enableGpuTimings(): void {
+    if (this.timer) return;
+    const timer = new GpuTimer(this.ctx.gl);
+    if (!timer.supported) {
+      console.info("[graph] GPU timer queries unavailable; pass timings disabled");
+      return;
+    }
+    this.timer = timer;
+    this.frame.attachTimer(timer);
+  }
+
+  /** Rolling per-pass GPU milliseconds, or `null` when timing is off. */
+  getGpuTimings(): GpuPassTimings | null {
+    return this.timer?.result() ?? null;
+  }
+
   needsResourceRebuild(): boolean {
     return this.ctx.resourcesNeedRebuild;
   }
 
   resize(cssW: number, cssH: number, dpr: number): void {
     this.frame.resize(cssW, cssH, dpr);
+  }
+
+  /**
+   * Backing-store scale (1 = native). The layout phase is fill-bound on a large
+   * canvas, so the leaf drops to a fraction of the pixels while the sim
+   * converges and restores native resolution once it settles.
+   */
+  setResolutionScale(scale: number): void {
+    this.frame.setResolutionScale(scale);
   }
 
   setPositions(positions: Float32Array): void {
@@ -160,7 +191,11 @@ export class GraphRenderer {
   createSim(): GraphSim | null {
     if (!GraphSim.isSupported(this.ctxGl)) return null;
     try {
-      return new GraphSim(this.ctxGl);
+      const sim = new GraphSim(this.ctxGl);
+      // The sim is owned by the caller; keep a handle only to share the timing
+      // probe, which must cover the step passes as well as the scene passes.
+      sim.attachTimer(this.timer);
+      return sim;
     } catch (err) {
       console.warn("[GraphRenderer] Failed to initialize GraphSim:", err);
       return null;

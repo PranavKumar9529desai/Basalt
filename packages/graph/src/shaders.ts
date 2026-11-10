@@ -15,6 +15,15 @@ import { COLLISION_GAIN } from "./renderer/sim-params";
 // Push target for culled vertices (x,y outside clip, z inside, w=1 keeps NDC).
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
 
+// Drawn node diameter in CSS px. Obsidian renders each node as a circle scaled
+// by `c/100 * nodeScale` under a camera scale of `scale` with
+// `nodeScale = 1/sqrt(scale)`, i.e. exactly `c * sqrt(scale)` — the same curve.
+// There is no hard minimum in Obsidian: the 0.75 px floor only keeps the point
+// rasterizable, so overview nodes shrink to sub-pixel AA dots rather than
+// clamping into opaque blobs.
+const NODE_PSIZE =
+  "clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 45.0)";
+
 const NODE_TO_CLIP = `
   int w = max(int(uPositionsW), 1);
   vec2 aPos = texelFetch(uPositions, ivec2(gl_VertexID % w, gl_VertexID / w), 0).xy;
@@ -56,7 +65,7 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
+  float psize = ${NODE_PSIZE};
   gl_PointSize = psize * uDpr;
   vFlag = aFlag;
   vFolder = aFolder;
@@ -69,17 +78,22 @@ in vec3 vColor;
 in float vFlag;
 in float vFolder;
 in float vSize;
+uniform float uDpr;
 uniform float uHasHover;
 uniform vec3 uAccent;
 uniform vec3 uRing;
-uniform sampler2D uSprite;
 out vec4 frag;
 void main() {
-  // Node mask from the pre-rendered sprite (Pixi/Obsidian technique): a
-  // solid disc with a short AA ramp at the rim.
-  float disc = texture(uSprite, gl_PointCoord).r;
-  float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
-  float a = disc;
+  // Analytic disc with a 1-device-px antialiased rim. Obsidian draws a
+  // tessellated Pixi circle, so its glyph stays round at any zoom; a point
+  // sprite cannot (a 64px texture minified to 3 px only samples the core, and
+  // a sub-texel rim is no rim at all). Geometry is rebuilt per fragment
+  // instead: d/r are device px and rPx follows the zoom-driven point size.
+  float rPx = max(vSize * uDpr * 0.5, 0.5);
+  float dPx = length(gl_PointCoord - vec2(0.5)) * vSize * uDpr;
+  float a = clamp(rPx - dPx + 0.5, 0.0, 1.0);
+  if (a <= 0.0) discard;
+  float r = dPx / rPx;
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
@@ -112,7 +126,6 @@ uniform float uHasHover;
 uniform float uLineSizeMult;
 out float vWeight;
 out float vEdgeFlag;
-out float vEdgeAlpha;
 out float vFolderEdge;
 void main() {
   vec2 sA = aEndpoints.xy * uScale + uOffset;
@@ -131,7 +144,7 @@ void main() {
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  float edgeAlpha = smoothstep(0.5, 2.0, len);
+  // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -140,9 +153,7 @@ void main() {
   vec2 hull = 1.0 + 4.0 / uResolution;
   vec2 cA = (sA / uResolution) * 2.0 - 1.0;
   vec2 cB = (sB / uResolution) * 2.0 - 1.0;
-  if (!hovered && edgeAlpha <= 0.0) {
-    gl_Position = ${CULL_POS};
-  } else if ((cA.x < -hull.x && cB.x < -hull.x) || (cA.x > hull.x && cB.x > hull.x) ||
+  if ((cA.x < -hull.x && cB.x < -hull.x) || (cA.x > hull.x && cB.x > hull.x) ||
              (cA.y < -hull.y && cB.y < -hull.y) || (cA.y > hull.y && cB.y > hull.y)) {
     gl_Position = ${CULL_POS};
   } else {
@@ -150,7 +161,6 @@ void main() {
   }
   vWeight = aWeight;
   vEdgeFlag = aEdgeFlag;
-  vEdgeAlpha = edgeAlpha;
   vFolderEdge = aFolderEdge;
 }`;
 
@@ -176,7 +186,6 @@ uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vWeight;
 out float vEdgeFlag;
-out float vEdgeAlpha;
 out float vFolderEdge;
 void main() {
   // Padded 2D texel layout: node i lives at texel (i % w, i / w).
@@ -201,7 +210,7 @@ void main() {
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  float edgeAlpha = smoothstep(0.5, 2.0, len);
+  // Trivial-reject the WHOLE edge, never single vertices: pushing one vertex
   // of a straddling edge to CULL_POS stretches the quad toward that corner
   // (the "oversized edges flying to the top-right" artifact). Only when both
   // endpoints sit outside the same hull side is the segment guaranteed
@@ -210,9 +219,7 @@ void main() {
   vec2 hull = 1.0 + 4.0 / uResolution;
   vec2 cA = (sA / uResolution) * 2.0 - 1.0;
   vec2 cB = (sB / uResolution) * 2.0 - 1.0;
-  if (!hovered && edgeAlpha <= 0.0) {
-    gl_Position = ${CULL_POS};
-  } else if ((cA.x < -hull.x && cB.x < -hull.x) || (cA.x > hull.x && cB.x > hull.x) ||
+  if ((cA.x < -hull.x && cB.x < -hull.x) || (cA.x > hull.x && cB.x > hull.x) ||
              (cA.y < -hull.y && cB.y < -hull.y) || (cA.y > hull.y && cB.y > hull.y)) {
     gl_Position = ${CULL_POS};
   } else {
@@ -220,7 +227,6 @@ void main() {
   }
   vWeight = aWeight;
   vEdgeFlag = aEdgeFlag;
-  vEdgeAlpha = edgeAlpha;
   vFolderEdge = aFolderEdge;
 }`;
 
@@ -228,7 +234,6 @@ export const FRAG_EDGE = `#version 300 es
 precision highp float;
 in float vWeight;
 in float vEdgeFlag;
-in float vEdgeAlpha;
 in float vFolderEdge;
 uniform float uHasHover;
 uniform vec3 uEdgeColor;
@@ -249,8 +254,7 @@ void main() {
   }
   // hovered folder edges brighten relative to their own baseline.
   a *= mix(1.0, 0.7, vFolderEdge);
-  // Multiply by smooth edge fade from vertex shader.
-  frag = vec4(col * a * vEdgeAlpha, a * vEdgeAlpha);
+  frag = vec4(col * a, a);
 }`;
 
 export const VERT_ARROW = `#version 300 es
@@ -294,7 +298,7 @@ void main() {
   }
   vec2 uDir = dir / len;
   vec2 n = vec2(-uDir.y, uDir.x);
-  float screenR = clamp(8.0 * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0) * 0.5;
+  float screenR = clamp(8.0 * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 45.0) * 0.5;
   float arrowW = max(3.5, 3.5 * uDpr);
   float tipOffset = screenR + 1.0;
   if (len < tipOffset + arrowW * 1.6 + 2.0) {
@@ -335,6 +339,7 @@ uniform float uDpr;
 uniform float uNodeSizeMult;
 layout(location = 3) in float aSize;
 out float vId;
+out float vSize;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -346,22 +351,24 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
+  float psize = ${NODE_PSIZE};
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
+  vSize = psize + 6.0;
 }`;
 
 export const FRAG_PICK = `#version 300 es
 precision highp float;
 in float vId;
-uniform sampler2D uSprite;
+in float vSize;
+uniform float uDpr;
 out vec4 frag;
 void main() {
-  // Pick always targets the full bounding disc, not the drawn glyph — a
-  // folder's ring has an invisible center hole, and only pixels with
-  // alpha >= 0.5 of the sprite (its core) pick, matching the node radius.
-  float mask = texture(uSprite, gl_PointCoord).r;
-  if (mask < 0.5) discard;
+  // Hit target is the full drawn disc (which carries the +6px forgiving pad),
+  // not the square point quad: the corners must not pick a node.
+  float rPx = vSize * uDpr * 0.5;
+  float dPx = length(gl_PointCoord - vec2(0.5)) * vSize * uDpr;
+  if (dPx > rPx) discard;
   // Encode 1-based node ID so node 0 is not (0,0,0) (which is cleared background).
   int id = int(vId) + 1;
   frag = vec4(
@@ -700,7 +707,7 @@ out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
+  float psize = ${NODE_PSIZE};
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -718,9 +725,11 @@ layout(location = 3) in float aSize;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vId;
+out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 2.5, 45.0);
+  float psize = ${NODE_PSIZE};
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
+  vSize = psize + 6.0;
 }`;

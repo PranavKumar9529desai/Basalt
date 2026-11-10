@@ -7,6 +7,7 @@ import type { GraphTransform, GraphRenderStats } from "./types";
 import type { ContextTracker } from "./context";
 import type { ProgramSet } from "./setup";
 import type { BufferSet } from "./buffers";
+import type { GpuTimer } from "./timings";
 
 export class FrameRenderer {
   private readonly ctx: ContextTracker;
@@ -14,10 +15,16 @@ export class FrameRenderer {
   private readonly progs: ProgramSet;
   private readonly buffers: BufferSet;
   private lastStats: GraphRenderStats | null = null;
+  /** Optional per-pass GPU timing (dev/bench only; see `timings.ts`). */
+  private timer: GpuTimer | null = null;
 
   private cssW = 800;
   private cssH = 600;
   private dpr = 1;
+  /** Backing-store scale (1 = native). Reduced while the layout converges: the
+   *  frame is fill-bound there, so 0.5 linear costs a quarter of the pixels for
+   *  a transient blur the user is not reading through anyway. */
+  private resolutionScale = 1;
   private showArrows = false;
   private showEdges = true;
   private hasHover = false;
@@ -55,13 +62,31 @@ export class FrameRenderer {
     this.cssW = cssW;
     this.cssH = cssH;
     this.dpr = dpr;
-    // Size the drawing buffer to the CSS box x DPR and match the viewport.
-    // Without this the canvas keeps its default 300x150 backing store, CSS-
-    // stretched to the panel: every node/edge misaligns and blurs. (Resizing
-    // the buffer also resets the viewport, keeping the pick pass consistent.)
+    this.applyBackingStore();
+  }
+
+  /**
+   * Set the backing-store scale (1 = native pixels). Used to trade resolution
+   * for frame rate while the layout is still converging; geometry is expressed
+   * in CSS pixels and mapped to NDC, so only sharpness changes, never the view.
+   */
+  setResolutionScale(scale: number): void {
+    const next = Math.min(1, Math.max(0.25, scale));
+    if (next === this.resolutionScale) return;
+    this.resolutionScale = next;
+    this.applyBackingStore();
+  }
+
+  private applyBackingStore(): void {
+    // Size the drawing buffer to the CSS box x DPR (x the resolution scale) and
+    // match the viewport. Without this the canvas keeps its default 300x150
+    // backing store, CSS-stretched to the panel: every node/edge misaligns and
+    // blurs. (Resizing the buffer also resets the viewport, keeping the pick
+    // pass consistent.)
     const canvas = this.gl.canvas as HTMLCanvasElement;
-    canvas.width = Math.max(1, Math.round(cssW * dpr));
-    canvas.height = Math.max(1, Math.round(cssH * dpr));
+    const scale = this.dpr * this.resolutionScale;
+    canvas.width = Math.max(1, Math.round(this.cssW * scale));
+    canvas.height = Math.max(1, Math.round(this.cssH * scale));
     // Setting canvas.width/.height resets ALL WebGL state, including the
     // viewport. Without an explicit restore the context stays at the default
     // 300x150 after any double-init (which renders the whole scene into a
@@ -157,18 +182,10 @@ export class FrameRenderer {
       ? this.buffers.simTextureW
       : this.buffers.positionsTexW;
     if (this.progs.pickTexelFetch && pickPosTex && pickPosTexW > 0) {
-      gl.uniform1i(this.progs.uPickSprite, 1);
       gl.uniform1i(this.progs.uPickPositions, 0);
       gl.uniform1f(this.progs.uPickPositionsW, pickPosTexW);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, pickPosTex);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
-      gl.activeTexture(gl.TEXTURE0);
-    } else {
-      gl.uniform1i(this.progs.uPickSprite, 0);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
     }
     gl.bindVertexArray(this.buffers.vaoScene);
     gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
@@ -220,6 +237,11 @@ export class FrameRenderer {
     return fbo;
   }
 
+  /** Attach a GPU timer so scene passes are measured. `null` detaches. */
+  attachTimer(timer: GpuTimer | null): void {
+    this.timer = timer;
+  }
+
   getLastRenderStats(): GraphRenderStats | null {
     return this.lastStats;
   }
@@ -227,17 +249,20 @@ export class FrameRenderer {
   render(): void {
     if (this.ctx.lost) return;
     const gl = this.gl;
+    this.timer?.poll();
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (this.buffers.nodeCount === 0) return;
     this.buffers.refreshSimTexture();
 
     const t0 = performance.now();
     const v = this.view;
+    const timer = this.timer;
 
     // Edges (instanced variable-width quads; weight drives thickness). Drawn
     // first so nodes sit on top of their connections. TexelFetch path binds
     // the positions texture the vertex shader samples for endpoints.
     if (this.showEdges && this.buffers.edgeCount > 0) {
+      timer?.begin("scene.edges");
       gl.useProgram(this.progs.progEdge);
       gl.uniform2f(this.progs.uEdgeRes, this.cssW, this.cssH);
       gl.uniform1f(this.progs.uEdgeScale, v.scale);
@@ -261,11 +286,12 @@ export class FrameRenderer {
       gl.bindVertexArray(this.buffers.vaoEdges);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, this.buffers.edgeCount);
     }
+    timer?.end();
     const t1 = performance.now();
 
-    // Nodes (points) + hover highlight. Sprite texture on unit 0 (the edge
-    // program's positions texture is on the same unit, but only one program
-    // is bound at a time, so rebinding here is safe).
+    // Nodes (points) + hover highlight. The point quad carries no texture:
+    // the fragment builds the disc analytically from the point size.
+    timer?.begin("scene.nodes");
     gl.useProgram(this.progs.progScene);
     gl.uniform2f(this.progs.uSceneRes, this.cssW, this.cssH);
     gl.uniform1f(this.progs.uSceneScale, v.scale);
@@ -281,30 +307,29 @@ export class FrameRenderer {
       ? this.buffers.simTextureW
       : this.buffers.positionsTexW;
     if (this.progs.sceneTexelFetch && scenePosTex && scenePosTexW > 0) {
-      gl.uniform1i(this.progs.uSceneSprite, 1);
       gl.uniform1i(this.progs.uScenePositions, 0);
       gl.uniform1f(this.progs.uScenePositionsW, scenePosTexW);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, scenePosTex);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
-      gl.activeTexture(gl.TEXTURE0);
-    } else {
-      gl.uniform1i(this.progs.uSceneSprite, 0);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.buffers.spriteTex);
     }
     gl.bindVertexArray(this.buffers.vaoScene);
     gl.drawArrays(gl.POINTS, 0, this.buffers.nodeCount);
+    timer?.end();
     const t2 = performance.now();
 
-    // Directional arrowheads.
+    // Directional arrowheads. Obsidian fades arrows (only arrows — links stay
+    // at full alpha) across 0.3..0.8 camera scale, so the overview is a clean
+    // web instead of a field of specks.
+    const arrowAlpha =
+      this.hasHover ? 0.85 : 0.5 * Math.min(1, Math.max(0, 2 * (v.scale - 0.3)));
     const hasArrowsToDraw =
       this.showArrows &&
+      arrowAlpha > 0.001 &&
       (this.progs.arrowTexelFetch
         ? this.buffers.edgeCount > 0
         : this.buffers.arrowVertCount > 0);
     if (hasArrowsToDraw) {
+      timer?.begin("scene.arrows");
       gl.useProgram(this.progs.progArrows);
       gl.uniform2f(this.progs.uArrowRes, this.cssW, this.cssH);
       gl.uniform1f(this.progs.uArrowScale, v.scale);
@@ -314,7 +339,7 @@ export class FrameRenderer {
         0.47,
         this.hasHover ? 0.78 : 0.55,
         this.hasHover ? 1.0 : 0.67,
-        this.hasHover ? 0.85 : 0.5,
+        arrowAlpha,
       );
       if (this.progs.arrowTexelFetch) {
         if (this.progs.uArrowDpr) gl.uniform1f(this.progs.uArrowDpr, this.dpr);
@@ -338,6 +363,7 @@ export class FrameRenderer {
         gl.drawArrays(gl.TRIANGLES, 0, this.buffers.arrowVertCount);
       }
     }
+    timer?.end();
     const t3 = performance.now();
 
     this.lastStats = {

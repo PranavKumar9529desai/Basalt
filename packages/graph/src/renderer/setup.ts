@@ -44,7 +44,6 @@ export class ProgramSet {
   readonly uSceneHasHover: WebGLUniformLocation | null;
   readonly uSceneAccent: WebGLUniformLocation | null;
   readonly uSceneRing: WebGLUniformLocation | null;
-  readonly uSceneSprite: WebGLUniformLocation | null;
   readonly uSceneNodeSizeMult: WebGLUniformLocation | null;
   readonly uEdgeRes: WebGLUniformLocation | null;
   readonly uEdgeScale: WebGLUniformLocation | null;
@@ -60,7 +59,6 @@ export class ProgramSet {
   readonly uPickScale: WebGLUniformLocation | null;
   readonly uPickOffset: WebGLUniformLocation | null;
   readonly uPickDpr: WebGLUniformLocation | null;
-  readonly uPickSprite: WebGLUniformLocation | null;
   readonly uPickNodeSizeMult: WebGLUniformLocation | null;
   readonly uScenePositions: WebGLUniformLocation | null;
   readonly uScenePositionsW: WebGLUniformLocation | null;
@@ -144,7 +142,6 @@ export class ProgramSet {
     this.uSceneHasHover = gl.getUniformLocation(this.progScene, "uHasHover");
     this.uSceneAccent = gl.getUniformLocation(this.progScene, "uAccent");
     this.uSceneRing = gl.getUniformLocation(this.progScene, "uRing");
-    this.uSceneSprite = gl.getUniformLocation(this.progScene, "uSprite");
     this.uScenePositions = gl.getUniformLocation(this.progScene, "uPositions");
     this.uScenePositionsW = gl.getUniformLocation(this.progScene, "uPositionsW");
     this.uSceneNodeSizeMult = gl.getUniformLocation(this.progScene, "uNodeSizeMult");
@@ -163,7 +160,6 @@ export class ProgramSet {
     this.uPickScale = gl.getUniformLocation(this.progPick, "uScale");
     this.uPickOffset = gl.getUniformLocation(this.progPick, "uOffset");
     this.uPickDpr = gl.getUniformLocation(this.progPick, "uDpr");
-    this.uPickSprite = gl.getUniformLocation(this.progPick, "uSprite");
     this.uPickPositions = gl.getUniformLocation(this.progPick, "uPositions");
     this.uPickPositionsW = gl.getUniformLocation(this.progPick, "uPositionsW");
     this.uPickNodeSizeMult = gl.getUniformLocation(this.progPick, "uNodeSizeMult");

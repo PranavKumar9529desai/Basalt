@@ -45,6 +45,8 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     hoverFull: ctx.hoverFullRef,
     dirty: ctx.dirtyRef,
     lastWheel: ctx.lastWheelRef,
+    keys: ctx.keysRef,
+    panVelocity: ctx.panVelocityRef,
     worker: ctx.workerRef,
     sim: ctx.simRef,
     openNote: ctx.openNoteRef,
@@ -64,6 +66,8 @@ export function bindInteractions(ctx: EngineContext): Interactions {
   glCanvas.addEventListener("mouseleave", handlers.onLeave);
   glCanvas.addEventListener("contextmenu", handlers.onContext);
   window.addEventListener("keydown", handlers.onKeyDown);
+  window.addEventListener("keyup", handlers.onKeyUp);
+  window.addEventListener("blur", handlers.onBlur);
 
   return {
     destroy: () => {
@@ -75,6 +79,8 @@ export function bindInteractions(ctx: EngineContext): Interactions {
       glCanvas.removeEventListener("mouseleave", handlers.onLeave);
       glCanvas.removeEventListener("contextmenu", handlers.onContext);
       window.removeEventListener("keydown", handlers.onKeyDown);
+      window.removeEventListener("keyup", handlers.onKeyUp);
+      window.removeEventListener("blur", handlers.onBlur);
     },
   };
 }

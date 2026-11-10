@@ -75,7 +75,13 @@ export function drawOverlayLabels(
     isHovered: boolean;
     text: string;
   }> = [];
-  const addCandidate = (i: number) => {
+  // Obsidian's label law (graph-view.js:160-172 + entry.js:147515): the font is
+  // `14 + size/4` at 100% zoom and scales with `sqrt(scale)` (the Text is
+  // counter-scaled by `1/sqrt(scale)` in world space); the baseline sits
+  // `(size + 5) * sqrt(scale)` below the node; and the focused label is pinned
+  // to screen size when zoomed out, so hovering never makes it unreadable.
+  const zoom = Math.sqrt(Math.max(scale, 0.001));
+  const addCandidate = (i: number, focused = false) => {
     if (i < 0 || i >= count || i * 2 + 1 >= positions.length) return;
     const full = map[i];
     const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
@@ -87,22 +93,21 @@ export function drawOverlayLabels(
     ) {
       return;
     }
-    const isHovered = i === hoverIndex;
-    if (isHovered) return;
-    const baseRadius = opts.sizes ? opts.sizes[i] ?? 8 : 8;
-    const screenRadius =
-      Math.min(45, Math.max(2.5, baseRadius * Math.sqrt(Math.max(scale, 0.001)) * mult)) * 0.5;
-    const fontSize = 11;
+    // Obsidian folds the node-size multiplier into `getSize()`, so it feeds
+    // both the glyph and the label metrics.
+    const size = (opts.sizes ? opts.sizes[i] ?? 8 : 8) * mult;
+    const pinned = focused && scale < 1;
+    const fontSize = (14 + size / 4) * (pinned ? 1 : zoom);
     candidates.push({
       x: px,
-      y: py + screenRadius + 5,
+      y: py + (size + 5) * zoom + (focused ? 15 : 0),
       fontSize,
-      isHovered: false,
+      isHovered: focused,
       text: isTag[full] ? `#${paths[full] ?? ""}` : basename(paths[full] ?? ""),
     });
   };
   if (hoverMode) {
-    addCandidate(hoverIndex);
+    addCandidate(hoverIndex, true);
     for (const neighbor of neighbors ?? []) {
       if (candidates.length >= LABEL_CAP) break;
       addCandidate(neighbor);
@@ -180,7 +185,13 @@ export function drawOverlayLabels(
     const top = candidate.y;
     const right = candidate.x + width / 2;
     const bottom = candidate.y + candidate.fontSize + 2;
-    if (!candidate.isHovered && overlaps(left - 3, top - 2, right + 3, bottom + 2)) {
+    // Hover is an explicit request for that neighborhood, so its labels are
+    // never suppressed by collisions; outside hover the stable sparse set wins.
+    if (
+      !candidate.isHovered &&
+      !hoverMode &&
+      overlaps(left - 3, top - 2, right + 3, bottom + 2)
+    ) {
       continue;
     }
     reserve(left - 3, top - 2, right + 3, bottom + 2);

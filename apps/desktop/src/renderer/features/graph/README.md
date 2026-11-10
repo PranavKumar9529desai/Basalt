@@ -57,13 +57,36 @@ flowchart TD
 | Property | Formula / Value | Source in Code |
 |---|---|---|
 | **Node Radius** | $\text{clamp}(3\sqrt{\text{weight}+1}, 8, 30) \times \text{mult}$ | `nodeScale.ts` & `shaders.ts` |
-| **Node Zoom Scale** | $\text{inversesqrt}(\text{scale})$ with floor $2.5\text{px}$ | `shaders.ts` (keeps nodes legible when zoomed out) |
-| **Edge Width** | $\max(1.0, \text{clamp}(1.0 + 0.35 \times \text{weight}, 1.0, 2.4) \times \text{mult} \times \text{dpr})$ | `shaders.ts` |
+| **Node Zoom Scale** | $0.5 \cdot c \cdot \sqrt{\text{scale}}$ radius (diameter $c\sqrt{\text{scale}}$, floor $0.75\text{px}$) | `shaders.ts` `NODE_PSIZE` (Obsidian `circle.scale = c/100 · nodeScale`, `nodeScale = 1/√scale`) |
+| **Edge Width** | $\max(1.0, \text{clamp}(0.75 + 0.25 \times \text{weight}, 0.75, 1.8) \times \text{mult} \times \text{dpr})$ — no zoom culling or thinning | `shaders.ts` (Obsidian keeps every link at `lineSizeMult` px) |
 | **Non-hovered Fade Floor** | $a \times 0.20$ | `shaders.ts:91` (Obsidian $e=0.20$) |
 | **Hover Ring** | $r > 0.82 \to \text{uRing}$, else $\text{uAccent}$ | `shaders.ts:95` |
-| **Label Offset** | $y = \text{nodeY} + \text{screenRadius} + 5 + (\text{isHovered} \,?\, 15 : 0)$ | `labels.ts:94` |
+| **Label Size** | $\text{fontSize} = (14 + c/4)\sqrt{\text{scale}}$, pinned to screen size while hovered and zoomed out | `labels.ts` (Obsidian `getTextStyle` + `a.scale = 1/√scale`) |
+| **Label Offset** | $y = \text{nodeY} + (c + 5)\sqrt{\text{scale}} + (\text{isHovered} \,?\, 15 : 0)$ | `labels.ts` (Obsidian `(c + 5)·f`) |
+| **Arrow Fade** | $\alpha = \text{clamp}(2(\text{scale} - 0.3), 0, 1)$ — arrows only | `render.ts` (Obsidian ramps `arrow.alpha`, never `line.alpha`) |
 | **Coulomb Repulsion** | $1000 \times (\text{repel} / 10)^3$ | `sim.ts` & `force_graph.rs` |
 | **Spring Rest Length** | $250.0\text{px}$ | `sim.ts` & `params.rs` |
 | **Spring Stiffness** | $1.0$ | `sim.ts` & `params.rs` |
 | **Center Gravity** | $0.005$ | `sim.ts` & `params.rs` |
 | **Alpha Decay** | $0.94$ | `sim.ts` & `force_graph.rs` |
+
+---
+
+## 4. Camera: Obsidian's zoom/pan feel
+
+The camera is one per-frame integrator (`hooks/use-graph-engine/camera.ts`),
+ported from Obsidian's `updateZoom` (`entry.js:148639`). Input handlers never
+move the view directly; they write an intent and the integrator runs it:
+
+| Rule | Value | Where |
+|---|---|---|
+| Zoom easing | 15% of the remaining **ratio** per 60 Hz frame (`dt/16.67` normalised) | `camera.ts` `ZOOM_STEP` |
+| Settle | within 1% of the target ratio, then snap | `ZOOM_SETTLE_RATIO` |
+| Anchor | world point under the anchor is re-derived every frame (`pan = anchor − world·scale`) — no drift | `advanceCamera` |
+| Wheel | `target ×= 1.5^(−Δ/120)`, deltaMode LINE×40 / PAGE×800; zoom **in** on the pointer, **out** from the canvas centre | `lib/zoom.ts`, `lib/wheelInput.ts` |
+| Keyboard | held `+`/`-` = 3%/frame (10% shift), centre-anchored; arrows drive a 1 px/ms (3 px/ms shift) velocity, never a jump | `camera.ts` |
+| Pan release | velocity in CSS px/ms, applied then decayed 10%/frame — frame-rate independent glide | `camera.ts`, `lib/interactions.ts` |
+
+Physics yields while a gesture is live (`lastWheelRef` clock), but **not** while
+the camera is merely easing: with a 15%/frame ease the flag stays true for ~0.5s
+after each notch and would starve the sim.

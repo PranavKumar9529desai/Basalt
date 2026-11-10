@@ -43,6 +43,9 @@ export function initScene(ctx: EngineContext): Scene | null {
   let renderer: GraphRenderer;
   try {
     renderer = createRenderer(ctx, glCanvas);
+    // Per-pass GPU timing is a dev/bench instrument (one query pair per pass
+    // per frame). Enabled before `createSim` so the step passes are covered too.
+    if (import.meta.env.DEV || __VITE_BENCH__) renderer.enableGpuTimings();
   } catch (err) {
     console.error("[graph] WebGL2 unavailable — graph requires WebGL2", err);
     return null;
