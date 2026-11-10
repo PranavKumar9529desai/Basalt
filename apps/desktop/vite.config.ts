@@ -76,10 +76,51 @@ export default defineConfig(async () => ({
   // per react.dev); plain prod keeps the fast incremental build. Both pull
   // react-dom 19.2.4 from the workspace catalog — no version skew.
   resolve: {
+    // Two React instances in one page is unrecoverable (`useState` of null,
+    // "Invalid hook call"), and a workspace + hoisted layout is exactly how
+    // that happens: `packages/ui` resolves React through its own path while
+    // the renderer resolves another, and no amount of module identity matching
+    // saves a hook call bound to the wrong dispatcher. Pin the singletons.
+    dedupe: ["react", "react-dom"],
     alias:
       process.env.VITE_BENCH === "1"
         ? [{ find: "react-dom/client", replacement: "react-dom/profiling" }]
         : undefined,
+  },
+
+  // Pre-bundle every runtime dep of `packages/ui` at cold start. The dev
+  // scanner only walks what the entry graph can reach eagerly, and this
+  // package's Chrome (settings content, recovery/switcher modals, the export
+  // dialog) sits behind `React.lazy` boundaries — so `@radix-ui/react-scroll-area`
+  // was discovered mid-session, Vite re-optimized while the page was live, the
+  // reloaded page mixed two optimizer generations (`deps/chunk-*.js?v=A` next to
+  // `deps/*.js?v=B`), and the Radix copy's React dispatcher was null inside
+  // ScrollArea. Listing them here is the same work the scanner would do, just
+  // deterministic — and an explicit entry can never trigger a re-optimize.
+  optimizeDeps: {
+    include: [
+      "react",
+      "react-dom",
+      "react-dom/client",
+      "@radix-ui/react-scroll-area",
+      "@base-ui/react/accordion",
+      "@base-ui/react/button",
+      "@base-ui/react/checkbox",
+      "@base-ui/react/context-menu",
+      "@base-ui/react/dialog",
+      "@base-ui/react/input",
+      "@base-ui/react/menu",
+      "@base-ui/react/popover",
+      "@base-ui/react/select",
+      "@base-ui/react/separator",
+      "@base-ui/react/slider",
+      "@base-ui/react/switch",
+      "@base-ui/react/tabs",
+      "@base-ui/react/tooltip",
+      "clsx",
+      "tailwind-merge",
+      "class-variance-authority",
+    ],
   },
 
   // The prod-benchmark flag: `VITE_BENCH=1` bakes benchmark commands
