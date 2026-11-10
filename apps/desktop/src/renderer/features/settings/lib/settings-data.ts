@@ -18,6 +18,8 @@ import type { FileSortOrder } from "../../vault/types";
 
 export type { FileSortOrder };
 export type TabClickOpenBehavior = "preview" | "pinned" | "vscode";
+/** Which GPU Chromium should prefer. Applied on the next launch. */
+export type GpuPreference = "auto" | "discrete";
 /** Geometric reveal animation shape for theme transitions (Magic UI). */
 export type ThemeTransitionShape =
   | "circle"
@@ -39,6 +41,9 @@ const DEFAULTS = {
   /** −1…+1 text-tier scaling; "0" is the designed ladder. */
   themeContrast: "0",
   tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
+  /** `auto` leaves the choice to Chromium; `discrete` pins the NVIDIA render
+   *  node and forces ANGLE's GL backend (Vulkan is rejected on Wayland). */
+  gpuPreference: "auto" as GpuPreference,
   /** Folder where pasted/dropped attachments are stored, vault-relative. */
   attachmentFolder: ATTACHMENT_FOLDER_DEFAULT,
   /** Pattern → view type overrides (`*.ext` or exact name). Empty = registry default. */

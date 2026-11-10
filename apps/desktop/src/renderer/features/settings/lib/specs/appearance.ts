@@ -33,7 +33,9 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     actionLabel: "Open picker",
     keywords: ["theme", "picker", "coverflow", "carousel", "preview"],
     onAction: () => {
-      const current = useSettingsStore.getState().values.theme as ThemeId | undefined;
+      const current = useSettingsStore.getState().values.theme as
+        | ThemeId
+        | undefined;
       useLiveThemePreviewStore.getState().open(current ?? "dark");
     },
   },
@@ -131,6 +133,25 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     max: 24,
     step: 1,
     keywords: ["font", "size", "zoom"],
+  },
+  {
+    key: "gpuPreference",
+    name: "Graphics acceleration",
+    description:
+      'Which GPU Chromium renders with. macOS honours "Prefer discrete GPU" directly; Windows and Linux choose per app/system (Windows: Settings → Display → Graphics) because Chromium has no supported per-app override there. Takes effect after a restart.',
+    type: "dropdown",
+    options: [
+      { label: "Automatic", value: "auto" },
+      { label: "Prefer discrete GPU", value: "discrete" },
+    ],
+    keywords: [
+      "gpu",
+      "graphics",
+      "acceleration",
+      "nvidia",
+      "performance",
+      "webgl",
+    ],
   },
   {
     key: "zoomLevel",

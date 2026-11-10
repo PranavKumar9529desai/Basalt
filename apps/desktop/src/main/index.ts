@@ -6,14 +6,25 @@ import { wireWindowLifecycle } from './lifecycle';
 import { setupRpcRouter } from './rpc';
 import { coreHost } from './coreHost';
 import { registerAssetSchemes, setupAssetProtocol } from './protocol';
+import { applyGpuPreference, armGpuFallback, reportGpuState } from './gpuPreference';
 
 // Register custom schemes as privileged before app.whenReady()
 registerAssetSchemes();
-// 1. Hardware & Engine Optimization Flags (Obsidian & VS Code Parity)
+// 1. Functional switches only. Chromium's own defaults already cover the GPU
+// path on every platform we ship (ANGLE is the default GL implementation on
+// Linux, GPU rasterization is on wherever compositing is); hardcoding
+// `--use-gl`/`--enable-gpu-rasterization`/`--enable-zero-copy` only pinned
+// behaviour that the runtime decides better per device. What is left here is
+// load-bearing: `SharedArrayBuffer` is required by the wasm workers.
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer,NetworkServiceInProcess');
-app.commandLine.appendSwitch('use-gl', 'angle');
-app.commandLine.appendSwitch('enable-gpu-rasterization');
-app.commandLine.appendSwitch('enable-zero-copy');
+// Discrete-GPU opt-in (`BASALT_GPU=discrete`, or userData/gpu-preference.json),
+// plus the raw `BASALT_RENDER_NODE` pin used when measuring one GPU. Both are
+// no-ops unless asked for: the platform owns the default choice.
+const gpuPreference = applyGpuPreference();
+armGpuFallback(gpuPreference);
+console.log(
+  `[gpu] preference=${gpuPreference.mode} node=${gpuPreference.renderNode ?? 'default'} — ${gpuPreference.note}`,
+);
 
 // 2. Single-Instance Lock
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -50,6 +61,7 @@ function getActiveVaultRoot(): string | null {
 }
 
 async function bootApplication() {
+  void reportGpuState(gpuPreference.mode);
   coreHost.start();
   mainWindow = createApplicationWindow();
   coreHost.setWindow(mainWindow);

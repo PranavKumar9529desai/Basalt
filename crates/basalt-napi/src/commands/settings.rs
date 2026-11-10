@@ -40,6 +40,7 @@ pub(super) const APP_SCOPED_KEYS: &[&str] = &[
     "language",
     "autoUpdates",
     "earlyAccess",
+    "gpuPreference",
 ];
 
 /// Write a setting into the tier its key declares.
@@ -75,6 +76,13 @@ pub(super) fn set_setting_impl(
             };
             // Flush to disk OUTSIDE the write lock so readers are never blocked by filesystem I/O
             crate::config::save_config(app, &config_to_persist);
+            // The Electron host cannot read `config.json` before it spawns us, so
+            // the one value it needs at boot is mirrored for the next launch.
+            if key == crate::core::gpu_preference::SETTING_KEY {
+                crate::core::gpu_preference::write_mirror(
+                    config_to_persist.settings.get(key),
+                );
+            }
             Ok(())
         }
         SettingScope::Vault => {

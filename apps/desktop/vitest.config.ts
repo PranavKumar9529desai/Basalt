@@ -5,7 +5,14 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/renderer/test/setup.ts"],
-    include: ["src/renderer/**/*.test.ts", "src/renderer/**/*.test.tsx"],
+    // Main-process logic (GPU/adapter selection, window/asset plumbing) is pure
+    // enough to test here as long as it does not import a live `electron`; those
+    // tests mock the module.
+    include: [
+      "src/renderer/**/*.test.ts",
+      "src/renderer/**/*.test.tsx",
+      "src/main/**/*.test.ts",
+    ],
     // Full-stack editor/Modal tests build the entire CM6 extension stack
     // synchronously; the 5s default trips under I/O or CPU contention on CI
     // when suites run in parallel. 15s holds a real hang accountable while

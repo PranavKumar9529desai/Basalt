@@ -76,7 +76,7 @@ export function AppearanceEffects() {
     document.documentElement.style.fontSize = `${(16 * fontSize) / 14}px`;
   }, [fontSize]);
 
-  // Interface zoom: CSS `zoom` on <html> (supported by the Tauri webview).
+  // Interface zoom: CSS `zoom` on <html> (supported by Chromium).
   useLayoutEffect(() => {
     document.documentElement.style.setProperty("zoom", String(zoomLevel / 100));
   }, [zoomLevel]);

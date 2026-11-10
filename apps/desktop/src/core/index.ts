@@ -16,11 +16,11 @@ import {
   decodeFrame,
   encodeError,
   encodeFrame,
-} from '@workspace/platform/wire';
-import { loadAddon } from './addon';
+} from "@workspace/platform/wire";
+import { loadAddon } from "./addon";
 
 interface ParentMessage {
-  type: 'core-port' | 'rpc' | 'rpc-binary' | 'trim' | 'stats' | 'set-stats';
+  type: "core-port" | "rpc" | "rpc-binary" | "trim" | "stats" | "set-stats";
   id?: number;
   command?: string;
   payload?: unknown;
@@ -28,10 +28,16 @@ interface ParentMessage {
 }
 
 interface CorePort {
-  on(event: 'message', listener: (event: { data: unknown }) => void): void;
+  on(event: "message", listener: (event: { data: unknown }) => void): void;
   start(): void;
   postMessage(message: unknown): void;
 }
+
+// argv[2] is the addon path and argv[3] the host's userData dir. The addon
+// mirrors the GPU preference into that directory for the next boot; it reads it
+// from the environment, so publish it before `initApp()` runs.
+const hostUserData = process.argv[3];
+if (hostUserData) process.env.BASALT_USER_DATA_DIR = hostUserData;
 
 const addon = loadAddon();
 console.log(addon.initApp());
@@ -51,7 +57,9 @@ async function serveFrame(port: CorePort, data: unknown): Promise<void> {
     const cached = addon.cachedBinary(command);
     const bytes = cached ?? (await addon.invokeBinary(command, {}));
     if (process.env.BASALT_DEBUG_IPC) {
-      console.log(`[Core] port ${command} ${bytes.length}B ${cached ? 'hit' : 'miss'}`);
+      console.log(
+        `[Core] port ${command} ${bytes.length}B ${cached ? "hit" : "miss"}`,
+      );
     }
     port.postMessage(encodeFrame(FrameKind.Response, frame.requestId, bytes));
   } catch (error) {
@@ -59,52 +67,62 @@ async function serveFrame(port: CorePort, data: unknown): Promise<void> {
   }
 }
 
-parentPort.on('message', (event) => {
+parentPort.on("message", (event) => {
   const data = event.data as ParentMessage | undefined;
   if (!data) return;
 
   switch (data.type) {
-    case 'core-port': {
+    case "core-port": {
       const port = event.ports?.[0] as unknown as CorePort | undefined;
       if (!port) return;
-      port.on('message', (message) => {
+      port.on("message", (message) => {
         void serveFrame(port, message.data);
       });
       port.start();
       return;
     }
-    case 'rpc': {
+    case "rpc": {
       const id = data.id;
       void addon
-        .invoke(data.command ?? '', data.payload ?? {})
-        .then((result) => reply({ type: 'rpc-result', id, ok: true, result }))
+        .invoke(data.command ?? "", data.payload ?? {})
+        .then((result) => reply({ type: "rpc-result", id, ok: true, result }))
         .catch((error: unknown) =>
-          reply({ type: 'rpc-result', id, ok: false, error: String(error) }),
+          reply({ type: "rpc-result", id, ok: false, error: String(error) }),
         );
       return;
     }
-    case 'rpc-binary': {
+    case "rpc-binary": {
       const id = data.id;
-      const command = data.command ?? '';
+      const command = data.command ?? "";
       const payload = data.payload ?? {};
       void (async () => {
         try {
           const cached = addon.cachedBinary(command);
           const bytes = cached ?? (await addon.invokeBinary(command, payload));
-          reply({ type: 'rpc-binary-result', id, ok: true, result: bytes });
+          reply({ type: "rpc-binary-result", id, ok: true, result: bytes });
         } catch (error) {
-          reply({ type: 'rpc-binary-result', id, ok: false, error: String(error) });
+          reply({
+            type: "rpc-binary-result",
+            id,
+            ok: false,
+            error: String(error),
+          });
         }
       })();
       return;
     }
-    case 'trim':
+    case "trim":
       addon.trimMemory();
       return;
-    case 'stats':
-      reply({ type: 'stats-result', id: data.id, ok: true, result: addon.ipcStats() });
+    case "stats":
+      reply({
+        type: "stats-result",
+        id: data.id,
+        ok: true,
+        result: addon.ipcStats(),
+      });
       return;
-    case 'set-stats':
+    case "set-stats":
       addon.setIpcStatsEnabled(Boolean(data.enabled));
       return;
   }
@@ -114,10 +132,14 @@ parentPort.on('message', (event) => {
 // batch); main forwards them to `webContents.send` unchanged.
 addon.setEventEmitter((error, envelope) => {
   if (error) {
-    console.error('[Core] event emitter error:', error);
+    console.error("[Core] event emitter error:", error);
     return;
   }
-  parentPort.postMessage({ type: 'event', event: envelope.event, payload: envelope.payload });
+  parentPort.postMessage({
+    type: "event",
+    event: envelope.event,
+    payload: envelope.payload,
+  });
 });
 
-parentPort.postMessage({ type: 'ready' });
+parentPort.postMessage({ type: "ready" });

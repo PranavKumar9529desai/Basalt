@@ -12,6 +12,7 @@
 
 pub mod app_state;
 pub mod cache;
+pub mod gpu_preference;
 pub mod config;
 pub mod indexing;
 pub mod plugins;
