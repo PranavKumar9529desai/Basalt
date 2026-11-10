@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 1425;
+// Another Basalt dev session may hold 9222; keep the port overridable.
+const CDP_PORT = process.env.BASALT_CDP_PORT ? parseInt(process.env.BASALT_CDP_PORT, 10) : 9222;
 const HOST = "127.0.0.1";
 
 function isPortOpen(port, host) {
@@ -79,7 +81,7 @@ console.log("[dev:electron] Launching Electron...");
 const electronBin = path.join(root, "node_modules/.bin/electron");
 const electronProc = spawn(
   electronBin,
-  ["--remote-debugging-port=9222", "apps/desktop"],
+  [`--remote-debugging-port=${CDP_PORT}`, "apps/desktop"],
   {
     cwd: root,
     stdio: "inherit",
