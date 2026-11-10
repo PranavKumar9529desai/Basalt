@@ -36,7 +36,8 @@ import {
   syntaxTree,
   unfoldAll,
 } from "@codemirror/language";
-import { openFind, targetFromWikiLinkNode } from "@workspace/editor";
+import { openFind } from "@workspace/editor/find-commands";
+import { targetFromWikiLinkNode } from "@workspace/editor/wiki-links";
 import {
   IconBold,
   IconClearFormatting,

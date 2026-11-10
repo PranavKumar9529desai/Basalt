@@ -18,16 +18,6 @@ import { testMarkdownFixture } from "../_helpers/test-fixture";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { makeWidgetEnv } from "../_helpers/widget-env";
 
-// Mock mermaid module so unit tests do not require a real canvas/SVG DOM engine
-vi.mock("mermaid", () => ({
-  default: {
-    initialize: vi.fn(),
-    render: vi.fn().mockImplementation(async (_id: string, text: string) => ({
-      svg: `<svg data-diagram="${text}"><g></g></svg>`,
-    })),
-  },
-}));
-
 function mockNode(name: string, from: number, to: number): SyntaxNodeRef {
   return {
     from,
@@ -228,7 +218,7 @@ describe("mermaidBlockSpec", () => {
       expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
     });
 
-    it("falls back to async Mermaid when Pele fails on unsupported syntax", async () => {
+    it("reports a diagram it cannot render instead of loading a second engine", () => {
       const state = EditorState.create({
         doc: "```mermaid\nunknownDiagramType\n  foo\n```",
         extensions: [renderModeFacet.of("live"), defaultMermaidTheme],
@@ -248,14 +238,13 @@ describe("mermaidBlockSpec", () => {
         state,
       } as unknown as EditorView);
       expect(container.classList.contains("cm-mermaid-container")).toBe(true);
-      expect(container.querySelector(".cm-mermaid-loading")).not.toBeNull();
-
-      document.body.appendChild(container);
-      await vi.waitFor(() => {
-        expect(container.querySelector(".cm-mermaid-svg")).not.toBeNull();
-      });
+      // Pele is the only renderer: unsupported syntax surfaces an error box,
+      // never a loading placeholder for a runtime that no longer ships.
+      expect(container.querySelector(".cm-mermaid-error")?.textContent).toBe(
+        "Diagram could not be rendered.",
+      );
       expect(container.querySelector(".cm-mermaid-loading")).toBeNull();
-      container.remove();
+      expect(container.querySelector(".cm-mermaid-svg")).toBeNull();
     });
 
     it("renders graph TD with subgraphs in vertical top-down layout (Obsidian parity)", () => {

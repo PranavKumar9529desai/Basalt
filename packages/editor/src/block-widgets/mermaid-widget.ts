@@ -95,22 +95,13 @@ const mermaidThemeFacet = Facet.define<string, string>({
 // Module-level SVG cache (content-keyed)
 // ---------------------------------------------------------------------------
 
-/** SVG output cache. Key = diagram source text. Shared across all widget
- *  instances so a diagram that appears twice in a note is rendered once. */
-let mermaidInitialized = false;
-// Keyed by `${theme}:${diagramText}` — a vault file change can never make an
-// entry stale, so it survives `clearEditorCaches` (see cache.ts).
-const svgCache = createBoundedCache<string>(128, {
-  onClear: () => {
-    mermaidInitialized = false;
-  },
-  contentKeyed: true,
-});
+/** Bumped when the diagram caches are cleared, so widgets mounted before a
+ *  theme or vault change are never reused by CM6's `eq()`. */
+let diagramCacheVersion = 0;
 
 /** Rendered height per `${theme}:${text}`, learned on mount and read by
- *  `estimatedHeight` on the next visit. Cleared with `svgCache` on theme or
- *  vault changes; a resize or type-size change keeps the old estimate until
- *  the diagram is mounted again and re-measures. */
+ *  `estimatedHeight` on the next visit. A resize or type-size change keeps the
+ *  old estimate until the diagram is mounted again and re-measures. */
 const diagramHeightCache = createBoundedCache<number>(128, {
   contentKeyed: true,
 });
@@ -120,7 +111,7 @@ const MERMAID_DEFAULT_HEIGHT = 220;
 
 /** Exported so apps/desktop can clear on theme change or vault reload. */
 export function clearMermaidCache(): void {
-  svgCache.clear();
+  diagramCacheVersion += 1;
   diagramHeightCache.clear();
 }
 
@@ -191,7 +182,7 @@ export function resolveDiagramFontFamily(): DiagramFontFamily {
 // ---------------------------------------------------------------------------
 
 class MermaidWidget extends WidgetType {
-  private readonly cacheVersion = svgCache.version;
+  private readonly cacheVersion = diagramCacheVersion;
   private dom: HTMLElement | null = null;
   private view: EditorView | null = null;
   private cacheKey: string;
@@ -211,7 +202,7 @@ class MermaidWidget extends WidgetType {
   /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused and
    *  shifted `from` is adopted so the code-toggle button stays accurate. */
   eq(other: MermaidWidget): boolean {
-    if (this.cacheVersion !== svgCache.version) return false;
+    if (this.cacheVersion !== diagramCacheVersion) return false;
     if (
       this.diagramText !== other.diagramText ||
       this.theme !== other.theme ||
@@ -352,7 +343,9 @@ class MermaidWidget extends WidgetType {
     svgWrapper.className = "cm-mermaid-svg";
     container.appendChild(svgWrapper);
 
-    // Fast path: mount via Pele (exact Obsidian 1:1 parity with responsive wrapping & zoom)
+    // Pele is the only renderer: it covers every Mermaid diagram type, so a
+    // diagram it cannot mount is reported rather than handed to a second
+    // engine (that engine cost ~3 MB of resident script source at boot).
     if (peleSupports(this.diagramText)) {
       try {
         const id = `cm-pele-${stableId(this.diagramText)}`;
@@ -375,85 +368,16 @@ class MermaidWidget extends WidgetType {
         }
         mounted.destroy();
       } catch {
-        // Pele mount failed — fall back to async mermaid.js
+        // Pele mount threw — fall through to the error surface.
       }
     }
-    // Async fallback path (Mermaid.js)
     svgWrapper.remove();
-    const placeholder = document.createElement("div");
-    placeholder.className = "cm-mermaid-loading";
-    placeholder.textContent = "Rendering diagram…";
-    container.appendChild(placeholder);
-
-    this.renderAsync(container, placeholder, view, this.cacheKey);
-  }
-
-  private async renderAsync(
-    container: HTMLElement,
-    placeholder: HTMLElement,
-    view: EditorView,
-    cacheKey: string,
-  ): Promise<void> {
-    try {
-      // Exception: dynamic import keeps heavy vendor runtime (mermaid ~3MB) in a separate chunk per CONVENTIONS.md §2.4 and ADR-032
-      const { default: mermaid } = await import("mermaid");
-
-      if (!mermaidInitialized) {
-        mermaid.initialize({
-          startOnLoad: false,
-          // 🔒 SECURITY: 'strict' disables %%{init}%% config override directives,
-          // click handlers, javascript: URIs, and HTML labels. Mermaid internally
-          // runs DOMPurify on its output at this level. Never set to 'loose'.
-          securityLevel: "strict",
-          suppressErrorRendering: true,
-          theme: this.theme as
-            | "dark"
-            | "default"
-            | "base"
-            | "forest"
-            | "neutral",
-        });
-        mermaidInitialized = true;
-      }
-
-      // mermaid.render() requires a unique element ID per invocation.
-      const id = `cm-mermaid-${stableId(this.diagramText)}`;
-      const { svg } = await mermaid.render(id, this.diagramText);
-
-      // Guard: if this widget was removed from the DOM while the async render
-      // was in flight (user typed, cursor moved into the block), bail silently.
-      if (!container.isConnected) return;
-
-      svgCache.set(cacheKey, svg);
-
-      placeholder.remove();
-      const svgWrapper = document.createElement("div");
-      svgWrapper.className = "cm-mermaid-svg";
-      svgWrapper.innerHTML = svg;
-      container.appendChild(svgWrapper);
-
-      // Notify CM6 that this widget's height changed so the layout engine
-      // can reflow the document around the newly rendered SVG.
-      notifyEditorOfSizeChange(container, view);
-      this.learnHeight(container);
-    } catch (err) {
-      // Clean up any stray error elements Mermaid may have injected into document.body
-      if (typeof document !== "undefined") {
-        const stray = document.querySelectorAll(
-          `[id^="dcm-mermaid-"], [id^="cm-mermaid-"].error-icon, .mermaid-error`,
-        );
-        stray.forEach((el) => el.remove());
-      }
-
-      if (!container.isConnected) return;
-      placeholder.remove();
-      const errDiv = document.createElement("div");
-      errDiv.className = "cm-mermaid-error";
-      errDiv.textContent = `Diagram error: ${String(err)}`;
-      container.appendChild(errDiv);
-      notifyEditorOfSizeChange(container, view);
-      this.learnHeight(container);
-    }
+    const errDiv = document.createElement("div");
+    errDiv.className = "cm-mermaid-error";
+    errDiv.textContent = "Diagram could not be rendered.";
+    container.appendChild(errDiv);
+    notifyEditorOfSizeChange(container, view);
+    this.learnHeight(container);
   }
 
   /**

@@ -100,6 +100,10 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       /* ignore storage quota/security errors */
     }
     // Dynamic import keeps heavy editor chunk out of root entry (CONVENTIONS.md §2.5)
+    // Clearing widget caches only matters when an editor is mounted. Testing
+    // the DOM keeps the editor barrel — and the diagram runtime it carries —
+    // out of the boot path, where it cost ~19 MB of retained script source.
+    if (!document.querySelector(".cm-editor")) return;
     void import("@workspace/editor").then((m) => {
       m.clearMermaidCache();
       m.clearMathCache();

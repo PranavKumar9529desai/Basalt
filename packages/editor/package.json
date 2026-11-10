@@ -22,7 +22,9 @@
     "./active-editor": "./src/lib/active-editor.ts",
     "./plugin-runtime": "./src/plugin-runtime.ts",
     "./pure": "./src/pure/index.ts",
-    "./layout-probe": "./src/perf/layout-probe.ts"
+    "./layout-probe": "./src/perf/layout-probe.ts",
+    "./find-commands": "./src/search/find-commands.ts",
+    "./wiki-links": "./src/syntax/wiki-links.ts"
   },
   "scripts": {
     "dev": "tsc --watch",
@@ -42,7 +44,6 @@
     "@workspace/utils": "workspace:*",
     "dompurify": "^3.4.14",
     "katex": "^0.16.11",
-    "mermaid": "^11.4.0",
     "pele": "^1.13.0"
   },
   "devDependencies": {
