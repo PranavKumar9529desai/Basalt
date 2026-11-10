@@ -429,6 +429,38 @@ mod tests {
         assert!(!watcher_session_is_current(&session, "/vault-a"));
     }
 
+    /// Drive the real entry point: a captured session for dir A asked to watch
+    /// dir B must not install a watcher; the matching path must.
+    #[test]
+    fn watcher_start_installs_only_for_the_captured_session_path() {
+        let vault_a = tempfile::tempdir().unwrap();
+        let vault_b = tempfile::tempdir().unwrap();
+        let path_a = vault_a.path().to_str().unwrap();
+        let path_b = vault_b.path().to_str().unwrap();
+
+        let source = basalt_types::GenerationSource::new(1);
+        let session = Arc::new(crate::core::session::VaultSession::new(
+            std::path::PathBuf::from(path_a),
+            source.token(),
+        ));
+        let state = crate::app_state::AppState::default();
+        let app = crate::host::AppHandle::default();
+
+        let result = start_watcher_for_session(&session, &state, path_b, &app);
+        assert!(result.is_err(), "a mismatched vault path must be rejected");
+        assert!(
+            session.watcher.read().is_none(),
+            "no watcher may be installed for the wrong vault"
+        );
+
+        start_watcher_for_session(&session, &state, path_a, &app)
+            .expect("matching session and path start the watcher");
+        assert!(
+            session.watcher.read().is_some(),
+            "the matching path installs the watcher into the captured session"
+        );
+    }
+
     /// A note and the attachment it embeds arriving in one watcher batch used
     /// to register the embed against an absent asset; the post-batch replay
     /// must leave no asset looking orphaned.

@@ -29,9 +29,9 @@ fn warm_switch_from_cache(
     vault_path: &str,
 ) -> AppResult<
     Option<(
-        usize,
-        std::collections::HashMap<String, u64>,
-        Vec<basalt_vault::FlatTreeNode>,
+    usize,
+    std::collections::HashMap<String, u64>,
+    Vec<basalt_vault::FlatTreeNode>,
     )>,
 > {
     let (note_count, known_mtimes) =
@@ -143,8 +143,8 @@ async fn perform_set_vault(
             Err(error) => {
                 eprintln!("[vault_settings] load failed: {error}");
                 Default::default()
-            }
         }
+    }
     } else {
         Default::default()
     };

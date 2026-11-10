@@ -611,7 +611,7 @@ pub fn h_save_workspace_snapshot<'a>(
             (snapshot, imm)
         } else {
             let snapshot: basalt_types::WorkspaceSnapshot = serde_json::from_value(payload)
-                .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+                    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
             (snapshot, false)
         };
         save_workspace_snapshot_with_durability(snapshot, immediate, st)?;
@@ -1413,20 +1413,47 @@ pub fn h_plugin_ui_prompt_result<'a>(
 mod tests {
     use super::*;
     use crate::commands::common::tests::temp_vault;
+    use std::time::SystemTime;
+
+    /// Byte content, mtime, and vault metadata for a note autosave would touch.
+    /// A rejected save must leave all three identical.
+    fn note_state(
+        path: &std::path::Path,
+        state: &crate::AppState,
+        vault_key: &str,
+    ) -> (String, SystemTime, Option<basalt_types::FileMetadata>) {
+        let bytes = std::fs::read_to_string(path).expect("read note bytes");
+        let mtime = std::fs::metadata(path)
+            .and_then(|meta| meta.modified())
+            .expect("note mtime");
+        let metadata = state
+            .session()
+            .expect("session")
+            .vault
+            .read()
+            .metadata(vault_key)
+            .cloned();
+        (bytes, mtime, metadata)
+    }
 
     /// A payload without `content` used to become `""`, truncating the note
-    /// through `atomic_write_file`. It must be rejected before any write.
+    /// through `atomic_write_file`. It must be rejected before any write, and
+    /// nothing about the note may change — bytes, mtime, or vault metadata.
     #[test]
-    fn save_note_without_content_is_rejected_and_leaves_the_file_untouched() {
+    fn save_note_without_content_is_rejected_and_leaves_the_note_untouched() {
         let (root, state) = temp_vault();
-        let target = root.join("existing.md");
-        std::fs::write(&target, "keep me").unwrap();
+        // `temp_vault` indexes this note, so a metadata change would be visible.
+        let target = root.join("a.md");
+        let key = target.to_string_lossy().to_string();
+        let before = note_state(&target, &state, &key);
+        assert!(before.2.is_some(), "the note is indexed before the call");
 
         let payload = serde_json::json!({ "path": target.to_string_lossy() });
         let error = futures::executor::block_on(h_save_note(crate::State(&state), payload))
             .expect_err("missing content must not write");
         assert!(error.to_string().contains("content"), "got {error}");
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me");
+
+        assert_eq!(note_state(&target, &state, &key), before);
     }
 
     /// `write_file` shares this handler; a non-string `content` is equally a
@@ -1434,8 +1461,9 @@ mod tests {
     #[test]
     fn save_note_with_non_string_content_is_rejected() {
         let (root, state) = temp_vault();
-        let target = root.join("existing.md");
-        std::fs::write(&target, "keep me").unwrap();
+        let target = root.join("a.md");
+        let key = target.to_string_lossy().to_string();
+        let before = note_state(&target, &state, &key);
 
         let payload = serde_json::json!({
             "path": target.to_string_lossy(),
@@ -1444,6 +1472,7 @@ mod tests {
         let error = futures::executor::block_on(h_save_note(crate::State(&state), payload))
             .expect_err("non-string content must not write");
         assert!(error.to_string().contains("string"), "got {error}");
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep me");
+
+        assert_eq!(note_state(&target, &state, &key), before);
     }
 }

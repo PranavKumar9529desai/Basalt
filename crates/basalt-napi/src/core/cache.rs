@@ -82,7 +82,7 @@ pub fn load_cached_vault(
             return Err(CacheLoadError::Unavailable(
                 "cache missing or invalid".to_string(),
             ))
-        }
+    }
         basalt_vault::VaultDbProbe::Ready => {}
     }
     let db = match VaultDb::open_or_create(&redb_file) {
@@ -94,11 +94,11 @@ pub fn load_cached_vault(
             )))
         }
     };
-    let mut vault = basalt_vault::Vault::new();
+        let mut vault = basalt_vault::Vault::new();
     db.populate_vault(&mut vault)
         .map_err(|error| CacheLoadError::Unavailable(format!("cache populate failed: {error}")))?;
-    let note_count = vault.note_count();
-    let mtimes = db.get_all_mtimes().unwrap_or_default();
+            let note_count = vault.note_count();
+            let mtimes = db.get_all_mtimes().unwrap_or_default();
     // Hold the session slot across resolve + install: a swap between
     // resolving the session and writing into it would land the loaded
     // vault in an object nobody reads, and the caller would then apply

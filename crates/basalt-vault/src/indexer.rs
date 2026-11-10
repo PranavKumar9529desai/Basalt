@@ -501,7 +501,7 @@ pub fn reconcile_assets_from_disk(
     reconcile_assets(vault, vault_root, &disk_files)
 }
 
-/// Sync incremental note changes and deletions, keyed by canonical relative paths.
+ /// Sync incremental note changes and deletions, keyed by canonical relative paths.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
     vault: &Vault,
@@ -847,6 +847,20 @@ mod tests {
         let (added, removed) = reconcile_assets_from_disk(&mut vault, &temp_dir);
         assert_eq!(added, vec!["attachments/photo.png".to_string()]);
         assert!(removed.is_empty());
+        assert_eq!(
+            vault.asset_index.audit().orphan_count,
+            0,
+            "reconcile must replay the note's embed onto the restored asset"
+        );
+        assert!(
+            vault
+                .asset_index
+                .get("attachments/photo.png")
+                .unwrap()
+                .embeds_by
+                .contains(&"note.md".to_string()),
+            "the restored asset must name the note that embeds it"
+        );
 
         // Tree builder consumes note_paths + asset index — both present now.
         let tree = crate::build_flat_tree(&vault, &temp_dir);

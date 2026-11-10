@@ -2,7 +2,9 @@ use std::path::Path;
 
 use crate::app_state::AppState;
 use crate::commands::assets::infer::{infer_ext_from_data, infer_ext_from_name};
-use crate::commands::assets::{resolve_at, Request, SaveAttachmentResult, Settings};
+use crate::commands::assets::{
+    Request, SaveAttachmentResult, Settings, resolve_at,
+};
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
 
