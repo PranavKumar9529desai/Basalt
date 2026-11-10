@@ -162,3 +162,49 @@ So the tree is the largest application-owned block left: ~36 MB, split between
 `FlatTreeNode` objects, one `LinkKeyEntry` per link key, the `byLinkKey`
 candidate lists, the lowercase `byPathLower` keys, and the decoded strings.
 The next renderer work is a compact or lazy tree representation, not the engine.
+
+## The tree, measured — and the compaction that was not worth it
+
+Empty vault vs 25k, same build, allocator delta for the renderer:
+
+| Allocator | Empty | 25k | Δ |
+|---|---:|---:|---:|
+| `v8` | 13.6 MB | 36.0 MB | **+22.3 MB** |
+| `partition_alloc` | 10.3 MB | 20.2 MB | **+9.9 MB** |
+| `blink_gc` | 2.7 MB | 6.8 MB | **+4.1 MB** |
+
+Those three sum to 36.3 MB, which is the renderer's whole vault-dependent cost.
+
+A heap snapshot diff attributes the V8 half: **+4.33 MB in plain objects**
+(166,535 of them), **+3.87 MB in object elements** (84,572 arrays), and
+**+2.87 MB of external string data** (50,436 strings). The rest of the V8 delta
+is bookkeeping — Maps, code, committed slack — not live objects.
+
+Most of those objects are link-key machinery: one `{key, rank}` entry per
+spelling, one `{node, rank}` candidate per spelling, plus an array per node and
+per key. Replacing all of it with one CSR (`rank << 24 | nodeIndex` in a single
+`Uint32Array`, offsets per spelling, per-node lists dropped once the index owns
+them) measured:
+
+| Build | Renderer PSS |
+|---|---:|
+| control, same window | 133.3 MB |
+| CSR link candidates | 131.1 MB |
+
+**2.2 MB, inside this machine's noise band.** Reverted — a new representation on
+the critical link path is not worth 2 MB. The only part kept is the deletion of
+`vault/lib/links.ts`, a wrapper with no importers whose array overload rebuilt
+the whole index per call (`1f7d50f0`).
+
+Conclusion: the tree's bytes are string data and V8 bookkeeping, not object
+headers. A data-shape change recovers ~2–5 MB. Recovering more means addressing
+nodes by offset into the 4 MB BTRE payload and materializing only visible rows —
+an extension of virtualization from rows to data, worth an estimated 5–8 MB and
+paid for on the link path.
+
+## Measurement caveat for anything below 10 MB
+
+The same packaged build measured 471.2 MB total in one window and 487.2 MB in a
+later one, renderer 123.9 → 133.3, with the engine moving 134→142 across the
+same runs. Paired runs in one window are the only way to attribute a delta under
+~10 MB; unpaired before/after numbers from different hours are not evidence.
