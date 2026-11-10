@@ -206,6 +206,13 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             for path in &classified.asset_removals {
                 vault.asset_index.remove(path);
             }
+            // Late replay. Notes are applied before asset rows in this batch,
+            // so an embed for an attachment that also arrived here resolved
+            // against nothing. Replaying after the batch also removes reverse
+            // references for embeds the note just dropped — per-note
+            // registration only adds. The whole batch runs under this write
+            // guard, so no reader sees assets without their relationships.
+            vault.rebuild_asset_relationships();
         }
         if has_notes {
             for note in &prepared_notes {
@@ -420,5 +427,68 @@ mod tests {
         session.cancel();
 
         assert!(!watcher_session_is_current(&session, "/vault-a"));
+    }
+
+    /// A note and the attachment it embeds arriving in one watcher batch used
+    /// to register the embed against an absent asset; the post-batch replay
+    /// must leave no asset looking orphaned.
+    #[test]
+    fn watcher_batch_with_note_and_attachment_replays_relationships() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        std::fs::write(root.join("note.md"), "![[photo.png]]").unwrap();
+        std::fs::write(root.join("photo.png"), b"png").unwrap();
+
+        let session = state.session().unwrap();
+        let ctx = WatcherContext {
+            write_state: crate::core::write_choke::WriteState::from_session(
+                &session,
+                Arc::clone(&state.app_handle),
+            ),
+            app_handle: crate::host::AppHandle::default(),
+            plugins_slot: Arc::clone(&state.plugins),
+        };
+
+        // `apply_watcher_batch` dispatches plugin events on a blocking task,
+        // so it needs a tokio runtime in scope.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(
+                &ctx,
+                &[
+                    (std::path::PathBuf::from("note.md"), true),
+                    (std::path::PathBuf::from("photo.png"), true),
+                ],
+            );
+        });
+
+        {
+            let vault = session.vault.read();
+            assert_eq!(
+                vault.asset_index.get("photo.png").unwrap().embeds_by,
+                vec!["note.md"],
+                "the embed must resolve to the attachment from the same batch"
+            );
+            assert_eq!(vault.asset_index.audit().orphan_count, 0);
+        }
+
+        // Dropping the embed in a later batch must drop the reverse reference;
+        // the replay is the only remover (`register_*` only adds).
+        std::fs::write(root.join("note.md"), "no embeds left").unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(&ctx, &[(std::path::PathBuf::from("note.md"), true)]);
+        });
+        let vault = session.vault.read();
+        assert!(
+            vault
+                .asset_index
+                .get("photo.png")
+                .unwrap()
+                .embeds_by
+                .is_empty(),
+            "a dropped embed must not leave a stale reference"
+        );
     }
 }
