@@ -59,14 +59,37 @@ pub fn load_cached_vault(
         if db.populate_vault(&mut vault).is_ok() {
             let note_count = vault.note_count();
             let mtimes = db.get_all_mtimes().unwrap_or_default();
-            let session = state.session().map_err(|e| e.to_string())?;
-            if !install_cached_vault(&session, token, vault, db) {
+            // Hold the session slot across resolve + install: a swap between
+            // resolving the session and writing into it would land the loaded
+            // vault in an object nobody reads, and the caller would then apply
+            // this load's mtimes to the wrong session. The guard blocks the
+            // swap for the duration of the install.
+            let session_slot = state.session.read();
+            let Some(session) = session_slot.as_ref() else {
+                return Err("cache load superseded".to_string());
+            };
+            if !cache_load_target(session, token, Path::new(vault_path)) {
+                return Err("cache load superseded".to_string());
+            }
+            if !install_cached_vault(session, token, vault, db) {
                 return Err("cache load superseded".to_string());
             }
             return Ok((note_count, mtimes));
         }
     }
     Err("cache missing or invalid".to_string())
+}
+
+/// Whether `session` is still the session a cache load may fill: same
+/// generation, and the vault it was opened for (canonicalized on both sides).
+fn cache_load_target(
+    session: &crate::core::session::VaultSession,
+    token: &basalt_types::GenerationToken,
+    vault_path: &Path,
+) -> bool {
+    let wanted = basalt_types::path_utils::canonicalize(vault_path)
+        .unwrap_or_else(|_| vault_path.to_path_buf());
+    session.token == *token && !token.is_stale() && session.path == wanted
 }
 
 /// Install a hydrated vault + database pair into `session` only while `token`
@@ -163,5 +186,30 @@ mod tests {
         assert!(!install_cached_vault(&session, &token, vault, db));
         assert_eq!(session.vault.read().note_count(), 0);
         assert!(session.vault_db.read().is_none());
+    }
+
+    #[test]
+    fn cache_load_target_requires_the_session_vault_and_generation() {
+        let source = GenerationSource::new(5);
+        let token = source.token();
+        let vault_dir = tempfile::tempdir().unwrap();
+        let session = crate::core::session::VaultSession::new(
+            basalt_types::path_utils::canonicalize(vault_dir.path()).unwrap(),
+            token.clone(),
+        );
+
+        assert!(cache_load_target(&session, &token, vault_dir.path()));
+
+        let other = tempfile::tempdir().unwrap();
+        assert!(
+            !cache_load_target(&session, &token, other.path()),
+            "a load for another vault must not fill this session"
+        );
+
+        source.bump();
+        assert!(
+            !cache_load_target(&session, &token, vault_dir.path()),
+            "a superseded generation must not fill this session"
+        );
     }
 }
