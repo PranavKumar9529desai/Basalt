@@ -18,8 +18,11 @@ pub struct GraphSnapshotRevision {
     pub tree_revision: u64,
 }
 
-/// Maximum aggregate memory capacity for in-memory note bodies (64 MB).
-pub const BODY_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum aggregate memory capacity for in-memory note bodies (16 MB).
+/// The cache is a tab-switch optimisation, not the note source of truth: a miss
+/// re-reads the file. Sized to hold a few hundred average notes, so a large
+/// vault cannot pin tens of megabytes of bodies while idle.
+pub const BODY_CACHE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Maximum note size admitted into memory cache (512 KB). Larger files bypass cache to prevent eviction thrashing.
 pub const BODY_CACHE_MAX_NOTE_BYTES: usize = 512 * 1024;
 

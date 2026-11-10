@@ -28,6 +28,19 @@ use thiserror::Error;
 ///    `FileMetadata` (ADR-081/vault-optimization-plan).
 pub const DB_VERSION: u32 = 7;
 
+/// redb's builder defaults to a 1 GiB page cache (split 90/10 read/write), so
+/// for a 25k vault whose database is ~33 MB nothing bounds how much of it stays
+/// resident through mimalloc. The OS page cache already holds those bytes; the
+/// redb cache only needs to absorb page decode, not storage.
+const DB_CACHE_BYTES: usize = 8 * 1024 * 1024;
+
+/// One cache policy for both database lifespans (`open` and `create`).
+fn db_builder() -> redb::Builder {
+    let mut builder = redb::Builder::new();
+    builder.set_cache_size(DB_CACHE_BYTES);
+    builder
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LocalGraph {
     pub nodes: std::collections::HashSet<String>,
@@ -203,7 +216,7 @@ impl VaultDb {
     }
 
     fn open_existing(path: &Path) -> Result<Self, VaultDbError> {
-        let db = Database::open(path)?;
+        let db = db_builder().open(path)?;
         let read_txn = db.begin_read()?;
         let version_table = read_txn.open_table(META_VERSION_TABLE)?;
         let version = version_table
@@ -222,7 +235,7 @@ impl VaultDb {
     }
 
     fn create_fresh(path: &Path) -> Result<Self, VaultDbError> {
-        let db = Database::create(path)?;
+        let db = db_builder().create(path)?;
         let write_txn = db.begin_write()?;
         {
             let mut version_table = write_txn.open_table(META_VERSION_TABLE)?;
@@ -384,6 +397,11 @@ impl VaultDb {
                 stale_paths.push(existing_path.as_str());
             }
         }
+
+        // Insert in key order: redb's write buffer is 0.8 MiB of the 8 MiB
+        // cache and evicts least-recently-used pages, so an arbitrary order
+        // makes the bulk persist re-read and rewrite the same b-tree leaves.
+        batch.sort_unstable_by_key(|entry| entry.0);
 
         self.apply_batch_changes_with_ctimes(&batch, &stale_paths, Some(&vault.frontmatter_pool))?;
         Ok(())

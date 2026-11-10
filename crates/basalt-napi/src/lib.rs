@@ -143,6 +143,12 @@ pub fn init_app() -> napi::Result<String> {
 /// and on vault switch — never on an interactive path.
 #[napi]
 pub fn trim_memory() -> napi::Result<()> {
+    // mimalloc keeps one heap per thread and `mi_collect` only touches the
+    // caller's. After a 25k-note index the pages that matter belong to the
+    // Rayon workers, including blocks those workers allocated and other
+    // threads freed (cross-thread frees wait on the owner's page lists).
+    // Broadcast first so each worker collects its own heap, then collect here.
+    rayon::broadcast(|_| unsafe { libmimalloc_sys::mi_collect(true) });
     unsafe {
         libmimalloc_sys::mi_collect(true);
         #[cfg(target_os = "linux")]
