@@ -136,7 +136,8 @@ impl NoteGraph {
 
     pub fn remove_note(&mut self, id: &str, arena: &mut StringArena) {
         if let Some(doc_id) = arena.get_id(id) {
-            // Remove forward links and clean each target's backlinks.
+            // Remove the note's own outgoing edges (links, embeds, tag leaves)
+            // and unlink it from each target's reverse list.
             if let Some(links) = self.forward_links.remove(&doc_id) {
                 for link_id in links {
                     if let Some(back_links) = self.back_links.get_mut(&link_id) {
@@ -145,14 +146,12 @@ impl NoteGraph {
                 }
             }
 
-            // Remove incoming links and clean each source's forward links.
-            if let Some(incoming_links) = self.back_links.remove(&doc_id) {
-                for source_id in incoming_links {
-                    if let Some(forward_links) = self.forward_links.get_mut(&source_id) {
-                        remove_sorted(forward_links, doc_id);
-                    }
-                }
-            }
+            // Incoming edges are intentionally kept: sources' `forward_links`
+            // still name this `NodeId` and this note's `back_links` entry stays.
+            // The arena is append-only and never recycles ids, so re-adding the
+            // same path (undo, git checkout, external move-back) restores the
+            // node with its backlinks intact instead of waiting for every
+            // source note to be re-read.
         }
 
         // A removed note may have been the last anchor for part of the tag tree.
@@ -294,14 +293,74 @@ mod tests {
         // Remove document B
         graph.remove_note("b.md", &mut arena);
 
+        // B's own outgoing edges are gone.
         assert!(graph.get_forward_links(id_b).is_none());
-        assert!(graph.get_back_links(id_b).is_none());
-
-        // A's forward links pointing to B should be cleaned up
-        assert!(!graph.get_forward_links(id_a).unwrap().contains(&id_b));
-
-        // C's back_links pointing to B should be cleaned up
         assert!(!graph.get_back_links(id_c).unwrap().contains(&id_b));
+
+        // Incoming edges are kept so re-adding B restores it with backlinks;
+        // the arena never recycles the id.
+        assert!(graph.get_forward_links(id_a).unwrap().contains(&id_b));
+        assert!(graph.get_back_links(id_b).unwrap().contains(&id_a));
+    }
+
+    /// Incremental delete → re-add must equal a graph rebuilt from the same
+    /// metadata: the incoming edges from other notes are never touched, and
+    /// the re-added note restores its own forward/back edges.
+    #[test]
+    fn remove_then_readd_matches_full_rebuild() {
+        let a_meta = FileMetadata {
+            links: vec!["b.md".into()].into(),
+            ..FileMetadata::new()
+        };
+        let b_meta = FileMetadata {
+            links: vec!["a.md".into()].into(),
+            ..FileMetadata::new()
+        };
+        let c_meta = FileMetadata {
+            links: vec!["b.md".into()].into(),
+            ..FileMetadata::new()
+        };
+
+        let mut incremental = NoteGraph::new();
+        let mut incremental_arena = StringArena::new();
+        incremental.add_note("a.md", &a_meta, &mut incremental_arena);
+        incremental.add_note("c.md", &c_meta, &mut incremental_arena);
+        incremental.add_note("b.md", &b_meta, &mut incremental_arena);
+        incremental.remove_note("b.md", &mut incremental_arena);
+        incremental.add_note("b.md", &b_meta, &mut incremental_arena);
+
+        let mut rebuilt = NoteGraph::new();
+        let mut rebuilt_arena = StringArena::new();
+        rebuilt.add_note("a.md", &a_meta, &mut rebuilt_arena);
+        rebuilt.add_note("c.md", &c_meta, &mut rebuilt_arena);
+        rebuilt.add_note("b.md", &b_meta, &mut rebuilt_arena);
+
+        fn edges(graph: &NoteGraph, arena: &StringArena, path: &str) -> (Vec<String>, Vec<String>) {
+            let id = arena.get_id(path).expect("note is interned");
+            let names = |ids: Option<&[NodeId]>| -> Vec<String> {
+                ids.unwrap_or_default()
+                    .iter()
+                    .map(|id| {
+                        arena
+                            .get_string(*id)
+                            .expect("link target is interned")
+                            .clone()
+                    })
+                    .collect()
+            };
+            (
+                names(graph.get_forward_links(id)),
+                names(graph.get_back_links(id)),
+            )
+        }
+
+        for path in ["a.md", "b.md", "c.md"] {
+            assert_eq!(
+                edges(&incremental, &incremental_arena, path),
+                edges(&rebuilt, &rebuilt_arena, path),
+                "incremental delete/readd diverged from a full rebuild for {path}"
+            );
+        }
     }
 
     #[test]
