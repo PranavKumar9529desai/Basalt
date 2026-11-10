@@ -167,16 +167,20 @@ export class GraphSim {
    * Rebuild the sim for a (possibly filtered) node set.
    *
    * `seedPositions` restores a previously settled layout — interleaved
-   * `[x0,y0,x1,y1,…]` for exactly these `nodeCount` nodes, in this order. When
-   * it is supplied the warmup ticks are skipped and the sim starts `settled`,
-   * because the layout it would have converged to is already in hand
-   * (`lib/layoutCache.ts`). A mismatched or absent seed falls back to the
-   * reference seed spiral + warmup, i.e. today's behaviour.
+   * `[x0,y0,x1,y1,…]` for exactly these `nodeCount` nodes, in this order. A
+   * mismatched or absent seed falls back to the reference seed spiral + warmup.
+   *
+   * `settled` says whether that seed *is* the layout this graph settles to.
+   * Only then may the build skip convergence: a partial seed (some nodes came
+   * from the store, the rest were placed at their neighbours' centroid) must
+   * still cool all the way down, or the graph freezes half-relaxed and that
+   * frozen cloud is what gets persisted.
    */
   build(
     nodeCount: number,
     edges: Uint32Array,
     seedPositions?: Float32Array | null,
+    settled = false,
   ): void {
     this.nodeCount = nodeCount;
     this.tw = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
@@ -286,7 +290,7 @@ export class GraphSim {
     // at zero sim work instead of replaying ~255 steps.
     if (nodeCount > 0) {
       this.readPositions();
-      if (seed) {
+      if (seed && settled) {
         this.alpha = ALPHA_MIN;
       } else {
         for (let i = 0; i < WARMUP_STEPS; i++) this.step();

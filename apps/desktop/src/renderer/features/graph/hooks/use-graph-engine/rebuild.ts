@@ -173,6 +173,7 @@ export function initRebuild(ctx: EngineContext): void {
           map.length,
           subset.edges,
           seeded?.positions ?? null,
+          settledAlready,
         );
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();
