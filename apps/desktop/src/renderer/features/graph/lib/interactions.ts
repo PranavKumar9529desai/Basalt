@@ -5,11 +5,8 @@
 import { basename } from "@workspace/ui";
 import { noteExcerpt } from "./excerpt";
 import { createWheelInput } from "./wheelInput";
-import {
-  applyCameraKey,
-  clearCameraKeys,
-  isEditableTarget,
-} from "./cameraKeys";
+import { isEditableTarget } from "@workspace/utils";
+import { applyCameraKey, clearCameraKeys } from "./cameraKeys";
 import type { GraphFrame } from "../types";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { SpatialGrid } from "./spatialGrid";
@@ -19,15 +16,7 @@ import type { CameraKeys } from "./cameraKeys";
 export interface Ref<T> {
   current: T;
 }
-export interface CameraMotion {
-  targetScale: number;
-  targetOx: number;
-  targetOy: number;
-  /** Screen point (CSS px) the zoom stays glued to; null = plain pan flight.
-   *  The camera integrator re-derives the pan from it every frame, which is
-   *  what keeps Obsidian's zoom from drifting under the cursor. */
-  anchor: { x: number; y: number } | null;
-}
+import type { CameraMotion } from "./cameraMotion";
 
 export interface HoverState {
   x: number;
@@ -337,13 +326,15 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     const hit = hitTest(mx, my);
     cancelHover();
     if (ctx.hover.current >= 0) clearHoverVisuals();
+    // Pressing anywhere ends the glide: otherwise a node drag slides the view
+    // under the cursor and the pinned node drifts away from the pointer.
+    ctx.panVelocity.current = { x: 0, y: 0 };
+    panVx = panVy = 0;
     if (hit >= 0) {
       ctx.drag.current = { index: hit, moved: false };
       ctx.canvas.style.cursor = "grabbing";
     } else {
       ctx.pan.current = { x: mx, y: my };
-      ctx.panVelocity.current = { x: 0, y: 0 };
-      panVx = panVy = 0;
       lastPanAt = performance.now();
       // A drag owns the pan: an anchored zoom would snap it back each frame.
       const motion = ctx.cameraMotion.current;

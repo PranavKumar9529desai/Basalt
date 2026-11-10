@@ -9,6 +9,22 @@ import type { ProgramSet } from "./setup";
 import type { BufferSet } from "./buffers";
 import type { GpuTimer } from "./timings";
 
+/** Full-detail scale. Below it a camera gesture subsamples the links. */
+const GESTURE_LOD_FULL_SCALE = 0.2;
+/** Share of edges drawn at the bottom of the gesture range. */
+const GESTURE_LOD_MIN_KEEP = 0.35;
+
+/**
+ * Share of edges to draw during a camera gesture at `scale` (1 = all). The
+ * resting frame always draws every link (Obsidian's look); only a live pan or
+ * zoom pays the fill rate, and a deterministic per-instance hash keeps the
+ * surviving subset stable so nothing flickers.
+ */
+export function gestureEdgeKeep(scale: number): number {
+  if (scale >= GESTURE_LOD_FULL_SCALE) return 1;
+  return Math.min(1, Math.max(GESTURE_LOD_MIN_KEEP, scale / GESTURE_LOD_FULL_SCALE));
+}
+
 export class FrameRenderer {
   private readonly ctx: ContextTracker;
   private readonly gl: WebGL2RenderingContext;
@@ -21,6 +37,8 @@ export class FrameRenderer {
   private cssW = 800;
   private cssH = 600;
   private dpr = 1;
+  /** True while the camera is moving (wheel, held key, released pan). */
+  private interacting = false;
   /** Backing-store scale (1 = native). Reduced while the layout converges: the
    *  frame is fill-bound there, so 0.5 linear costs a quarter of the pixels for
    *  a transient blur the user is not reading through anyway. */
@@ -122,6 +140,11 @@ export class FrameRenderer {
 
   setNodeSizeMult(v: number): void {
     this.nodeSizeMult = v;
+  }
+
+  /** Camera gesture in flight: the only time links are subsampled. */
+  setInteracting(v: boolean): void {
+    this.interacting = v;
   }
   setLineSizeMult(v: number): void {
     this.lineSizeMult = v;
@@ -273,6 +296,10 @@ export class FrameRenderer {
       gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
       if (this.progs.uEdgeLineSizeMult)
         gl.uniform1f(this.progs.uEdgeLineSizeMult, this.lineSizeMult);
+      gl.uniform1f(
+        this.progs.uEdgeKeep,
+        this.interacting ? gestureEdgeKeep(v.scale) : 1,
+      );
       const edgePosTex = this.buffers.simTexture ?? this.buffers.positionsTex;
       const edgePosTexW = this.buffers.simSource
         ? this.buffers.simTextureW

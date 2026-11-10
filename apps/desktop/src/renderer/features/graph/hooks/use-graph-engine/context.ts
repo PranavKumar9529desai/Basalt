@@ -1,12 +1,8 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { GraphColorGroup, GraphColorMode } from "../../types";
-import type {
-  CameraMotion,
-  HoverState,
-  MenuState,
-  Ref,
-} from "../../lib/interactions";
+import type { HoverState, MenuState, Ref } from "../../lib/interactions";
+import type { CameraMotion } from "../../lib/cameraMotion";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
 import type { GraphFrame } from "../../types";

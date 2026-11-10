@@ -72,7 +72,7 @@ export function drawOverlayLabels(
     x: number;
     y: number;
     fontSize: number;
-    isHovered: boolean;
+    focused: boolean;
     text: string;
   }> = [];
   // Obsidian's label law (graph-view.js:160-172 + entry.js:147515): the font is
@@ -102,7 +102,7 @@ export function drawOverlayLabels(
       x: px,
       y: py + (size + 5) * zoom + (focused ? 15 : 0),
       fontSize,
-      isHovered: focused,
+      focused,
       text: isTag[full] ? `#${paths[full] ?? ""}` : basename(paths[full] ?? ""),
     });
   };
@@ -188,14 +188,14 @@ export function drawOverlayLabels(
     // Hover is an explicit request for that neighborhood, so its labels are
     // never suppressed by collisions; outside hover the stable sparse set wins.
     if (
-      !candidate.isHovered &&
+      !candidate.focused &&
       !hoverMode &&
       overlaps(left - 3, top - 2, right + 3, bottom + 2)
     ) {
       continue;
     }
     reserve(left - 3, top - 2, right + 3, bottom + 2);
-    ctx.globalAlpha = candidate.isHovered ? 1 : octaveAlpha;
+    ctx.globalAlpha = candidate.focused ? 1 : octaveAlpha;
     ctx.fillText(candidate.text, candidate.x, candidate.y);
     drawn++;
   }

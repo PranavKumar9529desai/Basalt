@@ -128,6 +128,44 @@ export function layoutKey(
     .toString(16);
 }
 
+/** Parse one stored entry. Returns `null` when it is corrupt or from another
+ *  format version. */
+function parseLayout(raw: string): StoredLayout | null {
+  const entry = JSON.parse(raw) as {
+    v?: unknown;
+    key?: unknown;
+    ids?: unknown;
+    p?: unknown;
+  };
+  if (entry.v !== FORMAT_VERSION || typeof entry.key !== "string") return null;
+  if (typeof entry.ids !== "string" || typeof entry.p !== "string") return null;
+
+  const ids = entry.ids.length > 0 ? entry.ids.split(ID_SEPARATOR) : [];
+  const bytes = fromBase64(entry.p);
+  if (ids.length === 0 || bytes.byteLength !== ids.length * 2 * 4) return null;
+
+  const positions = new Float32Array(bytes.buffer, 0, ids.length * 2);
+  for (let i = 0; i < positions.length; i++) {
+    if (!Number.isFinite(positions[i])) return null;
+  }
+
+  const index = new Map<string, number>();
+  for (let slot = 0; slot < ids.length; slot++) index.set(ids[slot], slot);
+  return { key: entry.key, index, positions };
+}
+
+// Rebuilds run on every filter keystroke (120 ms debounce) and each one asks
+// for the layout, so decoding a ~1 MB entry each time is pure jank. The raw
+// string is the cache key: an out-of-band write still invalidates, and the
+// returned object is shared, so callers must treat it as read-only.
+let memoRaw: string | null = null;
+let memoLayout: StoredLayout | null = null;
+
+function invalidateMemo(): void {
+  memoRaw = null;
+  memoLayout = null;
+}
+
 /**
  * Read the stored layout. Returns `null` when absent, corrupt, or from another
  * format version — the caller then settles normally, which is always safe.
@@ -135,28 +173,10 @@ export function layoutKey(
 export function loadLayout(): StoredLayout | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const entry = JSON.parse(raw) as {
-      v?: unknown;
-      key?: unknown;
-      ids?: unknown;
-      p?: unknown;
-    };
-    if (entry.v !== FORMAT_VERSION || typeof entry.key !== "string") return null;
-    if (typeof entry.ids !== "string" || typeof entry.p !== "string") return null;
-
-    const ids = entry.ids.length > 0 ? entry.ids.split(ID_SEPARATOR) : [];
-    const bytes = fromBase64(entry.p);
-    if (ids.length === 0 || bytes.byteLength !== ids.length * 2 * 4) return null;
-
-    const positions = new Float32Array(bytes.buffer, 0, ids.length * 2);
-    for (let i = 0; i < positions.length; i++) {
-      if (!Number.isFinite(positions[i])) return null;
-    }
-
-    const index = new Map<string, number>();
-    for (let slot = 0; slot < ids.length; slot++) index.set(ids[slot], slot);
-    return { key: entry.key, index, positions };
+    if (raw === memoRaw) return memoLayout;
+    memoRaw = raw;
+    memoLayout = raw === null ? null : parseLayout(raw);
+    return memoLayout;
   } catch {
     return null;
   }
@@ -206,6 +226,7 @@ export function saveLayout(key: string, entries: Map<string, [number, number]>):
     if (slot === 0) return;
 
     const floats = positions.subarray(0, slot * 2);
+    invalidateMemo();
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
@@ -224,6 +245,7 @@ export function saveLayout(key: string, entries: Map<string, [number, number]>):
 
 /** Drop the stored layout (and the previous format's whole-graph entry). */
 export function clearLayout(): void {
+  invalidateMemo();
   try {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem("basalt_graph_layout:v1");

@@ -165,9 +165,14 @@ off-screen geometry. Nodes cull with a 22px glyph margin; **edges trivial-
 reject the whole edge** (both endpoints outside the same hull side), never
 single vertices — pushing one vertex of a straddling edge would stretch the
 quad toward the pushed corner ("oversized edges flying to the top-right").
-Edges are drawn at their full theme alpha and configured width at every zoom
-(Obsidian culls nothing at overview, so the resting graph is the complete web);
-only degenerate edges under 0.6px are rejected. Arrow triangles are ~10px, always
+The resting frame draws every edge at its full theme alpha and configured width
+(Obsidian culls nothing, so the graph at rest is the complete web); only
+degenerate edges under 0.6px are rejected. A **live camera gesture** is the one
+exception: `setInteracting(true)` lowers `uEdgeKeep` to
+`clamp(scale / 0.2, 0.35, 1)` — a deterministic per-instance hash drops the rest
+— because at fit zoom a 25k vault is ~180k alpha-blended quads, more fill than
+the whole sim step, and nobody reads individual links while the view moves. The
+count is 1 again the frame the gesture ends. Arrow triangles are ~10px, always
 emit real clip coords (the rasterizer clips them), and fade out with
 `clamp(2·(scale − 0.3), 0, 1)` — the arrow-only fade Obsidian applies.
 

@@ -3,7 +3,8 @@
 //! frame, so the integrator never sees an event backlog. Owns the accumulator
 //! and the anchor rule (Obsidian: zoom IN on the pointer, OUT from the centre).
 
-import type { CameraMotion, Ref, ViewTransformLike } from "./interactions";
+import type { Ref, ViewTransformLike } from "./interactions";
+import { createCameraMotion, type CameraMotion } from "./cameraMotion";
 import { nextZoomScale, wheelPixels } from "./zoom";
 
 export interface WheelInputContext {
@@ -21,12 +22,7 @@ export interface WheelInput {
 
 export function createWheelInput(ctx: WheelInputContext): WheelInput {
   const ensureMotion = (): CameraMotion =>
-    (ctx.cameraMotion.current ??= {
-      targetScale: ctx.view.current.scale,
-      targetOx: ctx.view.current.ox,
-      targetOy: ctx.view.current.oy,
-      anchor: null,
-    });
+    (ctx.cameraMotion.current ??= createCameraMotion(ctx.view.current));
 
   const zoomAt = (mx: number, my: number, deltaY: number) => {
     const motion = ensureMotion();

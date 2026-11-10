@@ -172,7 +172,6 @@ export function initRebuild(ctx: EngineContext): void {
           map.length,
           subset.edges,
           seeded?.positions ?? null,
-          settledAlready ? { stepBudget: 0 } : {},
         );
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();
@@ -215,7 +214,11 @@ export function initRebuild(ctx: EngineContext): void {
       if (path === undefined) continue;
       entries.set(path, [positions[slot * 2], positions[slot * 2 + 1]]);
     }
-    saveLayout(layoutKeyForSave, entries);
+    // Encoding this entry (up to 480 KB) inside the settle frame drops a frame
+    // exactly when the user is watching the graph come to rest. One task later
+    // is still before anything can read it.
+    const key = layoutKeyForSave;
+    window.setTimeout(() => saveLayout(key, entries), 0);
     storeUpToDate = true;
   };
 }

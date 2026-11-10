@@ -96,17 +96,7 @@ export function remapSnapshotForPaste(
 }
 
 // OS clipboard payload.
-/** True when the event target is a place where Ctrl+C/V must mean text
- *  (an input or editable — e.g. the link-node URL field or the card editor). */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    target.getAttribute("contenteditable") !== null ||
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA"
-  );
-}
+export { isEditableTarget } from "@workspace/utils";
 
 export interface PastePayload {
   /** First image on the clipboard. `size` is set only when the bytes are raw

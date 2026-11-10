@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EngineContext } from "./context";
 import { advanceCamera, fit, isCameraViewingScene } from "./camera";
-import { createCameraKeys } from "../../lib/cameraKeys";
+import { clearCameraKeys, createCameraKeys } from "../../lib/cameraKeys";
 import { toWorld } from "../../lib/geometry";
 
 function makeContext(scale = 1, ox = 0, oy = 0): EngineContext {
@@ -18,6 +18,7 @@ function makeContext(scale = 1, ox = 0, oy = 0): EngineContext {
     glRef: { current: { clientWidth: 800, clientHeight: 600 } },
     keysRef: { current: createCameraKeys() },
     panVelocityRef: { current: { x: 0, y: 0 } },
+    lastWheelRef: { current: Number.NEGATIVE_INFINITY },
   } as unknown as EngineContext;
 }
 
@@ -88,6 +89,17 @@ describe("advanceCamera", () => {
     advanceCamera(ctx, 16.67);
     // ArrowLeft moves the viewport left, so the content offset grows.
     expect(ctx.viewRef.current.ox).toBeGreaterThan(0);
+  });
+
+  it("keeps the physics gate closed while a key or glide drives the camera", () => {
+    const ctx = makeContext();
+    ctx.cameraMotionRef.current = null;
+    ctx.keysRef.current.right = true;
+    advanceCamera(ctx, 16.67);
+    expect(performance.now() - ctx.lastWheelRef.current).toBeLessThan(150);
+
+    clearCameraKeys(ctx.keysRef.current);
+    ctx.panVelocityRef.current = { x: 0, y: 0 };
   });
 
   it("applies released-pan inertia and dies out", () => {

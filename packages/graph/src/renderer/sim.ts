@@ -64,9 +64,6 @@ export class GraphSim {
   private tw = 0;
   private th = 0;
   private alpha = 1;
-  /** Steps left before the sim calls itself settled (see `build`). `Infinity`
-   *  means "cool all the way down", which is the cold-layout behaviour. */
-  private stepsRemaining = Number.POSITIVE_INFINITY;
   private pinIndex = -1;
   private pinPos: [number, number] = [0, 0];
   private readonly setPosBuf = new Float32Array(4);
@@ -175,29 +172,16 @@ export class GraphSim {
    * because the layout it would have converged to is already in hand
    * (`lib/layoutCache.ts`). A mismatched or absent seed falls back to the
    * reference seed spiral + warmup, i.e. today's behaviour.
-   *
-   * `options` tunes a *seeded* build:
-   *   - `startAlpha` seeds the cooling schedule instead of `ALPHA_MIN` (which
-   *     means "already settled"). An incremental rebuild uses a low value so
-   *     the placed nodes barely move while the new ones relax into place.
-   *   - `stepBudget` bounds the run: after that many steps the sim reports
-   *     `settled` even though `alpha` is still above `STOP_ALPHA`. That is how
-   *     an incremental rebuild pays for the nodes that moved, not for a full
-   *     convergence of a graph that is already laid out.
-   * Omit both for a cold layout, which must cool all the way down to match the
-   * CPU engine.
    */
   build(
     nodeCount: number,
     edges: Uint32Array,
     seedPositions?: Float32Array | null,
-    options: { startAlpha?: number; stepBudget?: number } = {},
   ): void {
     this.nodeCount = nodeCount;
     this.tw = Math.max(1, Math.ceil(Math.sqrt(nodeCount)));
     this.th = Math.max(1, Math.ceil(nodeCount / this.tw));
     this.alpha = 1;
-    this.stepsRemaining = options.stepBudget ?? Number.POSITIVE_INFINITY;
     this.pinIndex = -1;
     const gl = this.gl;
 
@@ -303,7 +287,7 @@ export class GraphSim {
     if (nodeCount > 0) {
       this.readPositions();
       if (seed) {
-        this.alpha = options.startAlpha ?? ALPHA_MIN;
+        this.alpha = ALPHA_MIN;
       } else {
         for (let i = 0; i < WARMUP_STEPS; i++) this.step();
       }
@@ -451,7 +435,6 @@ export class GraphSim {
 
     this.front = 1 - this.front;
     this.alpha = Math.max(this.alpha * ALPHA_DECAY, ALPHA_MIN);
-    if (Number.isFinite(this.stepsRemaining)) this.stepsRemaining--;
     return true;
   }
 
@@ -484,23 +467,20 @@ export class GraphSim {
 
   reheat(): void {
     this.alpha = 1;
-    // A reheat is an explicit request to run the physics — the incremental
-    // budget from the last build must not cut it short.
-    this.stepsRemaining = Number.POSITIVE_INFINITY;
   }
 
   updateParams(params: Partial<GraphSimParams>): void {
     Object.assign(this.params, params);
     this.alpha = Math.min(1.0, this.alpha + 0.35);
-    this.stepsRemaining = Number.POSITIVE_INFINITY;
   }
 
   get alphaValue(): number {
     return this.alpha;
   }
 
+  /** Cooling finished: `step()` is a no-op until a rebuild or `reheat()`. */
   get settled(): boolean {
-    return this.alpha < STOP_ALPHA || this.stepsRemaining <= 0;
+    return this.alpha < STOP_ALPHA;
   }
 
   get ready(): boolean {

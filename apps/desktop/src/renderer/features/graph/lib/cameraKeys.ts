@@ -67,15 +67,3 @@ export function clearCameraKeys(keys: CameraKeys): void {
   keys.right = false;
   keys.fast = false;
 }
-
-/** True when the event belongs to an editor field and the graph must ignore it. */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target.isContentEditable ||
-    !!target.closest(".cm-editor") ||
-    !!target.closest("[contenteditable='true']")
-  );
-}

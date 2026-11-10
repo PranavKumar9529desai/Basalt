@@ -5,6 +5,7 @@
 //! re-derived from a screen anchor, so a zoom never drifts under the cursor.
 
 import type { EngineContext } from "./context";
+import { createCameraMotion } from "../../lib/cameraMotion";
 import {
   MAX_SCALE,
   MIN_SCALE,
@@ -49,12 +50,7 @@ export function project(
 
 function syncCameraMotion(ctx: EngineContext): void {
   const v = ctx.viewRef.current;
-  ctx.cameraMotionRef.current = {
-    targetScale: v.scale,
-    targetOx: v.ox,
-    targetOy: v.oy,
-    anchor: null,
-  };
+  ctx.cameraMotionRef.current = createCameraMotion(v);
 }
 
 /**
@@ -67,13 +63,8 @@ export function advanceCamera(
   dtMs = REFERENCE_FRAME_MS,
 ): boolean {
   const v = ctx.viewRef.current;
-  const motion = ctx.cameraMotionRef.current ?? {
-    targetScale: v.scale,
-    targetOx: v.ox,
-    targetOy: v.oy,
-    anchor: null,
-  };
-  ctx.cameraMotionRef.current = motion;
+  const motion =
+    ctx.cameraMotionRef.current ?? (ctx.cameraMotionRef.current = createCameraMotion(v));
   const k = frameFactor(dtMs);
   // Clamped frame time: a background tab can hand us a multi-second gap, and a
   // velocity applied over it would teleport the camera.
@@ -81,10 +72,23 @@ export function advanceCamera(
   const canvas = ctx.glRef?.current;
   let active = false;
 
-  // ── Held keys: they write the same target the wheel writes, so zoom always
-  // settles through the one integrator (Obsidian's `keyboardActions`).
+  // Held keys write the same target the wheel writes, so zoom always settles
+  // through the one integrator (Obsidian's `keyboardActions`).
   const keys = ctx.keysRef?.current;
   const velocity = ctx.panVelocityRef?.current;
+  // A held key or a live glide is a camera gesture too: keep the physics gate
+  // closed while it runs (one 25k sim step costs an entire scene).
+  if (
+    keys?.zoomIn ||
+    keys?.zoomOut ||
+    keys?.up ||
+    keys?.down ||
+    keys?.left ||
+    keys?.right ||
+    (velocity && (velocity.x !== 0 || velocity.y !== 0))
+  ) {
+    ctx.lastWheelRef.current = performance.now();
+  }
   if (keys?.zoomIn || keys?.zoomOut) {
     const zoomStep = keys.fast ? KEY_ZOOM_FAST_STEP : KEY_ZOOM_STEP;
     const factor = Math.pow(1 + zoomStep, keys.zoomIn ? k : -k);

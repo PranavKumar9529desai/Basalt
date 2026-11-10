@@ -272,6 +272,10 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     const dt = lastFrameAt === 0 ? 16.67 : now - lastFrameAt;
     lastFrameAt = now;
     const sim = ctx.simRef.current;
+    // One gesture clock for the whole frame: physics yields to it and links are
+    // subsampled only while it is live (the resting frame always draws all of
+    // them).
+    const gesturing = now - ctx.lastWheelRef.current < WHEEL_IDLE_MS;
     // Convergence is fill-bound on a large canvas: one 25k layout frame costs
     // ~26 ms of passes, and quartering the pixels while alpha is high turns
     // that into a steady 60 fps. Restored the frame it settles, so the resting
@@ -288,6 +292,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     }
     pumpSim();
     collectSettledFrame();
+    ctx.rendererRef.current?.setInteracting(gesturing);
     const cameraEasing = advanceCamera(ctx, dt);
     if (cameraEasing) ctx.dirtyRef.current = true;
     // New build/reheat pushes alpha back up — re-arm the settle read.

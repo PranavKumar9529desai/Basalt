@@ -48,6 +48,8 @@ export { Emitter, type Event } from "./event";
 
 export { isObjectRecord } from "./guards";
 
+export { isEditableTarget } from "./dom";
+
 export {
   useEventListener,
   type EventListenerOptions,

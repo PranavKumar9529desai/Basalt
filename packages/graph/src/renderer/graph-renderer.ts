@@ -81,6 +81,11 @@ export class GraphRenderer {
     this.frame.setResolutionScale(scale);
   }
 
+  /** Camera gesture in flight (see `FrameRenderer.setInteracting`). */
+  setInteracting(v: boolean): void {
+    this.frame.setInteracting(v);
+  }
+
   setPositions(positions: Float32Array): void {
     this.buffers.setPositions(positions);
   }

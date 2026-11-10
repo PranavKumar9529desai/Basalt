@@ -89,4 +89,6 @@ move the view directly; they write an intent and the integrator runs it:
 
 Physics yields while a gesture is live (`lastWheelRef` clock), but **not** while
 the camera is merely easing: with a 15%/frame ease the flag stays true for ~0.5s
-after each notch and would starve the sim.
+after each notch and would starve the sim. Held keys and a released-pan glide
+arm the same clock each frame (they are gestures too), and links are subsampled
+only while that clock is live — the resting frame always draws all of them.

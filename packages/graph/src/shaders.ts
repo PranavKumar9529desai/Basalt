@@ -21,8 +21,10 @@ const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
 // There is no hard minimum in Obsidian: the 0.75 px floor only keeps the point
 // rasterizable, so overview nodes shrink to sub-pixel AA dots rather than
 // clamping into opaque blobs.
-const NODE_PSIZE =
-  "clamp(aSize * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 45.0)";
+function nodePsize(sizeExpr: string): string {
+  return `clamp(${sizeExpr} * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 45.0)`;
+}
+const NODE_PSIZE = nodePsize("aSize");
 
 const NODE_TO_CLIP = `
   int w = max(int(uPositionsW), 1);
@@ -51,7 +53,6 @@ layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 out vec3 vColor;
 out float vFlag;
-out float vFolder;
 out float vSize;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
@@ -68,7 +69,6 @@ void main() {
   float psize = ${NODE_PSIZE};
   gl_PointSize = psize * uDpr;
   vFlag = aFlag;
-  vFolder = aFolder;
   vSize = psize;
 }`;
 
@@ -76,7 +76,6 @@ export const FRAG_POINTS = `#version 300 es
 precision highp float;
 in vec3 vColor;
 in float vFlag;
-in float vFolder;
 in float vSize;
 uniform float uDpr;
 uniform float uHasHover;
@@ -124,6 +123,11 @@ uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uHasHover;
 uniform float uLineSizeMult;
+// Share of edges to draw. 1.0 at rest (the full web, Obsidian's look); the
+// leaf lowers it only while a camera gesture is live, where nobody reads
+// individual links and 180k alpha-blended quads at fit zoom cost more than a
+// whole simulation step.
+uniform float uEdgeKeep;
 out float vWeight;
 out float vEdgeFlag;
 out float vFolderEdge;
@@ -136,6 +140,13 @@ void main() {
   if (!hovered && len < 0.6) {
     gl_Position = ${CULL_POS};
     return;
+  }
+  if (!hovered && uEdgeKeep < 0.999) {
+    uint h = uint(gl_InstanceID) * 2654435761u;
+    if (float(h & 0xFFFFu) * (1.0 / 65535.0) > uEdgeKeep) {
+      gl_Position = ${CULL_POS};
+      return;
+    }
   }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
@@ -182,6 +193,7 @@ uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uHasHover;
 uniform float uLineSizeMult;
+uniform float uEdgeKeep;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vWeight;
@@ -202,6 +214,13 @@ void main() {
   if (!hovered && len < 0.6) {
     gl_Position = ${CULL_POS};
     return;
+  }
+  if (!hovered && uEdgeKeep < 0.999) {
+    uint h = uint(gl_InstanceID) * 2654435761u;
+    if (float(h & 0xFFFFu) * (1.0 / 65535.0) > uEdgeKeep) {
+      gl_Position = ${CULL_POS};
+      return;
+    }
   }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
   float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
@@ -298,7 +317,7 @@ void main() {
   }
   vec2 uDir = dir / len;
   vec2 n = vec2(-uDir.y, uDir.x);
-  float screenR = clamp(8.0 * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 45.0) * 0.5;
+  float screenR = ${nodePsize("8.0")} * 0.5;
   float arrowW = max(3.5, 3.5 * uDpr);
   float tipOffset = screenR + 1.0;
   if (len < tipOffset + arrowW * 1.6 + 2.0) {
@@ -703,7 +722,6 @@ uniform sampler2D uPositions;
 uniform float uPositionsW;
 out vec3 vColor;
 out float vFlag;
-out float vFolder;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
@@ -711,7 +729,6 @@ void main() {
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
-  vFolder = aFolder;
   vSize = psize;
 }`;
 

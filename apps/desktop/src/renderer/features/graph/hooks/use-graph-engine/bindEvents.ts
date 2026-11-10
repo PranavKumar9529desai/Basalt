@@ -2,6 +2,7 @@
 //! context menu, excerpt hover fetches) and own their event listeners.
 
 import { invoke } from "@workspace/platform";
+import { DisposableStore } from "@workspace/utils";
 import type { EngineContext } from "./context";
 import { createInteractions } from "../../lib/interactions";
 import { toScreen, toWorld } from "../../lib/geometry";
@@ -59,28 +60,21 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     toWorld: (sx, sy) => toWorld(sx, sy, ctx.viewRef.current),
   });
 
-  glCanvas.addEventListener("wheel", handlers.onWheel, { passive: false });
-  glCanvas.addEventListener("mousedown", handlers.onDown);
-  window.addEventListener("mousemove", handlers.onMove);
-  window.addEventListener("mouseup", handlers.onUp);
-  glCanvas.addEventListener("mouseleave", handlers.onLeave);
-  glCanvas.addEventListener("contextmenu", handlers.onContext);
-  window.addEventListener("keydown", handlers.onKeyDown);
-  window.addEventListener("keyup", handlers.onKeyUp);
-  window.addEventListener("blur", handlers.onBlur);
+  const listeners = new DisposableStore();
+  listeners.addEventListener(glCanvas, "wheel", handlers.onWheel, { passive: false });
+  listeners.addEventListener(glCanvas, "mousedown", handlers.onDown);
+  listeners.addEventListener(glCanvas, "mouseleave", handlers.onLeave);
+  listeners.addEventListener(glCanvas, "contextmenu", handlers.onContext);
+  listeners.addEventListener(window, "mousemove", handlers.onMove);
+  listeners.addEventListener(window, "mouseup", handlers.onUp);
+  listeners.addEventListener(window, "keydown", handlers.onKeyDown);
+  listeners.addEventListener(window, "keyup", handlers.onKeyUp);
+  listeners.addEventListener(window, "blur", handlers.onBlur);
 
   return {
     destroy: () => {
       handlers.destroy();
-      glCanvas.removeEventListener("wheel", handlers.onWheel);
-      glCanvas.removeEventListener("mousedown", handlers.onDown);
-      window.removeEventListener("mousemove", handlers.onMove);
-      window.removeEventListener("mouseup", handlers.onUp);
-      glCanvas.removeEventListener("mouseleave", handlers.onLeave);
-      glCanvas.removeEventListener("contextmenu", handlers.onContext);
-      window.removeEventListener("keydown", handlers.onKeyDown);
-      window.removeEventListener("keyup", handlers.onKeyUp);
-      window.removeEventListener("blur", handlers.onBlur);
+      listeners.dispose();
     },
   };
 }
