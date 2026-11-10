@@ -32,7 +32,7 @@ const config: Config = {
         docs: {
           sidebarPath: "./sidebars.ts",
           editUrl:
-            "https://github.com/PranavKumar9529desai/Basalt/tree/main/website/",
+            "https://github.com/PranavKumar9529desai/Basalt/tree/main/apps/docs-web/",
           onInlineTags: "warn",
         },
         blog: false,

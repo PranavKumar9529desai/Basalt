@@ -23,7 +23,7 @@
   },
   "ignore": [
     "plugins/**",
-    "website/**",
+    "apps/docs-web/**",
     "scripts/**",
     "**/*.gen.ts",
     "**/*.generated.ts",

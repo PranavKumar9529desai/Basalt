@@ -82,6 +82,6 @@
     "**/dist/**",
     "apps/desktop/src/renderer/routeTree.gen.ts",
     "packages/theme/src/generated/**",
-    "website/**"
+    "apps/docs-web/**"
   ]
 }

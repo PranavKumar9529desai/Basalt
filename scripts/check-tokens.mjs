@@ -31,7 +31,17 @@ const TOKEN_LAYERS = ["base", "semantic", "component"].map((name) =>
 const DERIVED_LAYERS = TOKEN_LAYERS.slice(1);
 const SOURCE_ROOTS = ["apps", "packages", "plugins"];
 const EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
-const SKIP_DIRS = new Set(["node_modules", "dist", "dist-packages", "target", ".git"]);
+const SKIP_DIRS = new Set([
+  "node_modules",
+  "dist",
+  "dist-packages",
+  "target",
+  ".git",
+  // Generated output of the docs site (`apps/docs-web`): Docusaurus emits its
+  // own infima stylesheets, which are not Basalt token consumers.
+  "build",
+  ".docusaurus",
+]);
 
 const globals = readFileSync(GLOBALS, "utf8");
 const rootBlock = globals.split("}", 1)[0];
