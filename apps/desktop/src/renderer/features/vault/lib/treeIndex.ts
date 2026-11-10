@@ -25,23 +25,20 @@ export class VaultTreeIndex {
   private constructor(
     readonly nodes: readonly FlatTreeNode[],
     readonly byPath: ReadonlyMap<string, FlatTreeNode>,
-    private readonly byPathLower: ReadonlyMap<string, FlatTreeNode>,
     private readonly byLinkKey: ReadonlyMap<string, LinkCandidate[]>,
   ) {}
 
   static empty(): VaultTreeIndex {
-    return new VaultTreeIndex([], new Map(), new Map(), new Map());
+    return new VaultTreeIndex([], new Map(), new Map());
   }
 
   static from(nodes: readonly FlatTreeNode[]): VaultTreeIndex {
     const byPath = new Map<string, FlatTreeNode>();
-    const byPathLower = new Map<string, FlatTreeNode>();
     const byLinkKey = new Map<string, LinkCandidate[]>();
 
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!;
       byPath.set(node.path, node);
-      byPathLower.set(node.path.toLowerCase(), node);
 
       for (const entry of node.linkKeys ?? []) {
         const candidates = byLinkKey.get(entry.key);
@@ -66,15 +63,11 @@ export class VaultTreeIndex {
       }
     }
 
-    return new VaultTreeIndex(nodes, byPath, byPathLower, byLinkKey);
+    return new VaultTreeIndex(nodes, byPath, byLinkKey);
   }
 
   getByPath(path: string): FlatTreeNode | undefined {
     return this.byPath.get(path);
-  }
-
-  getByPathLower(path: string): FlatTreeNode | undefined {
-    return this.byPathLower.get(path.toLowerCase());
   }
 
   isKnownPath(path: string): boolean {
