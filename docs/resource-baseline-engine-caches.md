@@ -125,3 +125,40 @@ run-to-run variance of that component.
 Remaining renderer after this change: V8 heap ≈42 MB (old_space 27), the rest of
 `partition_alloc` ≈33 MB, `blink_gc` 5 MB, and ~53 MB of file-backed Chromium
 code and ICU data that no application change removes.
+
+## Renderer after lazy Pele — where the remaining 124 MB sits
+
+Deterministic memory-infra dump and V8 heap snapshot on the rebuilt package,
+25k vault, same protocol:
+
+| Component | Before | After |
+|---|---:|---:|
+| `partition_alloc` (Blink native heap) | 52.0 MB | **20.2 MB** |
+| `v8` | 42.5 MB | **36.0 MB** |
+| `blink_gc` (DOM, CSS, layout) | 5.0 MB | 6.8 MB |
+| heap-snapshot self size | 64.9 MB | **44.6 MB** |
+| external string data | 22.1 MB | **7.08 MB** |
+| — of which in strings >64 KB | 18.9 MB (10 strings) | 3.84 MB (7 strings) |
+
+The 32 MB that left `partition_alloc` is the diagram runtime's script source and
+its string data. What remains is the application:
+
+| Item | Size | Owner |
+|---|---:|---|
+| V8 old space | ~27 MB | tree nodes, stores, React |
+| 51,095 small external strings | ~3.2 MB | one path + one link key per note |
+| 227,747 plain objects / 99,588 arrays | ~10.3 MB | `FlatTreeNode`, `linkKeys`, index maps |
+| Chromium binary + ICU (file-backed) | ~53 MB | not removable |
+
+Empty-vault floor on the same build: **renderer 87.8 MB, total 368.7 MB**
+(engine 69.7). That separates the renderer into:
+
+| Part | Size |
+|---|---:|
+| application shell, no notes | 87.8 MB |
+| vault-dependent (25k over floor) | **36.1 MB** |
+
+So the tree is the largest application-owned block left: ~36 MB, split between
+`FlatTreeNode` objects, one `LinkKeyEntry` per link key, the `byLinkKey`
+candidate lists, the lowercase `byPathLower` keys, and the decoded strings.
+The next renderer work is a compact or lazy tree representation, not the engine.
