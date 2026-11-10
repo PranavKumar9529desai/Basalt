@@ -1,6 +1,9 @@
 import { basename } from "@workspace/ui";
 import { LABEL_CAP, LABEL_MIN_SCALE } from "./geometry";
 const LABEL_CULL_MARGIN_X = 120;
+/** Hover labels are capped to the focused node plus its nearest neighbours: a
+ *  tag hub has hundreds, and naming them all turns the picture into text. */
+const HOVER_LABEL_CAP = 24;
 const LABEL_CULL_MARGIN_Y = 20;
 
 export interface OverlayLabelsOptions {
@@ -19,6 +22,9 @@ export interface OverlayLabelsOptions {
   isTag: boolean[];
   paths: string[];
   labelColor: string;
+  /** Canvas background; drawn as a halo behind each label so text over a dense
+   *  link field stays legible (Obsidian's labels sit on a similar backdrop). */
+  haloColor?: string;
   scale: number;
   textFadeMult?: number;
   nodeSizeMult?: number;
@@ -41,6 +47,7 @@ export function drawOverlayLabels(
   const {
     canvasW,
     canvasH,
+    haloColor,
     positions,
     count,
     map,
@@ -109,7 +116,7 @@ export function drawOverlayLabels(
   if (hoverMode) {
     addCandidate(hoverIndex, true);
     for (const neighbor of neighbors ?? []) {
-      if (candidates.length >= LABEL_CAP) break;
+      if (candidates.length > HOVER_LABEL_CAP) break;
       addCandidate(neighbor);
     }
   } else if (opts.spatialGrid && opts.spatialGrid.count > 0 && opts.unproject) {
@@ -185,17 +192,23 @@ export function drawOverlayLabels(
     const top = candidate.y;
     const right = candidate.x + width / 2;
     const bottom = candidate.y + candidate.fontSize + 2;
-    // Hover is an explicit request for that neighborhood, so its labels are
-    // never suppressed by collisions; outside hover the stable sparse set wins.
+    // Only the focused label is exempt: it is drawn first, reserves its box, and
+    // neighbours flow around it. Exempting the whole hover set was a regression
+    // — it drew every neighbour at once, colliding.
     if (
       !candidate.focused &&
-      !hoverMode &&
       overlaps(left - 3, top - 2, right + 3, bottom + 2)
     ) {
       continue;
     }
     reserve(left - 3, top - 2, right + 3, bottom + 2);
     ctx.globalAlpha = candidate.focused ? 1 : octaveAlpha;
+    if (haloColor) {
+      ctx.strokeStyle = haloColor;
+      ctx.lineWidth = Math.max(2, candidate.fontSize / 6);
+      ctx.lineJoin = "round";
+      ctx.strokeText(candidate.text, candidate.x, candidate.y);
+    }
     ctx.fillText(candidate.text, candidate.x, candidate.y);
     drawn++;
   }

@@ -18,6 +18,7 @@ function createRenderer(
   ctx.rendererRef.current = renderer;
   const tc = ctx.themeColorsRef.current;
   renderer.setEdgeColor(tc.edge);
+  renderer.setHoverInk(tc.light ? 0.55 : 1);
   renderer.setHoverColors(tc.hoverFill, tc.hoverRing);
   if (ctx.simRef.current) renderer.setSimSource(ctx.simRef.current);
   return renderer;

@@ -142,6 +142,10 @@ export class GraphRenderer {
   setEdgeColor(c: [number, number, number]): void {
     this.frame.setEdgeColor(c);
   }
+
+  setHoverInk(v: number): void {
+    this.frame.setHoverInk(v);
+  }
   setNodeSizeMult(v: number): void {
     this.frame.setNodeSizeMult(v);
   }

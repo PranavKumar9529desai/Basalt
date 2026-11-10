@@ -55,12 +55,15 @@ export function useThemeObserver(ctx: EngineContext): void {
       ctx.themeColorsRef.current = readThemeColors();
       const tc = ctx.themeColorsRef.current;
       ctx.rendererRef.current?.setEdgeColor(tc.edge);
+      ctx.rendererRef.current?.setHoverInk(tc.light ? 0.55 : 1);
       ctx.rendererRef.current?.setHoverColors(tc.hoverFill, tc.hoverRing);
       ctx.recolorRef.current?.();
     });
+    // `data-theme` too: switching between two themes of the same mode used to
+    // leave the canvas on the previous palette until the leaf remounted.
     ro.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme-mode"],
+      attributeFilter: ["data-theme", "data-theme-mode"],
     });
     return () => ro.disconnect();
     // ctx is composed solely of stable refs/setters — never identity-changes.

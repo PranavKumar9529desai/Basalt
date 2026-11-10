@@ -174,7 +174,7 @@
   --sat-graph-edge: var(--sat-text-muted);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
-  --sat-graph-hover-ring: var(--sat-text-primary);
+  --sat-graph-hover-ring: var(--sat-graph-background);
   --sat-excalidraw-primary: var(--sat-accent-primary);
   --sat-excalidraw-primary-darker: color-mix(in srgb, var(--sat-accent-fill) 82%, #000000);
   --sat-excalidraw-primary-darkest: color-mix(in srgb, var(--sat-accent-fill) 68%, #000000);
@@ -381,7 +381,7 @@
   --sat-graph-edge: var(--sat-text-muted);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
-  --sat-graph-hover-ring: var(--sat-text-primary);
+  --sat-graph-hover-ring: var(--sat-graph-background);
   --sat-excalidraw-primary: var(--sat-accent-primary);
   --sat-syntax-keyword: var(--sat-palette-code-keyword);
   --sat-syntax-string: var(--sat-palette-code-string);

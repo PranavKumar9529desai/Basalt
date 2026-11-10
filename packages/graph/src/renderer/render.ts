@@ -51,6 +51,8 @@ export class FrameRenderer {
   private lineSizeMult = 1;
 
   private edgeColor: [number, number, number] = [0.5, 0.6, 0.78];
+  /** Hover-highlight ink: 1 on a dark canvas, less on a light one. */
+  private hoverInk = 1;
   private hoverAccent: [number, number, number] = [0.3, 0.76, 1];
   private hoverRing: [number, number, number] = [0.9, 0.93, 0.95];
 
@@ -128,6 +130,10 @@ export class FrameRenderer {
   }
   setEdgeColor(c: [number, number, number]): void {
     this.edgeColor = c;
+  }
+
+  setHoverInk(v: number): void {
+    this.hoverInk = Math.min(1, Math.max(0, v));
   }
 
   setHoverColors(
@@ -294,6 +300,7 @@ export class FrameRenderer {
       gl.uniform1f(this.progs.uEdgeHasHover, this.hasHover ? 1 : 0);
       gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
       gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);
+      gl.uniform1f(this.progs.uEdgeHoverInk, this.hoverInk);
       if (this.progs.uEdgeLineSizeMult)
         gl.uniform1f(this.progs.uEdgeLineSizeMult, this.lineSizeMult);
       gl.uniform1f(

@@ -5,6 +5,10 @@ function makeContext() {
   return {
     clearRect: vi.fn(),
     fillText: vi.fn(),
+    strokeText: vi.fn(),
+    strokeStyle: "",
+    lineWidth: 0,
+    lineJoin: "round",
     measureText: vi.fn((text: string) => ({ width: text.length * 6 })),
     font: "",
     fillStyle: "",
@@ -36,31 +40,57 @@ describe("drawOverlayLabels", () => {
     expect(ctx.fillText).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the hovered neighborhood labeled even when the graph is large", () => {
+  it("draws the focused label and suppresses a colliding neighbour", () => {
     const ctx = makeContext();
-    const positions = new Float32Array(1600 * 2);
-    const map = Array.from({ length: 1600 }, (_, i) => i);
-    const paths = map.map((i) => `note-${i}.md`);
-    positions[2] = 40;
-    positions[3] = 40;
 
     drawOverlayLabels(ctx, {
       ...base,
-      positions,
-      count: 1600,
-      map,
-      paths,
+      // Neighbour sits close enough that its label box hits the focused one.
+      positions: new Float32Array([100, 100, 104, 100]),
       hoverIndex: 0,
       neighbors: [1],
     });
 
-    // Focused label plus one neighbor: the focused label is drawn even when
-    // the graph is dense (Obsidian pins it to screen size when zoomed out).
-    expect(ctx.fillText).toHaveBeenCalledTimes(2);
-    expect(ctx.fillText).toHaveBeenCalledWith(
-      "note-1.md",
-      40,
-      expect.closeTo(40 + (8 + 5) * Math.sqrt(2), 1),
-    );
+    const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
+    expect(drawn).toContain("first-note.md");
+    // Exempting the whole hover set (not just the focused label) is what turned
+    // hovering a tag hub into a wall of overlapping filenames.
+    expect(drawn).not.toContain("second-note.md");
+  });
+
+  it("caps the hover set so a hub cannot label hundreds of neighbours", () => {
+    const ctx = makeContext();
+    const count = 200;
+    const positions = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      positions[i * 2] = 40 + i * 60;
+      positions[i * 2 + 1] = 40;
+    }
+    const map = Array.from({ length: count }, (_, i) => i);
+
+    drawOverlayLabels(ctx, {
+      ...base,
+      canvasW: 4000,
+      canvasH: 400,
+      positions,
+      count,
+      map,
+      paths: map.map((i) => `note-${i}.md`),
+      isTag: map.map(() => false),
+      sizes: Float32Array.from({ length: count }, () => 8),
+      hoverIndex: 0,
+      neighbors: map.slice(1),
+    });
+
+    expect(ctx.fillText.mock.calls.length).toBeLessThanOrEqual(25);
+  });
+
+  it("haloes each label in the canvas colour so text survives a link field", () => {
+    const ctx = makeContext();
+
+    drawOverlayLabels(ctx, { ...base, haloColor: "#fbfaff" });
+
+    expect(ctx.strokeText).toHaveBeenCalled();
+    expect(ctx.strokeStyle).toBe("#fbfaff");
   });
 });

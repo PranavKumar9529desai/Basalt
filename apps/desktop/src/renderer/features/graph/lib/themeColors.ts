@@ -15,6 +15,10 @@ export interface ThemeColors {
   tagFill: [number, number, number];
   edge: [number, number, number];
   label: string;
+  /** Canvas background as CSS, for label halos. */
+  background: string;
+  /** True when that background is light; the graph spends less ink there. */
+  light: boolean;
   hoverFill: [number, number, number];
   hoverRing: [number, number, number];
 }
@@ -34,9 +38,19 @@ export const FALLBACK_COLORS: ThemeColors = {
   tagFill: [0.54, 0.56, 0.62],
   edge: [0.45, 0.49, 0.58],
   label: "#c9d1d9",
+  background: "#101514",
+  light: false,
   hoverFill: [0.3, 0.76, 1],
   hoverRing: [0.9, 0.93, 0.95],
 };
+/** sRGB relative luminance (WCAG), from a 0..1 triple. */
+function luminance(rgb: [number, number, number]): number {
+  const [r, g, b] = rgb.map((c) =>
+    c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export function readThemeColors(): ThemeColors {
   if (typeof document === "undefined") return FALLBACK_COLORS;
   const probe = document.createElement("div");
@@ -81,6 +95,8 @@ export function readThemeColors(): ThemeColors {
     tagFill: resolve("--sat-graph-tag", "#8a8f9e"),
     edge: resolve("--sat-graph-edge", "#64748b"),
     label: resolveCss("--sat-graph-label", "#e6edf3"),
+    background: resolveCss("--sat-graph-background", "#101514"),
+    light: luminance(resolve("--sat-graph-background", "#101514")) > 0.5,
     hoverFill: resolve("--sat-graph-hover-fill", "#4cc2ff"),
     hoverRing: resolve("--sat-graph-hover-ring", "#e6edf3"),
   };

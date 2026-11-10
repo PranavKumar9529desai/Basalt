@@ -257,6 +257,10 @@ in float vFolderEdge;
 uniform float uHasHover;
 uniform vec3 uEdgeColor;
 uniform vec3 uEdgeAccent;
+// Ink budget for the hover highlight. A light canvas needs far less: the same
+// 0.85-alpha accent wash that reads as a glow on a dark background paints a
+// couple hundred links as a solid dark starburst on white.
+uniform float uHoverInk;
 out vec4 frag;
 void main() {
   // Normal edges remain clearly visible; when a node is hovered, connected
@@ -265,8 +269,8 @@ void main() {
   vec3 col = uEdgeColor;
   if (uHasHover > 0.5) {
     if (vEdgeFlag > 0.5) {
-      a = 0.85;
-      col = mix(uEdgeColor, uEdgeAccent, 0.65);
+      a = 0.85 * uHoverInk;
+      col = mix(uEdgeColor, uEdgeAccent, 0.65 * uHoverInk);
     } else {
       a = 0.04;
     }

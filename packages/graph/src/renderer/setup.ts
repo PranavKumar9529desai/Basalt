@@ -52,6 +52,7 @@ export class ProgramSet {
   readonly uEdgeColor: WebGLUniformLocation | null;
   readonly uEdgeHasHover: WebGLUniformLocation | null;
   readonly uEdgeAccent: WebGLUniformLocation | null;
+  readonly uEdgeHoverInk: WebGLUniformLocation | null;
   readonly uEdgeLineSizeMult: WebGLUniformLocation | null;
   readonly uEdgeKeep: WebGLUniformLocation | null;
   readonly uEdgePositions: WebGLUniformLocation | null;
@@ -153,6 +154,7 @@ export class ProgramSet {
     this.uEdgeColor = gl.getUniformLocation(this.progEdge, "uEdgeColor");
     this.uEdgeHasHover = gl.getUniformLocation(this.progEdge, "uHasHover");
     this.uEdgeAccent = gl.getUniformLocation(this.progEdge, "uEdgeAccent");
+    this.uEdgeHoverInk = gl.getUniformLocation(this.progEdge, "uHoverInk");
     // TexelFetch edge program only; null on the gather program (unused there).
     this.uEdgePositions = gl.getUniformLocation(this.progEdge, "uPositions");
     this.uEdgeLineSizeMult = gl.getUniformLocation(this.progEdge, "uLineSizeMult");
