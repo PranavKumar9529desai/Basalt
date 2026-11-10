@@ -292,24 +292,24 @@ impl AssetIndex {
     /// Bumps `revision` exactly once. Registering per note would bump it N
     /// times and republish the tree N times.
     pub fn rebuild_relationships(&mut self, notes: &[(&str, &FileMetadata)]) {
-        for asset in self.assets.values_mut() {
-            asset.embeds_by.clear();
-            asset.linked_by.clear();
-        }
+        self.clear_references();
         for &(path, meta) in notes {
             self.register_relationship(path, &meta.embeds, |a| &mut a.embeds_by);
             self.register_relationship(path, &meta.links, |a| &mut a.linked_by);
         }
         self.relationships_rebuilt = true;
-        self.revision = self.revision.wrapping_add(1);
     }
 
     /// Clear all embed/link relationships (call before a full re-index).
+    ///
+    /// Also drops the rebuilt marker: the lists are now empty, so a destructive
+    /// caller must not trust them until a replay runs again.
     pub fn clear_references(&mut self) {
         for asset in self.assets.values_mut() {
             asset.embeds_by.clear();
             asset.linked_by.clear();
         }
+        self.relationships_rebuilt = false;
         self.revision = self.revision.wrapping_add(1);
     }
 

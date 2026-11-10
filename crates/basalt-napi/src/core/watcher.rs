@@ -276,6 +276,12 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     crate::core::plugins::dispatch_events_async(ctx.plugins_slot.clone(), classified.plugin_events);
 }
 
+fn watcher_session_is_current(session: &VaultSession, vault_path: &str) -> bool {
+    !session.is_cancelled.load(Ordering::Relaxed)
+        && session.token.is_current()
+        && session.path.as_path() == Path::new(vault_path)
+}
+
 pub fn start_watcher_for_session(
     session: &Arc<VaultSession>,
     state: &AppState,
@@ -286,10 +292,7 @@ pub fn start_watcher_for_session(
     // vault may already have switched. Pin to the session that requested the
     // watch instead of re-resolving `state.session()`: the old path installed
     // vault A's watcher into session B when the start was delayed.
-    if session.is_cancelled.load(Ordering::Relaxed)
-        || !session.token.is_current()
-        || session.path.as_path() != Path::new(vault_path)
-    {
+    if !watcher_session_is_current(session, vault_path) {
         return Err("watcher start superseded".to_string());
     }
 
@@ -352,7 +355,7 @@ pub fn start_watcher_for_session(
 
     // The recursive registration above is slow (557ms at 25k notes); a switch
     // during it cancels this session. Do not install a dead watcher.
-    if session.is_cancelled.load(Ordering::Relaxed) || !session.token.is_current() {
+    if !watcher_session_is_current(session, vault_path) {
         return Err("watcher start superseded".to_string());
     }
 
@@ -387,5 +390,35 @@ mod tests {
         assert!(json.contains("\"needsTreeRefresh\":false"));
         assert!(json.contains("\"path\":\"notes/one.md\""));
         assert!(json.contains("\"kind\":\"deleted\""));
+    }
+
+    #[test]
+    fn watcher_start_guard_rejects_stale_or_mismatched_sessions() {
+        let source = basalt_types::GenerationSource::new(3);
+        let session = crate::core::session::VaultSession::new(
+            std::path::PathBuf::from("/vault-a"),
+            source.token(),
+        );
+
+        assert!(watcher_session_is_current(&session, "/vault-a"));
+        assert!(!watcher_session_is_current(&session, "/vault-b"));
+
+        source.bump();
+        assert!(
+            !watcher_session_is_current(&session, "/vault-a"),
+            "a superseded generation must not install a watcher"
+        );
+    }
+
+    #[test]
+    fn watcher_start_guard_rejects_a_cancelled_session() {
+        let source = basalt_types::GenerationSource::new(1);
+        let session = crate::core::session::VaultSession::new(
+            std::path::PathBuf::from("/vault-a"),
+            source.token(),
+        );
+        session.cancel();
+
+        assert!(!watcher_session_is_current(&session, "/vault-a"));
     }
 }

@@ -297,7 +297,11 @@ fn stale_generation_session_swap_is_rejected() {
     *state.session.write() = Some(Arc::clone(&old_session));
 
     // A newer generation claims the counter while this lane still holds the
-    // old token — the swap must lose.
+    // old token — the swap must lose, and it must not publish its settings.
+    state.load_vault_settings_cache(std::collections::HashMap::from([(
+        "attachmentFolderPath".to_string(),
+        serde_json::json!("_current"),
+    )]));
     state.generation_source.bump();
     let new_session = Arc::new(crate::core::session::VaultSession::new(
         std::path::PathBuf::from("/vault-new"),
@@ -306,13 +310,93 @@ fn stale_generation_session_swap_is_rejected() {
     assert!(!super::install_session_for_token(
         &state,
         &old_token,
-        new_session
+        new_session,
+        std::collections::HashMap::from([(
+            "attachmentFolderPath".to_string(),
+            serde_json::json!("_stale"),
+        )]),
     ));
 
     let installed = state.session().expect("a session stays installed");
     assert!(
         Arc::ptr_eq(&installed, &old_session),
         "stale swap must leave the old session in place"
+    );
+    assert_eq!(
+        state
+            .vault_settings
+            .read()
+            .get("attachmentFolderPath")
+            .cloned(),
+        Some(serde_json::json!("_current")),
+        "a superseded lane must not publish its vault settings"
+    );
+}
+
+#[test]
+fn current_generation_install_publishes_session_and_settings_together() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token.clone(),
+    ));
+
+    assert!(super::install_session_for_token(
+        &state,
+        &token,
+        session,
+        std::collections::HashMap::from([(
+            "attachmentFolderPath".to_string(),
+            serde_json::json!("_attachments"),
+        )]),
+    ));
+    assert!(state.session().is_ok(), "the new session is installed");
+    assert_eq!(
+        state
+            .vault_settings
+            .read()
+            .get("attachmentFolderPath")
+            .cloned(),
+        Some(serde_json::json!("_attachments"))
+    );
+}
+
+#[test]
+fn stale_generation_never_clears_the_installed_session() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token.clone(),
+    ));
+    *state.session.write() = Some(Arc::clone(&session));
+
+    state.generation_source.bump();
+    assert!(!super::clear_session_if_current(&state, &token));
+
+    let installed = state.session().expect("the session stays installed");
+    assert!(Arc::ptr_eq(&installed, &session));
+}
+
+#[test]
+fn current_generation_clears_the_session_and_its_settings_cache() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    *state.session.write() = Some(Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault"),
+        token.clone(),
+    )));
+    state.load_vault_settings_cache(std::collections::HashMap::from([(
+        "attachmentFolderPath".to_string(),
+        serde_json::json!("_attachments"),
+    )]));
+
+    assert!(super::clear_session_if_current(&state, &token));
+    assert!(state.session().is_err(), "no vault remains active");
+    assert!(
+        state.vault_settings.read().is_empty(),
+        "stale vault-tier settings must not outlive the session"
     );
 }
 

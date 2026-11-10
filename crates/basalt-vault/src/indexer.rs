@@ -427,6 +427,9 @@ pub fn apply_incremental_updates(
 /// file missing from the index is upserted (metadata-only, no content
 /// hashing) and every indexed asset whose file is gone is removed.
 /// Returns `(added, removed)` vault-relative paths, both sorted.
+/// Also replays asset relationships from note metadata: the rows it adds have
+/// no reverse references otherwise (warm boot hydrates notes before assets),
+/// and every asset would audit as an orphan.
 /// Pure vault mutation, no disk writes — the caller decides whether the
 /// change needs a tree republish.
 pub fn reconcile_assets(
@@ -455,6 +458,11 @@ pub fn reconcile_assets(
     for path in &removed {
         vault.asset_index.remove(path);
     }
+    // `reconcile_assets` mutates the asset rows, so their reverse references
+    // must be re-derived here. Keeping this step inside the function that owns
+    // the rows is what stops a caller forgetting it and reporting every asset
+    // as an orphan.
+    vault.rebuild_asset_relationships();
     (added, removed)
 }
 
@@ -490,12 +498,7 @@ pub fn reconcile_assets_from_disk(
             disk_files.insert(rel);
         }
     }
-    let (added, removed) = reconcile_assets(vault, vault_root, &disk_files);
-    // The warm path hydrates notes from redb without their relationships and
-    // then re-adds every asset here; replay them so `audit()` is truthful and
-    // destructive cleanup can never treat referenced attachments as orphans.
-    vault.rebuild_asset_relationships();
-    (added, removed)
+    reconcile_assets(vault, vault_root, &disk_files)
 }
 
 /// Sync incremental note changes and deletions, keyed by canonical relative paths.

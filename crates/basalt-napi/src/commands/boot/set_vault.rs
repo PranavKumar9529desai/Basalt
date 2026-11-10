@@ -115,17 +115,21 @@ async fn perform_set_vault(
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
-    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): load for the new
-    // session; failure degrades to app-tier values.
-    if let Some(db) = new_session.current_workspace_db() {
+    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read them into a
+    // local map; failure degrades to app-tier values. Written to the
+    // process-wide cache only after the swap wins — a superseded switch must
+    // not leave the installed vault reading the other vault's settings.
+    let vault_settings = if let Some(db) = new_session.current_workspace_db() {
         match db.load_vault_settings() {
-            Ok(map) => state.load_vault_settings_cache(map),
+            Ok(map) => map,
             Err(error) => {
                 eprintln!("[vault_settings] load failed: {error}");
-                state.clear_vault_settings_cache();
+                Default::default()
             }
         }
-    }
+    } else {
+        Default::default()
+    };
 
     // 2. Disarm previous session's watcher so no stale file-change events emit
     if let Some(old) = state.session.read().as_ref() {
@@ -134,7 +138,7 @@ async fn perform_set_vault(
 
     // 3. Atomic pointer swap — gated on the generation: a concurrent newer
     // switch must win, and this lane's session is dropped on mismatch.
-    if !super::install_session_for_token(state, token, new_session.clone()) {
+    if !super::install_session_for_token(state, token, new_session.clone(), vault_settings) {
         return Err(AppError::Other("vault switch superseded".to_string()));
     }
     update_last_vault(app, &vault_path);

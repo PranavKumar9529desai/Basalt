@@ -183,6 +183,20 @@ fn rebuild_relationships_replays_metadata_and_bumps_revision_once() {
 }
 
 #[test]
+fn clear_references_resets_the_rebuilt_marker() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("a.png"));
+    idx.rebuild_relationships(&[]);
+    assert!(idx.relationships_rebuilt());
+
+    idx.clear_references();
+    assert!(
+        !idx.relationships_rebuilt(),
+        "empty lists must not count as a completed replay"
+    );
+}
+
+#[test]
 fn test_audit_report() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("orphan.png")); // orphan

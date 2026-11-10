@@ -237,22 +237,47 @@ pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {
 #[path = "boot_tests.rs"]
 pub(crate) mod tests;
 
-/// Compare-and-swap the active session under its write guard.
+/// Drop the active session only while `token` still names the live generation.
+///
+/// The no-vault branches are a session swap to `None`; like the install path
+/// they must not run for a lane a vault switch has already superseded. The
+/// settings cache is wiped under the same guard so a switch cannot install and
+/// load its settings between the clear and the wipe.
+pub(super) fn clear_session_if_current(
+    state: &AppState,
+    token: &basalt_types::GenerationToken,
+) -> bool {
+    let mut slot = state.session.write();
+    if token.is_stale() {
+        return false;
+    }
+    *slot = None;
+    state.clear_vault_settings_cache();
+    true
+}
+
+/// Compare-and-swap the active session under its write guard, publishing the
+/// session's vault-tier settings in the same critical section.
 ///
 /// A boot / vault-switch lane that lost the generation race must never install
 /// its session: the swap is the last destructive step and would replace the
 /// newer vault's session with a stale one. On mismatch the new session is
-/// dropped and the previously installed session stays in place.
+/// dropped and the previously installed session stays in place. The settings
+/// are written while the slot is still held, so a later switch either happens
+/// first (our token is stale, nothing is written) or after us (it overwrites
+/// the cache with its own values).
 pub(super) fn install_session_for_token(
     state: &AppState,
     token: &basalt_types::GenerationToken,
     new_session: Arc<crate::core::session::VaultSession>,
+    vault_settings: std::collections::HashMap<String, serde_json::Value>,
 ) -> bool {
     let mut slot = state.session.write();
     if token.is_stale() || new_session.token != *token {
         return false;
     }
     *slot = Some(new_session);
+    state.load_vault_settings_cache(vault_settings);
     true
 }
 

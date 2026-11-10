@@ -58,9 +58,10 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 .unwrap_or(p)
         }
         None => {
-            *state.session.write() = None;
-            state.clear_workspace_db();
-            state.clear_vault_settings_cache();
+            if !super::clear_session_if_current(state, &token) {
+                phase(&mut timings, "rust:boot_total", boot_start);
+                return Ok(superseded_boot(timings));
+            }
             // No loader lane exists for a no-vault boot, so the pipeline
             // settles the stage itself (ADR-054): readiness = this result.
             let result = BootResult {
@@ -90,8 +91,10 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
 
     let root = PathBuf::from(&vault_path);
     if !root.is_dir() {
-        *state.session.write() = None;
-        state.clear_vault_settings_cache();
+        if !super::clear_session_if_current(state, &token) {
+            phase(&mut timings, "rust:boot_total", boot_start);
+            return Ok(superseded_boot(timings));
+        }
         // Same no-loader-lane settle as the config branch above.
         let result = BootResult {
             vault_path: None,
@@ -114,22 +117,25 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
-    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): cache them for the
-    // session; a failure degrades to app-tier values, never to an error boot.
-    if let Some(db) = session.current_workspace_db() {
+    // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read them into a
+    // local map for the new session; a failure degrades to app-tier values,
+    // never to an error boot. The process-wide cache is written only after the
+    // session swap wins — a superseded lane must not leave the installed
+    // vault reading the other vault's settings.
+    let vault_settings = if let Some(db) = session.current_workspace_db() {
         match db.load_vault_settings() {
-            Ok(map) => state.load_vault_settings_cache(map),
+            Ok(map) => map,
             Err(error) => {
                 eprintln!("[vault_settings] load failed: {error}");
-                state.clear_vault_settings_cache();
+                Default::default()
             }
         }
     } else {
-        state.clear_vault_settings_cache();
-    }
+        Default::default()
+    };
     phase(&mut timings, "rust:workspace_db_open", t);
 
-    if !super::install_session_for_token(state, &token, Arc::clone(&session)) {
+    if !super::install_session_for_token(state, &token, Arc::clone(&session), vault_settings) {
         phase(&mut timings, "rust:boot_total", boot_start);
         return Ok(superseded_boot(timings));
     }
