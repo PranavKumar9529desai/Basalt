@@ -158,6 +158,11 @@ impl AssetIndex {
         }
 
         self.assets.insert(path, info);
+        // A new/updated row starts with no reverse references, so the marker
+        // must drop until a replay runs against it. Removal does not need this:
+        // deleting a row cannot invalidate another row's references, and a
+        // later re-add goes through this path.
+        self.relationships_rebuilt = false;
         self.revision = self.revision.wrapping_add(1);
     }
 
