@@ -37,6 +37,19 @@ fn remove_sorted_vec(vec: &mut Vec<NodeId>, id: NodeId) {
     }
 }
 
+/// Drop `source` from `target`'s reverse list, removing the entry entirely when
+/// it becomes empty. A from-scratch graph never keeps an empty reverse list, so
+/// this keeps incremental deletions equal to a rebuild.
+fn remove_back_link(back_links: &mut HashMap<NodeId, Vec<NodeId>>, target: NodeId, source: NodeId) {
+    let Some(sources) = back_links.get_mut(&target) else {
+        return;
+    };
+    remove_sorted_vec(sources, source);
+    if sources.is_empty() {
+        back_links.remove(&target);
+    }
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct NoteGraph {
     /// Note → sorted link/embed/tag targets.
@@ -66,9 +79,7 @@ impl NoteGraph {
         // and clean each target's back_links to us.
         let had_old_links = if let Some(old_links) = self.forward_links.get(&doc_id) {
             for &link_id in old_links {
-                if let Some(back_links) = self.back_links.get_mut(&link_id) {
-                    remove_sorted_vec(back_links, doc_id);
-                }
+                remove_back_link(&mut self.back_links, link_id, doc_id);
             }
             true
         } else {
@@ -140,9 +151,7 @@ impl NoteGraph {
             // and unlink it from each target's reverse list.
             if let Some(links) = self.forward_links.remove(&doc_id) {
                 for link_id in links {
-                    if let Some(back_links) = self.back_links.get_mut(&link_id) {
-                        remove_sorted_vec(back_links, doc_id);
-                    }
+                    remove_back_link(&mut self.back_links, link_id, doc_id);
                 }
             }
 
@@ -293,9 +302,10 @@ mod tests {
         // Remove document B
         graph.remove_note("b.md", &mut arena);
 
-        // B's own outgoing edges are gone.
+        // B's own outgoing edges are gone; the entry may vanish entirely once
+        // its reverse list is empty.
         assert!(graph.get_forward_links(id_b).is_none());
-        assert!(!graph.get_back_links(id_c).unwrap().contains(&id_b));
+        assert!(!graph.get_back_links(id_c).unwrap_or(&[]).contains(&id_b));
 
         // Incoming edges are kept so re-adding B restores it with backlinks;
         // the arena never recycles the id.
@@ -303,64 +313,103 @@ mod tests {
         assert!(graph.get_back_links(id_b).unwrap().contains(&id_a));
     }
 
-    /// Incremental delete → re-add must equal a graph rebuilt from the same
-    /// metadata: the incoming edges from other notes are never touched, and
-    /// the re-added note restores its own forward/back edges.
+    /// Full graph state keyed by path: forward edges, back edges, tag nodes.
+    /// Comparing paths (not arena ids) makes two independently built arenas
+    /// comparable.
+    fn graph_view(
+        graph: &NoteGraph,
+        arena: &StringArena,
+    ) -> (
+        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+        std::collections::BTreeSet<String>,
+    ) {
+        let name = |id: NodeId| arena.get_string(id).expect("graph id is interned").clone();
+        let forward = graph
+            .forward_links
+            .iter()
+            .map(|(&src, targets)| (name(src), targets.iter().map(|&t| name(t)).collect()))
+            .collect();
+        let back = graph
+            .back_links
+            .iter()
+            .map(|(&target, sources)| (name(target), sources.iter().map(|&s| name(s)).collect()))
+            .collect();
+        let tags = graph.tag_nodes.iter().map(|&id| name(id)).collect();
+        (forward, back, tags)
+    }
+
+    fn note_meta(links: &[&str], tags: &[&str]) -> FileMetadata {
+        let mut meta = FileMetadata::new();
+        meta.links = links
+            .iter()
+            .map(|s| basalt_types::CompactString::from(*s))
+            .collect::<Vec<_>>()
+            .into();
+        meta.tags = tags
+            .iter()
+            .map(|s| basalt_types::CompactString::from(*s))
+            .collect::<Vec<_>>()
+            .into();
+        meta
+    }
+
+    /// The contract is `incremental ≡ rebuild from scratch` over the whole
+    /// `forward_links` and `back_links` maps plus `tag_nodes`, not just a few
+    /// per-node lists. Covers multi-step delete/re-add, duplicate links, a link
+    /// to a never-existent note, tags carried only by a deleted note, and a
+    /// source deleted after its target.
     #[test]
-    fn remove_then_readd_matches_full_rebuild() {
-        let a_meta = FileMetadata {
-            links: vec!["b.md".into()].into(),
-            ..FileMetadata::new()
-        };
-        let b_meta = FileMetadata {
-            links: vec!["a.md".into()].into(),
-            ..FileMetadata::new()
-        };
-        let c_meta = FileMetadata {
-            links: vec!["b.md".into()].into(),
-            ..FileMetadata::new()
-        };
+    fn incremental_history_matches_a_full_rebuild() {
+        let a_initial = note_meta(&["b.md", "ghost.md"], &[]);
+        let a_final = note_meta(&[], &[]);
+        // Duplicate link and a tag only this note carries.
+        let b_meta = note_meta(&["a.md", "a.md", "ghost.md"], &["topic/only-b"]);
+        let c_meta = note_meta(&["b.md"], &[]);
+        let d_meta = note_meta(&["b.md"], &[]);
+        let t_meta = note_meta(&[], &["only-t"]);
 
         let mut incremental = NoteGraph::new();
-        let mut incremental_arena = StringArena::new();
-        incremental.add_note("a.md", &a_meta, &mut incremental_arena);
-        incremental.add_note("c.md", &c_meta, &mut incremental_arena);
-        incremental.add_note("b.md", &b_meta, &mut incremental_arena);
-        incremental.remove_note("b.md", &mut incremental_arena);
-        incremental.add_note("b.md", &b_meta, &mut incremental_arena);
+        let mut inc_arena = StringArena::new();
+        incremental.add_note("a.md", &a_initial, &mut inc_arena);
+        incremental.add_note("b.md", &b_meta, &mut inc_arena);
+        incremental.add_note("c.md", &c_meta, &mut inc_arena);
+        incremental.add_note("d.md", &d_meta, &mut inc_arena);
+        incremental.add_note("t.md", &t_meta, &mut inc_arena);
 
+        // Delete -> re-add the target (the original bug), then repeat after a
+        // source update that drops its links.
+        incremental.remove_note("b.md", &mut inc_arena);
+        incremental.add_note("b.md", &b_meta, &mut inc_arena);
+        incremental.add_note("a.md", &a_final, &mut inc_arena);
+        incremental.remove_note("b.md", &mut inc_arena);
+        incremental.add_note("b.md", &b_meta, &mut inc_arena);
+        // A source deleted after its target, and a tag only a deleted note had.
+        incremental.remove_note("d.md", &mut inc_arena);
+        incremental.remove_note("t.md", &mut inc_arena);
+
+        // A from-scratch graph built from the final live metadata (a, b, c).
         let mut rebuilt = NoteGraph::new();
         let mut rebuilt_arena = StringArena::new();
-        rebuilt.add_note("a.md", &a_meta, &mut rebuilt_arena);
-        rebuilt.add_note("c.md", &c_meta, &mut rebuilt_arena);
+        rebuilt.add_note("a.md", &a_final, &mut rebuilt_arena);
         rebuilt.add_note("b.md", &b_meta, &mut rebuilt_arena);
+        rebuilt.add_note("c.md", &c_meta, &mut rebuilt_arena);
 
-        fn edges(graph: &NoteGraph, arena: &StringArena, path: &str) -> (Vec<String>, Vec<String>) {
-            let id = arena.get_id(path).expect("note is interned");
-            let names = |ids: Option<&[NodeId]>| -> Vec<String> {
-                ids.unwrap_or_default()
-                    .iter()
-                    .map(|id| {
-                        arena
-                            .get_string(*id)
-                            .expect("link target is interned")
-                            .clone()
-                    })
-                    .collect()
-            };
-            (
-                names(graph.get_forward_links(id)),
-                names(graph.get_back_links(id)),
-            )
-        }
+        assert_eq!(
+            graph_view(&incremental, &inc_arena),
+            graph_view(&rebuilt, &rebuilt_arena),
+            "incremental history diverged from a full rebuild"
+        );
 
+        // Deleting every note must leave what a rebuild from no notes would:
+        // no forward or back entries (not even empty leftovers) and no tags.
         for path in ["a.md", "b.md", "c.md"] {
-            assert_eq!(
-                edges(&incremental, &incremental_arena, path),
-                edges(&rebuilt, &rebuilt_arena, path),
-                "incremental delete/readd diverged from a full rebuild for {path}"
-            );
+            incremental.remove_note(path, &mut inc_arena);
         }
+        let (forward, back, tags) = graph_view(&incremental, &inc_arena);
+        assert!(forward.is_empty(), "forward leftovers: {forward:?}");
+        assert!(back.is_empty(), "back leftovers: {back:?}");
+        assert!(tags.is_empty(), "tag leftovers: {tags:?}");
     }
 
     #[test]
