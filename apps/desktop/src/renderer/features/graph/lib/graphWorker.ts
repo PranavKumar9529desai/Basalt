@@ -14,6 +14,7 @@
 // `import type`, which the compiler erases.
 import init from "../components/graph_sim.wasm?init";
 import type { GraphFrame } from "../types";
+import { centerGravity, linkStrength, repelForce } from "./forces";
 
 type GraphExports = {
   graph_alloc_edges(capacity: number): number;
@@ -167,10 +168,10 @@ self.onmessage = async (
       ex!.graph_reheat();
       start();
     } else if (data.action === "setParams") {
-      const repel = 1000 * Math.pow(Math.max(0, data.repelStrength) / 10, 3);
+      const repel = repelForce(data.repelStrength);
       const dist = Math.max(10, data.linkDistance);
-      const strength = Math.max(0, data.linkStrength);
-      const gravity = Math.max(0, data.centerStrength) * 0.5;
+      const strength = linkStrength(data.linkStrength);
+      const gravity = centerGravity(data.centerStrength);
       ex!.graph_set_params(repel, dist, strength, gravity);
       start();
     }

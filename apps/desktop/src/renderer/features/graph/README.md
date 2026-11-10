@@ -64,7 +64,9 @@ flowchart TD
 | **Label Size** | $\text{fontSize} = (14 + c/4)\sqrt{\text{scale}}$, pinned to screen size while hovered and zoomed out | `labels.ts` (Obsidian `getTextStyle` + `a.scale = 1/√scale`) |
 | **Label Offset** | $y = \text{nodeY} + (c + 5)\sqrt{\text{scale}} + (\text{isHovered} \,?\, 15 : 0)$ | `labels.ts` (Obsidian `(c + 5)·f`) |
 | **Arrow Fade** | $\alpha = \text{clamp}(2(\text{scale} - 0.3), 0, 1)$ — arrows only | `render.ts` (Obsidian ramps `arrow.alpha`, never `line.alpha`) |
-| **Coulomb Repulsion** | $1000 \times (\text{repel} / 10)^3$ | `sim.ts` & `force_graph.rs` |
+| **Force Sliders** | exponential: $c_0(p, 0.01) = (0.01^{1-p} - 0.01)/0.99$ (Obsidian `entry.js:166960`) | `lib/forces.ts` |
+| **Centre Gravity** | $c_0(0.52, 0.01) \approx 0.1$ at the default slider (Obsidian's default centre force) | `lib/forces.ts` |
+| **Coulomb Repulsion** | $1000 \times (\text{repel} / 10)^3$ — equal to Obsidian's $\text{repel}^3$ up to that constant | `lib/forces.ts` |
 | **Spring Rest Length** | $250.0\text{px}$ | `sim.ts` & `params.rs` |
 | **Spring Stiffness** | $1.0$ | `sim.ts` & `params.rs` |
 | **Center Gravity** | $0.005$ | `sim.ts` & `params.rs` |
@@ -92,3 +94,18 @@ the camera is merely easing: with a 15%/frame ease the flag stays true for ~0.5s
 after each notch and would starve the sim. Held keys and a released-pan glide
 arm the same clock each frame (they are gestures too), and links are subsampled
 only while that clock is live — the resting frame always draws all of them.
+
+---
+
+## 5. Dragging a node
+
+A drag pins one body (`sim.pin`) and reheats every move, so the physics runs
+around the pointer. Two things make it feel immediate at 25k:
+
+- the pinned position is written into the sim's **state texture** on each move
+  (`sim.setPosition`). The scene samples that texture, not the CPU mirror, and a
+  step costs ~140 ms, so without the write the node only moves once per step.
+- every way a drag can end (`pointerup`, the pointer leaving the canvas, window
+  blur) goes through one `endDrag`: unpin, reheat, clear. A pin that outlives its
+  gesture parks that node at the drop point forever and the layout can never
+  relax around it again.

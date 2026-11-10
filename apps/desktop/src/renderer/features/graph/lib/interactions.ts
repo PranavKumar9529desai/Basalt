@@ -110,6 +110,24 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
 
   let dragRaf = 0;
   let pendingPin: { index: number; x: number; y: number } | null = null;
+  /** Release the pin however a drag ends. A pin that outlives its gesture holds
+   *  that node at the drop point forever — the layout can never relax around it
+   *  again, which is exactly the "node stays out there, graph looks stopped"
+   *  symptom. `pointerup`, `mouseleave` and window blur all route through here. */
+  const endDrag = () => {
+    // A press that never moved is a click: release the (never taken) pin but
+    // leave the settled simulation alone — reheating would re-run the whole
+    // cooling schedule for nothing.
+    const moved = ctx.drag.current?.moved ?? false;
+    if (ctx.sim.current) {
+      ctx.sim.current.unpin();
+      if (moved) ctx.sim.current.reheat();
+    } else if (moved) {
+      ctx.worker.current?.postMessage({ action: "unpin" });
+    }
+    ctx.drag.current = null;
+    ctx.dirty.current = true;
+  };
   const flushDragPin = () => {
     dragRaf = 0;
     if (pendingPin) {
@@ -369,6 +387,12 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
       }
       if (ctx.sim.current) {
         ctx.sim.current.pin(dragIdx, wx, wy);
+        // The scene samples the sim's state texture, not this CPU mirror, so
+        // the pinned position has to land there to appear now. A step costs
+        // ~140 ms at 25k; without this the node only moves once per step and
+        // reads as frozen. The integrate pass forces the same position on the
+        // next step, so this is a visual write, not a second source of truth.
+        ctx.sim.current.setPosition(dragIdx, wx, wy);
         ctx.sim.current.reheat();
         ctx.dirty.current = true;
       } else {
@@ -433,13 +457,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
           ctx.openNote.current(title);
         }
       }
-      if (ctx.sim.current) {
-        ctx.sim.current.unpin();
-        if (moved) ctx.sim.current.reheat();
-      } else if (moved) {
-        ctx.worker.current?.postMessage({ action: "unpin" });
-      }
-      ctx.drag.current = null;
+      endDrag();
     }
     if (ctx.pan.current) {
       ctx.panVelocity.current = { x: panVx, y: panVy };
@@ -470,6 +488,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   const onBlur = () => {
     clearCameraKeys(ctx.keys.current);
     ctx.panVelocity.current = { x: 0, y: 0 };
+    if (ctx.drag.current) endDrag();
   };
   const onLeave = () => {
     cachedRect = null;
@@ -489,6 +508,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     ctx.pan.current = null;
     ctx.drag.current = null;
     ctx.panVelocity.current = { x: 0, y: 0 };
+    endDrag();
   };
 
   // Right-click a node -> context menu (Open / Open in New Tab / Center / Local).

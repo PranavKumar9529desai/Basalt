@@ -7,6 +7,7 @@ import { buildVisible } from "../../lib/filters";
 import { buildSubset, localSubset } from "../../lib/localGraph";
 import { buildColorArray } from "../../lib/themeColors";
 import { layoutKey, loadLayout, saveLayout } from "../../lib/layoutCache";
+import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 import { buildLayoutSeed } from "../../lib/layoutSeed";
 import { buildColorContext } from "./theme";
 
@@ -122,10 +123,10 @@ export function initRebuild(ctx: EngineContext): void {
 
     if (!ctx.syntheticRef.current) {
       if (ctx.simRef.current) {
-        const repel = 1000 * Math.pow(Math.max(0, c.repelStrength ?? 10) / 10, 3);
+        const repel = repelForce(c.repelStrength ?? 10);
         const dist = Math.max(10, c.linkDistance ?? 250);
-        const strength = Math.max(0, c.linkStrength ?? 1);
-        const gravity = Math.max(0, c.centerStrength ?? 0.52) * 0.5;
+        const strength = linkStrength(c.linkStrength ?? 1);
+        const gravity = centerGravity(c.centerStrength ?? 0.52);
         ctx.simRef.current.updateParams({
           repulsion: repel,
           springLength: dist,

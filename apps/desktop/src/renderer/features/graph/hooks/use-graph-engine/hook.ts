@@ -17,6 +17,7 @@ import { bindInteractions } from "./bindEvents";
 import { startDrawLoop } from "./draw";
 import { setRecolor, useThemeObserver } from "./theme";
 import { registerGraphBenchHandle } from "../../lib/benchState";
+import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 
 export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   // Every ctx member is a stable ref/setter; the callbacks and effect below
@@ -96,10 +97,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       centerStrength: number;
     }) => {
       if (ctx.simRef.current) {
-        const repel = 1000 * Math.pow(Math.max(0, forces.repelStrength) / 10, 3);
+        const repel = repelForce(forces.repelStrength);
         const dist = Math.max(10, forces.linkDistance);
-        const strength = Math.max(0, forces.linkStrength);
-        const gravity = Math.max(0, forces.centerStrength) * 0.5;
+        const strength = linkStrength(forces.linkStrength);
+        const gravity = centerGravity(forces.centerStrength);
         ctx.simRef.current.updateParams({
           repulsion: repel,
           springLength: dist,
