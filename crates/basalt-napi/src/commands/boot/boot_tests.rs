@@ -363,6 +363,72 @@ fn current_generation_install_publishes_session_and_settings_together() {
 }
 
 #[test]
+fn superseded_switch_does_not_cancel_the_live_session() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let previous = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-a"),
+        token.clone(),
+    ));
+    *state.session.write() = Some(Arc::clone(&previous));
+
+    state.generation_source.bump();
+    let new_session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-b"),
+        token.clone(),
+    ));
+    assert!(!super::install_switch_session(
+        &state,
+        &token,
+        new_session,
+        Some(Arc::clone(&previous)),
+        Default::default(),
+    ));
+
+    assert!(
+        !previous
+            .is_cancelled
+            .load(std::sync::atomic::Ordering::Relaxed),
+        "a losing switch must not cancel the surviving session"
+    );
+    assert!(Arc::ptr_eq(&state.session().unwrap(), &previous));
+}
+
+#[test]
+fn winning_switch_cancels_the_session_it_replaced() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    let previous = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-a"),
+        token.clone(),
+    ));
+    *state.session.write() = Some(Arc::clone(&previous));
+
+    let new_session = Arc::new(crate::core::session::VaultSession::new(
+        std::path::PathBuf::from("/vault-b"),
+        token.clone(),
+    ));
+    assert!(super::install_switch_session(
+        &state,
+        &token,
+        new_session,
+        Some(Arc::clone(&previous)),
+        Default::default(),
+    ));
+
+    assert!(
+        previous
+            .is_cancelled
+            .load(std::sync::atomic::Ordering::Relaxed),
+        "the replaced session's watcher must be disarmed"
+    );
+    assert_eq!(
+        state.session().unwrap().path,
+        std::path::PathBuf::from("/vault-b")
+    );
+}
+
+#[test]
 fn stale_generation_never_clears_the_installed_session() {
     let state = AppState::default();
     let token = state.generation_token();

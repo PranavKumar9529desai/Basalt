@@ -281,6 +281,25 @@ pub(super) fn install_session_for_token(
     true
 }
 
+/// Install a vault-switch session and disarm the session it replaced, but only
+/// when the swap wins. A superseded switch must not cancel the survivor: that
+/// would leave the live vault without its watcher or cancel flag.
+pub(super) fn install_switch_session(
+    state: &AppState,
+    token: &basalt_types::GenerationToken,
+    new_session: Arc<crate::core::session::VaultSession>,
+    previous: Option<Arc<crate::core::session::VaultSession>>,
+    vault_settings: std::collections::HashMap<String, serde_json::Value>,
+) -> bool {
+    if !install_session_for_token(state, token, new_session, vault_settings) {
+        return false;
+    }
+    if let Some(previous) = previous {
+        previous.cancel();
+    }
+    true
+}
+
 /// Create a new vault folder with an initial note and immediately set it as the active vault.
 pub async fn create_new_vault(
     parent_path: String,

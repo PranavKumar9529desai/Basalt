@@ -131,14 +131,14 @@ async fn perform_set_vault(
         Default::default()
     };
 
-    // 2. Disarm previous session's watcher so no stale file-change events emit
-    if let Some(old) = state.session.read().as_ref() {
-        old.cancel();
-    }
+    // 2. Capture the session this switch would replace. It is disarmed only
+    // after the swap below wins: cancelling a superseded lane's predecessor
+    // would leave the surviving session without its watcher.
+    let previous = state.session.read().clone();
 
     // 3. Atomic pointer swap — gated on the generation: a concurrent newer
     // switch must win, and this lane's session is dropped on mismatch.
-    if !super::install_session_for_token(state, token, new_session.clone(), vault_settings) {
+    if !super::install_switch_session(state, token, new_session.clone(), previous, vault_settings) {
         return Err(AppError::Other("vault switch superseded".to_string()));
     }
     update_last_vault(app, &vault_path);
