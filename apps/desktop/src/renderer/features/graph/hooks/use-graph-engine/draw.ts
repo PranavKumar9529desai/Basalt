@@ -18,7 +18,7 @@ import {
   buildArrows,
   toWorld,
 } from "../../lib/geometry";
-import { advanceCamera, project } from "./camera";
+import { advanceCamera, open, project } from "./camera";
 
 export function shouldSyncLivePositions(
   scale: number,
@@ -142,7 +142,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     // hover, resize, or rebuild.
     if (count === 0 || !ctx.dirtyRef.current) return;
 
-    if (!ctx.viewRef.current.fitted) ctx.fitRef.current();
+    if (!ctx.viewRef.current.placed) open(ctx);
     const v = ctx.viewRef.current;
     const sim = ctx.simRef.current;
     const hovered = ctx.hoverRef.current >= 0;

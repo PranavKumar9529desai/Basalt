@@ -11,6 +11,7 @@ import {
   MIN_SCALE,
   centerView,
   fitView,
+  openView,
   toScreen,
 } from "../../lib/geometry";
 
@@ -51,6 +52,14 @@ export function project(
 function syncCameraMotion(ctx: EngineContext): void {
   const v = ctx.viewRef.current;
   ctx.cameraMotionRef.current = createCameraMotion(v);
+}
+
+/** Adopt a just-computed view: mark the camera resolved, mirror it as the
+ *  motion target, and repaint. Every view-setting function ends here. */
+function commitView(ctx: EngineContext): void {
+  ctx.viewRef.current.placed = true;
+  syncCameraMotion(ctx);
+  ctx.dirtyRef.current = true;
 }
 
 /**
@@ -234,9 +243,7 @@ export function fit(ctx: EngineContext): void {
     width,
     height,
   );
-  ctx.viewRef.current.fitted = true;
-  syncCameraMotion(ctx);
-  ctx.dirtyRef.current = true;
+  commitView(ctx);
 }
 /** Fly the camera to a node (snap): center it and zoom to a readable scale. */
 function centerOn(ctx: EngineContext, full: number): void {
@@ -254,11 +261,24 @@ function centerOn(ctx: EngineContext, full: number): void {
     width,
     height,
   );
-  syncCameraMotion(ctx);
-  ctx.dirtyRef.current = true;
+  commitView(ctx);
 }
 
-/** Wire the stable call-throughs (`fitRef`/`centerOnRef`) to the fns above. */
+/**
+ * First frame of a graph with no remembered camera: unit scale, layout centre
+ * on screen (Obsidian's `setScale(1)` + `resetPan`). Deliberately not a fit —
+ * see `OPEN_SCALE`.
+ */
+export function open(ctx: EngineContext): void {
+  const canvas = ctx.glRef.current;
+  const width = canvas?.clientWidth ?? 0;
+  const height = canvas?.clientHeight ?? 0;
+  if (width <= 0 || height <= 0) return;
+  openView(ctx.viewRef.current, width, height);
+  commitView(ctx);
+}
+
+/** Wire the stable call-throughs (`fitRef`/`centerOnRef`). */
 export function initCamera(ctx: EngineContext): void {
   ctx.fitRef.current = () => fit(ctx);
   ctx.centerOnRef.current = (full: number) => centerOn(ctx, full);

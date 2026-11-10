@@ -106,10 +106,10 @@ export function Graph({ tab }: ViewProps) {
       });
       if (saved.camera) {
         if (saved.camera.scale > MIN_SCALE * 1.5) {
-          viewRef.current = { ...saved.camera, fitted: true };
+          viewRef.current = { ...saved.camera, placed: true };
           syncCamera();
         } else {
-          viewRef.current.fitted = false;
+          viewRef.current.placed = false;
         }
       }
     },

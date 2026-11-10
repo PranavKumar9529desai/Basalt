@@ -58,7 +58,7 @@ function makeContext(sim: SimStub): InteractionsContext {
   };
   return {
     canvas: makeCanvas(),
-    view: { current: { scale: 1, ox: 0, oy: 0, fitted: true } },
+    view: { current: { scale: 1, ox: 0, oy: 0, placed: true } },
     cameraMotion: { current: null },
     frame: { current: frame },
     drag: { current: null },

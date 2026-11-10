@@ -30,7 +30,7 @@ export function buildPersistedState(
     colorGroups: values.colorGroups,
     controlsOpen: values.controlsOpen,
     camera:
-      camera.fitted && !isDefaultCamera(camera)
+      camera.placed && !isDefaultCamera(camera)
         ? { scale: camera.scale, ox: camera.ox, oy: camera.oy }
         : undefined,
     nodeSizeMult: values.nodeSizeMult,
@@ -49,7 +49,7 @@ export function buildPersistedState(
 /** Restore a saved snapshot: applies state + camera, then bridges readiness. */
 export function usePersistedGraphState(
   tabPath: string,
-  viewRef: Ref<ViewTransform & { fitted: boolean }>,
+  viewRef: Ref<ViewTransform & { placed: boolean }>,
   onRestore: (saved: PersistedGraphState) => void,
   onSave: (tabPath: string, state: unknown | null) => void,
   onRead: (tabPath: string) => unknown,

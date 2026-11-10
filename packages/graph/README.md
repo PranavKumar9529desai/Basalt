@@ -173,8 +173,9 @@ exception: `setInteracting(true)` lowers `uEdgeKeep` to
 — because at fit zoom a 25k vault is ~180k alpha-blended quads, more fill than
 the whole sim step, and nobody reads individual links while the view moves. The
 count is 1 again the frame the gesture ends. Arrow triangles are ~10px, always
-emit real clip coords (the rasterizer clips them), and fade out with
-`clamp(2·(scale − 0.3), 0, 1)` — the arrow-only fade Obsidian applies.
+emit real clip coords (the rasterizer clips them), fade out with
+`clamp(2·(scale − 0.3), 0, 1)` — the arrow-only fade Obsidian applies — and take
+their hue from the theme's link colour (`setArrowColor`), never a literal.
 
 ## Hover / highlight model
 

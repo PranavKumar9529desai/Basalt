@@ -361,11 +361,13 @@ export class FrameRenderer {
       gl.uniform2f(this.progs.uArrowRes, this.cssW, this.cssH);
       gl.uniform1f(this.progs.uArrowScale, v.scale);
       gl.uniform2f(this.progs.uArrowOffset, v.ox, v.oy);
+      // Arrowheads share the link hue: Obsidian has a separate `color-arrow`
+      // token, but ours is the same theme input until that token exists.
       gl.uniform4f(
         this.progs.uArrowColor,
-        0.47,
-        this.hasHover ? 0.78 : 0.55,
-        this.hasHover ? 1.0 : 0.67,
+        this.edgeColor[0],
+        this.edgeColor[1],
+        this.edgeColor[2],
         arrowAlpha,
       );
       if (this.progs.arrowTexelFetch) {

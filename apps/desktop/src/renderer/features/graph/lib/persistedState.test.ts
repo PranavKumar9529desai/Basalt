@@ -30,20 +30,20 @@ const mockValues: PersistenceValues = {
 };
 
 describe("buildPersistedState", () => {
-  it("omits camera when not fitted (uninitialized dummy camera)", () => {
-    const camera = { scale: 1, ox: 0, oy: 0, fitted: false };
+  it("omits camera when not placed (uninitialized dummy camera)", () => {
+    const camera = { scale: 1, ox: 0, oy: 0, placed: false };
     const state = buildPersistedState(mockValues, camera);
     expect(state.camera).toBeUndefined();
   });
 
-  it("omits camera when fitted is true but values are default un-fitted (1, 0, 0)", () => {
-    const camera = { scale: 1, ox: 0, oy: 0, fitted: true };
+  it("omits camera when placed is true but values are the default camera (1, 0, 0)", () => {
+    const camera = { scale: 1, ox: 0, oy: 0, placed: true };
     const state = buildPersistedState(mockValues, camera);
     expect(state.camera).toBeUndefined();
   });
 
-  it("persists camera when fitted and scale or offsets have been positioned", () => {
-    const camera = { scale: 0.85, ox: 150, oy: -200, fitted: true };
+  it("persists camera when placed and scale or offsets have been positioned", () => {
+    const camera = { scale: 0.85, ox: 150, oy: -200, placed: true };
     const state = buildPersistedState(mockValues, camera);
     expect(state.camera).toEqual({ scale: 0.85, ox: 150, oy: -200 });
   });

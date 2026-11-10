@@ -85,6 +85,7 @@ move the view directly; they write an intent and the integrator runs it:
 | Zoom easing | 15% of the remaining **ratio** per 60 Hz frame (`dt/16.67` normalised) | `camera.ts` `ZOOM_STEP` |
 | Settle | within 1% of the target ratio, then snap | `ZOOM_SETTLE_RATIO` |
 | Anchor | world point under the anchor is re-derived every frame (`pan = anchor − world·scale`) — no drift | `advanceCamera` |
+| Opening camera | scale **1**, layout centre on screen (Obsidian `setScale(1)` + `resetPan`); fitting a 25k vault instead puts every node at 1-3 px and the graph reads as a haze | `camera.ts` `open`, `geometry.ts` `OPEN_SCALE` |
 | Wheel | `target ×= 1.5^(−Δ/120)`, deltaMode LINE×40 / PAGE×800; zoom **in** on the pointer, **out** from the canvas centre | `lib/zoom.ts`, `lib/wheelInput.ts` |
 | Keyboard | held `+`/`-` = 3%/frame (10% shift), centre-anchored; arrows drive a 1 px/ms (3 px/ms shift) velocity, never a jump | `camera.ts` |
 | Pan release | velocity in CSS px/ms, applied then decayed 10%/frame — frame-rate independent glide | `camera.ts`, `lib/interactions.ts` |

@@ -1,6 +1,6 @@
 // Camera/viewBox math for the graph canvas (ADR-031 §3 graph split). Pure
 // functions over the `ViewTransform` object the engine keeps in `viewRef` —
-// fit/center/zoom mutate it in place so the sibling `fitted` flag survives.
+// fit/center/zoom mutate it in place so the sibling `placed` flag survives.
 import type { ViewTransform } from "../types";
 
 export const MIN_SCALE = 1 / 128;
@@ -87,6 +87,23 @@ export function buildArrows(
     out[o++] = ry;
   }
   return out;
+}
+
+/** Zoom a graph opens at, matching Obsidian (`renderer.scale = 1`). Fitting a
+ *  25k vault instead puts every node at 1-3 px and the whole graph reads as a
+ *  haze; Obsidian's first frame is a readable window into the layout, and "Fit"
+ *  is the action that backs out. */
+const OPEN_SCALE = 1;
+
+/** Obsidian's opening camera: unit scale with the layout centre on screen. */
+export function openView(
+  view: ViewTransform,
+  width: number,
+  height: number,
+): void {
+  view.scale = OPEN_SCALE;
+  view.ox = width / 2;
+  view.oy = height / 2;
 }
 
 /** Fit `count` positions into width×height with 40px padding, clamped. */

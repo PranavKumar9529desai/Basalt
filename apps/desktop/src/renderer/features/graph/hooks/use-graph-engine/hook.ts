@@ -50,7 +50,6 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       gpuTimings: () => ctx.rendererRef.current?.getGpuTimings() ?? null,
       pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
       refit: () => {
-        ctx.viewRef.current.fitted = false;
         ctx.fitRef.current();
         ctx.dirtyRef.current = true;
       },
@@ -79,7 +78,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     [],
   );
   const refit = useCallback(() => {
-    ctx.viewRef.current.fitted = false;
+    ctx.fitRef.current();
     ctx.dirtyRef.current = true;
   }, []);
   const retry = useCallback(() => {

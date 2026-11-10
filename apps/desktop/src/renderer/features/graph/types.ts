@@ -22,9 +22,9 @@ export interface ViewTransform {
   oy: number;
 }
 
-/** Camera transform with optional fitted status for persistence gating. */
+/** Camera transform with optional "placed" status for persistence gating. */
 export interface PersistableCamera extends ViewTransform {
-  fitted?: boolean;
+  placed?: boolean;
 }
 
 /** Node metadata from the Rust graph snapshot. */

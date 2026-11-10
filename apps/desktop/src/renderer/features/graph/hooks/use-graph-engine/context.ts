@@ -53,7 +53,7 @@ export interface GraphEngine {
   pathsRef: Ref<string[]>;
   leafKindsRef: Ref<(string | null)[]>;
   isFolderRef: Ref<boolean[]>;
-  viewRef: Ref<ViewTransform & { fitted: boolean }>;
+  viewRef: Ref<ViewTransform & { placed: boolean }>;
   hover: HoverState | null;
   preview: { excerpt: string } | null;
   menu: MenuState | null;
@@ -114,7 +114,7 @@ export interface EngineContext {
   spatialGridRef: Ref<SpatialGrid>;
 
   frameRef: Ref<GraphFrame | null>;
-  viewRef: Ref<ViewTransform & { fitted: boolean }>;
+  viewRef: Ref<ViewTransform & { placed: boolean }>;
   cameraMotionRef: Ref<CameraMotion | null>;
   dragRef: Ref<{ index: number; moved: boolean } | null>;
   panRef: Ref<{ x: number; y: number } | null>;
@@ -210,11 +210,11 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
 
   const frameRef = useRef<GraphFrame | null>(null);
   const cameraMotionRef = useRef<CameraMotion | null>(null);
-  const viewRef = useRef<ViewTransform & { fitted: boolean }>({
+  const viewRef = useRef<ViewTransform & { placed: boolean }>({
     scale: 1,
     ox: 0,
     oy: 0,
-    fitted: false,
+    placed: false,
   });
   const dragRef = useRef<{ index: number; moved: boolean } | null>(null);
   const panRef = useRef<{ x: number; y: number } | null>(null);

@@ -39,7 +39,7 @@ export type ViewTransformLike = {
   scale: number;
   ox: number;
   oy: number;
-  fitted?: boolean;
+  placed?: boolean;
 };
 
 export interface InteractionsContext {
