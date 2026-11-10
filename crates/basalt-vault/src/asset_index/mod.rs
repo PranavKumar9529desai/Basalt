@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-use basalt_types::{stem_lower, AssetInfo, CompactString};
+use basalt_types::{stem_lower, AssetInfo, CompactString, FileMetadata};
 
 /// In-memory index of every non-markdown file in the vault.
 ///
@@ -30,6 +30,11 @@ pub struct AssetIndex {
     /// MD5 content hash -> candidates (canonical paths), sorted by length then path.
     hash_lookup: HashMap<String, Vec<String>>,
     revision: u64,
+    /// Set by [`AssetIndex::rebuild_relationships`]. Warm boot hydrates notes
+    /// from redb while this index starts empty, so without a replay every
+    /// asset looks orphaned — destructive callers must refuse until it is set.
+    #[serde(default)]
+    relationships_rebuilt: bool,
 }
 
 impl<'de> Deserialize<'de> for AssetIndex {
@@ -49,6 +54,7 @@ impl<'de> Deserialize<'de> for AssetIndex {
             stem_lookup: HashMap::new(),
             hash_lookup: HashMap::new(),
             revision: 0,
+            relationships_rebuilt: false,
         };
         idx.rebuild_indices();
         Ok(idx)
@@ -87,13 +93,18 @@ impl AssetIndex {
             let name_lower = info.file_name.to_ascii_lowercase();
             let stem = stem_lower(&info.file_name).unwrap_or_default();
             self.path_lookup.insert(path_lower, path.clone());
-            insert_candidate(self.name_lookup.entry(name_lower).or_default(), path.clone());
+            insert_candidate(
+                self.name_lookup.entry(name_lower).or_default(),
+                path.clone(),
+            );
             if !stem.is_empty() {
                 insert_candidate(self.stem_lookup.entry(stem).or_default(), path.clone());
             }
             if !info.content_hash.is_empty() {
                 insert_candidate(
-                    self.hash_lookup.entry(info.content_hash.clone()).or_default(),
+                    self.hash_lookup
+                        .entry(info.content_hash.clone())
+                        .or_default(),
                     path.clone(),
                 );
             }
@@ -132,7 +143,10 @@ impl AssetIndex {
         }
 
         self.path_lookup.insert(path_lower, path.clone());
-        insert_candidate(self.name_lookup.entry(name_lower).or_default(), path.clone());
+        insert_candidate(
+            self.name_lookup.entry(name_lower).or_default(),
+            path.clone(),
+        );
         if !stem.is_empty() {
             insert_candidate(self.stem_lookup.entry(stem).or_default(), path.clone());
         }
@@ -256,6 +270,37 @@ impl AssetIndex {
     /// Register a note's wikilink targets (non-embed).
     pub fn register_links(&mut self, note_path: &str, targets: &[CompactString]) {
         self.register_relationship(note_path, targets, |a| &mut a.linked_by);
+        self.revision = self.revision.wrapping_add(1);
+    }
+
+    /// Whether a full relationship replay has run against this index.
+    ///
+    /// `false` means `embeds_by`/`linked_by` may be incomplete — an index
+    /// populated while the relationships could not be resolved (warm boot)
+    /// reports every asset as an orphan, so deletion must fail closed.
+    pub fn relationships_rebuilt(&self) -> bool {
+        self.relationships_rebuilt
+    }
+
+    /// Rebuild `embeds_by` / `linked_by` from persisted note metadata.
+    ///
+    /// Warm boot hydrates notes from redb *before* `reconcile_assets` re-adds
+    /// the assets, so `add_note_metadata`'s registration sees an empty index
+    /// and nothing replays the edges afterwards. This is that replay: clear
+    /// both lists, then re-resolve every note's embeds and links.
+    ///
+    /// Bumps `revision` exactly once. Registering per note would bump it N
+    /// times and republish the tree N times.
+    pub fn rebuild_relationships(&mut self, notes: &[(&str, &FileMetadata)]) {
+        for asset in self.assets.values_mut() {
+            asset.embeds_by.clear();
+            asset.linked_by.clear();
+        }
+        for &(path, meta) in notes {
+            self.register_relationship(path, &meta.embeds, |a| &mut a.embeds_by);
+            self.register_relationship(path, &meta.links, |a| &mut a.linked_by);
+        }
+        self.relationships_rebuilt = true;
         self.revision = self.revision.wrapping_add(1);
     }
 

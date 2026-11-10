@@ -73,6 +73,21 @@ impl Vault {
         self.graph_revision = self.graph_revision.wrapping_add(1);
     }
 
+    /// Replay asset relationships from the persisted note metadata.
+    ///
+    /// Warm boot hydrates notes from redb while the asset index starts empty,
+    /// so per-note registration during `populate_vault` resolves nothing and
+    /// every asset is reported as an orphan. Call this after the assets exist
+    /// (i.e. after `reconcile_assets` / `reconcile_assets_from_disk`).
+    pub fn rebuild_asset_relationships(&mut self) {
+        let notes: Vec<(&str, &FileMetadata)> = self
+            .metadata
+            .iter()
+            .filter_map(|(&id, meta)| self.arena.get_string(id).map(|path| (path.as_str(), meta)))
+            .collect();
+        self.asset_index.rebuild_relationships(&notes);
+    }
+
     pub fn add_note(&mut self, path: &str, content: &str) {
         let (mut meta, frontmatter) = extract_metadata_with_frontmatter(content);
         if let Some(pairs) = &frontmatter {

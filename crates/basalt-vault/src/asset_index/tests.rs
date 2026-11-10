@@ -88,7 +88,10 @@ fn test_register_links_by_rel_path() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("docs/diagram.pdf"));
 
-    idx.register_links("note.md", &[basalt_types::CompactString::from("docs/diagram.pdf")]);
+    idx.register_links(
+        "note.md",
+        &[basalt_types::CompactString::from("docs/diagram.pdf")],
+    );
 
     let a = idx.get("docs/diagram.pdf").unwrap();
     assert_eq!(a.linked_by, vec!["note.md"]);
@@ -99,7 +102,13 @@ fn test_no_duplicate_references() {
     let mut idx = AssetIndex::new();
     idx.upsert(sample_asset("a.png"));
 
-    idx.register_embeds("note.md", &[basalt_types::CompactString::from("a.png"), basalt_types::CompactString::from("a.png")]);
+    idx.register_embeds(
+        "note.md",
+        &[
+            basalt_types::CompactString::from("a.png"),
+            basalt_types::CompactString::from("a.png"),
+        ],
+    );
 
     let a = idx.get("a.png").unwrap();
     assert_eq!(a.embeds_by.len(), 1);
@@ -123,7 +132,13 @@ fn test_remove_note_references() {
     idx.upsert(sample_asset("a.png"));
     idx.upsert(sample_asset("b.png"));
     idx.register_embeds("note1.md", &[basalt_types::CompactString::from("a.png")]);
-    idx.register_embeds("note2.md", &[basalt_types::CompactString::from("a.png"), basalt_types::CompactString::from("b.png")]);
+    idx.register_embeds(
+        "note2.md",
+        &[
+            basalt_types::CompactString::from("a.png"),
+            basalt_types::CompactString::from("b.png"),
+        ],
+    );
 
     idx.remove_note_references("note1.md");
 
@@ -143,6 +158,28 @@ fn test_rename_note_references() {
 
     let a = idx.get("a.png").unwrap();
     assert_eq!(a.embeds_by, vec!["new.md"]);
+}
+
+#[test]
+fn rebuild_relationships_replays_metadata_and_bumps_revision_once() {
+    let mut idx = AssetIndex::new();
+    idx.upsert(sample_asset("assets/image.png"));
+    let mut meta = FileMetadata::new();
+    meta.embeds = vec!["image.png".into()].into();
+
+    let before = idx.revision();
+    idx.rebuild_relationships(&[("note.md", &meta), ("other.md", &meta)]);
+
+    assert_eq!(
+        idx.revision(),
+        before + 1,
+        "one bump per replay, not per note"
+    );
+    assert!(idx.relationships_rebuilt());
+    assert_eq!(
+        idx.get("assets/image.png").unwrap().embeds_by,
+        vec!["note.md", "other.md"]
+    );
 }
 
 #[test]
@@ -259,7 +296,10 @@ fn test_register_embeds_scoped_to_source_folder() {
     idx.upsert(sample_asset("folder/doc.pdf"));
     idx.upsert(sample_asset("doc.pdf"));
 
-    idx.register_embeds("folder/note.md", &[basalt_types::CompactString::from("doc.pdf")]);
+    idx.register_embeds(
+        "folder/note.md",
+        &[basalt_types::CompactString::from("doc.pdf")],
+    );
 
     assert_eq!(
         idx.get("folder/doc.pdf").unwrap().embeds_by,
@@ -277,7 +317,9 @@ fn test_asset_index_deserialization_rebuilds_indices() {
     let deserialized: AssetIndex = serde_json::from_str(&json).unwrap();
 
     // Ensure secondary lookups work immediately after deserialization
-    assert!(deserialized.resolve_asset("nested/document.pdf", None).is_some());
+    assert!(deserialized
+        .resolve_asset("nested/document.pdf", None)
+        .is_some());
     assert!(deserialized.resolve_asset("document.pdf", None).is_some());
     assert!(deserialized.resolve_asset("document", None).is_some());
 }
@@ -306,7 +348,6 @@ fn test_upsert_new_hash_moves_candidate() {
     let mut updated = a;
     updated.content_hash = "new".into();
     idx.upsert(updated);
-
 }
 
 #[test]
@@ -330,9 +371,11 @@ fn test_hash_lookup_survives_bincode_round_trip() {
     let bytes = bincode::serialize(&idx).unwrap();
     let restored: AssetIndex = bincode::deserialize(&bytes).unwrap();
 
-
     assert_eq!(
-        restored.find_by_hash_in_dir("h", "_attachments").unwrap().path,
+        restored
+            .find_by_hash_in_dir("h", "_attachments")
+            .unwrap()
+            .path,
         "_attachments/a.png"
     );
     assert!(restored.find_by_hash_in_dir("h", "").is_none());

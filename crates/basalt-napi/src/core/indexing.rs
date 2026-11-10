@@ -369,6 +369,9 @@ pub fn start_fused_indexing(
             let vault_clone = {
                 let mut vault_guard = vault_arc.write();
                 vault_guard.prune_orphan_tags();
+                // Full cold index: every note and asset is in the vault, so one
+                // replay marks the relationships safe for destructive cleanup.
+                vault_guard.rebuild_asset_relationships();
                 // A rebuild must also SHRINK assets: drop indexed assets whose
                 // files are gone or this reindex re-persists them via the tree.
                 let on_disk: std::collections::HashSet<String> =
@@ -656,6 +659,11 @@ pub fn start_background_mtime_sync(
                 );
                 let (added, removed) =
                     reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
+                // Warm boot hydrates notes from redb with an empty asset index,
+                // so the assets just added above have no reverse references.
+                // Replay them from the hydrated metadata — otherwise every
+                // attachment audits as an orphan and "Clean up" deletes it.
+                vault_guard.rebuild_asset_relationships();
                 assets_changed = !added.is_empty() || !removed.is_empty();
                 prepared_for_sync = prepared;
             }

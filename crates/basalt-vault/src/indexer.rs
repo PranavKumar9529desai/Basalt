@@ -261,9 +261,10 @@ fn document_text(path: &Path, abs_path: &Path) -> (String, Option<String>) {
     };
     match basalt_doc_text::extract(path, &bytes) {
         basalt_doc_text::ExtractOutcome::Extracted(doc) => (doc.joined_text(), None),
-        basalt_doc_text::ExtractOutcome::Skipped { reason, detail } => {
-            (String::new(), Some(format!("{} ({detail})", reason.as_str())))
-        }
+        basalt_doc_text::ExtractOutcome::Skipped { reason, detail } => (
+            String::new(),
+            Some(format!("{} ({detail})", reason.as_str())),
+        ),
         basalt_doc_text::ExtractOutcome::Unsupported => {
             (String::new(), Some("unsupported".to_string()))
         }
@@ -312,6 +313,9 @@ pub fn index_directory(path: &Path) -> Vault {
         vault.add_note_metadata(&note.path, meta);
     }
     vault.prune_orphan_tags();
+    // Assets and notes are both indexed now, but relationships were resolved
+    // incrementally; one replay marks the index safe for destructive cleanup.
+    vault.rebuild_asset_relationships();
 
     vault
 }
@@ -486,10 +490,15 @@ pub fn reconcile_assets_from_disk(
             disk_files.insert(rel);
         }
     }
-    reconcile_assets(vault, vault_root, &disk_files)
+    let (added, removed) = reconcile_assets(vault, vault_root, &disk_files);
+    // The warm path hydrates notes from redb without their relationships and
+    // then re-adds every asset here; replay them so `audit()` is truthful and
+    // destructive cleanup can never treat referenced attachments as orphans.
+    vault.rebuild_asset_relationships();
+    (added, removed)
 }
 
- /// Sync incremental note changes and deletions, keyed by canonical relative paths.
+/// Sync incremental note changes and deletions, keyed by canonical relative paths.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
     vault: &Vault,
@@ -758,6 +767,54 @@ mod tests {
     }
 
     #[test]
+    fn test_warm_boot_reconcile_replays_asset_relationships() {
+        // The exact warm-boot sequence: redb persists notes only, so the
+        // hydrated vault has notes but no assets. Reconcile adds the assets —
+        // without the replay every one of them audits as an orphan and the
+        // destructive "Clean up" action deletes live attachments.
+        let temp_dir = unique_temp_dir("basalt_test_warm_asset_relationships");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("attachments")).unwrap();
+        fs::write(temp_dir.join("note.md"), "# Hello\n\n![[photo.png]]").unwrap();
+        fs::write(temp_dir.join("attachments/photo.png"), b"fake png data").unwrap();
+
+        let indexed = index_directory(&temp_dir);
+        let db_dir = unique_temp_dir("basalt_test_warm_asset_relationships_db");
+        fs::create_dir_all(&db_dir).unwrap();
+        let db = crate::VaultDb::open_or_create(&db_dir.join("vault.redb")).unwrap();
+        db.persist_vault(&indexed, &temp_dir).unwrap();
+        drop(db);
+
+        let db = crate::VaultDb::open_or_create(&db_dir.join("vault.redb")).unwrap();
+        let mut restored = Vault::new();
+        db.populate_vault(&mut restored).unwrap();
+        assert!(
+            restored.asset_index.get("attachments/photo.png").is_none(),
+            "assets are not persisted in redb"
+        );
+
+        let (added, removed) = reconcile_assets_from_disk(&mut restored, &temp_dir);
+        assert_eq!(added, vec!["attachments/photo.png".to_string()]);
+        assert!(removed.is_empty());
+        assert_eq!(
+            restored.asset_index.audit().orphan_count,
+            0,
+            "replayed relationships must leave no asset looking orphaned"
+        );
+        assert_eq!(
+            restored
+                .asset_index
+                .get("attachments/photo.png")
+                .unwrap()
+                .embeds_by,
+            vec!["note.md"]
+        );
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+        fs::remove_dir_all(&db_dir).unwrap();
+    }
+
+    #[test]
     fn test_reconcile_assets_repairs_warm_boot_loss() {
         // Warm boot persists notes only — simulate by indexing then clearing
         // the asset index, then prove the reconcile restores the tree inputs.
@@ -783,7 +840,9 @@ mod tests {
         // Tree builder consumes note_paths + asset index — both present now.
         let tree = crate::build_flat_tree(&vault, &temp_dir);
         assert!(tree.iter().any(|n| n.path == "attachments/photo.png"));
-        assert!(tree.iter().any(|n| n.path == "attachments" && n.kind == crate::NodeKind::Folder));
+        assert!(tree
+            .iter()
+            .any(|n| n.path == "attachments" && n.kind == crate::NodeKind::Folder));
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }

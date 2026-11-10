@@ -1,8 +1,7 @@
 //! Asset management: list, audit, cleanup, reorganize, and save attachments.
 
-
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
@@ -83,6 +82,16 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
     // Phase 1: Identify deletable assets.
     let to_delete: Vec<(String, bool)> = {
         let vault = session.vault.read();
+
+        // Fail closed. Deleting an asset is irreversible, and an index whose
+        // relationships were never replayed (warm boot: notes hydrated from
+        // redb, assets re-added afterwards) reports every asset as an orphan.
+        // Refusing is the only safe answer when we cannot prove otherwise.
+        if !vault.asset_index.is_empty() && !vault.asset_index.relationships_rebuilt() {
+            return Err(crate::error::AppError::Validation(
+                "asset relationships have not been rebuilt; refusing to delete assets".to_string(),
+            ));
+        }
 
         let all_assets = vault.asset_index.all();
 
@@ -173,20 +182,36 @@ mod tests {
         let (root, state) = temp_vault();
         let b_str = "b.md".to_string();
 
+        // Cleanup refuses an index that never replayed its relationships; this
+        // test fabricates the reverse references directly, so mark the index
+        // rebuilt first (the replay itself is covered by the vault tests).
+        state
+            .session()
+            .unwrap()
+            .vault
+            .write()
+            .rebuild_asset_relationships();
+
         let add_asset = |name: &str, hash: &str, embeds_by: Vec<String>| {
             std::fs::write(root.join(name), [0x89u8]).unwrap();
-            state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
-                path: name.into(),
-                file_name: name.into(),
-                file_type: basalt_types::FileType::Image,
-                mime_type: "image/png".into(),
-                size_bytes: 1,
-                content_hash: hash.into(),
-                width: None,
-                height: None,
-                embeds_by,
-                linked_by: vec![],
-            });
+            state
+                .session()
+                .unwrap()
+                .vault
+                .write()
+                .asset_index
+                .upsert(AssetInfo {
+                    path: name.into(),
+                    file_name: name.into(),
+                    file_type: basalt_types::FileType::Image,
+                    mime_type: "image/png".into(),
+                    size_bytes: 1,
+                    content_hash: hash.into(),
+                    width: None,
+                    height: None,
+                    embeds_by,
+                    linked_by: vec![],
+                });
         };
 
         // Referenced asset + an unreferenced identical copy.
@@ -217,5 +242,76 @@ mod tests {
 
         assert_eq!(res.orphans_deleted, 1, "only the unique orphan");
         assert_eq!(res.duplicates_deleted, 2, "refdup + k2");
+    }
+
+    fn sample_png(path: &str) -> basalt_types::AssetInfo {
+        basalt_types::AssetInfo {
+            path: path.into(),
+            file_name: path.rfind('/').map_or(path, |i| &path[i + 1..]).into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 1,
+            content_hash: String::new(),
+            width: None,
+            height: None,
+            embeds_by: vec![],
+            linked_by: vec![],
+        }
+    }
+
+    /// Deleting an attachment is irreversible: an index whose relationships
+    /// were never replayed reports every asset as an orphan, so cleanup must
+    /// refuse instead of wiping them.
+    #[test]
+    fn cleanup_refuses_when_relationships_were_never_rebuilt() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("orphan.png"), [0x89u8]).unwrap();
+        state
+            .session()
+            .unwrap()
+            .vault
+            .write()
+            .asset_index
+            .upsert(sample_png("orphan.png"));
+
+        let error = match cleanup_assets_impl(&state) {
+            Ok(_) => panic!("cleanup must fail closed"),
+            Err(error) => error,
+        };
+        assert!(
+            error.to_string().contains("relationships"),
+            "error should name the missing replay, got {error}"
+        );
+        assert!(
+            root.join("orphan.png").exists(),
+            "refused cleanup must not touch disk"
+        );
+    }
+
+    /// After a replay, a note-referenced attachment is not scheduled for
+    /// deletion (the first half of the orphan false-positive bug).
+    #[test]
+    fn cleanup_after_rebuild_plans_no_deletion_for_embedded_asset() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("photo.png"), b"png").unwrap();
+        state
+            .session()
+            .unwrap()
+            .vault
+            .write()
+            .asset_index
+            .upsert(sample_png("photo.png"));
+
+        let session = state.session().unwrap();
+        {
+            let mut vault = session.vault.write();
+            vault.add_note("note.md", "![[photo.png]]");
+            vault.rebuild_asset_relationships();
+        }
+
+        let res = cleanup_assets_impl(&state).expect("cleanup after rebuild");
+        assert_eq!(res.orphans_deleted, 0);
+        assert_eq!(res.duplicates_deleted, 0);
+        assert!(root.join("photo.png").exists(), "referenced asset kept");
     }
 }

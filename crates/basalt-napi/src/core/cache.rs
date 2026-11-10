@@ -55,6 +55,11 @@ pub fn load_cached_vault(
     if let Ok(db) = VaultDb::open_or_create(&redb_file) {
         let mut vault = basalt_vault::Vault::new();
         if db.populate_vault(&mut vault).is_ok() {
+            // populate_vault registers each note's embeds/links while the asset
+            // index is still empty, so that pass resolves nothing. Replay from
+            // the hydrated metadata so the index records a full rebuild; the
+            // asset rows themselves arrive with `reconcile_assets`.
+            vault.rebuild_asset_relationships();
             let note_count = vault.note_count();
             let mtimes = db.get_all_mtimes().unwrap_or_default();
             let session = state.session().map_err(|e| e.to_string())?;
