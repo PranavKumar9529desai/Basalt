@@ -242,15 +242,24 @@ pub fn build_graph_snapshot(
         folder_dense.insert(fp.clone(), idx);
     }
 
-    // Tag-tree nodes become graph nodes too, so co-tagged notes connect through
-    // shared tag hubs (and the hierarchy renders as a tree). `iter_tag_nodes`
-    // walks a HashSet, so sort by the tag string: node order is part of the
-    // graph identity (the renderer's layout cache hashes it), and a per-process
-    // hash seed must not change it.
+    // Tag nodes match Obsidian's flat tag set: one node per tag string a note
+    // actually carries. `iter_tag_nodes` also contains the parent prefixes the
+    // tag tree synthesizes for nested tags (`#a` for `#a/b`); Obsidian never
+    // creates those, so they are dropped here rather than left as orphans once
+    // the parent→child edges are filtered out below.
+    //
+    // `iter_tag_nodes` walks a HashSet, so sort by the tag string: node order is
+    // part of the graph identity (the renderer's layout cache hashes it), and a
+    // per-process hash seed must not change it.
+    let carried_tags: HashSet<String> = nodes
+        .iter()
+        .flat_map(|node| node.tags.iter().cloned())
+        .collect();
     let mut tag_nodes: Vec<(String, NodeId)> = vault
         .graph
         .iter_tag_nodes()
         .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag.clone(), id)))
+        .filter(|(tag, _)| carried_tags.contains(tag.trim_start_matches('#')))
         .collect();
     tag_nodes.sort_by(|a, b| a.0.cmp(&b.0));
     for (tag_str, tag_id) in tag_nodes {
@@ -340,6 +349,12 @@ pub fn build_graph_snapshot(
             };
             if let Some(v) = v {
                 if u == v {
+                    continue;
+                }
+                // Obsidian's tag nodes are flat: a nested tag is linked from
+                // notes only, never from its parent tag. Drop the synthesized
+                // parent→child tag edges so the shape matches.
+                if nodes[u as usize].is_tag && nodes[v as usize].is_tag {
                     continue;
                 }
                 let key = (u as u64) << 32 | (v as u64);
@@ -580,6 +595,12 @@ fn build_undirected_csr(n: usize, edges: &[u32]) -> (Vec<u32>, Vec<u32>) {
     (offsets, targets)
 }
 
+/// Obsidian's node importance is `getRelated().length`: every forward and
+/// reverse link of the node. Notes therefore count their tag links too, tag
+/// nodes count the notes that carry them, and unresolved ghosts count the notes
+/// linking to them. Folder edges are a Basalt-only node type and are excluded
+/// from note/tag importance so those sizes stay Obsidian-equivalent; folders
+/// size by their direct note children.
 fn compute_scale_inputs(
     nodes: &[GraphNodeMeta],
     adj_offsets: &[u32],
@@ -588,15 +609,33 @@ fn compute_scale_inputs(
     let n = nodes.len();
     let mut scale_inputs = Vec::with_capacity(n);
     for i in 0..n {
-        if nodes[i].is_unresolved {
-            scale_inputs.push(1.0f32);
-            continue;
-        }
+        let node = &nodes[i];
         let start = adj_offsets[i] as usize;
         let end = adj_offsets[i + 1] as usize;
         let mut d = 0;
         for &neighbor in &adj_targets[start..end] {
-            if (neighbor as usize) < n && !nodes[neighbor as usize].is_tag {
+            let j = neighbor as usize;
+            if j >= n {
+                continue;
+            }
+            let other = &nodes[j];
+            if other.is_folder {
+                // Folder hierarchy edges are Basalt-only.
+                continue;
+            }
+            if node.is_folder {
+                // Folder importance: direct note children.
+                if !other.is_tag {
+                    d += 1;
+                }
+            } else if node.is_tag {
+                // Tag importance: notes carrying the tag (no tag→tag edges).
+                if !other.is_tag {
+                    d += 1;
+                }
+            } else {
+                // Notes, attachments and unresolved ghosts: every non-folder
+                // link, tags included, exactly like Obsidian's getRelated().
                 d += 1;
             }
         }
@@ -854,10 +893,63 @@ mod tests {
             .filter(|node| node.is_tag)
             .map(|node| node.path.as_str())
             .collect();
-        assert_eq!(tag_paths, ["alpha", "beta", "beta/sub", "zeta"]);
+        assert_eq!(tag_paths, ["alpha", "beta/sub", "zeta"]);
         assert!(
             folder_paths_are_sorted(&snapshot),
             "folder nodes must be sorted"
+        );
+        // Obsidian's tag nodes are flat: no parent→child tag edge may remain.
+        for pair in snapshot.edges.as_chunks::<2>().0 {
+            let a_tag = snapshot.nodes[pair[0] as usize].is_tag;
+            let b_tag = snapshot.nodes[pair[1] as usize].is_tag;
+            assert!(!(a_tag && b_tag), "tag→tag edge survived: {pair:?}");
+        }
+    }
+
+    #[test]
+    fn graph_snapshot_weights_match_obsidian_related_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::new();
+        let write = |vault: &mut Vault, rel: &str, body: &str| {
+            let path = dir.path().join(rel);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, body).unwrap();
+            vault.add_note(path.to_str().unwrap(), body);
+        };
+        write(&mut vault, "a.md", "[[b]]\n#x\n");
+        write(&mut vault, "b.md", "");
+        write(&mut vault, "nested.md", "[[a]]\n#beta/sub");
+        write(&mut vault, "folder/child.md", "");
+
+        let tree = crate::build_flat_tree(&vault, dir.path());
+        let snapshot = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
+        let n = snapshot.node_count as usize;
+        let (offsets, targets) = build_undirected_csr(n, &snapshot.edges);
+        let weights = compute_scale_inputs(&snapshot.nodes, &offsets, &targets);
+        let weight = |path: &str| {
+            let i = snapshot
+                .nodes
+                .iter()
+                .position(|node| node.path == path)
+                .unwrap_or_else(|| panic!("missing node {path}"));
+            weights[i]
+        };
+
+        // Obsidian: getRelated().length = forward keys + reverse keys.
+        // a: b + #x (forward) + nested (reverse) = 3.
+        assert_eq!(weight("a.md"), 3.0);
+        // b: a (reverse) = 1.
+        assert_eq!(weight("b.md"), 1.0);
+        // nested: a + #beta/sub = 2.
+        assert_eq!(weight("nested.md"), 2.0);
+        // Tags count the notes that carry them.
+        assert_eq!(weight("x"), 1.0);
+        assert_eq!(weight("beta/sub"), 1.0);
+        // Basalt-only folder node: direct note children.
+        assert_eq!(weight("folder"), 1.0);
+        assert!(
+            snapshot.nodes.iter().all(|node| node.path != "beta"),
+            "parent-only tag node must not be emitted"
         );
     }
 

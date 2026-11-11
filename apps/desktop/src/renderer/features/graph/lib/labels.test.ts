@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { drawOverlayLabels } from "./labels";
+import { drawOverlayLabels, labelText, wrapLabel } from "./labels";
 
 /** Canvas stub whose drawing calls stay typed as mocks, so assertions can read
  *  `.mock.calls` without casting at every use. */
@@ -29,6 +29,8 @@ const base = {
   count: 2,
   map: [0, 1],
   hoverIndex: -1,
+  neighbors: null as number[] | null,
+  motions: new Map(),
   project: (x: number, y: number) => [x, y] as [number, number],
   isTag: [false, false],
   paths: ["first-note.md", "second-note.md"],
@@ -36,43 +38,48 @@ const base = {
   scale: 2,
 };
 
+describe("labelText", () => {
+  it("strips .md from notes and keeps other extensions", () => {
+    expect(labelText("folder/Meeting.md", false)).toBe("Meeting");
+    expect(labelText("attachments/image.png", false)).toBe("image.png");
+    expect(labelText("board.canvas", false)).toBe("board.canvas");
+  });
+
+  it("prefixes tags with #", () => {
+    expect(labelText("dsa/binary-search", true)).toBe("#dsa/binary-search");
+  });
+});
+
+describe("wrapLabel", () => {
+  const measure = (text: string) => text.length * 10;
+
+  it("keeps a short label on one line", () => {
+    expect(wrapLabel(measure, "Short", 300)).toEqual(["Short"]);
+  });
+
+  it("wraps at the width boundary and splits unbreakable tokens", () => {
+    expect(wrapLabel(measure, "one two three four", 80)).toEqual([
+      "one two",
+      "three",
+      "four",
+    ]);
+    expect(wrapLabel(measure, "abcdefghij", 50)).toEqual([
+      "abcde",
+      "fghij",
+    ]);
+  });
+});
+
 describe("drawOverlayLabels", () => {
-  it("suppresses overlapping labels in a dense graph", () => {
+  it("draws every visible label — Obsidian does not cull overlaps", () => {
     const ctx = makeContext();
 
     drawOverlayLabels(ctx, base);
 
-    expect(ctx.fillText).toHaveBeenCalledTimes(1);
+    expect(ctx.fillText).toHaveBeenCalledTimes(2);
   });
 
-  it("draws the focused label and suppresses a colliding zoom label", () => {
-    const ctx = makeContext();
-
-    drawOverlayLabels(ctx, {
-      ...base,
-      // Neighbour sits close enough that its label box hits the focused one.
-      positions: new Float32Array([100, 100, 104, 100]),
-      hoverIndex: 0,
-    });
-
-    const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
-    expect(drawn).toContain("first-note.md");
-    // The zoom labels flow around the focused label.
-    expect(drawn).not.toContain("second-note.md");
-  });
-
-  it("names the hovered node exactly once, even when it is in the zoom pass", () => {
-    const ctx = makeContext();
-    drawOverlayLabels(ctx, base);
-
-    const ctxHover = makeContext();
-    drawOverlayLabels(ctxHover, { ...base, hoverIndex: 0 });
-
-    const drawn = ctxHover.fillText.mock.calls.map((call) => call[0]);
-    expect(drawn.filter((text) => text === "first-note.md")).toHaveLength(1);
-  });
-
-  it("collapses duplicate map entries for the same node", () => {
+  it("names the hovered node exactly once, even with duplicate map entries", () => {
     const ctx = makeContext();
 
     drawOverlayLabels(ctx, {
@@ -81,43 +88,77 @@ describe("drawOverlayLabels", () => {
       map: [0, 0],
       paths: ["same-note.md", "same-note.md"],
       isTag: [false, false],
-      count: 2,
+      hoverIndex: 0,
+      neighbors: [0],
     });
 
     const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
-    expect(drawn.filter((text) => text === "same-note.md")).toHaveLength(1);
+    expect(drawn.filter((text) => text === "same-note")).toHaveLength(1);
   });
 
   it("never strokes labels — no halo, matching Obsidian", () => {
     const ctx = makeContext();
 
-    drawOverlayLabels(ctx, { ...base, hoverIndex: 0 });
+    drawOverlayLabels(ctx, { ...base, hoverIndex: 0, neighbors: [1] });
 
     expect(ctx.strokeText).not.toHaveBeenCalled();
   });
 
-  it("shows only the focused label below the label zoom octave", () => {
+  it("fades labels in below the octave and still shows the focused one", () => {
     const ctx = makeContext();
 
     drawOverlayLabels(ctx, { ...base, scale: 0.4 });
     expect(ctx.fillText).not.toHaveBeenCalled();
 
-    drawOverlayLabels(ctx, { ...base, scale: 0.4, hoverIndex: 1 });
-    expect(ctx.fillText.mock.calls.map((call) => call[0])).toEqual(["second-note.md"]);
+    drawOverlayLabels(ctx, { ...base, scale: 0.4, hoverIndex: 1, neighbors: [] });
+    expect(ctx.fillText.mock.calls.map((call) => call[0])).toEqual(["second-note"]);
   });
 
-  it("labels tag nodes with their # prefix and notes without it", () => {
+  it("eases unrelated labels to 0.2 and keeps neighbours at full alpha", () => {
+    const ctx = makeContext();
+    const motions = new Map<number, { fade: number; move: number }>();
+    const opts = {
+      ...base,
+      positions: new Float32Array([20, 20, 80, 20, 150, 20]),
+      count: 3,
+      map: [0, 1, 2],
+      paths: ["a.md", "b.md", "c.md"],
+      isTag: [false, false, false],
+      hoverIndex: 0,
+      neighbors: [1],
+      motions,
+      scale: 2,
+    };
+
+    // Warm the fade toward 1 for every label.
+    for (let frame = 0; frame < 40; frame++) drawOverlayLabels(ctx, opts);
+    // Now hover node 0: unrelated node 2 eases to 0.2, node 1 stays 1.
+    for (let frame = 0; frame < 40; frame++) drawOverlayLabels(ctx, opts);
+
+    expect(motions.get(0)!.fade).toBeCloseTo(1, 2);
+    expect(motions.get(1)!.fade).toBeCloseTo(1, 2);
+    expect(motions.get(2)!.fade).toBeCloseTo(0.2, 2);
+    // The focused label is moved down by the eased 15 px.
+    expect(motions.get(0)!.move).toBeCloseTo(15, 1);
+    expect(motions.get(2)!.move).toBeCloseTo(0, 1);
+  });
+
+  it("wraps a long note name into multiple lines", () => {
     const ctx = makeContext();
 
     drawOverlayLabels(ctx, {
       ...base,
-      positions: new Float32Array([20, 20, 160, 100]),
-      isTag: [true, false],
-      paths: ["dsa", "note"],
+      count: 1,
+      map: [0],
+      paths: ["a very long note name that cannot fit on one single line.md"],
+      isTag: [false],
+      positions: new Float32Array([20, 20]),
+      scale: 1,
     });
 
-    const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
-    expect(drawn).toContain("#dsa");
-    expect(drawn).toContain("note");
+    expect(ctx.fillText.mock.calls.length).toBeGreaterThan(1);
+    expect(ctx.fillText.mock.calls.map((call) => call[0]).join(" ")).toBe(
+      "a very long note name that cannot fit on one single line",
+    );
   });
 });

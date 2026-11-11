@@ -254,6 +254,43 @@ leak positions between vaults. Moving it to `WorkspaceDb` requires making the
 build path async before the first frame and is tracked as a separate
 migration.
 
+### Addendum — Obsidian UI parity
+
+The graph follows the recovered Obsidian render model, with one deliberate
+addition (folder nodes, below). Where the two used to differ, the recovered
+code is the reference:
+
+- **Size.** Obsidian's `getSize()` is the circle **radius** (8–30,
+  `3*sqrt(weight+1)`). `computeNodeSize` keeps that law and the vertex shader
+  doubles it into the point-sprite diameter, scaled by `sqrt(scale)` like
+  `getSize() * nodeScale`.
+- **Importance.** Obsidian sizes a node by `getRelated().length` (forward +
+  reverse links). Notes therefore count their tag links, tags count the notes
+  carrying them, and unresolved ghosts count the notes linking to them. Tag
+  nodes are **flat** — the snapshot no longer emits the parent→child tag-tree
+  edges Obsidian does not have, and parent-only tag prefixes are dropped.
+  Folder edges and folder nodes are Basalt-only; they are excluded from
+  note/tag importance, and a folder sizes by its direct note children.
+- **Colour.** Obsidian's type roles apply in every mode: tags use the green
+  tag role, attachments the yellow role, unresolved links the faint role, and
+  the hover ring uses the focused/accent role. The "single" color mode only
+  unifies note-like nodes.
+- **Links.** One `lineSizeMult`-wide line per edge (weight does not change
+  thickness), alpha `0.2`; on hover the edges touching the highlighted node
+  switch to the accent colour, unrelated edges stay at `0.2` (they do not
+  recede further).
+- **Labels.** One Text per node, no halo. Font `14 + size/4`, the recovered
+  font stack, 300 px wrap, rasterized at resolution 2. `textAlpha` fades labels
+  in from scale 0.5; there is no overlap culling or label cap — density comes
+  from the fade. On hover unrelated labels ease to the `0.2` floor while the
+  highlighted node's label is pinned, eased 15 px down, alpha 1. Labels show
+  the basename with a final `.md` stripped (attachments keep their extension);
+  tags render with `#`.
+
+The kept divergence is **folder nodes**: Obsidian's graph has no folder type.
+They remain for Basalt's file-tree navigation, use the note treatment, and do
+not affect note or tag sizing.
+
 ### Addendum — edge LOD and layout-time resolution
 
 At fit zoom a 25k vault puts ~180k alpha-blended quads on screen. Measured on

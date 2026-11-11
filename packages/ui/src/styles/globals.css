@@ -168,13 +168,14 @@
   --sat-editor-delimiter: var(--sat-text-faint);
   --sat-editor-gutter-gap: 8px;
   --sat-graph-background: var(--sat-editor-background);
-  --sat-graph-node: var(--sat-accent-primary);
-  --sat-graph-tag: var(--sat-accent-primary);
-  --sat-graph-attachment: var(--sat-text-muted);
+  --sat-graph-node: var(--sat-text-muted);
+  --sat-graph-tag: var(--sat-state-success);
+  --sat-graph-attachment: var(--sat-state-warning);
+  --sat-graph-unresolved: var(--sat-text-faint);
   --sat-graph-edge: var(--sat-text-muted);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
-  --sat-graph-hover-ring: var(--sat-graph-background);
+  --sat-graph-hover-ring: var(--sat-graph-node-focused);
   --sat-excalidraw-primary: var(--sat-accent-primary);
   --sat-excalidraw-primary-darker: color-mix(in srgb, var(--sat-accent-fill) 82%, #000000);
   --sat-excalidraw-primary-darkest: color-mix(in srgb, var(--sat-accent-fill) 68%, #000000);
@@ -306,9 +307,9 @@
   --ring: var(--sat-accent-fill);
   --radius: var(--sat-radius-md);
   --sat-graph-node-focused: var(--sat-accent-primary);
-  --sat-graph-tag: var(--sat-graph-node);
-  --sat-graph-attachment: var(--sat-graph-node);
-  --sat-graph-unresolved: var(--sat-text-muted);
+  --sat-graph-tag: var(--sat-state-success);
+  --sat-graph-attachment: var(--sat-state-warning);
+  --sat-graph-unresolved: var(--sat-text-faint);
 }
 
 [data-theme] {
@@ -375,13 +376,14 @@
   --sat-editor-h6-line-height: var(--sat-type-leading-normal);
   --sat-editor-delimiter: var(--sat-text-faint);
   --sat-graph-background: var(--sat-editor-background);
-  --sat-graph-node: var(--sat-accent-primary);
-  --sat-graph-tag: var(--sat-accent-primary);
-  --sat-graph-attachment: var(--sat-text-muted);
+  --sat-graph-node: var(--sat-text-muted);
+  --sat-graph-tag: var(--sat-state-success);
+  --sat-graph-attachment: var(--sat-state-warning);
+  --sat-graph-unresolved: var(--sat-text-faint);
   --sat-graph-edge: var(--sat-text-muted);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-primary);
-  --sat-graph-hover-ring: var(--sat-graph-background);
+  --sat-graph-hover-ring: var(--sat-graph-node-focused);
   --sat-excalidraw-primary: var(--sat-accent-primary);
   --sat-syntax-keyword: var(--sat-palette-code-keyword);
   --sat-syntax-string: var(--sat-palette-code-string);

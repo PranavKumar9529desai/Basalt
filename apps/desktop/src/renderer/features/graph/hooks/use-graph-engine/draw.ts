@@ -18,6 +18,7 @@ import {
   buildArrows,
   toWorld,
 } from "../../lib/geometry";
+import type { LabelMotion } from "../../types";
 import { advanceCamera, open, project } from "./camera";
 
 export function shouldSyncLivePositions(
@@ -49,6 +50,9 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   let lastCpuReadAt = 0;
   let lastReadSettled = false;
   let lastShowArrows = false;
+  // Obsidian eases each label's fade and focused offset across frames; the
+  // state survives rebuilds so hover/zoom do not snap.
+  const labelMotions = new Map<number, LabelMotion>();
   // Resolution is halved while a LARGE layout converges and restored the frame
   // it settles. Below the threshold the frame is not fill-bound, so the trade
   // buys no frames and only blurs a graph the user is already reading.
@@ -238,8 +242,10 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       }
       renderer.render();
     }
-    // Labels on the transparent 2D overlay (only when zoomed past
-    // LABEL_MIN_SCALE); the hovered node's own label is always shown.
+    // Labels on the transparent 2D overlay. Density and visibility mirror
+    // Obsidian: every label in the viewport is drawn, faded by the zoom
+    // octave; the hovered node's label is pinned and its neighbours stay
+    // readable while unrelated labels ease to the 0.2 floor.
     if (labelCtx) {
       drawOverlayLabels(labelCtx, {
         canvasW: glCanvas?.clientWidth || 800,
@@ -248,6 +254,11 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         count,
         map,
         hoverIndex: ctx.hoverRef.current,
+        neighbors:
+          ctx.hoverRef.current >= 0
+            ? ctx.activeAdjRef.current[ctx.hoverRef.current]
+            : null,
+        motions: labelMotions,
         project: (wx, wy) => project(ctx, wx, wy),
         unproject: (sx, sy) => toWorld(sx, sy, v),
         spatialGrid: ctx.spatialGridRef.current,

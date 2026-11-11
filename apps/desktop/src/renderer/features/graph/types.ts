@@ -131,3 +131,9 @@ export interface PersistenceValues {
   centerStrength?: number;
   controlsOpen: boolean;
 }
+
+/** Per-node label easing state (Obsidian's `fadeAlpha` + `moveText`). */
+export interface LabelMotion {
+  fade: number;
+  move: number;
+}

@@ -1,7 +1,20 @@
-import { basename } from "@workspace/ui";
-import { LABEL_CAP, LABEL_MIN_SCALE } from "./geometry";
-const LABEL_CULL_MARGIN_X = 120;
-const LABEL_CULL_MARGIN_Y = 20;
+import { basename, isMarkdownPath } from "@workspace/ui";
+import type { LabelMotion } from "../types";
+
+/** Obsidian's `PIXI.TextStyle` font stack (`entry.js:147521`). */
+const FONT_STACK =
+  'ui-sans-serif, -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "Inter", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Microsoft YaHei Light", sans-serif';
+
+/** Obsidian wraps labels at 300 style px (`wordWrapWidth`). */
+const LABEL_WRAP_PX = 300;
+/** `t$(current, target, 0.85)` keeps 85% of the gap: 15% per 60 Hz frame. */
+const EASE_STEP = 0.15;
+/** Obsidian's unrelated-node fade floor (`e$`). */
+const HOVER_FADE = 0.2;
+/** Focused-label screen offset (`moveText` target). */
+const FOCUS_MOVE_PX = 15;
+const CULL_MARGIN_TOP = 20;
+const CULL_MARGIN_BOTTOM = 200;
 
 export interface OverlayLabelsOptions {
   canvasW: number;
@@ -13,6 +26,10 @@ export interface OverlayLabelsOptions {
   map: number[];
   /** Active (hovered) subset index, or -1. */
   hoverIndex: number;
+  /** Subset indices of the hovered node's neighbours, for fade grouping. */
+  neighbors: readonly number[] | null;
+  /** Per-full-index fade/move state, eased across frames like Obsidian's Text. */
+  motions: Map<number, LabelMotion>;
   project: (wx: number, wy: number) => [number, number];
   isTag: boolean[];
   paths: string[];
@@ -29,18 +46,65 @@ export interface OverlayLabelsOptions {
 }
 
 /**
+ * Obsidian's `Vl(id)`: basename, and a final `.md` is stripped. Attachments and
+ * canvas files keep their extension; tags get their `#` back (the snapshot
+ * stores the tag without it).
+ */
+export function labelText(path: string, isTag: boolean): string {
+  if (isTag) return `#${path}`;
+  const base = basename(path);
+  return isMarkdownPath(path) ? base.replace(/\.md$/i, "") : base;
+}
+
+/** Greedy word wrap; an unbreakable token is split at the width boundary. */
+export function wrapLabel(
+  measure: (text: string) => number,
+  text: string,
+  maxWidth: number,
+): string[] {
+  if (measure(text) <= maxWidth) return [text];
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = line.length === 0 ? word : `${line} ${word}`;
+    if (measure(candidate) <= maxWidth) {
+      line = candidate;
+      continue;
+    }
+    if (line.length > 0) {
+      lines.push(line);
+      line = "";
+    }
+    if (measure(word) <= maxWidth) {
+      line = word;
+      continue;
+    }
+    let chunk = "";
+    for (const char of word) {
+      const next = chunk + char;
+      if (measure(next) > maxWidth && chunk.length > 0) {
+        lines.push(chunk);
+        chunk = char;
+      } else {
+        chunk = next;
+      }
+    }
+    line = chunk;
+  }
+  if (line.length > 0) lines.push(line);
+  return lines.length > 0 ? lines : [text];
+}
+
+/**
  * Draw the label overlay onto the transparent 2D canvas above the WebGL view.
  *
- * One label per node, no halo: Obsidian renders a single `PIXI.Text` per node
- * with a plain fill (`entry.js:147515`) and relies on the label's own alpha,
- * never a stroke. The previous halo (`strokeText` at `fontSize / 6`) was the
- * "glow" drawn over the link field, and drawing the whole hover neighbourhood
- * produced a second, offset copy of the hovered label.
- *
- * Hovering only adds the focused node's label (pinned to screen size and
- * shifted down — Obsidian's `moveText`), while the zoom-gated labels stay in
- * place. Candidates are deduped by full-graph index so a node is never named
- * twice.
+ * Model parity with Obsidian's node Text (`p$`):
+ * - one label per node, never culled for overlap; density comes from the
+ *   zoom-driven `textAlpha` fade (labels appear from scale 0.5 to 1),
+ * - alpha = `textAlpha * fadeAlpha` (non-neighbours ease to 0.2 on hover),
+ * - the focused label is pinned to screen size below scale 1, offset 15 px and
+ *   eased, like `moveText`,
+ * - no halo/stroke, exact font stack, 300 px wrap.
  */
 export function drawOverlayLabels(
   ctx: CanvasRenderingContext2D,
@@ -53,6 +117,8 @@ export function drawOverlayLabels(
     count,
     map,
     hoverIndex,
+    neighbors,
+    motions,
     project,
     isTag,
     paths,
@@ -62,150 +128,83 @@ export function drawOverlayLabels(
 
   ctx.clearRect(0, 0, canvasW, canvasH);
   if (count === 0) return;
-  const hoverMode = hoverIndex >= 0;
-  const fadeOffset = opts.textFadeMult ?? 0;
-  const octaveAlpha = Math.max(
+  const textAlpha = Math.max(
     0,
-    Math.min(1, Math.log2(scale) + 1.0 - fadeOffset),
+    Math.min(1, Math.log2(scale) + 1.0 - (opts.textFadeMult ?? 0)),
   );
-  // Obsidian shows every label once the zoom reaches the label octave; a
-  // hovered node is always readable, even when zoomed out.
-  const zoomLabels = octaveAlpha > 0.05 && scale >= LABEL_MIN_SCALE;
+  if (textAlpha <= 0.001 && hoverIndex < 0) return;
+
+  const hoverMode = hoverIndex >= 0;
+  const neighborSet = hoverMode && neighbors ? new Set(neighbors) : null;
+  const zoom = Math.sqrt(Math.max(scale, 0.001));
+  const mult = opts.nodeSizeMult ?? 1;
+
+  // Obsidian culls a node's label only when its 600x200 box misses the
+  // viewport. The spatial grid already bounds the candidates to the on-screen
+  // area plus room for the label box.
+  let visible: readonly number[];
+  if (opts.spatialGrid && opts.spatialGrid.count > 0 && opts.unproject) {
+    const [minWx, minWy] = opts.unproject(-LABEL_WRAP_PX, -CULL_MARGIN_TOP);
+    const [maxWx, maxWy] = opts.unproject(
+      canvasW + LABEL_WRAP_PX,
+      canvasH + CULL_MARGIN_BOTTOM,
+    );
+    visible = opts.spatialGrid.queryBounds(
+      Math.min(minWx, maxWx),
+      Math.min(minWy, maxWy),
+      Math.max(minWx, maxWx),
+      Math.max(minWy, maxWy),
+    );
+  } else {
+    const all: number[] = [];
+    for (let i = 0; i < count; i++) all.push(i);
+    visible = all;
+  }
 
   ctx.fillStyle = labelColor;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const mult = opts.nodeSizeMult ?? 1;
-  const candidates: Array<{
-    x: number;
-    y: number;
-    fontSize: number;
-    focused: boolean;
-    text: string;
-  }> = [];
-  const seen = new Set<number>();
-  // Obsidian's label law (graph-view.js:160-172 + entry.js:147515): the font is
-  // `14 + size/4` at 100% zoom and scales with `sqrt(scale)` (the Text is
-  // counter-scaled by `1/sqrt(scale)` in world space); the baseline sits
-  // `(size + 5) * sqrt(scale)` below the node; and the focused label is pinned
-  // to screen size when zoomed out, so hovering never makes it unreadable.
-  const zoom = Math.sqrt(Math.max(scale, 0.001));
-  const addCandidate = (i: number, focused = false) => {
-    if (i < 0 || i >= count || i * 2 + 1 >= positions.length) return;
+  // Obsidian owns exactly one Text per node id; duplicate subset entries must
+  // not draw a second copy.
+  const drawn = new Set<number>();
+
+  for (const i of visible) {
+    if (i < 0 || i >= count) continue;
     const full = map[i];
-    if (full === undefined || seen.has(full)) return;
-    const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
-    if (
-      px < -LABEL_CULL_MARGIN_X ||
-      px > canvasW + LABEL_CULL_MARGIN_X ||
-      py < -LABEL_CULL_MARGIN_Y ||
-      py > canvasH + LABEL_CULL_MARGIN_Y
-    ) {
-      return;
+    if (full === undefined || drawn.has(full)) continue;
+    const focused = i === hoverIndex;
+    const related = !hoverMode || focused || (neighborSet?.has(i) ?? false);
+    const targetFade = related ? 1 : HOVER_FADE;
+    const targetMove = focused ? FOCUS_MOVE_PX : 0;
+    let motion = motions.get(full);
+    if (!motion) {
+      motion = { fade: 0, move: 0 };
+      motions.set(full, motion);
     }
-    seen.add(full);
-    // Obsidian folds the node-size multiplier into `getSize()`, so it feeds
-    // both the glyph and the label metrics.
+    motion.fade += (targetFade - motion.fade) * EASE_STEP;
+    motion.move += (targetMove - motion.move) * EASE_STEP;
+
+    const alpha = focused ? 1 : textAlpha * motion.fade;
+    if (alpha <= 0.001) continue;
+
     const size = (opts.sizes ? opts.sizes[i] ?? 8 : 8) * mult;
     const pinned = focused && scale < 1;
-    const fontSize = (14 + size / 4) * (pinned ? 1 : zoom);
-    candidates.push({
-      x: px,
-      y: py + (size + 5) * zoom + (focused ? 15 : 0),
-      fontSize,
-      focused,
-      text: isTag[full] ? `#${paths[full] ?? ""}` : basename(paths[full] ?? ""),
-    });
-  };
+    const fontScale = pinned ? 1 : zoom;
+    const fontSize = (14 + size / 4) * fontScale;
+    const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
+    const top = py + (size + 5) * fontScale + motion.move;
 
-  if (hoverMode) addCandidate(hoverIndex, true);
-  if (zoomLabels) {
-    if (opts.spatialGrid && opts.spatialGrid.count > 0 && opts.unproject) {
-      const [minWx, minWy] = opts.unproject(-LABEL_CULL_MARGIN_X, -LABEL_CULL_MARGIN_Y);
-      const [maxWx, maxWy] = opts.unproject(canvasW + LABEL_CULL_MARGIN_X, canvasH + LABEL_CULL_MARGIN_Y);
-      const visibleIndices = opts.spatialGrid.queryBounds(
-        Math.min(minWx, maxWx),
-        Math.min(minWy, maxWy),
-        Math.max(minWx, maxWx),
-        Math.max(minWy, maxWy),
-      );
-      visibleIndices.sort((a, b) => a - b);
-      for (let k = 0; k < visibleIndices.length; k++) {
-        if (candidates.length >= LABEL_CAP) break;
-        addCandidate(visibleIndices[k]);
-      }
-    } else {
-      for (let i = 0; i < count; i++) {
-        if (candidates.length >= LABEL_CAP) break;
-        addCandidate(i);
-      }
+    ctx.font = `${fontSize}px ${FONT_STACK}`;
+    const lines = wrapLabel(
+      (text) => ctx.measureText(text).width,
+      labelText(paths[full] ?? "", isTag[full] ?? false),
+      LABEL_WRAP_PX * fontScale,
+    );
+    ctx.globalAlpha = alpha;
+    for (let line = 0; line < lines.length; line++) {
+      ctx.fillText(lines[line], px, top + line * fontSize);
     }
-  }
-  if (candidates.length === 0) return;
-
-  // Prioritize the hovered node, then keep a sparse, stable set of labels.
-  // Obsidian does not paint every filename into a dense graph.
-  const cellSize = 64;
-  const occupied = new Map<string, Array<[number, number, number, number]>>();
-  const overlaps = (
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-  ): boolean => {
-    const minCellX = Math.floor(left / cellSize);
-    const maxCellX = Math.floor(right / cellSize);
-    const minCellY = Math.floor(top / cellSize);
-    const maxCellY = Math.floor(bottom / cellSize);
-    for (let cy = minCellY; cy <= maxCellY; cy++) {
-      for (let cx = minCellX; cx <= maxCellX; cx++) {
-        const cell = occupied.get(`${cx}:${cy}`);
-        if (!cell) continue;
-        for (const [l, t, r, b] of cell) {
-          if (left < r && right > l && top < b && bottom > t) return true;
-        }
-      }
-    }
-    return false;
-  };
-  const reserve = (
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-  ) => {
-    const minCellX = Math.floor(left / cellSize);
-    const maxCellX = Math.floor(right / cellSize);
-    const minCellY = Math.floor(top / cellSize);
-    const maxCellY = Math.floor(bottom / cellSize);
-    for (let cy = minCellY; cy <= maxCellY; cy++) {
-      for (let cx = minCellX; cx <= maxCellX; cx++) {
-        const key = `${cx}:${cy}`;
-        const cell = occupied.get(key);
-        if (cell) cell.push([left, top, right, bottom]);
-        else occupied.set(key, [[left, top, right, bottom]]);
-      }
-    }
-  };
-
-  for (const candidate of candidates) {
-    ctx.font = `${candidate.fontSize}px ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif`;
-    const width = ctx.measureText(candidate.text).width;
-    const left = candidate.x - width / 2;
-    const top = candidate.y;
-    const right = candidate.x + width / 2;
-    const bottom = candidate.y + candidate.fontSize + 2;
-    // Only the focused label is exempt: it is drawn first, reserves its box, and
-    // the zoom labels flow around it.
-    if (
-      !candidate.focused &&
-      overlaps(left - 3, top - 2, right + 3, bottom + 2)
-    ) {
-      continue;
-    }
-    reserve(left - 3, top - 2, right + 3, bottom + 2);
-    ctx.globalAlpha = candidate.focused ? 1 : octaveAlpha;
-    ctx.fillText(candidate.text, candidate.x, candidate.y);
+    drawn.add(full);
   }
   ctx.globalAlpha = 1;
 }

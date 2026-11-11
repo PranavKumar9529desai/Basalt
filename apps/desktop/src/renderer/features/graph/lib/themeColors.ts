@@ -24,8 +24,8 @@ export interface ThemeColors {
 }
 export const FALLBACK_COLORS: ThemeColors = {
   note: [0.54, 0.56, 0.62],
-  attachment: [0.54, 0.56, 0.62],
-  unresolved: [0.42, 0.46, 0.53],
+  attachment: [0.96, 0.62, 0.04],
+  unresolved: [0.39, 0.41, 0.46],
   focused: [0.54, 0.56, 0.62],
   tag: [
     [0.3, 0.76, 1],
@@ -35,7 +35,7 @@ export const FALLBACK_COLORS: ThemeColors = {
     [0.34, 0.65, 1],
     [0.9, 0.93, 0.95],
   ],
-  tagFill: [0.54, 0.56, 0.62],
+  tagFill: [0.13, 0.77, 0.37],
   edge: [0.45, 0.49, 0.58],
   label: "#c9d1d9",
   background: "#101514",
@@ -124,9 +124,6 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
   if (ctx.focusedPath && ctx.paths[full] === ctx.focusedPath) {
     return tc.focused;
   }
-  if (ctx.isUnresolved?.[full]) {
-    return tc.unresolved;
-  }
   // Priority: user-defined color groups evaluated in definition order.
   if (ctx.colorGroups?.length) {
     const match = evaluateColorGroups(
@@ -136,16 +133,13 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     );
     if (match) return match;
   }
+  // Obsidian's type colours apply regardless of the color mode: tags are the
+  // green tag role, unresolved links the faint role, attachments the yellow
+  // role. The "single" mode below only unifies note-like nodes.
+  if (ctx.isTag[full]) return tc.tagFill;
+  if (ctx.isUnresolved?.[full]) return tc.unresolved;
+  if (ctx.attach[full]) return tc.attachment;
   const mode = ctx.mode;
-  // Default ("single") view keeps all nodes (notes, tags, folders, attachments)
-  // the unified primary note color, matching Obsidian's unified palette.
-  if (mode === "single") return tc.note;
-  if (ctx.isTag[full]) {
-    const p = ctx.paths[full] ?? "";
-    let h = 0;
-    for (const c of p) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    return tc.tag[h % tc.tag.length];
-  }
   if (ctx.isFolder[full]) {
     // Folders take the note treatment everywhere except the "folder" color
     // mode, where they are the grouping key (hashed by their own path).
@@ -155,7 +149,7 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
     for (const char of path) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
     return tc.tag[hash % tc.tag.length];
   }
-  if (ctx.attach[full]) return tc.attachment;
+  if (mode === "single") return tc.note;
   if (mode === "cluster" && ctx.clusterCount > 1) {
     const c = ctx.cluster[full] ?? 0;
     return tc.tag[c % tc.tag.length];

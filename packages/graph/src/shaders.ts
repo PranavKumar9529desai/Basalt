@@ -15,14 +15,13 @@ import { COLLISION_GAIN } from "./renderer/sim-params";
 // Push target for culled vertices (x,y outside clip, z inside, w=1 keeps NDC).
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
 
-// Drawn node diameter in CSS px. Obsidian renders each node as a circle scaled
-// by `c/100 * nodeScale` under a camera scale of `scale` with
-// `nodeScale = 1/sqrt(scale)`, i.e. exactly `c * sqrt(scale)` — the same curve.
-// There is no hard minimum in Obsidian: the 0.75 px floor only keeps the point
-// rasterizable, so overview nodes shrink to sub-pixel AA dots rather than
-// clamping into opaque blobs.
+// Drawn node diameter in CSS px. Obsidian's `getSize()` is the circle **radius**
+// (`drawCircle(100,100,100)` scaled by `c/100 * nodeScale`), so the screen
+// diameter is `2 * c * sqrt(scale)` under `nodeScale = 1/sqrt(scale)`. There is
+// no upper clamp in Obsidian: the 512 px ceiling only keeps the point sprite
+// inside driver limits, and 0.75 px keeps overview nodes rasterizable.
 function nodePsize(sizeExpr: string): string {
-  return `clamp(${sizeExpr} * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 45.0)`;
+  return `clamp(2.0 * ${sizeExpr} * sqrt(max(uScale, 0.001)) * uNodeSizeMult, 0.75, 512.0)`;
 }
 const NODE_PSIZE = nodePsize("aSize");
 
@@ -149,8 +148,9 @@ void main() {
     }
   }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
-  if (hovered) wpx *= 1.8;
+  // Obsidian draws every link as one lineSizeMult-wide sprite; weight never
+  // changes thickness. Sub-pixel widths are allowed when the slider goes low.
+  float wpx = max(0.5, uDpr * uLineSizeMult);
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -223,8 +223,9 @@ void main() {
     }
   }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  float wpx = max(1.0, clamp(0.75 + 0.25 * aWeight, 0.75, 1.8) * uDpr * uLineSizeMult);
-  if (hovered) wpx *= 1.8;
+  // Obsidian draws every link as one lineSizeMult-wide sprite; weight never
+  // changes thickness. Sub-pixel widths are allowed when the slider goes low.
+  float wpx = max(0.5, uDpr * uLineSizeMult);
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -263,16 +264,15 @@ uniform vec3 uEdgeAccent;
 uniform float uHoverInk;
 out vec4 frag;
 void main() {
-  // Normal edges remain clearly visible; when a node is hovered, connected
-  // links pop with accent and unrelated links recede to a faint trace.
-  float a = clamp(0.14 + 0.06 * vWeight, 0.14, 0.35);
+  // Obsidian's line alpha is a flat e$ = 0.2 (line colour alpha). On hover the
+  // links touching the highlighted node jump to the full accent; every other
+  // link stays at 0.2 — it does not recede further.
+  float a = 0.2;
   vec3 col = uEdgeColor;
   if (uHasHover > 0.5) {
     if (vEdgeFlag > 0.5) {
-      a = 0.85 * uHoverInk;
-      col = mix(uEdgeColor, uEdgeAccent, 0.65 * uHoverInk);
-    } else {
-      a = 0.04;
+      a = uHoverInk;
+      col = uEdgeAccent;
     }
   }
   // hovered folder edges brighten relative to their own baseline.

@@ -93,9 +93,13 @@ export function initScene(ctx: EngineContext): Scene | null {
     const cssW = glCanvas.clientWidth || 800;
     const cssH = glCanvas.clientHeight || 600;
     renderer.resize(cssW, cssH, dpr);
-    labelCanvas.width = Math.round(cssW * dpr);
-    labelCanvas.height = Math.round(cssH * dpr);
-    labelCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Obsidian rasterizes every Text at resolution 2 regardless of DPR, then
+    // samples it linearly. Match that so label glyphs keep the same weight and
+    // antialiasing instead of following a 1x display.
+    const labelScale = Math.max(2, dpr);
+    labelCanvas.width = Math.round(cssW * labelScale);
+    labelCanvas.height = Math.round(cssH * labelScale);
+    labelCtx.setTransform(labelScale, 0, 0, labelScale, 0, 0);
     ctx.dirtyRef.current = true;
   };
   resize();
