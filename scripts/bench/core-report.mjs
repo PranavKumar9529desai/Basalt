@@ -127,7 +127,7 @@ async function main() {
   const events = [];
   addon.setEventEmitter((err, envelope) => {
     if (err) return;
-    events.push(JSON.parse(envelope));
+    events.push(typeof envelope === "string" ? JSON.parse(envelope) : envelope);
   });
 
   const rssStart = rssMB();
