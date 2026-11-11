@@ -12,7 +12,7 @@ function mountDrawing(
   doc: string,
   getDrawingSvg: ((path: string) => Promise<string | null>) | undefined,
   openLink: (name: string, options?: { split?: boolean }) => void,
-) {
+): { el: HTMLElement | null; view: EditorView } {
   const state = testMarkdownFixture(doc, {
     renderMode: "live",
     selection: 0,

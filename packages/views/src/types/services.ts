@@ -69,6 +69,10 @@ export interface ViewServices {
   /** True while the vault index is still being built. Data-backed surfaces
    *  must not report partial results as complete (ADR-038). */
   isIndexing?: () => boolean;
+  /** Fires on the `isIndexing` true → false transition — the index just became
+   *  queryable. Surfaces that deferred a data request while it was building
+   *  retry here; nothing else signals the change. */
+  onIndexingSettled?: (handler: () => void) => () => void;
   /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */
   openPinned: (
     note: { path: string; title?: string; viewType?: string },

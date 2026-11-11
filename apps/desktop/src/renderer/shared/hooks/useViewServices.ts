@@ -97,6 +97,15 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     });
   }, []);
 
+  // The usable-index transition is a store event, not an IPC event: the
+  // progress/complete payloads both land in the store, and `setComplete`
+  // flips `isIndexing` off exactly when the index becomes queryable.
+  const onIndexingSettled = useCallback((cb: () => void) => {
+    return useIndexingStore.subscribe((state, prev) => {
+      if (prev.isIndexing && !state.isIndexing) cb();
+    });
+  }, []);
+
   const onToggleTask = useCallback(
     async (path: string, line: number, expectedLine?: string) => {
       await editorControllerRegistry.flushPathIfDirty(path);
@@ -169,6 +178,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       activeNote: ws.activeNote,
       vaultPath: ws.vaultPath,
       isIndexing: () => useIndexingStore.getState().isIndexing,
+      onIndexingSettled,
       getOpenTabIds,
       getOpenTabPaths,
       getTabInfo,
@@ -273,6 +283,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getTabInfo,
       onTabStructureChanged,
       onVaultTreeChanged,
+      onIndexingSettled,
       onToggleTask,
       openPinned,
       ws.renameNote,

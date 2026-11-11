@@ -199,22 +199,19 @@ export function commonBlockWidgetExtensions(
     // Callout block widget — renders callouts as unified card containers.
     blockWidgetSpecsFacet.of(calloutBlockSpec),
     CALLOUT_WIDGET_THEME,
+    // Query widgets are registered unconditionally: on a surface that omits
+    // the runner, `fetch` returns null, the widget mounts in the idle state
+    // and the spec's "engine not available" presentation is shown. Gating on
+    // the capability would leave raw fences on canvas/embed surfaces, the
+    // regression ADR-098 §4 forbids.
+    blockWidgetSpecsFacet.of(dqlBlockSpec),
+    DQL_WIDGET_THEME,
+    // Task query block widget — renders ```tasks code blocks as live task lists.
+    blockWidgetSpecsFacet.of(taskQueryBlockSpec),
+    TASK_WIDGET_THEME,
     blockHostFacet.of(host),
     blockWidgetKernel,
   ];
-  if (config.runQuery || config.onOpenLink) {
-    exts.push(
-      blockWidgetSpecsFacet.of(dqlBlockSpec),
-      DQL_WIDGET_THEME,
-    );
-  }
-  if (config.runTasksQuery) {
-    // Task query block widget — renders ```tasks code blocks as live task lists.
-    exts.push(
-      blockWidgetSpecsFacet.of(taskQueryBlockSpec),
-      TASK_WIDGET_THEME,
-    );
-  }
   return exts;
 }
 

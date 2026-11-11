@@ -7,7 +7,12 @@
 import type { Extension } from "@codemirror/state";
 import { keymap, type EditorView } from "@codemirror/view";
 import { registerBlockWidget } from "./block-widgets/registry";
-import { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
+import {
+  isReservedBlockTag,
+  normalizeBlockTag,
+  pluginBlockWidgetSpec,
+  rejectPluginExtension,
+} from "./block-widgets/plugin-block-widget";
 
 export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
 
@@ -40,14 +45,6 @@ export interface PluginExtensionOptions {
   onCommand?: (commandId: string) => void;
 }
 
-/** Fence tokens owned by built-in renderers; a plugin may not shadow them. */
-const RESERVED_BLOCK_TAGS = new Set(["dql", "tasks", "mermaid", "math", "html"]);
-
-function rejectExtension(kind: string, reason: string): null {
-  console.warn(`[plugin-runtime] Rejected ${kind} spec: ${reason}`);
-  return null;
-}
-
 function keymapSpecToExtension(
   spec: KeymapSpec,
   options?: PluginExtensionOptions,
@@ -66,8 +63,46 @@ function keymapSpecToExtension(
   );
 }
 
+const INVALID_BINDINGS = "bindings must be an array of {key, command} strings.";
+
+/** Kind of a spec the compiler could not narrow (removed/unknown kinds). A
+ *  guard rather than an unchecked cast: the payload is caller-supplied. */
+function specKindOf(spec: unknown): string {
+  if (typeof spec === "object" && spec !== null && "kind" in spec) {
+    const kind = spec.kind;
+    if (typeof kind === "string") return kind;
+  }
+  return "unknown";
+}
+
+/** The one bindings validator; `buildPluginExtensions` may be reached without
+ *  `parsePluginExtension`, so both paths call this. */
+function validateKeymapBindings(
+  bindings: unknown,
+): KeymapSpec["bindings"] | null {
+  if (!Array.isArray(bindings)) {
+    return rejectPluginExtension("keymap", INVALID_BINDINGS);
+  }
+  const valid: KeymapSpec["bindings"] = [];
+  for (const raw of bindings) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      return rejectPluginExtension("keymap", INVALID_BINDINGS);
+    }
+    const binding = raw as { key?: unknown; command?: unknown };
+    if (typeof binding.key !== "string" || typeof binding.command !== "string") {
+      return rejectPluginExtension("keymap", INVALID_BINDINGS);
+    }
+    valid.push({ key: binding.key, command: binding.command });
+  }
+  return valid;
+}
+
 /**
  * Reconstruct real CM6 extensions from a plugin extension bundle or list of specs.
+ *
+ * Callers can hand in object literals that never went through
+ * `parsePluginExtension`, so every rejection here goes through the same
+ * warn-and-drop path (one warning, no throw).
  */
 export function buildPluginExtensions(
   bundleOrSpecs: PluginExtensionBundle | ExtensionSpec[],
@@ -81,24 +116,32 @@ export function buildPluginExtensions(
 
   for (const spec of specs) {
     switch (spec.kind) {
-      case "keymap":
-        exts.push(keymapSpecToExtension(spec, options));
+      case "keymap": {
+        const bindings = validateKeymapBindings(spec.bindings);
+        if (bindings !== null) {
+          exts.push(
+            keymapSpecToExtension({ kind: "keymap", bindings }, options),
+          );
+        }
         break;
-      case "block-widget":
-        if (typeof spec.tag !== "string" || !spec.tag.trim()) break;
-        if (RESERVED_BLOCK_TAGS.has(spec.tag.trim().toLowerCase())) break;
-        exts.push(
-          registerBlockWidget(
-            pluginBlockWidgetSpec({
-              tag: spec.tag,
-              className: spec.className,
-              template: spec.template,
-            }),
-          ),
+      }
+      case "block-widget": {
+        // The factory validates tag/className/template and warns once.
+        const widgetSpec = pluginBlockWidgetSpec({
+          tag: spec.tag,
+          className: spec.className,
+          template: spec.template,
+        });
+        if (widgetSpec !== null) exts.push(registerBlockWidget(widgetSpec));
+        break;
+      }
+      default: {
+        rejectPluginExtension(
+          specKindOf(spec),
+          `unsupported kind; expected "keymap" or "block-widget".`,
         );
         break;
-      default:
-        break;
+      }
     }
   }
 
@@ -106,30 +149,8 @@ export function buildPluginExtensions(
 }
 
 function parseKeymap(parsed: Record<string, unknown>): KeymapSpec | null {
-  if (!Array.isArray(parsed.bindings)) {
-    return rejectExtension(
-      "keymap",
-      "bindings must be an array of {key, command} strings.",
-    );
-  }
-  const bindings: KeymapSpec["bindings"] = [];
-  for (const raw of parsed.bindings) {
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      return rejectExtension(
-        "keymap",
-        "bindings must be an array of {key, command} strings.",
-      );
-    }
-    const binding = raw as { key?: unknown; command?: unknown };
-    if (typeof binding.key !== "string" || typeof binding.command !== "string") {
-      return rejectExtension(
-        "keymap",
-        "bindings must be an array of {key, command} strings.",
-      );
-    }
-    bindings.push({ key: binding.key, command: binding.command });
-  }
-  return { kind: "keymap", bindings };
+  const bindings = validateKeymapBindings(parsed.bindings);
+  return bindings === null ? null : { kind: "keymap", bindings };
 }
 
 function parseBlockWidget(
@@ -137,19 +158,25 @@ function parseBlockWidget(
 ): PluginBlockWidgetSpec | null {
   const tag = parsed.tag;
   if (typeof tag !== "string" || !tag.trim()) {
-    return rejectExtension("block-widget", "tag must be a non-empty string.");
+    return rejectPluginExtension(
+      "block-widget",
+      "tag must be a non-empty string.",
+    );
   }
-  if (RESERVED_BLOCK_TAGS.has(tag.trim().toLowerCase())) {
-    return rejectExtension("block-widget", `tag "${tag.trim()}" is reserved.`);
+  if (isReservedBlockTag(normalizeBlockTag(tag))) {
+    return rejectPluginExtension(
+      "block-widget",
+      `tag "${tag.trim()}" is reserved.`,
+    );
   }
   if (parsed.className !== undefined && typeof parsed.className !== "string") {
-    return rejectExtension(
+    return rejectPluginExtension(
       "block-widget",
       "className must be a string when present.",
     );
   }
   if (parsed.template !== undefined && typeof parsed.template !== "string") {
-    return rejectExtension(
+    return rejectPluginExtension(
       "block-widget",
       "template must be a string when present.",
     );
@@ -173,10 +200,10 @@ export function parsePluginExtension(
   try {
     parsed = JSON.parse(jsonPayload);
   } catch {
-    return rejectExtension(specKind, "payload is not valid JSON.");
+    return rejectPluginExtension(specKind, "payload is not valid JSON.");
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return rejectExtension(specKind, "payload must be a JSON object.");
+    return rejectPluginExtension(specKind, "payload must be a JSON object.");
   }
   const payload = parsed as Record<string, unknown>;
 
@@ -186,7 +213,7 @@ export function parsePluginExtension(
     case "block-widget":
       return parseBlockWidget(payload);
     default:
-      return rejectExtension(
+      return rejectPluginExtension(
         specKind,
         `unsupported kind; expected "keymap" or "block-widget".`,
       );

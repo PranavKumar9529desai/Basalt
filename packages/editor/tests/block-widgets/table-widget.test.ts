@@ -25,6 +25,12 @@ import { buildPreviewState } from "../../src/preview/collector";
 import { blockHostFacet } from "../../src/block-widgets/registry";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 
+/** The slice of `BlockWidget` a decoration exposes to a test. */
+interface PreviewWidget {
+  descriptor?: { specId?: string };
+  toDOM?: (view?: EditorView) => HTMLElement;
+}
+
 /** Grab the first TableBlockWidget instance's rendered DOM, or null. */
 function tableWidgetHtml(state: EditorState): HTMLElement | null {
   const preview = buildPreviewState(state, false);
@@ -271,19 +277,26 @@ describe("table block widget embeds (ADR-027 part B)", () => {
     });
     const view = new EditorView({ state: fixture.state });
     const preview = buildPreviewState(fixture.state, false);
-    let widgetObj: { toDOM: (view?: EditorView) => HTMLElement } | null = null;
+    let widgetObj: PreviewWidget | null = null;
     preview.decorations.between(
       0,
       fixture.state.doc.length,
       (_from, _to, deco) => {
-        const w = (deco as { widget?: unknown }).widget as
-          | { descriptor?: { specId?: string }; toDOM?: (view?: EditorView) => HTMLElement }
-          | undefined;
-        if (w?.descriptor?.specId === "table-block") widgetObj = w;
+        if (typeof deco !== "object" || deco === null || !("widget" in deco)) {
+          return;
+        }
+        const widget = deco.widget;
+        if (typeof widget !== "object" || widget === null) return;
+        // The decoration seam erases `WidgetType`; this is the boundary
+        // where the concrete shape is known again.
+        const candidate = widget as PreviewWidget;
+        if (candidate.descriptor?.specId === "table-block") {
+          widgetObj = candidate;
+        }
       },
     );
     expect(widgetObj).not.toBeNull();
-    const dom = widgetObj!.toDOM(view);
+    const dom = widgetObj!.toDOM!(view);
 
     const container = dom.querySelector(".cm-table-container")!;
     const codeBtn = container.querySelector(".cm-code-btn-toggle")!;
@@ -299,5 +312,43 @@ describe("table block widget embeds (ADR-027 part B)", () => {
     expect(rawRange!.from).toBe(0);
     expect(rawRange!.to).toBe(doc.length);
     view.destroy();
+  });
+
+  it("commits a cell edit when the table is followed by a TBLFM line", () => {
+    // The commit rewrites one line past the block span; the kernel must allow
+    // that bounded lookahead or the document silently stays unchanged.
+    const doc =
+      "| A | B |\n|---|---|\n| 1 | 2 |\n<!-- TBLFM: $2=$1*2 -->";
+    const fixture = testMarkdownFixture(doc, {
+      renderMode: "live",
+      extensions: [defineBlockWidget(tableBlockSpec), mediaResolve],
+      selection: doc.length,
+    });
+    const view = new EditorView({ state: fixture.state });
+    try {
+      const preview = buildPreviewState(fixture.state, false);
+      let dom: HTMLElement | null = null;
+      preview.decorations.between(0, fixture.state.doc.length, (_from, _to, deco) => {
+        if (typeof deco !== "object" || deco === null || !("widget" in deco)) {
+          return;
+        }
+        const widget = deco.widget;
+        if (typeof widget !== "object" || widget === null) return;
+        if (!("toDOM" in widget) || typeof widget.toDOM !== "function") return;
+        dom = widget.toDOM(view);
+      });
+      expect(dom).not.toBeNull();
+
+      const cell = dom!.querySelector<HTMLElement>("tbody td")!;
+      expect(cell.dataset.raw).toBe("1");
+      cell.textContent = "5";
+      cell.dispatchEvent(new Event("blur"));
+
+      const text = view.state.doc.toString();
+      expect(text).toContain("| 5 | 10 |");
+      expect(text).toContain("<!-- TBLFM: $2=$1*2 -->");
+    } finally {
+      view.destroy();
+    }
   });
 });

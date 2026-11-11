@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pluginBlockWidgetSpec } from "../../src/block-widgets/plugin-block-widget";
-import type { BlockHost, BlockSource, BlockUi } from "../../src/block-widgets/registry";
+import type {
+  BlockHost,
+  BlockSource,
+  BlockUi,
+  BlockWidgetSpec,
+} from "../../src/block-widgets/registry";
 
 const probe = (
   node: string,
@@ -29,7 +34,6 @@ function uiStub(host: BlockHost = {}): BlockUi<never> & { revealed: number } {
     signal: new AbortController().signal,
     state: { status: "idle" as const },
     host,
-    coords: () => null,
     lineAt: (pos: number) => ({ from: pos, to: pos, number: 1, text: "" }),
     edit: () => false,
     reveal: () => {
@@ -41,16 +45,51 @@ function uiStub(host: BlockHost = {}): BlockUi<never> & { revealed: number } {
   return stub;
 }
 
-const mountText = (config: Parameters<typeof pluginBlockWidgetSpec>[0], doc: string) => {
+/** The factory may reject a tag; tests that need a spec assert on a live one. */
+const buildSpec = (
+  config: Parameters<typeof pluginBlockWidgetSpec>[0],
+): BlockWidgetSpec => {
   const spec = pluginBlockWidgetSpec(config);
+  if (spec === null) throw new Error("expected a registered plugin spec");
+  return spec;
+};
+
+const mountText = (config: Parameters<typeof pluginBlockWidgetSpec>[0], doc: string) => {
+  const spec = buildSpec(config);
   const mounted = spec.mount(source(doc), uiStub());
   return mounted.el;
 };
 
 describe("pluginBlockWidgetSpec", () => {
+  describe("tag validation", () => {
+    it("refuses reserved tags case-insensitively, with one warning", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        expect(pluginBlockWidgetSpec({ tag: "Tasks" })).toBeNull();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toContain("reserved");
+        expect(pluginBlockWidgetSpec({ tag: " dql " })).toBeNull();
+        expect(warn).toHaveBeenCalledTimes(2);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("refuses an empty tag", () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        expect(pluginBlockWidgetSpec({ tag: "   " })).toBeNull();
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0][0]).toContain("non-empty");
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
   describe("claim", () => {
     it("claims only a FencedCode fence with the plugin's tag", () => {
-      const spec = pluginBlockWidgetSpec({ tag: "x-card" });
+      const spec = buildSpec({ tag: "x-card" });
       expect(spec.claim(probe("FencedCode", "x-card"))).toBe(true);
       expect(spec.claim(probe("FencedCode", "x-other"))).toBe(false);
       expect(spec.claim(probe("DqlQuery", "x-card"))).toBe(false);
@@ -58,19 +97,19 @@ describe("pluginBlockWidgetSpec", () => {
     });
 
     it("normalises the tag case", () => {
-      const spec = pluginBlockWidgetSpec({ tag: " X-Card " });
+      const spec = buildSpec({ tag: " X-Card " });
       expect(spec.claim(probe("FencedCode", "x-card"))).toBe(true);
     });
 
     it("declines an empty body", () => {
-      const spec = pluginBlockWidgetSpec({ tag: "x-card" });
+      const spec = buildSpec({ tag: "x-card" });
       expect(spec.claim(probe("FencedCode", "x-card", 0))).toBe(false);
     });
   });
 
   describe("kernel metadata", () => {
     it("declares unknown height, editor-owned events and the fence span", () => {
-      const spec = pluginBlockWidgetSpec({ tag: "x-card" });
+      const spec = buildSpec({ tag: "x-card" });
       const s = source("```x-card\nbody\n```");
       expect(spec.height(s)).toBe(-1);
       expect(spec.events).toBe("editor");
@@ -115,7 +154,7 @@ describe("pluginBlockWidgetSpec", () => {
     });
 
     it("reveals the raw source when the rendered block is clicked", () => {
-      const spec = pluginBlockWidgetSpec({ tag: "x-card" });
+      const spec = buildSpec({ tag: "x-card" });
       const ui = uiStub();
       const mounted = spec.mount!(source("```x-card\nbody\n```"), ui);
       mounted.el.dispatchEvent(

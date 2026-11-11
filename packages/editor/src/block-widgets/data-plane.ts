@@ -1,13 +1,10 @@
 /**
- * Ref-counted shared loads. `SingleFlight` guarantees one `load` per key; the
+ * Ref-counted shared loads. The flight map guarantees one `load` per key; the
  * subscriber set decides when the shared signal may fire. A controller that
  * unmounts removes only its own subscription, so closing one pane can never
  * reject a load another pane is still displaying.
  */
-import { CancellationTokenSource, SingleFlight } from "@workspace/utils";
-
-/** One module-level single-flight map: cross-pane dedupe is the point. */
-const blockFlight = new SingleFlight<unknown>();
+import { CancellationTokenSource } from "@workspace/utils";
 
 export interface Subscription {
   /** False once the controller unsubscribes; deliveries skip it. */
@@ -47,9 +44,17 @@ export function subscribeFlight(
       settled: false,
     };
     flights.set(key, created);
-    // SingleFlight still guarantees one `load` per key; the subscribers set is
-    // the ref count that decides when the shared signal may fire.
-    blockFlight.do(key, () => load(cts.token.signal)).then(
+    // The map above is the dedupe guard: a second subscriber for the same
+    // key joins this flight instead of starting another load.
+    let pending: Promise<unknown>;
+    try {
+      pending = load(cts.token.signal);
+    } catch (error) {
+      // A contributor's `load` may throw synchronously; surface it as the
+      // flight rejection rather than escaping the subscribe call.
+      pending = Promise.reject(error);
+    }
+    pending.then(
       (value) => {
         finishFlight(created);
         for (const subscriber of created.subscribers) {
@@ -84,6 +89,5 @@ export function unsubscribeFlight(flight: Flight | null, subscription: Subscript
   // Last consumer gone: cancel the shared load and evict it so the next
   // subscriber starts fresh instead of joining an aborted promise.
   flight.cts.cancel();
-  blockFlight.forget(flight.key);
   if (flights.get(flight.key) === flight) flights.delete(flight.key);
 }

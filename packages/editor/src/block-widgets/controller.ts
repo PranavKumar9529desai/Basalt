@@ -109,16 +109,6 @@ export class Controller implements BlockUi<unknown> {
     return this.descriptor.host;
   }
 
-  coords(pos: number): { x: number; y: number } | null {
-    if (this.disposed) return null;
-    try {
-      const rect = this.view.coordsAtPos(pos);
-      return rect ? { x: rect.left, y: rect.top } : null;
-    } catch {
-      return null;
-    }
-  }
-
   lineAt(pos: number) {
     const source = this.descriptor.source;
     const doc = this.view.state.doc;
@@ -141,13 +131,19 @@ export class Controller implements BlockUi<unknown> {
   }): boolean {
     if (this.disposed) return false;
     const source = this.descriptor.source;
-    const length = source.to - source.from;
+    const doc = this.view.state.doc;
     // Block-relative only: an absolute offset captured by a widget would be
-    // stale as soon as text is typed above it.
-    if (change.from < 0 || change.to < change.from || change.to > length) {
+    // stale as soon as text is typed above it. One bounded allowance: a
+    // widget may read/replace the line immediately after the block (the
+    // `<!-- TBLFM:` line a table commit rewrites with its formula result).
+    const limit = doc.lineAt(Math.min(source.to + 1, doc.length)).to;
+    if (
+      change.from < 0 ||
+      change.to < change.from ||
+      change.to > limit - source.from
+    ) {
       return false;
     }
-    const doc = this.view.state.doc;
     const from = source.from + change.from;
     const to = source.from + change.to;
     if (
@@ -218,13 +214,24 @@ export class Controller implements BlockUi<unknown> {
   remap(changes: ChangeDesc): void {
     if (this.disposed) return;
     const source = this.descriptor.source;
-    const from = changes.mapPos(source.from, -1);
-    const to = changes.mapPos(source.to, 1);
+    // Text inserted exactly at `from` lands before the block, so the start
+    // moves after it (`assoc: 1`); text inserted exactly at `to` lands after
+    // the block, so the end stays before it (`assoc: -1`).
+    const from = changes.mapPos(source.from, 1);
+    const to = changes.mapPos(source.to, -1);
     if (from === source.from && to === source.to) return;
+    if (from >= to) {
+      // The edit consumed the block: nothing valid left to render.
+      this.dispose();
+      return;
+    }
     this.descriptor = {
       ...this.descriptor,
       source: { ...source, from, to },
     };
+    // `BlockWidget.eq` holds, so CM never calls `updateDOM` here; the mounted
+    // widget must still learn the new span (table chrome, pending focus).
+    this.notify();
   }
 
   refresh(): void {
@@ -319,6 +326,10 @@ export class Controller implements BlockUi<unknown> {
       this.toError();
       return;
     }
+    // The replaced DOM's listeners and shared load belong to a handle that is
+    // about to leave the screen; release them before the new mount.
+    this.disposers.dispose();
+    this.releaseLoad();
     let mounted: Mounted<unknown>;
     try {
       mounted = this.descriptor.spec.mount(this.descriptor.source, this);
@@ -330,25 +341,26 @@ export class Controller implements BlockUi<unknown> {
       this.toError();
       return;
     }
-    controllers.delete(old);
     this.mounted = mounted;
     this.element = mounted.el;
     controllers.set(mounted.el, this);
     if (old.parentNode) old.replaceWith(mounted.el);
+    // `controllers` keeps `old → this`: CM destroys the tile through the
+    // element it created, and that is the only path back to this controller
+    // once the DOM has been swapped.
   }
 
   private toError(): void {
     this.errored = true;
+    this.disposers.dispose();
+    this.releaseLoad();
     const old = this.element;
     const el = errorElement(this.descriptor.source.text);
-    if (old) {
-      controllers.delete(old);
-      if (old.parentNode) old.replaceWith(el);
-    }
+    if (old && old.parentNode) old.replaceWith(el);
     this.element = el;
     this.mounted = null;
     controllersFor(this.view).delete(this);
+    // The old element stays mapped to this controller: CM still holds it as
+    // the tile root and calls `destroy(old)` when the tile goes away.
   }
 }
-
-/** The one internal `WidgetType`. Contributors never subclass it. */

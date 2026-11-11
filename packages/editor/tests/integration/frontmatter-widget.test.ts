@@ -71,7 +71,12 @@ function makeFixture(
   });
 }
 
-function frontmatterWidget(state: EditorState) {
+function frontmatterWidget(state: EditorState):
+  | {
+      descriptor: { specId: string };
+      toDOM: (view: EditorView) => HTMLElement;
+    }
+  | null {
   const preview = buildPreviewState(state, false);
   let widget:
     | { descriptor: { specId: string }; toDOM: (view: EditorView) => HTMLElement }

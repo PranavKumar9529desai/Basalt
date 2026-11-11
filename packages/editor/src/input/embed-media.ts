@@ -21,7 +21,6 @@ import {
 } from "./embed-utils";
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
 import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
-import { notifyEditorOfSizeChange } from "../block-widgets/utils";
 import { createBoundedCache } from "../block-widgets/cache";
 import { rebuildStats } from "../perf/rebuild-stats";
 
@@ -298,7 +297,9 @@ export class EmbedMediaWidget extends WidgetType {
             // reserved box instead of leaving the old one on the wrapper.
             this.reserveNaturalBox(wrapper, el);
           }
-          notifyEditorOfSizeChange(wrapper, view);
+          // CM caches widget heights; without a re-measure the layout below the
+          // image stays stale after the real size arrives.
+          view.requestMeasure();
         };
 
         el.addEventListener("click", (e) => {

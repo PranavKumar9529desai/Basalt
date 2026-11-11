@@ -31,11 +31,73 @@ export interface PluginBlockWidgetConfig {
   template?: string;
 }
 
-/** Build a `BlockWidgetSpec` from a plugin's declarative `block-widget` payload. */
+/** Fence tokens owned by built-in renderers; a plugin may not shadow them
+ *  (ADR-100 §3). One constant for parse, build and the factory. */
+export const RESERVED_BLOCK_TAGS: Readonly<Record<string, true>> = {
+  dql: true,
+  tasks: true,
+  mermaid: true,
+  math: true,
+  html: true,
+};
+
+/** Membership test for an already-normalized tag. */
+export function isReservedBlockTag(tag: string): boolean {
+  return RESERVED_BLOCK_TAGS[tag] === true;
+}
+
+/** Canonical fence-tag form: trimmed and lower-cased. */
+export function normalizeBlockTag(tag: string): string {
+  return tag.trim().toLowerCase();
+}
+
+/** The single warn-and-drop path every rejection goes through. */
+export function rejectPluginExtension(kind: string, reason: string): null {
+  console.warn(`[plugin-runtime] Rejected ${kind} spec: ${reason}`);
+  return null;
+}
+
+/** Build a `BlockWidgetSpec` from a plugin's declarative `block-widget`
+ *  payload. Returns `null` (with one warning) for an empty or reserved tag, so
+ *  the factory itself can never produce a spec that shadows a first-party
+ *  renderer (ADR-100 §3). */
 export function pluginBlockWidgetSpec(
   config: PluginBlockWidgetConfig,
-): BlockWidgetSpec {
-  const tag = config.tag.trim().toLowerCase();
+): BlockWidgetSpec | null {
+  // Callers can bypass TypeScript (JSON, object literals), so widen once and
+  // validate the runtime shape before building.
+  const cfg = config as {
+    tag?: unknown;
+    className?: unknown;
+    template?: unknown;
+  };
+  if (typeof cfg.tag !== "string" || !cfg.tag.trim()) {
+    return rejectPluginExtension(
+      "block-widget",
+      "tag must be a non-empty string.",
+    );
+  }
+  const tag = normalizeBlockTag(cfg.tag);
+  if (isReservedBlockTag(tag)) {
+    return rejectPluginExtension(
+      "block-widget",
+      `tag "${cfg.tag.trim()}" is reserved.`,
+    );
+  }
+  if (cfg.className !== undefined && typeof cfg.className !== "string") {
+    return rejectPluginExtension(
+      "block-widget",
+      "className must be a string when present.",
+    );
+  }
+  if (cfg.template !== undefined && typeof cfg.template !== "string") {
+    return rejectPluginExtension(
+      "block-widget",
+      "template must be a string when present.",
+    );
+  }
+  const className = cfg.className as string | undefined;
+  const template = cfg.template as string | undefined;
   return {
     id: `plugin-block-${tag}`,
     theme: PLUGIN_BLOCK_THEME,
@@ -50,13 +112,13 @@ export function pluginBlockWidgetSpec(
     events: "editor",
     mount: (source, ui) => {
       const container = document.createElement("div");
-      container.className = `cm-plugin-block ${config.className ?? ""}`.trim();
+      container.className = `cm-plugin-block ${className ?? ""}`.trim();
 
       // ADR-085 §5: sanitization happens at DOM creation, never in the build —
       // an off-screen window must not pay DOMPurify for every plugin fence.
       const escapedBody = escapeHtml(source.body);
-      const html = config.template
-        ? sanitizeHtml(config.template.replace(/\{\{body\}\}/g, escapedBody))
+      const html = template
+        ? sanitizeHtml(template.replace(/\{\{body\}\}/g, escapedBody))
         : `<pre class="cm-plugin-block-body">${escapedBody}</pre>`;
       // DOMPurify-clean; insert as-is and never re-process the sink afterward.
       container.innerHTML = html;

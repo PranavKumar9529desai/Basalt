@@ -360,10 +360,11 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
   it("loadMathJax sets up default configuration", async () => {
     delete mathJaxWindow.MathJax;
     await loadMathJax();
-    expect(mathJaxWindow.MathJax).toBeDefined();
-    expect(mathJaxWindow.MathJax?.startup?.typeset).toBe(false);
-    expect(mathJaxWindow.MathJax?.options?.menuOptions.settings.renderer).toBe(
-      "CHTML",
-    );
+    // A fresh read: the `delete` above narrows `mathJaxWindow.MathJax` to
+    // `undefined`, hiding the instance `loadMathJax()` re-installed.
+    const mathJax = (window as unknown as { MathJax?: MathJaxShim }).MathJax;
+    expect(mathJax).toBeDefined();
+    expect(mathJax?.startup?.typeset).toBe(false);
+    expect(mathJax?.options?.menuOptions.settings.renderer).toBe("CHTML");
   });
 });

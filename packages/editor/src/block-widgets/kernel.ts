@@ -67,8 +67,9 @@ export function defineBlockWidget<T>(spec: BlockWidgetSpec<T>): Extension {
   ];
 }
 
-/** The plugin-runtime seam: `plugin-block-widget.ts` registers through this
- *  name. Identical to `defineBlockWidget`; new code should use that. */
+/** The plugin-runtime seam: `plugin-runtime.ts` registers plugin widgets
+ *  through this name. Identical to `defineBlockWidget`; new code should use
+ *  that. */
 export function registerBlockWidget<T>(spec: BlockWidgetSpec<T>): Extension {
   return defineBlockWidget(spec);
 }

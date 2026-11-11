@@ -20,6 +20,7 @@ import {
 } from "../../src/block-widgets/registry";
 import { blockSource, blockUi } from "../_helpers/block-widget";
 import { EmbedMediaWidget } from "../../src/input/embed-media";
+import { commonBlockWidgetExtensions } from "../../src/editor-groups";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { buildPreviewState } from "../../src/preview/collector";
 import { basaltMarkdownExtensions } from "../_helpers";
@@ -322,6 +323,19 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
       }
     });
     expect(foundDql).toBe(true);
+  });
+});
+
+describe("capability-less surfaces", () => {
+  it("registers both query widgets when no runner is injected", () => {
+    // ADR-098 §4: an omitted capability must yield the idle presentation, not
+    // a raw fence. Conditional registration is the regression this guards.
+    const state = EditorState.create({
+      extensions: [commonBlockWidgetExtensions({})],
+    });
+    const ids = state.facet(blockWidgetSpecsFacet).map((spec) => spec.id);
+    expect(ids).toContain("dql");
+    expect(ids).toContain("tasks");
   });
 });
 

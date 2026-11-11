@@ -167,13 +167,73 @@ describe("plugin-runtime — buildPluginExtensions", () => {
     }
   });
 
+  it("warns exactly once when dropping a reserved block-widget spec", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(
+        buildPluginExtensions([{ kind: "block-widget", tag: "dql" }]),
+      ).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("reserved");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("warns exactly once when dropping an empty block-widget tag", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(
+        buildPluginExtensions([{ kind: "block-widget", tag: "  " }]),
+      ).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("non-empty");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("warns exactly once for an unknown kind and still returns no extension", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const specs = [
+        { kind: "decoration", html: "<img onerror=alert(1)>" },
+      ] as unknown as Parameters<typeof buildPluginExtensions>[0];
+      expect(buildPluginExtensions(specs)).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("decoration");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("validates keymap bindings handed straight to the builder", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const specs = [
+        { kind: "keymap", bindings: [{ key: 1, command: "cmd" }] },
+      ] as unknown as Parameters<typeof buildPluginExtensions>[0];
+      expect(buildPluginExtensions(specs)).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("bindings");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("ignores removed kinds without throwing", () => {
     const removed = [
       { kind: "decoration", ranges: [[0, 5]], class: "gone" },
       { kind: "state-field", id: "gone" },
       { kind: "view-plugin", id: "gone" },
     ] as unknown as Parameters<typeof buildPluginExtensions>[0];
-    expect(buildPluginExtensions(removed)).toEqual([]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(buildPluginExtensions(removed)).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(3);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("sanitizes block-widget templates before they reach the DOM", () => {

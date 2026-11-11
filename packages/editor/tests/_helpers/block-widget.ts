@@ -50,7 +50,10 @@ export function blockUi<T>(
     signal: controller.signal,
     state,
     host,
-    coords: () => null,
+    // No document behind a fake UI: the only line a spec can resolve is the
+    // block-relative position itself. Tests that need real line arithmetic
+    // mount through an EditorView.
+    lineAt: (pos: number) => ({ from: pos, to: pos, number: 1, text: "" }),
     edit,
     reveal,
     measure,

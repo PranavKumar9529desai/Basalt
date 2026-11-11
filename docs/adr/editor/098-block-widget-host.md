@@ -54,6 +54,8 @@ Exactly one internal `WidgetType` subclass. It owns `eq`, `updateDOM`, `estimate
 
 **Identity is content, never position:** `specId + key + mode`, where `key` is the `DataRequest.key` for a data widget and `source.text` otherwise. `eq` is pure — no mutation, no allocation, no layout read.
 
+**Edits are block-relative, and the controller remaps its span on every doc change.** A widget that stored an absolute offset would write into whatever text a later edit pushed over that number — the reused-DOM path never calls `updateDOM`, so there is no second chance to correct it. `ui.edit` / `ui.reveal` / `ui.lineAt` therefore take offsets from the block start, and `remap` maps `from` with association `+1` (text inserted at the block start is *before* it) and `to` with `-1` (text at the end is *after* it), then notifies the mounted widget so a spec's cached span cannot go stale. One deliberate allowance: `ui.edit` may replace up to the end of the line immediately following the block, because a table commit rewrites its `<!-- TBLFM: … -->` line together with the table.
+
 **`height` is required, and `-1` is a legal value.** Requiring the field makes the omission a compile error; allowing `-1` avoids forcing async widgets to invent a number (CM substitutes one line height for an unknown block).
 
 ### 3. Arbitration is explicit
@@ -64,9 +66,9 @@ Reserved fence tags (`dql`, `tasks`, `mermaid`, `math`, `html`) are rejected for
 
 ### 4. The data plane is host-owned and registry-free
 
-**`fetch` absent or returning `null` means "no data source", never "no widget".** The widget still mounts with `state: { status: "idle" }` in both `live` and `reading` mode, and the spec decides what idle looks like. `claim` is the only way to decline a node. This rule is load-bearing: treating `null` as "skip" made DQL and task blocks render raw fences in reading mode and in PDF export, where no query capability is wired.
+**`fetch` absent or returning `null` means "no data source", never "no widget".** The widget still mounts with `state: { status: "idle" }` in both `live` and `reading` mode, and the spec decides what idle looks like. A spec declines a node in exactly two ways: `claim` returns false, or `span` returns `null`. This rule is load-bearing: treating `null` as "skip" made DQL and task blocks render raw fences in reading mode and in PDF export, where no query capability is wired.
 
-`fetch` returns `{key, load(signal)}`. The kernel dedupes in-flight loads by key with `SingleFlight` (`@workspace/utils`, ADR-090) — one module-level instance, because cross-pane dedupe is the point — and holds one `CancellationTokenSource` per mounted handle. A data arrival calls `mounted.update(source, ui)`; it never remounts.
+`fetch` returns `{key, load(signal)}`. The kernel keeps one **ref-counted flight map** keyed by `key`: the key is the dedupe identity, and the flight's `CancellationTokenSource` fires only when the last subscriber leaves. A second dedupe layer would be redundant — the map's existence check already guarantees one `load` per key — so `SingleFlight` is deliberately *not* used here (it is used where there is no ref count to maintain, e.g. note IO). A data arrival calls `mounted.update(source, ui)`; it never remounts.
 
 **Shared loads are ref-counted by subscriber, not owned by a controller.** Two panes showing the same note share a `key` by design, so a load must outlive any single handle: aborting one controller removes only its subscription, and the underlying `load`'s signal fires only when the last subscriber goes away. Per-controller cancellation of a shared promise would flip a valid widget in one pane to `error` because the user closed a tab in another.
 

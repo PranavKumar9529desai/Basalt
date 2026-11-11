@@ -84,6 +84,38 @@ describe("useIndexingStore", () => {
     expect(useIndexingStore.getState().isComplete).toBe(false);
   });
 
+  it("opens the index gate immediately on setComplete, before the toast dismisses", () => {
+    // `isIndexing` is the predicate the block-widget kernel reads before it
+    // fetches. It must mean "the index is not usable yet" — never "the toast
+    // is still up". A true → false transition here is what re-runs the
+    // queries a cold-boot note mounted.
+    useIndexingStore.getState().setProgress({
+      total: 100,
+      indexed: 40,
+      percentage: 40,
+      phase: "parsing",
+    });
+    const seen: Array<{ isIndexing: boolean; isComplete: boolean }> = [];
+    const unsubscribe = useIndexingStore.subscribe((state) => {
+      seen.push({
+        isIndexing: state.isIndexing,
+        isComplete: state.isComplete,
+      });
+    });
+
+    useIndexingStore.getState().setComplete({ total: 100, duration_ms: 900 });
+
+    const state = useIndexingStore.getState();
+    expect(state.isIndexing).toBe(false);
+    // The toast window is untouched by the gate.
+    expect(state.isComplete).toBe(true);
+    expect(seen).toEqual([{ isIndexing: false, isComplete: true }]);
+
+    unsubscribe();
+    vi.advanceTimersByTime(1500);
+    expect(useIndexingStore.getState().isComplete).toBe(false);
+  });
+
   it("dismisses immediately when dismiss() is called", () => {
     useIndexingStore.getState().setProgress({
       total: 100,

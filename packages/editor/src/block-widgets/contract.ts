@@ -85,7 +85,6 @@ export interface BlockUi<T> {
   readonly signal: AbortSignal;
   readonly state: DataState<T>;
   readonly host: BlockHost;
-  coords(pos: number): { x: number; y: number } | null;
   /** Line containing the block-relative offset `pos` (0 = block start; may
    *  exceed the block to read the line after it). Positions are block-relative
    *  so a widget never holds an absolute offset that could go stale. */
@@ -96,7 +95,9 @@ export interface BlockUi<T> {
     text: string;
   };
   /** Replace a block-relative range. Rejected (false) unless
-   *  `0 <= from <= to <= blockLength`; `expect` is checked against that slice. */
+   *  `0 <= from <= to` and `to` ends at or before the end of the line
+   *  following the block (the one-line lookahead a `<!-- TBLFM:` commit
+   *  needs); `expect` is checked against that slice. */
   edit(change: {
     from: number;
     to: number;

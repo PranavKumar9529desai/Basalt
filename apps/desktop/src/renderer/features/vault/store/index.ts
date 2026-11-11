@@ -72,6 +72,11 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
     const { total } = get();
     dismissScheduler.schedule();
     set({
+      // The index is usable the moment completion lands — `isIndexing` is the
+      // gate every data-backed block widget reads before fetching. Keep the
+      // toast up (`isComplete`) for its dismissal window, but never keep the
+      // gate closed for it.
+      isIndexing: false,
       isComplete: true,
       percentage: 100,
       total: payload.total > 0 ? payload.total : total,

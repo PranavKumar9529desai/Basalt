@@ -12,7 +12,6 @@ export {
 } from "./contract";
 export type {
   AnyBlockWidgetSpec,
-  BlockFrontmatterHost,
   BlockHost,
   BlockProbe,
   BlockSource,
@@ -22,8 +21,7 @@ export type {
   DataState,
   Mounted,
 } from "./contract";
-export { blockBody, handleBlockWidgetsNode } from "./probe";
-export type { BlockWidgetNodeResult } from "./probe";
+export { handleBlockWidgetsNode } from "./probe";
 export {
   blockWidgetKernel,
   blockWidgetsFor,

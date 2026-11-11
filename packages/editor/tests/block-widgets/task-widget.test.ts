@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import type { QueryResult } from "../../src/block-widgets/query-types";
 import { createEditorExtensions } from "../../src/editor";
 import { taskQueryBlockSpec } from "../../src/block-widgets/task-query-widget";
-import type { BlockSource, DataState } from "../../src/block-widgets/registry";
+import type { DataState } from "../../src/block-widgets/registry";
 import { blockSource, blockUi } from "../_helpers/block-widget";
 import { renderTaskQueryResult } from "../../src/block-widgets/task-query-html";
 import { parseTaskQuery } from "../../src/block-widgets/task-query-parser";
@@ -206,6 +206,46 @@ describe("renderTaskQueryResult", () => {
 
 const READY: DataState<QueryResult> = { status: "ready", value: TASK_RESULT };
 
+/**
+ * A real live-preview `EditorView`. The block-widget kernel, `eq`-based DOM
+ * reuse and `ui.edit`'s block→absolute offset mapping all run for real — a
+ * stub `blockUi` cannot see a stale captured span.
+ */
+async function mountTasksView(doc: string) {
+  const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({
+    state: EditorState.create({
+      doc,
+      extensions: createEditorExtensions({ runTasksQuery: runTasks }),
+    }),
+    parent,
+  });
+  await vi.waitFor(() => {
+    expect(parent.querySelector(".cm-task-toolbar")).not.toBeNull();
+  });
+  return { view, parent, runTasks };
+}
+
+/** Same, for a bare markdown table rendered by `tableBlockSpec`. */
+async function mountTableLiveView(doc: string) {
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({
+    state: EditorState.create({
+      doc,
+      extensions: createEditorExtensions({}),
+    }),
+    parent,
+  });
+  await vi.waitFor(() => {
+    expect(parent.querySelector("table.cm-table-rendered")).not.toBeNull();
+  });
+  return { view, parent };
+}
+
+
 describe("taskQueryBlockSpec", () => {
   afterEach(() => document.body.replaceChildren());
 
@@ -324,28 +364,22 @@ describe("taskQueryBlockSpec", () => {
     ).toContain("Task engine not available");
   });
 
-  it("resolves the body from fence line arithmetic, not a substring search", () => {
+  it("resolves the body from fence line arithmetic, not a substring search", async () => {
     // The body repeats the fence info token: any indexOf(body) over the block
-    // text would land inside the opening fence.
-    const source: BlockSource = {
-      text: "```tasks\ntasks\n```",
-      body: "tasks",
-      info: "tasks",
-      from: 0,
-      to: 18,
-      mode: "live",
-      raw: false,
-    };
-    const { ui, edit } = blockUi(READY, {});
-    const mounted = taskQueryBlockSpec.mount(source, ui);
-    document.body.appendChild(mounted.el);
+    // text would land inside the opening fence. Asserted through a real view
+    // so the kernel's `ui.edit` offset mapping is exercised, not a stub.
+    const { view, parent } = await mountTasksView(
+      "before\n```tasks\ntasks\n```\nafter",
+    );
 
-    mounted.el.querySelector<HTMLElement>("[data-tq-limit='100']")!.click();
+    parent.querySelector<HTMLElement>("[data-tq-limit='100']")!.click();
 
-    expect(edit).toHaveBeenCalledTimes(1);
-    const change = edit.mock.calls[0][0] as { from: number; to: number };
-    expect(change.from).toBe("```tasks\n".length);
-    expect(change.to).toBe(source.to - "\n```".length);
+    expect(view.state.doc.toString()).toBe(
+      // The rewritten body is newline-terminated and lands before the closing
+      // fence's own newline — a blank line inside the fence is harmless.
+      "before\n```tasks\ntasks\nlimit 100\n\n```\nafter",
+    );
+    view.destroy();
   });
 
   it("discards a result that resolves after its signal aborted", async () => {
@@ -455,3 +489,102 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
     view.destroy();
   });
 });
+
+/**
+ * The stale-span class of bug: CM reuses the widget DOM when `eq` holds (same
+ * spec id + cache key + mode) and skips `updateDOM`, so the only thing that
+ * moves a mounted widget's write target is the kernel's `remap`. A stub
+ * `blockUi` carries the offsets itself and can never observe that.
+ *
+ * Insertion is at offset 0 — above the block, not inside it — so the block
+ * text (and therefore its cache key) is unchanged and reuse is guaranteed.
+ */
+describe("block-span remap after text is inserted above the block", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it("```tasks toolbar writes land at the remapped position and keep the inserted text", async () => {
+    const { view, parent } = await mountTasksView(
+      "before\n```tasks\nnot done\n```",
+    );
+    const widget = parent.querySelector<HTMLElement>(".cm-task-result");
+    expect(widget).not.toBeNull();
+
+    view.dispatch({
+      changes: { from: 0, insert: "PREFIX\n" },
+      selection: { anchor: 0 },
+    });
+    // Same DOM instance: reuse happened, so only `remap` could have moved the
+    // span the widget writes through.
+    expect(parent.querySelector(".cm-task-result")).toBe(widget);
+
+    parent.querySelector<HTMLElement>("[data-tq-limit='100']")!.click();
+
+    expect(view.state.doc.toString()).toBe(
+      "PREFIX\nbefore\n```tasks\nnot done\nlimit 100\n\n```",
+    );
+    view.destroy();
+  });
+
+  it("table cell commits land at the remapped position and keep the inserted text", async () => {
+    const { view, parent } = await mountTableLiveView(
+      "before\n| A | B | C |\n|---|---|---|\n| 1 | 2 | 0 |",
+    );
+    const widget = parent.querySelector<HTMLElement>("table.cm-table-rendered");
+    expect(widget).not.toBeNull();
+
+    view.dispatch({
+      changes: { from: 0, insert: "PREFIX\n" },
+      selection: { anchor: 0 },
+    });
+    expect(parent.querySelector("table.cm-table-rendered")).toBe(widget);
+
+    commitTableCell(parent, 1, 0, "5");
+
+    const doc = view.state.doc.toString();
+    expect(doc.startsWith("PREFIX\nbefore\n| A | B | C |")).toBe(true);
+    expect(doc).toContain("| 5 | 2 | 0 |");
+    view.destroy();
+  });
+
+  it("table cell commits also rewrite a following TBLFM line at its remapped position", async () => {
+    const { view, parent } = await mountTableLiveView(
+      "before\n| A | B | C |\n|---|---|---|\n| 1 | 2 | 0 |\n<!-- TBLFM: $3=$1+$2 -->",
+    );
+    const widget = parent.querySelector<HTMLElement>("table.cm-table-rendered");
+    expect(widget).not.toBeNull();
+
+    view.dispatch({
+      changes: { from: 0, insert: "PREFIX\n" },
+      selection: { anchor: 0 },
+    });
+    expect(parent.querySelector("table.cm-table-rendered")).toBe(widget);
+
+    commitTableCell(parent, 1, 0, "5");
+
+    const doc = view.state.doc.toString();
+    expect(doc.startsWith("PREFIX\nbefore\n| A | B | C |")).toBe(true);
+    // The cell edit plus the recomputed formula: 5 + 2 = 7.
+    expect(doc).toContain("| 5 | 2 | 7 |");
+    expect(doc).toContain("<!-- TBLFM: $3=$1+$2 -->");
+    // The formula comment belongs to this table, not to the inserted prefix.
+    expect(doc.indexOf("<!-- TBLFM")).toBeGreaterThan(doc.indexOf("| 5 | 2 | 7 |"));
+    view.destroy();
+  });
+});
+
+/** Commit `text` into a live table cell the way a user does: focus, type,
+ *  blur (the blur handler is the commit path in `table-render`). */
+function commitTableCell(
+  parent: HTMLElement,
+  row: number,
+  col: number,
+  text: string,
+): void {
+  const cell = parent.querySelector<HTMLElement>(
+    `[data-row="${row}"][data-col="${col}"]`,
+  );
+  expect(cell).not.toBeNull();
+  cell!.dispatchEvent(new FocusEvent("focus"));
+  cell!.textContent = text;
+  cell!.dispatchEvent(new FocusEvent("blur"));
+}

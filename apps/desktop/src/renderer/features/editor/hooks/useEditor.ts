@@ -125,6 +125,23 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     });
   }, [servicesRef, viewRef]);
 
+  // Indexing completion: the kernel defers every data-backed widget's fetch
+  // while `isIndexing` is true (it would query a half-built index), and the
+  // store flips the flag off the moment the index is usable. Nothing else
+  // tells the mounted query widgets to retry, so a note opened during a cold
+  // boot would sit on "Loading query…" until the next edit. The subscription
+  // is per-pane through the services seam — features/editor must not reach
+  // into features/vault.
+  useEffect(() => {
+    const subscribe = servicesRef.current.onIndexingSettled;
+    if (!subscribe) return;
+    return subscribe(() => {
+      const activeView = viewRef.current;
+      if (!activeView) return;
+      invalidateBlockWidgets(activeView);
+    });
+  }, [servicesRef, viewRef]);
+
   // Theme / diagram-appearance changes cannot reach a widget through the
   // editor state (the theme is read from the DOM at build time), so the app
   // broadcasts an event and every pane rebuilds: the widget identity includes

@@ -116,31 +116,6 @@ export const DRAWING_WIDGET_THEME = EditorView.baseTheme({
   ".cm-embed-drawing-svg": {
     cursor: "pointer",
   },
-  ".cm-drawing-edit-btn": {
-    position: "absolute",
-    top: "6px",
-    right: "32px",
-    width: "22px",
-    height: "22px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background: "var(--sat-surface-2, rgba(255,255,255,0.06))",
-    color: "var(--sat-text-muted, #94a3b8)",
-    border: "1px solid var(--sat-layout-border, rgba(255,255,255,0.1))",
-    borderRadius: "4px",
-    cursor: "pointer",
-    opacity: "0",
-    transition: "opacity 150ms ease, background 150ms ease",
-    zIndex: "5",
-  },
-  ".cm-embed-drawing:hover .cm-drawing-edit-btn": {
-    opacity: "1",
-  },
-  ".cm-drawing-edit-btn:hover": {
-    background: "var(--sat-surface-3, rgba(255,255,255,0.12))",
-    color: "var(--sat-text-primary, #fff)",
-  },
   ".cm-embed-drawing-svg svg": {
     width: "100%",
     height: "auto",

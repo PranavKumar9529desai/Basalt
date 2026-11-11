@@ -16,6 +16,7 @@ import {
   blockWidgetSpecsFacet,
   defineBlockWidget,
   invalidateBlockWidgets,
+  type AnyBlockWidgetSpec,
   type BlockUi,
   type BlockWidgetSpec,
 } from "../../src/block-widgets/registry";
@@ -395,7 +396,7 @@ describe("shared load lifetime", () => {
     return spec;
   }
 
-  function mountIn(spec: BlockWidgetSpec) {
+  function mountIn(spec: AnyBlockWidgetSpec) {
     const doc = "```shared\nbody\n```\n\ntail";
     const state = createEditorState(doc, {
       selection: doc.length,
@@ -523,6 +524,102 @@ describe("position freshness", () => {
       view.destroy();
     }
   });
+
+  it("moves the start past text inserted exactly at the block boundary", () => {
+    let captured: BlockUi<unknown> | null = null;
+    const spec: BlockWidgetSpec = {
+      id: "kernel-boundary",
+      claim: (probe: ProbeLike) => probe.node === "FencedCode",
+      mount: (_source, ui) => {
+        captured = ui;
+        return { el: document.createElement("div") };
+      },
+      height: () => -1,
+      events: "own",
+      reveal: "never",
+    };
+
+    const doc = "```offline\nbody\n```";
+    const state = createEditorState(doc, {
+      selection: doc.length,
+      extensions: [defineBlockWidget(spec)],
+    });
+    const view = new EditorView({ state });
+    try {
+      const widget = widgetsIn(buildPreviewState(state, false).decorations)[0];
+      widget.toDOM(view);
+
+      // The block begins at offset 0: inserted text is *before* it, so the
+      // span must move with it rather than staying at 0.
+      view.dispatch({ changes: { from: 0, insert: "# Title\n\n" } });
+      expect(view.state.doc.toString()).toBe(`${"# Title\n\n"}${doc}`);
+
+      const ui = captured!;
+      expect(
+        ui.edit({
+          from: "```offline\n".length,
+          to: "```offline\n".length + 4,
+          insert: "BODY",
+          expect: "body",
+        }),
+      ).toBe(true);
+      expect(view.state.doc.toString()).toBe(
+        `# Title\n\n\`\`\`offline\nBODY\n\`\`\``,
+      );
+    } finally {
+      view.destroy();
+    }
+  });
+});
+
+describe("remount teardown", () => {
+  it("runs the replaced mount's disposers before showing the error box", () => {
+    const disposed: number[] = [];
+    let mounts = 0;
+    const spec: BlockWidgetSpec = {
+      id: "kernel-remount",
+      claim: (probe: ProbeLike) => probe.node === "FencedCode",
+      mount: (_source, ui) => {
+        mounts += 1;
+        // First mount succeeds and registers a disposer; the remount throws.
+        if (mounts > 1) throw new Error("remount failed");
+        const n = mounts;
+        ui.onDispose(() => disposed.push(n));
+        return {
+          el: document.createElement("div"),
+          update() {
+            throw new Error("update failed");
+          },
+        };
+      },
+      height: () => -1,
+      events: "own",
+      reveal: "never",
+    };
+
+    const doc = "```offline\nbody\n```\n\ntail";
+    const state = createEditorState(doc, {
+      selection: doc.length,
+      extensions: [defineBlockWidget(spec)],
+    });
+    const view = new EditorView({ state });
+    const widget = widgetsIn(buildPreviewState(state, false).decorations)[0];
+    const el = widget.toDOM(view);
+    document.body.appendChild(el);
+    try {
+      // A mapped span fires `update` on the mounted handle; it throws, the
+      // remount throws too, and the controller falls back to the error box.
+      view.dispatch({ changes: { from: 0, insert: "ABOVE\n\n" } });
+
+      expect(disposed).toEqual([1]);
+      expect(document.body.querySelector("[data-widget-error]")).not.toBeNull();
+    } finally {
+      el.remove();
+      view.destroy();
+    }
+    // Destroying the view must not run the same disposer twice.
+    expect(disposed).toEqual([1]);
+  });
 });
 
 describe("explicit null span", () => {
@@ -549,8 +646,10 @@ describe("explicit null span", () => {
 
 describe("lazy body materialisation", () => {
   it("reports the same probe info/bodyLength and the same body once claimed", () => {
-    let probeSeen: { info: string; bodyLength: number } | null = null;
-    let sourceSeen: BlockSource | null = null;
+    // Assigned from inside the spec's callbacks, which control-flow analysis
+    // cannot see; `!` states the test's own guarantee that they ran.
+    let probeSeen!: { info: string; bodyLength: number };
+    let sourceSeen!: BlockSource;
     const spec: BlockWidgetSpec = {
       id: "kernel-probe",
       claim: (probe: { node: string; info: string; bodyLength: number }) => {
@@ -581,7 +680,7 @@ describe("lazy body materialisation", () => {
       view.destroy();
     }
     expect(probeSeen).toEqual({ info: "x-card", bodyLength: 4 });
-    expect(sourceSeen?.body).toBe("body");
-    expect(sourceSeen?.text).toBe("```X-Card\nbody\n```");
+    expect(sourceSeen.body).toBe("body");
+    expect(sourceSeen.text).toBe("```X-Card\nbody\n```");
   });
 });

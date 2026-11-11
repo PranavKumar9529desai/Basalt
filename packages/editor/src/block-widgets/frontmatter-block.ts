@@ -20,10 +20,15 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
   // produces a node covering the whole note. Without a closing delimiter the
   // block must stay raw and editable: an explicit `null` declines the node.
   span: (source) => {
-    const lines = source.text.split("\n");
-    const closed = lines
-      .slice(1)
-      .some((line) => line.trim() === "---" || line.trim() === "...");
+    // Scan from the second line on. A line loop over `split("\n")` would
+    // allocate one string per line of a 500 KB note on every keystroke; the
+    // regex stops at the first `---`/`...` line and never splits.
+    const firstNewline = source.text.indexOf("\n");
+    const closed =
+      firstNewline >= 0 &&
+      /(?:^|\r?\n)[ \t]*(?:---|\.\.\.)[ \t]*(?=\r?\n|$)/.test(
+        source.text.slice(firstNewline),
+      );
     return closed ? { from: source.from, to: source.to } : null;
   },
   // Height estimate from the raw fence count; the parsed entries are not

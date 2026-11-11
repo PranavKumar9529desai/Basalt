@@ -1,5 +1,3 @@
-const clearers = new Set<() => void>();
-
 /**
  * FIFO-bounded cache for editor-rendered content.
  *
@@ -18,10 +16,6 @@ export function createBoundedCache<T>(
     version += 1;
     opts?.onClear?.();
   };
-  // contentKeyed (mermaid SVG, KaTeX HTML) keys on the rendered source, so a
-  // vault save can never stale it — skipping the clear stops an unrelated file
-  // save re-rendering every diagram. Still bounded by the FIFO cap.
-  if (!opts?.contentKeyed) clearers.add(clear);
 
   return {
     get: (key: string): T | undefined => values.get(key),
@@ -41,8 +35,4 @@ export function createBoundedCache<T>(
       return version;
     },
   };
-}
-
-export function clearEditorCaches(): void {
-  for (const clear of clearers) clear();
 }
