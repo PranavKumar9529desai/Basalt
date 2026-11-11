@@ -208,3 +208,28 @@ The same packaged build measured 471.2 MB total in one window and 487.2 MB in a
 later one, renderer 123.9 → 133.3, with the engine moving 134→142 across the
 same runs. Paired runs in one window are the only way to attribute a delta under
 ~10 MB; unpaired before/after numbers from different hours are not evidence.
+
+## Verification of the engine change (2026-11-11)
+
+- **Cold index, 25k:** 15,746 ms (`core-report --cold`, packaged addon) against
+  the 15,850 ms baseline. The 8 MiB redb cache and the path-sorted bulk persist
+  did not regress indexing; a second run measured 15,342 ms.
+- **`trim_memory()` reclaims 55.7 MB now:** the same bare-process run went from
+  RSS 245.0 MB after indexing to 189.3 MB after the call. The number recorded in
+  this document before the broadcast was 1.5 MB — that is the per-thread
+  `mi_collect` scope the change fixes.
+- **Engine at 25k idle, packaged app:** `[anon:mimalloc]` 90.6 MB inside a
+  141.7 MB PSS engine (155–163 MB before the cache and trim work).
+- **Diagram path:** in the packaged build, a note with a ```mermaid block renders
+  a real replacement after trusting the vault — `.cm-mermaid-svg svg` present,
+  zero error boxes, zero loaders — so the lazy Pele chunk resolves through the
+  packaged `file://` module loader.
+
+### Rejected: `shrink_to_fit` on the vault structures
+
+Shrinking the metadata/timestamp maps, the graph maps, the string arena and the
+asset index before the completion event measured **200.2 MB after trim against
+189.3 MB without it**. Reverted. The ~22 MB above the live-byte count is not
+retained capacity, it is mimalloc fragmentation across the 15 indexing threads;
+the next attempt has to change how the index allocates (a confined arena freed
+wholesale, or indexing in a process that exits), not how much it keeps.
