@@ -14,7 +14,6 @@ import {
   ARROW_EDGE_CAP,
   ARROW_SCALE_DELTA_THRESHOLD,
   LABEL_CAP,
-  LABEL_MIN_SCALE,
   buildArrows,
   toWorld,
 } from "../../lib/geometry";
@@ -179,7 +178,11 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     //    on screen. readPositions() syncs live coordinates (throttled to ~30ms)
     //    so 2D overlay labels stay locked to their moving nodes and spring-connected
     //    neighbors in real time without lag.
-    const isZoomedInForLabels = v.scale >= LABEL_MIN_SCALE || hovered;
+    // textFadeMult can lower the label octave below 0.5; use the same alpha
+    // test as the overlay instead of a fixed scale threshold.
+    const isZoomedInForLabels =
+      labelTextAlpha(v.scale, ctx.controls.current.textFadeMult) > 0.001 ||
+      hovered;
     // A full 25k readback every frame is too expensive; labels still track the
     // layout at ~7 fps while it converges, then land exactly on settle.
     const liveReadInterval = count > LABEL_CAP ? 150 : 16;

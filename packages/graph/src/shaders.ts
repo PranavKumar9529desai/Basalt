@@ -119,7 +119,6 @@ layout(location = 4) in float aFolderEdge;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
-uniform float uDpr;
 uniform float uHasHover;
 uniform float uLineSizeMult;
 // Share of edges to draw. 1.0 at rest (the full web, Obsidian's look); the
@@ -188,7 +187,6 @@ layout(location = 4) in float aFolderEdge;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
-uniform float uDpr;
 uniform float uHasHover;
 uniform float uLineSizeMult;
 uniform float uEdgeKeep;

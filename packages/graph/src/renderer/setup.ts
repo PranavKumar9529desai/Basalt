@@ -51,7 +51,6 @@ export class ProgramSet {
   readonly uEdgeRes: WebGLUniformLocation | null;
   readonly uEdgeScale: WebGLUniformLocation | null;
   readonly uEdgeOffset: WebGLUniformLocation | null;
-  readonly uEdgeDpr: WebGLUniformLocation | null;
   readonly uEdgeColor: WebGLUniformLocation | null;
   readonly uEdgeHasHover: WebGLUniformLocation | null;
   readonly uEdgeAccent: WebGLUniformLocation | null;
@@ -155,7 +154,6 @@ export class ProgramSet {
     this.uEdgeRes = gl.getUniformLocation(this.progEdge, "uResolution");
     this.uEdgeScale = gl.getUniformLocation(this.progEdge, "uScale");
     this.uEdgeOffset = gl.getUniformLocation(this.progEdge, "uOffset");
-    this.uEdgeDpr = gl.getUniformLocation(this.progEdge, "uDpr");
     this.uEdgeColor = gl.getUniformLocation(this.progEdge, "uEdgeColor");
     this.uEdgeHasHover = gl.getUniformLocation(this.progEdge, "uHasHover");
     this.uEdgeAccent = gl.getUniformLocation(this.progEdge, "uEdgeAccent");

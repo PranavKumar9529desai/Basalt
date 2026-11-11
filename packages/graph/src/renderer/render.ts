@@ -301,7 +301,6 @@ export class FrameRenderer {
       gl.uniform2f(this.progs.uEdgeRes, this.cssW, this.cssH);
       gl.uniform1f(this.progs.uEdgeScale, v.scale);
       gl.uniform2f(this.progs.uEdgeOffset, v.ox, v.oy);
-      gl.uniform1f(this.progs.uEdgeDpr, this.dpr);
       gl.uniform1f(this.progs.uEdgeHasHover, this.hasHover ? 1 : 0);
       gl.uniform3fv(this.progs.uEdgeColor, this.edgeColor);
       gl.uniform3fv(this.progs.uEdgeAccent, this.hoverAccent);

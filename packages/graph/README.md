@@ -35,14 +35,13 @@ setter and uploaded at its own cadence:
 | Node flags (float)     | `setFlags(Float32Array)`       | on hover change (dirty-gated) |
 | Node colors (vec3)     | `setColors(Float32Array)`      | on rebuild / theme change     |
 | Edge index pairs (u32) | `setEdges(Uint32Array, n)`     | on rebuild                    |
-| Edge weights (float)   | `setEdgeWeights(Float32Array)` | on rebuild                    |
 | Edge flags (float)     | `setEdgeFlags(Float32Array)`   | on hover change (dirty-gated) |
 | Arrowhead verts (vec2) | `setArrows(Float32Array)`      | on new frame or zoom change   |
 
 The WebGL canvas sits under a transparent Canvas2D label overlay (drawn by the
-feature's `lib/labels.ts`, only when zoomed past `LABEL_SCALE` or a node is
-hovered, capped at `LABEL_CAP` nodes) and a DOM tooltip — geometry on the GPU,
-text on the 2D layer, the app theme showing through both. Labels are culled to
+feature's `lib/labels.ts` at 2× resolution with Obsidian's textAlpha fade and
+no overlap culling) and a DOM excerpt tooltip — geometry on the GPU, text on
+the 2D layer, the app theme showing through both. Labels are culled to
 `O(visible_labels)`, never `O(nodes)`.
 
 ## Programs & primitives
@@ -61,17 +60,16 @@ links exactly four:
 
 **Edges are instanced quads, not `gl.LINES`.** Each edge is two triangles
 (six vertices) forming a variable-width quad: a static per-vertex `aCorner`
-unit quad (shared, `STATIC_DRAW`) times a per-instance `aWeight`-scaled width
-(`clamp(1.0 + 0.35·w, 1.0, 2.2) · uDpr`, ×1.7 while hovered) extruded
-perpendicular to the edge direction. Three per-instance attributes
-(`vertexAttribDivisor(1, 1)`):
+unit quad (shared, `STATIC_DRAW`) scaled to a `max(0.5, uLineSizeMult)` CSS px
+width and extruded perpendicular to the edge direction. Per-instance
+attributes (`vertexAttribDivisor(1, 1)`):
 
 ```
 edge VAO:  loc0 aCorner   vec2  per-vertex, corner of unit quad
            loc1 aEdgeNodes  vec2  (nodeA, nodeB) indices — texelFetch path
              or aEndpoints  vec4  world endpoints, CPU-gathered — fallback path
-           loc2 aWeight   float  connection weight → thickness + opacity
            loc3 aEdgeFlag float  >0.5 when the edge touches the hovered node
+           loc4 aFolderEdge float 1 when either endpoint is a folder
 ```
 
 Node and arrow VAOs stay simple:
@@ -110,9 +108,9 @@ the graph outgrows the buffer, so steady-state frames never hit the GPU
 allocator (`buffers.ts`). This applies to positions, flags, edge flags, sizes,
 arrows, and gather-path edge endpoints.
 
-Static data is `bufferData(STATIC_DRAW)` on rebuild only: colors, edge
-weights, the corner quad, and (texelFetch path) the edge index pairs, which
-are uploaded once at `setEdges` and never refreshed.
+Static data is `bufferData(STATIC_DRAW)` on rebuild only: colors, the corner
+quad, and (texelFetch path) the edge index pairs, which are uploaded once at
+`setEdges` and never refreshed.
 
 On the texelFetch path, `setPositions` also refreshes the **RG32F positions
 texture** via `texSubImage2D` each frame. The texture layout is padded to a
@@ -232,7 +230,6 @@ when the camera moves. Details:
 | `setEdgeFlags(Float32Array)`                             | on hover change (dirty-gated)                         |
 | `setColors(Float32Array)`                                | on rebuild / theme change (`STATIC_DRAW`)             |
 | `setEdges(Uint32Array, edgeCount)`                       | on rebuild (index pairs once; unique per edge)        |
-| `setEdgeWeights(Float32Array)`                           | on rebuild (`STATIC_DRAW`)                            |
 | `setArrows(Float32Array)`                                | on new sim frame or zoom change                       |
 | `setView(GraphTransform)`                                | every frame                                           |
 | `setHasHover(bool)` / `setShowArrows(bool)`              | on hover / toggle                                     |
