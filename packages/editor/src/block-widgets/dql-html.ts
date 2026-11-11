@@ -1,5 +1,5 @@
 import { escapeHtml } from "./utils";
-import type { TypedValue, QueryResult } from "./query-types";
+import type { DurationValue, TypedValue, QueryResult } from "./query-types";
 
 function renderCellHtml(value: TypedValue): string {
   switch (value.type) {
@@ -17,9 +17,59 @@ function renderCellHtml(value: TypedValue): string {
       return `<a class="internal-link cm-dql-link" data-href="${escapeHtml(value.path)}" data-name="${escapeHtml(value.name)}">${escapeHtml(value.name)}</a>`;
     case "list":
       return value.items.map(renderCellHtml).join(", ");
+    case "duration":
+      return escapeHtml(formatDuration(value.value));
+    case "object":
+      return escapeHtml(
+        `{ ${Object.entries(value.value)
+          .map(([key, item]) => `${key}: ${plainValue(item)}`)
+          .join(", ")} }`,
+      );
     case "null":
       return '<span class="cm-dql-null">—</span>';
   }
+}
+
+function plainValue(value: TypedValue): string {
+  switch (value.type) {
+    case "text":
+      return value.value;
+    case "number":
+      return String(value.value);
+    case "date":
+      return value.value;
+    case "checkbox":
+      return String(value.value);
+    case "link":
+      return value.name;
+    case "list":
+      return value.items.map(plainValue).join(", ");
+    case "duration":
+      return formatDuration(value.value);
+    case "object":
+      return `{ ${Object.entries(value.value)
+        .map(([key, item]) => `${key}: ${plainValue(item)}`)
+        .join(", ")} }`;
+    case "null":
+      return "";
+  }
+}
+
+function formatDuration(value: DurationValue): string {
+  const days = value.days + value.weeks * 7;
+  const units: Array<[number, string]> = [
+    [value.years, "year"],
+    [value.months, "month"],
+    [days, "day"],
+    [value.hours, "hour"],
+    [value.minutes, "minute"],
+    [value.seconds, "second"],
+    [value.milliseconds, "millisecond"],
+  ];
+  const parts = units
+    .filter(([amount]) => amount !== 0)
+    .map(([amount, unit]) => `${amount} ${unit}${Math.abs(amount) === 1 ? "" : "s"}`);
+  return parts.length > 0 ? parts.join(", ") : "0 seconds";
 }
 
 function renderTableHtml(result: QueryResult): string {

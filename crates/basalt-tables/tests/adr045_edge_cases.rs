@@ -112,19 +112,14 @@ fn test_edge_case_2_three_valued_logic_nulls() {
         }
     );
 
-    // WHERE rating < 3: must NOT include note without rating
+    // DataView orders null before every non-null value, so `rating < 3`
+    // matches the note without a rating too (upstream `compareValue`).
     let r2 = execute_query(&vault, "TABLE file.name WHERE rating < 3").unwrap();
-    assert_eq!(r2.rows.len(), 1);
-    assert_eq!(
-        r2.rows[0][0],
-        TypedValue::Text {
-            value: "has_rating_2".into()
-        }
-    );
+    assert_eq!(r2.rows.len(), 2);
 
-    // WHERE rating <= 3: must NOT include note without rating
+    // WHERE rating <= 3: same null-first ordering.
     let r3 = execute_query(&vault, "TABLE file.name WHERE rating <= 3").unwrap();
-    assert_eq!(r3.rows.len(), 1);
+    assert_eq!(r3.rows.len(), 2);
     assert_eq!(
         r3.rows[0][0],
         TypedValue::Text {

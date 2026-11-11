@@ -1,4 +1,4 @@
-use basalt_parser::query::{CompareOp, Expr, Literal, QueryPlan};
+use basalt_parser::query::{CompareOp, DataCommand, Expr, Literal, QueryPlan};
 use basalt_types::TypedValue;
 
 use crate::query::{QueryColumn, QueryColumnType, QueryResult};
@@ -34,18 +34,54 @@ pub(crate) fn execute_table_query(
     })
 }
 
-/// List query: single "File" column with a link to each page.
-pub(crate) fn execute_list_query(rows: &[WorkRow], total: usize) -> Result<QueryResult, DqlError> {
-    let columns = vec![QueryColumn {
-        name: "File".to_string(),
-        type_: QueryColumnType::Link,
-    }];
+/// List query: an optional format column plus the file link (unless
+/// `WITHOUT ID`).
+pub(crate) fn execute_list_query(
+    plan: &QueryPlan,
+    rows: &[WorkRow],
+    total: usize,
+) -> Result<QueryResult, DqlError> {
+    let mut columns = Vec::new();
+    if !plan.without_id {
+        columns.push(QueryColumn {
+            name: "File".to_string(),
+            type_: QueryColumnType::Link,
+        });
+    }
+    if let Some(field) = plan.fields.first() {
+        let type_ = rows
+            .iter()
+            .map(|r| eval_to_typed(&field.expr, &r.ctx()))
+            .find(|val| !matches!(val, TypedValue::Null))
+            .as_ref()
+            .map(QueryColumnType::from_typed)
+            .unwrap_or(QueryColumnType::Text);
+        columns.push(QueryColumn {
+            name: field
+                .alias
+                .clone()
+                .unwrap_or_else(|| expr_text(&field.expr)),
+            type_,
+        });
+    }
+
     let data: Vec<Vec<TypedValue>> = rows
         .iter()
         .map(|r| {
-            let p =
+            let page =
                 first_page(r).ok_or_else(|| DqlError::Runtime("group must have members".into()))?;
-            Ok::<_, DqlError>(link_row(p.name(), &p.path))
+            let mut cells = Vec::with_capacity(columns.len());
+            if !plan.without_id {
+                cells.push(
+                    link_row(page.name(), &page.path)
+                        .pop()
+                        .unwrap_or(TypedValue::Null),
+                );
+            }
+            if let Some(field) = plan.fields.first() {
+                cells.push(eval_to_typed(&field.expr, &r.ctx()));
+            }
+            Ok::<_, DqlError>(cells)
         })
         .collect::<Result<_, _>>()?;
     Ok(QueryResult {
@@ -53,6 +89,87 @@ pub(crate) fn execute_list_query(rows: &[WorkRow], total: usize) -> Result<Query
         rows: data,
         total,
     })
+}
+
+/// TASK query: a task list. One row per task (`File`, `Task`); a grouped query
+/// adds a `Group` column and keeps every task in group order.
+pub(crate) fn execute_task_rows(
+    plan: &QueryPlan,
+    rows: &[WorkRow],
+    total: usize,
+) -> Result<QueryResult, DqlError> {
+    let grouped = plan
+        .commands
+        .iter()
+        .any(|command| matches!(command, DataCommand::GroupBy { .. }));
+    let mut columns = vec![
+        QueryColumn {
+            name: "File".to_string(),
+            type_: QueryColumnType::Link,
+        },
+        QueryColumn {
+            name: "Task".to_string(),
+            type_: QueryColumnType::Text,
+        },
+    ];
+    if grouped {
+        columns.push(QueryColumn {
+            name: "Group".to_string(),
+            type_: QueryColumnType::Text,
+        });
+    }
+
+    let mut data = Vec::with_capacity(rows.len());
+    for row in rows {
+        match row {
+            WorkRow::Page(page) => data.push(task_cells(page, None)),
+            WorkRow::Group { key, members, .. } => {
+                let group = TypedValue::Text {
+                    value: key_text(key),
+                };
+                for member in members {
+                    data.push(task_cells(member, Some(group.clone())));
+                }
+            }
+        }
+    }
+    Ok(QueryResult {
+        columns,
+        rows: data,
+        total,
+    })
+}
+
+fn task_cells(page: &PageRow, group: Option<TypedValue>) -> Vec<TypedValue> {
+    let mut cells = vec![
+        TypedValue::Link {
+            name: page.name().to_string(),
+            path: page.path.clone(),
+        },
+        page.frontmatter
+            .iter()
+            .find(|property| property.key == "text")
+            .map(|property| property.value.clone())
+            .unwrap_or(TypedValue::Null),
+    ];
+    if let Some(group) = group {
+        cells.push(group);
+    }
+    cells
+}
+
+fn key_text(key: &TypedValue) -> String {
+    match key {
+        TypedValue::Text { value } => value.clone(),
+        TypedValue::Number { value } => format!("{value}"),
+        TypedValue::Checkbox { value } => value.to_string(),
+        TypedValue::Date { value } | TypedValue::DateTime { value } => value.clone(),
+        TypedValue::Link { name, .. } => name.clone(),
+        TypedValue::List { items } => items.len().to_string(),
+        TypedValue::Duration { value } => value.to_text(),
+        TypedValue::Object { .. } => "object".to_string(),
+        TypedValue::Null => String::new(),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -116,6 +233,55 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
                 .iter()
                 .map(|lit| expr_text(&Expr::Literal(lit.clone())))
                 .collect();
+            format!("[{}]", parts.join(", "))
+        }
+        Expr::Literal(Literal::Date(date)) => date.clone(),
+        Expr::Literal(Literal::Duration(duration)) => crate::expr::duration_display(duration),
+        Expr::Literal(Literal::Link(link)) => {
+            let mut out = String::from(if link.embed { "![[" } else { "[[" });
+            out.push_str(&link.path);
+            if let Some(sub) = &link.subpath {
+                out.push('#');
+                out.push_str(sub);
+            }
+            if let Some(display) = &link.display {
+                out.push('|');
+                out.push_str(display);
+            }
+            out.push_str("]]");
+            out
+        }
+        Expr::Literal(Literal::Tag(tag)) => tag.clone(),
+        Expr::Binary { left, op, right } => format!(
+            "{} {} {}",
+            expr_text(left),
+            match op {
+                basalt_parser::query::BinOp::Add => "+",
+                basalt_parser::query::BinOp::Sub => "-",
+                basalt_parser::query::BinOp::Mul => "*",
+                basalt_parser::query::BinOp::Div => "/",
+                basalt_parser::query::BinOp::Rem => "%",
+            },
+            expr_text(right)
+        ),
+        Expr::Negate(inner) => format!("-{}", expr_text(inner)),
+        Expr::Call { target, args } => {
+            let args_s: Vec<String> = args.iter().map(expr_text).collect();
+            format!("{}({})", expr_text(target), args_s.join(", "))
+        }
+        Expr::Index { target, index } => format!("{}[{}]", expr_text(target), expr_text(index)),
+        Expr::Lambda { params, body } => {
+            format!("({}) => {}", params.join(", "), expr_text(body))
+        }
+        Expr::Object { entries } => {
+            let parts: Vec<String> = entries
+                .iter()
+                .map(|(key, value)| format!("{key}: {}", expr_text(value)))
+                .collect();
+            format!("{{ {} }}", parts.join(", "))
+        }
+        Expr::List { items } => {
+            let parts: Vec<String> = items.iter().map(expr_text).collect();
             format!("[{}]", parts.join(", "))
         }
         Expr::Func { name, args } => {

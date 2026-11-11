@@ -66,6 +66,8 @@ fn print_result(label: &str, dql: &str, result: &QueryResult) {
                 TypedValue::Null => "null".to_string(),
                 TypedValue::Date { value } => value.clone(),
                 TypedValue::DateTime { value } => value.clone(),
+                TypedValue::Duration { value } => value.to_text(),
+                TypedValue::Object { .. } => format!("{v:?}"),
                 TypedValue::List { items } => {
                     let parts: Vec<String> = items
                         .iter()

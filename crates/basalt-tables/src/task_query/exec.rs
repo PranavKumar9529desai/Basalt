@@ -6,7 +6,7 @@ use super::{
     types::{TaskQuery, TaskQueryError},
 };
 use crate::query::QueryResult;
-use basalt_parser::query::{QueryPlan, SourceFilter};
+use basalt_parser::query::SourceFilter;
 use basalt_types::{FileMetadata, TaskData, TypedValue};
 use basalt_vault::Vault;
 
@@ -61,12 +61,6 @@ pub fn execute_task_query(
     query: Option<&TaskQuery>,
 ) -> Result<QueryResult, TaskQueryError> {
     execute_plan(vault, &TaskPlan::from_query(query)?)
-}
-pub fn execute_dql_task_query(
-    vault: &Vault,
-    plan: &QueryPlan,
-) -> Result<QueryResult, TaskQueryError> {
-    execute_plan(vault, &TaskPlan::from_dql(plan)?)
 }
 fn execute_plan(vault: &Vault, plan: &TaskPlan) -> Result<QueryResult, TaskQueryError> {
     execute_collected_tasks(collect_matching_tasks(vault, plan), plan)

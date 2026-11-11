@@ -12,8 +12,8 @@ pub mod text_extract;
 
 pub use asset::{AssetInfo, FileType};
 pub use asset_format::{AssetFormat, AssetKind, Surface, ASSET_FORMATS};
-pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
+pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 pub use leaf_kind::DocumentKind;
 
 pub use frontmatter::{
@@ -29,10 +29,10 @@ pub use search::{
     ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,
 };
 pub use task::{
-    is_task_marker_start, is_valid_task_marker, TaskData, TaskPriority, TaskStatus, DATE_CANCELLED,
-    DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON, ON_COMPLETION,
-    PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE,
-    SIGNIFIER_EMOJIS, TASK_ID,
+    is_task_marker_start, is_valid_task_marker, TaskData, TaskPriority, TaskStatus, TaskViewData,
+    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
+    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
+    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 pub mod path_utils;
 pub mod value;
@@ -67,7 +67,7 @@ pub use path_utils::{
 pub use text_extract::push_unique_text;
 pub use value::{
     compare_typed, inline_str_to_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed,
-    yaml_to_typed_pairs, TypedValue,
+    yaml_to_typed_pairs, DurationValue, TypedValue,
 };
 pub use wikilink::{wikilink_target, wikilink_target_owned};
 pub use workspace::{

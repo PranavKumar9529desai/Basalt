@@ -208,7 +208,30 @@ When any `sort by` is present, the user's sort takes priority and defaults are N
 
 `short mode` / `full mode`, hide/show individual fields (`hide priority`, `hide backlink`, `hide due date`, etc.), `limit 100`, `limit groups 5`, `explain` (debug).
 
-### 4.6 Urgency Calculation
+### 4.6 DQL TASK queries
+
+Two query surfaces exist and must not be conflated:
+
+- **`get_tasks` (this ADR)** — the Tasks-plugin-style typed API
+  (`TaskQuery`/`TaskFilter`/`TaskSort`) used by the task panel widget. It owns
+  urgency, dependency, and recurrence filtering and keeps the 13-column wire
+  contract (`File, Description, Status, Priority, Due, Scheduled, Tags,
+  Urgency, Path, Line, Start, Created, Recurrence`).
+- **DQL `TASK` (ADR-020)** — a row source for the shared query engine. Every
+  task becomes a row (task fields merged over the page's fields), then the
+  normal WHERE/SORT/GROUP BY/FLATTEN pipeline runs. Output is the DataView task
+  list shape (`File`, `Task`, plus `Group` when grouped). There is no second
+  DQL semantics: the former `from_dql` predicate bridge was removed.
+
+Task fields exposed to DQL come from the scan: `text`/`description`, `status`,
+`checked`, `completed`, `fullyCompleted`, `priority`, `line`, `path`,
+`section`, `tags`, `created`, `due`, `completion`, `start`, `scheduled`,
+`recurrence`, `annotated`, plus inline fields on the task line. `section` and
+`fullyCompleted` are computed in the scanner's finalize pass; inline fields are
+task-scoped. `TaskData` keeps the extra DataView-facing fields boxed
+(`TaskViewData`) so it stays within its 160-byte budget.
+
+### 4.7 Urgency Calculation
 
 Urgency is a composite score combining priority rank (0–25 points, highest = 25), due date proximity (overdue: 20–50, due today: 15, within 3 days: 10, within a week: 5), scheduled date (today or past: +5), and a recurring task boost (+2).
 

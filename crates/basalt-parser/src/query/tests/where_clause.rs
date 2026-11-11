@@ -107,10 +107,12 @@ fn parse_where_in_operator_and_list_literal() {
             assert_eq!(*op, CompareOp::In);
             assert_eq!(
                 **right,
-                Expr::Literal(Literal::List(vec![
-                    Literal::Text("todo".into()),
-                    Literal::Text("doing".into())
-                ]))
+                Expr::List {
+                    items: vec![
+                        Expr::Literal(Literal::Text("todo".into())),
+                        Expr::Literal(Literal::Text("doing".into()))
+                    ]
+                }
             );
         }
         _ => panic!("Expected IN comparison with list literal"),

@@ -79,20 +79,42 @@ subsequent WHERE/SORT/LIMIT operate on groups.
 
 ### Expression evaluator
 
-Two evaluation entry points in `expr.rs`:
+Two evaluation entry points in `expr/`:
 
 - `eval_expr(expr, ctx)` → `bool` — WHERE predicates.
 - `eval_to_typed(expr, ctx)` → `TypedValue` — column output, SORT keys, and
   aggregate arguments.
 
-Supported surface: field references, literals, comparisons (`=`, `!=`, `<`,
-`>`, `<=`, `>=`), `NOT`, `contains(haystack, needle)` (substring or list
-membership), `length(x)` (list length, text char count, number passthrough),
-and the aggregate library from ADR-021 (`count`, `length`, `sum`, `avg`,
-`average`, `min`, `max`) which only evaluate inside a GROUP BY context.
-Unknown functions are `Null` in a column context and no-match in WHERE —
-never a silent full-match.
+Expressions are evaluated over the evaluator's own `Value` model (dates with
+time, calendar durations, objects, link metadata, closures), converted to the
+wire `TypedValue` at the engine boundary. The surface follows DataView:
 
+- Literals: numbers, strings, booleans, null, lists, objects, dates
+  (`YYYY-MM[-DD][THH:MM[:SS]]`), durations (`dur(4 hr 15 min)`, `dur("4h15m")`),
+  wikilinks (`[[target|display#subpath]]`, embeds), tags.
+- Operators with DataView precedence: `*`/`/`/`%`, `+`/`-`, comparisons
+  (`=`, `!=`, `<`, `<=`, `>`, `>=`), then `and`/`or` (`&`/`|`). `!` binds to
+  the atom (DataView grammar); `NOT` is Basalt's SQL-style prefix and applies
+  to the following comparison.
+- Postfix chains: `.field`, `[index]`, `(args)` — so `meta(link).subpath`,
+  `aliases[0]`, and `f(x)(y)` work.
+- Lambdas `(a, b) => expr` with lexical capture, used by `map`/`filter`/`sort`/
+  `reduce`/`any`/`all`/`none`/`minby`/`maxby`.
+- Field resolution walks dotted paths left to right and indexes into the
+  previous value, which gives DataView swizzling (`rows.file.link`).
+- The full DataView function registry (`expression/functions.ts`): constructors
+  (`date`, `dur`, `list`, `object`, `link`, `typeof`, …), numeric (`round`,
+  `min`, `max`, `sum`, `average`, `minby`, …), list/object/string operations
+  (`contains`, `sort`, `reverse`, `filter`, `map`, `flat`, `slice`, `unique`,
+  `split`, `regexmatch`, `padleft`, …), and utility functions (`default`,
+  `display`, `choice`, `hash`, `meta`, `dateformat`, …).
+
+Compatibility is measured by `tests/dataview_conformance.rs`, which replays a
+pinned upstream DataView corpus (see `tests/dataview/README.md`). At the time
+of writing the expression corpus is 148/148 and the query grammar corpus is
+85/104 (remaining failures are TASK-query semantics listed below).
+
+### `TypedValue` / metadata types
 ### `TypedValue` / metadata types
 
 `basalt-types/src/value/` (was `query.rs`, split by ADR-023 Phase 2):
@@ -147,8 +169,16 @@ row splits into one row per item (empty lists drop the row).
   O(1).
 - Nested GROUP BY (grouping already-grouped rows) is deferred; grouped rows
   pass through unchanged.
-- TASK query groups by status only at its current extent; body checkbox
-  extraction is the natural extension.
+- DQL `TASK` runs through the same row pipeline as TABLE/LIST: tasks are
+  materialized as rows (task fields merged over page fields) and filtered,
+  sorted, grouped, and flattened by the shared evaluator. The typed
+  `get_tasks` API (Tasks-plugin-style filters, 13-column panel wire shape)
+  remains a separate, non-DQL path for task widgets.
+- `FROM outgoing([[note]])` resolves through the vault link index. `FROM [[]]`
+  still returns an explicit runtime error: it names the querying note, and
+  `execute_query` receives no origin path yet; it is never silently empty.
+- `file.cday`/`ctime`/`mtime`/`size`/`inlinks`/`lists`/`tasks` resolve to
+  `Null`: those values are not in the query-time `PageRow` projection yet.
 - The vanilla column type inference is based on the first non-null row only.
 
 ## Performance

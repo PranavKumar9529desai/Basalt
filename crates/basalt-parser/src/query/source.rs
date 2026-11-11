@@ -35,8 +35,26 @@ fn source_link(input: &str) -> IResult<&str, SourceFilter> {
     )(input)
 }
 
+fn source_empty_link(input: &str) -> IResult<&str, SourceFilter> {
+    map(tag("[[]]"), |_| SourceFilter::Link(String::new()))(input)
+}
+
+fn source_outgoing(input: &str) -> IResult<&str, SourceFilter> {
+    let (rest, _) = tuple((tag_no_case("outgoing"), char('('), multispace0))(input)?;
+    let (rest, target) = delimited(tag("[["), take_while1(|c: char| c != ']'), tag("]]"))(rest)?;
+    let (rest, _) = tuple((multispace0, char(')')))(rest)?;
+    Ok((rest, SourceFilter::Outgoing(target.to_string())))
+}
+
 fn source_primary(input: &str) -> IResult<&str, SourceFilter> {
-    alt((source_tag, source_folder, source_link, source_group))(input)
+    alt((
+        source_group,
+        source_outgoing,
+        source_empty_link,
+        source_link,
+        source_folder,
+        source_tag,
+    ))(input)
 }
 
 fn source_group(input: &str) -> IResult<&str, SourceFilter> {
@@ -55,32 +73,57 @@ fn keyword_with_ws<'a>(input: &'a str, kw: &'a str) -> IResult<&'a str, (&'a str
 
 fn source_not(input: &str) -> IResult<&str, SourceFilter> {
     let input = input.trim_start();
-    // Nested NOTs chain: `NOT NOT #tag`.
+    // Nested negations chain: `NOT NOT #tag`, `--#tag`.
     if let Ok((rest, _)) = keyword_with_ws(input, "NOT") {
         let (rest, filter) = source_not(rest)?;
         return Ok((rest, SourceFilter::Not(Box::new(filter))));
+    }
+    if let Some(rest) = input.strip_prefix('-') {
+        let (rest, filter) = source_not(rest.trim_start())?;
+        return Ok((rest, SourceFilter::Not(Box::new(filter))));
+    }
+    if let Some(rest) = input.strip_prefix('!') {
+        // `![[link]]` is not a source; sources and expressions never overlap.
+        if !rest.starts_with("[[") && !rest.starts_with("[[]]") {
+            let (rest, filter) = source_not(rest.trim_start())?;
+            return Ok((rest, SourceFilter::Not(Box::new(filter))));
+        }
     }
     source_primary(input)
 }
 
 fn source_and(input: &str) -> IResult<&str, SourceFilter> {
     let (mut rest, mut left) = source_not(input)?;
-    while let Ok((after, _)) = keyword_with_ws(rest.trim_start(), "AND") {
-        let (after, right) = source_not(after)?;
+    loop {
+        let trimmed = rest.trim_start();
+        let after = if let Ok((after, _)) = keyword_with_ws(trimmed, "AND") {
+            after
+        } else if let Some(after) = trimmed.strip_prefix('&') {
+            after
+        } else {
+            return Ok((rest, left));
+        };
+        let (after, right) = source_not(after.trim_start())?;
         left = SourceFilter::And(Box::new(left), Box::new(right));
         rest = after;
     }
-    Ok((rest, left))
 }
 
 fn source_or(input: &str) -> IResult<&str, SourceFilter> {
     let (mut rest, mut left) = source_and(input)?;
-    while let Ok((after, _)) = keyword_with_ws(rest.trim_start(), "OR") {
-        let (after, right) = source_and(after)?;
+    loop {
+        let trimmed = rest.trim_start();
+        let after = if let Ok((after, _)) = keyword_with_ws(trimmed, "OR") {
+            after
+        } else if let Some(after) = trimmed.strip_prefix('|') {
+            after
+        } else {
+            return Ok((rest, left));
+        };
+        let (after, right) = source_and(after.trim_start())?;
         left = SourceFilter::Or(Box::new(left), Box::new(right));
         rest = after;
     }
-    Ok((rest, left))
 }
 
 pub(super) fn from_clause(input: &str) -> IResult<&str, SourceFilter> {

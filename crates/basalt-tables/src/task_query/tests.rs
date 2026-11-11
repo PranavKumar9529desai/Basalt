@@ -26,6 +26,7 @@ fn task(status: TaskStatus, priority: TaskPriority) -> TaskData {
         id: None,
         depends_on: vec![],
         on_completion: None,
+        ..TaskData::default()
     }
 }
 

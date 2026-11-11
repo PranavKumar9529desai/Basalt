@@ -65,6 +65,8 @@ enum GroupKey {
     Checkbox(bool),
     Link(String, String),
     List(Vec<GroupKey>),
+    Duration(u64),
+    Object(Vec<(String, GroupKey)>),
     Null,
 }
 
@@ -80,6 +82,13 @@ impl GroupKey {
             TypedValue::List { items } => {
                 GroupKey::List(items.iter().map(GroupKey::from_typed).collect())
             }
+            TypedValue::Duration { value } => GroupKey::Duration(canonical_bits(value.as_millis())),
+            TypedValue::Object { value } => GroupKey::Object(
+                value
+                    .iter()
+                    .map(|(key, value)| (key.clone(), GroupKey::from_typed(value)))
+                    .collect(),
+            ),
             TypedValue::Null => GroupKey::Null,
         }
     }

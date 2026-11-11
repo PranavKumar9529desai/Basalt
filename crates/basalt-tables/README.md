@@ -104,17 +104,47 @@ that reads the vault for task data (ADR-040 §4). Key behaviors:
 
 ## Supported Features
 
-| Command / Feature | Description |
+| Area | Support |
 |---|---|
-| `GROUP BY <field>` | Group rows by a field value; aggregate functions operate over the group's `rows` |
-| `FLATTEN <expr> AS <name>` | Evaluate an expression per row, injecting the result as a synthetic field |
-| `count(rows)` / `length(rows)` | Number of rows in the current group |
-| `count(field)` / `length(field)` | Non-null count of a field across group members |
-| `sum(rows.field)` | Sum of a numeric field across group members |
-| `avg(rows.field)` / `average(rows.field)` | Arithmetic mean of a numeric field |
-| `min(rows.field)` / `max(rows.field)` | Extremum of a numeric field |
-| `WHERE bare_field` | Tests truthiness (Checkbox true, non-null) |
-| Date detection | `YYYY-MM-DD` and `YYYY-MM-DDTHH:...` strings convert to `TypedValue::Date` |
+| Query types | `TABLE`, `LIST` (with format), `TASK`, `CALENDAR`; `WITHOUT ID` for TABLE/LIST |
+| Sources | `#tag`, `"folder"`, `[[incoming]]`, `and`/`or`/`&`/`|`/`NOT`, `-` negation, parentheses |
+| Expressions | arithmetic (`+ - * / %`), comparisons, `and`/`or`/`&`/`|`, `!`/`NOT`, list/object literals, date and duration literals, wikilinks, tags |
+| Postfix | `.field`, `[index]`, `(args)`; dotted-path swizzling (`rows.file.link`) |
+| Lambdas | `(a, b) => expr` with lexical capture |
+| Functions | the DataView registry: `date`, `dur`, `typeof`, `default`, `choice`, `contains`/`icontains`/`econtains`/`containsword`, `sort`, `reverse`, `filter`, `map`, `flat`, `slice`, `unique`, `reduce`, `join`, `split`, `regexmatch`/`regextest`/`regexreplace`, `replace`, `lower`/`upper`, `padleft`/`padright`, `substring`, `truncate`, `min`/`max`/`sum`/`product`/`average`/`minby`/`maxby`, `number`, `string`, `list`, `object`, `link`, `embed`, `elink`, `display`, `hash`, `meta`, `striptime`, `dateformat`, `durationformat`, `currencyformat`, `localtime` |
+| Data commands | `FROM`, `WHERE`, `SORT` (`ASC`/`ASCENDING`/`DESC`/`DESCENDING`), `GROUP BY`, `FLATTEN`, `LIMIT`, `//` comments; commands execute in written order |
+| Aggregation | `count`/`length`, `sum`, `avg`/`average`, `min`, `max` over `rows`/`rows.field` or a bare grouped field |
+
+DQL `TASK` goes through this same pipeline: tasks are materialized as rows
+with task fields merged over page fields, so WHERE/SORT/GROUP BY/FLATTEN and
+the full function library apply. The typed `get_tasks` API still serves task
+panels with its own 13-column wire contract.
+
+Remaining gaps (tracked by the conformance matrix below): `FROM [[]]` (needs
+the querying note's origin) and the unindexed `file.*` fields (`cday`, `ctime`,
+`mtime`, `size`, `inlinks`, `lists`, `tasks`).
+
+## DataView conformance suite
+
+`tests/dataview_conformance.rs` measures Basalt's DQL against upstream
+DataView's own test inputs. The corpus is harvested from a pinned
+`blacksmithgu/obsidian-dataview` checkout (MIT) — see
+[`tests/dataview/README.md`](tests/dataview/README.md).
+
+```sh
+cargo test -p basalt-tables --test dataview_conformance                         # ratchet check
+cargo test -p basalt-tables --test dataview_conformance -- --nocapture          # gaps by feature area
+BASALT_CONFORMANCE_BLESS=1 cargo test -p basalt-tables --test dataview_conformance  # update baseline
+```
+
+- 104 real DQL queries (upstream tests + docs + test-vault) — parse and execute.
+- 148 evaluated expressions with DataView's computed value — compared as
+  canonical JSON.
+- `tests/dataview/baseline.json` is a ratchet: any status change, in either
+  direction, fails the test until the baseline is re-blessed. That keeps the
+  scoreboard honest instead of silently drifting.
+
+Regenerate the corpus with `tools/dataview-conformance/generate.sh`.
 
 ## Benchmarks
 

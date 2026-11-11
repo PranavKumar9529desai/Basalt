@@ -113,5 +113,12 @@ fn multi_column_sort_then_limit() {
 
 #[test]
 fn sort_direction_requires_a_boundary() {
-    assert!(parse_query("TABLE SORT file.name DESCENDING").is_err());
+    // `DESCENDING` is a real direction, not `DESC` + trailing text.
+    let plan = parse_query("TABLE SORT file.name DESCENDING").unwrap();
+    assert!(matches!(
+        &plan.commands[0],
+        DataCommand::Sort(fields) if fields[0].direction == SortDirection::Desc
+    ));
+    // A longer identifier must not be mistaken for a direction.
+    assert!(parse_query("TABLE SORT file.name DESCENDINGLY").is_err());
 }

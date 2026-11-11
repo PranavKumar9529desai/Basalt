@@ -2,7 +2,6 @@ use crate::output::execute_calendar_query;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use crate::task_query::{execute_dql_task_query, TaskQueryError};
 use basalt_parser::query::{DataCommand, Expr, QueryType, SortDirection, SortField};
 use basalt_types::{compare_typed, DecodedFrontmatterProperty, TypedValue};
 use basalt_vault::Vault;
@@ -13,8 +12,8 @@ use crate::expr::{
     collect_filter_frontmatter_keys, collect_query_projection, eval_expr, eval_to_typed, EvalCtx,
 };
 use crate::grouping::group_rows;
-use crate::output::{execute_list_query, execute_table_query, expr_text};
-use crate::page_row::{build_page_row, build_page_rows_projected, matches_source_raw, PageRow};
+use crate::output::{execute_list_query, execute_table_query, execute_task_rows, expr_text};
+use crate::page_row::{build_page_row, build_page_rows_projected, PageRow};
 
 /// Runtime errors during DQL query execution.
 #[derive(Debug, thiserror::Error)]
@@ -28,13 +27,84 @@ pub enum DqlError {
     /// Runtime error during execution.
     #[error("{0}")]
     Runtime(String),
-    /// Task-query pipeline failure, surfaced typed instead of wrapped in
-    /// [`DqlError::Runtime`].
-    #[error(transparent)]
-    Task(#[from] TaskQueryError),
     /// Frontmatter blob failed to decode for one note.
     #[error(transparent)]
     PageRow(#[from] crate::page_row::PageRowError),
+}
+
+/// Sources that parse but cannot be resolved without the vault-wide link
+/// index or the querying note's own path. Failing loudly beats silently
+/// returning an empty result (ADR-020 "no silent widening").
+fn unsupported_source(source: Option<&basalt_parser::query::SourceFilter>) -> Option<&'static str> {
+    use basalt_parser::query::SourceFilter;
+    match source? {
+        SourceFilter::Link(target) if target.is_empty() => {
+            Some("FROM [[]] requires the query's origin note; pass an explicit link target")
+        }
+        SourceFilter::And(a, b) | SourceFilter::Or(a, b) => {
+            unsupported_source(Some(a)).or_else(|| unsupported_source(Some(b)))
+        }
+        SourceFilter::Not(inner) => unsupported_source(Some(inner)),
+        SourceFilter::Tag(_)
+        | SourceFilter::Folder(_)
+        | SourceFilter::Link(_)
+        | SourceFilter::Outgoing(_) => None,
+    }
+}
+
+/// Resolve every `outgoing([[note]])` source into the set of pages that the
+/// target note links to. Link identity uses `basalt_types::link_keys`, the
+/// same canonical keys the vault tree uses.
+fn resolve_outgoing(
+    vault: &Vault,
+    source: Option<&basalt_parser::query::SourceFilter>,
+) -> crate::page_row::OutgoingMap {
+    let mut targets = Vec::new();
+    collect_outgoing(source, &mut targets);
+    let mut resolved = crate::page_row::OutgoingMap::new();
+    if targets.is_empty() {
+        return resolved;
+    }
+    // Key -> note path, best rank first (link_keys orders by rank).
+    let mut path_by_key: HashMap<String, &str> = HashMap::new();
+    for (_node_id, path, _meta) in vault.notes() {
+        for key in basalt_types::link_key::link_keys(path, false) {
+            path_by_key.entry(key.key).or_insert(path);
+        }
+    }
+    for target in targets {
+        let normalized = basalt_types::link_key::normalize_link_target(&target);
+        let mut allowed = std::collections::HashSet::new();
+        if let Some(source_path) = path_by_key.get(&normalized).copied() {
+            if let Some((_, _, meta)) = vault.notes().find(|(_, path, _)| *path == source_path) {
+                for link in &meta.links {
+                    let link_key = basalt_types::link_key::normalize_link_target(link);
+                    if let Some(path) = path_by_key.get(&link_key) {
+                        allowed.insert((*path).to_string());
+                    }
+                }
+            }
+        }
+        resolved.insert(normalized, allowed);
+    }
+    resolved
+}
+
+fn collect_outgoing(
+    source: Option<&basalt_parser::query::SourceFilter>,
+    targets: &mut Vec<String>,
+) {
+    use basalt_parser::query::SourceFilter;
+    match source {
+        None => {}
+        Some(SourceFilter::Outgoing(target)) => targets.push(target.clone()),
+        Some(SourceFilter::And(a, b) | SourceFilter::Or(a, b)) => {
+            collect_outgoing(Some(a), targets);
+            collect_outgoing(Some(b), targets);
+        }
+        Some(SourceFilter::Not(inner)) => collect_outgoing(Some(inner), targets),
+        Some(SourceFilter::Tag(_) | SourceFilter::Folder(_) | SourceFilter::Link(_)) => {}
+    }
 }
 
 /// Maximum working rows generated during query pipeline expansion (e.g. FLATTEN).
@@ -130,7 +200,10 @@ fn select_top_k(rows: Vec<WorkRow>, expr: &Expr, k: usize, desc: bool) -> Vec<Wo
             continue;
         }
         let candidate = TopKNode { key, row, desc };
-        if heap.peek().is_some_and(|top| candidate.cmp(top) == Ordering::Less) {
+        if heap
+            .peek()
+            .is_some_and(|top| candidate.cmp(top) == Ordering::Less)
+        {
             heap.pop();
             heap.push(candidate);
         }
@@ -189,12 +262,20 @@ fn sort_rows_schwartzian(
 pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> {
     let plan = basalt_parser::parse_query(dql)?;
 
-    if plan.query_type == QueryType::Task {
-        return execute_dql_task_query(vault, &plan).map_err(DqlError::from);
+    let outgoing = resolve_outgoing(vault, plan.from.as_ref());
+    if let Some(reason) = unsupported_source(plan.from.as_ref()) {
+        return Err(DqlError::Runtime(reason.to_string()));
     }
 
+    let is_task = plan.query_type == QueryType::Task;
+
     // 1. Column projection analysis & predicate push-down
-    let (projected_keys, needs_tags, needs_links) = collect_query_projection(&plan);
+    let (mut projected_keys, needs_tags, needs_links) = collect_query_projection(&plan);
+    if is_task {
+        if let Some(keys) = projected_keys.as_mut() {
+            keys.extend(crate::task_row::task_projection_keys());
+        }
+    }
     let frontmatter_key_ids: HashMap<String, u32> = projected_keys
         .as_ref()
         .into_iter()
@@ -209,11 +290,16 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     let projected_ids: Option<HashSet<u32>> = projected_keys
         .as_ref()
         .map(|_| frontmatter_key_ids.values().copied().collect());
-    let leading_where_count = plan
-        .commands
-        .iter()
-        .take_while(|command| matches!(command, DataCommand::Where(_)))
-        .count();
+    // Task predicates reference synthesized task fields, so they cannot be
+    // pushed into page filtering; TASK applies every WHERE in the row loop.
+    let leading_where_count = if is_task {
+        0
+    } else {
+        plan.commands
+            .iter()
+            .take_while(|command| matches!(command, DataCommand::Where(_)))
+            .count()
+    };
     let leading_where: Vec<&Expr> = plan.commands[..leading_where_count]
         .iter()
         .filter_map(|command| match command {
@@ -231,7 +317,21 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     } else {
         vault.note_count()
     });
-    if leading_where.is_empty() {
+    if is_task {
+        rows.extend(
+            crate::task_row::build_task_rows(
+                vault,
+                plan.from.as_ref(),
+                projected_keys.as_ref(),
+                projected_ids.as_ref(),
+                needs_tags,
+                needs_links,
+                Some(&outgoing),
+            )?
+            .into_iter()
+            .map(WorkRow::Page),
+        );
+    } else if leading_where.is_empty() {
         rows.extend(
             build_page_rows_projected(
                 vault,
@@ -240,6 +340,7 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
                 projected_ids.as_ref(),
                 needs_tags,
                 needs_links,
+                Some(&outgoing),
             )?
             .into_iter()
             .map(WorkRow::Page),
@@ -247,11 +348,16 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     } else {
         for (_node_id, path, meta) in vault.notes() {
             let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
-            if plan
-                .from
-                .as_ref()
-                .is_some_and(|source| !matches_source_raw(folder, &meta.tags, &meta.links, source))
-            {
+            if plan.from.as_ref().is_some_and(|source| {
+                !crate::page_row::matches_source_with(
+                    Some(path),
+                    folder,
+                    &meta.tags,
+                    &meta.links,
+                    source,
+                    Some(&outgoing),
+                )
+            }) {
                 continue;
             }
             let candidate = build_page_row(
@@ -295,7 +401,11 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     // transforms the current row set, so `LIMIT 5 SORT ...` limits before
     // sorting and a mid-chain GROUP BY is legal.
 
-    if !plan.commands.iter().any(|c| matches!(c, DataCommand::Sort(_))) {
+    if !plan
+        .commands
+        .iter()
+        .any(|c| matches!(c, DataCommand::Sort(_)))
+    {
         rows.sort_by(|a, b| row_path(a).cmp(row_path(b)));
     }
     let mut total = rows.len();
@@ -362,7 +472,10 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
                         WorkRow::Page(p) => {
                             let val = eval_to_typed(expr, &EvalCtx::Page(&p));
                             match val {
-                                TypedValue::List { items } if !items.is_empty() => {
+                                // DataView flattens an empty list to zero rows:
+                                // the page contributes nothing.
+                                TypedValue::List { items } if items.is_empty() => {}
+                                TypedValue::List { items } => {
                                     for item in items {
                                         let mut clone = p.clone();
                                         clone.frontmatter.push(DecodedFrontmatterProperty {
@@ -428,8 +541,8 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
     // Build columns + rows
     match plan.query_type {
         QueryType::Table => execute_table_query(&plan, &rows, total),
-        QueryType::List => execute_list_query(&rows, total),
+        QueryType::List => execute_list_query(&plan, &rows, total),
         QueryType::Calendar(_) => execute_calendar_query(&plan, &rows, total),
-        QueryType::Task => unreachable!("Task queries handled early"),
+        QueryType::Task => execute_task_rows(&plan, &rows, total),
     }
 }

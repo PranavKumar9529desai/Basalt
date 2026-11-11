@@ -6,7 +6,8 @@ use super::{date_utils::is_iso_date_str, parse_date_ts, parse_datetime_ts, Typed
 
 /// Canonical discriminant tier for cross-type comparison.
 ///
-/// Null (0) < Checkbox (1) < Number (2) < Date (3) < DateTime (4) < Text (5) < Link (6) < List (7).
+/// Null (0) < Checkbox (1) < Number (2) < Date (3) < DateTime (4) < Text (5) < Link (6) < List (7)
+/// < Duration (8) < Object (9).
 pub fn type_tier(v: &TypedValue) -> u8 {
     match v {
         TypedValue::Null => 0,
@@ -17,6 +18,8 @@ pub fn type_tier(v: &TypedValue) -> u8 {
         TypedValue::Text { .. } => 5,
         TypedValue::Link { .. } => 6,
         TypedValue::List { .. } => 7,
+        TypedValue::Duration { .. } => 8,
+        TypedValue::Object { .. } => 9,
     }
 }
 
@@ -75,6 +78,27 @@ pub fn compare_typed(a: &TypedValue, b: &TypedValue) -> Ordering {
         (TypedValue::Text { value: a }, TypedValue::Text { value: b }) => a.cmp(b),
         (TypedValue::Link { name: na, path: pa }, TypedValue::Link { name: nb, path: pb }) => {
             pa.cmp(pb).then_with(|| na.cmp(nb))
+        }
+        (TypedValue::Duration { value: a }, TypedValue::Duration { value: b }) => {
+            a.as_millis().total_cmp(&b.as_millis())
+        }
+        (TypedValue::Object { value: a }, TypedValue::Object { value: b }) => {
+            let keys_a: Vec<&String> = a.keys().collect();
+            let keys_b: Vec<&String> = b.keys().collect();
+            let key_cmp = keys_a.cmp(&keys_b);
+            if key_cmp != std::cmp::Ordering::Equal {
+                return key_cmp;
+            }
+            for key in keys_a {
+                let cmp = compare_typed(
+                    a.get(key).unwrap_or(&TypedValue::Null),
+                    b.get(key).unwrap_or(&TypedValue::Null),
+                );
+                if cmp != std::cmp::Ordering::Equal {
+                    return cmp;
+                }
+            }
+            std::cmp::Ordering::Equal
         }
         (TypedValue::List { items: a }, TypedValue::List { items: b }) => {
             let min_len = a.len().min(b.len());

@@ -14,6 +14,14 @@ pub fn row_str(v: &TypedValue) -> String {
             let parts: Vec<String> = items.iter().map(row_str).collect();
             format!("[{}]", parts.join(", "))
         }
+        TypedValue::Duration { value } => value.to_text(),
+        TypedValue::Object { value } => {
+            let parts: Vec<String> = value
+                .iter()
+                .map(|(key, value)| format!("{key}: {}", row_str(value)))
+                .collect();
+            format!("{{ {} }}", parts.join(", "))
+        }
     }
 }
 

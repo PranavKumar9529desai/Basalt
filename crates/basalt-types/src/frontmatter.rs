@@ -39,6 +39,9 @@ impl FrontmatterValue {
             TypedValue::Date { .. } => Some(PropertyType::Date),
             TypedValue::DateTime { .. } => Some(PropertyType::DateTime),
             TypedValue::Link { .. } => Some(PropertyType::Link),
+            // Duration/object are DQL expression values, never YAML
+            // frontmatter (see `yaml_to_typed`).
+            TypedValue::Duration { .. } | TypedValue::Object { .. } => None,
             TypedValue::Null => None,
         }
     }
@@ -236,6 +239,21 @@ fn encode_value(out: &mut ThinVec<u8>, value: &TypedValue, pool: &mut Frontmatte
             for item in items {
                 encode_value(out, item, pool);
             }
+        }
+        // Not produced by YAML decoding; encode their display form so the
+        // cache format stays total for manually-constructed values.
+        TypedValue::Duration { value } => {
+            out.push(TAG_TEXT);
+            put_pool(out, pool, &value.to_text());
+        }
+        TypedValue::Object { value } => {
+            out.push(TAG_TEXT);
+            let text = value
+                .iter()
+                .map(|(k, v)| format!("{k}: {v:?}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            put_pool(out, pool, &format!("{{ {text} }}"));
         }
     }
 }

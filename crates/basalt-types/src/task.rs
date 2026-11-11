@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use crate::StringList;
+use crate::{CompactString, InlineFields, StringList};
 /// Canonical task-signifier emoji (ADR-040 §2.1) — the single Rust source
 /// of truth. The fused scanner (`basalt-parser::task_scan`) and the
 /// line-level grammar (`basalt-task`) both import these instead of
@@ -257,10 +257,62 @@ pub struct TaskData {
     pub depends_on: Vec<String>,
 
     /// On-completion action from `🏁` ("keep" | "delete").
-    pub on_completion: Option<String>,
+    pub on_completion: Option<Box<str>>,
+
+    /// DataView-facing fields, boxed to keep `TaskData` at its 160-byte
+    /// cache/memory budget (most callers only need the core task columns).
+    #[serde(default)]
+    pub extra: Option<Box<TaskViewData>>,
+}
+
+/// Task fields needed only by DataView-style queries and section metadata.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct TaskViewData {
+    /// Heading section containing the task (nearest preceding ATX heading),
+    /// used by DQL `section` / `meta(section)`.
+    pub section: Option<CompactString>,
+
+    /// Inline fields written on the task line (`[key:: value]`), scoped to the
+    /// task. DataView surfaces these as task fields (`p`, `annotation`, ...).
+    pub inline_fields: InlineFields,
+
+    /// Leading indentation in columns (tabs count as 4), used to derive
+    /// `fully_completed` from nested subtasks.
+    pub indent: u16,
+
+    /// Task is complete and every nested subtask is complete. Derived after
+    /// the scan; equals `completed` for flat task lists.
+    pub fully_completed: bool,
 }
 
 impl TaskData {
+    pub fn section(&self) -> Option<&str> {
+        self.extra
+            .as_ref()
+            .and_then(|extra| extra.section.as_deref())
+    }
+
+    pub fn inline_fields(&self) -> &[(CompactString, CompactString)] {
+        self.extra
+            .as_ref()
+            .map_or(&[], |extra| extra.inline_fields.as_slice())
+    }
+
+    pub fn indent(&self) -> u16 {
+        self.extra.as_ref().map_or(0, |extra| extra.indent)
+    }
+
+    pub fn fully_completed(&self) -> bool {
+        self.extra
+            .as_ref()
+            .is_some_and(|extra| extra.fully_completed)
+    }
+
+    /// Mutable access, creating the boxed view data on first write.
+    pub fn extra_mut(&mut self) -> &mut TaskViewData {
+        self.extra.get_or_insert_with(Default::default)
+    }
+
     /// Whether this task counts as done for query filtering.
     #[must_use]
     pub fn is_done(&self) -> bool {
@@ -268,6 +320,19 @@ impl TaskData {
             self.status,
             TaskStatus::Done | TaskStatus::Cancelled | TaskStatus::NonTask
         )
+    }
+
+    /// DataView `completed`: the checkbox is checked with `x`/`X` (cancelled
+    /// and non-task markers are not "completed").
+    #[must_use]
+    pub fn completed(&self) -> bool {
+        matches!(self.status, TaskStatus::Done)
+    }
+
+    /// DataView `checked`: any status other than the empty `[ ]` marker.
+    #[must_use]
+    pub fn checked(&self) -> bool {
+        !matches!(self.status, TaskStatus::Todo)
     }
 
     /// Whether this task matches the `not done` filter.

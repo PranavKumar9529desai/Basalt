@@ -6,7 +6,7 @@
 //! their exact UTF-8 byte sequences, so no UTF-8 decoding is required; the
 //! structural bytes of a task line are all ASCII.
 
-use basalt_types::{FileMetadata, TaskData, TaskPriority, TaskStatus};
+use basalt_types::{CompactString, FileMetadata, TaskData, TaskPriority, TaskStatus, TaskViewData};
 
 use crate::task_scan::signifiers::scan_signifiers;
 
@@ -117,9 +117,80 @@ fn parse_task_line(
         id: None,
         depends_on: Vec::new(),
         on_completion: None,
+        extra: None,
     };
     scan_signifiers(input, bytes, content_start, line_end, &mut task);
+    *task.extra_mut() = TaskViewData {
+        section: None,
+        inline_fields: crate::metadata::scan_inline_fields(&input[content_start..line_end]),
+        indent: line_indent(input, checkbox),
+        fully_completed: false,
+    };
     Some(task)
+}
+
+/// Leading indentation of the task line in columns (tabs count as 4), used to
+/// nest tasks for `fully_completed` propagation.
+fn line_indent(input: &str, checkbox: usize) -> u16 {
+    let line_start = input[..checkbox].rfind('\n').map_or(0, |i| i + 1);
+    let mut columns = 0u16;
+    for ch in input[line_start..checkbox].chars() {
+        match ch {
+            ' ' => columns = columns.saturating_add(1),
+            '\t' => columns = columns.saturating_add(4),
+            _ => break,
+        }
+    }
+    columns
+}
+
+/// Assign heading sections and propagate `fully_completed` after the token
+/// scan. Tasks are pushed in line order, so a single pass pairs them with
+/// their nearest preceding ATX heading.
+pub(crate) fn finalize_tasks(input: &str, tasks: &mut [TaskData]) {
+    let mut current: Option<CompactString> = None;
+    let mut in_fence = false;
+    let mut next_task = 0;
+    for (index, line) in input.lines().enumerate() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+            continue;
+        }
+        if !in_fence {
+            if let Some(heading) = atx_heading(trimmed) {
+                current = Some(CompactString::from(heading));
+            }
+        }
+        while next_task < tasks.len() && tasks[next_task].line as usize == index + 1 {
+            tasks[next_task].extra_mut().section = current.clone();
+            next_task += 1;
+        }
+    }
+
+    for task_index in 0..tasks.len() {
+        let indent = tasks[task_index].indent();
+        let mut all = tasks[task_index].completed();
+        let mut child = task_index + 1;
+        while child < tasks.len() && tasks[child].indent() > indent {
+            all &= tasks[child].completed();
+            child += 1;
+        }
+        tasks[task_index].extra_mut().fully_completed = all;
+    }
+}
+
+fn atx_heading(trimmed: &str) -> Option<&str> {
+    let hashes = trimmed.chars().take_while(|c| *c == '#').count();
+    if hashes == 0 || hashes > 6 {
+        return None;
+    }
+    let rest = trimmed.get(hashes..)?;
+    if !rest.starts_with(' ') {
+        return None;
+    }
+    let text = rest.trim().trim_end_matches('#').trim_end();
+    (!text.is_empty()).then_some(text)
 }
 
 fn push_task(meta: &mut FileMetadata, task: TaskData) {

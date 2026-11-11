@@ -115,7 +115,7 @@ pub(crate) fn apply_signifier(
         let (s, e) = value_token_bounds(bytes, j + ON_COMPLETION.len(), end);
         // First occurrence wins — matches `basalt-task`'s `Signifiers`.
         if e > s && task.on_completion.is_none() {
-            task.on_completion = Some(input[s..e].to_string());
+            task.on_completion = Some(input[s..e].into());
         }
         return Some(e);
     }

@@ -23,7 +23,6 @@
 
 mod deps;
 mod exec;
-mod from_dql;
 mod from_wire;
 mod plan;
 mod predicate;
@@ -32,9 +31,7 @@ mod sort;
 mod types;
 
 pub use deps::TaskDepIndex;
-pub use exec::{
-    collect_matching_tasks, execute_collected_tasks, execute_dql_task_query, execute_task_query,
-};
+pub use exec::{collect_matching_tasks, execute_collected_tasks, execute_task_query};
 pub use plan::TaskPlan;
 pub use types::{TaskFilter, TaskQuery, TaskQueryError, TaskSort};
 

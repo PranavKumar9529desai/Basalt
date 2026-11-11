@@ -16,7 +16,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 
-use inline_fields::scan_inline_fields;
+pub(crate) use inline_fields::scan_inline_fields;
 use links::scan_wikilink_or_embed;
 use tags::scan_tag;
 
@@ -175,8 +175,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                 }
                 if !wikilinks_exhausted && bytes.get(i + 1) == Some(&b'[') {
                     if let Some(next_i) = scan_wikilink_or_embed(input, bytes, i, meta) {
-                        line_no +=
-                            memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
+                        line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
                         i = next_i;
                         continue;
                     }
@@ -220,6 +219,7 @@ pub fn extract_metadata_with_frontmatter(
     let mut meta = FileMetadata::new();
     let (body_start, frontmatter) = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
+    crate::task_scan::finalize_tasks(input, &mut meta.tasks);
     meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
     meta.links.dedup();

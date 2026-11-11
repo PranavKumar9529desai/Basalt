@@ -5,7 +5,21 @@ export type TypedValue =
   | { type: "checkbox"; value: boolean }
   | { type: "link"; name: string; path: string }
   | { type: "list"; items: TypedValue[] }
+  | { type: "duration"; value: DurationValue }
+  | { type: "object"; value: Record<string, TypedValue> }
   | { type: "null" };
+
+/** Calendar duration units, mirroring the Rust `DurationValue`. */
+export interface DurationValue {
+  years: number;
+  months: number;
+  weeks: number;
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+  milliseconds: number;
+}
 
 interface QueryColumn {
   name: string;

@@ -1,0 +1,396 @@
+//! DQL function registry.
+//!
+//! Names and semantics follow upstream DataView's `DEFAULT_FUNCTIONS`
+//! (`expression/functions.ts`). Unknown names return `None`, which the
+//! evaluator treats as `Null` — DataView raises, but a single bad column must
+//! not abort a whole workspace query.
+
+use super::scope::Scope;
+use super::value::{LinkValue, Value};
+use super::{apply_function, EvalCtx};
+
+pub(super) mod date;
+pub(super) mod list;
+pub(super) mod numeric;
+pub(super) mod text;
+
+/// Dispatch a function call. `None` means "no such function".
+pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Option<Value> {
+    Some(match name {
+        // Constructors
+        "object" => object(args),
+        "list" | "array" => Value::List(args),
+        "date" => date::date(args),
+        "dur" => date::dur(args),
+        "number" => number(args),
+        "string" => Value::Text(args.first().unwrap_or(&Value::Null).to_text()),
+        "link" => link(args),
+        "embed" => embed(args),
+        "elink" => elink(args),
+        "typeof" | "type" => {
+            Value::Text(args.first().unwrap_or(&Value::Null).type_name().to_string())
+        }
+
+        // Numeric
+        "round" => numeric::round(args),
+        "trunc" => numeric::trunc(args),
+        "floor" => numeric::floor(args),
+        "ceil" => numeric::ceil(args),
+        "min" => numeric::min(args),
+        "max" => numeric::max(args),
+        "sum" => numeric::sum(args),
+        "product" => numeric::product(args),
+        "average" | "avg" => numeric::average(args),
+        "minby" => numeric::minby(args, ctx, scope),
+        "maxby" => numeric::maxby(args, ctx, scope),
+
+        // Objects, arrays, strings
+        "contains" => Value::Bool(super::ops::contains(&arg(&args, 0), &arg(&args, 1))),
+        "icontains" => Value::Bool(super::ops::icontains(&arg(&args, 0), &arg(&args, 1))),
+        "econtains" => Value::Bool(super::ops::econtains(&arg(&args, 0), &arg(&args, 1))),
+        "containsword" => text::containsword(args),
+        "extract" => extract(args),
+        "sort" => list::sort(args, ctx, scope),
+        "reverse" => list::reverse(args),
+        "length" => list::length(args),
+        "count" => list::count(args),
+        "nonnull" => list::nonnull(args),
+        "firstvalue" => list::firstvalue(args),
+        "all" => list::all(args, ctx, scope),
+        "any" => list::any(args, ctx, scope),
+        "none" => list::none(args, ctx, scope),
+        "join" => list::join(args),
+        "filter" => list::filter(args, ctx, scope),
+        "map" => list::map(args, ctx, scope),
+        "flat" => list::flat(args),
+        "slice" => list::slice(args),
+        "unique" => list::unique(args),
+        "reduce" => list::reduce(args, ctx, scope),
+
+        // String
+        "regextest" => text::regextest(args),
+        "regexmatch" => text::regexmatch(args),
+        "regexreplace" => text::regexreplace(args),
+        "replace" => text::replace(args),
+        "lower" => text::lower(args),
+        "upper" => text::upper(args),
+        "split" => text::split(args),
+        "startswith" => text::startswith(args),
+        "endswith" => text::endswith(args),
+        "padleft" => text::padleft(args),
+        "padright" => text::padright(args),
+        "substring" => text::substring(args),
+        "truncate" => text::truncate(args),
+
+        // Utility
+        "default" | "ldefault" => default_value(&args),
+        "display" => Value::Text(display(args.first().unwrap_or(&Value::Null))),
+        "choice" => {
+            if arg(&args, 0).truthy() {
+                arg(&args, 1)
+            } else {
+                arg(&args, 2)
+            }
+        }
+        "hash" => Value::Number(hash(&args)),
+        "meta" => match arg(&args, 0) {
+            Value::Link(link) => super::ops::link_meta(&link),
+            // Task `section` values are pre-encoded link metadata objects
+            // (the wire Link variant has no subpath); `meta(section)` returns
+            // them unchanged.
+            value @ Value::Object(_) => value,
+            _ => Value::Null,
+        },
+        "striptime" => date::striptime(args),
+        "dateformat" => date::dateformat(args),
+        "durationformat" => date::durationformat(args),
+        "currencyformat" => date::currencyformat(args),
+        "localtime" => args.into_iter().next().unwrap_or(Value::Null),
+
+        _ => return None,
+    })
+}
+
+/// DataView vectorizes `default` over array positions: when either operand is
+/// an array, the result is an array of per-element defaults.
+fn default_value(args: &[Value]) -> Value {
+    let value = arg(args, 0);
+    let fallback = arg(args, 1);
+    match (&value, &fallback) {
+        (Value::List(items), Value::List(fallbacks)) => Value::List(
+            items
+                .iter()
+                .zip(fallbacks.iter())
+                .map(|(item, fallback)| {
+                    if matches!(item, Value::Null) {
+                        fallback.clone()
+                    } else {
+                        item.clone()
+                    }
+                })
+                .collect(),
+        ),
+        (Value::List(items), fallback) => Value::List(
+            items
+                .iter()
+                .map(|item| {
+                    if matches!(item, Value::Null) {
+                        fallback.clone()
+                    } else {
+                        item.clone()
+                    }
+                })
+                .collect(),
+        ),
+        (value, Value::List(fallbacks)) => Value::List(
+            fallbacks
+                .iter()
+                .map(|fallback| {
+                    if matches!(value, Value::Null) {
+                        fallback.clone()
+                    } else {
+                        value.clone()
+                    }
+                })
+                .collect(),
+        ),
+        (value, fallback) => {
+            if matches!(value, Value::Null) {
+                fallback.clone()
+            } else {
+                value.clone()
+            }
+        }
+    }
+}
+
+pub(super) fn arg(args: &[Value], index: usize) -> Value {
+    args.get(index).cloned().unwrap_or(Value::Null)
+}
+
+pub(super) fn arg_ref(args: &[Value], index: usize) -> &Value {
+    args.get(index).unwrap_or(&Value::Null)
+}
+
+/// Apply a function-valued argument, e.g. the mapper in `map(list, (x) => ...)`.
+pub(super) fn apply_arg(func: &Value, args: &[Value], ctx: &EvalCtx, scope: &Scope) -> Value {
+    let _ = scope;
+    match func {
+        Value::Function(lambda) => apply_function(lambda.clone(), args, ctx),
+        _ => Value::Null,
+    }
+}
+
+/// Apply a lambda argument to one value.
+pub(super) fn apply_one(func: &Value, value: &Value, ctx: &EvalCtx, scope: &Scope) -> Value {
+    apply_arg(func, std::slice::from_ref(value), ctx, scope)
+}
+
+fn object(args: Vec<Value>) -> Value {
+    if !args.len().is_multiple_of(2) {
+        return Value::Null;
+    }
+    let mut entries = Vec::with_capacity(args.len() / 2);
+    let mut iter = args.into_iter();
+    while let (Some(key), Some(value)) = (iter.next(), iter.next()) {
+        match key {
+            Value::Text(name) => entries.push((name, value)),
+            _ => return Value::Null,
+        }
+    }
+    Value::Object(entries)
+}
+
+fn number(args: Vec<Value>) -> Value {
+    let value = arg(&args, 0);
+    match value {
+        Value::Number(n) => Value::Number(n),
+        Value::Text(text) => {
+            let mut best: Option<(usize, usize, f64)> = None;
+            let bytes = text.as_bytes();
+            let mut start = None;
+            for (index, byte) in bytes.iter().enumerate() {
+                let is_number = byte.is_ascii_digit() || *byte == b'.' || *byte == b'-';
+                match (is_number, start) {
+                    (true, None) => start = Some(index),
+                    (false, Some(begin)) => {
+                        if let Ok(parsed) = text[begin..index].trim_end_matches('.').parse::<f64>()
+                        {
+                            best = Some((begin, index, parsed));
+                            break;
+                        }
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+            if best.is_none() {
+                if let Some(begin) = start {
+                    if let Ok(parsed) = text[begin..].parse::<f64>() {
+                        best = Some((begin, text.len(), parsed));
+                    }
+                }
+            }
+            best.map(|(_, _, parsed)| Value::Number(parsed))
+                .unwrap_or(Value::Null)
+        }
+        _ => Value::Null,
+    }
+}
+
+fn link(args: Vec<Value>) -> Value {
+    let target = arg(&args, 0);
+    let display = args.get(1).cloned();
+    let embed = args.get(2).map(Value::truthy).unwrap_or(false);
+    match target {
+        Value::Null => match display {
+            Some(value) if !matches!(value, Value::Null) => link(vec![value]),
+            _ => Value::Null,
+        },
+        Value::Text(path) => Value::Link(LinkValue {
+            path,
+            display: match display {
+                Some(Value::Text(text)) => Some(text),
+                _ => None,
+            },
+            subpath: None,
+            embed,
+            kind: basalt_parser::query::LinkType::File,
+        }),
+        Value::Link(mut link) => {
+            if let Some(Value::Text(text)) = display {
+                link.display = Some(text);
+            }
+            link.embed = embed || link.embed;
+            Value::Link(link)
+        }
+        _ => Value::Null,
+    }
+}
+
+fn embed(args: Vec<Value>) -> Value {
+    let target = arg(&args, 0);
+    let flag = args.get(1).map(Value::truthy);
+    match target {
+        Value::Link(mut link) => {
+            link.embed = flag.unwrap_or(true);
+            Value::Link(link)
+        }
+        _ => Value::Null,
+    }
+}
+
+fn elink(args: Vec<Value>) -> Value {
+    let url = arg(&args, 0);
+    let text = args.get(1).cloned().unwrap_or_else(|| url.clone());
+    match url {
+        Value::Null => Value::Null,
+        Value::Text(url) => Value::Text(format!("[{}]({})", text.to_text(), url)),
+        _ => Value::Null,
+    }
+}
+
+/// DataView `display()`: user-facing text with markdown and wikilink syntax
+/// stripped where DataView strips it.
+fn display(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::List(items) => items.iter().map(display).collect::<Vec<_>>().join(", "),
+        Value::Text(text) => normalize_markdown(text),
+        Value::Link(link) => match &link.display {
+            Some(display) => display.clone(),
+            None => link.path.clone(),
+        },
+        other => other.to_text(),
+    }
+}
+
+fn normalize_markdown(text: &str) -> String {
+    // `[[target|display]]` -> `display`, `[[target]]` -> `target`.
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("[[") {
+        out.push_str(&rest[..start]);
+        let inner = &rest[start + 2..];
+        let Some(end) = inner.find("]]") else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let body = &inner[..end];
+        match body.split_once('|') {
+            Some((_, display)) => out.push_str(display),
+            None => out.push_str(body),
+        }
+        rest = &inner[end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// cyrb53, the string hash DataView's `hash()` exposes.
+fn hash(args: &[Value]) -> f64 {
+    let seed = arg(args, 0).to_text();
+    let variant = match arg(args, 1) {
+        Value::Number(n) => n as u32,
+        Value::Text(text) => {
+            return cyrb53(&format!("{seed}{text}"), 0);
+        }
+        _ => 0,
+    };
+    cyrb53(&seed, variant)
+}
+
+fn cyrb53(text: &str, seed: u32) -> f64 {
+    let mut h1: u32 = 0xdead_beef ^ seed;
+    let mut h2: u32 = 0x41c6_ce57 ^ seed;
+    for (index, ch) in text.encode_utf16().enumerate() {
+        h1 = h1.wrapping_add(ch as u32);
+        h1 = h1.wrapping_mul(2_654_435_761);
+        h1 ^= h1 >> 15;
+        h2 = h2.wrapping_add(ch as u32);
+        h2 = h2.wrapping_mul(2_246_822_519);
+        h2 ^= h2 >> 13;
+        if index.is_multiple_of(2) {
+            h2 = h2.wrapping_add(h1);
+        }
+    }
+    h1 = h1.wrapping_add(h2);
+    h2 = h2.wrapping_add(h1);
+    h1 ^= h1 >> 16;
+    h2 ^= h2 >> 16;
+    h1 = h1.wrapping_add(h2);
+    h2 = h2.wrapping_add(h1);
+    (h2 & 0x1f_ffff) as f64 + (h1 & 0x1f_ffff) as f64 * 4_194_304.0
+}
+
+fn extract(args: Vec<Value>) -> Value {
+    match arg(&args, 0) {
+        Value::List(items) => Value::List(
+            items
+                .into_iter()
+                .map(|item| {
+                    let mut sub = vec![item];
+                    sub.extend(args[1..].iter().cloned());
+                    extract(sub)
+                })
+                .collect(),
+        ),
+        Value::Object(entries) => {
+            let mut result = Vec::new();
+            for key in &args[1..] {
+                if let Value::Text(name) = key {
+                    result.push((
+                        name.clone(),
+                        entries
+                            .iter()
+                            .find(|(k, _)| k == name)
+                            .map(|(_, v)| v.clone())
+                            .unwrap_or(Value::Null),
+                    ));
+                }
+            }
+            Value::Object(result)
+        }
+        _ => Value::Null,
+    }
+}

@@ -29,6 +29,14 @@ fn format_typed_value(tv: &TypedValue) -> String {
             .map(format_typed_value)
             .collect::<Vec<_>>()
             .join(", "),
+        TypedValue::Duration { value } => value.to_text(),
+        TypedValue::Object { value } => {
+            let entries: Vec<String> = value
+                .iter()
+                .map(|(key, value)| format!("{key}: {}", format_typed_value(value)))
+                .collect();
+            format!("{{ {} }}", entries.join(", "))
+        }
         TypedValue::Null => String::new(),
     }
 }

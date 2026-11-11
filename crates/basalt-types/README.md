@@ -40,7 +40,10 @@ crate — it depends on no other `crates/` crate, and is consumed by
   for it. `yaml_to_typed` classifies strings as wikilink (`Link`), ISO date
   (`Date`), ISO date-time (`DateTime`), or `Text`; `compare_typed`/`type_tier`
   give a canonical total ordering across all types (incl. Date ↔ DateTime
-  temporal interop).
+  temporal interop). `Duration` and `Object` are produced only by the DQL
+  expression evaluator (`dur()`, `date - date`, `meta()`, object literals);
+  YAML decoding never emits them, and `DurationValue::to_text()` is the shared
+  DataView-compatible renderer.
 - **`Span`** — UTF-16 code-unit offsets (CodeMirror), used for all editor-facing
   locations in `FileMetadata`, `FrontmatterEntry`, and diagnostics.
 - **`FileMetadata`** — embeds (`![[image]]`) are separate from links (`[[Note]]`);

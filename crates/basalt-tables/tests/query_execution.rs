@@ -74,7 +74,12 @@ fn sort_without_direction_then_limit_executes() {
     let result =
         execute_query(&vault, "TABLE file.name FROM #work SORT file.name LIMIT 1").unwrap();
     assert_eq!(result.rows.len(), 1);
-    assert_eq!(result.rows[0][0], TypedValue::Text { value: "alpha".into() });
+    assert_eq!(
+        result.rows[0][0],
+        TypedValue::Text {
+            value: "alpha".into()
+        }
+    );
 }
 
 #[test]
@@ -135,7 +140,6 @@ fn row_label(v: &TypedValue) -> &str {
 fn rows_names(result: &QueryResult) -> Vec<&str> {
     result.rows.iter().map(|r| row_label(&r[0])).collect()
 }
-
 
 #[test]
 fn unsorted_query_returns_path_order() {
@@ -324,10 +328,12 @@ fn where_bare_checkbox_filters_by_truthiness() {
 }
 
 #[test]
-fn aggregate_without_group_by_is_null() {
+fn aggregate_without_group_by_uses_empty_rows() {
+    // `rows` only exists inside a group; outside one it is null and
+    // `count`/`length` of null is 0 (DataView `length(null) == 0`).
     let vault = vault_with_frontmatter();
     let result = execute_query(&vault, "TABLE count(rows) FROM #work").unwrap();
-    assert_eq!(result.rows[0][0], TypedValue::Null);
+    assert_eq!(result.rows[0][0], TypedValue::Number { value: 0.0 });
 }
 
 #[test]
@@ -465,7 +471,7 @@ fn flatten_list_splits_into_rows() {
 }
 
 #[test]
-fn flatten_empty_list_injects_as_is() {
+fn flatten_empty_list_yields_no_rows() {
     let mut vault = Vault::new();
     vault.add_note(
         "notes/empty.md",
@@ -476,9 +482,8 @@ fn flatten_empty_list_injects_as_is() {
         "TABLE file.name, label FROM #work FLATTEN labels AS \"label\"",
     )
     .unwrap();
-    // Empty list -> no split -> 1 row with List in label column.
-    assert_eq!(result.rows.len(), 1);
-    assert!(matches!(&result.rows[0][1], TypedValue::List { items } if items.is_empty()));
+    // DataView flattening an empty array yields zero rows.
+    assert_eq!(result.rows.len(), 0);
 }
 
 #[test]
@@ -823,4 +828,29 @@ fn calendar_query_buckets_by_file_day_and_custom_date_expr() {
             TypedValue::Number { value: 1.0 },
         ]
     );
+}
+
+#[test]
+fn list_format_renders_field_column() {
+    let vault = vault_with_docs();
+    let result = execute_query(&vault, "LIST file.name FROM #work").unwrap();
+    assert_eq!(result.columns.len(), 2);
+    assert_eq!(result.columns[0].name, "File");
+    assert_eq!(result.columns[1].name, "file.name");
+    assert_eq!(result.rows.len(), 2);
+    assert!(result
+        .rows
+        .iter()
+        .all(|row| matches!(row.get(1), Some(TypedValue::Text { .. }))));
+}
+
+#[test]
+fn list_without_id_omits_file_column() {
+    let vault = vault_with_docs();
+    let result = execute_query(&vault, "LIST WITHOUT ID file.name FROM #work").unwrap();
+    assert_eq!(result.columns.len(), 1);
+    assert_eq!(result.columns[0].name, "file.name");
+
+    let bare = execute_query(&vault, "LIST WITHOUT ID FROM #work").unwrap();
+    assert_eq!(bare.columns.len(), 0);
 }

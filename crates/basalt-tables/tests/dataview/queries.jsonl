@@ -1,0 +1,104 @@
+{"id":"q001","source":"upstream:parse.query","areas":["query:TASK","cmd:FROM"],"dql":"task from #games"}
+{"id":"q002","source":"upstream:parse.query","areas":["query:LIST","cmd:FROM"],"dql":"LIST file.name FROM #games"}
+{"id":"q003","source":"upstream:parse.query","areas":["query:LIST","cmd:FROM","grammar:WITHOUT ID"],"dql":"LIST WITHOUT ID file.name FROM #games"}
+{"id":"q004","source":"upstream:parse.query","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE time-played, rating, length FROM #games"}
+{"id":"q005","source":"upstream:parse.query","areas":["query:TABLE","cmd:FROM","cmd:WHERE","cmd:SORT"],"dql":"TABLE (time-played + 100) as long, rating as rate, length\nFROM #games or #gaming\nWHERE long > 150 and rate - 10 < 40\nSORT length + 8 + 4 DESCENDING, long ASC"}
+{"id":"q006","source":"upstream:parse.query","areas":["query:TABLE","cmd:FROM","cmd:WHERE","cmd:SORT","grammar:comments"],"dql":"// This is a comment at the beginning\nTABLE (time-played + 100) as long, rating as rate, length\n// This is a comment\n// This is a second comment\nFROM #games or #gaming  // This is an inline comment\n// This is a third comment\nWHERE long > 150 and rate - 10 < 40\n// This is a fourth comment\n\n   // This is a comment with whitespace prior\nSORT length + 8 + 4 DESCENDING, long ASC\n// This is a comment at the end"}
+{"id":"q007","source":"upstream:parse.query","areas":["query:TABLE","grammar:WITHOUT ID"],"dql":"TABLE WITHOUT ID name, value"}
+{"id":"q008","source":"upstream:parse.query","areas":["query:TABLE","grammar:WITHOUT ID"],"dql":"TABLE    WITHOUT     ID   name, value"}
+{"id":"q009","source":"upstream:parse.query","areas":["query:CALENDAR","cmd:FROM","cmd:WHERE"],"dql":"CALENDAR my-date FROM #games\nWHERE foo > 100"}
+{"id":"q010","source":"upstream:parse.query","areas":["query:LIST","cmd:FROM"],"dql":"list from [[Stuff]]"}
+{"id":"q011","source":"upstream:header","areas":["query:TABLE"],"dql":"TABLE"}
+{"id":"q012","source":"upstream:header","areas":["query:TABLE"],"dql":"table"}
+{"id":"q013","source":"upstream:header","areas":["query:LIST"],"dql":"LIST"}
+{"id":"q014","source":"upstream:header","areas":["query:LIST"],"dql":"list"}
+{"id":"q015","source":"upstream:header","areas":["query:TASK"],"dql":"TASK"}
+{"id":"q016","source":"upstream:header","areas":["query:TASK"],"dql":"task"}
+{"id":"q017","source":"upstream:header","areas":["query:CALENDAR"],"dql":"CALENDAR"}
+{"id":"q018","source":"upstream:header","areas":["query:CALENDAR"],"dql":"calendar"}
+{"id":"q019","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE thoughts.rating = 8"}
+{"id":"q020","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE file.ctime, length, rating, reviewed\nFROM #movies"}
+{"id":"q021","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE completion = date(\"2021-08-22\")"}
+{"id":"q022","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE !fullyCompleted"}
+{"id":"q023","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE any(file.tasks, (t) => !t.fullyCompleted)"}
+{"id":"q024","source":"dataview:docs","areas":["query:TABLE","cmd:WHERE"],"dql":"TABLE date1, date2\n    WHERE file = this.file"}
+{"id":"q025","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST birthday\nWHERE birthday.month = date(now).month"}
+{"id":"q026","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST grocery\n    WHERE file = this.file"}
+{"id":"q027","source":"dataview:docs","areas":["query:TABLE","cmd:WHERE"],"dql":"TABLE obj.key1, obj.key2, obj.key3\nWHERE file = this.file"}
+{"id":"q028","source":"dataview:docs","areas":["query:LIST","cmd:FROM","cmd:WHERE"],"dql":"LIST\nFROM #poems\nWHERE author = \"Edgar Allan Poe\""}
+{"id":"q029","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE author, published, file.inlinks AS \"Mentions\"\nFROM #poems"}
+{"id":"q030","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE author, date(now).year - published AS \"Age in Yrs\", length(file.inlinks) AS \"Counts of Mentions\"\nFROM #poems"}
+{"id":"q031","source":"dataview:docs","areas":["query:TABLE","cmd:FROM","cmd:SORT"],"dql":"TABLE rating AS \"Rating\", summary AS \"Summary\" FROM #games\nSORT rating DESC"}
+{"id":"q032","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM #games/mobas OR #games/crpg"}
+{"id":"q033","source":"dataview:docs","areas":["query:LIST"],"dql":"LIST file.folder"}
+{"id":"q034","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST \"File Path: \" + file.folder + \" _(created: \" + file.cday + \")_\"\nFROM \"Games\""}
+{"id":"q035","source":"dataview:docs","areas":["query:LIST","cmd:GROUP BY"],"dql":"LIST\nGROUP BY type"}
+{"id":"q036","source":"dataview:docs","areas":["query:LIST","cmd:GROUP BY"],"dql":"LIST rows.file.link\nGROUP BY type"}
+{"id":"q037","source":"dataview:docs","areas":["query:LIST","grammar:WITHOUT ID"],"dql":"LIST WITHOUT ID"}
+{"id":"q038","source":"dataview:docs","areas":["query:LIST","grammar:WITHOUT ID"],"dql":"LIST WITHOUT ID type"}
+{"id":"q039","source":"dataview:docs","areas":["query:LIST","cmd:GROUP BY","grammar:WITHOUT ID"],"dql":"LIST WITHOUT ID length(rows) + \" pages of type \" + key\nGROUP BY type"}
+{"id":"q040","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE started, file.folder, file.etags\nFROM #games"}
+{"id":"q041","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE started, file.folder AS Path, file.etags AS \"File Tags\"\nFROM #games"}
+{"id":"q042","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE\ndefault(finished, date(today)) - started AS \"Played for\",\nfile.folder AS Path,\nfile.etags AS \"File Tags\"\nFROM #games"}
+{"id":"q043","source":"dataview:docs","areas":["query:TABLE","cmd:FROM","grammar:WITHOUT ID"],"dql":"TABLE WITHOUT ID\nsteamid,\nfile.etags AS \"File Tags\"\nFROM #games"}
+{"id":"q044","source":"dataview:docs","areas":["query:TABLE","cmd:FROM","grammar:WITHOUT ID"],"dql":"TABLE WITHOUT ID\nfile.link AS \"Game\",\nfile.etags AS \"File Tags\"\nFROM #games"}
+{"id":"q045","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE !completed AND contains(tags, \"#shopping\")"}
+{"id":"q046","source":"dataview:docs","areas":["query:TASK","cmd:WHERE","cmd:GROUP BY"],"dql":"TASK\nWHERE !completed\nGROUP BY file.link"}
+{"id":"q047","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE !completed"}
+{"id":"q048","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE urgent"}
+{"id":"q049","source":"dataview:docs","areas":["query:CALENDAR"],"dql":"CALENDAR file.ctime"}
+{"id":"q050","source":"dataview:docs","areas":["query:CALENDAR","cmd:WHERE"],"dql":"CALENDAR due\nWHERE typeof(due) = \"date\""}
+{"id":"q051","source":"dataview:docs","areas":["query:CALENDAR"],"dql":"CALENDAR file.cday"}
+{"id":"q052","source":"dataview:docs","areas":["query:TABLE"],"dql":"TABLE due, file.tags AS \"tags\", average(working-hours)"}
+{"id":"q053","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM \"Books\""}
+{"id":"q054","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM #status/open OR #status/wip"}
+{"id":"q055","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM (#assignment AND \"30 School\") OR (\"30 School/32 Homeworks\" AND outgoing([[School Dashboard Current To Dos]]))"}
+{"id":"q056","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE due AND due < date(today)"}
+{"id":"q057","source":"dataview:docs","areas":["query:LIST","cmd:FROM","cmd:SORT","cmd:LIMIT"],"dql":"LIST\nFROM #status/open\nSORT file.ctime DESC\nLIMIT 10"}
+{"id":"q058","source":"dataview:docs","areas":["query:TASK","cmd:WHERE","cmd:SORT","cmd:GROUP BY","cmd:LIMIT"],"dql":"TASK\nWHERE !completed\nSORT created ASC\nLIMIT 10\nGROUP BY file.link\nSORT rows.file.ctime ASC"}
+{"id":"q059","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE recipe-type AS \"type\", portions, length\nFROM #recipes"}
+{"id":"q060","source":"dataview:docs","areas":["query:LIST","cmd:FROM","cmd:WHERE"],"dql":"LIST\nFROM #assignments\nWHERE status = \"open\""}
+{"id":"q061","source":"dataview:docs","areas":["query:TABLE","cmd:FROM","cmd:WHERE","cmd:SORT"],"dql":"TABLE file.ctime, appointment.type, appointment.time, follow-ups\nFROM \"30 Protocols/32 Management\"\nWHERE follow-ups\nSORT appointment.time"}
+{"id":"q062","source":"dataview:docs","areas":["query:TABLE","cmd:FROM","cmd:WHERE","cmd:FLATTEN"],"dql":"TABLE L.text AS \"My lists\"\nFROM \"dailys\"\nFLATTEN file.lists AS L\nWHERE contains(L.author, \"Surname\")"}
+{"id":"q063","source":"dataview:docs","areas":["query:LIST","cmd:WHERE","cmd:SORT","cmd:FLATTEN"],"dql":"LIST rows.c\nWHERE typeof(contacts) = \"array\" AND contains(contacts, [[Mr. L]])\nSORT length(contacts)\nFLATTEN contacts as c\nSORT link(c).age ASC"}
+{"id":"q064","source":"dataview:docs","areas":["query:TABLE"],"dql":"TABLE duedate, class, field-with-space"}
+{"id":"q065","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE file.name = \"Scribble\""}
+{"id":"q066","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE start, end, (end - start) - dur(8 h) AS \"Overtime\" \nFROM #work"}
+{"id":"q067","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE hrs / 24 AS \"days\"\nFROM \"30 Projects\""}
+{"id":"q068","source":"dataview:docs","areas":["query:LIST","cmd:FROM","cmd:WHERE"],"dql":"LIST\nFROM \"Games\"\nWHERE price > 10"}
+{"id":"q069","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE due <= date(today)"}
+{"id":"q070","source":"dataview:docs","areas":["query:LIST","cmd:FROM","cmd:WHERE"],"dql":"LIST\nFROM #homework\nWHERE status != \"done\""}
+{"id":"q071","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\n    WHERE typeof(due) = \"date\" AND due <= date(today)"}
+{"id":"q072","source":"dataview:docs","areas":["query:TABLE"],"dql":"TABLE id, episode_metadata.next, aliases[0]"}
+{"id":"q073","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE contains(file.name, \"WIP\")"}
+{"id":"q074","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE string(file.day.year) = split(this.file.name, \"-W\")[0]"}
+{"id":"q075","source":"dataview:docs","areas":["query:CALENDAR","cmd:WHERE","cmd:FLATTEN"],"dql":"CALENDAR file.day\nFLATTEN all(map(file.tasks, (x) => x.completed)) AS \"allCompleted\"\nWHERE !allCompleted"}
+{"id":"q076","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"task\nwhere meta(section).subpath = \"Next Actions\""}
+{"id":"q077","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE file.day.year = 2022"}
+{"id":"q078","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE contains(file.name, \"Math\")"}
+{"id":"q079","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM [[Study MOC]]"}
+{"id":"q080","source":"dataview:docs","areas":["query:TASK","cmd:WHERE"],"dql":"TASK\nWHERE !completed AND file.day = date(yesterday)"}
+{"id":"q081","source":"dataview:docs","areas":["query:LIST","cmd:WHERE"],"dql":"LIST\nWHERE end - start > dur(2 days)"}
+{"id":"q082","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM #homework"}
+{"id":"q083","source":"dataview:docs","areas":["query:TABLE","cmd:FROM"],"dql":"TABLE file.ctime, status\nFROM \"projects/brainstorming\""}
+{"id":"q084","source":"dataview:docs","areas":["query:LIST","cmd:FROM","grammar:WITHOUT ID"],"dql":"LIST WITHOUT ID next-in-line\nFROM \"30 Hobbies/Games/Dashboard\""}
+{"id":"q085","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM [[]]"}
+{"id":"q086","source":"dataview:docs","areas":["query:LIST","cmd:FROM"],"dql":"LIST\nFROM outgoing([[Dashboard]])"}
+{"id":"q087","source":"dataview:docs","areas":["query:TABLE","cmd:WHERE"],"dql":"TABLE start, end, duration\nWHERE duration"}
+{"id":"q088","source":"dataview:docs","areas":["query:TABLE","cmd:WHERE"],"dql":"TABLE start, end, duration\nWHERE duration > dur(\"10h\")"}
+{"id":"q089","source":"dataview:test-vault","areas":["query:LIST","cmd:FROM"],"dql":"list from [[Non-Fiction]]"}
+{"id":"q090","source":"dataview:test-vault","areas":["query:LIST","cmd:FROM"],"dql":"list from [[Fiction]]"}
+{"id":"q091","source":"dataview:test-vault","areas":["query:CALENDAR","cmd:FROM"],"dql":"CALENDAR thoughtOfDate\nFROM\n\"recipes\""}
+{"id":"q092","source":"dataview:test-vault","areas":["query:CALENDAR","cmd:FROM"],"dql":"CALENDAR file.mtime\nFROM\n\"recipes\""}
+{"id":"q093","source":"dataview:test-vault","areas":["query:LIST","cmd:FROM"],"dql":"list from \"recipes\""}
+{"id":"q094","source":"dataview:test-vault","areas":["query:TABLE","cmd:FROM"],"dql":"table mtime as Modified, draft as Draft from \"blog\""}
+{"id":"q095","source":"dataview:test-vault","areas":["query:TABLE","cmd:FROM"],"dql":"table cuisine as Cuisine, needsStove as \"Needs Stove\"\nfrom \"recipes\""}
+{"id":"q096","source":"dataview:test-vault","areas":["query:TABLE","cmd:WHERE"],"dql":"TABLE file.name, file.folder, file.ctime, file.cday, file.mtime, file.mday, file.tags, file.frontmatter, file.name, file.folder, file.ctime, file.cday, file.mtime, file.mday, file.tags, file.frontmatter\nWHERE file = this.file"}
+{"id":"q097","source":"dataview:test-vault","areas":["query:TASK","cmd:WHERE"],"dql":"task where annotated"}
+{"id":"q098","source":"dataview:test-vault","areas":["query:TASK","cmd:WHERE","cmd:GROUP BY"],"dql":"task\nwhere p\ngroup by p"}
+{"id":"q099","source":"dataview:test-vault","areas":["query:TASK","cmd:WHERE"],"dql":"task WHERE completed"}
+{"id":"q100","source":"dataview:test-vault","areas":["query:TASK","cmd:WHERE","cmd:SORT","cmd:GROUP BY"],"dql":"task\nwhere p\nsort p asc\ngroup by p"}
+{"id":"q101","source":"dataview:test-vault","areas":["query:TASK","cmd:WHERE","cmd:SORT"],"dql":"task\nwhere p\nsort p asc"}
+{"id":"q102","source":"dataview:test-vault","areas":["query:TASK","cmd:FROM","cmd:WHERE"],"dql":"task from \"tasks\" where\ncompletion = date(2021-08-06)"}
+{"id":"q103","source":"dataview:test-vault","areas":["query:TASK","cmd:WHERE","cmd:GROUP BY"],"dql":"task\nwhere meta(section).subpath = \"Section\"\ngroup by section"}
+{"id":"q104","source":"dataview:test-vault","areas":["query:TASK","cmd:FROM","cmd:WHERE"],"dql":"task from -\"recipes\"\nWHERE !completed"}

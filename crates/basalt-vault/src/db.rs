@@ -26,7 +26,9 @@ use thiserror::Error;
 /// 7: dropped dead multimap tables (EDGES_FORWARD_TABLE, EDGES_BACK_TABLE,
 ///    TAGS_DOCS_TABLE) in favor of in-memory graph reconstruction from
 ///    `FileMetadata` (ADR-081/vault-optimization-plan).
-pub const DB_VERSION: u32 = 7;
+/// 8: `TaskData` gained `section`, `inline_fields`, `indent`, and
+///    `fully_completed` for DataView-compatible task queries.
+pub const DB_VERSION: u32 = 8;
 
 /// redb's builder defaults to a 1 GiB page cache (split 90/10 read/write), so
 /// for a 25k vault whose database is ~33 MB nothing bounds how much of it stays

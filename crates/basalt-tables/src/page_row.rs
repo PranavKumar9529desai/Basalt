@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use basalt_parser::query::SourceFilter;
 use basalt_types::{
@@ -200,6 +200,7 @@ pub(crate) fn build_page_rows_projected(
     projected_ids: Option<&HashSet<u32>>,
     needs_tags: bool,
     needs_links: bool,
+    outgoing: Option<&OutgoingMap>,
 ) -> Result<Vec<PageRow>, PageRowError> {
     let capacity = if source.is_none() {
         vault.note_count()
@@ -209,8 +210,16 @@ pub(crate) fn build_page_rows_projected(
     let mut pages = Vec::with_capacity(capacity);
     for (_node_id, path, meta) in vault.notes() {
         let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
-        if source.is_some_and(|source| !matches_source_raw(folder, &meta.tags, &meta.links, source))
-        {
+        if source.is_some_and(|source| {
+            !matches_source_with(
+                Some(path),
+                folder,
+                &meta.tags,
+                &meta.links,
+                source,
+                outgoing,
+            )
+        }) {
             continue;
         }
         pages.push(build_page_row(
@@ -226,12 +235,28 @@ pub(crate) fn build_page_rows_projected(
     Ok(pages)
 }
 
+/// Resolved `outgoing([[note]])` targets: normalized target → page paths the
+/// target links to. Built once per query by the engine.
+pub(crate) type OutgoingMap = HashMap<String, HashSet<String>>;
+
 /// Check if raw note metadata matches a `SourceFilter` without constructing a `PageRow`.
 pub(crate) fn matches_source_raw(
     folder: &str,
     tags: &[CompactString],
     links: &[CompactString],
     source: &SourceFilter,
+) -> bool {
+    matches_source_with(None, folder, tags, links, source, None)
+}
+
+/// Source matching with the page path and resolved outgoing links available.
+pub(crate) fn matches_source_with(
+    path: Option<&str>,
+    folder: &str,
+    tags: &[CompactString],
+    links: &[CompactString],
+    source: &SourceFilter,
+    outgoing: Option<&OutgoingMap>,
 ) -> bool {
     match source {
         SourceFilter::Tag(tag) => {
@@ -242,6 +267,14 @@ pub(crate) fn matches_source_raw(
             })
         }
         SourceFilter::Folder(pattern) => folder_matches(folder, pattern),
+        // `outgoing([[X]])` needs the vault-wide link index; the per-page
+        // filter only knows this page's outlinks. Resolved in the engine.
+        SourceFilter::Outgoing(target) => {
+            let key = basalt_types::link_key::normalize_link_target(target);
+            outgoing
+                .and_then(|map| map.get(&key))
+                .is_some_and(|paths| path.is_some_and(|page| paths.contains(page)))
+        }
         SourceFilter::Link(target) => {
             let clean_target = target.trim_matches(&['[', ']'][..]);
             links
@@ -249,11 +282,13 @@ pub(crate) fn matches_source_raw(
                 .any(|l| l.trim_matches(&['[', ']'][..]) == clean_target)
         }
         SourceFilter::And(a, b) => {
-            matches_source_raw(folder, tags, links, a) && matches_source_raw(folder, tags, links, b)
+            matches_source_with(path, folder, tags, links, a, outgoing)
+                && matches_source_with(path, folder, tags, links, b, outgoing)
         }
         SourceFilter::Or(a, b) => {
-            matches_source_raw(folder, tags, links, a) || matches_source_raw(folder, tags, links, b)
+            matches_source_with(path, folder, tags, links, a, outgoing)
+                || matches_source_with(path, folder, tags, links, b, outgoing)
         }
-        SourceFilter::Not(a) => !matches_source_raw(folder, tags, links, a),
+        SourceFilter::Not(a) => !matches_source_with(path, folder, tags, links, a, outgoing),
     }
 }

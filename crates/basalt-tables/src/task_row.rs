@@ -1,0 +1,363 @@
+//! Task row source for DQL `TASK` queries.
+//!
+//! DataView evaluates task queries with the same pipeline as page queries: it
+//! copies each task and merges the page's serialized fields into it, then runs
+//! WHERE / SORT / GROUP BY / FLATTEN over those rows. Basalt mirrors that shape
+//! here by materializing one synthetic [`PageRow`] per task, so the shared
+//! expression evaluator resolves task fields and page fields identically.
+
+use std::collections::BTreeMap;
+use std::collections::HashSet;
+
+use basalt_types::{
+    inline_str_to_typed, DecodedFrontmatterProperty, FileMetadata, TaskData, TypedValue,
+};
+use basalt_vault::Vault;
+
+use crate::page_row::{build_page_row, matches_source_with, OutgoingMap, PageRow, PageRowError};
+use basalt_parser::query::SourceFilter;
+
+/// Keys owned by the task object. Page frontmatter never shadows these —
+/// DataView merges page data only into keys the task copy does not already
+/// have.
+pub(crate) const TASK_KEYS: &[&str] = &[
+    "text",
+    "description",
+    "task",
+    "annotated",
+    "status",
+    "checked",
+    "completed",
+    "fullyCompleted",
+    "priority",
+    "line",
+    "path",
+    "section",
+    "tags",
+    "outlinks",
+    "created",
+    "due",
+    "completion",
+    "start",
+    "scheduled",
+    "recurrence",
+    "id",
+    "dependsOn",
+];
+
+/// Build one row per task across every note matching `source`.
+pub(crate) fn build_task_rows(
+    vault: &Vault,
+    source: Option<&SourceFilter>,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
+    outgoing: Option<&OutgoingMap>,
+) -> Result<Vec<PageRow>, PageRowError> {
+    let mut rows = Vec::new();
+    for (_node_id, path, meta) in vault.notes() {
+        if meta.tasks.is_empty() {
+            continue;
+        }
+        let folder = path.rfind('/').map(|i| &path[..i]).unwrap_or("");
+        if source.is_some_and(|source| {
+            !matches_source_with(
+                Some(path),
+                folder,
+                &meta.tags,
+                &meta.links,
+                source,
+                outgoing,
+            )
+        }) {
+            continue;
+        }
+        let page = build_page_row(
+            vault,
+            path,
+            meta,
+            projected_frontmatter,
+            projected_ids,
+            needs_tags,
+            needs_links,
+        )?;
+        for task in &meta.tasks {
+            rows.push(task_row(vault, &page, meta, task));
+        }
+    }
+    Ok(rows)
+}
+
+fn task_row(vault: &Vault, page: &PageRow, meta: &FileMetadata, task: &TaskData) -> PageRow {
+    let pool = vault.frontmatter_pool();
+    let page_name = page.name().to_string();
+    let mut fields = task_fields(task, &page.path, &page_name);
+    let task_keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
+
+    // Page frontmatter for keys the task does not own, in page order.
+    let mut frontmatter: Vec<DecodedFrontmatterProperty> = fields
+        .drain(..)
+        .map(|(key, value)| DecodedFrontmatterProperty {
+            key_id: pool.get(&key),
+            key,
+            value,
+        })
+        .collect();
+    for property in &page.frontmatter {
+        if task_keys.contains(&property.key) {
+            continue;
+        }
+        frontmatter.push(property.clone());
+    }
+    // Inline fields on the task line are task-scoped; they override the
+    // signifier-derived dates and expose `p`, `annotation`, ...
+    for (raw_key, raw_value) in task.inline_fields() {
+        frontmatter.push(DecodedFrontmatterProperty {
+            key_id: pool.get(raw_key),
+            key: raw_key.to_string(),
+            value: inline_str_to_typed(raw_value),
+        });
+    }
+
+    PageRow {
+        path: page.path.clone(),
+        tags: if meta.tags.is_empty() {
+            page.tags.clone()
+        } else {
+            basalt_types::to_string_vec(&meta.tags)
+        },
+        links: if meta.links.is_empty() {
+            page.links.clone()
+        } else {
+            basalt_types::to_string_vec(&meta.links)
+        },
+        frontmatter,
+    }
+}
+
+fn task_fields(task: &TaskData, path: &str, note_name: &str) -> Vec<(String, TypedValue)> {
+    let mut fields = Vec::with_capacity(24);
+    let mut push = |key: &str, value: TypedValue| fields.push((key.to_string(), value));
+
+    push(
+        "text",
+        TypedValue::Text {
+            value: task.description.clone(),
+        },
+    );
+    // Basalt's pre-DataView DQL documented `description`; keep it as an alias.
+    push(
+        "description",
+        TypedValue::Text {
+            value: task.description.clone(),
+        },
+    );
+    push("task", TypedValue::Checkbox { value: true });
+    push(
+        "annotated",
+        TypedValue::Checkbox {
+            value: !task.inline_fields().is_empty(),
+        },
+    );
+    push(
+        "status",
+        TypedValue::Text {
+            value: task.status.name().to_string(),
+        },
+    );
+    push(
+        "checked",
+        TypedValue::Checkbox {
+            value: task.checked(),
+        },
+    );
+    push(
+        "completed",
+        TypedValue::Checkbox {
+            value: task.completed(),
+        },
+    );
+    push(
+        "fullyCompleted",
+        TypedValue::Checkbox {
+            value: task.fully_completed(),
+        },
+    );
+    push(
+        "priority",
+        TypedValue::Text {
+            value: task.priority.name().to_string(),
+        },
+    );
+    push(
+        "line",
+        TypedValue::Number {
+            value: task.line as f64,
+        },
+    );
+    push(
+        "path",
+        TypedValue::Text {
+            value: path.to_string(),
+        },
+    );
+    push("section", section_value(task, path, note_name));
+    push(
+        "tags",
+        TypedValue::List {
+            items: task
+                .tags
+                .iter()
+                .map(|tag| TypedValue::Text {
+                    value: if tag.starts_with('#') {
+                        tag.to_string()
+                    } else {
+                        format!("#{tag}")
+                    },
+                })
+                .collect(),
+        },
+    );
+    push("outlinks", TypedValue::List { items: Vec::new() });
+    push_date(&mut push, "created", task.created);
+    push_date(&mut push, "due", task.due);
+    push_date(&mut push, "completion", task.done);
+    push_date(&mut push, "start", task.start);
+    push_date(&mut push, "scheduled", task.scheduled);
+    if let Some(recurrence) = &task.recurrence {
+        push(
+            "recurrence",
+            TypedValue::Text {
+                value: recurrence.clone(),
+            },
+        );
+    }
+    if let Some(id) = &task.id {
+        push("id", TypedValue::Text { value: id.clone() });
+    }
+    fields
+}
+
+fn push_date(push: &mut impl FnMut(&str, TypedValue), key: &str, date: Option<chrono::NaiveDate>) {
+    if let Some(date) = date {
+        push(
+            key,
+            TypedValue::Date {
+                value: date.format("%Y-%m-%d").to_string(),
+            },
+        );
+    }
+}
+
+/// DataView `section`: a link to the heading containing the task, or to the
+/// file when the task has no heading. Encoded as an object so `meta(section)`
+/// and `section.subpath` keep the header subpath (the wire `Link` variant has
+/// no subpath field).
+fn section_value(task: &TaskData, path: &str, note_name: &str) -> TypedValue {
+    let mut value = BTreeMap::new();
+    match task.section() {
+        Some(heading) => {
+            value.insert(
+                "display".to_string(),
+                TypedValue::Text {
+                    value: heading.to_string(),
+                },
+            );
+            value.insert(
+                "path".to_string(),
+                TypedValue::Text {
+                    value: path.to_string(),
+                },
+            );
+            value.insert(
+                "subpath".to_string(),
+                TypedValue::Text {
+                    value: heading.to_string(),
+                },
+            );
+            value.insert(
+                "type".to_string(),
+                TypedValue::Text {
+                    value: "header".to_string(),
+                },
+            );
+        }
+        None => {
+            value.insert("display".to_string(), TypedValue::Null);
+            value.insert(
+                "path".to_string(),
+                TypedValue::Text {
+                    value: path.to_string(),
+                },
+            );
+            value.insert("subpath".to_string(), TypedValue::Null);
+            value.insert(
+                "type".to_string(),
+                TypedValue::Text {
+                    value: "file".to_string(),
+                },
+            );
+            let _ = note_name;
+        }
+    }
+    value.insert("embed".to_string(), TypedValue::Checkbox { value: false });
+    TypedValue::Object { value }
+}
+
+/// Task keys used for projection analysis; task fields are synthesized, but
+/// page frontmatter keys with the same names must not shadow them.
+pub(crate) fn task_projection_keys() -> impl Iterator<Item = String> {
+    TASK_KEYS.iter().map(|key| (*key).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use basalt_types::{CompactString, TaskPriority, TaskStatus};
+
+    #[test]
+    fn task_fields_include_dataview_names() {
+        let task = TaskData {
+            description: "Buy milk".into(),
+            status: TaskStatus::Done,
+            priority: TaskPriority::High,
+            extra: Some(Box::new(basalt_types::TaskViewData {
+                fully_completed: true,
+                ..Default::default()
+            })),
+            ..TaskData::default()
+        };
+        let fields = task_fields(&task, "notes/a.md", "a");
+        let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
+        for expected in [
+            "text",
+            "status",
+            "completed",
+            "fullyCompleted",
+            "priority",
+            "section",
+        ] {
+            assert!(keys.contains(&expected), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn task_tags_keep_hash_prefix() {
+        let mut task = TaskData {
+            description: "tagged".into(),
+            ..TaskData::default()
+        };
+        task.tags.push(CompactString::from("work"));
+        let fields = task_fields(&task, "notes/a.md", "a");
+        let tags = fields
+            .iter()
+            .find(|(key, _)| key == "tags")
+            .map(|(_, value)| value.clone())
+            .unwrap();
+        assert!(matches!(
+            tags,
+            TypedValue::List { items } if items == vec![TypedValue::Text { value: "#work".into() }]
+        ));
+    }
+}

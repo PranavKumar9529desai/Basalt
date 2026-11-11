@@ -10,6 +10,7 @@ pub use date_utils::{parse_date_ts, parse_datetime_ts};
 pub use yaml::{inline_str_to_typed, yaml_to_typed, yaml_to_typed_pairs};
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// A typed value. Internally-tagged with a `type` discriminant, matching the
 /// frontend `query.ts` / `dql-widget.ts` mirrors.
@@ -41,7 +42,83 @@ pub enum TypedValue {
     List {
         items: Vec<TypedValue>,
     },
+    /// A Luxon-style calendar duration. Kept in written units so calendar
+    /// arithmetic (a date plus one month) stays exact.
+    Duration {
+        value: DurationValue,
+    },
+    /// A DataView object literal / `meta()` result.
+    Object {
+        value: BTreeMap<String, TypedValue>,
+    },
     Null,
+}
+
+/// A calendar duration, mirroring the units DataView's `dur()` exposes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct DurationValue {
+    pub years: f64,
+    pub months: f64,
+    pub weeks: f64,
+    pub days: f64,
+    pub hours: f64,
+    pub minutes: f64,
+    pub seconds: f64,
+    pub milliseconds: f64,
+}
+
+impl DurationValue {
+    /// DataView `renderMinimalDuration`: weeks collapse to days, zero units are
+    /// omitted, and unit names pluralize.
+    pub fn to_text(self) -> String {
+        let days = self.days + self.weeks * 7.0;
+        let parts = [
+            plural_unit(self.years, "year"),
+            plural_unit(self.months, "month"),
+            plural_unit(days, "day"),
+            plural_unit(self.hours, "hour"),
+            plural_unit(self.minutes, "minute"),
+            plural_unit(self.seconds, "second"),
+            plural_unit(self.milliseconds, "millisecond"),
+        ];
+        let rendered: Vec<String> = parts.into_iter().flatten().collect();
+        if rendered.is_empty() {
+            "0 seconds".to_string()
+        } else {
+            rendered.join(", ")
+        }
+    }
+
+    /// Approximate length in milliseconds; a year is 365.2425 days and a
+    /// month 30.436875 days, matching Luxon's comparison order.
+    pub fn as_millis(self) -> f64 {
+        const DAY: f64 = 86_400_000.0;
+        self.years * 365.2425 * DAY
+            + self.months * 30.436_875 * DAY
+            + self.weeks * 7.0 * DAY
+            + self.days * DAY
+            + self.hours * 3_600_000.0
+            + self.minutes * 60_000.0
+            + self.seconds * 1_000.0
+            + self.milliseconds
+    }
+}
+
+fn plural_unit(value: f64, unit: &str) -> Option<String> {
+    if value == 0.0 {
+        return None;
+    }
+    let number = if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{}", value as i64)
+    } else {
+        format!("{value}")
+    };
+    let name = if value.abs() == 1.0 {
+        unit.to_string()
+    } else {
+        format!("{unit}s")
+    };
+    Some(format!("{number} {name}"))
 }
 
 /// Detect an ISO-8601 date string: exactly `YYYY-MM-DD`. Format-check only

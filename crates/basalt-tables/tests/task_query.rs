@@ -2,9 +2,7 @@
 
 use basalt_tables::execute_query;
 use basalt_tables::QueryResult;
-use basalt_tables::{
-    execute_task_query, DqlError, TaskFilter, TaskQuery, TaskQueryError, TaskSort,
-};
+use basalt_tables::{execute_task_query, TaskFilter, TaskQuery, TaskQueryError, TaskSort};
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 
@@ -249,12 +247,14 @@ fn task_query_no_tasks_returns_empty() {
 }
 
 #[test]
-fn dql_task_query_dispatches_to_task_engine() {
+fn dql_task_query_uses_task_rows() {
     let vault = vault_with_tasks(today());
     let result = execute_query(&vault, "TASK FROM \"/\"").unwrap();
     assert_total(&result, 5);
-    // 10 base columns + Start/Created/Recurrence (appended, not inserted).
-    assert_eq!(result.columns.len(), 13);
+    // DQL TASK renders a task list: File + Task.
+    assert_eq!(result.columns.len(), 2);
+    assert_eq!(result.columns[0].name, "File");
+    assert_eq!(result.columns[1].name, "Task");
 }
 
 #[test]
@@ -329,12 +329,13 @@ fn dql_task_from_or_matches_either_tag() {
 }
 
 #[test]
-fn dql_task_group_by_is_rejected() {
+fn dql_task_group_by_uses_the_shared_pipeline() {
     let vault = vault_with_tasks(today());
-    assert!(matches!(
-        execute_query(&vault, r#"TASK FROM "/" GROUP BY status"#),
-        Err(DqlError::Task(TaskQueryError::Unsupported(_)))
-    ));
+    let result = execute_query(&vault, r#"TASK FROM "/" GROUP BY status"#).unwrap();
+    assert!(result.total > 0);
+    // Grouped task results carry File, Task, Group.
+    assert_eq!(result.columns.len(), 3);
+    assert_eq!(result.columns[2].name, "Group");
 }
 
 #[test]

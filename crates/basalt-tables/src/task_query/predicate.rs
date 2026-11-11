@@ -36,8 +36,6 @@ pub(crate) fn priority_rank_from_name(name: &str) -> u8 {
 
 pub(crate) enum TaskPredicate {
     And(Vec<Self>),
-    Or(Vec<Self>),
-    Not(Box<Self>),
     Leaf(Leaf),
 }
 pub(crate) enum Leaf {
@@ -127,8 +125,6 @@ impl TaskPredicate {
     pub(crate) fn matches(&self, path: &str, task: &TaskData, deps: Option<&TaskDepIndex>) -> bool {
         match self {
             Self::And(v) => v.iter().all(|p| p.matches(path, task, deps)),
-            Self::Or(v) => v.iter().any(|p| p.matches(path, task, deps)),
-            Self::Not(p) => !p.matches(path, task, deps),
             Self::Leaf(leaf) => match leaf {
                 Leaf::Status { op } => match op {
                     StatusOp::Done => task.is_done(),
@@ -202,8 +198,7 @@ impl TaskPredicate {
     }
     pub(crate) fn needs_deps(&self) -> bool {
         match self {
-            Self::And(v) | Self::Or(v) => v.iter().any(Self::needs_deps),
-            Self::Not(p) => p.needs_deps(),
+            Self::And(v) => v.iter().any(Self::needs_deps),
             Self::Leaf(Leaf::Dependency { .. }) => true,
             Self::Leaf(_) => false,
         }
