@@ -34,21 +34,18 @@ await new Promise((resolve, reject) => {
   });
 });
 
-// 2. Ensure native binary is available
-const fs = await import("node:fs");
-const addonCandidates = [
-  path.join(root, "target/debug/libbasalt.node"),
-  path.join(root, "target/debug/basalt.node"),
-  path.join(root, "target/release/libbasalt.node"),
-  path.join(root, "target/release/basalt.node"),
-];
-if (!addonCandidates.some((candidate) => fs.existsSync(candidate))) {
+// 2. Build the native addon every time (cargo is incremental).
+// A stale addon silently runs the previous Rust engine while the renderer
+// shows the current TS — the exact failure mode that makes live DQL differ
+// from `cargo test`. Set BASALT_SKIP_ADDON_BUILD=1 only when intentional.
+if (process.env.BASALT_SKIP_ADDON_BUILD !== "1") {
   console.log("[dev:electron] Building native addon (basalt-napi)...");
   const cargoProc = spawn("bun", ["run", "build:addon:debug"], {
     cwd: root,
     stdio: "inherit",
   });
-  await new Promise((resolve) => cargoProc.on("exit", resolve));
+  const code = await new Promise((resolve) => cargoProc.on("exit", resolve));
+  if (code !== 0) throw new Error(`native addon build failed with code ${code}`);
 }
 
 // 3. Start Vite dev server if not already running
