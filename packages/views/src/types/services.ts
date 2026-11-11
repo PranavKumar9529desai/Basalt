@@ -64,6 +64,8 @@ export interface ViewServices {
   setTabViewState?: (tabId: string, state: unknown) => void;
   /** Active note {path,name} (or null) — graph's local-graph root. */
   activeNote: { path: string; name: string } | null;
+  /** Absolute vault root, or null before a vault is open. Scopes per-vault caches. */
+  vaultPath: string | null;
   /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */
   openPinned: (
     note: { path: string; title?: string; viewType?: string },

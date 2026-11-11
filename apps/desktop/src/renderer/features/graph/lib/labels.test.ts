@@ -15,9 +15,6 @@ function makeContext(): MockContext {
     clearRect: vi.fn(),
     fillText: vi.fn(),
     strokeText: vi.fn(),
-    strokeStyle: "",
-    lineWidth: 0,
-    lineJoin: "round",
     measureText: vi.fn((text: string) => ({ width: text.length * 6 })),
     font: "",
     fillStyle: "",
@@ -32,7 +29,6 @@ const base = {
   count: 2,
   map: [0, 1],
   hoverIndex: -1,
-  neighbors: null,
   project: (x: number, y: number) => [x, y] as [number, number],
   isTag: [false, false],
   paths: ["first-note.md", "second-note.md"],
@@ -49,7 +45,7 @@ describe("drawOverlayLabels", () => {
     expect(ctx.fillText).toHaveBeenCalledTimes(1);
   });
 
-  it("draws the focused label and suppresses a colliding neighbour", () => {
+  it("draws the focused label and suppresses a colliding zoom label", () => {
     const ctx = makeContext();
 
     drawOverlayLabels(ctx, {
@@ -57,49 +53,71 @@ describe("drawOverlayLabels", () => {
       // Neighbour sits close enough that its label box hits the focused one.
       positions: new Float32Array([100, 100, 104, 100]),
       hoverIndex: 0,
-      neighbors: [1],
     });
 
     const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
     expect(drawn).toContain("first-note.md");
-    // Exempting the whole hover set (not just the focused label) is what turned
-    // hovering a tag hub into a wall of overlapping filenames.
+    // The zoom labels flow around the focused label.
     expect(drawn).not.toContain("second-note.md");
   });
 
-  it("caps the hover set so a hub cannot label hundreds of neighbours", () => {
+  it("names the hovered node exactly once, even when it is in the zoom pass", () => {
     const ctx = makeContext();
-    const count = 200;
-    const positions = new Float32Array(count * 2);
-    for (let i = 0; i < count; i++) {
-      positions[i * 2] = 40 + i * 60;
-      positions[i * 2 + 1] = 40;
-    }
-    const map = Array.from({ length: count }, (_, i) => i);
+    drawOverlayLabels(ctx, base);
+
+    const ctxHover = makeContext();
+    drawOverlayLabels(ctxHover, { ...base, hoverIndex: 0 });
+
+    const drawn = ctxHover.fillText.mock.calls.map((call) => call[0]);
+    expect(drawn.filter((text) => text === "first-note.md")).toHaveLength(1);
+  });
+
+  it("collapses duplicate map entries for the same node", () => {
+    const ctx = makeContext();
 
     drawOverlayLabels(ctx, {
       ...base,
-      canvasW: 4000,
-      canvasH: 400,
-      positions,
-      count,
-      map,
-      paths: map.map((i) => `note-${i}.md`),
-      isTag: map.map(() => false),
-      sizes: Float32Array.from({ length: count }, () => 8),
-      hoverIndex: 0,
-      neighbors: map.slice(1),
+      positions: new Float32Array([20, 20, 220, 20]),
+      map: [0, 0],
+      paths: ["same-note.md", "same-note.md"],
+      isTag: [false, false],
+      count: 2,
     });
 
-    expect(ctx.fillText.mock.calls.length).toBeLessThanOrEqual(25);
+    const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
+    expect(drawn.filter((text) => text === "same-note.md")).toHaveLength(1);
   });
 
-  it("haloes each label in the canvas colour so text survives a link field", () => {
+  it("never strokes labels — no halo, matching Obsidian", () => {
     const ctx = makeContext();
 
-    drawOverlayLabels(ctx, { ...base, haloColor: "#fbfaff" });
+    drawOverlayLabels(ctx, { ...base, hoverIndex: 0 });
 
-    expect(ctx.strokeText).toHaveBeenCalled();
-    expect(ctx.strokeStyle).toBe("#fbfaff");
+    expect(ctx.strokeText).not.toHaveBeenCalled();
+  });
+
+  it("shows only the focused label below the label zoom octave", () => {
+    const ctx = makeContext();
+
+    drawOverlayLabels(ctx, { ...base, scale: 0.4 });
+    expect(ctx.fillText).not.toHaveBeenCalled();
+
+    drawOverlayLabels(ctx, { ...base, scale: 0.4, hoverIndex: 1 });
+    expect(ctx.fillText.mock.calls.map((call) => call[0])).toEqual(["second-note.md"]);
+  });
+
+  it("labels tag nodes with their # prefix and notes without it", () => {
+    const ctx = makeContext();
+
+    drawOverlayLabels(ctx, {
+      ...base,
+      positions: new Float32Array([20, 20, 160, 100]),
+      isTag: [true, false],
+      paths: ["dsa", "note"],
+    });
+
+    const drawn = ctx.fillText.mock.calls.map((call) => call[0]);
+    expect(drawn).toContain("#dsa");
+    expect(drawn).toContain("note");
   });
 });

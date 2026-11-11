@@ -1,17 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { buildLayoutSeed } from "./layoutSeed";
+import { buildLayoutSeed, trustStoredLayout } from "./layoutSeed";
 import type { StoredLayout } from "./layoutCache";
 
 const PATHS = ["a.md", "b.md", "c.md", "d.md"];
 
-function stored(entries: Record<string, [number, number]>, key = "k"): StoredLayout {
+function stored(
+  entries: Record<string, [number, number]>,
+  overrides: { key?: string; topology?: string } = {},
+): StoredLayout {
   const index = new Map<string, number>();
   const positions: number[] = [];
   for (const [path, [x, y]] of Object.entries(entries)) {
     index.set(path, positions.length / 2);
     positions.push(x, y);
   }
-  return { key, index, positions: Float32Array.from(positions) };
+  return {
+    key: overrides.key ?? "view",
+    topology: overrides.topology ?? "topo",
+    vault: "/vault",
+    index,
+    positions: Float32Array.from(positions),
+  };
 }
 
 describe("buildLayoutSeed", () => {
@@ -86,5 +95,38 @@ describe("buildLayoutSeed", () => {
     );
     expect(seed!.coverage).toBe(1);
     expect([...seed!.positions]).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("trustStoredLayout", () => {
+  const fullSeed = { positions: new Float32Array(8), coverage: 1 };
+  const partialSeed = { positions: new Float32Array(8), coverage: 0.5 };
+
+  it("never seeds from a layout settled under another topology", () => {
+    const trust = trustStoredLayout(
+      stored({ "a.md": [1, 2], "b.md": [3, 4], "c.md": [5, 6], "d.md": [7, 8] }),
+      "other-topology",
+      "view",
+      fullSeed,
+    );
+    expect(trust.seed).toBeNull();
+    expect(trust.settledAlready).toBe(false);
+  });
+
+  it("starts settled only for the exact view, with full coverage", () => {
+    const layout = stored({ "a.md": [1, 2], "b.md": [3, 4], "c.md": [5, 6], "d.md": [7, 8] });
+    expect(trustStoredLayout(layout, "topo", "view", fullSeed)).toEqual({
+      seed: layout,
+      settledAlready: true,
+    });
+    expect(trustStoredLayout(layout, "topo", "other-view", fullSeed).settledAlready).toBe(false);
+    expect(trustStoredLayout(layout, "topo", "view", partialSeed).settledAlready).toBe(false);
+  });
+
+  it("seeds a topology match for a different view, but still cools", () => {
+    const layout = stored({ "a.md": [1, 2], "b.md": [3, 4], "c.md": [5, 6], "d.md": [7, 8] });
+    const trust = trustStoredLayout(layout, "topo", "other-view", partialSeed);
+    expect(trust.seed).toBe(layout);
+    expect(trust.settledAlready).toBe(false);
   });
 });

@@ -164,6 +164,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       openNote: ws.openNote,
       markTabDirty,
       activeNote: ws.activeNote,
+      vaultPath: ws.vaultPath,
       getOpenTabIds,
       getOpenTabPaths,
       getTabInfo,

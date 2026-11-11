@@ -72,6 +72,7 @@ export function Graph({ tab }: ViewProps) {
     openNoteRef,
     setQuery,
     controls: controlsRef,
+    vaultPath: services.vaultPath ?? "",
     onFileChanged: services.onFileChanged,
   });
 
@@ -307,7 +308,10 @@ export function Graph({ tab }: ViewProps) {
             pointerEvents: "none",
           }}
         />
-        {hover && (
+        {/* The canvas label already names the hovered node; the tooltip adds
+            only the note excerpt. Showing the title here duplicated the label
+            (and the hover set made it look like a second node label). */}
+        {hover && !hover.isTag && !hover.isFolder && preview?.excerpt && (
           <div
             style={{
               position: "absolute",
@@ -327,27 +331,17 @@ export function Graph({ tab }: ViewProps) {
           >
             <div
               style={{
-                fontWeight: 600,
-                marginBottom: hover.isTag || hover.isFolder || !preview ? 0 : 4,
+                opacity: 0.85,
+                lineHeight: 1.45,
+                maxHeight: 120,
+                overflow: "hidden",
+                display: "-webkit-box",
+                WebkitLineClamp: 6,
+                WebkitBoxOrient: "vertical",
               }}
             >
-              {hover.title}
+              {preview.excerpt}
             </div>
-            {!hover.isTag && !hover.isFolder && preview && preview.excerpt && (
-              <div
-                style={{
-                  opacity: 0.85,
-                  lineHeight: 1.45,
-                  maxHeight: 120,
-                  overflow: "hidden",
-                  display: "-webkit-box",
-                  WebkitLineClamp: 6,
-                  WebkitBoxOrient: "vertical",
-                }}
-              >
-                {preview.excerpt}
-              </div>
-            )}
           </div>
         )}
         <GraphContextMenu

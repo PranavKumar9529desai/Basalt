@@ -43,6 +43,8 @@ export interface GraphEngineOptions {
   openNoteRef: Ref<(path: string) => void>;
   setQuery: (query: string) => void;
   controls: Ref<GraphEngineControls>;
+  /** Absolute vault root; scopes the persisted layout store. */
+  vaultPath: string;
   onFileChanged?: (cb: () => void) => () => void;
 }
 
@@ -138,6 +140,8 @@ export interface EngineContext {
   /** Called once each time the sim reaches `settled` with its positions.
    *  The draw loop reports; layout persistence subscribes (see `rebuild.ts`). */
   onSettledRef: Ref<((positions: Float32Array) => void) | null>;
+  /** Invalidate the cached layout keys after an in-place force change. */
+  markLayoutDirtyRef: Ref<() => void>;
   /** performance.now() of the last camera gesture (wheel or held key) — the
    *  shared "gesture in flight" clock that makes physics yield to the input. */
   lastWheelRef: Ref<number>;
@@ -155,6 +159,7 @@ export interface EngineContext {
   openNoteRef: Ref<(path: string) => void>;
   setQuery: (query: string) => void;
   controls: Ref<GraphEngineControls>;
+  vaultPathRef: Ref<string>;
   reloadNonce: number;
   setReloadNonce: (fn: (v: number) => number) => void;
 
@@ -176,6 +181,8 @@ export interface EngineContext {
 
 export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const glRef = useRef<HTMLCanvasElement | null>(null);
+  const vaultPathRef = useRef(opts.vaultPath);
+  vaultPathRef.current = opts.vaultPath;
   const labelRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const workerRef = useRef<Worker | null>(null);
@@ -242,6 +249,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const lastArrowFrameRef = useRef<GraphFrame | null>(null);
   const lastArrowScaleRef = useRef(1);
   const onSettledRef = useRef<((positions: Float32Array) => void) | null>(null);
+  const markLayoutDirtyRef = useRef<() => void>(() => {});
   const dirtyRef = useRef(true);
   const excerptCacheRef = useRef<Map<string, string>>(new Map());
   const hoverFetchRef = useRef(0);
@@ -309,12 +317,14 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     panVelocityRef,
     lastArrowScaleRef,
     onSettledRef,
+    markLayoutDirtyRef,
     dirtyRef,
     excerptCacheRef,
     hoverFetchRef,
     hoverFullRef,
     openNoteRef: opts.openNoteRef,
     setQuery: opts.setQuery,
+    vaultPathRef,
     onFileChanged: opts.onFileChanged,
     controls: opts.controls,
     setLoaded,

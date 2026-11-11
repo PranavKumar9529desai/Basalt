@@ -2,7 +2,6 @@
 // click/drag/zoom/hover handlers + hit testing over the spatial grid. The
 // engine (hooks/use-graph-engine) owns the refs/state and builds these handlers
 // once per mount via `createInteractions`.
-import { basename } from "@workspace/ui";
 import { noteExcerpt } from "./excerpt";
 import { createWheelInput } from "./wheelInput";
 import { isEditableTarget } from "@workspace/utils";
@@ -21,7 +20,6 @@ import type { CameraMotion } from "./cameraMotion";
 export interface HoverState {
   x: number;
   y: number;
-  title: string;
   full: number;
   isTag: boolean;
   isFolder: boolean;
@@ -300,10 +298,7 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     const isTag = ctx.isTag.current[full] ?? false;
     const isFolder = ctx.isFolder.current[full] ?? false;
     const isUnresolved = ctx.isUnresolved?.current[full] ?? false;
-    const title = isTag
-      ? `#${ctx.paths.current[full] ?? ""}`
-      : basename(ctx.paths.current[full] ?? "");
-    ctx.setHover({ x: px, y: py, title, full, isTag, isFolder });
+    ctx.setHover({ x: px, y: py, full, isTag, isFolder });
 
     if (isTag || isFolder || isUnresolved) {
       ctx.hoverFull.current = -1;

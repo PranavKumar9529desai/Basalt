@@ -195,6 +195,140 @@ on. No binary IPC (`tauri::ipc::Response` bytes), no slice-level paging, and no
   allocating intermediate in-memory graph objects, and local neighborhood graphs
   (`get_local_graph`) execute in $<0.05\text{ms}$ without traversing unrelated notes.
 
+### Addendum — positions are remembered per node, not re-derived per open
+
+The GPU sim converges on a fixed *step* count, not a fixed time: `alpha` decays
+by `ALPHA_DECAY` per `sim.step()` until it crosses `STOP_ALPHA`, and the draw
+loop advances **one step per rendered frame**. A cold layout therefore costs
+~255 frames regardless of machine speed — 4.4 s at 60 fps but tens of seconds at
+single-digit fps, during which every other surface in the window paints at that
+same frame rate.
+
+Two things follow, and they are separate:
+
+1. **Positions are remembered by node identity** (`lib/layoutCache.ts`): one
+   entry per vault, vault path → `[x, y]`, merged on every save **within the
+   same topology** so nodes outside the current subset keep their place; a
+   topology change replaces the entry rather than merging positions from
+   another graph shape. The entry carries two hashes, and both
+   are **order-independent** — the snapshot's node/edge order is not a layout
+   input:
+   - `topology` — full-graph node set + undirected edge set. Positions settled
+     under this topology are a valid warm start for any visible subset of it,
+     under any force params.
+   - `key` — the topology plus the subset controls (query, local scope, display
+     gates) and the force params. Only a `key` match opens at `settled`.
+2. **Rebuilds do not throw the layout away** (`lib/layoutSeed.ts`): the subset is
+   seeded from stored positions and unplaced nodes start at their placed
+   neighbours' centroid. Seeding is **fail-closed**: positions are used only when
+   the `topology` matches. A topology mismatch (new note, edge change,
+   different vault) ignores the store and starts from the reference spiral —
+   merging positions from another graph shape is what replayed a stretched,
+   half-relaxed layout on every open. A force change keeps the topology match,
+   so it reuses the positions and only the view key forces another cool. An exact `key` match with full coverage
+   starts `settled` (zero steps); a topology match with a different view still
+   cools **all the way down**, so convergence and the CPU engine agree. A bounded
+   top-up (stop after N steps at low alpha) was measured freezing a half-relaxed
+   cloud at α≈0.14 that is indistinguishable from a layout that never ran, and
+   it persisted that state as settled. Below 50 % coverage the seed is dropped
+   entirely and the reference spiral is used.
+
+Determinism invariant: `build_graph_snapshot` sorts folder paths, tag nodes and
+forward-link iteration by string (they used to come out of `HashSet`/`HashMap`
+in per-process order). The renderer hashes node identity and the undirected edge
+set, so this is belt-and-braces, but the snapshot itself is now reproducible
+across launches.
+
+Correctness invariants: a payload that fails validation (count mismatch,
+non-finite coordinates, other format version) is ignored rather than seeded; a
+quota failure drops the entry; positions are only written when the sim reports
+`settled`; `reheat()`/`updateParams()` clear the step budget, because those are
+explicit requests to run the physics (drag, force sliders).
+
+Store location: this payload is a **disposable computational cache**, not
+persisted workspace state — losing it costs exactly one settle, and it never
+travels with the vault. It deliberately stays in webview `localStorage` (which
+CONVENTIONS §3.4 forbids for workspace state) so the layout is available
+synchronously at mount; the payload is vault-scoped and pruned, so it cannot
+leak positions between vaults. Moving it to `WorkspaceDb` requires making the
+build path async before the first frame and is tracked as a separate
+migration.
+
+### Addendum — edge LOD and layout-time resolution
+
+At fit zoom a 25k vault puts ~180k alpha-blended quads on screen. Measured on
+the iGPU, `scene.edges` alone cost 22.2 ms/frame — four times the entire
+simulation step (5.7 ms). Two render-only levers, no physics change:
+
+- **Edge LOD** (`render.ts` `edgeKeepForScale`/`edgeWidthForScale`, shader
+  `uEdgeKeep`/`uEdgeWidthMult`): full detail at `scale ≥ 0.2`; below that a
+  deterministic instance-hash subsample (down to 35 %) at reduced width. The
+  hash keeps the *same* edges per ratio, so nothing flickers while zooming, and
+  hover/drag edges are exempt.
+- **Layout-time resolution** (`FrameRenderer.setResolutionScale`, driven from
+  `draw.ts`): while `alpha` is cooling, the backing store drops to 0.5 linear
+  (0.25 × pixels) and snaps back to native the frame the sim settles. Geometry
+  is CSS-pixel based, so only sharpness changes, never the view.
+
+Measured at a 1519×1088 backing store, cold 25k layout: passes 26.5 ms →
+11.6 ms, frame gap 29 ms → 16.7 ms (34 → 60 fps), convergence ~5 s, native
+resolution restored on settle.
+
+### Addendum — discrete-GPU preference is split across the process boundary
+
+On Wayland, Chromium's surface factory refuses ANGLE's Vulkan backend
+(`wayland_surface_factory.cc:249`) and NVIDIA's ANGLE path prefers Vulkan, so
+pinning the dGPU crash-loops the GPU process (chromium 556278702). The only
+working shape is "pick the NVIDIA render node **and** force ANGLE's GL backend",
+with a one-shot fallback to the platform default if the GPU process still dies.
+
+Where each half lives is forced by boot order:
+
+- **Rust owns the value** — `gpuPreference` is an app-scoped setting in
+  `config.json` (settings UI → `set_setting`). Single source of truth.
+- **The core mirrors it** into `userData/gpu-preference.json`
+  (`core::gpu_preference`), on boot and on every write. The host passes its
+  userData path as `BASALT_USER_DATA_DIR` when it forks the core.
+- **Electron main applies it** (`main/gpuPreference.ts`): the GPU process is
+  created before the core process exists, so only `appendSwitch` before
+  `whenReady()` can reach Chromium. Main never persists anything; `BASALT_GPU`
+  stays as a per-launch override and `BASALT_RENDER_NODE` as the raw pin.
+
+Defaults are untouched: no preference ⇒ no switches, so the platform decides per
+machine, which is what current Electron apps ship.
+
+**Measured on the hybrid Wayland box (RTX 2050 + Alder Lake iGPU), which
+invalidated the obvious plan:** with no switches Chromium already selects the
+discrete adapter (`app.getGPUInfo('complete')` → `vendor=0x10de`, 0 Vulkan
+errors, stable). Pinning `render-node-override=/dev/dri/renderD128` together with
+`use-gl=angle` + `use-angle=gl` still trips
+`wayland_surface_factory.cc:249 '…not compatible with Vulkan'` and the window
+dies with `Gdk-Message: Error reading events from display: Broken pipe` — after
+the 15 s survival window, so it fails late and silently. Therefore the Linux
+branch appends **no switches**: it reports the active adapter and leaves the
+choice to Chromium. The only supported way to force the dGPU on Linux remains
+XWayland (`--ozone-platform=x11`), which is a larger decision than a preference
+toggle and is not taken silently.
+
+### Addendum — per-pass GPU timing is a dev instrument
+
+`GraphRenderStats` measures only the JS cost of *issuing* GL calls, which cannot
+attribute a frame (enqueueing a 25k-instance draw costs microseconds while the
+GPU rasterizes for tens of milliseconds). `GraphRenderer.enableGpuTimings()`
+(inert outside `DEV`/`VITE_BENCH`) brackets `sim.bounds`, `sim.cells`,
+`sim.pyramid`, `sim.collide`, `sim.integrate`, `scene.edges`, `scene.nodes` and
+`scene.arrows` with `EXT_disjoint_timer_query_webgl2`, harvests the results a few
+frames later, and exposes rolling averages through
+`graphBenchHandle().gpuTimings()`. Disjoint events discard the samples; without
+the extension the probe degrades to "unsupported" and costs one lookup.
+
+Interaction has priority over convergence: `pumpSim` skips the step while the
+camera is easing or within `WHEEL_IDLE_MS` of the last wheel event (dragging
+exempt), because one step costs as much GPU time as a whole scene frame at 25k
+and would otherwise be paid by the gesture's own frames. Positions already live
+in the sim texture and the camera is a shader uniform, so pan/zoom/hover are
+unaffected; `alpha` is preserved, so convergence resumes mid-layout.
+
 ## Verification
 
 - **Criterion benches** in `crates/basalt-graph/benches`: `graph_step` time at 5k

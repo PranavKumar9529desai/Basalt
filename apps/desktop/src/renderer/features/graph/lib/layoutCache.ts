@@ -1,25 +1,47 @@
-//! Node-position store for the force sim — one entry per settled layout.
+//! Node-position store for the force sim.
 //!
 //! The GPU sim converges on a fixed *step* count (alpha decays by ALPHA_DECAY
 //! per step until it crosses STOP_ALPHA), so a cold layout costs ~255 steps no
-//! matter how fast the machine is. The layout is also a *continuous* thing: a
-//! filter toggle, a file edit, or an indexing run changes which nodes are
-//! visible, and before this store existed every one of those changes threw the
-//! whole layout away and re-converged from the seed spiral (`sim.build` resets
-//! alpha to 1), which is tens of seconds at 25k.
+//! matter how fast the machine is. Re-deriving it on every open is the cost this
+//! store exists to avoid.
 //!
-//! So positions are keyed by **node identity** (vault path), not by a
-//! whole-graph hash: a node that was placed keeps its place across rebuilds.
-//! The store also carries the topology key of the layout it came from, so the
-//! caller can tell "same graph" (start settled, zero steps) from "graph grew or
-//! changed" (seed the survivors, top up with a bounded number of steps).
+//! Two keys describe a layout, and they answer different questions:
+//!
+//! - `topology` — the full-graph node set and the undirected edge set.
+//!   Positions settled under this topology are a valid warm start for any
+//!   visible subset and any force params.
+//! - `key` — the topology plus the subset controls (query, local scope, display
+//!   gates) and the force params. Only positions settled for this exact view
+//!   may skip convergence and open at `settled`.
+//!
+//! Both hashes are **order-independent**: the snapshot's node/edge ordering is
+//! not part of the layout (Rust appends tag and unresolved nodes in hash-map
+//! order), so hashing raw array order made the cache miss on every launch.
+//!
+//! Positions are addressed by vault path and pruned against the current
+//! full-graph path set on every load and save. A single global map used to
+//! accumulate entries from every vault ever opened — 26k foreign positions
+//! against a 1.3k-note vault — and those stale coordinates were then replayed
+//! as the seed. Anything outside the current vault is dropped.
 
-const STORAGE_KEY = "basalt_graph_layout:v2";
-const FORMAT_VERSION = 2;
+const STORAGE_KEY = "basalt_graph_layout:v4";
+const LEGACY_STORAGE_KEYS = [
+  "basalt_graph_layout:v3",
+  "basalt_graph_layout:v2",
+  "basalt_graph_layout:v1",
+];
+const FORMAT_VERSION = 4;
 
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 const ID_SEPARATOR = "\u0001";
+
+/**
+ * Upper bound of the packed edge pair: `u * PAIR_SHIFT + v` must stay below
+ * 2^53, so node indices are capped at 2^26 (67M) — orders of magnitude above
+ * the largest vault the graph targets.
+ */
+const PAIR_SHIFT = 2 ** 26;
 
 /** Everything except the snapshot that changes the layout the sim settles on. */
 export interface LayoutSignature {
@@ -43,18 +65,24 @@ export interface LayoutSignature {
     hideUnresolved: boolean;
   };
   /** Force params; a different spring or repulsion settles somewhere else. */
-  forces: {
-    repulsion: number;
-    springLength: number;
-    springStrength: number;
-    gravity: number;
-  };
+  forces: LayoutForces;
+}
+
+export interface LayoutForces {
+  repulsion: number;
+  springLength: number;
+  springStrength: number;
+  gravity: number;
 }
 
 /** A settled layout: positions addressed by vault path. */
 export interface StoredLayout {
-  /** Topology + controls signature the positions were settled for. */
+  /** View key the positions were settled for. */
   key: string;
+  /** Topology key the positions were settled under. */
+  topology: string;
+  /** Absolute vault root the positions belong to. */
+  vault: string;
   /** Path → slot in `positions`. */
   index: Map<string, number>;
   /** Interleaved `[x0, y0, x1, y1, …]` per slot. */
@@ -70,12 +98,13 @@ function hashString(hash: number, text: string): number {
   return h >>> 0;
 }
 
-function hashBytes(hash: number, bytes: Uint8Array): number {
-  let h = hash;
-  for (let i = 0; i < bytes.length; i++) {
-    h ^= bytes[i];
-    h = Math.imul(h, FNV_PRIME);
-  }
+/** Fold a non-negative integer (up to 2^53) into the running hash. Callers
+ *  supply values in a canonical order, so the hash is order-independent. */
+function hashNumber(hash: number, value: number): number {
+  let h = hash ^ (value >>> 0);
+  h = Math.imul(h, FNV_PRIME);
+  h ^= Math.floor(value / 4294967296) >>> 0;
+  h = Math.imul(h, FNV_PRIME);
   return h >>> 0;
 }
 
@@ -86,11 +115,62 @@ function bits(values: readonly boolean[]): string {
 }
 
 /**
- * Signature of the graph state a layout was settled for: the edge set (springs
- * are what the layout equilibrates), node identity + ordering (positions are
- * index-addressed), the subset controls, and the force params. Listed field by
- * field rather than `JSON.stringify` so key stability never depends on object
- * literal order.
+ * Undirected edges as (rank, rank) pairs, packed into one number so the native
+ * `Float64Array` sort can order them without a comparator.
+ *
+ * Ranks come from each node's position in the **path-sorted** order, not from
+ * the snapshot's indices: the layout identity is the path graph, so renumbering
+ * nodes must not change the key. The pair is normalised (`min` first) because
+ * springs are undirected.
+ */
+function packedPairs(rank: Uint32Array, edges: Uint32Array): Float64Array {
+  const count = edges.length >> 1;
+  const pairs = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const u = edges[i * 2];
+    const v = edges[i * 2 + 1];
+    let ru = u < rank.length ? rank[u] : rank.length + u;
+    let rv = v < rank.length ? rank[v] : rank.length + v;
+    if (ru > rv) {
+      const swap = ru;
+      ru = rv;
+      rv = swap;
+    }
+    pairs[i] = ru * PAIR_SHIFT + rv;
+  }
+  return pairs;
+}
+
+function hashGraph(paths: readonly string[], edges: Uint32Array, tag: string): string {
+  let hash = hashString(FNV_OFFSET, tag);
+  hash = hashNumber(hash, paths.length);
+  hash = hashNumber(hash, edges.length >> 1);
+  // Node identity, not node order: the store is looked up by path, and the
+  // snapshot's ordering changes between processes. Ties between duplicate
+  // paths (a folder and a tag of the same name) keep their snapshot order.
+  const order = new Uint32Array(paths.length);
+  for (let i = 0; i < order.length; i++) order[i] = i;
+  order.sort((a, b) => {
+    const pa = paths[a];
+    const pb = paths[b];
+    return pa < pb ? -1 : pa > pb ? 1 : a - b;
+  });
+  const rank = new Uint32Array(paths.length);
+  for (let i = 0; i < order.length; i++) {
+    rank[order[i]] = i;
+    hash = hashString(hash, paths[order[i]]);
+    hash = hashNumber(hash, 0x1f);
+  }
+  const pairs = packedPairs(rank, edges);
+  pairs.sort();
+  for (let i = 0; i < pairs.length; i++) hash = hashNumber(hash, pairs[i]);
+  return hash.toString(16);
+}
+
+/**
+ * Signature of the visible view a layout was settled for: the edge set (springs
+ * are what the layout equilibrates), node identity, the subset controls, and
+ * the force params. Order-independent by construction.
  */
 export function layoutKey(
   paths: readonly string[],
@@ -98,10 +178,12 @@ export function layoutKey(
   signature: LayoutSignature,
 ): string {
   const { scope, filters, forces } = signature;
-  const shape = [
+  // The local root only matters in local mode; a non-local graph must not
+  // change its layout key when the active note changes.
+  const root = scope.local ? (scope.root ?? "") : "";
+  const tag = [
+    "view",
     FORMAT_VERSION,
-    paths.length,
-    edges.length,
     signature.query,
     bits([
       scope.local,
@@ -114,18 +196,24 @@ export function layoutKey(
       filters.attachments,
       filters.hideUnresolved,
     ]),
-    scope.root ?? "",
+    root,
     scope.depth,
     forces.repulsion,
     forces.springLength,
     forces.springStrength,
     forces.gravity,
   ].join(ID_SEPARATOR);
+  return hashGraph(paths, edges, tag);
+}
 
-  let hash = hashString(FNV_OFFSET, shape);
-  for (let i = 0; i < paths.length; i++) hash = hashString(hash, paths[i]);
-  return hashBytes(hash, new Uint8Array(edges.buffer, edges.byteOffset, edges.byteLength))
-    .toString(16);
+/**
+ * Full-graph identity a set of positions was settled under: which nodes exist
+ * and which are linked. Force params deliberately stay out — the same graph
+ * under different forces is a valid warm start, and a force edit must not
+ * discard the layout. The view key carries the forces.
+ */
+export function topologyKey(paths: readonly string[], edges: Uint32Array): string {
+  return hashGraph(paths, edges, ["topo", FORMAT_VERSION].join(ID_SEPARATOR));
 }
 
 /** Parse one stored entry. Returns `null` when it is corrupt or from another
@@ -134,10 +222,13 @@ function parseLayout(raw: string): StoredLayout | null {
   const entry = JSON.parse(raw) as {
     v?: unknown;
     key?: unknown;
+    topology?: unknown;
+    vault?: unknown;
     ids?: unknown;
     p?: unknown;
   };
   if (entry.v !== FORMAT_VERSION || typeof entry.key !== "string") return null;
+  if (typeof entry.topology !== "string" || typeof entry.vault !== "string") return null;
   if (typeof entry.ids !== "string" || typeof entry.p !== "string") return null;
 
   const ids = entry.ids.length > 0 ? entry.ids.split(ID_SEPARATOR) : [];
@@ -151,7 +242,7 @@ function parseLayout(raw: string): StoredLayout | null {
 
   const index = new Map<string, number>();
   for (let slot = 0; slot < ids.length; slot++) index.set(ids[slot], slot);
-  return { key: entry.key, index, positions };
+  return { key: entry.key, topology: entry.topology, vault: entry.vault, index, positions };
 }
 
 // Rebuilds run on every filter keystroke (120 ms debounce) and each one asks
@@ -166,17 +257,56 @@ function invalidateMemo(): void {
   memoLayout = null;
 }
 
+/** Keep only the entries the current vault still contains, preserving order. */
+function pruneToPaths(layout: StoredLayout, allowed: ReadonlySet<string>): StoredLayout | null {
+  if (layout.index.size === allowed.size) {
+    let all = true;
+    for (const path of layout.index.keys()) {
+      if (!allowed.has(path)) {
+        all = false;
+        break;
+      }
+    }
+    if (all) return layout;
+  }
+
+  const keptIds: string[] = [];
+  for (const path of layout.index.keys()) {
+    if (allowed.has(path)) keptIds.push(path);
+  }
+  if (keptIds.length === 0) return null;
+
+  const positions = new Float32Array(keptIds.length * 2);
+  const index = new Map<string, number>();
+  for (let slot = 0; slot < keptIds.length; slot++) {
+    const path = keptIds[slot];
+    index.set(path, slot);
+    const at = layout.index.get(path)!;
+    positions[slot * 2] = layout.positions[at * 2];
+    positions[slot * 2 + 1] = layout.positions[at * 2 + 1];
+  }
+  return { ...layout, index, positions };
+}
+
 /**
- * Read the stored layout. Returns `null` when absent, corrupt, or from another
- * format version — the caller then settles normally, which is always safe.
+ * Read the stored layout for `vault`. Returns `null` when absent, corrupt, from
+ * another format version, written for a different vault, or empty after
+ * pruning against `allowedPaths`. The caller then settles normally, which is
+ * always safe.
  */
-export function loadLayout(): StoredLayout | null {
+export function loadLayout(
+  vault: string,
+  allowedPaths?: ReadonlySet<string>,
+): StoredLayout | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === memoRaw) return memoLayout;
-    memoRaw = raw;
-    memoLayout = raw === null ? null : parseLayout(raw);
-    return memoLayout;
+    if (raw !== memoRaw) {
+      memoRaw = raw;
+      memoLayout = raw === null ? null : parseLayout(raw);
+    }
+    const stored = memoLayout;
+    if (!stored || stored.vault !== vault) return null;
+    return allowedPaths ? pruneToPaths(stored, allowedPaths) : stored;
   } catch {
     return null;
   }
@@ -185,24 +315,42 @@ export function loadLayout(): StoredLayout | null {
 /** Upper bound on remembered positions (≈ 2.5× the largest vault we target). */
 const MAX_ENTRIES = 60000;
 
+export interface LayoutSave {
+  /** View key the positions were settled for. */
+  key: string;
+  /** Topology key the positions were settled under. */
+  topology: string;
+  /** Absolute vault root. */
+  vault: string;
+  /** Positions of the subset that just settled. */
+  entries: Map<string, [number, number]>;
+  /** Current full-graph paths; any stored position outside this set is dropped. */
+  allowedPaths?: ReadonlySet<string>;
+}
+
 /**
- * Persist `entries` (vault path → position) as the layout for `key`, merged with
- * whatever was already stored. Nodes outside this subset keep their remembered
- * position, so hiding a filter and showing it again restores the layout instead
- * of re-seeding it. Silent no-op when storage is full or disabled — the store is
- * an optimization, never a correctness requirement.
+ * Persist `entries` as the layout for `key`, merged with whatever was already
+ * stored **for this vault and the same topology**. Nodes outside the current
+ * subset keep their remembered position, so hiding a filter and showing it
+ * again can resume from them. A different topology replaces the entry
+ * wholesale: positions settled on another graph shape must never seed this one.
+ * Silent no-op when storage is full or disabled — the store is an
+ * optimization, never a correctness requirement.
  */
-export function saveLayout(key: string, entries: Map<string, [number, number]>): void {
-  if (entries.size === 0) return;
+export function saveLayout(save: LayoutSave): void {
+  if (save.entries.size === 0) return;
   try {
     const merged = new Map<string, [number, number]>();
-    const previous = loadLayout();
-    if (previous) {
+    const previous = loadLayout(save.vault, save.allowedPaths);
+    if (previous && previous.topology === save.topology) {
       for (const [path, slot] of previous.index) {
         merged.set(path, [previous.positions[slot * 2], previous.positions[slot * 2 + 1]]);
       }
     }
-    for (const [path, position] of entries) merged.set(path, position);
+    for (const [path, position] of save.entries) {
+      if (save.allowedPaths && !save.allowedPaths.has(path)) continue;
+      merged.set(path, position);
+    }
     if (merged.size > MAX_ENTRIES) {
       // Drop the oldest insertions (Map preserves order) rather than grow forever.
       const excess = merged.size - MAX_ENTRIES;
@@ -231,11 +379,16 @@ export function saveLayout(key: string, entries: Map<string, [number, number]>):
       STORAGE_KEY,
       JSON.stringify({
         v: FORMAT_VERSION,
-        key,
+        key: save.key,
+        topology: save.topology,
+        vault: save.vault,
         ids: ids.join(ID_SEPARATOR),
         p: toBase64(new Uint8Array(floats.buffer, floats.byteOffset, floats.byteLength)),
       }),
     );
+    // The new format supersedes the old entries; drop them so their stale
+    // positions cannot outlive the migration.
+    for (const legacy of LEGACY_STORAGE_KEYS) localStorage.removeItem(legacy);
   } catch {
     // Quota exceeded or storage disabled: drop the entry so a stale layout can
     // never be read back later.
@@ -243,12 +396,12 @@ export function saveLayout(key: string, entries: Map<string, [number, number]>):
   }
 }
 
-/** Drop the stored layout (and the previous format's whole-graph entry). */
+/** Drop the stored layout (and the legacy entries). */
 export function clearLayout(): void {
   invalidateMemo();
   try {
     localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem("basalt_graph_layout:v1");
+    for (const legacy of LEGACY_STORAGE_KEYS) localStorage.removeItem(legacy);
   } catch {
     /* storage unavailable */
   }

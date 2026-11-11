@@ -106,6 +106,8 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
           springStrength: strength,
           gravity,
         });
+        // The sim reheats in place; the build-time layout keys are now stale.
+        ctx.markLayoutDirtyRef.current();
       } else {
         ctx.workerRef.current?.postMessage({
           action: "setParams",

@@ -210,11 +210,14 @@ pub fn build_graph_snapshot(
         dense.insert(id, i as u32);
     }
 
-    let folder_paths: Vec<String> = flat_tree
+    // Sorted so the node list (and therefore every edge index the renderer's
+    // layout key hashes) does not depend on the tree's traversal order.
+    let mut folder_paths: Vec<String> = flat_tree
         .iter()
         .filter(|node| node.kind == NodeKind::Folder)
         .map(|node| node.path.clone())
         .collect();
+    folder_paths.sort();
 
     // Add folder nodes
     let folder_start_idx = nodes.len();
@@ -240,22 +243,29 @@ pub fn build_graph_snapshot(
     }
 
     // Tag-tree nodes become graph nodes too, so co-tagged notes connect through
-    // shared tag hubs (and the hierarchy renders as a tree).
-    for tag_id in vault.graph.iter_tag_nodes() {
-        if let Some(tag_str) = vault.arena.get_string(tag_id) {
-            let idx = nodes.len() as u32;
-            dense.insert(tag_id, idx);
-            nodes.push(GraphNodeMeta {
-                path: tag_str.trim_start_matches('#').to_string(),
-                tags: vec![],
-                is_attachment: false,
-                is_tag: true,
-                is_folder: false,
-                is_unresolved: false,
-                cluster: 0,
-                leaf_kind: None,
-            });
-        }
+    // shared tag hubs (and the hierarchy renders as a tree). `iter_tag_nodes`
+    // walks a HashSet, so sort by the tag string: node order is part of the
+    // graph identity (the renderer's layout cache hashes it), and a per-process
+    // hash seed must not change it.
+    let mut tag_nodes: Vec<(String, NodeId)> = vault
+        .graph
+        .iter_tag_nodes()
+        .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag.clone(), id)))
+        .collect();
+    tag_nodes.sort_by(|a, b| a.0.cmp(&b.0));
+    for (tag_str, tag_id) in tag_nodes {
+        let idx = nodes.len() as u32;
+        dense.insert(tag_id, idx);
+        nodes.push(GraphNodeMeta {
+            path: tag_str.trim_start_matches('#').to_string(),
+            tags: vec![],
+            is_attachment: false,
+            is_tag: true,
+            is_folder: false,
+            is_unresolved: false,
+            cluster: 0,
+            leaf_kind: None,
+        });
     }
 
     // Build edges
@@ -263,12 +273,23 @@ pub fn build_graph_snapshot(
     let mut unresolved_dense: HashMap<String, u32> = HashMap::new();
     let mut scratch = LowerScratch::new();
 
-    // Note-to-note/tag/unresolved edges
-    for (src_id, targets) in vault.graph.iter_forward_links() {
+    // Note-to-note/tag/unresolved edges. `iter_forward_links` walks a HashMap
+    // and each target list is ordered by arena id, so iterate both in string
+    // order: unresolved ghost nodes are appended while this runs, and their
+    // order must be stable across processes.
+    let id_key = |id: NodeId| -> &str {
+        vault.arena.get_string(id).map(String::as_str).unwrap_or("")
+    };
+    let mut forward_links: Vec<(NodeId, &[NodeId])> =
+        vault.graph.iter_forward_links().collect();
+    forward_links.sort_by(|a, b| id_key(a.0).cmp(id_key(b.0)));
+    for (src_id, targets) in forward_links {
         let Some(&u) = dense.get(&src_id) else {
             continue;
         };
-        for t in targets {
+        let mut ordered_targets: Vec<NodeId> = targets.to_vec();
+        ordered_targets.sort_by(|a, b| id_key(*a).cmp(id_key(*b)));
+        for t in &ordered_targets {
             let v = if let Some(&idx) = dense.get(t) {
                 Some(idx)
             } else if let Some(raw) = vault.arena.get_string(*t) {
@@ -805,6 +826,57 @@ mod tests {
         assert!(edge_pairs.contains(&(node_index("a.md"), node_index("folder/sub"))));
         assert_eq!(snapshot.node_count as usize, snapshot.nodes.len());
     }
+    #[test]
+    fn graph_snapshot_orders_appended_nodes_deterministically() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::new();
+        // Tags and folders are interned in parse/traversal order, but the
+        // snapshot must expose them sorted: the renderer hashes node identity,
+        // and a per-process hash seed must not move a node's index.
+        for (rel, body) in [
+            ("zeta.md", "#zeta"),
+            ("alpha.md", "#alpha"),
+            ("beta.md", "#beta/sub"),
+            ("note.md", ""),
+        ] {
+            let path = dir.path().join(rel);
+            fs::write(&path, body).unwrap();
+            vault.add_note(path.to_str().unwrap(), body);
+        }
+        fs::create_dir_all(dir.path().join("zfolder")).unwrap();
+        fs::create_dir_all(dir.path().join("afolder")).unwrap();
+        let tree = crate::build_flat_tree(&vault, dir.path());
+        let snapshot = build_graph_snapshot(&vault, dir.path(), &tree).unwrap();
+
+        let tag_paths: Vec<&str> = snapshot
+            .nodes
+            .iter()
+            .filter(|node| node.is_tag)
+            .map(|node| node.path.as_str())
+            .collect();
+        assert_eq!(tag_paths, ["alpha", "beta", "beta/sub", "zeta"]);
+        assert!(
+            folder_paths_are_sorted(&snapshot),
+            "folder nodes must be sorted"
+        );
+    }
+
+    fn folder_paths_are_sorted(snapshot: &GraphSnapshot) -> bool {
+        let mut seen = false;
+        let mut previous = "";
+        for node in &snapshot.nodes {
+            if !node.is_folder {
+                continue;
+            }
+            if seen && previous > node.path.as_str() {
+                return false;
+            }
+            previous = node.path.as_str();
+            seen = true;
+        }
+        true
+    }
+
     #[test]
     fn graph_snapshot_uses_current_tree_files_for_note_membership() {
         let dir = tempfile::tempdir().unwrap();

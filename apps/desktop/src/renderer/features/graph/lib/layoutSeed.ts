@@ -26,6 +26,37 @@ export interface LayoutSeed {
   coverage: number;
 }
 
+export interface LayoutTrust {
+  /** Seed to build the sim from, or null to start from the reference spiral. */
+  seed: StoredLayout | null;
+  /** True when the seed IS this view's settled layout — build with zero steps. */
+  settledAlready: boolean;
+}
+
+/**
+ * Decide whether stored positions may seed this build.
+ *
+ * Fail-closed: positions are only reused when they were settled under the same
+ * **topology** (full-graph nodes + edges + forces). A partial merge of
+ * positions from a different topology is what replayed a stretched, half-
+ * relaxed layout on every open. With a topology match the positions are a
+ * valid warm start for any subset of that graph; without one they are ignored
+ * and the reference seed is used. Only an exact view match starts settled.
+ */
+export function trustStoredLayout(
+  stored: StoredLayout | null,
+  topologyKey: string,
+  viewKey: string,
+  seeded: LayoutSeed | null,
+): LayoutTrust {
+  const topologyMatches = stored !== null && stored.topology === topologyKey;
+  if (!topologyMatches) return { seed: null, settledAlready: false };
+  return {
+    seed: stored,
+    settledAlready: stored.key === viewKey && seeded?.coverage === 1,
+  };
+}
+
 /**
  * Build a seed for `map` (subset slot → full-graph node index). Returns `null`
  * when too little of the subset is positioned for a seed to be worth it.

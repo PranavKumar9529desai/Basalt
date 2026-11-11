@@ -16,6 +16,7 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
     persistGraphState: () => {},
     getGraphState: () => undefined,
     activeNote: null,
+    vaultPath: null,
     openPinned: () => "",
     renameNote: vi
       .fn()

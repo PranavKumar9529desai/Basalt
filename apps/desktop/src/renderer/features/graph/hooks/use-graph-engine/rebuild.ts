@@ -2,13 +2,20 @@
 //! attachment gates), narrow to the local BFS neighborhood when enabled,
 //! then re-seed the renderer + worker with the resulting subset.
 
-import type { EngineContext } from "./context";
+import type { EngineContext, GraphEngineControls } from "./context";
 import { buildVisible } from "../../lib/filters";
 import { buildSubset, localSubset } from "../../lib/localGraph";
 import { buildColorArray } from "../../lib/themeColors";
-import { layoutKey, loadLayout, saveLayout } from "../../lib/layoutCache";
+import {
+  layoutKey,
+  loadLayout,
+  saveLayout,
+  topologyKey,
+  type LayoutForces,
+  type LayoutSignature,
+} from "../../lib/layoutCache";
 import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
-import { buildLayoutSeed } from "../../lib/layoutSeed";
+import { buildLayoutSeed, trustStoredLayout } from "../../lib/layoutSeed";
 import { buildColorContext } from "./theme";
 
 /**
@@ -17,11 +24,58 @@ import { buildColorContext } from "./theme";
  * stays stable; callers invoke it via the hook's stable `rebuild()`.
  */
 export function initRebuild(ctx: EngineContext): void {
-  /** Layout key for the subset the last `rebuild` produced (the key that a
-   *  settle result would be stored under). */
-  let layoutKeyForSave: string | null = null;
+  /** View key for the subset the last `rebuild` produced (the key a settle
+   *  result would be stored under). */
+  let viewKeyForSave: string | null = null;
   /** True when the store already describes this build exactly — nothing to write. */
   let storeUpToDate = false;
+  /** Topology hashing sorts the whole graph; it only changes when the snapshot
+   *  does, not on every filter keystroke or force slider. */
+  let topologyCache: { paths: string[]; edges: Uint32Array; key: string } | null = null;
+  const forcesFor = (c: GraphEngineControls): LayoutForces => ({
+    repulsion: repelForce(c.repelStrength ?? 10),
+    springLength: Math.max(10, c.linkDistance ?? 250),
+    springStrength: linkStrength(c.linkStrength ?? 1),
+    gravity: centerGravity(c.centerStrength ?? 0.52),
+  });
+  const viewSignature = (c: GraphEngineControls, forces: LayoutForces): LayoutSignature => ({
+    query: c.query,
+    scope: {
+      local: !!c.local,
+      // The active note is only a layout input in local mode.
+      root: c.local ? (c.localRoot ?? c.activeNotePath ?? null) : null,
+      depth: c.localDepth,
+      forelinks: c.localForelinks ?? true,
+      backlinks: c.localBacklinks ?? true,
+      interlinks: c.localInterlinks ?? true,
+    },
+    filters: {
+      orphans: !!c.showOrphans,
+      tags: !!c.showTags,
+      folders: !!c.showFolders,
+      attachments: !!c.showAttach,
+      hideUnresolved: c.hideUnresolved ?? true,
+    },
+    forces,
+  });
+  const topologyNow = (): string => {
+    const paths = ctx.pathsRef.current;
+    const edges = ctx.edgesRef.current;
+    if (topologyCache && topologyCache.paths === paths && topologyCache.edges === edges) {
+      return topologyCache.key;
+    }
+    const key = topologyKey(paths, edges);
+    topologyCache = { paths, edges, key };
+    return key;
+  };
+  /** `new Set(paths)` is not free at 25k and the snapshot only changes on load. */
+  let allowedCache: { paths: string[]; set: Set<string> } | null = null;
+  const allowedPathsFor = (paths: string[]): ReadonlySet<string> => {
+    if (!allowedCache || allowedCache.paths !== paths) {
+      allowedCache = { paths, set: new Set(paths) };
+    }
+    return allowedCache.set;
+  };
 
   const rebuild = () => {
     const paths = ctx.pathsRef.current;
@@ -123,57 +177,35 @@ export function initRebuild(ctx: EngineContext): void {
 
     if (!ctx.syntheticRef.current) {
       if (ctx.simRef.current) {
-        const repel = repelForce(c.repelStrength ?? 10);
-        const dist = Math.max(10, c.linkDistance ?? 250);
-        const strength = linkStrength(c.linkStrength ?? 1);
-        const gravity = centerGravity(c.centerStrength ?? 0.52);
-        ctx.simRef.current.updateParams({
-          repulsion: repel,
-          springLength: dist,
-          springStrength: strength,
-          gravity,
-        });
-        // Positions survive rebuilds: the store is keyed by node path, so a
-        // filter toggle, a file edit or an indexing run reuses the layout it
-        // already had instead of re-converging from the seed spiral.
-        layoutKeyForSave = layoutKey(paths, ctx.edgesRef.current, {
-          query: c.query,
-          scope: {
-            local: !!c.local,
-            root: c.localRoot ?? c.activeNotePath ?? null,
-            depth: c.localDepth,
-            forelinks: c.localForelinks ?? true,
-            backlinks: c.localBacklinks ?? true,
-            interlinks: c.localInterlinks ?? true,
-          },
-          filters: {
-            orphans: !!c.showOrphans,
-            tags: !!c.showTags,
-            folders: !!c.showFolders,
-            attachments: !!c.showAttach,
-            hideUnresolved: c.hideUnresolved ?? true,
-          },
-          forces: {
-            repulsion: repel,
-            springLength: dist,
-            springStrength: strength,
-            gravity,
-          },
-        });
-        const stored = loadLayout();
+        const forces = forcesFor(c);
+        ctx.simRef.current.updateParams(forces);
+        // A settled layout is only trusted under the same full-graph topology
+        // (node set, undirected edge set). The store is pruned to this vault's
+        // paths on load, so foreign or deleted notes can never seed it. Force
+        // params stay out of the topology: a force edit reuses the positions
+        // and the view key forces one more cool. Hashing the whole graph is
+        // skipped unless the snapshot changed.
+        const topology = topologyNow();
+        const viewKey = layoutKey(
+          map.map((full) => paths[full] ?? ""),
+          subset.edges,
+          viewSignature(c, forces),
+        );
+        viewKeyForSave = viewKey;
+        const allowedPaths = allowedPathsFor(paths);
+        const stored = loadLayout(ctx.vaultPathRef.current, allowedPaths);
         const seeded = buildLayoutSeed(map, paths, ctx.adjRef.current, stored);
-        // Same topology and every node already placed → these positions are
-        // exactly what this graph settles to: start settled, spend no steps.
-        // Anything less must still cool all the way down — a partial seed only
-        // keeps the layout from being thrown away, it cannot skip convergence.
-        const settledAlready =
-          seeded !== null && stored?.key === layoutKeyForSave && seeded.coverage === 1;
-        storeUpToDate = settledAlready;
+        const trust = trustStoredLayout(stored, topology, viewKey, seeded);
+        // Exact view match → these positions are what this graph settles to:
+        // start settled, spend no steps. A topology match with a different view
+        // is a valid warm start and still cools; a topology mismatch ignores
+        // the store entirely and starts from the reference spiral.
+        storeUpToDate = trust.settledAlready;
         ctx.simRef.current.build(
           map.length,
           subset.edges,
-          seeded?.positions ?? null,
-          settledAlready,
+          trust.seed && seeded ? seeded.positions : null,
+          trust.settledAlready,
         );
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();
@@ -206,8 +238,16 @@ export function initRebuild(ctx: EngineContext): void {
 
   // The draw loop reports the one settle transition; keeping persistence here
   // means the hot loop never touches storage or cache keys.
+  // A force slider reheats the sim without a rebuild, so the build-time keys
+  // no longer describe the settled layout. Mark the store stale: the settle
+  // handler below recomputes the keys from the live controls.
+  ctx.markLayoutDirtyRef.current = () => {
+    storeUpToDate = false;
+  };
+
   ctx.onSettledRef.current = (positions) => {
-    if (!layoutKeyForSave || storeUpToDate) return;
+    if (!viewKeyForSave || storeUpToDate) return;
+    const c = ctx.controls.current;
     const map = ctx.activeMapRef.current;
     const paths = ctx.pathsRef.current;
     const entries = new Map<string, [number, number]>();
@@ -216,11 +256,23 @@ export function initRebuild(ctx: EngineContext): void {
       if (path === undefined) continue;
       entries.set(path, [positions[slot * 2], positions[slot * 2 + 1]]);
     }
+    // Stamp the positions with the controls and topology that produced them,
+    // not the ones captured at build time (a force edit reheats in place).
+    const key = layoutKey(
+      map.map((full) => paths[full] ?? ""),
+      ctx.activeEdgesRef.current,
+      viewSignature(c, forcesFor(c)),
+    );
+    const topology = topologyNow();
     // Encoding this entry (up to 480 KB) inside the settle frame drops a frame
     // exactly when the user is watching the graph come to rest. One task later
     // is still before anything can read it.
-    const key = layoutKeyForSave;
-    window.setTimeout(() => saveLayout(key, entries), 0);
+    const vault = ctx.vaultPathRef.current;
+    const allowedPaths = allowedPathsFor(paths);
+    window.setTimeout(
+      () => saveLayout({ key, topology, vault, entries, allowedPaths }),
+      0,
+    );
     storeUpToDate = true;
   };
 }

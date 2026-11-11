@@ -28,6 +28,7 @@ const makeServices = (): ViewServices => {
     persistGraphState: () => {},
     getGraphState: () => undefined,
     activeNote: null,
+    vaultPath: null,
     openPinned: () => "",
     renameNote: async () => ({ ok: true, path: "n.md" }),
   };

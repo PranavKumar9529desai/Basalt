@@ -239,7 +239,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       renderer.render();
     }
     // Labels on the transparent 2D overlay (only when zoomed past
-    // LABEL_MIN_SCALE); the hovered node's neighborhood is always labeled.
+    // LABEL_MIN_SCALE); the hovered node's own label is always shown.
     if (labelCtx) {
       drawOverlayLabels(labelCtx, {
         canvasW: glCanvas?.clientWidth || 800,
@@ -248,17 +248,12 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         count,
         map,
         hoverIndex: ctx.hoverRef.current,
-        neighbors:
-          ctx.hoverRef.current >= 0
-            ? ctx.activeAdjRef.current[ctx.hoverRef.current]
-            : null,
         project: (wx, wy) => project(ctx, wx, wy),
         unproject: (sx, sy) => toWorld(sx, sy, v),
         spatialGrid: ctx.spatialGridRef.current,
         isTag: ctx.isTagRef.current,
         paths: ctx.pathsRef.current,
         labelColor: ctx.themeColorsRef.current.label,
-        haloColor: ctx.themeColorsRef.current.background,
         scale: v.scale,
         textFadeMult: ctx.controls.current.textFadeMult,
         nodeSizeMult: ctx.controls.current.nodeSizeMult,
@@ -296,8 +291,11 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     ctx.rendererRef.current?.setInteracting(gesturing);
     const cameraEasing = advanceCamera(ctx, dt);
     if (cameraEasing) ctx.dirtyRef.current = true;
-    // New build/reheat pushes alpha back up — re-arm the settle read.
-    if (ctx.simRef.current && ctx.simRef.current.alphaValue > 0.5) {
+    // New build/reheat pushes alpha back up — re-arm the settle read. Use
+    // `settled` (alpha < STOP_ALPHA), not a fixed threshold: `updateParams`
+    // (force sliders) restarts a cool from 0.35, below the old 0.5 test, and
+    // that settle was never read or persisted.
+    if (ctx.simRef.current && !ctx.simRef.current.settled) {
       lastReadSettled = false;
     }
     repaint();
