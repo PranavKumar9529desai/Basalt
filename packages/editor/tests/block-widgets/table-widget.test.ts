@@ -214,6 +214,10 @@ describe("table block widget embeds (ADR-027 part B)", () => {
       "Add column to the right",
     );
     expect((addRowBtn as HTMLElement).dataset.tooltip).toBe("Add row below");
+    // The tooltip reveal is gated on the "+" icon, so the icon must be a real
+    // element inside the strip — not a bare svg child of the full-height button.
+    expect(addColBtn.querySelector(".cm-table-add-icon svg")).not.toBeNull();
+    expect(addRowBtn.querySelector(".cm-table-add-icon svg")).not.toBeNull();
   });
 
   it("adds a row or a column when its edge strip is pressed", () => {

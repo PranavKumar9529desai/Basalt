@@ -175,6 +175,15 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
       background: "var(--sat-surface-2)",
       borderColor: "var(--sat-layout-border)",
     },
+  // The icon is its own hover target; the tooltip reveal below keys off it.
+  ".cm-table-add-icon": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    width: "18px",
+    height: "18px",
+    borderRadius: "var(--sat-radius-sm, 4px)",
+  },
   // Chip tooltips (same `data-tooltip` convention as the floating toolbar).
   // They hang into the table box, never outside the reserved gutter, so a
   // hover can never add scrollable overflow to `.cm-table-block`.
@@ -207,7 +216,10 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     bottom: "calc(100% + 8px)",
     transform: "translateX(-50%)",
   },
-  ".cm-table-btn-col:hover::after, .cm-table-btn-col:focus-visible::after, .cm-table-btn-row:hover::after, .cm-table-btn-row:focus-visible::after":
+  // The "+" itself is the tooltip trigger. The strip stays the hit target for
+  // the action, but the label only appears while the pointer is over the icon,
+  // not while it slides along the whole table edge.
+  ".cm-table-btn-col:has(.cm-table-add-icon:hover)::after, .cm-table-btn-col:focus-visible::after, .cm-table-btn-row:has(.cm-table-add-icon:hover)::after, .cm-table-btn-row:focus-visible::after":
     {
       opacity: "1",
       visibility: "visible",

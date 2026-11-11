@@ -15,12 +15,16 @@ import type { TableRenderCallbacks } from "./table-render";
 // target, so the "+" is always flush with the edge of the table it acts on — no
 // ghost cells, no hover zones, no layout shift while the pointer moves.
 //
+// The "Add row / Add column" tooltip is not part of that strip hover: it is
+// gated on the "+" icon's own hover box, so sliding along a column or row edge
+// never pops a label the pointer is not on.
+//
 // `.cm-table-container` is sized `fit-content`, so `100%` below resolves to the
 // table box, exactly like Obsidian's `.table-wrapper`.
 // ---------------------------------------------------------------------------
 
 const PLUS_ICON =
-  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+  '<span class="cm-table-add-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></span>';
 
 function appendEdgeStrip(
   container: HTMLElement,
