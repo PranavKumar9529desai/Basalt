@@ -43,6 +43,23 @@
   font-family: var(--sat-font-sans);
 }
 
+/* Remove Chromium's UA focus ring (`outline: auto`). Chromium paints it in the
+   OS accent colour on whatever keeps DOM focus when input modality flips to the
+   keyboard — including containers that are not controls at all: CodeMirror's
+   `.cm-scroller` (tabindex=-1, its box IS the pane body) and the tab strip
+   (`[role="tablist"]`, tabIndex=-1). Coming back to the window after Alt-Tab
+   therefore paints a stray accent border around the pane, the tab bar, or any
+   other focused container.
+   Deliberately in `@layer base`: every intentional focus indicator in the app
+   is either a Tailwind utility (`focus-visible:ring-*`, `focus-visible:outline-1`,
+   @layer utilities) or an unlayered class rule (editor.css, CM6 style modules),
+   and both outrank this layer. Only the UA default disappears. */
+@layer base {
+  :focus-visible {
+    outline: none;
+  }
+}
+
 /* Window-chrome drag surface for the frameless title bar (Windows/macOS;
    Linux keeps the native frame, where the property is inert). Replaces the
    pre-migration toolkit attribute on the header band and mac traffic-light
