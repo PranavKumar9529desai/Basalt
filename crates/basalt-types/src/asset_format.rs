@@ -96,39 +96,174 @@ pub struct AssetFormat {
 
 /// Every extension Basalt recognises. Sorted by `ext`.
 pub static ASSET_FORMATS: &[AssetFormat] = &[
-    AssetFormat { ext: "3gp", kind: AssetKind::Video, mime: "video/3gpp", surface: Surface::System },
-    AssetFormat { ext: "aac", kind: AssetKind::Audio, mime: "audio/aac", surface: Surface::InApp },
-    AssetFormat { ext: "aif", kind: AssetKind::Audio, mime: "audio/aiff", surface: Surface::System },
-    AssetFormat { ext: "aiff", kind: AssetKind::Audio, mime: "audio/aiff", surface: Surface::System },
-    AssetFormat { ext: "avi", kind: AssetKind::Video, mime: "video/x-msvideo", surface: Surface::System },
-    AssetFormat { ext: "avif", kind: AssetKind::Image, mime: "image/avif", surface: Surface::InApp },
-    AssetFormat { ext: "bmp", kind: AssetKind::Image, mime: "image/bmp", surface: Surface::InApp },
-    AssetFormat { ext: "csv", kind: AssetKind::Document, mime: "text/csv", surface: Surface::System },
-    AssetFormat { ext: "doc", kind: AssetKind::Document, mime: "application/msword", surface: Surface::System },
+    AssetFormat {
+        ext: "3gp",
+        kind: AssetKind::Video,
+        mime: "video/3gpp",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "aac",
+        kind: AssetKind::Audio,
+        mime: "audio/aac",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "aif",
+        kind: AssetKind::Audio,
+        mime: "audio/aiff",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "aiff",
+        kind: AssetKind::Audio,
+        mime: "audio/aiff",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "avi",
+        kind: AssetKind::Video,
+        mime: "video/x-msvideo",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "avif",
+        kind: AssetKind::Image,
+        mime: "image/avif",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "bmp",
+        kind: AssetKind::Image,
+        mime: "image/bmp",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "csv",
+        kind: AssetKind::Document,
+        mime: "text/csv",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "doc",
+        kind: AssetKind::Document,
+        mime: "application/msword",
+        surface: Surface::System,
+    },
     AssetFormat {
         ext: "docx",
         kind: AssetKind::Document,
         mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         surface: Surface::System,
     },
-    AssetFormat { ext: "flac", kind: AssetKind::Audio, mime: "audio/flac", surface: Surface::InApp },
-    AssetFormat { ext: "flv", kind: AssetKind::Video, mime: "video/x-flv", surface: Surface::System },
-    AssetFormat { ext: "gif", kind: AssetKind::Image, mime: "image/gif", surface: Surface::InApp },
-    AssetFormat { ext: "heic", kind: AssetKind::Image, mime: "image/heic", surface: Surface::System },
-    AssetFormat { ext: "heif", kind: AssetKind::Image, mime: "image/heif", surface: Surface::System },
-    AssetFormat { ext: "ico", kind: AssetKind::Image, mime: "image/x-icon", surface: Surface::InApp },
-    AssetFormat { ext: "jfif", kind: AssetKind::Image, mime: "image/jpeg", surface: Surface::InApp },
-    AssetFormat { ext: "jpeg", kind: AssetKind::Image, mime: "image/jpeg", surface: Surface::InApp },
-    AssetFormat { ext: "jpg", kind: AssetKind::Image, mime: "image/jpeg", surface: Surface::InApp },
-    AssetFormat { ext: "jxl", kind: AssetKind::Image, mime: "image/jxl", surface: Surface::System },
-    AssetFormat { ext: "m4a", kind: AssetKind::Audio, mime: "audio/mp4", surface: Surface::InApp },
-    AssetFormat { ext: "m4v", kind: AssetKind::Video, mime: "video/x-m4v", surface: Surface::InApp },
-    AssetFormat { ext: "mkv", kind: AssetKind::Video, mime: "video/x-matroska", surface: Surface::InApp },
-    AssetFormat { ext: "mov", kind: AssetKind::Video, mime: "video/quicktime", surface: Surface::InApp },
-    AssetFormat { ext: "mp3", kind: AssetKind::Audio, mime: "audio/mpeg", surface: Surface::InApp },
-    AssetFormat { ext: "mp4", kind: AssetKind::Video, mime: "video/mp4", surface: Surface::InApp },
-    AssetFormat { ext: "mpeg", kind: AssetKind::Video, mime: "video/mpeg", surface: Surface::System },
-    AssetFormat { ext: "mpg", kind: AssetKind::Video, mime: "video/mpeg", surface: Surface::System },
+    AssetFormat {
+        ext: "flac",
+        kind: AssetKind::Audio,
+        mime: "audio/flac",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "flv",
+        kind: AssetKind::Video,
+        mime: "video/x-flv",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "gif",
+        kind: AssetKind::Image,
+        mime: "image/gif",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "heic",
+        kind: AssetKind::Image,
+        mime: "image/heic",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "heif",
+        kind: AssetKind::Image,
+        mime: "image/heif",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "ico",
+        kind: AssetKind::Image,
+        mime: "image/x-icon",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "jfif",
+        kind: AssetKind::Image,
+        mime: "image/jpeg",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "jpeg",
+        kind: AssetKind::Image,
+        mime: "image/jpeg",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "jpg",
+        kind: AssetKind::Image,
+        mime: "image/jpeg",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "jxl",
+        kind: AssetKind::Image,
+        mime: "image/jxl",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "m4a",
+        kind: AssetKind::Audio,
+        mime: "audio/mp4",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "m4v",
+        kind: AssetKind::Video,
+        mime: "video/x-m4v",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "mkv",
+        kind: AssetKind::Video,
+        mime: "video/x-matroska",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "mov",
+        kind: AssetKind::Video,
+        mime: "video/quicktime",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "mp3",
+        kind: AssetKind::Audio,
+        mime: "audio/mpeg",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "mp4",
+        kind: AssetKind::Video,
+        mime: "video/mp4",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "mpeg",
+        kind: AssetKind::Video,
+        mime: "video/mpeg",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "mpg",
+        kind: AssetKind::Video,
+        mime: "video/mpeg",
+        surface: Surface::System,
+    },
     AssetFormat {
         ext: "odp",
         kind: AssetKind::Document,
@@ -147,34 +282,124 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
         mime: "application/vnd.oasis.opendocument.text",
         surface: Surface::System,
     },
-    AssetFormat { ext: "oga", kind: AssetKind::Audio, mime: "audio/ogg", surface: Surface::InApp },
-    AssetFormat { ext: "ogg", kind: AssetKind::Audio, mime: "audio/ogg", surface: Surface::InApp },
-    AssetFormat { ext: "ogv", kind: AssetKind::Video, mime: "video/ogg", surface: Surface::System },
+    AssetFormat {
+        ext: "oga",
+        kind: AssetKind::Audio,
+        mime: "audio/ogg",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "ogg",
+        kind: AssetKind::Audio,
+        mime: "audio/ogg",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "ogv",
+        kind: AssetKind::Video,
+        mime: "video/ogg",
+        surface: Surface::System,
+    },
     // `.opus` files are Ogg-encapsulated, and Ogg+Opus decodes in this renderer.
-    AssetFormat { ext: "opus", kind: AssetKind::Audio, mime: "audio/ogg", surface: Surface::InApp },
+    AssetFormat {
+        ext: "opus",
+        kind: AssetKind::Audio,
+        mime: "audio/ogg",
+        surface: Surface::InApp,
+    },
     // Chromium's PDF viewer (PDFium + the viewer extension) ships inside
     // Electron's Chromium, so the leaf renders PDFs itself. The viewer honours
     // the `#page=N` fragment, which is what Phase 3's search anchors will use.
-    AssetFormat { ext: "pdf", kind: AssetKind::Pdf, mime: "application/pdf", surface: Surface::InApp },
-    AssetFormat { ext: "png", kind: AssetKind::Image, mime: "image/png", surface: Surface::InApp },
-    AssetFormat { ext: "ppt", kind: AssetKind::Document, mime: "application/vnd.ms-powerpoint", surface: Surface::System },
+    AssetFormat {
+        ext: "pdf",
+        kind: AssetKind::Pdf,
+        mime: "application/pdf",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "png",
+        kind: AssetKind::Image,
+        mime: "image/png",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "ppt",
+        kind: AssetKind::Document,
+        mime: "application/vnd.ms-powerpoint",
+        surface: Surface::System,
+    },
     AssetFormat {
         ext: "pptx",
         kind: AssetKind::Document,
         mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         surface: Surface::System,
     },
-    AssetFormat { ext: "rtf", kind: AssetKind::Document, mime: "application/rtf", surface: Surface::System },
-    AssetFormat { ext: "svg", kind: AssetKind::Image, mime: "image/svg+xml", surface: Surface::InApp },
-    AssetFormat { ext: "tif", kind: AssetKind::Image, mime: "image/tiff", surface: Surface::System },
-    AssetFormat { ext: "tiff", kind: AssetKind::Image, mime: "image/tiff", surface: Surface::System },
-    AssetFormat { ext: "txt", kind: AssetKind::Document, mime: "text/plain", surface: Surface::System },
-    AssetFormat { ext: "wav", kind: AssetKind::Audio, mime: "audio/wav", surface: Surface::InApp },
-    AssetFormat { ext: "webm", kind: AssetKind::Video, mime: "video/webm", surface: Surface::InApp },
-    AssetFormat { ext: "webp", kind: AssetKind::Image, mime: "image/webp", surface: Surface::InApp },
-    AssetFormat { ext: "wma", kind: AssetKind::Audio, mime: "audio/x-ms-wma", surface: Surface::System },
-    AssetFormat { ext: "wmv", kind: AssetKind::Video, mime: "video/x-ms-wmv", surface: Surface::System },
-    AssetFormat { ext: "xls", kind: AssetKind::Document, mime: "application/vnd.ms-excel", surface: Surface::System },
+    AssetFormat {
+        ext: "rtf",
+        kind: AssetKind::Document,
+        mime: "application/rtf",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "svg",
+        kind: AssetKind::Image,
+        mime: "image/svg+xml",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "tif",
+        kind: AssetKind::Image,
+        mime: "image/tiff",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "tiff",
+        kind: AssetKind::Image,
+        mime: "image/tiff",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "txt",
+        kind: AssetKind::Document,
+        mime: "text/plain",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "wav",
+        kind: AssetKind::Audio,
+        mime: "audio/wav",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "webm",
+        kind: AssetKind::Video,
+        mime: "video/webm",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "webp",
+        kind: AssetKind::Image,
+        mime: "image/webp",
+        surface: Surface::InApp,
+    },
+    AssetFormat {
+        ext: "wma",
+        kind: AssetKind::Audio,
+        mime: "audio/x-ms-wma",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "wmv",
+        kind: AssetKind::Video,
+        mime: "video/x-ms-wmv",
+        surface: Surface::System,
+    },
+    AssetFormat {
+        ext: "xls",
+        kind: AssetKind::Document,
+        mime: "application/vnd.ms-excel",
+        surface: Surface::System,
+    },
     AssetFormat {
         ext: "xlsx",
         kind: AssetKind::Document,
@@ -263,7 +488,12 @@ mod tests {
     fn every_extension_is_lowercase_and_dotless() {
         for row in ASSET_FORMATS {
             assert!(!row.ext.contains('.'), "{} has a dot", row.ext);
-            assert_eq!(row.ext, row.ext.to_ascii_lowercase(), "{} is not lowercase", row.ext);
+            assert_eq!(
+                row.ext,
+                row.ext.to_ascii_lowercase(),
+                "{} is not lowercase",
+                row.ext
+            );
         }
     }
 
@@ -301,7 +531,10 @@ mod tests {
         for ext in ["png", "jpg", "webp", "avif", "svg", "gif", "bmp", "ico"] {
             assert_eq!(surface_of(ext), Surface::InApp, "{ext} must be in-app");
         }
-        for ext in ["webm", "mkv", "mp4", "mov", "m4v", "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga", "opus"] {
+        for ext in [
+            "webm", "mkv", "mp4", "mov", "m4v", "mp3", "m4a", "aac", "flac", "wav", "ogg", "oga",
+            "opus",
+        ] {
             assert_eq!(surface_of(ext), Surface::InApp, "{ext} must be in-app");
         }
     }
@@ -328,7 +561,10 @@ mod tests {
         // Every format Obsidian advertises must at least be known to us:
         // in-app where this renderer can decode it, OS handoff otherwise.
         for ext in OBSIDIAN_EXTENSIONS {
-            assert!(lookup(ext).is_some(), "Obsidian format {ext} missing from the table");
+            assert!(
+                lookup(ext).is_some(),
+                "Obsidian format {ext} missing from the table"
+            );
         }
         assert_eq!(surface_of("3gp"), Surface::System);
     }

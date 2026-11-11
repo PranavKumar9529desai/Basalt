@@ -123,7 +123,8 @@ fn markdown_note_links_are_metadata_links() {
 
 #[test]
 fn malformed_yaml_block_is_not_read_as_body() {
-    let meta = extract_metadata("---\nbad: [unclosed\ntitle: \"x #todo [[Ghost]]\"\n---\nbody #real");
+    let meta =
+        extract_metadata("---\nbad: [unclosed\ntitle: \"x #todo [[Ghost]]\"\n---\nbody #real");
     assert_eq!(meta.tags, vec!["real"]);
     assert!(meta.links.is_empty());
 }

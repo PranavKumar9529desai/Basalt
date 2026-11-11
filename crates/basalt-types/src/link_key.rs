@@ -68,9 +68,7 @@ pub struct LinkKey {
 /// [`link_keys`], the only place that knows a file's spellings.
 #[must_use]
 pub fn normalize_link_target(raw: &str) -> String {
-    let end = raw
-        .find(['|', '#'])
-        .unwrap_or(raw.len());
+    let end = raw.find(['|', '#']).unwrap_or(raw.len());
     raw[..end].trim().to_lowercase()
 }
 
@@ -243,7 +241,11 @@ mod tests {
     fn canvas_and_kanban_links_resolve_without_extension() {
         assert!(link_matches_path("board", "board.canvas", false));
         assert!(link_matches_path("sprint", "sprint.kanban.md", false));
-        assert!(link_matches_path("sprint.kanban", "sprint.kanban.md", false));
+        assert!(link_matches_path(
+            "sprint.kanban",
+            "sprint.kanban.md",
+            false
+        ));
     }
 
     #[test]
@@ -258,31 +260,24 @@ mod tests {
         assert_eq!(stem.1, LinkRank::PathStem);
 
         let nested = keys("Excalidraw/ASGI Server.excalidraw.md");
-        assert!(nested.contains(&(
-            "excalidraw/asgi server".to_string(),
-            LinkRank::PathStem
-        )));
+        assert!(nested.contains(&("excalidraw/asgi server".to_string(), LinkRank::PathStem)));
         assert!(nested.contains(&("asgi server".to_string(), LinkRank::NameStem)));
     }
 
     #[test]
     fn relative_path_tails_resolve() {
-        assert!(link_matches_path(
-            "notes/b",
-            "deep/notes/b.md",
-            false
-        ));
-        assert!(link_matches_path(
-            "notes/b.md",
-            "deep/notes/b.md",
-            false
-        ));
+        assert!(link_matches_path("notes/b", "deep/notes/b.md", false));
+        assert!(link_matches_path("notes/b.md", "deep/notes/b.md", false));
         assert!(link_matches_path(
             "Excalidraw/ASGI Server.excalidraw",
             "Vault/Excalidraw/ASGI Server.excalidraw.md",
             false
         ));
-        assert!(!link_matches_path("other/notes/b", "deep/notes/b.md", false));
+        assert!(!link_matches_path(
+            "other/notes/b",
+            "deep/notes/b.md",
+            false
+        ));
     }
 
     #[test]
