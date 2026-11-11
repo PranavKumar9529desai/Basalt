@@ -18,6 +18,13 @@ pub(super) fn resolve_field(field: &FieldRef, ctx: &EvalCtx, scope: &Scope) -> V
     if let Some(value) = scope.get(first) {
         return walk_path(value, &field.0[1..]);
     }
+    // DataView resolves date shorthands at parse time; resolve them here so
+    // `date(today)`, `date(tomorrow)`, and `file.day` comparisons work.
+    if field.0.len() == 1 {
+        if let Some(value) = date_shorthand(first) {
+            return value;
+        }
+    }
 
     let rest = &field.0[1..];
     let base = match ctx.page() {
@@ -295,3 +302,36 @@ pub(crate) fn extract_iso_date(s: &str) -> Option<String> {
 // ---------------------------------------------------------------------------
 // Projection analysis
 // ---------------------------------------------------------------------------
+
+/// DataView date shorthands (`today`, `tomorrow`, `start-of-week`, ...).
+fn date_shorthand(name: &str) -> Option<Value> {
+    use chrono::{Datelike, Duration, Local, NaiveDate};
+    let today = Local::now().date_naive();
+    let date: NaiveDate = match name.to_ascii_lowercase().as_str() {
+        "today" | "now" => today,
+        "yesterday" => today.pred_opt()?,
+        "tomorrow" => today.succ_opt()?,
+        "sow" | "start-of-week" => {
+            today - Duration::days(today.weekday().num_days_from_monday() as i64)
+        }
+        "eow" | "end-of-week" => {
+            today + Duration::days(6 - today.weekday().num_days_from_monday() as i64)
+        }
+        "soy" | "start-of-year" => NaiveDate::from_ymd_opt(today.year(), 1, 1)?,
+        "eoy" | "end-of-year" => NaiveDate::from_ymd_opt(today.year(), 12, 31)?,
+        "som" | "start-of-month" => NaiveDate::from_ymd_opt(today.year(), today.month(), 1)?,
+        "eom" | "end-of-month" => {
+            let next = if today.month() == 12 {
+                NaiveDate::from_ymd_opt(today.year() + 1, 1, 1)
+            } else {
+                NaiveDate::from_ymd_opt(today.year(), today.month() + 1, 1)
+            };
+            next?.pred_opt()?
+        }
+        _ => return None,
+    };
+    Some(Value::Date(DateValue {
+        datetime: date.and_time(chrono::NaiveTime::MIN),
+        has_time: false,
+    }))
+}

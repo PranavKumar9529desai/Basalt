@@ -431,6 +431,19 @@ mod tests {
     }
 
     #[test]
+    fn date_shorthands_resolve() {
+        assert!(matches!(eval("date(today)"), Value::Date(_)));
+        assert!(matches!(
+            eval("date(today) - date(today)"),
+            Value::Duration(_)
+        ));
+        assert!(matches!(
+            eval("date(tomorrow) > date(today)"),
+            Value::Bool(true)
+        ));
+    }
+
+    #[test]
     fn date_arithmetic() {
         let value = eval("date(2021-05-04) - date(1997-05-17)");
         assert_eq!(value.to_text(), "23 years, 11 months, 17 days");
