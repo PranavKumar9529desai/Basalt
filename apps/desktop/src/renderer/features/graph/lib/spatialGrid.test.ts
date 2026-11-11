@@ -9,10 +9,13 @@ describe("SpatialGrid", () => {
     const sizes = new Float32Array([10, 10, 10]);
     grid.build(positions, sizes, 3);
 
-    // Pick near (100, 100) with scale = 1.0 (world radius = (10 + 6)*0.5 = 8)
+    // sizes are Obsidian-style radii: a size-10 node is 20px wide at scale 1,
+    // plus the 6px hit pad -> world hit radius 13.
     expect(grid.pick(102, 101, 1.0)).toBe(1);
     expect(grid.pick(0, 0, 1.0)).toBe(0);
     expect(grid.pick(200, 199, 1.0)).toBe(2);
+    expect(grid.pick(112, 100, 1.0)).toBe(1); // inside 13, outside the old 8
+    expect(grid.pick(116, 100, 1.0)).toBe(-1);
 
     // Miss far from any node
     expect(grid.pick(50, 50, 1.0)).toBe(-1);

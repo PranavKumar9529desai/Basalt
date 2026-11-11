@@ -45,6 +45,9 @@ export class ProgramSet {
   readonly uSceneAccent: WebGLUniformLocation | null;
   readonly uSceneRing: WebGLUniformLocation | null;
   readonly uSceneNodeSizeMult: WebGLUniformLocation | null;
+  readonly uSceneMaxPoint: WebGLUniformLocation | null;
+  /** Driver's maximum aliased point size in device px. */
+  readonly maxPointSize: number;
   readonly uEdgeRes: WebGLUniformLocation | null;
   readonly uEdgeScale: WebGLUniformLocation | null;
   readonly uEdgeOffset: WebGLUniformLocation | null;
@@ -62,6 +65,7 @@ export class ProgramSet {
   readonly uPickOffset: WebGLUniformLocation | null;
   readonly uPickDpr: WebGLUniformLocation | null;
   readonly uPickNodeSizeMult: WebGLUniformLocation | null;
+  readonly uPickMaxPoint: WebGLUniformLocation | null;
   readonly uScenePositions: WebGLUniformLocation | null;
   readonly uScenePositionsW: WebGLUniformLocation | null;
   readonly uPickPositions: WebGLUniformLocation | null;
@@ -147,6 +151,7 @@ export class ProgramSet {
     this.uScenePositions = gl.getUniformLocation(this.progScene, "uPositions");
     this.uScenePositionsW = gl.getUniformLocation(this.progScene, "uPositionsW");
     this.uSceneNodeSizeMult = gl.getUniformLocation(this.progScene, "uNodeSizeMult");
+    this.uSceneMaxPoint = gl.getUniformLocation(this.progScene, "uMaxPointCss");
     this.uEdgeRes = gl.getUniformLocation(this.progEdge, "uResolution");
     this.uEdgeScale = gl.getUniformLocation(this.progEdge, "uScale");
     this.uEdgeOffset = gl.getUniformLocation(this.progEdge, "uOffset");
@@ -167,6 +172,7 @@ export class ProgramSet {
     this.uPickPositions = gl.getUniformLocation(this.progPick, "uPositions");
     this.uPickPositionsW = gl.getUniformLocation(this.progPick, "uPositionsW");
     this.uPickNodeSizeMult = gl.getUniformLocation(this.progPick, "uNodeSizeMult");
+    this.uPickMaxPoint = gl.getUniformLocation(this.progPick, "uMaxPointCss");
     this.uArrowRes = gl.getUniformLocation(this.progArrows, "uResolution");
     this.uArrowScale = gl.getUniformLocation(this.progArrows, "uScale");
     this.uArrowOffset = gl.getUniformLocation(this.progArrows, "uOffset");
@@ -175,7 +181,11 @@ export class ProgramSet {
     this.uArrowNodeSizeMult = gl.getUniformLocation(this.progArrows, "uNodeSizeMult");
     this.uArrowPositions = gl.getUniformLocation(this.progArrows, "uPositions");
     this.uArrowPositionsW = gl.getUniformLocation(this.progArrows, "uPositionsW");
-
+    const pointRange = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as
+      | Float32Array
+      | null;
+    this.maxPointSize =
+      pointRange && pointRange.length > 1 ? Number(pointRange[1]) : 255;
   }
 
   dispose(gl: WebGL2RenderingContext): void {

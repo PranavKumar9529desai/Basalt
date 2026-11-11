@@ -127,7 +127,6 @@ export function initRebuild(ctx: EngineContext): void {
     const map = subset.map;
     ctx.activeMapRef.current = map;
     ctx.activeEdgesRef.current = subset.edges;
-    ctx.activeEdgeWeightsRef.current = subset.edgeWeights;
     ctx.edgeFlagsRef.current = new Float32Array(subset.edges.length / 2);
     ctx.edgeFlagsDirtyRef.current = true;
     ctx.activeAdjRef.current = subset.adj;
@@ -153,7 +152,6 @@ export function initRebuild(ctx: EngineContext): void {
     );
     renderer.setColors(buildColorArray(map, buildColorContext(ctx)));
     renderer.setEdges(subset.edges, subset.edges.length / 2);
-    renderer.setEdgeWeights(subset.edgeWeights);
     // Static per-edge hierarchy flag: 1 when either endpoint is a folder, so
     // the edge shader can push folder edges back behind note↔note links.
     const isFolderFull = ctx.isFolderRef.current;

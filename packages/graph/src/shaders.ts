@@ -31,7 +31,7 @@ const NODE_TO_CLIP = `
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  vec2 hull = 1.0 + 64.0 / uResolution;
+  vec2 hull = 1.0 + 512.0 / uResolution;
   if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
     gl_Position = ${CULL_POS};
   } else {
@@ -48,6 +48,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uNodeSizeMult;
+uniform float uMaxPointCss;
 layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 out vec3 vColor;
@@ -59,13 +60,13 @@ void main() {
   clip.y = -clip.y;
   // Cull nodes whose glyph cannot touch the viewport. Margin = max node
   // glyph extent in clip units (64 * dpr device px -> 64 / uResolution).
-  vec2 hull = 1.0 + 64.0 / uResolution;
+  vec2 hull = 1.0 + 512.0 / uResolution;
   if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
     gl_Position = ${CULL_POS};
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  float psize = ${NODE_PSIZE};
+  float psize = min(${NODE_PSIZE}, uMaxPointCss);
   gl_PointSize = psize * uDpr;
   vFlag = aFlag;
   vSize = psize;
@@ -113,7 +114,6 @@ void main() {
 export const VERT_EDGE = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aEndpoints; // ax, ay, bx, by (world space)
-layout(location = 2) in float aWeight;
 layout(location = 3) in float aEdgeFlag;
 layout(location = 4) in float aFolderEdge;
 uniform vec2 uResolution;
@@ -127,7 +127,6 @@ uniform float uLineSizeMult;
 // individual links and 180k alpha-blended quads at fit zoom cost more than a
 // whole simulation step.
 uniform float uEdgeKeep;
-out float vWeight;
 out float vEdgeFlag;
 out float vFolderEdge;
 void main() {
@@ -148,9 +147,10 @@ void main() {
     }
   }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  // Obsidian draws every link as one lineSizeMult-wide sprite; weight never
-  // changes thickness. Sub-pixel widths are allowed when the slider goes low.
-  float wpx = max(0.5, uDpr * uLineSizeMult);
+  // Obsidian draws every link as one lineSizeMult-wide sprite in CSS px
+  // (weight never changes thickness). The quad is built in CSS-space
+  // coordinates, so uDpr must not multiply the width again.
+  float wpx = max(0.5, uLineSizeMult);
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -170,7 +170,6 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  vWeight = aWeight;
   vEdgeFlag = aEdgeFlag;
   vFolderEdge = aFolderEdge;
 }`;
@@ -184,7 +183,6 @@ void main() {
 export const VERT_EDGE_TEX = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec2 aEdgeNodes; // nodeA, nodeB indices (instance)
-layout(location = 2) in float aWeight;
 layout(location = 3) in float aEdgeFlag;
 layout(location = 4) in float aFolderEdge;
 uniform vec2 uResolution;
@@ -196,7 +194,6 @@ uniform float uLineSizeMult;
 uniform float uEdgeKeep;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
-out float vWeight;
 out float vEdgeFlag;
 out float vFolderEdge;
 void main() {
@@ -223,9 +220,10 @@ void main() {
     }
   }
   vec2 n = len > 0.0 ? vec2(-dir.y, dir.x) / len : vec2(0.0, 1.0);
-  // Obsidian draws every link as one lineSizeMult-wide sprite; weight never
-  // changes thickness. Sub-pixel widths are allowed when the slider goes low.
-  float wpx = max(0.5, uDpr * uLineSizeMult);
+  // Obsidian draws every link as one lineSizeMult-wide sprite in CSS px
+  // (weight never changes thickness). The quad is built in CSS-space
+  // coordinates, so uDpr must not multiply the width again.
+  float wpx = max(0.5, uLineSizeMult);
   vec2 base = mix(sA, sB, (aCorner.x + 1.0) * 0.5);
   vec2 screen = base + n * (aCorner.y * wpx * 0.5);
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -245,14 +243,12 @@ void main() {
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
-  vWeight = aWeight;
   vEdgeFlag = aEdgeFlag;
   vFolderEdge = aFolderEdge;
 }`;
 
 export const FRAG_EDGE = `#version 300 es
 precision highp float;
-in float vWeight;
 in float vEdgeFlag;
 in float vFolderEdge;
 uniform float uHasHover;
@@ -264,15 +260,17 @@ uniform vec3 uEdgeAccent;
 uniform float uHoverInk;
 out vec4 frag;
 void main() {
-  // Obsidian's line alpha is a flat e$ = 0.2 (line colour alpha). On hover the
-  // links touching the highlighted node jump to the full accent; every other
-  // link stays at 0.2 — it does not recede further.
-  float a = 0.2;
+  // Obsidian: an edge stays at full line alpha at rest and when it touches the
+  // highlighted node; only unrelated edges recede to the 0.2 fade floor.
+  // Unrelated links recede to 0.2 while hovering; incident links use the accent.
+  float a = 1.0;
   vec3 col = uEdgeColor;
   if (uHasHover > 0.5) {
     if (vEdgeFlag > 0.5) {
       a = uHoverInk;
       col = uEdgeAccent;
+    } else {
+      a = 0.2;
     }
   }
   // hovered folder edges brighten relative to their own baseline.
@@ -360,6 +358,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uNodeSizeMult;
+uniform float uMaxPointCss;
 layout(location = 3) in float aSize;
 out float vId;
 out float vSize;
@@ -367,14 +366,14 @@ void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
-  vec2 hull = 1.0 + 64.0 / uResolution;
+  vec2 hull = 1.0 + 512.0 / uResolution;
   if (clip.x < -hull.x || clip.x > hull.x || clip.y < -hull.y || clip.y > hull.y) {
     gl_Position = ${CULL_POS};
   } else {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   // +6px hit padding so hover is forgiving on nodes without excessive overlap.
-  float psize = ${NODE_PSIZE};
+  float psize = min(${NODE_PSIZE}, uMaxPointCss);
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
   vSize = psize + 6.0;
@@ -720,6 +719,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uNodeSizeMult;
+uniform float uMaxPointCss;
 layout(location = 3) in float aSize;
 layout(location = 4) in float aFolder;
 uniform sampler2D uPositions;
@@ -729,7 +729,7 @@ out float vFlag;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = ${NODE_PSIZE};
+  float psize = min(${NODE_PSIZE}, uMaxPointCss);
   gl_PointSize = psize * uDpr;
   vColor = aColor;
   vFlag = aFlag;
@@ -742,6 +742,7 @@ uniform float uScale;
 uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uNodeSizeMult;
+uniform float uMaxPointCss;
 layout(location = 3) in float aSize;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
@@ -749,7 +750,7 @@ out float vId;
 out float vSize;
 void main() {
   ${NODE_TO_CLIP}
-  float psize = ${NODE_PSIZE};
+  float psize = min(${NODE_PSIZE}, uMaxPointCss);
   gl_PointSize = (psize + 6.0) * uDpr;
   vId = float(gl_VertexID);
   vSize = psize + 6.0;

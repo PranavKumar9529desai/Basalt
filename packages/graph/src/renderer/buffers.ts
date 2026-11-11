@@ -26,7 +26,6 @@ export class BufferSet {
   sizeBuf: WebGLBuffer;
   shapeBuf: WebGLBuffer;
   edgeEndpointsBuf: WebGLBuffer;
-  edgeWeightBuf: WebGLBuffer;
   edgeCornerBuf: WebGLBuffer;
   edgeFlagBuf!: WebGLBuffer;
   edgeFolderBuf!: WebGLBuffer;
@@ -92,7 +91,6 @@ export class BufferSet {
     this.sizeBuf = gl.createBuffer()!;
     this.shapeBuf = gl.createBuffer()!;
     this.edgeEndpointsBuf = gl.createBuffer()!;
-    this.edgeWeightBuf = gl.createBuffer()!;
     this.edgeCornerBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeCornerBuf);
     gl.bufferData(
@@ -187,11 +185,6 @@ export class BufferSet {
       0,
     );
     gl.vertexAttribDivisor(1, 1);
-    // Per-instance connection weight (drives thickness + opacity).
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeWeightBuf);
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
-    gl.vertexAttribDivisor(2, 1);
     // Per-instance hover flag: 1 when this edge touches the hovered node.
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeFlagBuf);
     gl.enableVertexAttribArray(3);
@@ -381,14 +374,6 @@ export class BufferSet {
     }
   }
 
-  setEdgeWeights(weights: Float32Array): void {
-    if (this.edgeCount > 0) {
-      const gl = this.gl;
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeWeightBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, weights, gl.STATIC_DRAW);
-    }
-  }
-
   /** CPU-gather fallback: expand edge pairs into endpoint positions each frame. */
   private updateEdgeEndpoints(positions: Float32Array): void {
     const n = this.edgeCount;
@@ -438,7 +423,6 @@ export class BufferSet {
     gl.deleteBuffer(this.sizeBuf);
     gl.deleteBuffer(this.shapeBuf);
     gl.deleteBuffer(this.edgeEndpointsBuf);
-    gl.deleteBuffer(this.edgeWeightBuf);
     gl.deleteBuffer(this.edgeCornerBuf);
     gl.deleteBuffer(this.edgeFlagBuf);
     gl.deleteBuffer(this.edgeFolderBuf);

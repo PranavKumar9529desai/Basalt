@@ -251,17 +251,22 @@ pub fn build_graph_snapshot(
     // `iter_tag_nodes` walks a HashSet, so sort by the tag string: node order is
     // part of the graph identity (the renderer's layout cache hashes it), and a
     // per-process hash seed must not change it.
-    let carried_tags: HashSet<String> = nodes
-        .iter()
-        .flat_map(|node| node.tags.iter().cloned())
-        .collect();
-    let mut tag_nodes: Vec<(String, NodeId)> = vault
-        .graph
-        .iter_tag_nodes()
-        .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag.clone(), id)))
-        .filter(|(tag, _)| carried_tags.contains(tag.trim_start_matches('#')))
-        .collect();
-    tag_nodes.sort_by(|a, b| a.0.cmp(&b.0));
+    let tag_nodes: Vec<(String, NodeId)> = {
+        let carried: HashSet<&str> = nodes
+            .iter()
+            .flat_map(|node| node.tags.iter().map(String::as_str))
+            .collect();
+        let mut ids: Vec<(&str, NodeId)> = vault
+            .graph
+            .iter_tag_nodes()
+            .filter_map(|id| vault.arena.get_string(id).map(|tag| (tag.as_str(), id)))
+            .filter(|(tag, _)| carried.contains(tag.trim_start_matches('#')))
+            .collect();
+        ids.sort_by(|a, b| a.0.cmp(b.0));
+        ids.into_iter()
+            .map(|(tag, id)| (tag.to_string(), id))
+            .collect()
+    };
     for (tag_str, tag_id) in tag_nodes {
         let idx = nodes.len() as u32;
         dense.insert(tag_id, idx);

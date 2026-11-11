@@ -131,9 +131,9 @@ describe("drawOverlayLabels", () => {
     };
 
     // Warm the fade toward 1 for every label.
-    for (let frame = 0; frame < 40; frame++) drawOverlayLabels(ctx, opts);
+    for (let frame = 0; frame < 80; frame++) drawOverlayLabels(ctx, opts);
     // Now hover node 0: unrelated node 2 eases to 0.2, node 1 stays 1.
-    for (let frame = 0; frame < 40; frame++) drawOverlayLabels(ctx, opts);
+    for (let frame = 0; frame < 80; frame++) drawOverlayLabels(ctx, opts);
 
     expect(motions.get(0)!.fade).toBeCloseTo(1, 2);
     expect(motions.get(1)!.fade).toBeCloseTo(1, 2);

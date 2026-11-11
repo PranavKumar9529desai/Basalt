@@ -8,7 +8,7 @@
 //! (renderer.pickNode), so there is no CPU spatial structure to maintain.
 
 import type { EngineContext } from "./context";
-import { drawOverlayLabels } from "../../lib/labels";
+import { drawOverlayLabels, labelTextAlpha } from "../../lib/labels";
 import { emitGraphFrame } from "../../lib/benchState";
 import {
   ARROW_EDGE_CAP,
@@ -53,6 +53,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   // Obsidian eases each label's fade and focused offset across frames; the
   // state survives rebuilds so hover/zoom do not snap.
   const labelMotions = new Map<number, LabelMotion>();
+  const wrapCache = new Map<string, string[]>();
+  let lastPaths: string[] | null = null;
   // Resolution is halved while a LARGE layout converges and restored the frame
   // it settles. Below the threshold the frame is not fill-bound, so the trade
   // buys no frames and only blurs a graph the user is already reading.
@@ -145,6 +147,13 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     // Only redraw when something changed: a new sim frame, camera move,
     // hover, resize, or rebuild.
     if (count === 0 || !ctx.dirtyRef.current) return;
+    if (lastPaths !== ctx.pathsRef.current) {
+      // Full-graph indices are only meaningful for one snapshot; stale motion
+      // and wrap entries would attach to a different note after a reload.
+      lastPaths = ctx.pathsRef.current;
+      labelMotions.clear();
+      wrapCache.clear();
+    }
 
     if (!ctx.viewRef.current.placed) open(ctx);
     const v = ctx.viewRef.current;
@@ -152,7 +161,8 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     const hovered = ctx.hoverRef.current >= 0;
     const isDragging = ctx.dragRef.current !== null;
     const labelsActive =
-      (hovered || count < LABEL_CAP) &&
+      (hovered ||
+        labelTextAlpha(v.scale, ctx.controls.current.textFadeMult) > 0.001) &&
       shouldSyncLivePositions(
         v.scale,
         ctx.controls.current.textFadeMult,
@@ -170,9 +180,13 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     //    so 2D overlay labels stay locked to their moving nodes and spring-connected
     //    neighbors in real time without lag.
     const isZoomedInForLabels = v.scale >= LABEL_MIN_SCALE || hovered;
+    // A full 25k readback every frame is too expensive; labels still track the
+    // layout at ~7 fps while it converges, then land exactly on settle.
+    const liveReadInterval = count > LABEL_CAP ? 150 : 16;
     const canReadLivePositions =
       isZoomedInForLabels &&
-      (now - lastCpuReadAt > 16 || (sim?.settled && !lastReadSettled));
+      (now - lastCpuReadAt > liveReadInterval ||
+        (sim?.settled && !lastReadSettled));
     if (sim?.ready && !sim.settled && labelsActive && canReadLivePositions) {
       const positions = sim.readPositions();
       lastCpuReadAt = now;
@@ -246,8 +260,9 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     // Obsidian: every label in the viewport is drawn, faded by the zoom
     // octave; the hovered node's label is pinned and its neighbours stay
     // readable while unrelated labels ease to the 0.2 floor.
+    let labelsNeedFrame = false;
     if (labelCtx) {
-      drawOverlayLabels(labelCtx, {
+      labelsNeedFrame = drawOverlayLabels(labelCtx, {
         canvasW: glCanvas?.clientWidth || 800,
         canvasH: glCanvas?.clientHeight || 600,
         positions: p,
@@ -259,6 +274,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
             ? ctx.activeAdjRef.current[ctx.hoverRef.current]
             : null,
         motions: labelMotions,
+        wrapCache,
         project: (wx, wy) => project(ctx, wx, wy),
         unproject: (sx, sy) => toWorld(sx, sy, v),
         spatialGrid: ctx.spatialGridRef.current,
@@ -271,7 +287,9 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         sizes: ctx.sizesRef.current,
       });
     }
-    ctx.dirtyRef.current = false;
+    // Keep painting while labels ease their fade/focus offset; otherwise a
+    // settled graph would freeze them at the first easing step.
+    ctx.dirtyRef.current = labelsNeedFrame;
   };
 
   const draw = () => {

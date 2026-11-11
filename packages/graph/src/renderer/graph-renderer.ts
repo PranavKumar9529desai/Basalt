@@ -117,10 +117,6 @@ export class GraphRenderer {
     this.buffers.setEdges(edges, edgeCount);
   }
 
-  setEdgeWeights(weights: Float32Array): void {
-    this.buffers.setEdgeWeights(weights);
-  }
-
   setArrows(arrows: Float32Array): void {
     this.buffers.setArrows(arrows);
   }

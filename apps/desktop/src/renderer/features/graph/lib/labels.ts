@@ -1,4 +1,4 @@
-import { basename, isMarkdownPath } from "@workspace/ui";
+import { basenameWithoutMd } from "@workspace/ui";
 import type { LabelMotion } from "../types";
 
 /** Obsidian's `PIXI.TextStyle` font stack (`entry.js:147521`). */
@@ -8,13 +8,17 @@ const FONT_STACK =
 /** Obsidian wraps labels at 300 style px (`wordWrapWidth`). */
 const LABEL_WRAP_PX = 300;
 /** `t$(current, target, 0.85)` keeps 85% of the gap: 15% per 60 Hz frame. */
-const EASE_STEP = 0.15;
+const EASE_STEP = 0.1;
 /** Obsidian's unrelated-node fade floor (`e$`). */
 const HOVER_FADE = 0.2;
 /** Focused-label screen offset (`moveText` target). */
 const FOCUS_MOVE_PX = 15;
-const CULL_MARGIN_TOP = 20;
-const CULL_MARGIN_BOTTOM = 200;
+// Obsidian culls a label with a 600x200 box that starts at the node and
+// extends downward, so nodes above the viewport still contribute labels that
+// fall into it; the top margin covers that drop.
+const CULL_MARGIN_TOP = 220;
+const CULL_MARGIN_BOTTOM = 20;
+const MAX_WRAP_CACHE = 20000;
 
 export interface OverlayLabelsOptions {
   canvasW: number;
@@ -30,6 +34,8 @@ export interface OverlayLabelsOptions {
   neighbors: readonly number[] | null;
   /** Per-full-index fade/move state, eased across frames like Obsidian's Text. */
   motions: Map<number, LabelMotion>;
+  /** Wrapped-label cache keyed by `full\u0001fontSize`; owned by the draw loop. */
+  wrapCache?: Map<string, string[]>;
   project: (wx: number, wy: number) => [number, number];
   isTag: boolean[];
   paths: string[];
@@ -45,15 +51,21 @@ export interface OverlayLabelsOptions {
   };
 }
 
+/** Obsidian's zoom-octave text fade (`setScale` -> `textAlpha`). */
+export function labelTextAlpha(scale: number, fadeMult = 0): number {
+  return Math.max(
+    0,
+    Math.min(1, Math.log2(Math.max(scale, 0.0001)) + 1.0 - fadeMult),
+  );
+}
+
 /**
  * Obsidian's `Vl(id)`: basename, and a final `.md` is stripped. Attachments and
  * canvas files keep their extension; tags get their `#` back (the snapshot
  * stores the tag without it).
  */
 export function labelText(path: string, isTag: boolean): string {
-  if (isTag) return `#${path}`;
-  const base = basename(path);
-  return isMarkdownPath(path) ? base.replace(/\.md$/i, "") : base;
+  return isTag ? `#${path}` : basenameWithoutMd(path);
 }
 
 /** Greedy word wrap; an unbreakable token is split at the width boundary. */
@@ -109,7 +121,7 @@ export function wrapLabel(
 export function drawOverlayLabels(
   ctx: CanvasRenderingContext2D,
   opts: OverlayLabelsOptions,
-): void {
+): boolean {
   const {
     canvasW,
     canvasH,
@@ -127,12 +139,12 @@ export function drawOverlayLabels(
   } = opts;
 
   ctx.clearRect(0, 0, canvasW, canvasH);
-  if (count === 0) return;
-  const textAlpha = Math.max(
-    0,
-    Math.min(1, Math.log2(scale) + 1.0 - (opts.textFadeMult ?? 0)),
-  );
-  if (textAlpha <= 0.001 && hoverIndex < 0) return;
+  if (count === 0) return false;
+  const textAlpha = labelTextAlpha(scale, opts.textFadeMult ?? 0);
+  if (textAlpha <= 0.001 && hoverIndex < 0) {
+    // Nothing is visible and nothing is easing in; no extra frame is owed.
+    return false;
+  }
 
   const hoverMode = hoverIndex >= 0;
   const neighborSet = hoverMode && neighbors ? new Set(neighbors) : null;
@@ -167,6 +179,7 @@ export function drawOverlayLabels(
   // Obsidian owns exactly one Text per node id; duplicate subset entries must
   // not draw a second copy.
   const drawn = new Set<number>();
+  let needsFrame = false;
 
   for (const i of visible) {
     if (i < 0 || i >= count) continue;
@@ -181,25 +194,51 @@ export function drawOverlayLabels(
       motion = { fade: 0, move: 0 };
       motions.set(full, motion);
     }
+    // Obsidian snaps `moveText` while the Text is hidden (`v ? t$(l, b) : b`)
+    // and only eases it once the label is on screen.
+    const wasVisible = motion.fade > 0.001;
     motion.fade += (targetFade - motion.fade) * EASE_STEP;
-    motion.move += (targetMove - motion.move) * EASE_STEP;
+    if (wasVisible) {
+      motion.move += (targetMove - motion.move) * EASE_STEP;
+    } else {
+      motion.move = targetMove;
+    }
+    if (
+      Math.abs(targetFade - motion.fade) > 0.001 ||
+      Math.abs(targetMove - motion.move) > 0.01
+    ) {
+      needsFrame = true;
+    }
 
     const alpha = focused ? 1 : textAlpha * motion.fade;
     if (alpha <= 0.001) continue;
 
     const size = (opts.sizes ? opts.sizes[i] ?? 8 : 8) * mult;
     const pinned = focused && scale < 1;
+    // Obsidian pins the Text *scale* when focused, but the vertical offset
+    // always uses `(c + 5) * sqrt(1/scale)` (screen `(size + 5) * sqrt(scale)`).
     const fontScale = pinned ? 1 : zoom;
     const fontSize = (14 + size / 4) * fontScale;
     const [px, py] = project(positions[i * 2], positions[i * 2 + 1]);
-    const top = py + (size + 5) * fontScale + motion.move;
+    const top = py + (size + 5) * zoom + motion.move;
 
     ctx.font = `${fontSize}px ${FONT_STACK}`;
-    const lines = wrapLabel(
-      (text) => ctx.measureText(text).width,
-      labelText(paths[full] ?? "", isTag[full] ?? false),
-      LABEL_WRAP_PX * fontScale,
-    );
+    let lines: string[];
+    const cacheKey = `${full}\u0001${fontSize.toFixed(1)}`;
+    const cached = opts.wrapCache?.get(cacheKey);
+    if (cached) {
+      lines = cached;
+    } else {
+      lines = wrapLabel(
+        (text) => ctx.measureText(text).width,
+        labelText(paths[full] ?? "", isTag[full] ?? false),
+        LABEL_WRAP_PX * fontScale,
+      );
+      if (opts.wrapCache) {
+        if (opts.wrapCache.size > MAX_WRAP_CACHE) opts.wrapCache.clear();
+        opts.wrapCache.set(cacheKey, lines);
+      }
+    }
     ctx.globalAlpha = alpha;
     for (let line = 0; line < lines.length; line++) {
       ctx.fillText(lines[line], px, top + line * fontSize);
@@ -207,4 +246,5 @@ export function drawOverlayLabels(
     drawn.add(full);
   }
   ctx.globalAlpha = 1;
+  return needsFrame;
 }

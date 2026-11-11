@@ -249,10 +249,6 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   lines.push("  --input: var(--sat-layout-border);");
   lines.push("  --ring: var(--sat-accent-fill);");
   lines.push("  --radius: var(--sat-radius-md);");
-  lines.push("  --sat-graph-node-focused: var(--sat-accent-primary);");
-  lines.push("  --sat-graph-tag: var(--sat-state-success);");
-  lines.push("  --sat-graph-attachment: var(--sat-state-warning);");
-  lines.push("  --sat-graph-unresolved: var(--sat-text-faint);");
   lines.push("}");
   // Before the per-theme blocks: on equal specificity the later theme override
   // must win, and a token that is itself an alias would otherwise be reset to

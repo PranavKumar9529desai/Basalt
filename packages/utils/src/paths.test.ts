@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   basename,
+  basenameWithoutMd,
   dirname,
   extensionOf,
   migrateLegacyVaultPath,
@@ -52,7 +53,17 @@ describe("paths utility", () => {
     });
   });
 
-  describe("stemOf", () => {
+  describe("basenameWithoutMd", () => {
+  it("strips only a final .md and keeps other extensions", () => {
+    expect(basenameWithoutMd("DSA/Binary Search.md")).toBe("Binary Search");
+    expect(basenameWithoutMd("board.canvas")).toBe("board.canvas");
+    expect(basenameWithoutMd("sketch.excalidraw.md")).toBe("sketch.excalidraw");
+    expect(basenameWithoutMd("image.PNG")).toBe("image.PNG");
+    expect(basenameWithoutMd(".md")).toBe(".md");
+  });
+});
+
+describe("stemOf", () => {
     it("strips .md extension", () => {
       expect(stemOf("folder/subfolder/meeting.md")).toBe("meeting");
     });

@@ -110,7 +110,6 @@ export interface EngineContext {
   // Active (visible) subset, recomputed by rebuild.
   activeMapRef: Ref<number[]>;
   activeEdgesRef: Ref<Uint32Array>;
-  activeEdgeWeightsRef: Ref<Float32Array>;
   activeAdjRef: Ref<number[][]>;
   activeEdgeAdjRef: Ref<number[][]>;
   spatialGridRef: Ref<SpatialGrid>;
@@ -210,7 +209,6 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   // Active (visible) subset, recomputed by `rebuild`.
   const activeMapRef = useRef<number[]>([]);
   const activeEdgesRef = useRef<Uint32Array>(new Uint32Array(0));
-  const activeEdgeWeightsRef = useRef<Float32Array>(new Float32Array(0));
   const activeAdjRef = useRef<number[][]>([]);
   const activeEdgeAdjRef = useRef<number[][]>([]);
   const spatialGridRef = useRef<SpatialGrid>(new SpatialGrid());
@@ -286,7 +284,6 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     syntheticRef,
     activeMapRef,
     activeEdgesRef,
-    activeEdgeWeightsRef,
     activeAdjRef,
     activeEdgeAdjRef,
     spatialGridRef,

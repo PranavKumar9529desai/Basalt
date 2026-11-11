@@ -105,7 +105,6 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.isTagRef.current = [];
       ctx.activeMapRef.current = [];
       ctx.activeEdgesRef.current = new Uint32Array(0);
-      ctx.activeEdgeWeightsRef.current = new Float32Array(0);
       ctx.activeAdjRef.current = [];
       ctx.setError(err instanceof Error ? err.message : String(err));
       emitGraphError(err instanceof Error ? err.message : String(err));

@@ -10,6 +10,7 @@
 
 export {
   basename,
+  basenameWithoutMd,
   dirname,
   extensionOf,
   migrateLegacyVaultPath,

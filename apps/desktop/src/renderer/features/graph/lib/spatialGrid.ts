@@ -125,12 +125,13 @@ export class SpatialGrid {
           const dy = wy - ny;
           const distSq = dx * dx + dy * dy;
 
-          // Node drawn size clamped in CSS px, plus hit padding (+6px)
-          const baseSize = sizes ? sizes[nodeIdx] : 5.2;
+          // `sizes` is Obsidian's getSize() radius; the drawn diameter is
+          // 2 * radius * sqrt(scale). Add the +6px forgiving pad.
+          const baseSize = sizes ? sizes[nodeIdx] : 8;
           const pxDiameter =
-            Math.min(
-              45,
-              Math.max(2.5, baseSize * Math.sqrt(Math.max(scale, 0.001)) * nodeSizeMult),
+            Math.max(
+              2.5,
+              2 * baseSize * Math.sqrt(Math.max(scale, 0.001)) * nodeSizeMult,
             ) + 6;
           const hitRadiusWorld = (pxDiameter * 0.5) / scale;
           const hitRadiusSq = hitRadiusWorld * hitRadiusWorld;

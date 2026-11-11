@@ -74,13 +74,15 @@
   },
   "graph": {
     "background": "var(--sat-editor-background)",
-    "node": "var(--sat-accent-primary)",
-    "tag": "var(--sat-accent-primary)",
-    "attachment": "var(--sat-text-muted)",
-    "edge": "var(--sat-text-muted)",
+    "node": "var(--sat-text-muted)",
+    "nodeFocused": "var(--sat-accent-primary)",
+    "tag": "var(--sat-state-success)",
+    "attachment": "var(--sat-state-warning)",
+    "unresolved": "var(--sat-text-faint)",
+    "edge": "var(--sat-layout-border)",
     "label": "var(--sat-text-primary)",
     "hoverFill": "var(--sat-accent-primary)",
-    "hoverRing": "var(--sat-text-primary)"
+    "hoverRing": "var(--sat-graph-node-focused)"
   },
   "excalidraw": {
     "primary": "{accent.primary}",

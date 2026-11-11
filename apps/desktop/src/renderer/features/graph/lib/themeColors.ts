@@ -15,8 +15,10 @@ export interface ThemeColors {
   tagFill: [number, number, number];
   edge: [number, number, number];
   label: string;
-  /** Canvas background as CSS, for label halos. */
+  /** Canvas background as CSS. */
   background: string;
+  /** Canvas background as RGB, for the unresolved 50% composite. */
+  backgroundRgb: [number, number, number];
   /** True when that background is light; the graph spends less ink there. */
   light: boolean;
   hoverFill: [number, number, number];
@@ -39,6 +41,7 @@ export const FALLBACK_COLORS: ThemeColors = {
   edge: [0.45, 0.49, 0.58],
   label: "#c9d1d9",
   background: "#101514",
+  backgroundRgb: [0.06, 0.08, 0.08],
   light: false,
   hoverFill: [0.3, 0.76, 1],
   hoverRing: [0.9, 0.93, 0.95],
@@ -81,8 +84,8 @@ export function readThemeColors(): ThemeColors {
   };
   const colors: ThemeColors = {
     note: resolve("--sat-graph-node", "#8a8f9e"),
-    attachment: resolve("--sat-graph-attachment", "#8a8f9e"),
-    unresolved: resolve("--sat-graph-unresolved", "#64748b"),
+    attachment: resolve("--sat-graph-attachment", "#f59e0b"),
+    unresolved: resolve("--sat-graph-unresolved", "#636876"),
     focused: resolve("--sat-graph-node-focused", "#8a8f9e"),
     tag: [
       resolve("--sat-accent-fill", "#4cc2ff"),
@@ -92,13 +95,14 @@ export function readThemeColors(): ThemeColors {
       resolve("--sat-state-info", "#58a6ff"),
       resolve("--sat-text-primary", "#e6edf3"),
     ],
-    tagFill: resolve("--sat-graph-tag", "#8a8f9e"),
+    tagFill: resolve("--sat-graph-tag", "#22c55e"),
     edge: resolve("--sat-graph-edge", "#64748b"),
     label: resolveCss("--sat-graph-label", "#e6edf3"),
     background: resolveCss("--sat-graph-background", "#101514"),
+    backgroundRgb: resolve("--sat-graph-background", "#101514"),
     light: luminance(resolve("--sat-graph-background", "#101514")) > 0.5,
     hoverFill: resolve("--sat-graph-hover-fill", "#4cc2ff"),
-    hoverRing: resolve("--sat-graph-hover-ring", "#e6edf3"),
+    hoverRing: resolve("--sat-graph-hover-ring", "#ff6a00"),
   };
   probe.parentNode?.removeChild(probe);
   return colors;
@@ -137,7 +141,17 @@ function colorFor(full: number, ctx: ColorContext): [number, number, number] {
   // green tag role, unresolved links the faint role, attachments the yellow
   // role. The "single" mode below only unifies note-like nodes.
   if (ctx.isTag[full]) return tc.tagFill;
-  if (ctx.isUnresolved?.[full]) return tc.unresolved;
+  if (ctx.isUnresolved?.[full]) {
+    // Obsidian's color-fill-unresolved carries opacity 0.5; the colour buffer
+    // is RGB-only, so composite it over the canvas background here.
+    const f = tc.unresolved;
+    const bg = tc.backgroundRgb;
+    return [
+      f[0] * 0.5 + bg[0] * 0.5,
+      f[1] * 0.5 + bg[1] * 0.5,
+      f[2] * 0.5 + bg[2] * 0.5,
+    ];
+  }
   if (ctx.attach[full]) return tc.attachment;
   const mode = ctx.mode;
   if (ctx.isFolder[full]) {

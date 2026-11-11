@@ -66,12 +66,14 @@ export function buildArrows(
     dy /= len;
     const px = -dy;
     const py = dx;
+    // `sizes` is the node radius (Obsidian getSize); the tip offset is that
+    // radius in screen px, not half of it.
     const targetRadius = sizes && v < sizes.length ? sizes[v] : 8;
-    const screenR = Math.min(
-      45,
-      Math.max(2.5, targetRadius * Math.sqrt(Math.max(scale, 0.0001)) * nodeSizeMult),
+    const screenR = Math.max(
+      2.5,
+      targetRadius * Math.sqrt(Math.max(scale, 0.0001)) * nodeSizeMult,
     );
-    const r = (screenR * 0.5 + 1) / scale;
+    const r = (screenR + 1) / scale;
     const w = Math.max(1.5, 3.5 / scale);
     const tx = vx - dx * r;
     const ty = vy - dy * r;

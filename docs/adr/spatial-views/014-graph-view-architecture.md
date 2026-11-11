@@ -272,20 +272,23 @@ code is the reference:
   Folder edges and folder nodes are Basalt-only; they are excluded from
   note/tag importance, and a folder sizes by its direct note children.
 - **Colour.** Obsidian's type roles apply in every mode: tags use the green
-  tag role, attachments the yellow role, unresolved links the faint role, and
-  the hover ring uses the focused/accent role. The "single" color mode only
+  tag role, attachments the yellow role, unresolved links the faint role
+  (composited at 50% over the canvas, matching Obsidian's opacity), and the
+  hover ring uses the focused/accent role. The "single" color mode only
   unifies note-like nodes.
 - **Links.** One `lineSizeMult`-wide line per edge (weight does not change
-  thickness), alpha `0.2`; on hover the edges touching the highlighted node
-  switch to the accent colour, unrelated edges stay at `0.2` (they do not
-  recede further).
+  thickness) at full line alpha; on hover only the edges **not** touching the
+  highlighted node recede to `0.2`, while its own links switch to the accent.
 - **Labels.** One Text per node, no halo. Font `14 + size/4`, the recovered
   font stack, 300 px wrap, rasterized at resolution 2. `textAlpha` fades labels
   in from scale 0.5; there is no overlap culling or label cap — density comes
-  from the fade. On hover unrelated labels ease to the `0.2` floor while the
-  highlighted node's label is pinned, eased 15 px down, alpha 1. Labels show
-  the basename with a final `.md` stripped (attachments keep their extension);
-  tags render with `#`.
+  from the fade, and a node's label is culled only when its 600×200 downward
+  box misses the viewport. On hover unrelated labels ease to the `0.2` floor
+  (10% per frame, like `t$`), while the highlighted node's label is pinned,
+  eased 15 px down, alpha 1; the vertical offset always uses
+  `(size + 5) * sqrt(scale)`, only the Text scale pins. Labels show the basename
+  with a final `.md` stripped (attachments keep their extension); tags render
+  with `#`.
 
 The kept divergence is **folder nodes**: Obsidian's graph has no folder type.
 They remain for Basalt's file-tree navigation, use the note treatment, and do

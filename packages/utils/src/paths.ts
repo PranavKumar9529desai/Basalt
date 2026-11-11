@@ -142,6 +142,20 @@ function hasLeafExtension(path: string, kind: ExtensionLeafKind): boolean {
   return LEAF_EXTENSIONS[kind].some((ext) => lower.endsWith(ext.toLowerCase()));
 }
 
+/**
+ * Obsidian graph label: the basename with a final `.md` removed. Unlike
+ * `stemOf`, only `.md` is stripped — canvas, drawing and attachment files keep
+ * their extension, and `.markdown` is not an Obsidian note extension.
+ *
+ * @example
+ * basenameWithoutMd("DSA/Binary Search.md") // "Binary Search"
+ * basenameWithoutMd("board.canvas")         // "board.canvas"
+ */
+export function basenameWithoutMd(path: string): string {
+  const base = basename(path);
+  return base.length > 3 && /\.md$/i.test(base) ? base.slice(0, -3) : base;
+}
+
 /** True when the path ends with a Markdown extension (`.md`, `.markdown`). */
 export function isMarkdownPath(path: string): boolean {
   return hasLeafExtension(path, "markdown");

@@ -203,6 +203,11 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uPickScale, v.scale);
     gl.uniform2f(this.progs.uPickOffset, v.ox, v.oy);
     gl.uniform1f(this.progs.uPickDpr, this.dpr);
+    if (this.progs.uPickMaxPoint)
+      gl.uniform1f(
+        this.progs.uPickMaxPoint,
+        Math.max(1, this.progs.maxPointSize / this.dpr - 6),
+      );
     if (this.progs.uPickNodeSizeMult)
       gl.uniform1f(this.progs.uPickNodeSizeMult, this.nodeSizeMult);
     this.buffers.refreshSimTexture();
@@ -331,6 +336,11 @@ export class FrameRenderer {
     gl.uniform1f(this.progs.uSceneScale, v.scale);
     gl.uniform2f(this.progs.uSceneOffset, v.ox, v.oy);
     gl.uniform1f(this.progs.uSceneDpr, this.dpr);
+    if (this.progs.uSceneMaxPoint)
+      gl.uniform1f(
+        this.progs.uSceneMaxPoint,
+        this.progs.maxPointSize / this.dpr,
+      );
     gl.uniform1f(this.progs.uSceneHasHover, this.hasHover ? 1 : 0);
     gl.uniform3fv(this.progs.uSceneAccent, this.hoverAccent);
     gl.uniform3fv(this.progs.uSceneRing, this.hoverRing);
