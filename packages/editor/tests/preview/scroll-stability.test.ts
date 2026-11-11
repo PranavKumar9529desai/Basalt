@@ -16,14 +16,14 @@ import {
 } from "../../src/preview/live-preview";
 import type { PreviewBuild } from "../../src/preview/collector";
 import { EmbedMediaWidget } from "../../src/input/embed-media";
-import { DqlResultWidget } from "../../src/block-widgets/dql-widget";
+import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
+import type { BlockSource } from "../../src/block-widgets/registry";
 
 function build(overrides: Partial<PreviewBuild> = {}): PreviewBuild {
   return {
     decorations: Decoration.none,
     atomicRanges: Decoration.none,
     codeBlockRanges: [],
-    widgetModels: {},
     window: { from: 100, to: 900 },
     hasFocus: false,
     mode: "window",
@@ -159,8 +159,17 @@ describe("withinRequestedBand", () => {
 
 describe("pre-mount height estimates", () => {
   it("gives a query block a box before its results exist", () => {
-    const widget = new DqlResultWidget("task where done", undefined, undefined);
-    expect(widget.estimatedHeight).toBeGreaterThan(0);
+    const text = '```dql\nTABLE FROM "docs"\n```';
+    const source: BlockSource = {
+      text,
+      body: 'TABLE FROM "docs"',
+      info: "dql",
+      from: 0,
+      to: text.length,
+      mode: "live",
+      raw: false,
+    };
+    expect(dqlBlockSpec.height(source)).toBeGreaterThan(0);
   });
 
   it("gives an image embed a box before the file decodes", () => {

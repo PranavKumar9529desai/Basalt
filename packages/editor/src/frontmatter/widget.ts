@@ -1,4 +1,3 @@
-import { WidgetType, type EditorView } from "@codemirror/view";
 import type {
   FrontmatterEditFn,
   FrontmatterEntry,
@@ -8,8 +7,8 @@ import type {
 } from "../types";
 import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
-import { frontmatterValuesEqual, isNullValue } from "./utils";
-import { rebuildStats } from "../perf/rebuild-stats";
+import { isNullValue } from "./utils";
+import { internalBlockView, type BlockUi } from "../block-widgets/registry";
 
 /** Render `text`, tinting the first query match like the editor completion. */
 function appendMatchedSuggestion(
@@ -36,65 +35,28 @@ function appendMatchedSuggestion(
  * through the injected `edit` callback; the model re-parses and the widget
  * re-renders.
  */
-export class FrontmatterWidget extends WidgetType {
-  private view: EditorView | undefined;
+class FrontmatterPanel {
+  private readonly view;
 
   constructor(
     readonly model: FrontmatterModel,
-    readonly edit: FrontmatterEditFn,
-    readonly fetch: FrontmatterFetch = {},
+    readonly edit: FrontmatterEditFn | undefined,
+    readonly fetch: FrontmatterFetch | undefined,
+    ui: BlockUi<unknown>,
   ) {
-    super();
-  }
-  get estimatedHeight(): number {
-    const count = this.model?.entries?.length ?? 1;
-    return Math.max(64, 40 + count * 32);
+    this.view = internalBlockView(ui);
   }
 
-  /** Dispatch a frontmatter edit through the view captured at toDOM. No-ops
-   * safely if toDOM hasn't run (defensive; the widget is only visible once a
-   * view exists). */
+  /** Dispatch a surgical span edit through the owning view. */
   private editWith(
     key: string,
     value?: FrontmatterValue,
     newKey?: string,
   ): void {
-    const v = this.view;
-    if (!v) return;
-    this.edit(v, key, value, newKey);
+    this.edit?.(this.view, key, value, newKey);
   }
 
-  /** Reuse the DOM only when the rendered model is identical, so unrelated
-   * async refreshes don't blow away focus mid-edit. Compares only the fields
-   * that drive rendering (avoids a full-document JSON.stringify per update). */
-  eq(other: FrontmatterWidget): boolean {
-    const a = this.model.entries;
-    const b = other.model.entries;
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      if (a[i].key !== b[i].key) return false;
-      if (!frontmatterValuesEqual(a[i].value, b[i].value)) return false;
-      const as = a[i].valueSpan;
-      const bs = b[i].valueSpan;
-      if (as.start !== bs.start || as.end !== bs.end) return false;
-      const aks = a[i].keySpan;
-      const bks = b[i].keySpan;
-      if (aks.start !== bks.start || aks.end !== bks.end) return false;
-    }
-    return true;
-  }
-
-  /** Let the browser handle all events over the widget (typing, clicks). */
-  ignoreEvent(): boolean {
-    return true;
-  }
-
-  toDOM(_view: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
-    // The edit callback is view-bound here — never a module-global "active
-    // editor" (ADR-015 rule 10): widget DOM events happen outside CM's update
-    // cycle, so dispatching through the owning view is safe and per-pane.
-    this.view = _view;
+  element(): HTMLElement {
     const root = document.createElement("div");
     root.className = "cm-frontmatter-properties";
 
@@ -276,18 +238,17 @@ export class FrontmatterWidget extends WidgetType {
       suggestions.hidden = true;
       // Autocomplete is a host call (a vault `invoke` per keystroke), so it
       // is debounced and generation-guarded: a slow early response must not
-      // overwrite the list for what the user has since typed. Same shape as
-      // TaskQueryWidget.fetchGen (block-widgets/task-query-widget.ts).
+      // overwrite the list for what the user has since typed.
       let gen = 0;
       let debounce: number | undefined;
       const populate = async () => {
         const mine = ++gen;
         const prefix = add.value.trim().replace(/^#/, "");
         const tags =
-          key === "tags" ? await this.fetch.onFetchTags?.(prefix) : undefined;
+          key === "tags" ? await this.fetch?.onFetchTags?.(prefix) : undefined;
         const links =
           key === "aliases"
-            ? await this.fetch.onFetchLinks?.(add.value)
+            ? await this.fetch?.onFetchLinks?.(add.value)
             : undefined;
         if (mine !== gen) return; // superseded by a newer keystroke
         const opts: string[] =
@@ -396,4 +357,14 @@ export class FrontmatterWidget extends WidgetType {
     row.append(action, editor);
     return row;
   }
+}
+
+/** Build the Properties panel DOM for a parsed model. The kernel owns the
+ *  widget lifecycle; this only produces the element. */
+export function mountFrontmatter(
+  model: FrontmatterModel,
+  deps: { edit?: FrontmatterEditFn; fetch?: FrontmatterFetch },
+  ui: BlockUi<unknown>,
+): HTMLElement {
+  return new FrontmatterPanel(model, deps.edit, deps.fetch, ui).element();
 }

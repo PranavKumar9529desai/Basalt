@@ -1,0 +1,221 @@
+/**
+ * Block-widget probing and arbitration: turn a syntax node into a
+ * `BlockProbe`, let the first claiming spec consume it, and emit exactly one
+ * replace decoration. Pure build-side code — no view, no lifecycle.
+ */
+import type { EditorState } from "@codemirror/state";
+import type { SyntaxNodeRef } from "@lezer/common";
+import type { DecorationCollector, DecorationContext } from "../preview/types";
+import { renderModeFacet } from "../preview/render-mode";
+import { rebuildStats } from "../perf/rebuild-stats";
+import { isTableInRawMode } from "./table-state";
+import { isEmbedInRawMode } from "../input/embed-state";
+import { parseWikiLinkTarget } from "../syntax/wiki-target";
+import {
+  type AnyBlockWidgetSpec,
+  type BlockHost,
+  type BlockProbe,
+  type BlockSource,
+  type DataRequest,
+} from "./contract";
+import { BlockWidget } from "./kernel";
+
+export interface BlockWidgetNodeResult {
+  /** A spec claimed the node (no other spec may see it). */
+  claimed: boolean;
+  /** A replace decoration was emitted. */
+  widgeted: boolean;
+}
+
+/** A spec whose `claim` threw is skipped for this process; a broken claim
+ *  would otherwise throw inside every transaction. */
+const disabledSpecs = new WeakSet<AnyBlockWidgetSpec>();
+
+const fenceLine = /^```+\s*([^\s`]*)/;
+
+/** Fence tag of the opening line, lower-cased (specs compare lower-case). */
+function fenceTag(lineText: string): string {
+  const match = fenceLine.exec(lineText);
+  return match ? match[1].toLowerCase() : "";
+}
+
+/** Probe `info`, derived from the opening line only for the hot node kinds. */
+function infoFor(
+  name: string,
+  node: SyntaxNodeRef,
+  firstLineText: string,
+  doc: EditorState["doc"],
+  embed: boolean,
+): string {
+  if (name === "WikiLink") {
+    const text = doc.sliceString(node.from, node.to);
+    const inner = text.replace(/^!?\[\[/, "").replace(/\]\]$/, "");
+    // Same target extraction as the editor's link handling: drop the alias,
+    // then the subpath. Empty when the target is a bare `[[#Heading]]`.
+    const target = parseWikiLinkTarget(inner)?.path ?? "";
+    return embed ? `!${target}` : target;
+  }
+  if (name === "Blockquote") return firstLineText;
+  return fenceTag(firstLineText);
+}
+
+/** Probe `bodyLength` without copying the body: it is the distance between
+ *  the first and last newline, computed from line boundaries. */
+function bodyLengthFor(
+  node: SyntaxNodeRef,
+  firstLine: { from: number; to: number },
+  doc: EditorState["doc"],
+  fenced: boolean,
+): number {
+  if (!fenced) return node.to - node.from;
+  const length = doc.lineAt(node.to).from - firstLine.to - 2;
+  return length > 0 ? length : 0;
+}
+
+/** Content between the block's first and last line (fence lines removed).
+ *  Line arithmetic, never a substring search — the opening line may repeat a
+ *  token that also appears in the body. */
+export function blockBody(text: string): string {
+  if (!fenceLine.test(text)) return text;
+  const first = text.indexOf("\n");
+  if (first < 0) return "";
+  const last = text.lastIndexOf("\n");
+  return last <= first ? "" : text.slice(first + 1, last);
+}
+
+function rawMode(state: EditorState, from: number, to: number): boolean {
+  return isTableInRawMode(state, from, to) || isEmbedInRawMode(state, from, to);
+}
+
+function caretTouches(
+  state: EditorState,
+  from: number,
+  to: number,
+): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.from <= to && range.to >= from) return true;
+  }
+  return false;
+}
+
+/**
+ * Dispatch one syntax node to the registered specs. The first spec whose
+ * `claim` returns true consumes the node; remaining specs never see it.
+ * Emits at most one replace decoration per node.
+ */
+export function handleBlockWidgetsNode(
+  node: SyntaxNodeRef,
+  ctx: DecorationContext,
+  collector: DecorationCollector,
+  specs: readonly AnyBlockWidgetSpec[],
+  host: BlockHost,
+): BlockWidgetNodeResult {
+  if (specs.length === 0) return { claimed: false, widgeted: false };
+  const doc = ctx.state.doc;
+  const name = node.type.name;
+  const firstLine = doc.lineAt(node.from);
+  const embed =
+    name === "WikiLink" &&
+    node.from > 0 &&
+    doc.sliceString(node.from - 1, node.from) === "!";
+  // Claim is O(1) and allocation-light: the full block text and body are only
+  // materialised once a spec has claimed the node.
+  const probe: BlockProbe = {
+    node: name,
+    info: infoFor(name, node, firstLine.text, doc, embed),
+    bodyLength: bodyLengthFor(node, firstLine, doc, fenceLine.test(firstLine.text)),
+    raw: rawMode(ctx.state, node.from, node.to),
+  };
+
+  for (const spec of specs) {
+    if (disabledSpecs.has(spec)) continue;
+    let claims = false;
+    try {
+      claims = spec.claim(probe);
+    } catch {
+      disabledSpecs.add(spec);
+      continue;
+    }
+    if (!claims) continue;
+
+    const text = doc.sliceString(node.from, node.to);
+    const source: BlockSource = {
+      text,
+      body: blockBody(text),
+      info: probe.info,
+      from: node.from,
+      to: node.to,
+      mode:
+        ctx.state.facet(renderModeFacet) === "reading" ? "reading" : "live",
+      raw: probe.raw,
+    };
+
+    let span: { from: number; to: number } | null;
+    if (spec.span) {
+      try {
+        span = spec.span(source);
+      } catch {
+        disabledSpecs.add(spec);
+        return { claimed: true, widgeted: false };
+      }
+      // An explicit `null` declines the node: it is claimed (no other spec may
+      // render it) but stays raw source. Only a missing `span` uses the
+      // default node span.
+      if (span === null) return { claimed: true, widgeted: false };
+    } else {
+      span = { from: node.from, to: doc.lineAt(node.to).to };
+    }
+    if (span.from >= span.to) {
+      return { claimed: true, widgeted: false };
+    }
+
+    // Kernel-owned caret reveal: in live mode, a caret inside the span shows
+    // the raw source by emitting no replace. Every selection range counts so
+    // a multi-cursor selection reveals the block too.
+    const reveal = spec.reveal ?? "caret";
+    if (reveal !== "never" && source.mode === "live") {
+      if (caretTouches(ctx.state, span.from, span.to)) {
+        return { claimed: true, widgeted: false };
+      }
+    }
+
+    let request: DataRequest<unknown> | null = null;
+    if (spec.fetch) {
+      try {
+        request = spec.fetch(source, host) as DataRequest<unknown> | null;
+      } catch {
+        disabledSpecs.add(spec);
+        return { claimed: true, widgeted: false };
+      }
+      // `null` means the block has no data source here (e.g. no query engine
+      // injected) — NOT that the widget should not render. Reading mode and
+      // PDF export must still show something, so the widget mounts in `idle`
+      // and the spec decides what idle looks like. `claim` returning false is
+      // the only way to decline a node.
+    }
+
+    let height = -1;
+    try {
+      height = spec.height(source);
+    } catch {
+      height = -1;
+    }
+
+    const widget = new BlockWidget({
+      spec,
+      specId: spec.id,
+      key: request?.key ?? source.text,
+      mode: source.mode,
+      source,
+      height,
+      events: spec.events,
+      reveal,
+      host,
+      request,
+    });
+    collector.addReplace(span.from, span.to, widget, true, true);
+    rebuildStats.widgets += 1;
+    return { claimed: true, widgeted: true };
+  }
+  return { claimed: false, widgeted: false };
+}

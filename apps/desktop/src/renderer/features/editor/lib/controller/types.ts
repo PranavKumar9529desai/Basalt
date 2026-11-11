@@ -41,6 +41,11 @@ export interface EditorControllerOptions {
   currentTab: ViewTabInfo | null;
   setContextMenuState: (state: ContextMenuState | null) => void;
   onStatus: (status: string | null) => void;
+  /**
+   * Vault indexing state, injected so block widgets hold their results while
+   * the index is partial (ADR-038) and `packages/editor` stays app-free.
+   */
+  isIndexing?: () => boolean;
   /** Notifies the leaf when a tab document has been loaded or reloaded. */
   onDocumentReady?: () => void;
   onTableCursorChange?: (

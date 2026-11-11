@@ -1,5 +1,4 @@
 import { EditorView } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "./types";
 
 export const FRONTMATTER_THEME = EditorView.baseTheme({
@@ -18,42 +17,6 @@ export const FRONTMATTER_THEME = EditorView.baseTheme({
     color: "var(--sat-frontmatter-key-color, var(--sat-accent-primary))",
   },
 });
-
-/**
- * Handles YAMLFrontMatter nodes from @codemirror/lang-markdown.
- * Returns true if a frontmatter node was found and decorated.
- */
-export function handleFrontmatterNode(
-  node: SyntaxNodeRef,
-  ctx: DecorationContext,
-  collector: DecorationCollector,
-): boolean {
-  if (node.type.name !== "YAMLFrontMatter") return false;
-
-  const doc = ctx.state.doc;
-  const startLine = doc.lineAt(node.from);
-  const endLine = doc.lineAt(node.to);
-
-  for (let ln = startLine.number; ln <= endLine.number; ln++) {
-    const line = doc.line(ln);
-    collector.addLineClass(line.from, "cm-live-frontmatter");
-
-    if (ln === startLine.number || ln === endLine.number) {
-      collector.addLineClass(line.from, "cm-live-frontmatter-fence");
-    } else {
-      const keyMatch = /^([a-zA-Z_][\w-]*)(\s*:)/.exec(line.text);
-      if (keyMatch) {
-        collector.addMark(
-          line.from,
-          line.from + keyMatch[1].length,
-          "cm-live-frontmatter-key",
-        );
-      }
-    }
-  }
-
-  return true;
-}
 
 /**
  * Fallback: scans for YAML frontmatter at the top of the document using regex.

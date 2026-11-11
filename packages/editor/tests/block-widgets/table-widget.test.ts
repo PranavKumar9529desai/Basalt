@@ -15,14 +15,14 @@
 import { describe, expect, it } from "vitest";
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { registerBlockWidget } from "../../src/block-widgets/registry";
+import { defineBlockWidget } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import {
   setTableRawMode,
   tableRawModeField,
 } from "../../src/block-widgets/table-state";
 import { buildPreviewState } from "../../src/preview/collector";
-import { resolveAssetFacet } from "../../src/facets";
+import { blockHostFacet } from "../../src/block-widgets/registry";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 
 /** Grab the first TableBlockWidget instance's rendered DOM, or null. */
@@ -31,9 +31,14 @@ function tableWidgetHtml(state: EditorState): HTMLElement | null {
   let found: HTMLElement | null = null;
   preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
     const widget = (
-      deco as { widget?: { toDOM?: (view?: EditorView) => HTMLElement } }
+      deco as {
+        widget?: {
+          toDOM?: (view?: EditorView) => HTMLElement;
+          descriptor?: { specId?: string };
+        };
+      }
     ).widget;
-    if (widget?.toDOM && widget.constructor.name === "TableBlockWidget") {
+    if (widget?.toDOM && widget.descriptor?.specId === "table-block") {
       const mockView = new EditorView({ state });
       found = widget.toDOM(mockView);
     }
@@ -43,14 +48,15 @@ function tableWidgetHtml(state: EditorState): HTMLElement | null {
 
 const RESOLVABLE = new Set(["photo.png", "narration.mp3", "clip.mp4"]);
 
-const mediaResolve = resolveAssetFacet.of((target: string) =>
-  RESOLVABLE.has(target) ? `asset:///vault/${target}` : null,
-);
+const mediaResolve = blockHostFacet.of({
+  resolveAsset: (target: string) =>
+    RESOLVABLE.has(target) ? `asset:///vault/${target}` : null,
+});
 
 function tableFixture(doc: string, selection?: number): EditorState {
   return testMarkdownFixture(doc, {
     renderMode: "reading",
-    extensions: [registerBlockWidget(tableBlockSpec), mediaResolve],
+    extensions: [defineBlockWidget(tableBlockSpec), mediaResolve],
     selection,
   }).state;
 }
@@ -58,7 +64,7 @@ function tableFixture(doc: string, selection?: number): EditorState {
 function liveTableFixture(doc: string, selection?: number): EditorState {
   return testMarkdownFixture(doc, {
     renderMode: "live",
-    extensions: [registerBlockWidget(tableBlockSpec), mediaResolve],
+    extensions: [defineBlockWidget(tableBlockSpec), mediaResolve],
     selection,
   }).state;
 }
@@ -224,7 +230,7 @@ describe("table block widget embeds (ADR-027 part B)", () => {
     const doc = "| A | B |\n|---|---|\n| 1 | 2 |";
     const fixture = testMarkdownFixture(doc, {
       renderMode: "live",
-      extensions: [registerBlockWidget(tableBlockSpec), mediaResolve],
+      extensions: [defineBlockWidget(tableBlockSpec), mediaResolve],
     });
     const view = new EditorView({ state: fixture.state });
     const preview = buildPreviewState(fixture.state, false);
@@ -234,10 +240,10 @@ describe("table block widget embeds (ADR-027 part B)", () => {
       fixture.state.doc.length,
       (_from, _to, deco) => {
         const w = (deco as { widget?: unknown }).widget as {
-          constructor: { name: string };
+          descriptor?: { specId?: string };
           toDOM?: (view?: EditorView) => HTMLElement;
         };
-        if (w?.toDOM && w.constructor.name === "TableBlockWidget") {
+        if (w?.toDOM && w.descriptor?.specId === "table-block") {
           widgetObj = w as { toDOM: (view?: EditorView) => HTMLElement };
         }
       },
@@ -261,17 +267,19 @@ describe("table block widget embeds (ADR-027 part B)", () => {
     const doc = "| Product | Price |\n|---|---|\n| Laptop | $1000 |";
     const fixture = testMarkdownFixture(doc, {
       renderMode: "live",
-      extensions: [registerBlockWidget(tableBlockSpec), mediaResolve],
+      extensions: [defineBlockWidget(tableBlockSpec), mediaResolve],
     });
     const view = new EditorView({ state: fixture.state });
     const preview = buildPreviewState(fixture.state, false);
-    let widgetObj: { toDOM: (view?: any) => HTMLElement } | null = null;
+    let widgetObj: { toDOM: (view?: EditorView) => HTMLElement } | null = null;
     preview.decorations.between(
       0,
       fixture.state.doc.length,
       (_from, _to, deco) => {
-        const w = (deco as any).widget;
-        if (w?.constructor?.name === "TableBlockWidget") widgetObj = w;
+        const w = (deco as { widget?: unknown }).widget as
+          | { descriptor?: { specId?: string }; toDOM?: (view?: EditorView) => HTMLElement }
+          | undefined;
+        if (w?.descriptor?.specId === "table-block") widgetObj = w;
       },
     );
     expect(widgetObj).not.toBeNull();

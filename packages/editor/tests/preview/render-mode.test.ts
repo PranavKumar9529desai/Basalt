@@ -39,14 +39,14 @@ function stateFor(
   return { state, doc };
 }
 
-/** Collect the constructor names of all block-widget replace decorations. */
+/** Collect the spec ids of all block-widget replace decorations. */
 function widgetNames(state: EditorState): string[] {
   const field = buildPreviewState(state, false);
   const out: string[] = [];
   field.decorations.between(0, state.doc.length, (_f, _t, value) => {
-    if ("widget" in value && value.widget) {
-      out.push((value.widget.constructor as { name: string }).name);
-    }
+    const widget = (value.spec as { widget?: { descriptor?: { specId?: string } } })
+      .widget;
+    if (widget?.descriptor?.specId) out.push(widget.descriptor.specId);
   });
   return out;
 }
@@ -75,14 +75,14 @@ describe("reading mode fully renders (renderMode facet)", () => {
     const table = "| A | B |\n|---|---|\n| 1 | 2 |";
     // Caret at index 0 sits inside the table's first line.
     const { state } = stateFor(table, renderModeReading);
-    expect(widgetNames(state)).toContain("TableBlockWidget");
+    expect(widgetNames(state)).toContain("table-block");
   });
 
   it("renders a DQL result widget with the caret inside the block (reading mode)", () => {
     const dql = '```dql\nTABLE FROM "docs"\n```';
     // Caret at index 0 sits inside the dql fenced code block.
     const { state } = stateFor(dql, renderModeReading);
-    expect(widgetNames(state)).toContain("DqlResultWidget");
+    expect(widgetNames(state)).toContain("dql");
   });
 });
 
@@ -98,19 +98,19 @@ describe("live preview keeps cursor-reveal (renderMode 'live')", () => {
     const table = "| A | B |\n|---|---|\n| 1 | 2 |";
     const { state } = stateFor(table);
     // Caret inside → table stays rendered in live preview
-    expect(widgetNames(state)).toContain("TableBlockWidget");
+    expect(widgetNames(state)).toContain("table-block");
 
     // Toggling raw mode collapses to raw source
     const rawState = state.update({
       effects: setTableRawMode.of({ from: 0, to: table.length }),
     }).state;
-    expect(widgetNames(rawState)).not.toContain("TableBlockWidget");
+    expect(widgetNames(rawState)).not.toContain("table-block");
   });
 
   it("keeps the DQL block raw with the caret inside it (live preview)", () => {
     const dql = '```dql\nTABLE FROM "docs"\n```';
     const { state } = stateFor(dql);
-    expect(widgetNames(state)).not.toContain("DqlResultWidget");
+    expect(widgetNames(state)).not.toContain("dql");
   });
 
   it("keeps closing backticks visible and unhidden when DQL block is in raw mode under caret", () => {

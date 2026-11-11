@@ -15,7 +15,9 @@ function refreshEditorThemeCaches() {
   void import("@workspace/editor").then((m) => {
     m.clearMermaidCache();
     m.clearMathCache();
-    m.refreshMermaidWidgets();
+    // No imperative widget refresh: the theme is part of the diagram identity,
+    // so every pane rebuilds on this event and remounts its diagrams.
+    document.dispatchEvent(new Event(m.MERMAID_APPEARANCE_EVENT));
   });
 }
 

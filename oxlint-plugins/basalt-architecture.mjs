@@ -942,7 +942,10 @@ const noUnregisteredListeners = {
  */
 const FILE_BUDGET_LINES = 500;
 const FILE_BUDGET_LEDGER = new Map([
-  ["/features/editor/lib/controller/controller.ts", 1503],
+  // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-098 §4 — queries must not
+  // run against a partially hydrated index). Three unavoidable lines; splitting
+  // this controller is its own change, not a side effect of the widget kernel.
+  ["/features/editor/lib/controller/controller.ts", 1505],
   ["/shared/commands/editorCommands.tsx", 853],
   ["/features/graph/lib/interactions.ts", 610],
   ["/shared/commands/devBenchmarks.ts", 587],

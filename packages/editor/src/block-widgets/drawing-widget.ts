@@ -1,190 +1,106 @@
-import type { EditorState } from "@codemirror/state";
-import type { SyntaxNodeRef } from "@lezer/common";
-import { EditorView, WidgetType } from "@codemirror/view";
 import { isDrawingPath } from "@workspace/ui";
-import { renderModeFacet } from "../preview/render-mode";
-import { drawingSvgFacet, openLinkFacet } from "../facets";
-import { notifyEditorOfSizeChange } from "./utils";
+import { EditorView } from "@codemirror/view";
+import type { BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "./cache";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
-import { rebuildStats } from "../perf/rebuild-stats";
 
-/** Module-level SVG cache. Key = drawing target path. */
+/** Module-level SVG cache. Key = `version:theme:path`. */
 const drawingSvgCache = createBoundedCache<string>(128);
 
-class DrawingWidget extends WidgetType {
-  private readonly cacheVersion = drawingSvgCache.version;
+/** Drop cached drawing SVGs. Call when a drawing file changes externally and
+ *  no editor rebuild carries the new content. */
+export function clearDrawingSvgCache(): void {
+  drawingSvgCache.clear();
+}
 
-  constructor(
-    private readonly target: string,
-    private readonly path: string,
-    public from: number,
-    public to: number,
-    private readonly isLive: boolean,
-  ) {
-    super();
-  }
+function themeMode(): string {
+  return typeof document !== "undefined"
+    ? (document.documentElement.dataset.themeMode ?? "dark")
+    : "dark";
+}
 
-  eq(other: DrawingWidget): boolean {
-    if (this.cacheVersion !== drawingSvgCache.version) return false;
-    if (this.target !== other.target || this.isLive !== other.isLive) {
-      return false;
-    }
-    this.from = other.from;
-    this.to = other.to;
-    return true;
-  }
-
-  toDOM(view: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
+export const drawingBlockSpec: BlockWidgetSpec<string> = {
+  id: "drawing",
+  // `probe.info` is the wikilink target, prefixed with `!` for embeds.
+  claim: (probe) =>
+    probe.node === "WikiLink" &&
+    !probe.raw &&
+    probe.info.startsWith("!") &&
+    isDrawingPath(probe.info.slice(1)),
+  // The embed starts at `!`, one position before the WikiLink node.
+  span: (source) => ({ from: source.from - 1, to: source.to }),
+  // The group only registers this spec when `getDrawingSvg` is injected, so a
+  // surface without the capability keeps the embed handler's link chip.
+  fetch: (source, host) => {
+    const path = source.info.slice(1);
+    if (!path || !host.getDrawingSvg) return null;
+    const key = `drawing:${drawingSvgCache.version}:${themeMode()}:${path}`;
+    const cached = drawingSvgCache.get(key);
+    if (cached !== undefined) return { key, load: () => Promise.resolve(cached) };
+    return {
+      key,
+      load: async () => {
+        const svg = await host.getDrawingSvg!(path);
+        if (!svg) throw new Error(`Drawing not found: ${path}`);
+        drawingSvgCache.set(key, svg);
+        return svg;
+      },
+    };
+  },
+  height: () => -1,
+  events: "own",
+  reveal: "never",
+  mount: (source, ui) => {
+    const path = source.info.slice(1);
     const wrapper = document.createElement("div");
     wrapper.className = "cm-embed-drawing";
 
     // No hover chrome on the drawing embed: clicking it already opens the
-    // drawing, and the widget's `<>` toggle would reveal Excalidraw JSON rather
-    // than something a reader edits. Table/asset/DQL widgets keep both buttons.
-    const themeMode =
-      typeof document !== "undefined"
-        ? (document.documentElement.dataset.themeMode ?? "dark")
-        : "dark";
-    const cacheKey = `${themeMode}:${this.path}`;
-    const cached = drawingSvgCache.get(cacheKey);
-    if (cached) {
-      const holder = document.createElement("div");
-      holder.className = "cm-embed-drawing-svg";
-      holder.innerHTML = cached;
-      this.attachNavigation(holder, view);
-      wrapper.appendChild(holder);
-      return wrapper;
-    }
-
-    const placeholder = document.createElement("div");
-    placeholder.className = "cm-embed-drawing-loading";
-    placeholder.textContent = "Loading drawing…";
-    wrapper.appendChild(placeholder);
-    void this.renderAsync(wrapper, placeholder, view);
-    return wrapper;
-  }
-
-  private async renderAsync(
-    wrapper: HTMLElement,
-    placeholder: HTMLElement,
-    view: EditorView,
-  ): Promise<void> {
-    try {
-      const getDrawingSvg = view.state.facet(drawingSvgFacet);
-      if (!getDrawingSvg) return;
-      // `this.path` is raw wikilink text; the facet resolves it against the
-      // vault link table before reading. Null = the target names no drawing.
-      const svg = await getDrawingSvg(this.path);
-      if (!view.dom.isConnected) return;
-      if (!svg) {
-        placeholder.classList.remove("cm-embed-drawing-loading");
-        placeholder.classList.add("cm-embed-drawing-missing");
-        placeholder.textContent = `Drawing not found: ${this.target}`;
-        return;
-      }
-      const themeMode =
-        typeof document !== "undefined"
-          ? (document.documentElement.dataset.themeMode ?? "dark")
-          : "dark";
-      const cacheKey = `${themeMode}:${this.path}`;
-      drawingSvgCache.set(cacheKey, svg);
-      placeholder.remove();
-      const holder = document.createElement("div");
-      holder.className = "cm-embed-drawing-svg";
-      holder.innerHTML = svg;
-      this.attachNavigation(holder, view);
-      wrapper.appendChild(holder);
-      notifyEditorOfSizeChange(wrapper, view);
-    } catch {
-      // Placeholder stays — the embed never breaks the note.
-    }
-  }
-
-  private attachNavigation(holder: HTMLElement, view: EditorView): void {
+    // drawing, and a `<>` toggle would reveal Excalidraw JSON rather than
+    // something a reader edits. Table/asset/DQL widgets keep both buttons.
+    const holder = document.createElement("div");
+    holder.className = "cm-embed-drawing-svg";
+    holder.style.display = "none";
     holder.addEventListener("click", (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        const openLink = view.state.facet(openLinkFacet);
-        openLink?.(this.path, { split: true });
-      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      ui.host.openLink?.(path, { split: true });
     });
     holder.addEventListener("dblclick", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const openLink = view.state.facet(openLinkFacet);
-      openLink?.(this.path, { split: false });
+      ui.host.openLink?.(path, { split: false });
     });
-  }
 
-  ignoreEvent(event: Event): boolean {
-    const target = event.target as HTMLElement | null;
-    if (
-      target?.closest(
-        ".cm-drawing-edit-btn, .cm-code-btn-toggle, .cm-embed-drawing-svg",
-      )
-    ) {
-      return true;
-    }
-    return true;
-  }
-}
+    const placeholder = document.createElement("div");
+    placeholder.className = "cm-embed-drawing-loading";
+    placeholder.textContent = "Loading drawing…";
+    wrapper.append(placeholder, holder);
 
-interface DrawingModel {
-  target: string;
-  path: string;
-  from: number;
-  to: number;
-}
+    const paint = (state: typeof ui.state) => {
+      if (state.status === "ready") {
+        holder.innerHTML = state.value;
+        holder.style.display = "";
+        placeholder.remove();
+        ui.measure();
+        return;
+      }
+      if (state.status === "error") {
+        holder.style.display = "none";
+        placeholder.classList.remove("cm-embed-drawing-loading");
+        placeholder.classList.add("cm-embed-drawing-missing");
+        placeholder.textContent = `Drawing not found: ${path}`;
+      }
+    };
+    paint(ui.state);
 
-const matches = (node: SyntaxNodeRef): boolean => node.type.name === "WikiLink";
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): DrawingModel | null => {
-  if (node.type.name !== "WikiLink" || node.from < 1) return null;
-  if (env.text(node.from - 1, node.from) !== "!") return null;
-  const target = env
-    .text(node.from + 2, node.to - 2)
-    .split("|")[0]
-    .split("#")[0]
-    .trim();
-  const from = node.from - 1;
-  const to = node.to;
-  if (!target || !isDrawingPath(target)) return null;
-  if (env.embedRawMode(from, to)) return null;
-  if (!env.hasDrawingSvg) return null;
-  return { target, path: target, from, to };
-};
-
-const span = (model: DrawingModel): { from: number; to: number } => ({
-  from: model.from,
-  to: model.to,
-});
-
-const render = (
-  model: DrawingModel,
-  state: EditorState,
-): DrawingWidget | null => {
-  if (state.facet(renderModeFacet) === "source") return null;
-  return new DrawingWidget(
-    model.target,
-    model.path,
-    model.from,
-    model.to,
-    state.facet(renderModeFacet) === "live",
-  );
-};
-
-export const drawingBlockSpec: BlockWidgetSpec<DrawingModel> = {
-  id: "drawing",
-  matches,
-  parse,
-  span,
-  render,
+    return {
+      el: wrapper,
+      update(_source, next) {
+        paint(next.state);
+      },
+    };
+  },
 };
 
 /** Theme for drawing embeds. */

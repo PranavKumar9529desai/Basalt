@@ -37,20 +37,15 @@ export { openFind } from "./search/find-commands";
 export type { LinkHoverTarget } from "./types";
 export { linkHoverPlugin } from "./syntax/link-hover-plugin";
 
-export { clearEditorCaches } from "./block-widgets/cache";
-export { clearQueryCache } from "./block-widgets/dql-widget";
 export type { QueryResult } from "./block-widgets/query-types";
 
-export {
-  clearTaskQueryCache,
-  refreshTaskQueryWidgets,
-} from "./block-widgets/task-query-widget";
-export { refreshBlockWidgets } from "./block-widgets/query-refresh";
+export { invalidateBlockWidgets } from "./block-widgets/registry";
 export {
   clearMermaidCache,
-  refreshMermaidWidgets,
+  MERMAID_APPEARANCE_EVENT,
 } from "./block-widgets/mermaid-widget";
 export { clearMathCache } from "./block-widgets/math-widget";
+export { clearDrawingSvgCache } from "./block-widgets/drawing-widget";
 export type {
   TaskQuery,
   TaskRowActionFn,

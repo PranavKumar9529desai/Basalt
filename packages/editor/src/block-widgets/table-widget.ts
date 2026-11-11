@@ -1,17 +1,13 @@
-import type { EditorState } from "@codemirror/state";
-import { EditorView, WidgetType } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
-import { resolveAssetFacet } from "../facets";
-import { tableRawModeField } from "./table-state";
+import type { BlockSource, BlockWidgetSpec } from "./registry";
+import { internalBlockView } from "./registry";
 import { insertRowBelow, updateCellText } from "../tables/rows";
 import { insertColumnRight } from "../tables/columns";
 import { evaluateTableFormulas } from "../tables/formula";
 import { parseMarkdownTable, type TableBlockModel } from "../tables/model";
+import type { TableSource } from "../tables/model";
 import { createBoundedCache } from "./cache";
-import type { ResolveAssetFn } from "./table-html";
-import { rebuildStats } from "../perf/rebuild-stats";
 import { TABLE_BLOCK_THEME } from "./table-theme";
+import { tableRawModeField } from "./table-state";
 import { buildTableElement, type TableRenderCallbacks } from "./table-render";
 import { buildInteractiveChrome } from "./table-chrome";
 
@@ -46,69 +42,83 @@ export { TABLE_BLOCK_THEME } from "./table-theme";
 
 let pendingTableFocus: { from: number; row: number; col: number } | null = null;
 
-class TableBlockWidget extends WidgetType {
-  private view: EditorView | undefined;
+interface ParsedTable {
+  headers: string[];
+  body: string[][];
+  alignments: TableSource["alignments"];
+}
 
-  constructor(
-    readonly model: TableBlockModel,
-    readonly resolve: ResolveAssetFn | undefined,
-  ) {
-    super();
+const tableParseCache = createBoundedCache<ParsedTable>(256, {
+  contentKeyed: true,
+});
+
+function tableModel(source: BlockSource): TableBlockModel | null {
+  const raw = source.text;
+  let parsed = tableParseCache.get(raw);
+  if (!parsed) {
+    parsed = parseMarkdownTable(raw);
+    tableParseCache.set(raw, parsed);
   }
+  const { headers, body, alignments } = parsed;
+  if (headers.length === 0) return null;
+  return {
+    raw,
+    headers,
+    body,
+    alignments,
+    isLive: source.mode === "live",
+    from: source.from,
+    to: source.to,
+  };
+}
 
-  /**
-   * Content-keyed, like MermaidWidget/MathWidget: an edit above the table
-   * shifts its span but not its markdown. Returning true keeps THIS instance,
-   * so the new span must be adopted — the edit dispatches below use
-   * model.from/to, and a stale span writes into the wrong place.
-   */
-  eq(other: TableBlockWidget): boolean {
-    if (
-      this.model.raw !== other.model.raw ||
-      this.model.isLive !== other.model.isLive
-    ) {
-      return false;
-    }
-    this.model.from = other.model.from;
-    this.model.to = other.model.to;
-    return true;
+function focusCell(root: HTMLElement, row: number, col: number): void {
+  const target = root.querySelector<HTMLElement>(
+    `[data-row="${row}"][data-col="${col}"]`,
+  );
+  if (!target) return;
+  target.focus();
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+  } catch {
+    // Fallback for jsdom or non-browser environments
   }
+}
 
-  get estimatedHeight(): number {
-    const rowCount = (this.model.body?.length ?? 1) + 1;
+export const tableBlockSpec: BlockWidgetSpec = {
+  id: "table-block",
+  // A table in explicit raw mode is left to the code/raw handlers.
+  claim: (probe) => probe.node === "Table" && !probe.raw,
+  span: (source) => ({ from: source.from, to: source.to }),
+  height: (source) => {
+    const model = tableModel(source);
+    if (!model) return 64;
+    const rowCount = (model.body?.length ?? 1) + 1;
     return Math.max(64, rowCount * 36 + 24);
-  }
+  },
+  events: "own",
+  reveal: "never",
+  theme: [TABLE_BLOCK_THEME, tableRawModeField],
+  mount: (source, ui) => {
+    const model = tableModel(source);
+    const wrapper = document.createElement("div");
+    wrapper.className = "cm-table-block";
+    if (!model) return { el: wrapper };
 
-  ignoreEvent(): boolean {
-    return true;
-  }
-
-  private focusCell(root: HTMLElement, row: number, col: number): void {
-    const target = root.querySelector<HTMLElement>(
-      `[data-row="${row}"][data-col="${col}"]`,
-    );
-    if (target) {
-      target.focus();
-      try {
-        const range = document.createRange();
-        range.selectNodeContents(target);
-        range.collapse(false);
-        const sel = window.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(range);
-      } catch {
-        // Fallback for jsdom or non-browser environments
-      }
-    }
-  }
-
-  private dispatchTableUpdate(nextTableText: string): void {
-    if (!this.view) return;
-    const doc = this.view.state.doc;
-    let to = this.model.to;
-    let insert = nextTableText;
-    if (to + 1 <= doc.length) {
-      const nextLine = doc.lineAt(to + 1);
+    const view = internalBlockView(ui);
+    // The table text is unchanged under DOM reuse, so the block length is a
+    // constant; the kernel maps it to the live absolute span.
+    const blockLength = source.to - source.from;
+    const commit = (nextTableText: string): void => {
+      let to = blockLength;
+      let insert = nextTableText;
+      // One line beyond the span, read through the kernel's capability.
+      const nextLine = ui.lineAt(blockLength + 1);
       if (/^\s*<!--\s*TBLFM:/.test(nextLine.text)) {
         const evaluated = evaluateTableFormulas(
           `${nextTableText}\n${nextLine.text}`,
@@ -118,116 +128,70 @@ class TableBlockWidget extends WidgetType {
           insert = evaluated.text;
         }
       }
-    }
-    this.view.dispatch({
-      changes: { from: this.model.from, to, insert },
-    });
-  }
-
-  private handleAddColumn(): void {
-    if (!this.view) return;
-    const lastColIdx = this.model.headers.length - 1;
-    const result = insertColumnRight(this.model.raw, lastColIdx);
-    if (!result) return;
-    pendingTableFocus = {
-      from: this.model.from,
-      row: 0,
-      col: lastColIdx + 1,
+      ui.edit({ from: 0, to, insert });
     };
-    this.dispatchTableUpdate(result.text);
-  }
 
-  private handleAddRow(): void {
-    if (!this.view) return;
-    const lastRowIdx = this.model.body.length;
-    const result = insertRowBelow(this.model.raw, lastRowIdx);
-    if (!result) return;
-    pendingTableFocus = {
-      from: this.model.from,
-      row: lastRowIdx + 1,
-      col: 0,
+    const cbs: TableRenderCallbacks = {
+      commitCell(row, col, text, nextFocus, root) {
+        const result = updateCellText(model.raw, row, col, text);
+        if (!result || result.text === model.raw) {
+          if (nextFocus && root) {
+            focusCell(root, nextFocus.row, nextFocus.col);
+          }
+          return;
+        }
+        if (nextFocus) {
+          pendingTableFocus = {
+            from: model.from,
+            row: nextFocus.row,
+            col: nextFocus.col,
+          };
+        }
+        commit(result.text);
+      },
+      commitAndAppendRow(row, col, text, targetCol) {
+        let currentRaw = model.raw;
+        const oldText =
+          row === 0
+            ? (model.headers[col] ?? "")
+            : (model.body[row - 1]?.[col] ?? "");
+        if (text !== oldText) {
+          const cellUpdate = updateCellText(currentRaw, row, col, text);
+          if (cellUpdate) currentRaw = cellUpdate.text;
+        }
+        const appendRes = insertRowBelow(currentRaw, model.body.length);
+        if (!appendRes) return;
+        pendingTableFocus = {
+          from: model.from,
+          row: model.body.length + 1,
+          col: targetCol,
+        };
+        commit(appendRes.text);
+      },
+      focusCell,
+      onAddColumn() {
+        const lastColIdx = model.headers.length - 1;
+        const result = insertColumnRight(model.raw, lastColIdx);
+        if (!result) return;
+        pendingTableFocus = { from: model.from, row: 0, col: lastColIdx + 1 };
+        commit(result.text);
+      },
+      onAddRow() {
+        const lastRowIdx = model.body.length;
+        const result = insertRowBelow(model.raw, lastRowIdx);
+        if (!result) return;
+        pendingTableFocus = { from: model.from, row: lastRowIdx + 1, col: 0 };
+        commit(result.text);
+      },
     };
-    this.dispatchTableUpdate(result.text);
-  }
 
-  private commitCell(
-    rowIdx: number,
-    colIdx: number,
-    newText: string,
-    nextFocus?: { row: number; col: number },
-    wrapper?: HTMLElement,
-  ): void {
-    if (!this.view) return;
-    const result = updateCellText(this.model.raw, rowIdx, colIdx, newText);
-    if (!result || result.text === this.model.raw) {
-      if (nextFocus && wrapper) {
-        this.focusCell(wrapper, nextFocus.row, nextFocus.col);
-      }
-      return;
-    }
-    if (nextFocus) {
-      pendingTableFocus = {
-        from: this.model.from,
-        row: nextFocus.row,
-        col: nextFocus.col,
-      };
-    }
-    this.dispatchTableUpdate(result.text);
-  }
-
-  private commitAndAppendRow(
-    rowIdx: number,
-    colIdx: number,
-    newText: string,
-    targetCol: number,
-  ): void {
-    if (!this.view) return;
-    let currentRaw = this.model.raw;
-    const oldText =
-      rowIdx === 0
-        ? (this.model.headers[colIdx] ?? "")
-        : (this.model.body[rowIdx - 1]?.[colIdx] ?? "");
-    if (newText !== oldText) {
-      const cellUpdate = updateCellText(currentRaw, rowIdx, colIdx, newText);
-      if (cellUpdate) currentRaw = cellUpdate.text;
-    }
-    const appendRes = insertRowBelow(currentRaw, this.model.body.length);
-    if (!appendRes) return;
-    const newRowIdx = this.model.body.length + 1;
-    pendingTableFocus = {
-      from: this.model.from,
-      row: newRowIdx,
-      col: targetCol,
-    };
-    this.dispatchTableUpdate(appendRes.text);
-  }
-
-  toDOM(view?: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
-    this.view = view;
-    if (typeof document === "undefined") {
-      return {} as HTMLElement;
-    }
-
-    const wrapper = document.createElement("div");
-    wrapper.className = "cm-table-block";
-    if (this.model.isLive) {
+    if (model.isLive) {
       wrapper.classList.add("cm-table-interactive");
     }
 
-    const cbs: TableRenderCallbacks = {
-      commitCell: (row, col, text, nextFocus, w) =>
-        this.commitCell(row, col, text, nextFocus, w),
-      commitAndAppendRow: (row, col, text, targetCol) =>
-        this.commitAndAppendRow(row, col, text, targetCol),
-      focusCell: (root, row, col) => this.focusCell(root, row, col),
-      onAddColumn: () => this.handleAddColumn(),
-      onAddRow: () => this.handleAddRow(),
-    };
-
     const table = buildTableElement(
-      this.model,
-      this.resolve,
+      model,
+      ui.host.resolveAsset,
       view,
       wrapper,
       cbs,
@@ -238,88 +202,32 @@ class TableBlockWidget extends WidgetType {
     container.appendChild(table);
 
     // Live Preview interactive chrome
-    if (this.model.isLive) {
-      buildInteractiveChrome(this.model, view, container, cbs);
+    if (model.isLive) {
+      buildInteractiveChrome(model, view, container, cbs);
     }
 
     wrapper.appendChild(container);
 
     // Restore pending focus if any
     if (
-      this.model.isLive &&
+      model.isLive &&
       pendingTableFocus &&
-      pendingTableFocus.from === this.model.from
+      pendingTableFocus.from === model.from
     ) {
       const { row, col } = pendingTableFocus;
       pendingTableFocus = null;
       setTimeout(() => {
-        this.focusCell(wrapper, row, col);
+        focusCell(wrapper, row, col);
       }, 10);
     }
 
-    return wrapper;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// BlockWidgetSpec
-// ---------------------------------------------------------------------------
-
-const matches = (node: SyntaxNodeRef): boolean => node.type.name === "Table";
-
-const tableParseCache = createBoundedCache<
-  ReturnType<typeof parseMarkdownTable>
->(256, { contentKeyed: true });
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): TableBlockModel | null => {
-  const raw = env.text(node.from, node.to);
-  // Table parsing is pure in the source text and dominates per-keystroke walk
-  // cost on table-heavy notes; memoise it by content (bounded, FIFO).
-  let parsed = tableParseCache.get(raw);
-  if (!parsed) {
-    parsed = parseMarkdownTable(raw);
-    tableParseCache.set(raw, parsed);
-  }
-  const { headers, body, alignments } = parsed;
-  if (headers.length === 0) return null;
-
-  const isLive = env.renderMode === "live";
-  const rawMode = isLive && env.tableRawMode(node.from, node.to);
-
-  return {
-    raw,
-    headers,
-    body,
-    alignments,
-    rawMode,
-    isLive,
-    from: node.from,
-    to: node.to,
-  };
-};
-
-const span = (model: TableBlockModel): { from: number; to: number } => ({
-  from: model.from,
-  to: model.to,
-});
-
-const render = (
-  model: TableBlockModel,
-  state: EditorState,
-): TableBlockWidget | null => {
-  // If user explicitly toggled raw mode for this table, don't render widget
-  if (model.rawMode) return null;
-  return new TableBlockWidget(model, state.facet(resolveAssetFacet));
-};
-
-export const tableBlockSpec: BlockWidgetSpec<TableBlockModel> = {
-  id: "table-block",
-  matches,
-  parse,
-  render,
-  span,
-  theme: [TABLE_BLOCK_THEME, tableRawModeField],
+    return {
+      el: wrapper,
+      update(nextSource) {
+        // Same content ⇒ same DOM; only the span moved.
+        model.from = nextSource.from;
+        model.to = nextSource.to;
+      },
+    };
+  },
 };

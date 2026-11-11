@@ -1,25 +1,24 @@
 /**
  * Regression test: frontmatter widget rendering through the full live-preview
- * pipeline (StateField create → tree walk → decoration set).
+ * pipeline (kernel walk → decoration set → mount).
  *
- * Verifies the frontmatter block widget dispatches correctly in both live
- * and reading modes when a parser is provided, and the dim fallback works
- * when no parser is available.
+ * Verifies the frontmatter block widget dispatches in both live and reading
+ * modes when a parser is provided, and that no widget is produced without a
+ * parser (the dim line fallback owns the block).
  */
 import { describe, expect, it } from "vitest";
+import type { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { buildPreviewState } from "../../src/preview/collector";
 import { frontmatterBlockWidgetGroup } from "../../src/block-widgets/frontmatter-block";
 import type { FrontmatterModel, ParseFrontmatterFn } from "../../src/types";
 import { testMarkdownFixture } from "../_helpers";
 
 /**
- * Stub parser that faithfully mirrors the real WASM parser's `fm_bounds`
- * contract (crates/basalt-parser/src/frontmatter.rs): the closing `---` must
- * be followed by a newline, else the block is undetectable and the parser
- * returns null. This matters because the editor slices the input to the
- * frontmatter block — if that slice omits the trailing newline after the
- * closing fence, `fm_bounds` returns None and the widget never renders
- * (the ADR-027 regression fixed by `state.doc.lineAt(node.to).to`).
+ * Stub parser that mirrors the real WASM parser's `fm_bounds` contract
+ * (crates/basalt-parser/src/frontmatter.rs): the closing `---` must be
+ * followed by a newline, else the block is undetectable and the parser
+ * returns null.
  */
 const stubParser: ParseFrontmatterFn = (
   text: string,
@@ -30,7 +29,6 @@ const stubParser: ParseFrontmatterFn = (
     (l, i) => i > 0 && (l.trim() === "---" || l.trim() === "..."),
   );
   if (closeIdx < 0) return null;
-  // fm_bounds requires a `\n` after the closing fence to detect it.
   if (!text.endsWith("\n")) return null;
 
   const entries = [];
@@ -38,7 +36,6 @@ const stubParser: ParseFrontmatterFn = (
     const line = lines[i];
     const m = line.match(/^([a-zA-Z_][\w-]*)(\s*):(.*)$/);
     if (m) {
-      // Approximate UTF-16 offsets (ASCII-only fixtures, byte == code-unit).
       const lineStart = lines.slice(0, i).join("\n").length + 1;
       entries.push({
         key: m[1],
@@ -74,42 +71,71 @@ function makeFixture(
   });
 }
 
+function frontmatterWidget(state: EditorState) {
+  const preview = buildPreviewState(state, false);
+  let widget:
+    | { descriptor: { specId: string }; toDOM: (view: EditorView) => HTMLElement }
+    | null = null;
+  preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
+    const candidate = (
+      deco.spec as {
+        widget?: {
+          descriptor?: { specId?: string };
+          toDOM?: (view: EditorView) => HTMLElement;
+        };
+      }
+    ).widget;
+    if (candidate?.descriptor?.specId === "frontmatter" && candidate.toDOM) {
+      widget = candidate as {
+        descriptor: { specId: string };
+        toDOM: (view: EditorView) => HTMLElement;
+      };
+    }
+  });
+  return widget;
+}
+
 const DOC = "---\ntitle: Hello\n---\n\nBody text";
 
 describe("frontmatter widget — live-preview pipeline", () => {
-  it("produces a frontmatter model in live mode (parser provided)", () => {
+  it("mounts the properties panel in live mode (parser provided)", () => {
     const { state } = makeFixture(DOC, { renderMode: "live" });
-    const lp = buildPreviewState(state, false);
-    const model = lp.widgetModels["frontmatter"]?.[0] as
-      | FrontmatterModel
-      | undefined;
-    expect(model).toBeDefined();
-    expect(model!.entries).toHaveLength(1);
-    expect(model!.entries[0].key).toBe("title");
-    expect(model!.blockSpan).not.toBeNull();
+    const widget = frontmatterWidget(state);
+    expect(widget).not.toBeNull();
+    const view = new EditorView({ state });
+    try {
+      const el = widget!.toDOM(view);
+      expect(el.classList.contains("cm-frontmatter-properties")).toBe(true);
+      expect(
+        (el.querySelector(".cm-fm-key") as HTMLInputElement | null)?.value,
+      ).toBe("title");
+    } finally {
+      view.destroy();
+    }
   });
 
-  it("produces a frontmatter model in reading mode (parser provided)", () => {
+  it("mounts in reading mode too (parser provided)", () => {
     const { state } = makeFixture(DOC, { renderMode: "reading" });
-    const lp = buildPreviewState(state, false);
-    const model = lp.widgetModels["frontmatter"]?.[0] as
-      | FrontmatterModel
-      | undefined;
-    expect(model).toBeDefined();
-    expect(model!.entries).toHaveLength(1);
+    expect(frontmatterWidget(state)).not.toBeNull();
   });
 
-  it("returns null model when no parser is provided (dim fallback path)", () => {
-    const { state } = makeFixture(DOC, { parser: null });
-    const lp = buildPreviewState(state, false);
-    const model = lp.widgetModels["frontmatter"];
-    expect(model).toBeUndefined();
+  it("declines an unclosed frontmatter fence so the draft stays editable", () => {
+    const { state, report } = makeFixture("---\ntitle: x", {
+      renderMode: "live",
+    });
+    expect(frontmatterWidget(state)).toBeNull();
+    expect(report.replaces.some((r) => r.widget === "BlockWidget")).toBe(false);
+  });
+
+  it("produces no widget when no parser is provided (dim fallback path)", () => {
+    const fixture = makeFixture(DOC, { parser: null });
+    expect(frontmatterWidget(fixture.state)).toBeNull();
   });
 
   it("produces a replace decoration covering the frontmatter block (live)", () => {
     const { report } = makeFixture(DOC, { renderMode: "live" });
     const replace = report.replaces.find(
-      (r) => r.from === 0 && r.widget.includes("Frontmatter"),
+      (r) => r.from === 0 && r.widget === "BlockWidget",
     );
     expect(replace).toBeDefined();
     expect(replace!.to).toBeGreaterThan(0);

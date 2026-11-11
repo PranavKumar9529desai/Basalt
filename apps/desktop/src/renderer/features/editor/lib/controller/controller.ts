@@ -143,6 +143,7 @@ export class EditorController {
   private sourceModeRef = new Map<string, boolean>();
   private consumedSubpathRef = new Map<string, string>();
   private readonly onTableCursorChange?: EditorControllerOptions["onTableCursorChange"];
+  private readonly isIndexing?: EditorControllerOptions["isIndexing"];
   /** Folded line ranges per DOCUMENT, in memory only (folds are a property of
    *  the text, so they survive tab switches and renames via `rekeyDoc`). */
   private foldRef = new Map<string, FoldInfo>();
@@ -162,6 +163,7 @@ export class EditorController {
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
     this.onTableCursorChange = options.onTableCursorChange;
+    this.isIndexing = options.isIndexing;
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
     this.hoverPopoverManager = new HoverPopoverManager({
@@ -296,6 +298,7 @@ export class EditorController {
   ): EditorExtensionGroups {
     return createEditorExtensionGroups({
       settings: this.editorSettings,
+      isIndexing: this.isIndexing,
       onFetchLinks: this.io.onFetchLinks,
       onFetchTags: this.io.onFetchTags,
       onHoverLink: (hover) => this.hoverPopoverManager.show(hover),

@@ -1,29 +1,27 @@
 /**
- * DQL widget layout regression — ADR fix: async query results change the
- * widget's DOM height after CodeMirror's initial measurement. If the widget
- * doesn't notify the editor, CM's cached height stays stale and content below
- * the DQL block overlaps the result.
+ * DQL widget layout + data-plane regressions.
  *
- * The fix calls `view.requestMeasure()` after the async result (or error)
- * replaces the loading placeholder, and after a lazy image loads (embed
- * widgets). This test pins that behavior by rendering the widget through a
- * real view facade.
+ * The widget no longer owns a view or a module cache: `ui.measure()` replaces
+ * the old `requestMeasure` notification, and the kernel guarantees that a
+ * superseded request can never publish. These tests drive the spec directly
+ * through mount/fetch, plus one decoration-shape check on the real build.
  */
-import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { EditorState, type Extension } from "@codemirror/state";
+import { describe, expect, it, vi, afterEach } from "vitest";
+import { EditorState } from "@codemirror/state";
+import type { Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import type { EditorView } from "@codemirror/view";
-import {
-  clearQueryCache,
-  DqlResultWidget,
-  runQueryFacet,
-} from "../../src/block-widgets/dql-widget";
+import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
 import type { QueryResult } from "../../src/block-widgets/query-types";
+import type { DataState } from "../../src/block-widgets/registry";
+import {
+  blockHostFacet,
+  blockWidgetSpecsFacet,
+} from "../../src/block-widgets/registry";
+import { blockSource, blockUi } from "../_helpers/block-widget";
 import { EmbedMediaWidget } from "../../src/input/embed-media";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { buildPreviewState } from "../../src/preview/collector";
-import { blockWidgetSpecsFacet } from "../../src/block-widgets/registry";
-import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
 import { basaltMarkdownExtensions } from "../_helpers";
 
 function mockView(): {
@@ -53,107 +51,148 @@ const TABLE_RESULT: QueryResult = {
   total: 2,
 };
 
-describe("DqlResultWidget layout notification", () => {
-  beforeEach(() => clearQueryCache());
+const QUERY = 'TABLE FROM "docs"';
+
+const makeSource = (body = QUERY, over = {}) =>
+  blockSource("dql", body, over);
+
+const READY: DataState<QueryResult> = { status: "ready", value: TABLE_RESULT };
+
+describe("dqlBlockSpec", () => {
   afterEach(() => document.body.replaceChildren());
 
-  it("calls requestMeasure after async result replaces the loading placeholder", async () => {
-    const { view, requestMeasure } = mockView();
+  it("claims dql fences with a body only", () => {
+    const claim = dqlBlockSpec.claim;
+    expect(
+      claim({ node: "FencedCode", info: "dql", bodyLength: 5, raw: false }),
+    ).toBe(true);
+    expect(
+      claim({ node: "DqlQuery", info: "", bodyLength: 5, raw: false }),
+    ).toBe(true);
+    expect(
+      claim({ node: "FencedCode", info: "tasks", bodyLength: 5, raw: false }),
+    ).toBe(false);
+    expect(
+      claim({ node: "FencedCode", info: "dql", bodyLength: 0, raw: false }),
+    ).toBe(false);
+  });
+
+  it("mounts the ready result", () => {
+    const { ui } = blockUi(READY, {});
+    const mounted = dqlBlockSpec.mount(makeSource(), ui);
+    expect(mounted.el.className).toBe("cm-dql-result");
+    expect(mounted.el.innerHTML).toContain("cm-dql-table");
+    expect(mounted.el.innerHTML).toContain("Note A");
+  });
+
+  it("keeps the previous result visible while a refresh is in flight", () => {
+    const refreshing = blockUi<QueryResult>(
+      { status: "loading", previous: TABLE_RESULT },
+      {},
+    );
+    expect(
+      dqlBlockSpec.mount(makeSource(), refreshing.ui).el.innerHTML,
+    ).toContain("Note A");
+
+    const cold = blockUi<QueryResult>({ status: "loading" }, {});
+    expect(
+      dqlBlockSpec.mount(makeSource(), cold.ui).el.innerHTML,
+    ).toContain("cm-dql-loading");
+  });
+
+  it("paints an error state when the engine rejects", () => {
+    const { ui } = blockUi<QueryResult>(
+      { status: "error", error: new Error("boom") },
+      {},
+    );
+    expect(
+      dqlBlockSpec.mount(makeSource(), ui).el.innerHTML,
+    ).toContain("Query error: Error: boom");
+  });
+
+  it("re-emits into the same element on a data refresh", () => {
+    const loading = blockUi<QueryResult>({ status: "loading" }, {});
+    const mounted = dqlBlockSpec.mount(makeSource(), loading.ui);
+    const el = mounted.el;
+    document.body.appendChild(el);
+    expect(el.innerHTML).toContain("cm-dql-loading");
+
+    const ready = blockUi<QueryResult>(READY, {});
+    mounted.update!(makeSource(), ready.ui);
+
+    expect(mounted.el).toBe(el);
+    expect(el.innerHTML).toContain("cm-dql-table");
+    expect(loading.disposers).toHaveLength(1);
+  });
+
+  it("renders the code toggle in live mode only", () => {
+    const live = blockUi(READY, {});
+    expect(
+      dqlBlockSpec
+        .mount(makeSource(QUERY, { mode: "live" }), live.ui)
+        .el.querySelector(".cm-code-btn-toggle"),
+    ).not.toBeNull();
+
+    const reading = blockUi(READY, {});
+    expect(
+      dqlBlockSpec
+        .mount(makeSource(QUERY, { mode: "reading" }), reading.ui)
+        .el.querySelector(".cm-code-btn-toggle"),
+    ).toBeNull();
+  });
+
+  it("returns no request without a query engine", () => {
+    expect(dqlBlockSpec.fetch!(makeSource(), {})).toBeNull();
+  });
+
+  it("shows the engine-missing box for the idle state", () => {
+    const { ui } = blockUi<QueryResult>({ status: "idle" }, {});
+    expect(
+      dqlBlockSpec.mount(makeSource(), ui).el.innerHTML,
+    ).toContain("Query engine not available");
+  });
+
+  it("keys the request by query text so identical queries dedupe", () => {
     const runQuery = vi.fn().mockResolvedValue(TABLE_RESULT);
-    const widget = new DqlResultWidget(
-      'TABLE FROM "docs"',
-      runQuery,
-      undefined,
-    );
-
-    const dom = widget.toDOM(view);
-    // Real views attach the widget element synchronously; toDOM's async paint
-    // guard requires that for the result to land on screen.
-    document.body.appendChild(dom);
-
-    // Starts as loading placeholder; the view must not be told to measure yet.
-    expect(dom.innerHTML).toContain("cm-dql-loading");
-    expect(requestMeasure).not.toHaveBeenCalled();
-
-    await runQuery('TABLE FROM "docs"');
-
-    // After the result lands the placeholder is replaced — and the editor must
-    // re-measure so content below the block doesn't overlap.
-    expect(dom.innerHTML).toContain("cm-dql-table");
-    expect(dom.innerHTML).toContain("Note A");
-    expect(requestMeasure).toHaveBeenCalled();
+    const a = dqlBlockSpec.fetch!(makeSource(), { runQuery })!;
+    const b = dqlBlockSpec.fetch!(makeSource(), { runQuery })!;
+    expect(a.key).toBe(b.key);
+    expect(a.key).toContain(QUERY);
+    expect(runQuery).not.toHaveBeenCalled();
   });
+});
 
-  it("calls requestMeasure after an error replaces the loading placeholder", async () => {
-    const { view, requestMeasure } = mockView();
-    const runQuery = vi.fn().mockRejectedValue(new Error("boom"));
-    const widget = new DqlResultWidget(
-      'TABLE FROM "docs"',
-      runQuery,
-      undefined,
-    );
-
-    const dom = widget.toDOM(view);
-    document.body.appendChild(dom);
-    expect(dom.innerHTML).toContain("cm-dql-loading");
-
-    await runQuery('TABLE FROM "docs"').catch(() => {});
-
-    expect(dom.innerHTML).toContain("cm-dql-error");
-    expect(requestMeasure).toHaveBeenCalled();
-  });
-
-  it("skips the stale paint + measurement when the widget was replaced mid-flight", async () => {
-    const { view, requestMeasure } = mockView();
-    let resolveQuery!: (r: QueryResult) => void;
+describe("DQL late-resolve regression", () => {
+  it("discards an older query that resolves after a newer one", async () => {
+    const pending: Array<(result: QueryResult) => void> = [];
     const runQuery = vi.fn(
-      () => new Promise<QueryResult>((resolve) => (resolveQuery = resolve)),
-    );
-    const widget = new DqlResultWidget(
-      'TABLE FROM "docs"',
-      runQuery,
-      undefined,
+      () => new Promise<QueryResult>((resolve) => pending.push(resolve)),
     );
 
-    const dom = widget.toDOM(view);
-    document.body.appendChild(dom);
-    expect(dom.innerHTML).toContain("cm-dql-loading");
+    const older = dqlBlockSpec.fetch!(
+      makeSource('TABLE FROM "old"'),
+      { runQuery },
+    )!;
+    const newer = dqlBlockSpec.fetch!(
+      makeSource('TABLE FROM "new"'),
+      { runQuery },
+    )!;
+    expect(older.key).not.toBe(newer.key);
 
-    // The user edited/closed the block (or the view died) while the query was
-    // in flight — CM detaches the replaced widget's element.
-    dom.remove();
-    resolveQuery(TABLE_RESULT);
-    // Flush the microtask queue so toDOM's .then handler runs.
-    for (let i = 0; i < 5; i++) await Promise.resolve();
+    const olderAbort = new AbortController();
+    const newerAbort = new AbortController();
+    const olderLoad = older.load(olderAbort.signal);
+    const newerLoad = newer.load(newerAbort.signal);
 
-    // No stale paint into a detached node, no measurement against dead layout.
-    expect(dom.innerHTML).toContain("cm-dql-loading");
-    expect(requestMeasure).not.toHaveBeenCalled();
-  });
+    // Newer query wins first...
+    pending[1](TABLE_RESULT);
+    await expect(newerLoad).resolves.toBe(TABLE_RESULT);
 
-  it("renders code toggle button in live mode but omits it in reading mode", () => {
-    const { view } = mockView();
-    const liveWidget = new DqlResultWidget(
-      'TABLE FROM "docs"',
-      undefined,
-      undefined,
-      0,
-      20,
-      true,
-    );
-    const liveDom = liveWidget.toDOM(view);
-    expect(liveDom.querySelector(".cm-code-btn-toggle")).not.toBeNull();
-
-    const readingWidget = new DqlResultWidget(
-      'TABLE FROM "docs"',
-      undefined,
-      undefined,
-      0,
-      20,
-      false,
-    );
-    const readingDom = readingWidget.toDOM(view);
-    expect(readingDom.querySelector(".cm-code-btn-toggle")).toBeNull();
+    // ...then the superseded one lands. The kernel has already aborted it, so
+    // its value can never be published over the newer state.
+    olderAbort.abort();
+    pending[0](TABLE_RESULT);
+    await expect(olderLoad).rejects.toThrow(/aborted/);
   });
 });
 
@@ -195,12 +234,6 @@ describe("EmbedMediaWidget layout notification", () => {
   });
 
   it("adopts shifted from/to spans in eq() when content matches so edits above do not tear down DOM", () => {
-    const dqlA = new DqlResultWidget('TABLE FROM "docs"', undefined, undefined, 10, 35, true);
-    const dqlB = new DqlResultWidget('TABLE FROM "docs"', undefined, undefined, 15, 40, true);
-    expect(dqlA.eq(dqlB)).toBe(true);
-    expect(dqlA.from).toBe(15);
-    expect(dqlA.to).toBe(40);
-
     const embedA = new EmbedMediaWidget("asset.png", "asset.png", 5, 20, true);
     const embedB = new EmbedMediaWidget("asset.png", "asset.png", 12, 27, true);
     expect(embedA.eq(embedB)).toBe(true);
@@ -255,6 +288,7 @@ describe("EmbedMediaWidget layout notification", () => {
  */
 describe("DQL block widget uses a block: true decoration (no overlap)", () => {
   function dqlState(): EditorState {
+    const doc = '```dql\nTABLE FROM "docs"\n```\n\nBelow text';
     const extensions: Extension[] = [
       markdown({
         base: markdownLanguage,
@@ -262,15 +296,13 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
       }),
       livePreviewPlugin,
       blockWidgetSpecsFacet.of(dqlBlockSpec),
-      runQueryFacet.of(async () => TABLE_RESULT),
+      blockHostFacet.of({ runQuery: async () => TABLE_RESULT }),
     ];
     // Place the caret after the block so live preview renders it (cursor not
     // inside the fenced code), which is the state where the overlap occurs.
     return EditorState.create({
-      doc: '```dql\nTABLE FROM "docs"\n```\n\nBelow text',
-      selection: {
-        anchor: '```dql\nTABLE FROM "docs"\n```\n\nBelow text'.length,
-      },
+      doc,
+      selection: { anchor: doc.length },
       extensions,
     });
   }
@@ -281,25 +313,15 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
 
     let foundDql = false;
     build.decorations.between(0, state.doc.length, (_f, _t, value) => {
-      if ("widget" in value && value.widget instanceof DqlResultWidget) {
+      const spec = value.spec as
+        | { block?: boolean; widget?: { descriptor?: { specId?: string } } }
+        | undefined;
+      if (spec?.widget?.descriptor?.specId === "dql") {
         foundDql = true;
-        expect(value.spec.block).toBe(true);
+        expect(spec.block).toBe(true);
       }
     });
     expect(foundDql).toBe(true);
   });
-
-  it("ignores editor events inside the widget so clicks never move the caret into the raw block", () => {
-    const widget = new DqlResultWidget(
-      "TABLE FROM /",
-      async () => TABLE_RESULT,
-      undefined,
-    );
-    expect(
-      widget.ignoreEvent(
-        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-      ),
-    ).toBe(true);
-    expect(widget.ignoreEvent(new Event("pointerdown"))).toBe(true);
-  });
 });
+

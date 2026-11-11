@@ -100,14 +100,16 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({ children }) => {
       /* ignore storage quota/security errors */
     }
     // Dynamic import keeps heavy editor chunk out of root entry (CONVENTIONS.md §2.5)
-    // Clearing widget caches only matters when an editor is mounted. Testing
+    // Clearing the diagram caches only matters when an editor is mounted. Testing
     // the DOM keeps the editor barrel — and the diagram runtime it carries —
     // out of the boot path, where it cost ~19 MB of retained script source.
     if (!document.querySelector(".cm-editor")) return;
     void import("@workspace/editor").then((m) => {
       m.clearMermaidCache();
       m.clearMathCache();
-      m.refreshMermaidWidgets();
+      // Diagram appearance is not in the editor state, so every pane rebuilds
+      // on this event and remounts its diagrams under the new theme.
+      document.dispatchEvent(new Event(m.MERMAID_APPEARANCE_EVENT));
     });
   }, [themeId, contrastLevel]);
 

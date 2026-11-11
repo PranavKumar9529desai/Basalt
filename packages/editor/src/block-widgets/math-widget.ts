@@ -1,10 +1,9 @@
 import { type EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
+import type { BlockWidgetSpec } from "./registry";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { escapeHtml } from "./utils";
 import { createBoundedCache } from "./cache";
-import { rebuildStats } from "../perf/rebuild-stats";
 
 let mathCompletionPromise: {
   promise: Promise<void>;
@@ -219,131 +218,78 @@ export function clearMathCache(): void {
 // Block math widget ($$...$$)
 // ---------------------------------------------------------------------------
 
-class MathBlockWidget extends WidgetType {
-  constructor(private readonly latex: string) {
-    super();
-  }
-
-  /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused. */
-  eq(other: MathBlockWidget): boolean {
-    return this.latex === other.latex;
-  }
-
-  get estimatedHeight(): number {
-    return 64;
-  }
-
-  updateDOM(dom: HTMLElement): boolean {
-    const cached = mathBlockCache.get(this.latex);
-    if (cached) {
-      if (dom.innerHTML !== cached) {
-        dom.innerHTML = cached;
-      }
-      return true;
-    }
-    return false;
-  }
-
-  toDOM(_view?: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
-    const container = document.createElement("div");
-    container.className = "cm-math-block";
-
-    // Synchronous fast path from cache
-    const cached = mathBlockCache.get(this.latex);
-    if (cached) {
-      container.innerHTML = cached;
-      void finishRenderMath();
-      return container;
-    }
-
-    // Async first-load: show placeholder, then render
-    container.innerHTML = '<span class="cm-math-loading">…</span>';
-
-    const latex = this.latex;
-    // Exception: dynamic import keeps heavy vendor runtime (katex ~240KB) in a separate chunk per CONVENTIONS.md §2.4 and ADR-032
-    import("katex").then(({ default: katex }) => {
-      if (!container.isConnected) return;
-      try {
-        const html = katex.renderToString(latex, {
-          displayMode: true, // block / display math
-          throwOnError: false, // render partial output; mark errors inline
-          output: "html", // HTML+CSS, not MathML — consistent cross-browser
-          // Strict: false allows unknown macros to render as their name
-          // rather than throwing. Matches Obsidian's behavior.
-          strict: "ignore",
-        });
-        mathBlockCache.set(latex, html);
-        container.innerHTML = html;
-      } catch (err) {
-        container.innerHTML = `<span class="cm-math-error">${escapeHtml(String(err))}</span>`;
-      }
-      void finishRenderMath();
-    });
-    return container;
-  }
-
-  ignoreEvent(): boolean {
-    return false;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Block math BlockWidgetSpec
-// ---------------------------------------------------------------------------
-
-interface MathBlockModel {
-  /** LaTeX between the $$ delimiters, trimmed. */
-  latex: string;
-  from: number;
-  to: number;
-  inCursor: boolean;
-}
-
-const matchesMathBlock = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "BlockMath";
-
-const parseMathBlock = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): MathBlockModel | null => {
-  if (node.type.name !== "BlockMath") return null;
-
-  // BlockMath node spans from the opening $$ to the closing $$.
-  // Strip the delimiters and whitespace to get the latex content.
-  const raw = env.text(node.from, node.to);
-  const latex = raw
+/** LaTeX between the `$$` delimiters, trimmed. */
+function blockLatex(raw: string): string {
+  return raw
     .replace(/^\$\$\s*/, "")
     .replace(/\s*\$\$$/, "")
     .trim();
-  if (!latex) return null;
+}
 
-  const inCursor =
-    env.renderMode === "live" &&
-    env.headPos >= node.from &&
-    env.headPos <= node.to;
+/** Render to KaTeX HTML. Never rejects: failures become the error span the
+ *  old widget painted. */
+async function renderBlockMathHtml(latex: string): Promise<string> {
+  const cached = mathBlockCache.get(latex);
+  if (cached) return cached;
+  // Exception: dynamic import keeps heavy vendor runtime (katex ~240KB) in a
+  // separate chunk per CONVENTIONS.md §2.4 and ADR-032.
+  try {
+    const { default: katex } = await import("katex");
+    const html = katex.renderToString(latex, {
+      displayMode: true, // block / display math
+      throwOnError: false, // render partial output; mark errors inline
+      output: "html", // HTML+CSS, not MathML — consistent cross-browser
+      // Strict: false allows unknown macros to render as their name
+      // rather than throwing. Matches Obsidian's behavior.
+      strict: "ignore",
+    });
+    mathBlockCache.set(latex, html);
+    return html;
+  } catch (err) {
+    return `<span class="cm-math-error">${escapeHtml(String(err))}</span>`;
+  }
+}
 
-  return { latex, from: node.from, to: node.to, inCursor };
-};
-
-const spanMathBlock = (
-  model: MathBlockModel,
-): { from: number; to: number } | null => {
-  if (model.inCursor) return null;
-  return { from: model.from, to: model.to };
-};
-
-const renderMathBlock = (model: MathBlockModel): MathBlockWidget | null => {
-  if (model.inCursor) return null;
-  return new MathBlockWidget(model.latex);
-};
-
-export const mathBlockSpec: BlockWidgetSpec<MathBlockModel> = {
+export const mathBlockSpec: BlockWidgetSpec<string> = {
   id: "math-block",
-  matches: matchesMathBlock,
-  parse: parseMathBlock,
-  span: spanMathBlock,
-  render: renderMathBlock,
+  claim: (probe) => probe.node === "BlockMath",
+  span: (source) => ({ from: source.from, to: source.to }),
+  fetch: (source) => {
+    const latex = blockLatex(source.text);
+    return {
+      key: `math-block:${latex}`,
+      // Empty `$$ $$` resolves to "" and `paint` shows the raw source.
+      load: () => (latex ? renderBlockMathHtml(latex) : Promise.resolve("")),
+    };
+  },
+  height: () => 64,
+  events: "editor",
+  mount: (source, ui) => {
+    const container = document.createElement("div");
+    container.className = "cm-math-block";
+    container.innerHTML = '<span class="cm-math-loading">…</span>';
+
+    const paint = (state: typeof ui.state) => {
+      if (state.status !== "ready") return;
+      if (state.value) {
+        if (container.innerHTML !== state.value) {
+          container.innerHTML = state.value;
+        }
+        void finishRenderMath();
+      } else {
+        container.textContent = source.text;
+      }
+      ui.measure();
+    };
+    paint(ui.state);
+
+    return {
+      el: container,
+      update(_source, next) {
+        paint(next.state);
+      },
+    };
+  },
 };
 
 // ---------------------------------------------------------------------------

@@ -17,9 +17,6 @@ export interface PreviewBuild {
   atomicRanges: DecorationSet;
   /** Code-block ranges discovered in this window (for tag skipping). */
   codeBlockRanges: { from: number; to: number }[];
-  /** Per-widget parsed models for this window, keyed by spec id. Read by the
-   * leaf that owns the mounted widget — never a document-wide registry. */
-  widgetModels: Record<string, unknown[]>;
   /** The window this build covers. */
   window: { from: number; to: number };
   /** DOM focus at build time (drives cursor-reveal behaviour). */

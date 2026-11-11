@@ -4,58 +4,18 @@
  * Reconstructs real CM6 Extensions from JSON specs emitted by WASM plugins
  * via `editor::register-extension`.
  */
-import { Facet, RangeSetBuilder, type Extension } from "@codemirror/state";
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  type ViewUpdate,
-  WidgetType,
-  keymap,
-} from "@codemirror/view";
+import type { Extension } from "@codemirror/state";
+import { keymap, type EditorView } from "@codemirror/view";
 import { registerBlockWidget } from "./block-widgets/registry";
 import { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
 
 export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
-
-export type SpecRange = [from: number, to: number];
-
-export interface DecorationSpec {
-  kind: "decoration";
-  ranges: SpecRange[];
-  class?: string;
-  widget?: {
-    tag: string;
-    html: string;
-    width?: number;
-  };
-  side?: -1 | 1;
-}
 
 export interface KeymapSpec {
   kind: "keymap";
   bindings: Array<{
     key: string;
     command: string;
-    when?: string;
-  }>;
-}
-
-export interface StateFieldSpec {
-  kind: "state-field";
-  id: string;
-  initial?: unknown;
-  decorations?: {
-    lineClass?: string;
-    linePattern?: string;
-  };
-}
-
-export interface ViewPluginSpec {
-  kind: "view-plugin";
-  id: string;
-  events?: Array<{
-    on: "update" | "create" | "destroy";
   }>;
 }
 
@@ -69,12 +29,7 @@ export interface PluginBlockWidgetSpec {
   template?: string;
 }
 
-export type ExtensionSpec =
-  | DecorationSpec
-  | KeymapSpec
-  | StateFieldSpec
-  | ViewPluginSpec
-  | PluginBlockWidgetSpec;
+export type ExtensionSpec = KeymapSpec | PluginBlockWidgetSpec;
 
 export interface PluginExtensionBundle {
   pluginId: string;
@@ -85,75 +40,12 @@ export interface PluginExtensionOptions {
   onCommand?: (commandId: string) => void;
 }
 
-class PluginDomWidget extends WidgetType {
-  constructor(
-    private readonly html: string,
-    private readonly tag: string,
-    private readonly width?: number,
-  ) {
-    super();
-  }
+/** Fence tokens owned by built-in renderers; a plugin may not shadow them. */
+const RESERVED_BLOCK_TAGS = new Set(["dql", "tasks", "mermaid", "math", "html"]);
 
-  toDOM() {
-    const el = document.createElement(this.tag);
-    el.innerHTML = this.html;
-    if (this.width) el.style.width = `${this.width}px`;
-    return el;
-  }
-
-  eq(other: PluginDomWidget) {
-    return (
-      this.html === other.html &&
-      this.tag === other.tag &&
-      this.width === other.width
-    );
-  }
-}
-
-const pluginDecorationFacet = Facet.define<DecorationSpec[], DecorationSpec[]>({
-  combine: (values) => values.flat(),
-});
-
-function decorationSpecToExtension(spec: DecorationSpec): Extension {
-  if (spec.widget) {
-    const widgetConfig = spec.widget;
-    const side = spec.side ?? 1;
-    return EditorView.decorations.compute([pluginDecorationFacet], (state) => {
-      const specs = state.facet(pluginDecorationFacet);
-      const builder = new RangeSetBuilder<Decoration>();
-      for (const s of specs) {
-        if (s !== spec || !s.widget) continue;
-        for (const [from] of s.ranges) {
-          const deco = Decoration.widget({
-            widget: new PluginDomWidget(
-              widgetConfig.html,
-              widgetConfig.tag,
-              widgetConfig.width,
-            ),
-            side,
-          });
-          builder.add(from, from, deco);
-        }
-      }
-      return builder.finish();
-    });
-  }
-
-  return EditorView.decorations.compute([pluginDecorationFacet], (state) => {
-    const specs = state.facet(pluginDecorationFacet);
-    const builder = new RangeSetBuilder<Decoration>();
-    for (const s of specs) {
-      if (s !== spec || !s.class) continue;
-      for (const [from, to] of s.ranges) {
-        const deco = Decoration.mark({
-          class: s.class,
-          inclusive: s.side === 1,
-        });
-        builder.add(from, to, deco);
-      }
-    }
-    return builder.finish();
-  });
+function rejectExtension(kind: string, reason: string): null {
+  console.warn(`[plugin-runtime] Rejected ${kind} spec: ${reason}`);
+  return null;
 }
 
 function keymapSpecToExtension(
@@ -174,47 +66,6 @@ function keymapSpecToExtension(
   );
 }
 
-function stateFieldSpecToExtension(spec: StateFieldSpec): Extension {
-  if (spec.decorations?.linePattern && spec.decorations.lineClass) {
-    const pattern = spec.decorations.linePattern;
-    const lineClass = spec.decorations.lineClass;
-    return EditorView.decorations.compute([], (state) => {
-      let regex: RegExp;
-      try {
-        regex = new RegExp(pattern, "gm");
-      } catch {
-        return Decoration.none;
-      }
-      const builder = new RangeSetBuilder<Decoration>();
-      const doc = state.doc;
-      for (let i = 1; i <= doc.lines; i++) {
-        const line = doc.line(i);
-        regex.lastIndex = 0;
-        if (regex.test(line.text)) {
-          builder.add(
-            line.from,
-            line.from,
-            Decoration.line({ class: lineClass }),
-          );
-        }
-      }
-      return builder.finish();
-    });
-  }
-  return [];
-}
-
-function viewPluginSpecToExtension(spec: ViewPluginSpec): Extension {
-  if (!spec.events?.length) return [];
-  return ViewPlugin.fromClass(
-    class {
-      constructor(_view: EditorView) {}
-      update(_update: ViewUpdate) {}
-      destroy() {}
-    },
-  );
-}
-
 /**
  * Reconstruct real CM6 extensions from a plugin extension bundle or list of specs.
  */
@@ -226,48 +77,89 @@ export function buildPluginExtensions(
     ? bundleOrSpecs
     : bundleOrSpecs.extensions;
 
-  const decoSpecs = specs.filter(
-    (e): e is DecorationSpec => e.kind === "decoration",
-  );
   const exts: Extension[] = [];
 
   for (const spec of specs) {
     switch (spec.kind) {
-      case "decoration":
-        exts.push(decorationSpecToExtension(spec));
-        break;
       case "keymap":
         exts.push(keymapSpecToExtension(spec, options));
         break;
-      case "state-field":
-        exts.push(stateFieldSpecToExtension(spec));
-        break;
-      case "view-plugin":
-        exts.push(viewPluginSpecToExtension(spec));
-        break;
       case "block-widget":
-        if (typeof spec.tag === "string" && spec.tag.trim()) {
-          exts.push(
-            registerBlockWidget(
-              pluginBlockWidgetSpec({
-                tag: spec.tag,
-                className: spec.className,
-                template: spec.template,
-              }),
-            ),
-          );
-        }
+        if (typeof spec.tag !== "string" || !spec.tag.trim()) break;
+        if (RESERVED_BLOCK_TAGS.has(spec.tag.trim().toLowerCase())) break;
+        exts.push(
+          registerBlockWidget(
+            pluginBlockWidgetSpec({
+              tag: spec.tag,
+              className: spec.className,
+              template: spec.template,
+            }),
+          ),
+        );
         break;
       default:
         break;
     }
   }
 
-  if (decoSpecs.length > 0) {
-    exts.push(pluginDecorationFacet.of(decoSpecs));
-  }
-
   return exts;
+}
+
+function parseKeymap(parsed: Record<string, unknown>): KeymapSpec | null {
+  if (!Array.isArray(parsed.bindings)) {
+    return rejectExtension(
+      "keymap",
+      "bindings must be an array of {key, command} strings.",
+    );
+  }
+  const bindings: KeymapSpec["bindings"] = [];
+  for (const raw of parsed.bindings) {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      return rejectExtension(
+        "keymap",
+        "bindings must be an array of {key, command} strings.",
+      );
+    }
+    const binding = raw as { key?: unknown; command?: unknown };
+    if (typeof binding.key !== "string" || typeof binding.command !== "string") {
+      return rejectExtension(
+        "keymap",
+        "bindings must be an array of {key, command} strings.",
+      );
+    }
+    bindings.push({ key: binding.key, command: binding.command });
+  }
+  return { kind: "keymap", bindings };
+}
+
+function parseBlockWidget(
+  parsed: Record<string, unknown>,
+): PluginBlockWidgetSpec | null {
+  const tag = parsed.tag;
+  if (typeof tag !== "string" || !tag.trim()) {
+    return rejectExtension("block-widget", "tag must be a non-empty string.");
+  }
+  if (RESERVED_BLOCK_TAGS.has(tag.trim().toLowerCase())) {
+    return rejectExtension("block-widget", `tag "${tag.trim()}" is reserved.`);
+  }
+  if (parsed.className !== undefined && typeof parsed.className !== "string") {
+    return rejectExtension(
+      "block-widget",
+      "className must be a string when present.",
+    );
+  }
+  if (parsed.template !== undefined && typeof parsed.template !== "string") {
+    return rejectExtension(
+      "block-widget",
+      "template must be a string when present.",
+    );
+  }
+  return {
+    kind: "block-widget",
+    tag,
+    className: parsed.className as string | undefined,
+    template: parsed.template as string | undefined,
+  };
 }
 
 /**
@@ -277,14 +169,26 @@ export function parsePluginExtension(
   specKind: string,
   jsonPayload: string,
 ): ExtensionSpec | null {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(jsonPayload);
-    if (!parsed || typeof parsed !== "object") return null;
-    return {
-      kind: specKind as ExtensionSpec["kind"],
-      ...parsed,
-    };
+    parsed = JSON.parse(jsonPayload);
   } catch {
-    return null;
+    return rejectExtension(specKind, "payload is not valid JSON.");
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return rejectExtension(specKind, "payload must be a JSON object.");
+  }
+  const payload = parsed as Record<string, unknown>;
+
+  switch (specKind) {
+    case "keymap":
+      return parseKeymap(payload);
+    case "block-widget":
+      return parseBlockWidget(payload);
+    default:
+      return rejectExtension(
+        specKind,
+        `unsupported kind; expected "keymap" or "block-widget".`,
+      );
   }
 }

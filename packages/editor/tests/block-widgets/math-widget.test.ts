@@ -11,14 +11,12 @@ import {
   finishRenderMath,
   loadMathJax,
 } from "../../src/block-widgets/math-widget";
-import { registerBlockWidget } from "../../src/block-widgets/registry";
-import { renderModeFacet } from "../../src/preview/render-mode";
+import { defineBlockWidget } from "../../src/block-widgets/registry";
 import { buildPreviewState } from "../../src/preview/collector";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import { makeContext, makeUnfocusedContext } from "../_helpers/mock-context";
 import { makeCollector } from "../_helpers";
 import type { SyntaxNodeRef } from "@lezer/common";
-import { makeWidgetEnv } from "../_helpers/widget-env";
 
 vi.mock("katex", () => ({
   default: {
@@ -34,9 +32,35 @@ function mockNode(name: string, from: number, to: number): SyntaxNodeRef {
     from,
     to,
     type: { name } as SyntaxNodeRef["type"],
-    node: {} as any,
+    node: {} as unknown as SyntaxNodeRef["node"],
   } as SyntaxNodeRef;
 }
+
+const probe = (node: string) => ({
+  node,
+  info: "",
+  bodyLength: 0,
+  raw: false,
+});
+
+const source = (text: string, from = 0) => ({
+  text,
+  body: text,
+  info: "",
+  from,
+  to: from + text.length,
+  mode: "live" as const,
+  raw: false,
+});
+
+interface MathJaxShim {
+  tex2chtml?: (...args: unknown[]) => unknown;
+  chtmlStylesheet?: () => HTMLStyleElement;
+  startup?: { typeset: boolean };
+  options?: { menuOptions: { settings: { renderer: string } } };
+}
+
+const mathJaxWindow = window as unknown as { MathJax?: MathJaxShim };
 
 describe("mathBlockSpec", () => {
   beforeEach(() => {
@@ -44,85 +68,30 @@ describe("mathBlockSpec", () => {
     vi.clearAllMocks();
   });
 
-  describe("matches", () => {
-    it("matches BlockMath nodes", () => {
-      expect(mathBlockSpec.matches(mockNode("BlockMath", 0, 10))).toBe(true);
-      expect(mathBlockSpec.matches(mockNode("InlineMath", 0, 10))).toBe(false);
-      expect(mathBlockSpec.matches(mockNode("Paragraph", 0, 10))).toBe(false);
-    });
+  it("claims only BlockMath nodes", () => {
+    expect(mathBlockSpec.claim(probe("BlockMath"))).toBe(true);
+    expect(mathBlockSpec.claim(probe("InlineMath"))).toBe(false);
+    expect(mathBlockSpec.claim(probe("Paragraph"))).toBe(false);
   });
 
-  describe("parse", () => {
-    it("parses $$...$$ block math and strips delimiters", () => {
-      const doc = "$$E = mc^2$$\n\nOther text";
-      const state = EditorState.create({
-        doc,
-        selection: { anchor: doc.length - 1 }, // cursor outside block
-        extensions: [renderModeFacet.of("live")],
-      });
-
-      const model = mathBlockSpec.parse!(mockNode("BlockMath", 0, 12), makeWidgetEnv(state));
-      expect(model).not.toBeNull();
-      expect(model?.latex).toBe("E = mc^2");
-      expect(model?.from).toBe(0);
-      expect(model?.to).toBe(12);
-      expect(model?.inCursor).toBe(false);
-    });
-
-    it("returns null for empty $$ delimiters", () => {
-      const doc = "$$$$";
-      const state = EditorState.create({
-        doc,
-        extensions: [renderModeFacet.of("live")],
-      });
-
-      const model = mathBlockSpec.parse!(
-                mockNode("BlockMath", 0, doc.length),
-        makeWidgetEnv(state),
-      );
-      expect(model).toBeNull();
-    });
-
-    it("sets inCursor to true when cursor is within block in live mode", () => {
-      const doc = "$$\\int_0^1 x dx$$";
-      const state = EditorState.create({
-        doc,
-        selection: { anchor: 5 },
-        extensions: [renderModeFacet.of("live")],
-      });
-
-      const model = mathBlockSpec.parse!(
-                mockNode("BlockMath", 0, doc.length),
-        makeWidgetEnv(state),
-      );
-      expect(model?.inCursor).toBe(true);
-    });
+  it("declares a non-unknown height and explicit event ownership", () => {
+    expect(mathBlockSpec.height(source("$$x$$"))).toBeGreaterThan(0);
+    expect(mathBlockSpec.events).toBe("editor");
   });
 
-  describe("span & render", () => {
-    it("returns full span when not inCursor and null when inCursor", () => {
-      const state = EditorState.create({ doc: "" });
-      const modelOut = { latex: "a + b", from: 0, to: 10, inCursor: false };
-      const modelIn = { ...modelOut, inCursor: true };
-
-      expect(mathBlockSpec.span!(modelOut, state)).toEqual({ from: 0, to: 10 });
-      expect(mathBlockSpec.span!(modelIn, state)).toBeNull();
+  it("returns full span and a fetch request keyed by latex", () => {
+    expect(mathBlockSpec.span!(source("$$E = mc^2$$"))).toEqual({
+      from: 0,
+      to: 12,
     });
+    const request = mathBlockSpec.fetch!(source("$$E = mc^2$$"), {});
+    expect(request?.key).toBe("math-block:E = mc^2");
+  });
 
-    it("returns MathBlockWidget when not inCursor and null when inCursor", () => {
-      const state = EditorState.create({
-        doc: "$$a + b$$",
-        extensions: [renderModeFacet.of("live")],
-      });
-      const modelOut = { latex: "a + b", from: 0, to: 9, inCursor: false };
-      const modelIn = { ...modelOut, inCursor: true };
-
-      const widget = mathBlockSpec.render!(modelOut, state);
-      expect(widget).not.toBeNull();
-      expect(widget?.constructor.name).toBe("MathBlockWidget");
-
-      expect(mathBlockSpec.render!(modelIn, state)).toBeNull();
-    });
+  it("still produces a request for empty delimiters (mounts idle-safe)", async () => {
+    const request = mathBlockSpec.fetch!(source("$$$$"), {});
+    expect(request?.key).toBe("math-block:");
+    await expect(request!.load(new AbortController().signal)).resolves.toBe("");
   });
 });
 
@@ -131,19 +100,30 @@ describe("MathBlockWidget DOM", () => {
     clearMathCache();
   });
 
+  function mountedWidget(doc: string) {
+    const state = testMarkdownFixture(`${doc}\n\ntail`, {
+      renderMode: "live",
+      selection: doc.length + 2,
+      extensions: [defineBlockWidget(mathBlockSpec)],
+    }).state;
+    const view = new EditorView({ state });
+    const preview = buildPreviewState(state, false);
+    let widget: { toDOM: (v: EditorView) => HTMLElement } | null = null;
+    preview.decorations.between(0, state.doc.length, (_f, _t, deco) => {
+      const candidate = (deco.spec as { widget?: { toDOM?: unknown } }).widget;
+      if (candidate?.toDOM) {
+        widget = candidate as { toDOM: (v: EditorView) => HTMLElement };
+      }
+    });
+    expect(widget).not.toBeNull();
+    return { view, container: widget!.toDOM(view) };
+  }
+
   it("escapes KaTeX errors before rendering them", async () => {
     vi.mocked(katex.renderToString).mockImplementationOnce(() => {
       throw new Error("<img src=x onerror=alert(1)>");
     });
-
-    const state = EditorState.create({
-      doc: "$x = 1$",
-      extensions: [renderModeFacet.of("live")],
-    });
-    const model = { latex: "x = 1", from: 0, to: 9, inCursor: false };
-    const widget = mathBlockSpec.render!(model, state)!;
-    const mockView = new EditorView({ state });
-    const container = widget.toDOM(mockView);
+    const { view, container } = mountedWidget("$$x = 1$$");
     document.body.appendChild(container);
     await vi.waitFor(() => {
       expect(container.querySelector(".cm-math-error")).not.toBeNull();
@@ -153,23 +133,17 @@ describe("MathBlockWidget DOM", () => {
     );
     expect(container.querySelector("img")).toBeNull();
     container.remove();
+    view.destroy();
   });
 
   it("renders container and updates with KaTeX HTML", async () => {
-    const state = EditorState.create({
-      doc: "$$x = 1$$",
-      extensions: [renderModeFacet.of("live")],
-    });
-    const model = { latex: "x = 1", from: 0, to: 9, inCursor: false };
-    const widget = mathBlockSpec.render!(model, state)!;
-
-    const mockView = new EditorView({ state });
-    const container = widget.toDOM(mockView);
+    const { view, container } = mountedWidget("$$x = 1$$");
     document.body.appendChild(container);
     await vi.waitFor(() => {
       expect(container.querySelector(".katex-display")).not.toBeNull();
     });
     container.remove();
+    view.destroy();
   });
 });
 
@@ -193,9 +167,10 @@ describe("handleInlineMathNode", () => {
     expect(collector.replaces).toHaveLength(1);
     expect(collector.replaces[0].from).toBe(8);
     expect(collector.replaces[0].to).toBe(16);
-    expect((collector.replaces[0].widget as any).constructor.name).toBe(
-      "MathInlineWidget",
-    );
+    expect(
+      (collector.replaces[0].widget as { constructor: { name: string } })
+        .constructor.name,
+    ).toBe("MathInlineWidget");
   });
 
   it("does not replace when cursor is on the same line (live mode reveal)", () => {
@@ -250,26 +225,47 @@ describe("MathInlineWidget DOM", () => {
       expect(span.querySelector(".katex-inline")).not.toBeNull();
     });
     span.remove();
+    mockView.destroy();
   });
 });
 
 describe("integration in live preview", () => {
-  it("creates MathBlockWidget decoration for $$...$$ in live preview", () => {
+  it("creates a block-widget decoration for $$...$$ in live preview", () => {
     const doc = "$$E = mc^2$$\n\nSome text";
     const fixture = testMarkdownFixture(doc, {
       renderMode: "live",
-      extensions: [registerBlockWidget(mathBlockSpec)],
-      selection: doc.length - 1, // cursor on 'Some text'
+      extensions: [defineBlockWidget(mathBlockSpec)],
+      selection: doc.length - 1,
     });
 
     const preview = buildPreviewState(fixture.state, false);
-    let foundMathBlockWidget = false;
+    let found = false;
     preview.decorations.between(0, doc.length, (_from, _to, deco) => {
-      if (deco.spec.widget?.constructor.name === "MathBlockWidget") {
-        foundMathBlockWidget = true;
-      }
+      const widget = (
+        deco.spec as { widget?: { descriptor?: { specId?: string } } }
+      ).widget;
+      if (widget?.descriptor?.specId === "math-block") found = true;
     });
-    expect(foundMathBlockWidget).toBe(true);
+    expect(found).toBe(true);
+  });
+
+  it("emits no replace when the caret is inside the math span", () => {
+    const doc = "$$E = mc^2$$\n\nSome text";
+    const fixture = testMarkdownFixture(doc, {
+      renderMode: "live",
+      extensions: [defineBlockWidget(mathBlockSpec)],
+      selection: 3,
+    });
+
+    const preview = buildPreviewState(fixture.state, false);
+    let found = false;
+    preview.decorations.between(0, doc.length, (_from, _to, deco) => {
+      const widget = (
+        deco.spec as { widget?: { descriptor?: { specId?: string } } }
+      ).widget;
+      if (widget?.descriptor?.specId === "math-block") found = true;
+    });
+    expect(found).toBe(false);
   });
 });
 
@@ -277,7 +273,7 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
   beforeEach(() => {
     clearMathCache();
     vi.clearAllMocks();
-    delete (window as any).MathJax;
+    delete mathJaxWindow.MathJax;
   });
 
   it("renders math into DOM element with KaTeX fallback", async () => {
@@ -294,7 +290,7 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
     const mockChtml = document.createElement("mjx-container");
     mockChtml.className = "MathJax";
     const tex2chtml = vi.fn().mockReturnValue(mockChtml);
-    (window as any).MathJax = {
+    mathJaxWindow.MathJax = {
       tex2chtml,
       chtmlStylesheet: vi.fn().mockReturnValue(document.createElement("style")),
     };
@@ -308,26 +304,20 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
     vi.useFakeTimers();
     try {
       let resolved = false;
-
-      // Call 1
       const p1 = finishRenderMath();
       p1.then(() => {
         resolved = true;
       });
 
-      // Advance by 50ms — should NOT resolve yet
       vi.advanceTimersByTime(50);
       expect(resolved).toBe(false);
 
-      // Call 2 within the 100ms window — resets the debounce timer and shares the same promise
       const p2 = finishRenderMath();
       expect(p1).toBe(p2);
 
-      // Advance another 60ms (110ms total, but only 60ms since Call 2) — still not resolved
       vi.advanceTimersByTime(60);
       expect(resolved).toBe(false);
 
-      // Advance another 40ms (100ms since Call 2) — now it flushes!
       vi.advanceTimersByTime(40);
       await Promise.resolve();
       expect(resolved).toBe(true);
@@ -343,7 +333,7 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
       mockStyle.textContent = "mjx-c { font-family: MathJax; }";
       const chtmlStylesheet = vi.fn().mockReturnValue(mockStyle);
 
-      (window as any).MathJax = {
+      mathJaxWindow.MathJax = {
         tex2chtml: vi.fn(),
         chtmlStylesheet,
       };
@@ -356,7 +346,6 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
       expect(document.head.contains(mockStyle)).toBe(true);
       expect(mockStyle.dataset.change).toBe("1");
 
-      // Subsequent flush toggles change dataset
       const p2 = finishRenderMath();
       vi.advanceTimersByTime(100);
       await p2;
@@ -369,10 +358,12 @@ describe("renderMath and finishRenderMath (MathJax debounced batching)", () => {
   });
 
   it("loadMathJax sets up default configuration", async () => {
-    delete (window as any).MathJax;
+    delete mathJaxWindow.MathJax;
     await loadMathJax();
-    expect((window as any).MathJax).toBeDefined();
-    expect((window as any).MathJax.startup.typeset).toBe(false);
-    expect((window as any).MathJax.options.menuOptions.settings.renderer).toBe("CHTML");
+    expect(mathJaxWindow.MathJax).toBeDefined();
+    expect(mathJaxWindow.MathJax?.startup?.typeset).toBe(false);
+    expect(mathJaxWindow.MathJax?.options?.menuOptions.settings.renderer).toBe(
+      "CHTML",
+    );
   });
 });

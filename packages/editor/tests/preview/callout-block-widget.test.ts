@@ -1,15 +1,46 @@
 import { describe, it, expect } from "vitest";
-import type { EditorView } from "@codemirror/view";
 import type { EditorState } from "@codemirror/state";
-import {
-  CALLOUT_RE,
-  CalloutBlockWidget,
-  calloutBlockSpec,
-  type CalloutModel,
-} from "../../src/block-widgets/callout-widget";
+import { EditorView } from "@codemirror/view";
+import { CALLOUT_RE, calloutBlockSpec } from "../../src/block-widgets/callout-widget";
+import { defineBlockWidget } from "../../src/block-widgets/registry";
 import { renderCalloutBodyMarkdown } from "../../src/block-widgets/callout-render";
+import { buildPreviewState } from "../../src/preview/collector";
+import { testMarkdownFixture } from "../_helpers/test-fixture";
 
-describe("CalloutBlockWidget and Spec", () => {
+/** Mount the callout widget the kernel builds for `doc`, or null. */
+function mountCallout(state: EditorState): HTMLElement | null {
+  const preview = buildPreviewState(state, false);
+  const view = new EditorView({ state });
+  let found: HTMLElement | null = null;
+  preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
+    const widget = (
+      deco.spec as {
+        widget?: {
+          descriptor?: { specId?: string };
+          toDOM?: (view: EditorView) => HTMLElement;
+        };
+      }
+    ).widget;
+    if (widget?.descriptor?.specId === "callout" && widget.toDOM) {
+      found = widget.toDOM(view);
+    }
+  });
+  view.destroy();
+  return found;
+}
+
+function readingState(doc: string): EditorState {
+  return testMarkdownFixture(doc, {
+    renderMode: "reading",
+    selection: doc.length,
+    extensions: [defineBlockWidget(calloutBlockSpec)],
+  }).state;
+}
+
+const CALL_OUT =
+  "> [!NOTE] Special Relativity\n> ### Energy Formula\n> In relativity, $E = mc^2$.\n>\n> $$E = \\sqrt{(pc)^2 + (m_0 c^2)^2}$$";
+
+describe("callout block spec", () => {
   it("matches callout regex", () => {
     expect(CALLOUT_RE.test("> [!NOTE]")).toBe(true);
     expect(CALLOUT_RE.test("> [!tip] Complex Exponential Form")).toBe(true);
@@ -17,72 +48,71 @@ describe("CalloutBlockWidget and Spec", () => {
     expect(CALLOUT_RE.test("> plain quote")).toBe(false);
   });
 
-  it("renders CalloutBlockWidget with title and rendered body", () => {
-    const model: CalloutModel = {
-      type: "note",
-      title: "Special Relativity",
-      fold: "",
-      bodyText: "### Energy Formula\nIn relativity, $E = mc^2$.\n\n$$E = \\sqrt{(pc)^2 + (m_0 c^2)^2}$$",
-      raw: "> [!NOTE] Special Relativity\n> ### Energy Formula\n> In relativity, $E = mc^2$.\n>\n> $$E = \\sqrt{(pc)^2 + (m_0 c^2)^2}$$",
-      active: false,
+  it("claims only blockquote nodes whose first line is a callout header", () => {
+    const probe = (node: string, info: string) => ({
+      node,
+      info,
+      bodyLength: 0,
+      raw: false,
+    });
+    expect(calloutBlockSpec.claim(probe("Blockquote", "> [!NOTE] Title"))).toBe(
+      true,
+    );
+    expect(calloutBlockSpec.claim(probe("Blockquote", "> plain quote"))).toBe(
+      false,
+    );
+    expect(calloutBlockSpec.claim(probe("Paragraph", "> [!NOTE]"))).toBe(false);
+  });
+
+  it("declares a non-unknown height and keeps the editor owning events", () => {
+    const source = {
+      text: CALL_OUT,
+      body: "",
+      info: "> [!NOTE] Special Relativity",
       from: 0,
-      to: 100,
+      to: CALL_OUT.length,
+      mode: "live" as const,
+      raw: false,
     };
+    expect(calloutBlockSpec.height(source)).toBeGreaterThan(0);
+    expect(calloutBlockSpec.events).toBe("editor");
+  });
 
-    const widget = new CalloutBlockWidget(model);
-    const dummyView = {
-      dispatch: () => {},
-      focus: () => {},
-    } as unknown as EditorView;
-
-    const el = widget.toDOM(dummyView);
+  it("renders the callout with title and rendered body", () => {
+    const el = mountCallout(readingState(CALL_OUT))!;
+    expect(el).not.toBeNull();
     expect(el.classList.contains("callout")).toBe(true);
     expect(el.classList.contains("callout-note")).toBe(true);
     expect(el.getAttribute("data-callout")).toBe("note");
 
-    const titleEl = el.querySelector(".callout-title-inner");
-    expect(titleEl?.textContent).toBe("Special Relativity");
-
+    expect(el.querySelector(".callout-title-inner")?.textContent).toBe(
+      "Special Relativity",
+    );
     const contentEl = el.querySelector(".callout-content");
     expect(contentEl).not.toBeNull();
-
-    // Check heading rendering
-    const h3 = contentEl?.querySelector("h3");
-    expect(h3).not.toBeNull();
-    expect(h3?.textContent).toContain("Energy Formula");
-
-    // Check display math rendering
-    const mathBlock = contentEl?.querySelector(".cm-math-block, .math-block");
-    expect(mathBlock).not.toBeNull();
+    expect(contentEl?.querySelector("h3")?.textContent).toContain(
+      "Energy Formula",
+    );
+    expect(contentEl?.querySelector(".cm-math-block, .math-block")).not.toBeNull();
   });
 
-  it("renders collapsible callout with toggle functionality", () => {
-    const model: CalloutModel = {
-      type: "tip",
-      title: "Collapsible Tip",
-      fold: "-",
-      bodyText: "Hidden until expanded",
-      raw: "> [!tip]- Collapsible Tip\n> Hidden until expanded",
-      active: false,
-      from: 0,
-      to: 50,
-    };
-
-    const widget = new CalloutBlockWidget(model);
-    const dummyView = {
-      dispatch: () => {},
-      focus: () => {},
-    } as unknown as EditorView;
-
-    const el = widget.toDOM(dummyView);
+  it("renders a collapsible callout that toggles on fold click", () => {
+    const doc = "> [!tip]- Collapsible Tip\n> Hidden until expanded";
+    const el = mountCallout(readingState(doc))!;
     expect(el.classList.contains("is-collapsed")).toBe(true);
 
     const foldBtn = el.querySelector(".callout-fold");
     expect(foldBtn).not.toBeNull();
-
-    // Simulate click on fold button
     foldBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(el.classList.contains("is-collapsed")).toBe(false);
+  });
+
+  it("claims and renders a single-line callout with no trailing newline", () => {
+    const doc = "> [!note]";
+    const el = mountCallout(readingState(doc))!;
+    expect(el).not.toBeNull();
+    expect(el.classList.contains("callout-note")).toBe(true);
+    expect(el.querySelector(".callout-title-inner")?.textContent).toBe("Note");
   });
 
   it("renderCalloutBodyMarkdown handles lists and checkboxes", () => {
@@ -95,24 +125,5 @@ describe("CalloutBlockWidget and Spec", () => {
     expect(checkboxes.length).toBe(2);
     expect((checkboxes[0] as HTMLInputElement).checked).toBe(true);
     expect((checkboxes[1] as HTMLInputElement).checked).toBe(false);
-  });
-
-  it("spec returns null when active (cursor inside block)", () => {
-    const activeModel: CalloutModel = {
-      type: "note",
-      title: "Note",
-      fold: "",
-      bodyText: "Body",
-      raw: "> [!note]\n> Body",
-      active: true,
-      from: 0,
-      to: 20,
-    };
-
-    const rendered = calloutBlockSpec.render?.(
-      activeModel,
-      {} as unknown as EditorState,
-    );
-    expect(rendered).toBeNull();
   });
 });

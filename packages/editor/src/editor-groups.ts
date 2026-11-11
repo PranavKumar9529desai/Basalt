@@ -44,10 +44,7 @@ import { delimiterEngineExtension } from "./input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { pasteExtension } from "./input/paste-extension";
 import { EMBED_MEDIA_THEME } from "./input/embed-media";
-import {
-  createSuggestionsPlugin,
-  SUGGESTIONS_THEME,
-} from "./input/suggestions";
+import { createSuggestionsPlugin } from "./input/suggestions";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
@@ -74,27 +71,16 @@ import {
   HTML_BLOCK_THEME,
   ensureTypographyStyle,
 } from "./block-widgets/html-block";
-import {
-  dqlBlockSpec,
-  DQL_WIDGET_THEME,
-  runQueryFacet,
-} from "./block-widgets/dql-widget";
+import { dqlBlockSpec, DQL_WIDGET_THEME } from "./block-widgets/dql-widget";
 import {
   taskQueryBlockSpec,
   TASK_WIDGET_THEME,
-  getTasksQueryFacet,
-  onToggleTaskFacet,
-  onEditTaskFacet,
 } from "./block-widgets/task-query-widget";
 import {
   tableBlockSpec,
   TABLE_BLOCK_THEME,
 } from "./block-widgets/table-widget";
-import {
-  mermaidBlockSpec,
-  defaultMermaidTheme,
-  defaultMermaidTrust,
-} from "./block-widgets/mermaid-widget";
+import { mermaidBlockSpec } from "./block-widgets/mermaid-widget";
 import { MERMAID_WIDGET_THEME } from "./block-widgets/mermaid-theme";
 import { mathBlockSpec } from "./block-widgets/math-widget";
 import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
@@ -108,12 +94,13 @@ import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
 import { calloutBlockSpec } from "./block-widgets/callout-widget";
 import { CALLOUT_WIDGET_THEME } from "./block-widgets/callout-theme";
 import {
+  blockHostFacet,
+  blockWidgetKernel,
   blockWidgetSpecsFacet,
-  type BlockWidgetSpec,
+  type BlockHost,
 } from "./block-widgets/registry";
 import type { EditorConfig } from "./types";
 import {
-  drawingSvgFacet,
   linkTargetKindFacet,
   openImageLightboxFacet,
   openLinkFacet,
@@ -157,58 +144,76 @@ export interface EditorExtensionGroups {
  * supplied, the live-query widgets and dependency facets are included (skip
  * for read-only preview panes).
  */
-export function commonBlockWidgetExtensions(config?: {
-  runQuery?: EditorConfig["runQuery"];
-  onOpenLink?: EditorConfig["onOpenLink"];
-  runTasksQuery?: EditorConfig["runTasksQuery"];
-  onToggleTask?: EditorConfig["onToggleTask"];
-  onEditTask?: EditorConfig["onEditTask"];
-}): Extension[] {
+export function commonBlockWidgetExtensions(
+  config: Pick<
+    EditorConfig,
+    | "runQuery"
+    | "onOpenLink"
+    | "runTasksQuery"
+    | "onToggleTask"
+    | "onEditTask"
+    | "resolveAsset"
+    | "getDrawingSvg"
+    | "resolveLinkTargetKind"
+    | "isIndexing"
+  > = {},
+): Extension[] {
+  // One capability bundle for every spec in this group. Frontmatter deps are
+  // contributed by `frontmatterBlockWidgetGroup`; the facet merges both.
+  const host: BlockHost = {
+    runQuery: config.runQuery,
+    runTasksQuery: config.runTasksQuery,
+    openLink: config.onOpenLink,
+    onToggleTask: config.onToggleTask,
+    onEditTask: config.onEditTask,
+    resolveAsset: config.resolveAsset,
+    getDrawingSvg: config.getDrawingSvg,
+    linkTargetKind: config.resolveLinkTargetKind,
+    isIndexing: config.isIndexing,
+  };
   const exts: Extension[] = [
     // Sanitized HTML block widget + its theme.
-    blockWidgetSpecsFacet.of(htmlBlockSpec as BlockWidgetSpec),
+    blockWidgetSpecsFacet.of(htmlBlockSpec),
     HTML_BLOCK_THEME,
     // Table block widget — renders markdown tables as rich <table> HTML.
-    blockWidgetSpecsFacet.of(tableBlockSpec as BlockWidgetSpec),
+    blockWidgetSpecsFacet.of(tableBlockSpec),
     TABLE_BLOCK_THEME,
     tableRawModeField,
     embedRawModeField,
     CODE_TOGGLE_BUTTON_THEME,
     // Mermaid diagram block widget + theme + default dark theme facet + default trust facet
-    blockWidgetSpecsFacet.of(mermaidBlockSpec as BlockWidgetSpec),
+    blockWidgetSpecsFacet.of(mermaidBlockSpec),
     MERMAID_WIDGET_THEME,
-    defaultMermaidTheme,
-    defaultMermaidTrust,
-    blockWidgetSpecsFacet.of(mathBlockSpec as BlockWidgetSpec),
+    blockWidgetSpecsFacet.of(mathBlockSpec),
     MATH_WIDGET_THEME,
-    // Drawing embeds (`![[drawing]]` → rendered SVG) + theme
-    blockWidgetSpecsFacet.of(drawingBlockSpec as BlockWidgetSpec),
-    DRAWING_WIDGET_THEME,
+    // Drawing embeds (`![[drawing]]` → rendered SVG) + theme. Registered only
+    // when the host can resolve an SVG; otherwise `claim` has no way to
+    // decline and the embed handler's link chip would be replaced by an idle
+    // widget.
+    ...(config.getDrawingSvg
+      ? [
+          blockWidgetSpecsFacet.of(drawingBlockSpec),
+          DRAWING_WIDGET_THEME,
+        ]
+      : []),
     // Callout block widget — renders callouts as unified card containers.
-    blockWidgetSpecsFacet.of(calloutBlockSpec as BlockWidgetSpec),
+    blockWidgetSpecsFacet.of(calloutBlockSpec),
     CALLOUT_WIDGET_THEME,
+    blockHostFacet.of(host),
+    blockWidgetKernel,
   ];
-  if (config?.runQuery || config?.onOpenLink) {
+  if (config.runQuery || config.onOpenLink) {
     exts.push(
-      blockWidgetSpecsFacet.of(dqlBlockSpec as BlockWidgetSpec),
+      blockWidgetSpecsFacet.of(dqlBlockSpec),
       DQL_WIDGET_THEME,
     );
-    exts.push(runQueryFacet.of(config.runQuery));
-    exts.push(openLinkFacet.of(config.onOpenLink));
   }
-  if (config?.runTasksQuery) {
+  if (config.runTasksQuery) {
     // Task query block widget — renders ```tasks code blocks as live task lists.
     exts.push(
-      blockWidgetSpecsFacet.of(taskQueryBlockSpec as BlockWidgetSpec),
+      blockWidgetSpecsFacet.of(taskQueryBlockSpec),
       TASK_WIDGET_THEME,
     );
-    exts.push(getTasksQueryFacet.of(config.runTasksQuery));
-    if (config.onToggleTask) {
-      exts.push(onToggleTaskFacet.of(config.onToggleTask));
-    }
-    if (config.onEditTask) {
-      exts.push(onEditTaskFacet.of(config.onEditTask));
-    }
   }
   return exts;
 }
@@ -329,12 +334,10 @@ export function createEditorExtensionGroups(
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
       linkTargetKindFacet.of(config.resolveLinkTargetKind),
-      drawingSvgFacet.of(config.getDrawingSvg),
       openLinkFacet.of(config.onOpenLink),
       openImageLightboxFacet.of(config.openImageLightbox),
     ],
     suggestions: [
-      SUGGESTIONS_THEME,
       createSuggestionsPlugin(
         onFetchLinks,
         onFetchTags,
@@ -363,6 +366,10 @@ export function createEditorExtensionGroups(
         onOpenLink: config.onOpenLink,
         onToggleTask: config.onToggleTask,
         onEditTask: config.onEditTask,
+        resolveAsset: config.resolveAsset,
+        getDrawingSvg: config.getDrawingSvg,
+        resolveLinkTargetKind: config.resolveLinkTargetKind,
+        isIndexing: config.isIndexing,
       }),
     ],
   };

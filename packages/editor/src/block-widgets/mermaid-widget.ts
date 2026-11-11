@@ -1,19 +1,28 @@
-import { Facet, type EditorState, type Extension } from "@codemirror/state";
-import { EditorView, WidgetType } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
 import type { Mounted } from "pele";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
-import { renderModeFacet, type RenderMode } from "../preview/render-mode";
-import { createCodeToggleButton } from "./code-toggle-button";
-import { notifyEditorOfSizeChange } from "./utils";
+import type { BlockProbe, BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "./cache";
+import { revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 // ---------------------------------------------------------------------------
-// Mermaid Vault Trust Sandbox & Facet (Obsidian mermaid-vault-trust)
+// Mermaid Vault Trust Sandbox (Obsidian mermaid-vault-trust)
 // ---------------------------------------------------------------------------
 
 export const MERMAID_VAULT_TRUST_KEY = "mermaid-vault-trust";
+
+/**
+ * Broadcast after anything that changes how diagrams must look (vault trust,
+ * theme, base font). Every mounted editor listens and rebuilds; the widget
+ * identity folds the current values in, so the rebuild remounts the diagrams
+ * instead of leaving stale SVG in place. A DOM event avoids a module-level
+ * registry of views and works across panes.
+ */
+export const MERMAID_APPEARANCE_EVENT = "basalt:mermaid-appearance";
+
+function notifyAppearanceChanged(): void {
+  if (typeof document === "undefined") return;
+  document.dispatchEvent(new Event(MERMAID_APPEARANCE_EVENT));
+}
 
 /** Check if Mermaid diagrams are trusted in the current vault.
  *  Untrusted vaults display an .is-guarded banner blocking rendering to
@@ -32,7 +41,8 @@ export function isMermaidVaultTrusted(vaultId?: string): boolean {
   }
 }
 
-/** Set vault trust for Mermaid rendering and refresh all mounted diagrams. */
+/** Set vault trust for Mermaid rendering. Bumps the diagram identity so every
+ *  editor pane remounts its diagrams on the next rebuild. */
 export function setMermaidVaultTrust(trusted: boolean, vaultId?: string): void {
   if (typeof localStorage !== "undefined") {
     try {
@@ -48,32 +58,14 @@ export function setMermaidVaultTrust(trusted: boolean, vaultId?: string): void {
       // LocalStorage quota or access error
     }
   }
-  refreshMermaidWidgets();
-}
-
-export const mermaidTrustFacet = /*#__PURE__*/ Facet.define<boolean, boolean>({
-  combine: (values) =>
-    values.length > 0 ? values[0] : isMermaidVaultTrusted(),
-});
-
-export const defaultMermaidTrust: Extension = mermaidTrustFacet.compute(
-  [],
-  () => isMermaidVaultTrusted(),
-);
-
-/** Live Mermaid widgets mounted in editor surfaces. */
-const liveMermaidWidgets = new Set<MermaidWidget>();
-
-/** Refresh every mounted Mermaid diagram in place (e.g. after trust changes). */
-export function refreshMermaidWidgets(): void {
-  for (const widget of Array.from(liveMermaidWidgets)) {
-    widget.refresh();
-  }
+  clearMermaidCache();
+  notifyAppearanceChanged();
 }
 
 // ---------------------------------------------------------------------------
-// Mermaid theme facet — injected so the widget can re-initialize on theme
-// change without a hard-coded theme. Defaults to "dark".
+// Theme — read at build time; the theme mode is part of the diagram identity,
+// so a theme flip requires a rebuild (the app broadcasts
+// MERMAID_APPEARANCE_EVENT, and every pane rebuilds its decorations).
 // ---------------------------------------------------------------------------
 
 function currentMermaidTheme(): "dark" | "default" {
@@ -82,10 +74,6 @@ function currentMermaidTheme(): "dark" | "default" {
     ? "default"
     : "dark";
 }
-
-const mermaidThemeFacet = /*#__PURE__*/ Facet.define<string, string>({
-  combine: (values) => (values.length > 0 ? values[0] : currentMermaidTheme()),
-});
 
 // ---------------------------------------------------------------------------
 // Module-level SVG cache (content-keyed)
@@ -103,13 +91,13 @@ function loadPele(): Promise<PeleModule> {
   return pelePromise;
 }
 
-/** Bumped when the diagram caches are cleared, so widgets mounted before a
- *  theme or vault change are never reused by CM6's `eq()`. */
+/** Bumped when the caches are cleared, so one diagram identity (`key`) changes
+ *  and mounted widgets cannot be reused across it. */
 let diagramCacheVersion = 0;
 
 /** Rendered height per `${theme}:${text}`, learned on mount and read by
- *  `estimatedHeight` on the next visit. A resize or type-size change keeps the
- *  old estimate until the diagram is mounted again and re-measures. */
+ *  `height()` on the next visit. A resize or type-size change keeps the old
+ *  estimate until the diagram is mounted again and re-measures. */
 const diagramHeightCache = /*#__PURE__*/ createBoundedCache<number>(128, {
   contentKeyed: true,
 });
@@ -121,6 +109,10 @@ const MERMAID_DEFAULT_HEIGHT = 220;
 export function clearMermaidCache(): void {
   diagramCacheVersion += 1;
   diagramHeightCache.clear();
+}
+
+function diagramKey(text: string): string {
+  return `${diagramCacheVersion}:${currentMermaidTheme()}:${isMermaidVaultTrusted()}:${text}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,106 +178,98 @@ export function resolveDiagramFontFamily(): DiagramFontFamily {
 }
 
 // ---------------------------------------------------------------------------
-// Widget
+// Rendering
 // ---------------------------------------------------------------------------
 
-class MermaidWidget extends WidgetType {
-  private readonly cacheVersion = diagramCacheVersion;
-  private dom: HTMLElement | null = null;
-  private view: EditorView | null = null;
-  private cacheKey: string;
-  private mounted: Mounted | null = null;
+function isMermaidFence(probe: BlockProbe): boolean {
+  if (probe.bodyLength === 0) return false;
+  return (
+    probe.node === "Mermaid" ||
+    (probe.node === "FencedCode" && probe.info === "mermaid")
+  );
+}
 
-  constructor(
-    private readonly diagramText: string,
-    public from: number,
-    private readonly renderMode: RenderMode,
-    private theme: string,
-    public isTrusted: boolean,
-  ) {
-    super();
-    this.cacheKey = `${this.theme}:${this.diagramText}`;
-  }
-
-  /** CM6 calls eq() before toDOM() — if true, existing DOM node is reused and
-   *  shifted `from` is adopted so the code-toggle button stays accurate. */
-  eq(other: MermaidWidget): boolean {
-    if (this.cacheVersion !== diagramCacheVersion) return false;
-    if (
-      this.diagramText !== other.diagramText ||
-      this.theme !== other.theme ||
-      this.renderMode !== other.renderMode ||
-      this.isTrusted !== other.isTrusted
-    ) {
-      return false;
-    }
-    this.from = other.from;
-    return true;
-  }
-
-  destroy(): void {
-    if (this.mounted) {
-      this.mounted.destroy();
-      this.mounted = null;
-    }
-    liveMermaidWidgets.delete(this);
-    this.dom = null;
-    this.view = null;
-  }
-
-  refresh(): void {
-    if (this.mounted) {
-      this.mounted.destroy();
-      this.mounted = null;
-    }
-    if (!this.dom || !this.dom.isConnected || !this.view) return;
-    const currentTrust = isMermaidVaultTrusted();
-    const currentTheme = currentMermaidTheme();
-    if (this.isTrusted !== currentTrust || this.theme !== currentTheme) {
-      this.isTrusted = currentTrust;
-      this.theme = currentTheme;
-      this.cacheKey = `${this.theme}:${this.diagramText}`;
-      this.renderInto(this.dom, this.view);
-      notifyEditorOfSizeChange(this.dom, this.view);
-    }
-  }
-  toDOM(view: EditorView): HTMLElement {
-    const container = document.createElement("div");
-    this.dom = container;
-    this.view = view;
-    liveMermaidWidgets.add(this);
+export const mermaidBlockSpec: BlockWidgetSpec<void> = {
+  id: "mermaid",
+  claim: isMermaidFence,
+  // No data source: the request exists purely to carry the identity (theme +
+  // trust + cache version + source), so a change of any of them remounts.
+  fetch: (source) => ({
+    key: `mermaid:${diagramKey(source.body)}`,
+    load: async () => undefined,
+  }),
+  mount(source, ui) {
     rebuildStats.toDom += 1;
+    const text = source.body;
+    const trusted = isMermaidVaultTrusted();
 
-    this.renderInto(container, view);
-    return container;
-  }
-
-  /** CM sizes an off-screen block by `estimatedHeight` before any DOM exists;
-   *  a diagram's height is unknown until Pele mounts, so use what the last
-   *  mount measured. */
-  get estimatedHeight(): number {
-    return diagramHeightCache.get(this.cacheKey) ?? MERMAID_DEFAULT_HEIGHT;
-  }
-
-  /** Remember the rendered height for the next visit. Deferred one frame and
-   *  only called once a real diagram is in the DOM — `toDOM` runs before CM
-   *  attaches the node (offsetHeight is 0 there), and a synchronous read would
-   *  force layout inside CM's own update. */
-  private learnHeight(container: HTMLElement): void {
-    if (typeof requestAnimationFrame !== "function") return;
-    requestAnimationFrame(() => {
-      if (!container.isConnected) return;
-      if (container.querySelector(".cm-mermaid-loading")) return;
-      const height = container.offsetHeight;
-      if (height > 0) diagramHeightCache.set(this.cacheKey, height);
+    const container = document.createElement("div");
+    let mounted: Mounted | null = null;
+    ui.onDispose(() => {
+      mounted?.destroy();
+      mounted = null;
     });
-  }
 
-  private renderInto(container: HTMLElement, view: EditorView): void {
-    container.innerHTML = "";
+    const learnHeight = () => {
+      if (typeof requestAnimationFrame !== "function") return;
+      requestAnimationFrame(() => {
+        if (!container.isConnected) return;
+        if (container.querySelector(".cm-mermaid-loading")) return;
+        const height = container.offsetHeight;
+        if (height > 0) diagramHeightCache.set(diagramKey(text), height);
+      });
+    };
 
-    // --- Untrusted vault: render .is-guarded banner blocking execution ---
-    if (!this.isTrusted) {
+    const showError = () => {
+      container.innerHTML = "";
+      container.className = "cm-mermaid-container mermaid-wrapper";
+      const errDiv = document.createElement("div");
+      errDiv.className = "cm-mermaid-error";
+      errDiv.textContent = "Diagram could not be rendered.";
+      container.appendChild(errDiv);
+      ui.measure();
+      learnHeight();
+    };
+
+    const mountDiagram = async (wrapper: HTMLElement, placeholder: HTMLElement) => {
+      try {
+        const mod = await loadPele();
+        const pele = (mod as { default?: PeleModule }).default ?? mod;
+        if (ui.signal.aborted || !container.isConnected) return;
+        if (!pele.supports(text)) throw new Error("unsupported diagram");
+        const id = `cm-pele-${stableId(text)}`;
+        const { sans, mono } = resolveDiagramFontFamily();
+        const availableWidth =
+          container.clientWidth ||
+          (typeof window !== "undefined" ? window.innerWidth : 700);
+        const next = pele.mount(wrapper, text, {
+          idPrefix: id,
+          fontFamily: sans,
+          fontFamilyMono: mono,
+          maxWidth: availableWidth,
+          zoom: "auto",
+        });
+        if (ui.signal.aborted) {
+          next.destroy();
+          return;
+        }
+        if (next.error) {
+          next.destroy();
+          throw next.error;
+        }
+        placeholder.remove();
+        mounted = next;
+        ui.measure();
+        learnHeight();
+      } catch {
+        if (ui.signal.aborted || !container.isConnected) return;
+        placeholder.remove();
+        showError();
+      }
+    };
+
+    if (!trusted) {
+      // Untrusted vault: banner blocks rendering (script-injection guard).
       container.className = "cm-mermaid-container mermaid-wrapper is-guarded";
 
       const header = document.createElement("div");
@@ -313,9 +297,9 @@ class MermaidWidget extends WidgetType {
       trustBtn.className = "mermaid-guard-btn";
       trustBtn.type = "button";
       trustBtn.textContent = "Trust vault";
-      trustBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        e.preventDefault();
+      trustBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        event.preventDefault();
         setMermaidVaultTrust(true);
       });
       actions.appendChild(trustBtn);
@@ -327,24 +311,17 @@ class MermaidWidget extends WidgetType {
       const pre = document.createElement("pre");
       const code = document.createElement("code");
       code.className = "language-mermaid";
-      code.textContent = this.diagramText;
+      code.textContent = text;
       pre.appendChild(code);
       sourceDiv.appendChild(pre);
       container.appendChild(sourceDiv);
-
-      return;
+      return { el: container };
     }
 
-    // --- Trusted vault: normal diagram rendering path ---
     container.className = "cm-mermaid-container mermaid-wrapper";
 
-    // Code-toggle button (same UX as DQL): click to navigate caret into the
-    // raw source block so the user can edit it. Only in live preview mode.
-    if (this.renderMode === "live") {
-      const codeBtn = createCodeToggleButton(view, (v) => {
-        v.dispatch({ selection: { anchor: this.from } });
-      });
-      container.appendChild(codeBtn);
+    if (source.mode === "live") {
+      container.appendChild(revealButton(ui));
     }
 
     const svgWrapper = document.createElement("div");
@@ -356,151 +333,13 @@ class MermaidWidget extends WidgetType {
     placeholder.textContent = "Rendering diagram…";
     container.appendChild(placeholder);
 
-    void this.mountDiagram(svgWrapper, placeholder, container, view);
-  }
+    void mountDiagram(svgWrapper, placeholder);
 
-  /** Loads Pele on demand, then mounts. Anything it cannot render — an
-   *  unsupported type, or a mount error — becomes an explicit error box. */
-  private async mountDiagram(
-    svgWrapper: HTMLElement,
-    placeholder: HTMLElement,
-    container: HTMLElement,
-    view: EditorView,
-  ): Promise<void> {
-    try {
-      // Dynamic import interop: a CJS bundle surfaces its API on `default`.
-      const mod = await loadPele();
-      const pele = (mod as { default?: PeleModule }).default ?? mod;
-      if (!container.isConnected) return;
-      if (!pele.supports(this.diagramText)) {
-        throw new Error("unsupported diagram");
-      }
-      const id = `cm-pele-${stableId(this.diagramText)}`;
-      const { sans, mono } = resolveDiagramFontFamily();
-      const availableWidth =
-        view.scrollDOM?.clientWidth ||
-        view.dom?.clientWidth ||
-        (typeof window !== "undefined" ? window.innerWidth : 700);
-      const mounted = pele.mount(svgWrapper, this.diagramText, {
-        idPrefix: id,
-        fontFamily: sans,
-        fontFamilyMono: mono,
-        maxWidth: availableWidth,
-        zoom: "auto",
-      });
-      if (mounted.error) {
-        mounted.destroy();
-        throw mounted.error;
-      }
-      placeholder.remove();
-      this.mounted = mounted;
-      notifyEditorOfSizeChange(container, view);
-      this.learnHeight(container);
-    } catch {
-      if (!container.isConnected) return;
-      placeholder.remove();
-      svgWrapper.remove();
-      const errDiv = document.createElement("div");
-      errDiv.className = "cm-mermaid-error";
-      errDiv.textContent = "Diagram could not be rendered.";
-      container.appendChild(errDiv);
-      notifyEditorOfSizeChange(container, view);
-      this.learnHeight(container);
-    }
-  }
-
-  /**
-   * Ignore all editor events inside the widget: a click must not move the
-   * caret into the ```mermaid block (that collapses the decoration to raw source
-   * via `inCursor`), so zoom (+/-), pan, and links stay interactive.
-   * Only the code toggle button dispatches a selection to reveal raw markdown.
-   */
-  ignoreEvent(_event?: Event): boolean {
-    return true;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// BlockWidgetSpec model
-// ---------------------------------------------------------------------------
-
-interface MermaidModel {
-  /** Diagram source text — everything between the fences, trimmed. */
-  diagramText: string;
-  /** Character position of the opening fence line start. */
-  from: number;
-  /** Character position of the closing fence line end. */
-  to: number;
-  /** True when the caret is inside the block in live mode. No replace emitted. */
-  inCursor: boolean;
-  /** Mermaid theme string, resolved at render time when omitted. */
-  theme?: string;
-  /** True when the vault is trusted for Mermaid diagram evaluation. */
-  isTrusted?: boolean;
-}
-
-const matches = (node: SyntaxNodeRef): boolean => node.type.name === "Mermaid";
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): MermaidModel | null => {
-  if (node.type.name !== "Mermaid") return null;
-
-  const startLine = env.lineAt(node.from);
-  const endLine = env.lineAt(node.to);
-  const bodyStart = startLine.to + 1;
-  const bodyEnd = endLine.from;
-  const diagramText =
-    bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd).trim() : "";
-  if (!diagramText) return null;
-
-  // In reading mode the caret must not collapse the block to raw source
-  // (same contract as the DQL widget).
-  const inCursor =
-    env.renderMode === "live" &&
-    env.headPos >= node.from &&
-    env.headPos <= node.to;
-
-  return { diagramText, from: node.from, to: endLine.to, inCursor };
+    return { el: container };
+  },
+  // CM sizes an off-screen block before any DOM exists; use the height the
+  // last mount learned for this exact diagram + appearance.
+  height: (source) =>
+    diagramHeightCache.get(diagramKey(source.body)) ?? MERMAID_DEFAULT_HEIGHT,
+  events: "own",
 };
-
-const span = (model: MermaidModel): { from: number; to: number } | null => {
-  // When cursor is inside the block, emit NO replacement so raw source is
-  // directly editable/navigable (same pattern as html-block.ts).
-  if (model.inCursor) return null;
-  return { from: model.from, to: model.to };
-};
-
-const renderWidget = (
-  model: MermaidModel,
-  state: EditorState,
-): MermaidWidget | null => {
-  if (model.inCursor) return null;
-  const isTrusted = model.isTrusted ?? state.facet(mermaidTrustFacet);
-  const theme = model.theme ?? state.facet(mermaidThemeFacet);
-  return new MermaidWidget(
-    model.diagramText,
-    model.from,
-    state.facet(renderModeFacet),
-    theme,
-    isTrusted,
-  );
-};
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
-
-export const mermaidBlockSpec: BlockWidgetSpec<MermaidModel> = {
-  id: "mermaid",
-  matches,
-  parse,
-  span,
-  render: renderWidget,
-};
-
-export const defaultMermaidTheme: Extension = mermaidThemeFacet.compute(
-  [],
-  () => currentMermaidTheme(),
-);

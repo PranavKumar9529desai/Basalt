@@ -66,6 +66,9 @@ export interface ViewServices {
   activeNote: { path: string; name: string } | null;
   /** Absolute vault root, or null before a vault is open. Scopes per-vault caches. */
   vaultPath: string | null;
+  /** True while the vault index is still being built. Data-backed surfaces
+   *  must not report partial results as complete (ADR-038). */
+  isIndexing?: () => boolean;
   /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */
   openPinned: (
     note: { path: string; title?: string; viewType?: string },

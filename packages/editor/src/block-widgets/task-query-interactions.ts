@@ -2,12 +2,10 @@
  * Event binding for interactive ```tasks surfaces (live preview). Binds the
  * toolbar controls + row checkboxes + row action menus emitted by
  * task-query-html.ts. Toolbar controls rewrite the block body through an
- * undoable `view.dispatch` (exactly like the retired shadcn toolbar); toggle
- * buttons call the injected handler and mark the row pending until it
- * resolves. One delegated listener set per subtree — the widget re-binds
- * after every innerHTML swap.
+ * undoable edit on the injected target; toggle buttons call the handler and
+ * mark the row pending until it resolves. One delegated listener set per
+ * subtree — the widget re-binds after every innerHTML swap.
  */
-import type { EditorView } from "@codemirror/view";
 import type { OpenLinkFn } from "./query-types";
 import type { ParsedTaskQuery, TaskDisplayOptions } from "./task-query-types";
 import { DEFAULT_TASK_DISPLAY } from "./task-query-types";
@@ -23,29 +21,40 @@ export interface TaskQueryInteractions {
   onOpenLink?: OpenLinkFn;
 }
 
+/**
+ * The document seam the toolbar writes through. Only these three operations
+ * are needed, so the binder takes them explicitly instead of an EditorView:
+ * a caller that has a view passes its doc/dispatch, a block widget passes the
+ * kernel's live source and `ui.edit`.
+ */
+export interface BlockBodyTarget {
+  /** Resolve a position's line. For a fenced block, the opening fence line for
+   *  the block start and the closing fence line for the block end. */
+  lineAt(pos: number): { from: number; to: number };
+  sliceString(from: number, to: number): string;
+  edit(change: { from: number; to: number; insert: string }): boolean;
+}
+
 export function bindTaskQueryInteractions(
   div: HTMLElement,
-  view: EditorView,
-  from: number,
-  to: number,
+  target: BlockBodyTarget,
+  /** The block's live character span. */
+  range: { from: number; to: number },
   /** The parse this render was built from — current until the next dispatch
    *  rebuilds the widget (each toolbar edit re-renders the whole block). */
   parsed: ParsedTaskQuery,
   deps: TaskQueryInteractions,
-  spanSource?: { from?: number; to?: number },
 ): () => void {
   /** Recompute the live body span each dispatch: an earlier edit above or inside
    *  the block may have shifted the doc, so `from`/`to` positions are re-resolved. */
   const apply = (edits: TaskQueryBodyEdits) => {
-    const curFrom = spanSource?.from ?? from;
-    const curTo = spanSource?.to ?? to;
-    const start = view.state.doc.lineAt(curFrom).to + 1;
-    const end = view.state.doc.lineAt(curTo).from;
+    const start = target.lineAt(range.from).to + 1;
+    const end = target.lineAt(range.to).from;
     if (start > end) return;
-    const body = view.state.doc.sliceString(start, end);
+    const body = target.sliceString(start, end);
     const next = rewriteTaskQueryBody(body, edits);
     if (next === body) return;
-    view.dispatch({ changes: { from: start, to: end, insert: next } });
+    target.edit({ from: start, to: end, insert: next });
   };
 
   const onBodyClick = (event: Event) => {

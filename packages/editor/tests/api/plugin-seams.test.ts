@@ -7,8 +7,8 @@
  *   1. `registerFencedBlockTag("kanban", "KanbanBlock")` — its fence tag
  *      parses into a typed node (no grammar row needed).
  *   2. `registerSyntaxManifest` — declares the node + hidden marks.
- *   3. `registerBlockWidget` / `blockWidgetSpecsFacet` — renders the typed
- *      node via the single live-preview walk.
+ *   3. `defineBlockWidget` / `blockWidgetSpecsFacet` — renders the typed node
+ *      via the single live-preview walk.
  *
  * The registries are module-global; every test unregisters what it registers
  * so suites stay isolated.
@@ -17,10 +17,11 @@ import { describe, expect, it, afterEach } from "vitest";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
-import { WidgetType, type DecorationSet } from "@codemirror/view";
-import type { SyntaxNodeRef, Tree } from "@lezer/common";
+import type { DecorationSet } from "@codemirror/view";
+import type { Tree } from "@lezer/common";
 import {
   blockWidgetSpecsFacet,
+  defineBlockWidget,
   type BlockWidgetSpec,
 } from "../../src/block-widgets/registry";
 import {
@@ -36,22 +37,14 @@ import {
 } from "../../src/syntax/fenced-blocks";
 import { buildPreviewState } from "../../src/preview/collector";
 
-/** Minimal renderable widget for a plugin block. */
-class KanbanWidget extends WidgetType {
-  eq(other: KanbanWidget): boolean {
-    return other.constructor === KanbanWidget;
-  }
-  toDOM() {
-    return document.createElement("div");
-  }
-}
-
 /** The kanban plugin's block-widget spec — renders the typed node. */
 const kanbanSpec: BlockWidgetSpec = {
   id: "kanban",
-  matches: (node: SyntaxNodeRef) => node.type.name === "KanbanBlock",
-  parse: () => ({}),
-  render: () => new KanbanWidget(),
+  claim: (probe) => probe.node === "KanbanBlock",
+  mount: () => ({ el: document.createElement("div") }),
+  height: () => -1,
+  events: "own",
+  reveal: "never",
 };
 
 const KANBAN_MANIFEST: SyntaxManifest = {
@@ -66,6 +59,7 @@ const KANBAN_MANIFEST: SyntaxManifest = {
 function stateFor(doc: string, ...extensions: Extension[]): EditorState {
   return EditorState.create({
     doc,
+    selection: { anchor: doc.length },
     extensions: [
       markdown({
         base: markdownLanguage,
@@ -90,10 +84,14 @@ function nodeNames(tree: Tree): Set<string> {
   return found;
 }
 
-function walkWidgets(decorations: DecorationSet): unknown[] {
-  const out: unknown[] = [];
+/** Spec ids of the block widgets a build emitted, in document order. */
+function widgetSpecIds(decorations: DecorationSet): string[] {
+  const out: string[] = [];
   decorations.between(0, 1e9, (_from, _to, value) => {
-    if (value.spec.widget) out.push(value.spec.widget);
+    const widget = (
+      value.spec as { widget?: { descriptor?: { specId?: string } } }
+    ).widget;
+    if (widget?.descriptor?.specId) out.push(widget.descriptor.specId);
   });
   return out;
 }
@@ -136,9 +134,6 @@ describe("syntax manifest registry", () => {
       fixtures: ["```kanban\nTODO\n```"],
     });
     const grammar = createBasaltGrammar();
-    // Tail is the fenced-block parser built from the merged tag map, which
-    // must now declare the plugin node name. Add the tag so the parser
-    // actually emits it.
     registerFencedBlockTag("kanban", "KanbanBlock");
     const tree = treeOf(stateFor("```kanban\nTODO\n```"));
     expect(nodeNames(tree).has("KanbanBlock")).toBe(true);
@@ -154,48 +149,102 @@ describe("live-preview walk — plugin widget dispatch", () => {
       blockWidgetSpecsFacet.of(kanbanSpec),
     );
     const { decorations } = buildPreviewState(state, false);
-    expect(
-      walkWidgets(decorations).some((w) => w instanceof KanbanWidget),
-    ).toBe(true);
+    expect(widgetSpecIds(decorations)).toContain("kanban");
   });
 
   it("lets a FencedCode-tag plugin claim an unregistered fence without touching others", () => {
     const todoistSpec: BlockWidgetSpec = {
       id: "todoist",
-      matches: (node: SyntaxNodeRef) => node.type.name === "FencedCode",
-      parse: (node, env) => {
-        const line = env.lineAt(node.from);
-        const tag = line.text.match(/^```([^\s]*)/)?.[1] ?? "";
-        return tag === "todoist" ? {} : null;
-      },
-      render: () => new KanbanWidget(),
+      claim: (probe) =>
+        probe.node === "FencedCode" && probe.info === "todoist",
+      mount: () => ({ el: document.createElement("div") }),
+      height: () => -1,
+      events: "own",
+      reveal: "never",
     };
     const state = stateFor(
       "```todoist\nbuy milk\n```\n\n```js\nconst x = 1;\n```",
       blockWidgetSpecsFacet.of(todoistSpec),
     );
     const { decorations } = buildPreviewState(state, false);
-    const widgets = walkWidgets(decorations);
-    expect(widgets.filter((w) => w instanceof KanbanWidget)).toHaveLength(1);
+    expect(widgetSpecIds(decorations)).toEqual(["todoist"]);
     // The unclaimed ```js fence is untouched by the plugin.
-    const names = nodeNames(treeOf(state));
-    expect(names.has("FencedCode")).toBe(true);
+    expect(nodeNames(treeOf(state)).has("FencedCode")).toBe(true);
   });
 
   it("dispatches plugin specs in the default arm for nodes outside the switch", () => {
     const linkSpec: BlockWidgetSpec = {
       id: "link-decorator",
-      matches: (node: SyntaxNodeRef) => node.type.name === "Link",
-      parse: () => ({}),
-      render: () => new KanbanWidget(),
+      claim: (probe) => probe.node === "Link",
+      mount: () => ({ el: document.createElement("div") }),
+      height: () => -1,
+      events: "own",
+      reveal: "never",
     };
     const state = stateFor(
       "[text](https://example.com)",
       blockWidgetSpecsFacet.of(linkSpec),
     );
     const { decorations } = buildPreviewState(state, false);
-    expect(
-      walkWidgets(decorations).some((w) => w instanceof KanbanWidget),
-    ).toBe(true);
+    expect(widgetSpecIds(decorations)).toContain("link-decorator");
+  });
+});
+
+describe("arbitration", () => {
+  const claimFence = (probe: { node: string; info: string }) =>
+    probe.node === "FencedCode" && probe.info === "shared";
+
+  const firstParty: BlockWidgetSpec = {
+    id: "first-party",
+    precedence: 10,
+    claim: claimFence,
+    mount: () => ({ el: document.createElement("div") }),
+    height: () => -1,
+    events: "own",
+    reveal: "never",
+  };
+
+  const pluginTier: BlockWidgetSpec = {
+    id: "plugin-tier",
+    claim: claimFence,
+    mount: () => ({ el: document.createElement("div") }),
+    height: () => -1,
+    events: "own",
+    reveal: "never",
+  };
+
+  it("a first-party spec beats a plugin-tier spec on the same node", () => {
+    // Registration order is deliberately hostile: plugin first.
+    const state = stateFor(
+      "```shared\nbody\n```",
+      blockWidgetSpecsFacet.of(pluginTier),
+      blockWidgetSpecsFacet.of(firstParty),
+    );
+    expect(widgetSpecIds(buildPreviewState(state, false).decorations)).toEqual([
+      "first-party",
+    ]);
+  });
+
+  it("ties keep registration order, and only one widget renders", () => {
+    const older: BlockWidgetSpec = { ...pluginTier, id: "older" };
+    const younger: BlockWidgetSpec = { ...pluginTier, id: "younger" };
+    const state = stateFor(
+      "```shared\nbody\n```",
+      blockWidgetSpecsFacet.of(older),
+      blockWidgetSpecsFacet.of(younger),
+    );
+    expect(widgetSpecIds(buildPreviewState(state, false).decorations)).toEqual([
+      "older",
+    ]);
+  });
+
+  it("defineBlockWidget registers a claimable spec", () => {
+    const state = stateFor(
+      "```shared\nbody\n```",
+      defineBlockWidget({ ...pluginTier, id: "defined", precedence: 1 }),
+    );
+    expect(widgetSpecIds(buildPreviewState(state, false).decorations)).toEqual([
+      "defined",
+    ]);
   });
 });

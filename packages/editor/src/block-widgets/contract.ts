@@ -1,0 +1,173 @@
+/**
+ * Block-widget contracts: what a contributor may implement and what the
+ * kernel guarantees them. No behaviour lives here.
+ */
+import { Facet, type Extension } from "@codemirror/state";
+import type {
+  FrontmatterEditFn,
+  FrontmatterFetch,
+  OpenLinkFn,
+  ParseFrontmatterFn,
+} from "../types";
+import type { LinkTargetKind } from "../facets";
+import type { TaskQuery } from "./task-query-types";
+import type { QueryResult } from "./query-types";
+
+/** What a spec may inspect before claiming a node. Deliberately narrow: no
+ *  state, no document, no host — claims must be cheap and pure. */
+export interface BlockProbe {
+  /** Syntax node name, e.g. `"FencedCode"`. */
+  readonly node: string;
+  /** Fence language tag; for a wikilink, the target (prefixed with `!` when
+   *  the link is an embed); for a blockquote, its first line. */
+  readonly info: string;
+  /** Characters inside the block, excluding fence lines. */
+  readonly bodyLength: number;
+  /** Raw-source mode is active for this block (table/embed toggle). */
+  readonly raw: boolean;
+}
+
+/** The source slice handed to `span`/`fetch`/`mount`/`height`. */
+export interface BlockSource {
+  /** Full node text, fences included. */
+  readonly text: string;
+  /** Content without the fence lines. */
+  readonly body: string;
+  readonly info: string;
+  readonly from: number;
+  readonly to: number;
+  readonly mode: "live" | "reading";
+  readonly raw: boolean;
+}
+
+export type DataState<T> =
+  | { readonly status: "idle" }
+  | { readonly status: "loading"; readonly previous?: T }
+  | { readonly status: "ready"; readonly value: T }
+  | { readonly status: "error"; readonly error: unknown; readonly previous?: T };
+
+/** One deduplicated async load. `key` is the identity: two mounted widgets
+ *  with the same key share one in-flight request. */
+export interface DataRequest<T> {
+  readonly key: string;
+  load(signal: AbortSignal): Promise<T>;
+}
+
+export interface Mounted<T> {
+  readonly el: HTMLElement;
+  update?(source: BlockSource, ui: BlockUi<T>): void;
+}
+
+/** Frontmatter UI dependencies: parse is sync (WASM), edit dispatches a
+ *  surgical span edit, fetch feeds tag/alias autocomplete. */
+export interface BlockFrontmatterHost {
+  readonly parse?: ParseFrontmatterFn;
+  readonly edit?: FrontmatterEditFn;
+  readonly fetch?: FrontmatterFetch;
+}
+
+/** The one capability bundle. Assembled once per editor from `EditorConfig`;
+ *  specs reach it through `ui.host` and never read facets directly. */
+export interface BlockHost {
+  readonly frontmatter?: BlockFrontmatterHost;
+  readonly runTasksQuery?: (query: TaskQuery) => Promise<QueryResult>;
+  readonly runQuery?: (dql: string) => Promise<QueryResult>;
+  readonly openLink?: OpenLinkFn;
+  readonly onToggleTask?: (path: string, line: number) => void | Promise<unknown>;
+  readonly onEditTask?: (path: string, line: number) => void | Promise<unknown>;
+  readonly resolveAsset?: (target: string) => string | null;
+  readonly getDrawingSvg?: (path: string) => Promise<string | null>;
+  readonly linkTargetKind?: (target: string) => LinkTargetKind;
+  readonly isIndexing?: () => boolean;
+}
+
+export interface BlockUi<T> {
+  readonly signal: AbortSignal;
+  readonly state: DataState<T>;
+  readonly host: BlockHost;
+  coords(pos: number): { x: number; y: number } | null;
+  /** Line containing the block-relative offset `pos` (0 = block start; may
+   *  exceed the block to read the line after it). Positions are block-relative
+   *  so a widget never holds an absolute offset that could go stale. */
+  lineAt(pos: number): {
+    from: number;
+    to: number;
+    number: number;
+    text: string;
+  };
+  /** Replace a block-relative range. Rejected (false) unless
+   *  `0 <= from <= to <= blockLength`; `expect` is checked against that slice. */
+  edit(change: {
+    from: number;
+    to: number;
+    insert: string;
+    expect?: string;
+  }): boolean;
+  /** Place the caret at a block-relative offset (default: just inside the
+   *  block). Out-of-range offsets are rejected. */
+  reveal(pos?: number): void;
+  measure(): void;
+  onDispose(fn: () => void): void;
+}
+
+export interface BlockWidgetSpec<T = unknown> {
+  readonly id: string;
+  /** Higher wins; ties keep registration order. */
+  readonly precedence?: number;
+  readonly claim: (probe: BlockProbe) => boolean;
+  readonly span?: (source: BlockSource) => { from: number; to: number } | null;
+  /** Return `null` when no data source exists here (capability not injected):
+   *  the widget still mounts with `state: {status:"idle"}` so reading mode and
+   *  export render the spec's unavailable presentation. */
+  readonly fetch?: (source: BlockSource, host: BlockHost) => DataRequest<T> | null;
+  readonly mount: (source: BlockSource, ui: BlockUi<T>) => Mounted<T>;
+  /** REQUIRED. `-1` = unknown (CM substitutes one line height). */
+  readonly height: (source: BlockSource) => number;
+  /** Default `"caret"`. */
+  readonly reveal?: "caret" | "never";
+  /** REQUIRED. `"own"` = the widget handles its DOM events (`ignoreEvent`
+   *  true); `"editor"` = the editor does. */
+  readonly events: "own" | "editor";
+  readonly theme?: Extension;
+}
+
+/** A registered spec whose data type is erased. `any` is deliberate: `T` is
+ *  existential at registration, so no single instantiation is correct
+ *  (`T` appears contravariantly in `mount` and covariantly in `fetch`, so the
+ *  interface is invariant and no concrete instantiation is a supertype of
+ *  all specs). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyBlockWidgetSpec = BlockWidgetSpec<any>;
+
+/** Registered specs, arbitrated: precedence descending, then registration
+ *  order. Computed once per state (the walk reads it once per build). */
+export const blockWidgetSpecsFacet = Facet.define<
+  AnyBlockWidgetSpec,
+  readonly AnyBlockWidgetSpec[]
+>({
+  combine: (values) => {
+    if (values.length < 2) return values;
+    const order = values.map((spec, index) => ({ spec, index }));
+    order.sort(
+      (a, b) =>
+        (b.spec.precedence ?? 0) - (a.spec.precedence ?? 0) ||
+        a.index - b.index,
+    );
+    return order.map((entry) => entry.spec);
+  },
+});
+
+export const blockHostFacet = Facet.define<
+  BlockHost | undefined,
+  BlockHost | undefined
+>({
+  // Partial bundles are allowed: the frontmatter group contributes the
+  // frontmatter deps, the block-widget group contributes the rest. Merged so
+  // `ui.host` is one object regardless of which group supplied a capability.
+  combine: (values) => {
+    const defined = values.filter((value): value is BlockHost => !!value);
+    if (defined.length === 0) return undefined;
+    if (defined.length === 1) return defined[0];
+    return Object.assign({}, ...defined);
+  },
+});

@@ -15,7 +15,7 @@ import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { getSetting, useSettingsStore } from "../../features/settings";
 import { editTaskRow, toggleTaskRow } from "../../features/tasks";
-import { useVaultTreeStore } from "../../features/vault";
+import { useIndexingStore, useVaultTreeStore } from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
 import {
@@ -118,10 +118,13 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       if (next) {
         editorControllerRegistry.reloadPath(path);
 
-        const { clearTaskQueryCache, refreshTaskQueryWidgets } =
-          await import("@workspace/editor");
-        clearTaskQueryCache();
-        refreshTaskQueryWidgets();
+        // Rows live in other files, so every open pane's query widgets are now
+        // stale. Invalidate each one; the kernel refetches per view.
+        const { invalidateBlockWidgets } = await import("@workspace/editor");
+        editorControllerRegistry.forEach((controller) => {
+          const view = controller.getView?.();
+          if (view) invalidateBlockWidgets(view);
+        });
       }
       return next;
     },
@@ -165,6 +168,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       markTabDirty,
       activeNote: ws.activeNote,
       vaultPath: ws.vaultPath,
+      isIndexing: () => useIndexingStore.getState().isIndexing,
       getOpenTabIds,
       getOpenTabPaths,
       getTabInfo,

@@ -1,11 +1,13 @@
 import { EditorView } from "@codemirror/view";
 import {
   type ContextMenuState,
-  clearEditorCaches,
-  refreshBlockWidgets,
+  MERMAID_APPEARANCE_EVENT,
+  clearDrawingSvgCache,
+  invalidateBlockWidgets,
   requestPreviewRebuild,
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
+import { useEventListener } from "@workspace/utils";
 import { type ViewProps, useViewServices } from "@workspace/views";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -59,6 +61,9 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       setContextMenuState: setMenuState,
       onStatus: io.setStatus,
       onTableCursorChange: useTableCursorStore.getState().setTableCursor,
+      // Read lazily: a stale capture would keep widgets querying a partial
+      // index for the pane's whole lifetime.
+      isIndexing: () => services.isIndexing?.() ?? false,
     };
     controllerRef.current = new EditorController(options);
   }
@@ -106,14 +111,30 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // decorations. The tree index is replaced when notes/folders are created,
   // renamed, or moved — folder creation is self-write-suppressed in Rust, so
   // no file-change event fires — and without this rebuild a freshly created
-  // folder link would keep note styling until the next edit.
+  // folder link would keep note styling until the next edit. Data-backed
+  // widgets (task queries, DQL) also need a refetch: the tree is what their
+  // results are drawn from.
   useEffect(() => {
     const subscribe = servicesRef.current.onVaultTreeChanged;
     if (!subscribe) return;
     return subscribe(() => {
-      if (viewRef.current) requestPreviewRebuild(viewRef.current);
+      const activeView = viewRef.current;
+      if (!activeView) return;
+      invalidateBlockWidgets(activeView);
+      requestPreviewRebuild(activeView);
     });
   }, [servicesRef, viewRef]);
+
+  // Theme / diagram-appearance changes cannot reach a widget through the
+  // editor state (the theme is read from the DOM at build time), so the app
+  // broadcasts an event and every pane rebuilds: the widget identity includes
+  // the resolved theme/trust, which remounts the diagram instead of leaving a
+  // stale SVG behind. No invalidation here — that would re-run every mounted
+  // task/DQL query, which a theme change cannot affect.
+  useEventListener(document, MERMAID_APPEARANCE_EVENT, () => {
+    const activeView = viewRef.current;
+    if (activeView) requestPreviewRebuild(activeView);
+  });
 
   // Window blur: flush the active tab's edits so focus loss never strands
   // work the autosave timer hadn't reached yet.
@@ -145,9 +166,15 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   useEffect(() => {
     if (!servicesRef.current.onFileChanged) return;
     return servicesRef.current.onFileChanged(async (batch) => {
-      clearEditorCaches();
-      refreshBlockWidgets();
-      if (viewRef.current) requestPreviewRebuild(viewRef.current);
+      // Drawing SVGs are cached by path until cleared: an externally edited
+      // `.excalidraw` file would otherwise keep rendering the old picture for
+      // the rest of the session.
+      clearDrawingSvgCache();
+      const activeView = viewRef.current;
+      if (activeView) {
+        invalidateBlockWidgets(activeView);
+        requestPreviewRebuild(activeView);
+      }
 
       // Every externally written document invalidates this pane's cached copy,
       // so activating its tab re-reads instead of serving bytes that no longer

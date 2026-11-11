@@ -34,9 +34,9 @@ import {
   sortCodeBlockRanges,
 } from "../types";
 import {
+  blockHostFacet,
   blockWidgetsFor,
   handleBlockWidgetsNode,
-  type BlockWidgetEnv,
 } from "../../block-widgets/registry";
 import {
   FULL_PARSE_BUDGET_MS,
@@ -47,11 +47,7 @@ import { makeCollector } from "./range-collector";
 import { iterateWindow, clampWindow, type PreviewWindow } from "./window";
 import { rebuildStats } from "../../perf/rebuild-stats";
 import type { PreviewBuild } from "./preview-state";
-import { dispatchNodeCategory, type FrontmatterFlags } from "./dispatch";
-import { frontmatterParserFacet } from "../../block-widgets/frontmatter-block";
-import { drawingSvgFacet } from "../../facets";
-import { isTableInRawMode } from "../../block-widgets/table-state";
-import { isEmbedInRawMode } from "../../input/embed-state";
+import { dispatchNodeCategory } from "./dispatch";
 import { unparsedPlaceholder } from "../unparsed-placeholder";
 
 export interface PreviewBuildOptions {
@@ -94,7 +90,6 @@ export function buildPreviewWindow(
       decorations: Decoration.none,
       atomicRanges: Decoration.none,
       codeBlockRanges: [],
-      widgetModels: {},
       window: w,
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
@@ -126,7 +121,6 @@ export function buildPreviewWindow(
       decorations: Decoration.none,
       atomicRanges: Decoration.none,
       codeBlockRanges: [],
-      widgetModels: {},
       window: w,
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
@@ -156,25 +150,10 @@ export function buildPreviewWindow(
   // happens inside this single walk). New widget types contribute here; they
   // never add another tree pass.
   const specs = blockWidgetsFor(state);
-  const hasFrontmatter = specs.some((s) => s.id === "frontmatter");
-  const models: Record<string, unknown[]> = {};
-  const frontmatter: FrontmatterFlags = { found: false, widgeted: false };
-
-  const env: BlockWidgetEnv = {
-    renderMode: fullyRendered ? "reading" : "live",
-    headPos,
-    docLength: doc.length,
-    window: w,
-    text: (from, to) => {
-      const end = to ?? doc.length;
-      rebuildStats.docBytesVisited += Math.max(0, end - from);
-      return doc.sliceString(from, end);
-    },
-    lineAt: (pos) => doc.lineAt(pos),
-    frontmatterParser: state.facet(frontmatterParserFacet),
-    hasDrawingSvg: Boolean(state.facet(drawingSvgFacet)),
-    tableRawMode: (from, to) => isTableInRawMode(state, from, to),
-    embedRawMode: (from, to) => isEmbedInRawMode(state, from, to),
+  const host = state.facet(blockHostFacet) ?? {};
+  let frontmatterWidgeted = false;
+  const markFrontmatterWidget = () => {
+    frontmatterWidgeted = true;
   };
 
   const codeBlockCursor: CodeBlockCursor = { index: 0 };
@@ -230,15 +209,10 @@ export function buildPreviewWindow(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.found) {
-        if (handled.widgeted) frontmatter.widgeted = true;
-        frontmatter.found = true;
-        return false;
-      }
+      if (handled.widgeted) return false;
       if (handleCodeBlockNode(node, w.from, w.to, ctx, collector)) {
         return false;
       }
@@ -256,15 +230,10 @@ export function buildPreviewWindow(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.found) frontmatter.found = true;
-      if (handled.widgeted) frontmatter.widgeted = true;
-      if (handled.found) {
-        return false;
-      }
+      if (handled.widgeted) return false;
       // Block widget in raw edit mode: record range and skip descending into child tokens
       ctx.codeBlockRanges.push({ from: node.from, to: node.to });
       return false;
@@ -287,9 +256,8 @@ export function buildPreviewWindow(
         collector,
         doc,
         specs,
-        models,
-        frontmatter,
-        env,
+        host,
+        markFrontmatterWidget,
       )
     ) {
       return false;
@@ -320,12 +288,7 @@ export function buildPreviewWindow(
   // Regex fallback for a frontmatter block the parser hasn't produced a node
   // for yet — only when a frontmatter widget is in play, the window includes
   // the start of the document, and nothing node-based decorated/rendered it.
-  if (
-    hasFrontmatter &&
-    w.from === 0 &&
-    !frontmatter.found &&
-    !frontmatter.widgeted
-  ) {
+  if (w.from === 0 && !frontmatterWidgeted) {
     handleFrontmatterFallback(ctx, collector);
   }
 
@@ -357,7 +320,6 @@ export function buildPreviewWindow(
     decorations: finish(),
     atomicRanges: finishAtomic(),
     codeBlockRanges: ctx.codeBlockRanges,
-    widgetModels: models,
     window: w,
     hasFocus: opts.hasFocus ?? false,
     mode: documentMode ? "document" : "window",

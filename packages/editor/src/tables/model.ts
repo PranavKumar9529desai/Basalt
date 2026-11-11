@@ -34,7 +34,6 @@ export interface TableBlockModel {
   /** Column alignments parsed from the delimiter row. */
   alignments: TableSource["alignments"];
   /** Whether this table is currently forced into raw Markdown mode. */
-  rawMode: boolean;
   /** Whether the current render mode is live preview. */
   isLive: boolean;
   /** Document positions. */

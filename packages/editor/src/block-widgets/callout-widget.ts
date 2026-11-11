@@ -1,57 +1,52 @@
-import type { EditorState } from "@codemirror/state";
-import { type EditorView, WidgetType } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
+import type { BlockWidgetSpec } from "./registry";
 import { CALLOUT_ALIASES, CALLOUT_ICONS } from "../preview/callout-data";
-import { linkTargetKindFacet, type LinkTargetKind } from "../facets";
 import { renderCalloutBodyMarkdown } from "./callout-render";
-import { rebuildStats } from "../perf/rebuild-stats";
 
 export const CALLOUT_RE = /^>\s*\[!([a-zA-Z]+)\]([+-]?)(?:\s+(.*))?$/;
 
-export interface CalloutModel {
+interface CalloutHeader {
   type: string;
   title: string;
   fold: string;
+  /** Body lines with the leading `>` quote marker stripped. */
   bodyText: string;
-  raw: string;
-  active: boolean;
-  from: number;
-  to: number;
 }
 
-export class CalloutBlockWidget extends WidgetType {
-  constructor(
-    private readonly model: CalloutModel,
-    /** Link classifier read from the state at build time — `toDOM` only gets a
-     *  view, and the facet lives on the state. */
-    private readonly resolveKind?: (target: string) => LinkTargetKind,
-  ) {
-    super();
-  }
+function parseHeader(text: string): CalloutHeader | null {
+  const lines = text.split("\n");
+  const match = CALLOUT_RE.exec(lines[0] ?? "");
+  if (!match) return null;
+  return {
+    type: match[1],
+    fold: match[2] ?? "",
+    title: match[3] ?? "",
+    bodyText: lines
+      .slice(1)
+      .map((line) => line.replace(/^>\s?/, ""))
+      .join("\n"),
+  };
+}
 
-  get estimatedHeight(): number {
-    if (this.model.fold === "-") return 36;
-    const lines = this.model.bodyText
-      ? this.model.bodyText.split("\n").length
-      : 1;
+export const calloutBlockSpec: BlockWidgetSpec = {
+  id: "callout",
+  claim: (probe) => probe.node === "Blockquote" && CALLOUT_RE.test(probe.info),
+  span: (source) => ({ from: source.from, to: source.to }),
+  height: (source) => {
+    const header = parseHeader(source.text);
+    if (!header) return 56;
+    if (header.fold === "-") return 36;
+    const lines = header.bodyText ? header.bodyText.split("\n").length : 1;
     return Math.max(56, 36 + lines * 24);
-  }
-
-  eq(other: CalloutBlockWidget): boolean {
-    return (
-      other.model.type === this.model.type &&
-      other.model.title === this.model.title &&
-      other.model.fold === this.model.fold &&
-      other.model.bodyText === this.model.bodyText &&
-      other.model.from === this.model.from &&
-      other.model.to === this.model.to
-    );
-  }
-
-  toDOM(view: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
-    const canonical = CALLOUT_ALIASES[this.model.type.toLowerCase()] ?? "note";
+  },
+  events: "editor",
+  mount: (source, ui) => {
+    const header = parseHeader(source.text) ?? {
+      type: "note",
+      title: "",
+      fold: "",
+      bodyText: "",
+    };
+    const canonical = CALLOUT_ALIASES[header.type.toLowerCase()] ?? "note";
     const icon = CALLOUT_ICONS[canonical] ?? CALLOUT_ICONS.note;
 
     const container = document.createElement("div");
@@ -59,27 +54,25 @@ export class CalloutBlockWidget extends WidgetType {
     container.setAttribute("data-callout", canonical);
 
     // Initial collapse state if specified as `> [!NOTE]-`
-    if (this.model.fold === "-") {
+    if (header.fold === "-") {
       container.classList.add("is-collapsed");
     }
 
-    // Title / Header
-    const header = document.createElement("div");
-    header.className = "callout-title";
+    const titleRow = document.createElement("div");
+    titleRow.className = "callout-title";
 
     const iconEl = document.createElement("div");
     iconEl.className = "callout-icon";
     iconEl.innerHTML = icon;
-    header.appendChild(iconEl);
+    titleRow.appendChild(iconEl);
 
     const titleEl = document.createElement("div");
     titleEl.className = "callout-title-inner";
     titleEl.textContent =
-      this.model.title ||
-      canonical.charAt(0).toUpperCase() + canonical.slice(1);
-    header.appendChild(titleEl);
+      header.title || canonical.charAt(0).toUpperCase() + canonical.slice(1);
+    titleRow.appendChild(titleEl);
 
-    if (this.model.fold !== "") {
+    if (header.fold !== "") {
       const foldEl = document.createElement("div");
       foldEl.className = "callout-fold";
       foldEl.innerHTML = `<svg class="svg-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
@@ -88,24 +81,18 @@ export class CalloutBlockWidget extends WidgetType {
         e.stopPropagation();
         container.classList.toggle("is-collapsed");
       });
-      header.appendChild(foldEl);
+      titleRow.appendChild(foldEl);
     }
 
-    container.appendChild(header);
+    container.appendChild(titleRow);
 
     // Rendered content container
     const content = renderCalloutBodyMarkdown(
-      this.model.bodyText,
-      (_target) => {
-        view.dispatch({
-          selection: { anchor: Math.min(this.model.from + 1, this.model.to) },
-          scrollIntoView: true,
-        });
-        view.focus();
-      },
+      header.bodyText,
+      () => ui.reveal(),
       // Folder links inside a callout get the same styling as the editor's —
       // one resolver (the host's link-identity table) for every surface.
-      this.resolveKind,
+      ui.host.linkTargetKind,
     );
     container.appendChild(content);
 
@@ -113,83 +100,11 @@ export class CalloutBlockWidget extends WidgetType {
     // reveals the editable raw lines by positioning the caret inside.
     container.addEventListener("mousedown", (e) => {
       const target = e.target as HTMLElement;
-      if (target.closest(".callout-fold, a, button, input")) {
-        return;
-      }
+      if (target.closest(".callout-fold, a, button, input")) return;
       e.preventDefault();
-      view.dispatch({
-        selection: { anchor: Math.min(this.model.from + 1, this.model.to) },
-        scrollIntoView: true,
-      });
-      view.focus();
+      ui.reveal();
     });
 
-    return container;
-  }
-
-  ignoreEvent(): boolean {
-    return false;
-  }
-}
-
-const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "Blockquote";
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): CalloutModel | null => {
-  const firstLine = env.lineAt(node.from).text;
-  const match = CALLOUT_RE.exec(firstLine);
-  if (!match) return null;
-
-  const headLine = env.lineAt(env.headPos).number;
-  const blockFromLine = env.lineAt(node.from).number;
-  const blockToLine = env.lineAt(node.to).number;
-
-  const active =
-    env.renderMode === "live" &&
-    headLine >= blockFromLine &&
-    headLine <= blockToLine;
-
-  const raw = env.text(node.from, node.to);
-  const lines = raw.split("\n");
-  const rawType = match[1];
-  const fold = match[2] ?? "";
-  const title = match[3] ?? "";
-
-  const bodyLines = lines.slice(1).map((line) => line.replace(/^>\s?/, ""));
-  const bodyText = bodyLines.join("\n");
-
-  return {
-    type: rawType,
-    title,
-    fold,
-    bodyText,
-    raw,
-    active,
-    from: node.from,
-    to: node.to,
-  };
-};
-
-const span = (model: CalloutModel): { from: number; to: number } => ({
-  from: model.from,
-  to: model.to,
-});
-
-const render = (
-  model: CalloutModel,
-  state: EditorState,
-): CalloutBlockWidget | null => {
-  if (model.active) return null;
-  return new CalloutBlockWidget(model, state.facet(linkTargetKindFacet));
-};
-
-export const calloutBlockSpec: BlockWidgetSpec<CalloutModel> = {
-  id: "callout",
-  matches,
-  parse,
-  render,
-  span,
+    return { el: container };
+  },
 };

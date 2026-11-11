@@ -11,8 +11,8 @@
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import {
-  type BlockWidgetEnv,
-  type BlockWidgetSpec,
+  type AnyBlockWidgetSpec,
+  type BlockHost,
   handleBlockWidgetsNode,
 } from "../../block-widgets/registry";
 import { handleInlineMathNode } from "../../block-widgets/math-widget";
@@ -28,19 +28,11 @@ import type { DecorationCollector, DecorationContext } from "../types";
 import { horizontalRuleWidget } from "./hr-widget";
 
 /**
- * Frontmatter-widget outcomes from the block-widget arms of the category
- * dispatch. Shared with the walk so the regex fallback in `buildPreviewState`
- * can decide whether a node-based presentation already covered the block.
- * Mutable status bag (same pattern as `CodeBlockCursor`) — no return plumbing.
- */
-export interface FrontmatterFlags {
-  found: boolean;
-  widgeted: boolean;
-}
-
-/**
  * Fast category dispatch for the fused pre-order walk: one node-name switch,
  * falling back to mark-hiding for unknown nodes.
+ *
+ * `onFrontmatterWidget` fires when the frontmatter widget produced a replace,
+ * so the walk can skip its regex fallback without inspecting spec ids.
  *
  * @returns true when the walk must NOT descend into this node's children
  * (the original `return false` arms); false when traversal descends (the
@@ -52,10 +44,9 @@ export function dispatchNodeCategory(
   ctx: DecorationContext,
   collector: DecorationCollector,
   doc: EditorState["doc"],
-  specs: readonly BlockWidgetSpec<unknown>[],
-  models: Record<string, unknown[]>,
-  frontmatter: FrontmatterFlags,
-  env: BlockWidgetEnv,
+  specs: readonly AnyBlockWidgetSpec[],
+  host: BlockHost,
+  onFrontmatterWidget: () => void,
 ): boolean {
   switch (name) {
     case "ATXHeading1":
@@ -75,13 +66,12 @@ export function dispatchNodeCategory(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.widgeted) {
-        return true;
-      }
+      // A claimed node belongs to the kernel even when it emitted no replace
+      // (caret reveal) — falling through would re-decorate it.
+      if (handled.claimed) return true;
       if (!handleCalloutNode(node, ctx, collector)) {
         handleBlockquoteNode(
           node,
@@ -106,12 +96,10 @@ export function dispatchNodeCategory(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.found) frontmatter.found = true;
-      if (handled.widgeted) frontmatter.widgeted = true;
+      if (handled.widgeted) return true;
       if (handleTableNode(node, ctx, collector)) {
         return true;
       }
@@ -127,20 +115,22 @@ export function dispatchNodeCategory(
       return true;
     }
 
-    case "HTMLBlock":
     case "YAMLFrontMatter":
-    case "Frontmatter":
-    case "BlockMath": {
+    case "Frontmatter": {
       const handled = handleBlockWidgetsNode(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.found) frontmatter.found = true;
-      if (handled.widgeted) frontmatter.widgeted = true;
+      if (handled.widgeted) onFrontmatterWidget();
+      return true;
+    }
+
+    case "HTMLBlock":
+    case "BlockMath": {
+      handleBlockWidgetsNode(node, ctx, collector, specs, host);
       return true;
     }
 
@@ -152,12 +142,9 @@ export function dispatchNodeCategory(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.found) frontmatter.found = true;
-      if (handled.widgeted) frontmatter.widgeted = true;
       if (handled.widgeted) return true;
       if (handleEmbedNode(node, ctx, collector)) {
         return true;
@@ -219,15 +206,10 @@ export function dispatchNodeCategory(
         node,
         ctx,
         collector,
-        models,
         specs,
-        env,
+        host,
       );
-      if (handled.found) {
-        if (handled.widgeted) frontmatter.widgeted = true;
-        frontmatter.found = true;
-        return true;
-      }
+      if (handled.widgeted) return true;
       handleMarkHidingNode(node, ctx, collector);
       return false;
     }

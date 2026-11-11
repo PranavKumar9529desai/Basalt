@@ -1,10 +1,7 @@
-import type { EditorState } from "@codemirror/state";
-import { EditorView, WidgetType } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
+import { EditorView } from "@codemirror/view";
+import type { BlockWidgetSpec } from "./registry";
 import { sanitizeHtml } from "../preview/html-sanitize";
 import { HTML_TYPOGRAPHY_CSS } from "../preview/html-typography";
-import { rebuildStats } from "../perf/rebuild-stats";
 
 let typographyInjected = false;
 // The shared .sat-html + .cm-content typography stylesheet covers both block
@@ -20,109 +17,35 @@ export function ensureTypographyStyle(): void {
   document.head.appendChild(style);
 }
 
-// A raw HTMLBlock node renders as sanitized rich HTML only when the caret is
-// off the block; when the caret sits on the block, render() returns null so
-// live-preview emits no replacement and the raw source stays editable/navigable
-// (same conditional-replacement model as the horizontal-rule widget). Clicking
-// a rendered block places the caret just inside it to flip back to raw source.
-// Sanitization runs in toDOM — CM calls it only for widgets that actually
-// enter the DOM, so an off-screen window never pays a DOMPurify pass.
-
-interface HtmlBlockModel {
-  raw: string;
-  active: boolean;
-  from: number;
-  to: number;
-}
-
-class HtmlBlockWidget extends WidgetType {
-  constructor(private model: HtmlBlockModel) {
-    super();
-  }
-
-  eq(other: HtmlBlockWidget): boolean {
-    if (this.model.raw !== other.model.raw) return false;
-    this.model.from = other.model.from;
-    this.model.to = other.model.to;
-    return true;
-  }
-
-  toDOM(view: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
+// A raw HTMLBlock renders as sanitized rich HTML while the caret is off the
+// block; the kernel's caret reveal emits no replacement when the caret is
+// inside the span, so the raw source stays editable/navigable. Sanitization
+// runs in `mount` — CM calls it only for widgets that actually enter the DOM,
+// so an off-screen window never pays a DOMPurify pass (ADR-085 §5).
+export const htmlBlockSpec: BlockWidgetSpec = {
+  id: "html-block",
+  claim: (probe) => probe.node === "HTMLBlock",
+  span: (source) => ({ from: source.from, to: source.to }),
+  height: () => -1,
+  events: "editor",
+  mount: (source, ui) => {
     ensureTypographyStyle();
     const container = document.createElement("div");
     container.className = "cm-live-html-block sat-html";
     // DOMPurify-clean output; insert as-is and never re-process the
     // innerHTML sink afterward.
-    container.innerHTML = sanitizeHtml(this.model.raw);
+    container.innerHTML = sanitizeHtml(source.text);
 
-    // Clicking a rendered block should let the user edit its source: place the
-    // caret just inside the block, which flips `active` → raw source on the next
-    // selection-driven rebuild.
+    // Clicking a rendered block should let the user edit its source: the
+    // kernel places the caret just inside the block, which reveals raw source
+    // on the next selection-driven rebuild.
     container.addEventListener("mousedown", (event) => {
       event.preventDefault();
-      view.dispatch({
-        selection: { anchor: Math.min(this.model.from + 1, this.model.to) },
-        scrollIntoView: true,
-      });
-      view.focus();
+      ui.reveal();
     });
 
-    return container;
-  }
-
-  ignoreEvent(): boolean {
-    return false;
-  }
-}
-
-const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "HTMLBlock";
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): HtmlBlockModel | null => {
-  // Obsidian-style per-block activation: the block shows raw source when the
-  // caret's line falls anywhere within its first..last line — but only when
-  // actively editing. Reading mode always renders the sanitized HTML.
-  // Activation is tested BEFORE the sanitize: `render` returns null when
-  // active, so sanitizing first paid a full DOMPurify pass per keystroke, per
-  // HTML block, for html that was discarded.
-  const headLine = env.lineAt(env.headPos).number;
-  const blockFromLine = env.lineAt(node.from).number;
-  const blockToLine = env.lineAt(node.to).number;
-  const active =
-    env.renderMode === "live" &&
-    headLine >= blockFromLine &&
-    headLine <= blockToLine;
-
-  const raw = env.text(node.from, node.to);
-  return { raw, active, from: node.from, to: node.to };
-};
-
-const span = (model: HtmlBlockModel): { from: number; to: number } => ({
-  from: model.from,
-  to: model.to,
-});
-
-const render = (
-  model: HtmlBlockModel,
-  _state: EditorState,
-): HtmlBlockWidget | null => {
-  // When the cursor is on the block, emit NO replacement → the raw HTML shows
-  // and is directly editable/navigable (this fixes arrow-key skipping and
-  // click-to-edit, matching the HR widget's conditional-replace pattern).
-  if (model.active) return null;
-  return new HtmlBlockWidget(model);
-};
-
-export const htmlBlockSpec: BlockWidgetSpec<HtmlBlockModel> = {
-  id: "html-block",
-  matches,
-  parse,
-  render,
-  span,
+    return { el: container };
+  },
 };
 
 /** Theme for the rendered HTML block. */

@@ -12,7 +12,6 @@ import { readingLinkHandler } from "./preview/links";
 import { renderModeReading } from "./preview/render-mode";
 import type { EditorConfig } from "./types";
 import {
-  drawingSvgFacet,
   linkTargetKindFacet,
   openExternalLinkFacet,
   openImageLightboxFacet,
@@ -69,6 +68,7 @@ interface ReadingSurfaceConfig {
   getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
   openImageLightbox?: EditorConfig["openImageLightbox"];
+  isIndexing?: EditorConfig["isIndexing"];
 }
 
 function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
@@ -82,10 +82,13 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       runQuery: config.runQuery,
       runTasksQuery: config.runTasksQuery,
       onOpenLink: config.onOpenLink,
+      resolveAsset: config.resolveAsset,
+      getDrawingSvg: config.getDrawingSvg,
+      resolveLinkTargetKind: config.resolveLinkTargetKind,
+      isIndexing: config.isIndexing,
     }),
     resolveAssetFacet.of(config.resolveAsset),
     linkTargetKindFacet.of(config.resolveLinkTargetKind),
-    drawingSvgFacet.of(config.getDrawingSvg),
     openLinkFacet.of(config.onOpenLink),
     openImageLightboxFacet.of(config.openImageLightbox),
     openTagFacet.of(config.onOpenTag),

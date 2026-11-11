@@ -1,54 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { EditorState, type Extension } from "@codemirror/state";
-import {
-  EditorView,
-  type Decoration,
-  type DecorationSet,
-} from "@codemirror/view";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import {
   buildPluginExtensions,
   parsePluginExtension,
 } from "../src/plugin-runtime";
-
-function mountView(doc: string, extensions: Extension[]): EditorView {
-  return new EditorView({
-    state: EditorState.create({ doc, extensions }),
-    parent: document.body,
-  });
-}
-
-function collectClasses(view: EditorView): string[] {
-  const facets = view.state.facet(EditorView.decorations);
-  const found: string[] = [];
-  for (const entry of facets) {
-    const ds: DecorationSet = typeof entry === "function" ? entry(view) : entry;
-    ds.between(0, 1e9, (_from: number, _to: number, value: Decoration) => {
-      if (value.spec.class) found.push(value.spec.class);
-    });
-  }
-  return found;
-}
+import { buildPreviewState } from "../src/preview/collector";
+import { createBasaltGrammar } from "../src/syntax/registry";
+import { renderModeFacet } from "../src/preview/render-mode";
 
 describe("plugin-runtime — parsePluginExtension", () => {
-  it("parses valid decoration JSON payload", () => {
-    const json = JSON.stringify({
-      ranges: [[0, 5]],
-      class: "highlight-test",
-    });
-    const parsed = parsePluginExtension("decoration", json);
-    expect(parsed).toEqual({
-      kind: "decoration",
-      ranges: [[0, 5]],
-      class: "highlight-test",
-    });
-  });
-
   it("parses valid keymap JSON payload", () => {
     const json = JSON.stringify({
       bindings: [{ key: "Ctrl-k", command: "test:cmd" }],
     });
-    const parsed = parsePluginExtension("keymap", json);
-    expect(parsed).toEqual({
+    expect(parsePluginExtension("keymap", json)).toEqual({
       kind: "keymap",
       bindings: [{ key: "Ctrl-k", command: "test:cmd" }],
     });
@@ -60,8 +27,7 @@ describe("plugin-runtime — parsePluginExtension", () => {
       className: "cm-plugin-x-name",
       template: '<div class="card">{{body}}</div>',
     });
-    const parsed = parsePluginExtension("block-widget", json);
-    expect(parsed).toEqual({
+    expect(parsePluginExtension("block-widget", json)).toEqual({
       kind: "block-widget",
       tag: "x-name",
       className: "cm-plugin-x-name",
@@ -70,41 +36,109 @@ describe("plugin-runtime — parsePluginExtension", () => {
   });
 
   it("returns null on invalid JSON", () => {
-    expect(parsePluginExtension("decoration", "{not json")).toBeNull();
+    expect(parsePluginExtension("keymap", "{not json")).toBeNull();
+  });
+
+  it("returns null when the payload is not a JSON object", () => {
+    for (const payload of ["42", '"text"', "[]", "null"]) {
+      expect(parsePluginExtension("keymap", payload)).toBeNull();
+      expect(parsePluginExtension("block-widget", payload)).toBeNull();
+    }
+  });
+
+  it("rejects removed kinds with a warning naming the kind", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const kind of ["decoration", "state-field", "view-plugin"]) {
+        expect(parsePluginExtension(kind, "{}")).toBeNull();
+        expect(warn).toHaveBeenLastCalledWith(expect.stringContaining(kind));
+      }
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("rejects reserved block-widget tags, case-insensitively", () => {
+    for (const tag of ["dql", "tasks", "mermaid", "math", "html", "HTML"]) {
+      expect(
+        parsePluginExtension("block-widget", JSON.stringify({ tag })),
+      ).toBeNull();
+    }
+  });
+
+  it("requires a non-empty block-widget tag", () => {
+    expect(
+      parsePluginExtension("block-widget", JSON.stringify({ tag: "" })),
+    ).toBeNull();
+    expect(
+      parsePluginExtension("block-widget", JSON.stringify({ tag: "   " })),
+    ).toBeNull();
+    expect(
+      parsePluginExtension("block-widget", JSON.stringify({ tag: 7 })),
+    ).toBeNull();
+  });
+
+  it("rejects non-string block-widget className or template", () => {
+    expect(
+      parsePluginExtension(
+        "block-widget",
+        JSON.stringify({ tag: "x-stats", className: 1 }),
+      ),
+    ).toBeNull();
+    expect(
+      parsePluginExtension(
+        "block-widget",
+        JSON.stringify({ tag: "x-stats", template: ["<b>"] }),
+      ),
+    ).toBeNull();
+  });
+
+  it("requires keymap bindings to be {key, command} strings", () => {
+    expect(
+      parsePluginExtension("keymap", JSON.stringify({ bindings: "nope" })),
+    ).toBeNull();
+    expect(
+      parsePluginExtension(
+        "keymap",
+        JSON.stringify({ bindings: [{ key: "Mod-k" }] }),
+      ),
+    ).toBeNull();
+    expect(
+      parsePluginExtension(
+        "keymap",
+        JSON.stringify({ bindings: [{ key: 1, command: "cmd" }] }),
+      ),
+    ).toBeNull();
+    expect(
+      parsePluginExtension("keymap", JSON.stringify({ bindings: [null] })),
+    ).toBeNull();
+  });
+
+  it("warns exactly once per rejected payload, naming the reason", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(
+        parsePluginExtension("block-widget", JSON.stringify({ tag: "dql" })),
+      ).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("reserved");
+
+      expect(
+        parsePluginExtension(
+          "keymap",
+          JSON.stringify({ bindings: [{ key: "Mod-k" }] }),
+        ),
+      ).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(2);
+      expect(warn.mock.calls[1][0]).toContain("bindings");
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
 describe("plugin-runtime — buildPluginExtensions", () => {
-  it("builds decoration marks", () => {
-    const exts = buildPluginExtensions([
-      {
-        kind: "decoration",
-        ranges: [[0, 5]],
-        class: "my-custom-mark",
-      },
-    ]);
-    const view = mountView("Hello world", exts);
-    expect(collectClasses(view)).toContain("my-custom-mark");
-    view.destroy();
-  });
-
-  it("builds line decorations from state-field", () => {
-    const exts = buildPluginExtensions([
-      {
-        kind: "state-field",
-        id: "test-field",
-        decorations: {
-          lineClass: "query-line",
-          linePattern: "QUERY",
-        },
-      },
-    ]);
-    const view = mountView("line 1\nQUERY select 1\nline 3", exts);
-    expect(collectClasses(view)).toContain("query-line");
-    view.destroy();
-  });
-
-  it("wires keymap onCommand option", () => {
+  it("builds extensions from a keymap spec", () => {
     const onCommand = vi.fn();
     const exts = buildPluginExtensions(
       [
@@ -116,5 +150,86 @@ describe("plugin-runtime — buildPluginExtensions", () => {
       { onCommand },
     );
     expect(exts.length).toBeGreaterThan(0);
+  });
+
+  it("builds extensions from a block-widget spec", () => {
+    const exts = buildPluginExtensions([
+      { kind: "block-widget", tag: "x-stats" },
+    ]);
+    expect(exts.length).toBeGreaterThan(0);
+  });
+
+  it("refuses directly-constructed reserved block-widget specs", () => {
+    for (const tag of ["dql", "TASKS", " html "]) {
+      expect(buildPluginExtensions([{ kind: "block-widget", tag }])).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("ignores removed kinds without throwing", () => {
+    const removed = [
+      { kind: "decoration", ranges: [[0, 5]], class: "gone" },
+      { kind: "state-field", id: "gone" },
+      { kind: "view-plugin", id: "gone" },
+    ] as unknown as Parameters<typeof buildPluginExtensions>[0];
+    expect(buildPluginExtensions(removed)).toEqual([]);
+  });
+
+  it("sanitizes block-widget templates before they reach the DOM", () => {
+    const spec = parsePluginExtension(
+      "block-widget",
+      JSON.stringify({
+        tag: "x-stats",
+        template: "<img src=x onerror=alert(1)>{{body}}",
+      }),
+    );
+    expect(spec).not.toBeNull();
+
+    const doc = "\n```x-stats\nbody\n```\n\ntail";
+    const state = EditorState.create({
+      doc,
+      selection: { anchor: doc.length },
+      extensions: [
+        markdown({
+          base: markdownLanguage,
+          extensions: createBasaltGrammar(),
+        }),
+        ...buildPluginExtensions([spec!]),
+        renderModeFacet.of("live"),
+      ],
+    });
+
+    // The plugin spec participates in the kernel walk like any other.
+    const preview = buildPreviewState(state, false);
+    let widget:
+      | {
+          descriptor?: { specId?: string };
+          toDOM?: (view: EditorView) => HTMLElement;
+        }
+      | undefined;
+    preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
+      const candidate = (
+        deco.spec as {
+          widget?: {
+            descriptor?: { specId?: string };
+            toDOM?: (view: EditorView) => HTMLElement;
+          };
+        }
+      ).widget;
+      if (candidate?.descriptor?.specId === "plugin-block-x-stats") {
+        widget = candidate;
+      }
+    });
+    expect(widget?.toDOM).toBeTypeOf("function");
+
+    const view = new EditorView({ state });
+    try {
+      const html = widget!.toDOM!(view).innerHTML;
+      expect(html).toContain("body");
+      expect(html).not.toContain("onerror");
+    } finally {
+      view.destroy();
+    }
   });
 });

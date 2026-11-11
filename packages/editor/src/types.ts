@@ -252,6 +252,13 @@ export interface EditorConfig {
    */
   getDrawingSvg?: (path: string) => Promise<string | null>;
   /**
+   * True while the vault is still being indexed. Data-backed block widgets
+   * hold their last result (and report loading) instead of querying a
+   * partially hydrated index, whose partial rows are indistinguishable from
+   * truth (ADR-038). Injected so `packages/editor` never reads app state.
+   */
+  isIndexing?: () => boolean;
+  /**
    * Open the image lightbox overlay for viewing/zooming embedded images.
    */
   openImageLightbox?: OpenImageLightboxFn;

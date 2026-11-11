@@ -1,74 +1,110 @@
 import { describe, expect, it, vi } from "vitest";
-import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { drawingBlockSpec } from "../../src/block-widgets/drawing-widget";
-import { drawingSvgFacet, openLinkFacet } from "../../src/facets";
+import {
+  blockHostFacet,
+  defineBlockWidget,
+} from "../../src/block-widgets/registry";
+import { buildPreviewState } from "../../src/preview/collector";
+import { testMarkdownFixture } from "../_helpers/test-fixture";
 
-describe("DrawingWidget navigation and interactions", () => {
-  it("renders Edit Drawing button in live preview and triggers openLink on click", async () => {
-    const onOpenLink = vi.fn();
-    const state = EditorState.create({
-      doc: "![[sketch.drawing]]",
-      extensions: [
-        drawingSvgFacet.of(async () => '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>'),
-        openLinkFacet.of(onOpenLink),
-      ],
-    });
+function mountDrawing(
+  doc: string,
+  getDrawingSvg: ((path: string) => Promise<string | null>) | undefined,
+  openLink: (name: string, options?: { split?: boolean }) => void,
+) {
+  const state = testMarkdownFixture(doc, {
+    renderMode: "live",
+    selection: 0,
+    extensions: [
+      defineBlockWidget(drawingBlockSpec),
+      blockHostFacet.of({ getDrawingSvg, openLink }),
+    ],
+  }).state;
+  const preview = buildPreviewState(state, false);
+  const view = new EditorView({ state });
+  let el: HTMLElement | null = null;
+  preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {
+    const widget = (
+      deco.spec as {
+        widget?: {
+          descriptor?: { specId?: string };
+          toDOM?: (view: EditorView) => HTMLElement;
+        };
+      }
+    ).widget;
+    if (widget?.descriptor?.specId === "drawing" && widget.toDOM) {
+      el = widget.toDOM(view);
+    }
+  });
+  return { el, view };
+}
 
-    const parent = document.createElement("div");
-    document.body.appendChild(parent);
-
-    const view = new EditorView({ state, parent });
-    const widget = (drawingBlockSpec.render as NonNullable<typeof drawingBlockSpec.render>)(
-      { target: "sketch.drawing", path: "sketch.drawing", from: 0, to: 18 },
-      state,
-    )!;
-
-    const dom = widget.toDOM(view);
-    parent.appendChild(dom);
+describe("drawing embeds through the block-widget kernel", () => {
+  it("renders no hover chrome and opens nothing on a plain click", async () => {
+    const openLink = vi.fn();
+    const { el, view } = mountDrawing(
+      "![[sketch.drawing.md]]",
+      async () => '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>',
+      openLink,
+    );
+    expect(el).not.toBeNull();
+    const dom = el!;
+    document.body.appendChild(dom);
+    await vi.waitFor(() =>
+      expect(dom.querySelector(".cm-embed-drawing-svg")?.innerHTML).toContain(
+        "<svg",
+      ),
+    );
 
     // The drawing embed carries no hover chrome: no pencil, no `<>` raw toggle.
-    // Clicking the drawing itself is the only affordance (see the double-click
-    // test below), which matches Obsidian's Excalidraw embed.
     expect(dom.querySelector(".cm-drawing-edit-btn")).toBeNull();
     expect(dom.querySelector(".cm-code-btn-toggle")).toBeNull();
-    expect(onOpenLink).not.toHaveBeenCalled();
+    expect(openLink).not.toHaveBeenCalled();
 
-    parent.remove();
+    dom.remove();
     view.destroy();
   });
 
-  it("handles double click on SVG holder to open drawing", async () => {
-    const onOpenLink = vi.fn();
-    const state = EditorState.create({
-      doc: "![[sketch.drawing]]",
-      extensions: [
-        drawingSvgFacet.of(async () => '<svg viewBox="0 0 100 100"></svg>'),
-        openLinkFacet.of(onOpenLink),
-      ],
-    });
+  it("opens the drawing on double click", async () => {
+    const openLink = vi.fn();
+    const { el, view } = mountDrawing(
+      "![[sketch.drawing.md]]",
+      async () => '<svg viewBox="0 0 100 100"></svg>',
+      openLink,
+    );
+    const dom = el!;
+    document.body.appendChild(dom);
+    await vi.waitFor(() =>
+      expect(dom.querySelector(".cm-embed-drawing-svg")).not.toBeNull(),
+    );
 
-    const parent = document.createElement("div");
-    document.body.appendChild(parent);
+    dom
+      .querySelector<HTMLElement>(".cm-embed-drawing-svg")!
+      .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(openLink).toHaveBeenCalledWith("sketch.drawing.md", { split: false });
 
-    const view = new EditorView({ state, parent });
-    const widget = (drawingBlockSpec.render as NonNullable<typeof drawingBlockSpec.render>)(
-      { target: "sketch.drawing", path: "sketch.drawing", from: 0, to: 18 },
-      state,
-    )!;
-    const dom = widget.toDOM(view);
-    parent.appendChild(dom);
-    // Flush microtasks for the async SVG render
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const svgHolder = dom.querySelector<HTMLElement>(".cm-embed-drawing-svg");
-    expect(svgHolder).not.toBeNull();
-
-    svgHolder?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    expect(onOpenLink).toHaveBeenCalledWith("sketch.drawing", { split: false });
-
-    parent.remove();
+    dom.remove();
     view.destroy();
+  });
+
+  it("mounts an idle widget when the host injects no getDrawingSvg", () => {
+    const { el } = mountDrawing("![[sketch.drawing.md]]", undefined, vi.fn());
+    expect(el?.querySelector(".cm-embed-drawing-loading")).not.toBeNull();
+  });
+
+  it("declares unknown height and never reveals", () => {
+    const source = {
+      text: "[[sketch.drawing.md]]",
+      body: "",
+      info: "!sketch.drawing.md",
+      from: 1,
+      to: 19,
+      mode: "live" as const,
+      raw: false,
+    };
+    expect(drawingBlockSpec.height(source)).toBe(-1);
+    expect(drawingBlockSpec.reveal).toBe("never");
+    expect(drawingBlockSpec.span!(source)).toEqual({ from: 0, to: 19 });
   });
 });

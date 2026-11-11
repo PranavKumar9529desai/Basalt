@@ -11,7 +11,6 @@
  *     replaces:    [{ from, to, widget }],   // widget = constructor name
  *     atomicRanges:[{ from, to, widget }],
  *     codeBlockRanges: [{ from, to }],
- *     widgetModels: { id: count },           // block-widget model counts
  *     complete: boolean,
  *   }
  *
@@ -29,7 +28,6 @@ export interface DecorationReport {
   replaces: { from: number; to: number; widget: string }[];
   atomicRanges: { from: number; to: number; widget: string }[];
   codeBlockRanges: { from: number; to: number }[];
-  widgetModels: Record<string, number>;
   complete: boolean;
 }
 
@@ -73,9 +71,6 @@ export function dumpDecorations(state: EditorState): DecorationReport {
     replaces: [],
     atomicRanges: [],
     codeBlockRanges: preview.codeBlockRanges,
-    widgetModels: Object.fromEntries(
-      Object.entries(preview.widgetModels).map(([k, v]) => [k, v.length]),
-    ),
     complete: preview.complete,
   };
 

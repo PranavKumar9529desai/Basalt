@@ -1,18 +1,21 @@
-import { Facet, type EditorState } from "@codemirror/state";
-import { EditorView, WidgetType } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
-import { renderModeFacet } from "../preview/render-mode";
-import { createCodeToggleButton } from "./code-toggle-button";
-import { escapeHtml, notifyEditorOfSizeChange } from "./utils";
+import type {
+  BlockProbe,
+  BlockSource,
+  BlockUi,
+  BlockWidgetSpec,
+  DataState,
+} from "./registry";
+import { escapeHtml } from "./utils";
 import { renderTaskQueryResult } from "./task-query-html";
-import { bindTaskQueryInteractions } from "./task-query-interactions";
+import {
+  bindTaskQueryInteractions,
+  type BlockBodyTarget,
+} from "./task-query-interactions";
+import { revealButton, bindLinkClicks } from "./widget-dom";
 import { parseTaskQuery } from "./task-query-parser";
-import type { ParsedTaskQuery, RunTasksQueryFn } from "./task-query-types";
-import type { OpenLinkFn, QueryResult, TypedValue } from "./query-types";
+import type { ParsedTaskQuery } from "./task-query-types";
+import type { QueryResult } from "./query-types";
 import { rebuildStats } from "../perf/rebuild-stats";
-import { openLinkFacet } from "./query-facets";
-import { createBoundedCache } from "./cache";
 
 export type {
   TaskQuery,
@@ -21,347 +24,197 @@ export type {
 } from "./task-query-types";
 
 export { TASK_WIDGET_THEME } from "./task-query-theme";
-export type { TypedValue, QueryResult };
+export type { QueryResult };
 
-/**
- * Dependency facet — injected by the feature layer so this package stays pure
- * (no host IPC inside packages/, ADR-005). Calls the `get_tasks` command.
- */
-export const getTasksQueryFacet = Facet.define<
-  RunTasksQueryFn | undefined,
-  RunTasksQueryFn | undefined
->({
-  combine: (values) => values[0],
-});
-
-/**
- * A task row's vault location — (path, line) targets the checkbox line the
- * engine-reported row points at. The feature layer owns the mutation (IPC /
- * edit modal); this package only carries the reference.
- */
+/** A task row's vault location — (path, line) targets the checkbox line. The
+ *  feature layer owns the mutation; this package only carries the reference. */
 export type TaskRowActionFn = (
   path: string,
   line: number,
 ) => void | Promise<unknown>;
 
-/** Dependency facet — toggle a task's checkbox at (path, line). */
-export const onToggleTaskFacet = Facet.define<
-  TaskRowActionFn | undefined,
-  TaskRowActionFn | undefined
->({ combine: (values) => values[0] });
-
-/** Dependency facet — open the task-edit modal for (path, line). */
-export const onEditTaskFacet = Facet.define<
-  TaskRowActionFn | undefined,
-  TaskRowActionFn | undefined
->({ combine: (values) => values[0] });
-
-const taskCache = createBoundedCache<QueryResult>(256);
-
-export function clearTaskQueryCache(): void {
-  taskCache.clear();
-}
-
-/**
- * Live task widgets (mounted, viewport-visible) — refreshed in place by
- * `refreshTaskQueryWidgets()` when vault data changes. Widgets register in
- * toDOM and unregister in destroy, so the set holds exactly the drawn
- * instances across all views.
- */
-const liveTaskWidgets = new Set<TaskQueryWidget>();
-
-export function refreshTaskQueryWidgets(): void {
-  for (const widget of Array.from(liveTaskWidgets)) widget.refresh();
-}
-
+/** Day is part of the cache key, so a midnight rollover invalidates a mounted
+ *  block's data with no timer: the kernel refetches under a new key. */
 function todayKey(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-interface TaskBlockModel {
-  /** Raw instruction body between fences (cache + parse input). */
-  body: string;
-  /** Character offsets within the doc (used by the code toggle button). */
-  from: number;
-  to: number;
+function isTaskFence(probe: BlockProbe): boolean {
+  if (probe.bodyLength === 0) return false;
+  return (
+    probe.node === "TasksQuery" ||
+    (probe.node === "FencedCode" && probe.info === "tasks")
+  );
 }
 
-export class TaskQueryWidget extends WidgetType {
-  /** Mounted shell + owning view, captured at toDOM so refresh() can re-render. */
-  private dom: HTMLElement | null = null;
-  private view: EditorView | null = null;
-  private content: HTMLElement | null = null;
-  /** Monotonic fetch generation — the newest refresh wins over late resolves. */
-  private fetchGen = 0;
-  /** Cleanup from the latest interaction binding; run on destroy(). */
-  private unbind: (() => void) | null = null;
-
-  /** True once CM destroys this widget — no further mounts may be scheduled. */
-  private destroyed = false;
-
-  constructor(
-    private readonly body: string,
-    private readonly runTasks: RunTasksQueryFn | undefined,
-    private readonly onOpenLink: OpenLinkFn | undefined,
-    public from?: number,
-    public to?: number,
-    private readonly isLive: boolean = true,
-    private readonly onToggleTask?: TaskRowActionFn,
-    private readonly onEditTask?: TaskRowActionFn,
-  ) {
-    super();
+function taskQueryHtml(
+  parsed: ParsedTaskQuery,
+  state: DataState<QueryResult>,
+  interactive: boolean,
+): string {
+  switch (state.status) {
+    case "ready":
+      return renderTaskQueryResult(state.value, parsed, { interactive });
+    case "error":
+      return `<div class="cm-task-error">Task query error: ${escapeHtml(String(state.error))}</div>`;
+    case "loading":
+      // Keep the previous rows visible while a refresh is in flight.
+      return state.previous
+        ? renderTaskQueryResult(state.previous, parsed, { interactive })
+        : '<div class="cm-task-loading">Loading tasks…</div>';
+    default:
+      return '<div class="cm-task-error">Task engine not available</div>';
   }
+}
 
-  /** Content-keyed eq(): edits above the block shift from/to without changing
-   *  body. Adopting the updated span preserves the mounted DOM across edits. */
-  eq(other: TaskQueryWidget): boolean {
-    if (
-      this.body !== other.body ||
-      this.isLive !== other.isLive ||
-      this.onToggleTask !== other.onToggleTask ||
-      this.onEditTask !== other.onEditTask
-    ) {
-      return false;
-    }
-    this.from = other.from;
-    this.to = other.to;
-    return true;
+/** Stable selector for the element that held focus before an innerHTML swap. */
+function focusSelector(el: HTMLElement): string | null {
+  const path = el.dataset.path;
+  if (!path) return null;
+  const line = el.dataset.line ?? "";
+  return `[data-path="${path}"][data-line="${line}"]`;
+}
+
+/** Re-emit into the existing container: the mounted shell (and its delegated
+ *  listeners) survives a data refresh, and so do focus and scroll. */
+function swapHtml(container: HTMLElement, html: string): void {
+  const scrollTop = container.scrollTop;
+  const active = container.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement | null)
+    : null;
+  const selector = active ? focusSelector(active) : null;
+  container.innerHTML = html;
+  container.scrollTop = scrollTop;
+  if (selector) container.querySelector<HTMLElement>(selector)?.focus();
+}
+
+interface FenceBody {
+  /** Block-relative offset where the fenced body starts (first char after the
+   *  opening fence line). */
+  start: number;
+  /** Block-relative offset of the closing fence line start. */
+  end: number;
+}
+
+/** Line arithmetic over the block text — the body is whatever lies between the
+ *  first and last newline of the node, never a substring search (which would
+ *  match text repeated in the opening line). */
+function fenceBody(source: BlockSource): FenceBody {
+  const first = source.text.indexOf("\n");
+  const last = source.text.lastIndexOf("\n");
+  if (first < 0 || last <= first) {
+    const empty = source.text.length;
+    return { start: empty, end: empty };
   }
+  return { start: first + 1, end: last };
+}
 
-  /**
-   * Re-fetch and re-render in place when vault data changed under a visible
-   * block — the dynamic-widget update path. Rows live in OTHER files, so no
-   * doc change exists to rebuild on: the widget updates itself and re-binds
-   * its interactive surface. Current content stays visible until the fetch
-   * lands.
-   */
-  refresh(): void {
-    if (this.destroyed || !this.dom || !this.dom.isConnected || !this.view) {
-      return;
-    }
-    const view = this.view;
-    const div = this.dom;
-    const parsed = parseTaskQuery(this.body);
-    const cacheKey = `${todayKey()}::${this.body}`;
-    const content =
-      this.content ??
-      div.querySelector<HTMLElement>('[data-slot="cm-task-content"]') ??
-      div;
-    this.fetchDomInto(content, div, view, cacheKey, parsed);
-  }
+/** The live document seam for `bindTaskQueryInteractions`: body geometry from
+ *  the current `BlockSource`, writes through `ui.edit`. */
+function bodyTarget(
+  get: () => {
+    source: BlockSource;
+    ui: BlockUi<QueryResult>;
+  },
+): BlockBodyTarget {
+  return {
+    lineAt(pos) {
+      const { source } = get();
+      const { start, end } = fenceBody(source);
+      return pos <= 0
+        ? { from: 0, to: start - 1 }
+        : { from: end, to: source.text.length };
+    },
+    sliceString(from, to) {
+      const { source } = get();
+      const { start } = fenceBody(source);
+      return source.body.slice(from - start, to - start);
+    },
+    edit(change) {
+      return get().ui.edit(change);
+    },
+  };
+}
 
-  /** DOM-path fetch → innerHTML swap. Shared by first load and refresh(); the
-   *  generation guard makes the newest fetch win over late resolves. */
-  private fetchDomInto(
-    content: HTMLElement,
-    div: HTMLElement,
-    view: EditorView,
-    cacheKey: string,
-    parsed: ParsedTaskQuery,
-  ): void {
-    if (!this.runTasks) return;
-    const gen = ++this.fetchGen;
-    const body = this.body;
-    this.runTasks(parsed.query)
-      .then((result) => {
-        if (gen !== this.fetchGen) return; // superseded by a newer refresh
-        taskCache.set(cacheKey, result);
-        if (this.destroyed || !content.isConnected || this.body !== body)
-          return;
-        content.innerHTML = renderTaskQueryResult(result, parsed, {
-          interactive: this.isLive,
-        });
-        this.bindContent(div, view, parsed);
-        notifyEditorOfSizeChange(div, view);
-      })
-      .catch((err) => {
-        if (gen !== this.fetchGen) return;
-        if (this.destroyed || !content.isConnected || this.body !== body)
-          return;
-        content.innerHTML = `<div class="cm-task-error">Task query error: ${escapeHtml(String(err))}</div>`;
-        notifyEditorOfSizeChange(div, view);
-      });
-  }
-
-  /** CM removes this widget's DOM (scroll-away, rebuild, mode switch): drop
-   *  the registry entry and release the interaction listeners. */
-  destroy(): void {
-    this.destroyed = true;
-    liveTaskWidgets.delete(this);
-    this.unbind?.();
-    this.unbind = null;
-  }
-
-  toDOM(view: EditorView): HTMLElement {
+export const taskQueryBlockSpec: BlockWidgetSpec<QueryResult> = {
+  id: "tasks",
+  claim: isTaskFence,
+  fetch(source, host) {
+    if (!host.runTasksQuery) return null;
+    const parsed = parseTaskQuery(source.body);
+    return {
+      key: `${todayKey()}::${source.body}`,
+      load: async (signal) => {
+        const result = await host.runTasksQuery!(parsed.query);
+        if (signal.aborted) throw new DOMException("aborted", "AbortError");
+        return result;
+      },
+    };
+  },
+  mount(source, ui) {
     rebuildStats.toDom += 1;
-    const div = document.createElement("div");
-    div.className = "cm-task-result";
-    this.dom = div;
-    this.view = view;
-    liveTaskWidgets.add(this);
+    const el = document.createElement("div");
+    el.className = "cm-task-result";
 
-    if (this.isLive && this.from !== undefined) {
-      const codeBtn = createCodeToggleButton(view, (v) => {
-        v.dispatch({
-          selection: { anchor: this.from! },
-        });
-      });
-      div.appendChild(codeBtn);
-    }
+    const interactive = source.mode === "live";
+    if (interactive) el.appendChild(revealButton(ui));
 
     const content = document.createElement("div");
     content.className = "cm-task-content";
     content.dataset.slot = "cm-task-content";
-    div.appendChild(content);
-    this.content = content;
+    el.appendChild(content);
 
-    const parsed = parseTaskQuery(this.body);
-    const cacheKey = `${todayKey()}::${this.body}`;
-    const cached = taskCache.get(cacheKey);
+    let cur = source;
+    let liveUi = ui;
+    // Block-relative: the kernel maps these through the live span, so a reuse
+    // without `updateDOM` cannot leave stale absolute offsets behind.
+    const range = { from: 0, to: source.text.length };
+    // Mutated in place: the binding below closes over both objects, so toolbar
+    // actions always read the latest parse and span without re-binding.
+    const parsed = parseTaskQuery(source.body);
 
-    // One path for every surface: reading/search/PDF render static HTML,
-    // live preview renders the interactive surface (toolbar + row menus +
-    // button checkboxes) through the same emitter.
-    if (cached) {
-      content.innerHTML = renderTaskQueryResult(cached, parsed, {
-        interactive: this.isLive,
-      });
-      this.bindContent(div, view, parsed);
-    } else if (this.runTasks) {
-      content.innerHTML = '<div class="cm-task-loading">Loading tasks…</div>';
-      this.fetchDomInto(content, div, view, cacheKey, parsed);
-    } else {
-      content.innerHTML =
-        '<div class="cm-task-error">Task engine not available</div>';
-    }
-
-    return div;
-  }
-
-  /** Delegated click handler so backlinks open notes via onOpenLink.
-   *  Returns the cleanup that detaches it. */
-  private bindLinks(div: HTMLElement): () => void {
-    const onOpenLink = this.onOpenLink;
-    if (!onOpenLink) return () => {};
-    const onClick = (event: MouseEvent) => {
-      const anchor = (event.target as HTMLElement | null)?.closest?.(
-        "a.internal-link",
+    const paint = () => {
+      swapHtml(
+        content,
+        taskQueryHtml(parsed, liveUi.state, cur.mode === "live"),
       );
-      if (!anchor) return;
-      event.preventDefault();
-      const name = anchor.getAttribute("data-name") ?? anchor.textContent ?? "";
-      if (name) onOpenLink(name.trim());
     };
-    div.addEventListener("click", onClick);
-    return () => div.removeEventListener("click", onClick);
-  }
+    paint();
 
-  /**
-   * Bind the interactive surface (toolbar / checkboxes / row menus) and the
-   * backlink handlers for a freshly rendered subtree. Delegated listeners
-   * live on the shell div, so innerHTML swaps keep them; re-binding replaces
-   * the previous set so refreshes never stack handlers.
-   */
-  private bindContent(
-    div: HTMLElement,
-    view: EditorView,
-    parsed: ParsedTaskQuery,
-  ): void {
-    this.unbind?.();
-    const cleanups: Array<() => void> = [this.bindLinks(div)];
-    if (this.isLive && this.from !== undefined && this.to !== undefined) {
-      cleanups.push(
-        bindTaskQueryInteractions(
-          div,
-          view,
-          this.from,
-          this.to,
-          parsed,
-          {
-            onToggleTask: this.onToggleTask,
-            onEditTask: this.onEditTask,
-            onOpenLink: this.onOpenLink,
-          },
-          this,
-        ),
-      );
-    }
-    this.unbind = () => {
-      for (const cleanup of cleanups) cleanup();
+    const unbind = bindTaskQueryInteractions(
+      el,
+      bodyTarget(() => ({ source: cur, ui: liveUi })),
+      range,
+      parsed,
+      {
+        onToggleTask: ui.host.onToggleTask,
+        onEditTask: ui.host.onEditTask,
+        onOpenLink: ui.host.openLink,
+      },
+    );
+
+    const unbindLinks = bindLinkClicks(el, ui.host.openLink);
+
+    ui.onDispose(() => {
+      unbind();
+      unbindLinks();
+    });
+
+    return {
+      el,
+      update(next, nextUi) {
+        cur = next;
+        liveUi = nextUi;
+        range.from = 0;
+        range.to = next.text.length;
+        Object.assign(parsed, parseTaskQuery(next.body));
+        paint();
+      },
     };
-  }
-
-  /**
-   * Ignore all editor events inside the widget: a click must not move the
-   * caret into the ```tasks block (that collapses the decoration to raw
-   * source via `inCursor`), so checkboxes / row actions / links stay
-   * interactive and only the code toggle reveals the raw text — same contract
-   * as the table / mermaid / embed widgets. The widget's own DOM listeners
-   * (bindLinks, the interaction handlers, code toggle) fire normally.
-   */
-  ignoreEvent(_event: Event): boolean {
-    return true;
-  }
-}
-
-const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "TasksQuery";
-
-interface TaskBlockSpecModel extends TaskBlockModel {
-  inCursor: boolean;
-}
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-): TaskBlockSpecModel | null => {
-  if (node.type.name !== "TasksQuery") return null;
-
-  const startLine = env.lineAt(node.from);
-  const endLine = env.lineAt(node.to);
-  const bodyStart = startLine.to + 1;
-  const bodyEnd = endLine.from;
-  const body = bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd).trim() : "";
-
-  if (!body) return null;
-
-  const inCursor =
-    env.renderMode === "live" &&
-    env.headPos >= node.from &&
-    env.headPos <= node.to;
-
-  return { body, from: node.from, to: endLine.to, inCursor };
-};
-
-const span = (
-  model: TaskBlockSpecModel,
-): { from: number; to: number } | null => {
-  if (model.inCursor) return null;
-  return { from: model.from, to: model.to };
-};
-
-const renderWidget = (
-  model: TaskBlockSpecModel,
-  state: EditorState,
-): TaskQueryWidget | null => {
-  if (model.inCursor) return null;
-  return new TaskQueryWidget(
-    model.body,
-    state.facet(getTasksQueryFacet),
-    state.facet(openLinkFacet),
-    model.from,
-    model.to,
-    state.facet(renderModeFacet) === "live",
-    state.facet(onToggleTaskFacet),
-    state.facet(onEditTaskFacet),
-  );
-};
-
-export const taskQueryBlockSpec: BlockWidgetSpec<TaskBlockSpecModel> = {
-  id: "tasks",
-  matches,
-  parse,
-  span,
-  render: renderWidget,
+  },
+  // Usually a multi-line result; a concrete estimate beats -1 (CM measures the
+  // real height once mounted).
+  height: () => 120,
+  events: "own",
 };

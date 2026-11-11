@@ -1,11 +1,6 @@
-import {
-  autocompletion,
-  type Completion,
-  type CompletionContext,
-  type CompletionResult,
-} from "@codemirror/autocomplete";
-import { EditorView } from "@codemirror/view";
-import { dirname, stemOf } from "@workspace/utils";
+import { acceptCompletion, autocompletion } from "@codemirror/autocomplete";
+import { Prec } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
 
 // Theme to style the autocomplete popup like Obsidian
 export const SUGGESTIONS_THEME = EditorView.baseTheme({
@@ -69,148 +64,40 @@ export const SUGGESTIONS_THEME = EditorView.baseTheme({
 
 import type { FetchLinksFn, FetchTagsFn } from "../types";
 import type { NoteOutline } from "../preview/outline";
+import { composerProviders, resolveComposerResult } from "../composer/registry";
+import type { ComposerProvider } from "../composer/types";
+import {
+  createTagProvider,
+  createWikilinkSubpathProvider,
+  createWikilinkTargetProvider,
+} from "../composer/providers";
 
-/** Insert a wikilink target, adding `]]` unless closeBrackets already did. */
-function applyLinkTarget(
-  view: EditorView,
-  text: string,
-  from: number,
-  to: number,
-): void {
-  const after = view.state.doc.sliceString(to, to + 2);
-  const hasClosing = after === "]]";
-  const insert = hasClosing ? text : `${text}]]`;
-  view.dispatch({
-    changes: { from, to, insert },
-    selection: { anchor: from + insert.length + (hasClosing ? 2 : 0) },
-  });
-}
+// `acceptCompletion` returns false while no tooltip is open, so the binding
+// falls through to the editor's own Tab handling (indent, table navigation).
+const acceptCompletionKeymap = Prec.highest(
+  keymap.of([{ key: "Tab", run: acceptCompletion }]),
+);
 
 export function createSuggestionsPlugin(
   onFetchLinks?: FetchLinksFn,
   onFetchTags?: FetchTagsFn,
   onFetchNoteOutline?: (target: string) => Promise<NoteOutline>,
 ) {
-  return autocompletion({
-    activateOnTypingDelay: 100,
-    maxRenderedOptions: 50,
-    override: [
-      async (context: CompletionContext): Promise<CompletionResult | null> => {
-        // Link Completion [[...
-        const linkMatch = context.matchBefore(/\[\[([^\]]*)/);
-        if (linkMatch && linkMatch.text.includes("#") && onFetchNoteOutline) {
-          const linkText = linkMatch.text.slice(2);
-          const hash = linkText.indexOf("#");
-          const target = linkText.slice(0, hash);
-          const rawQuery = linkText.slice(hash + 1);
-          // The user may type `#^` to reach block ids; the ids themselves are
-          // stored without the caret.
-          const query = rawQuery.replace(/^\^/, "").toLowerCase();
-          const outline = await onFetchNoteOutline(target);
-          const matches = (value: string) =>
-            value.toLowerCase().includes(query);
-          const options: Completion[] = [
-            ...outline.headings
-              .filter(matches)
-              .map((heading) => ({
-                label: `#${heading}`,
-                detail: "Heading",
-                apply: (
-                  view: EditorView,
-                  _completion: Completion,
-                  from: number,
-                  to: number,
-                ) => applyLinkTarget(view, `${target}#${heading}`, from, to),
-              })),
-            ...outline.blocks
-              .filter(matches)
-              .map((block) => ({
-                label: `#^${block}`,
-                detail: "Block",
-                apply: (
-                  view: EditorView,
-                  _completion: Completion,
-                  from: number,
-                  to: number,
-                ) => applyLinkTarget(view, `${target}#^${block}`, from, to),
-              })),
-          ];
-          return {
-            from: linkMatch.from + 2,
-            options,
-            filter: false,
-          };
-        }
+  const providers: ComposerProvider[] = [];
+  if (onFetchNoteOutline) {
+    providers.push(createWikilinkSubpathProvider(onFetchNoteOutline));
+  }
+  if (onFetchLinks) providers.push(createWikilinkTargetProvider(onFetchLinks));
+  if (onFetchTags) providers.push(createTagProvider(onFetchTags));
 
-        if (linkMatch && onFetchLinks) {
-          const query = linkMatch.text.slice(2);
-          const results = await onFetchLinks(query);
-
-          return {
-            from: linkMatch.from + 2, // Start replacing after `[[`
-            options: results.map((res) => {
-              // Obsidian parity: the label is the name without its extension, and
-              // the muted second line is the *folder*, shown only when the entry
-              // is nested. A vault-root note therefore renders as one clean line
-              // instead of repeating its own filename underneath.
-              const folder = dirname(res.path);
-              return {
-                label: res.type === "folder" ? `Folder · ${res.name}` : stemOf(res.name),
-                type: "text",
-                  apply: (view, _completion, from, to) => {
-                    // If closeBrackets already inserted ]], don't add more —
-                    // just replace [from, to) with the name and jump past the existing ]].
-                    const after = view.state.doc.sliceString(to, to + 2);
-                    const hasClosing = after === "]]";
-                    const insert = hasClosing ? res.name : `${res.name}]]`;
-                    view.dispatch({
-                      changes: { from, to, insert },
-                      selection: {
-                        anchor: from + insert.length + (hasClosing ? 2 : 0),
-                      },
-                    });
-                  },
-                detail: folder || undefined,
-              } as Completion;
-            }),
-            filter: false,
-          };
-        }
-
-        // Tag Completion #...
-        const tagMatch = context.matchBefore(/#([^\s]*)/);
-        if (tagMatch && onFetchTags) {
-          const line = context.state.doc.lineAt(context.pos);
-          // A tag must be at the start of a line or preceded by whitespace (e.g. not in URLs like foo#bar)
-          if (
-            tagMatch.from > line.from &&
-            !/\s/.test(line.text[tagMatch.from - line.from - 1])
-          ) {
-            return null;
-          }
-          const beforeCursor = line.text.slice(0, context.pos - line.from);
-          // Line-start hashes are Markdown heading syntax (H1-H6), not tags. Avoid
-          // starting the async tag provider while the user is typing a heading.
-          if (/^\s{0,3}#{1,6}\s*$/.test(beforeCursor)) return null;
-          const query = tagMatch.text.slice(1); // skip `#`
-          const results = await onFetchTags(query);
-
-          return {
-            from: tagMatch.from + 1, // Start replacing after `#`
-            options: results.map(
-              (res) =>
-                ({
-                  label: res,
-                  type: "keyword",
-                  apply: `${res} `,
-                }) as Completion,
-            ),
-            filter: false,
-          };
-        }
-
-        return null;
-      },
-    ],
-  });
+  return [
+    SUGGESTIONS_THEME,
+    composerProviders(providers),
+    autocompletion({
+      activateOnTypingDelay: 100,
+      maxRenderedOptions: 50,
+      override: [resolveComposerResult],
+    }),
+    acceptCompletionKeymap,
+  ];
 }

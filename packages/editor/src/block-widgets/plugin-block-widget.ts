@@ -1,27 +1,24 @@
-import type { EditorState } from "@codemirror/state";
-import { EditorView, WidgetType } from "@codemirror/view";
-import type { SyntaxNodeRef } from "@lezer/common";
-import type { BlockWidgetEnv, BlockWidgetSpec } from "./registry";
+import { EditorView } from "@codemirror/view";
+import type { BlockWidgetSpec } from "./registry";
 import { escapeHtml } from "./utils";
 import { sanitizeHtml } from "../preview/html-sanitize";
-import { rebuildStats } from "../perf/rebuild-stats";
 
 /**
  * Plugin-contributed fenced-block widget (ADR-048 §5).
  *
  * A WASM plugin claims a free fence info token (e.g. ` ```x-name ````) via a
- * `block-widget` editor-extension spec. The widget matches plain `FencedCode`
- * nodes, reads the opening fence's info token, and only renders when the token
- * equals the plugin's tag — no grammar change, no typed node, works on open
- * editors via the plugin compartment. Rendering is host-owned: the plugin
- * supplies at most a sanitized HTML `template` (with a `{{body}}` placeholder)
- * and a scoping `className`; the block's raw body is returned text-escaped, so
- * note content can never inject markup. Malformed/missing payload or mismatched
- * tag falls through to the plain code block (ADR-048: fail harmlessly).
+ * `block-widget` editor-extension spec. The kernel routes plain `FencedCode`
+ * nodes here only when the fence tag equals the plugin's tag — the comparison
+ * lives in `claim`, using `BlockProbe.info`, so no document text is read during
+ * arbitration. Rendering is host-owned: the plugin supplies at most a sanitized
+ * HTML `template` (with a `{{body}}` placeholder) and a scoping `className`;
+ * the block's raw body is text-escaped, so note content can never inject
+ * markup. Malformed/missing payload or mismatched tag falls through to the
+ * plain code block (ADR-048: fail harmlessly).
  *
- * The caret contract mirrors the HTML/mermaid widgets: in live mode the block
- * renders as a rich widget only when the caret is NOT inside it; editing the
- * block shows the raw fenced source directly.
+ * The caret contract is the kernel default: in live mode the block renders as
+ * a rich widget only when the caret is NOT inside it; editing the block shows
+ * the raw fenced source directly.
  */
 
 /** Declarative payload inside a `block-widget` extension spec. */
@@ -34,124 +31,44 @@ export interface PluginBlockWidgetConfig {
   template?: string;
 }
 
-interface PluginBlockModel {
-  html: string;
-  tag: string;
-  className: string;
-  from: number;
-  to: number;
-  active: boolean;
-}
-
-class PluginBlockWidget extends WidgetType {
-  constructor(private model: PluginBlockModel) {
-    super();
-  }
-
-  eq(other: PluginBlockWidget): boolean {
-    return (
-      this.model.html === other.model.html &&
-      this.model.className === other.model.className &&
-      this.model.from === other.model.from &&
-      this.model.to === other.model.to
-    );
-  }
-
-  toDOM(view: EditorView): HTMLElement {
-    rebuildStats.toDom += 1;
-    const container = document.createElement("div");
-    container.className = `cm-plugin-block ${this.model.className}`.trim();
-    // `model.html` is already DOMPurify-clean; insert as-is and never re-process
-    // the innerHTML sink afterward.
-    container.innerHTML = this.model.html;
-
-    // Clicking a rendered block should let the user edit its source: place the
-    // caret just inside the block, which flips `active` → raw source on the next
-    // selection-driven rebuild.
-    container.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      view.dispatch({
-        selection: { anchor: Math.min(this.model.from + 1, this.model.to) },
-        scrollIntoView: true,
-      });
-      view.focus();
-    });
-
-    return container;
-  }
-
-  ignoreEvent(): boolean {
-    return false;
-  }
-}
-
-/** Cheap node gate: only plain fenced code can be claimed (tag check needs doc text). */
-const matches = (node: SyntaxNodeRef): boolean =>
-  node.type.name === "FencedCode";
-
-const infoToken = (lineText: string): string => {
-  const m = /^\s*(?:`{3,}|~{3,})\s*([^\s`~]+)/.exec(lineText);
-  return m ? m[1].toLowerCase() : "";
-};
-
-const parse = (
-  node: SyntaxNodeRef,
-  env: BlockWidgetEnv,
-  tag: string,
-  config: PluginBlockWidgetConfig,
-): PluginBlockModel | null => {
-  const openLine = env.lineAt(node.from);
-  if (infoToken(openLine.text) !== tag) return null;
-
-  const endLine = env.lineAt(node.to);
-  const bodyStart = openLine.to + 1;
-  const bodyEnd = endLine.from;
-  const body = bodyStart < bodyEnd ? env.text(bodyStart, bodyEnd) : "";
-  if (!body.trim()) return null;
-  const escapedBody = escapeHtml(body);
-  const html = config.template
-    ? sanitizeHtml(config.template.replace(/\{\{body\}\}/g, escapedBody))
-    : `<pre class="cm-plugin-block-body">${escapedBody}</pre>`;
-
-  const headLine = env.lineAt(env.headPos).number;
-  const blockFromLine = env.lineAt(node.from).number;
-  const blockToLine = endLine.number;
-  const active =
-    env.renderMode === "live" &&
-    headLine >= blockFromLine &&
-    headLine <= blockToLine;
-
-  return {
-    html,
-    tag,
-    className: config.className ?? "",
-    from: node.from,
-    to: endLine.to,
-    active,
-  };
-};
-
-const span = (model: PluginBlockModel): { from: number; to: number } | null =>
-  model.active ? null : { from: model.from, to: model.to };
-
-const render = (
-  model: PluginBlockModel,
-  _state: EditorState,
-): PluginBlockWidget | null =>
-  model.active ? null : new PluginBlockWidget(model);
-
 /** Build a `BlockWidgetSpec` from a plugin's declarative `block-widget` payload. */
 export function pluginBlockWidgetSpec(
   config: PluginBlockWidgetConfig,
-): BlockWidgetSpec<PluginBlockModel> {
+): BlockWidgetSpec {
   const tag = config.tag.trim().toLowerCase();
   return {
     id: `plugin-block-${tag}`,
     theme: PLUGIN_BLOCK_THEME,
-    matches,
-    parse: (node, env) => parse(node, env, tag, config),
-    render,
-    span,
+    claim: (probe) =>
+      probe.node === "FencedCode" &&
+      probe.info === tag &&
+      probe.bodyLength > 0,
+    span: (source) => ({ from: source.from, to: source.to }),
+    height: () => -1,
+    // The editor owns the caret: a click on the rendered block reveals the raw
+    // source through `ui.reveal()`, and typing must reach the document.
+    events: "editor",
+    mount: (source, ui) => {
+      const container = document.createElement("div");
+      container.className = `cm-plugin-block ${config.className ?? ""}`.trim();
+
+      // ADR-085 §5: sanitization happens at DOM creation, never in the build —
+      // an off-screen window must not pay DOMPurify for every plugin fence.
+      const escapedBody = escapeHtml(source.body);
+      const html = config.template
+        ? sanitizeHtml(config.template.replace(/\{\{body\}\}/g, escapedBody))
+        : `<pre class="cm-plugin-block-body">${escapedBody}</pre>`;
+      // DOMPurify-clean; insert as-is and never re-process the sink afterward.
+      container.innerHTML = html;
+
+      // Clicking a rendered block should let the user edit its source.
+      container.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        ui.reveal();
+      });
+
+      return { el: container };
+    },
   };
 }
 
