@@ -74,12 +74,8 @@ fn sub(left: &Value, right: &Value) -> Value {
 fn mul(left: &Value, right: &Value) -> Value {
     match (left, right) {
         (Value::Number(a), Value::Number(b)) => Value::Number(a * b),
-        (Value::Text(text), Value::Number(count)) => {
-            Value::Text(text.repeat((*count).max(0.0) as usize))
-        }
-        (Value::Number(count), Value::Text(text)) => {
-            Value::Text(text.repeat((*count).max(0.0) as usize))
-        }
+        (Value::Text(text), Value::Number(count)) => repeat_text(text, *count),
+        (Value::Number(count), Value::Text(text)) => repeat_text(text, *count),
         (Value::Duration(duration), Value::Number(count)) => {
             Value::Duration(duration_scale(duration, *count))
         }
@@ -88,6 +84,16 @@ fn mul(left: &Value, right: &Value) -> Value {
         }
         _ => Value::Null,
     }
+}
+
+/// Bound text repetition so a typo'd literal cannot exhaust memory.
+const MAX_REPEAT_LEN: f64 = 100_000.0;
+
+fn repeat_text(text: &str, count: f64) -> Value {
+    if !count.is_finite() || count > MAX_REPEAT_LEN {
+        return Value::Null;
+    }
+    Value::Text(text.repeat(count.max(0.0) as usize))
 }
 
 fn div(left: &Value, right: &Value) -> Value {
@@ -363,6 +369,14 @@ mod tests {
             binary(BinOp::Add, &Value::Text("a".into()), &Value::Number(12.0)).to_text(),
             "a12"
         );
+    }
+
+    #[test]
+    fn unbounded_string_repeat_returns_null() {
+        assert!(matches!(
+            binary(BinOp::Mul, &Value::Text("a".into()), &Value::Number(1e12)),
+            Value::Null
+        ));
     }
 
     #[test]

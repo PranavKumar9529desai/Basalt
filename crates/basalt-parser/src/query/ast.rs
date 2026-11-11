@@ -64,7 +64,6 @@ pub enum Literal {
     Number(f64),
     Bool(bool),
     Null,
-    List(Vec<Literal>),
     /// ISO-8601 date (`YYYY-MM-DD`) or date-time (`YYYY-MM-DDTHH:mm:ss`).
     Date(String),
     Duration(DurationLit),
@@ -93,16 +92,6 @@ pub enum LinkType {
     File,
     Header,
     Block,
-}
-
-impl LinkLit {
-    pub fn link_type(&self) -> LinkType {
-        match &self.subpath {
-            Some(sub) if sub.starts_with('^') => LinkType::Block,
-            Some(_) => LinkType::Header,
-            None => LinkType::File,
-        }
-    }
 }
 
 /// An expression in a WHERE clause (or a computed field).
@@ -202,14 +191,4 @@ pub struct QueryPlan {
     pub from: Option<SourceFilter>,
     pub commands: Vec<DataCommand>,
     pub without_id: bool,
-}
-
-impl Expr {
-    /// True when this expression is a single field path with one segment.
-    pub fn simple_field(&self) -> Option<&str> {
-        match self {
-            Expr::Field(FieldRef(parts)) if parts.len() == 1 => Some(parts[0].as_str()),
-            _ => None,
-        }
-    }
 }

@@ -212,3 +212,38 @@ fn emoji_signifiers_in_unicode_files() {
     assert_eq!(t.due, Some(date(2024, 1, 7)));
     assert_eq!(t.description, "Launch 🚀");
 }
+
+#[test]
+fn yaml_comment_is_not_a_heading_section() {
+    let input = "---\n# reading list\ntitle: Books\n---\n\n- [ ] Read X\n";
+    let t = task(input, 0);
+    assert_eq!(t.section(), None);
+}
+
+#[test]
+fn nearest_atx_heading_becomes_the_section() {
+    let input = "# Inbox\n\n## Errands\n\n- [ ] Buy milk\n\n## Later\n\n- [ ] Ship\n";
+    let meta = extract_metadata(input);
+    assert_eq!(meta.tasks[0].section(), Some("Errands"));
+    assert_eq!(meta.tasks[1].section(), Some("Later"));
+}
+
+#[test]
+fn task_inline_fields_are_task_scoped() {
+    let input = "# Section\n\n- [ ] Pay [due:: 2024-12-25] [p:: 1]\n";
+    let t = task(input, 0);
+    let fields = t.inline_fields();
+    assert!(fields.iter().any(|(key, value)| key == "p" && value == "1"));
+    assert!(fields
+        .iter()
+        .any(|(key, value)| key == "due" && value == "2024-12-25"));
+}
+
+#[test]
+fn fully_completed_propagates_from_nested_subtasks() {
+    let input = "- [x] Parent\n    - [x] Child\n\n- [x] Other\n    - [ ] Open child\n";
+    let meta = extract_metadata(input);
+    assert!(meta.tasks[0].fully_completed());
+    assert!(meta.tasks[1].fully_completed());
+    assert!(!meta.tasks[2].fully_completed());
+}

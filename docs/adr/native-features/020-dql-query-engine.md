@@ -110,11 +110,10 @@ wire `TypedValue` at the engine boundary. The surface follows DataView:
   `display`, `choice`, `hash`, `meta`, `dateformat`, …).
 
 Compatibility is measured by `tests/dataview_conformance.rs`, which replays a
-pinned upstream DataView corpus (see `tests/dataview/README.md`). At the time
-of writing the expression corpus is 148/148 and the query grammar corpus is
-85/104 (remaining failures are TASK-query semantics listed below).
+pinned upstream DataView corpus (see `tests/dataview/README.md`). Current
+baseline: expressions 148/148, queries 103/104 (the remaining case is
+`FROM [[]]`, which needs the querying note's origin; see limitations).
 
-### `TypedValue` / metadata types
 ### `TypedValue` / metadata types
 
 `basalt-types/src/value/` (was `query.rs`, split by ADR-023 Phase 2):

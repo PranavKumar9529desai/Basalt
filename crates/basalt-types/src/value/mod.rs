@@ -67,7 +67,84 @@ pub struct DurationValue {
     pub milliseconds: f64,
 }
 
+/// A setter for one duration unit, shared by the parser's `dur()` grammar and
+/// the evaluator's `dur("...")` constructor so the unit table exists once.
+pub type DurationUnitSetter = fn(&mut DurationValue, f64);
+
+/// Duration units, longest spelling first so `minutes` never matches `m`.
+pub const DURATION_UNITS: &[(&str, DurationUnitSetter)] = &[
+    ("milliseconds", |d, v| d.milliseconds = v),
+    ("millisecond", |d, v| d.milliseconds = v),
+    ("minutes", |d, v| d.minutes = v),
+    ("minute", |d, v| d.minutes = v),
+    ("seconds", |d, v| d.seconds = v),
+    ("second", |d, v| d.seconds = v),
+    ("months", |d, v| d.months = v),
+    ("month", |d, v| d.months = v),
+    ("years", |d, v| d.years = v),
+    ("year", |d, v| d.years = v),
+    ("weeks", |d, v| d.weeks = v),
+    ("week", |d, v| d.weeks = v),
+    ("hours", |d, v| d.hours = v),
+    ("hour", |d, v| d.hours = v),
+    ("days", |d, v| d.days = v),
+    ("day", |d, v| d.days = v),
+    ("mins", |d, v| d.minutes = v),
+    ("min", |d, v| d.minutes = v),
+    ("secs", |d, v| d.seconds = v),
+    ("sec", |d, v| d.seconds = v),
+    ("yrs", |d, v| d.years = v),
+    ("yr", |d, v| d.years = v),
+    ("wks", |d, v| d.weeks = v),
+    ("wk", |d, v| d.weeks = v),
+    ("hrs", |d, v| d.hours = v),
+    ("hr", |d, v| d.hours = v),
+    ("mos", |d, v| d.months = v),
+    ("mo", |d, v| d.months = v),
+    ("ms", |d, v| d.milliseconds = v),
+    ("w", |d, v| d.weeks = v),
+    ("d", |d, v| d.days = v),
+    ("h", |d, v| d.hours = v),
+    ("m", |d, v| d.minutes = v),
+    ("s", |d, v| d.seconds = v),
+    ("y", |d, v| d.years = v),
+];
+
 impl DurationValue {
+    /// Longest unit prefix of `input`, with its byte length.
+    pub fn unit_prefix(input: &str) -> Option<(DurationUnitSetter, usize)> {
+        DURATION_UNITS
+            .iter()
+            .find(|(unit, _)| input.starts_with(unit))
+            .map(|(unit, setter)| (*setter, unit.len()))
+    }
+
+    /// Parse `4 hr 15 min`, `4h15m`, `2 days, 6 minutes`.
+    pub fn parse_text(text: &str) -> Option<Self> {
+        let mut duration = Self::default();
+        let mut rest = text.trim();
+        let mut parsed_any = false;
+        while !rest.is_empty() {
+            rest = rest.trim_start_matches([' ', ',', '\t', '\n']);
+            if rest.is_empty() {
+                break;
+            }
+            let number_end = rest
+                .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                .unwrap_or(rest.len());
+            if number_end == 0 {
+                return None;
+            }
+            let count: f64 = rest[..number_end].parse().ok()?;
+            let after_number = rest[number_end..].trim_start();
+            let (setter, unit_len) = DurationValue::unit_prefix(after_number)?;
+            setter(&mut duration, count);
+            rest = &after_number[unit_len..];
+            parsed_any = true;
+        }
+        parsed_any.then_some(duration)
+    }
+
     /// DataView `renderMinimalDuration`: weeks collapse to days, zero units are
     /// omitted, and unit names pluralize.
     pub fn to_text(self) -> String {

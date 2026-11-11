@@ -6,88 +6,19 @@ use chrono::{Datelike, Timelike};
 use super::super::value::{duration_to_text, DateValue, Value};
 use super::arg_ref;
 
-type UnitSetter = fn(&mut DurationLit, f64);
-
-const UNIT_TABLE: &[(&str, UnitSetter)] = &[
-    ("milliseconds", |d, v| d.milliseconds = v),
-    ("millisecond", |d, v| d.milliseconds = v),
-    ("minutes", |d, v| d.minutes = v),
-    ("minute", |d, v| d.minutes = v),
-    ("seconds", |d, v| d.seconds = v),
-    ("second", |d, v| d.seconds = v),
-    ("months", |d, v| d.months = v),
-    ("month", |d, v| d.months = v),
-    ("years", |d, v| d.years = v),
-    ("year", |d, v| d.years = v),
-    ("weeks", |d, v| d.weeks = v),
-    ("week", |d, v| d.weeks = v),
-    ("hours", |d, v| d.hours = v),
-    ("hour", |d, v| d.hours = v),
-    ("days", |d, v| d.days = v),
-    ("day", |d, v| d.days = v),
-    ("mins", |d, v| d.minutes = v),
-    ("min", |d, v| d.minutes = v),
-    ("secs", |d, v| d.seconds = v),
-    ("sec", |d, v| d.seconds = v),
-    ("yrs", |d, v| d.years = v),
-    ("yr", |d, v| d.years = v),
-    ("wks", |d, v| d.weeks = v),
-    ("wk", |d, v| d.weeks = v),
-    ("hrs", |d, v| d.hours = v),
-    ("hr", |d, v| d.hours = v),
-    ("mos", |d, v| d.months = v),
-    ("mo", |d, v| d.months = v),
-    ("ms", |d, v| d.milliseconds = v),
-    ("w", |d, v| d.weeks = v),
-    ("d", |d, v| d.days = v),
-    ("h", |d, v| d.hours = v),
-    ("m", |d, v| d.minutes = v),
-    ("s", |d, v| d.seconds = v),
-    ("y", |d, v| d.years = v),
-];
-
-/// Parse `dur("4 hr 15 min")` / `dur("4yr6w9m3s")`.
+/// Parse `dur("4 hr 15 min")` / `dur("4yr6w9m3s")` via the shared unit table.
 pub(super) fn parse_duration_text(text: &str) -> Option<DurationLit> {
-    let mut duration = DurationLit::default();
-    let mut rest = text.trim();
-    let mut parsed_any = false;
-    while !rest.is_empty() {
-        rest = rest.trim_start_matches([' ', ',', '\t', '\n']);
-        if rest.is_empty() {
-            break;
-        }
-        let number_end = rest
-            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
-            .unwrap_or(rest.len());
-        if number_end == 0 {
-            return None;
-        }
-        let count: f64 = rest[..number_end].parse().ok()?;
-        let after_number = rest[number_end..].trim_start();
-        let (unit, setter) = UNIT_TABLE
-            .iter()
-            .find(|(unit, _)| after_number.starts_with(unit))?;
-        setter(&mut duration, count);
-        rest = &after_number[unit.len()..];
-        parsed_any = true;
-    }
-    parsed_any.then_some(duration)
+    basalt_types::DurationValue::parse_text(text)
 }
 
 pub fn date(args: Vec<Value>) -> Value {
     match arg_ref(&args, 0) {
         Value::Null => Value::Null,
         Value::Date(date) => Value::Date(date.clone()),
-        Value::Text(text) => match DateValue::parse(text) {
-            Some(date) => Value::Date(date),
-            None => match parse_shorthand(text) {
-                Some(date) => Value::Date(date),
-                None => match parse_duration_text(text) {
-                    Some(_) => Value::Null,
-                    None => Value::Null,
-                },
-            },
-        },
+        Value::Text(text) => DateValue::parse(text)
+            .or_else(|| parse_shorthand(text))
+            .map(Value::Date)
+            .unwrap_or(Value::Null),
         Value::Link(link) => link
             .display
             .as_deref()

@@ -1,5 +1,6 @@
 mod ast;
 mod expr;
+mod literal;
 mod plan;
 mod source;
 #[cfg(test)]

@@ -410,3 +410,37 @@ fn task_query_filters_by_blocked_and_blocking() {
     assert_eq!(result_blocking.rows.len(), 1);
     assert_eq!(first_row_desc(&result_blocking.rows[0]), "Task 1");
 }
+
+#[test]
+fn task_inline_field_beats_page_frontmatter_and_signifiers() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "notes/mixed.md",
+        "---\np: page\n---\n\n- [ ] Pay invoice 📅 2024-01-01 [due:: 2024-12-25] [p:: task]\n",
+    );
+
+    let page_value = execute_query(&vault, r#"TASK WHERE p = "page""#).unwrap();
+    assert_eq!(page_value.total, 0);
+    let task_value = execute_query(&vault, r#"TASK WHERE p = "task""#).unwrap();
+    assert_eq!(task_value.total, 1);
+    let inline = execute_query(&vault, "TASK WHERE due = date(2024-12-25)").unwrap();
+    assert_eq!(inline.total, 1);
+    let signifier = execute_query(&vault, "TASK WHERE due = date(2024-01-01)").unwrap();
+    assert_eq!(signifier.total, 0);
+}
+
+#[test]
+fn task_fields_expose_section_and_completion_date() {
+    let mut vault = Vault::new();
+    vault.add_note(
+        "notes/sections.md",
+        "## Errands\n\n- [x] Buy milk ✅ 2024-01-07 [p:: 1] [annotation:: done]\n",
+    );
+    let by_section =
+        execute_query(&vault, r#"TASK WHERE meta(section).subpath = "Errands""#).unwrap();
+    assert_eq!(by_section.total, 1);
+    let annotated = execute_query(&vault, "TASK WHERE annotated").unwrap();
+    assert_eq!(annotated.total, 1);
+    let completed = execute_query(&vault, "TASK WHERE completion = date(2024-01-07)").unwrap();
+    assert_eq!(completed.total, 1);
+}

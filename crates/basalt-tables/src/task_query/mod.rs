@@ -4,9 +4,9 @@
 //! the pure task *grammar*: checkbox/status parsing, signifier
 //! serialization, urgency scoring). Query execution reads the vault and
 //! builds `QueryResult` wire rows, so it belongs in the query-execution
-//! crate alongside the DQL engine. `basalt-tables` re-exports the entry
-//! points so the DQL `TASK` branch and the `get_tasks` IPC wire shape are
-//! untouched.
+//! crate alongside the DQL engine. This is the typed `get_tasks` panel API;
+//! DQL `TASK` queries do not use it — they materialize task rows in
+//! [`crate::task_row`] and run the shared expression pipeline.
 //!
 //! Relocated from `basalt-tables/src/output.rs` + `urgency.rs` with bug
 //! fixes applied in the same move (roadmap §2.2):

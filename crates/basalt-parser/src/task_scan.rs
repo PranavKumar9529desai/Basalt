@@ -147,11 +147,17 @@ fn line_indent(input: &str, checkbox: usize) -> u16 {
 /// Assign heading sections and propagate `fully_completed` after the token
 /// scan. Tasks are pushed in line order, so a single pass pairs them with
 /// their nearest preceding ATX heading.
-pub(crate) fn finalize_tasks(input: &str, tasks: &mut [TaskData]) {
+pub(crate) fn finalize_tasks(input: &str, body_start: usize, tasks: &mut [TaskData]) {
+    if tasks.is_empty() {
+        return;
+    }
+    let body = &input[body_start..];
+    let first_line = input[..body_start].matches('\n').count() + 1;
     let mut current: Option<CompactString> = None;
     let mut in_fence = false;
     let mut next_task = 0;
-    for (index, line) in input.lines().enumerate() {
+    for (index, line) in body.lines().enumerate() {
+        let line_no = first_line + index;
         let trimmed = line.trim_start();
         if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
             in_fence = !in_fence;
@@ -162,7 +168,7 @@ pub(crate) fn finalize_tasks(input: &str, tasks: &mut [TaskData]) {
                 current = Some(CompactString::from(heading));
             }
         }
-        while next_task < tasks.len() && tasks[next_task].line as usize == index + 1 {
+        while next_task < tasks.len() && tasks[next_task].line == line_no as u32 {
             tasks[next_task].extra_mut().section = current.clone();
             next_task += 1;
         }

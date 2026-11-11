@@ -219,7 +219,7 @@ pub fn extract_metadata_with_frontmatter(
     let mut meta = FileMetadata::new();
     let (body_start, frontmatter) = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
-    crate::task_scan::finalize_tasks(input, &mut meta.tasks);
+    crate::task_scan::finalize_tasks(input, body_start, &mut meta.tasks);
     meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
     meta.links.dedup();

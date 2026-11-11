@@ -1,9 +1,32 @@
 //! String and regex function implementations.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use regex::Regex;
 
 use super::super::value::Value;
 use super::arg_ref;
+
+/// Compiled-pattern cache. DQL filters run the same regex once per row; at
+/// 25k notes recompiling each time dominates the query.
+fn cached_regex(pattern: &str) -> Option<Regex> {
+    thread_local! {
+        static CACHE: RefCell<HashMap<String, Regex>> = RefCell::new(HashMap::new());
+    }
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(regex) = cache.get(pattern) {
+            return Some(regex.clone());
+        }
+        let regex = Regex::new(pattern).ok()?;
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        cache.insert(pattern.to_string(), regex.clone());
+        Some(regex)
+    })
+}
 
 fn has_null(args: &[Value], count: usize) -> bool {
     args.iter().take(count).any(|v| matches!(v, Value::Null))
@@ -43,7 +66,7 @@ pub fn containsword(args: Vec<Value>) -> Value {
     match (arg_ref(&args, 0), arg_ref(&args, 1)) {
         (Value::Text(haystack), Value::Text(needle)) => {
             let pattern = format!(r"(?i)\b{}\b", regex::escape(needle));
-            Value::Bool(Regex::new(&pattern).is_ok_and(|re| re.is_match(haystack)))
+            Value::Bool(cached_regex(&pattern).is_some_and(|re| re.is_match(haystack)))
         }
         _ => Value::Null,
     }
@@ -52,7 +75,7 @@ pub fn containsword(args: Vec<Value>) -> Value {
 pub fn regextest(args: Vec<Value>) -> Value {
     match (arg_ref(&args, 0), arg_ref(&args, 1)) {
         (Value::Text(pattern), Value::Text(field)) => {
-            Value::Bool(Regex::new(pattern).is_ok_and(|re| re.is_match(field)))
+            Value::Bool(cached_regex(pattern).is_some_and(|re| re.is_match(field)))
         }
         _ => Value::Bool(false),
     }
@@ -66,7 +89,7 @@ pub fn regexmatch(args: Vec<Value>) -> Value {
             } else {
                 pattern.clone()
             };
-            Value::Bool(Regex::new(&anchored).is_ok_and(|re| re.is_match(field)))
+            Value::Bool(cached_regex(&anchored).is_some_and(|re| re.is_match(field)))
         }
         _ => Value::Bool(false),
     }
@@ -78,9 +101,9 @@ pub fn regexreplace(args: Vec<Value>) -> Value {
     }
     match (arg_ref(&args, 0), arg_ref(&args, 1), arg_ref(&args, 2)) {
         (Value::Text(field), Value::Text(pattern), Value::Text(replacement)) => {
-            match Regex::new(pattern) {
-                Ok(re) => Value::Text(re.replace_all(field, replacement.as_str()).into_owned()),
-                Err(_) => Value::Null,
+            match cached_regex(pattern) {
+                Some(re) => Value::Text(re.replace_all(field, replacement.as_str()).into_owned()),
+                None => Value::Null,
             }
         }
         _ => Value::Null,
@@ -122,7 +145,16 @@ pub fn split(args: Vec<Value>) -> Value {
 /// JavaScript `String.prototype.split` with a regex, including capture groups
 /// (DataView's `split()` relies on that behavior).
 fn split_regex(text: &str, pattern: &str, limit: Option<usize>) -> Option<Vec<String>> {
-    let regex = Regex::new(pattern).ok()?;
+    // JavaScript splits an empty pattern into individual UTF-16 units; for
+    // the ASCII/short-string cases DQL sees, characters match.
+    if pattern.is_empty() {
+        let mut parts: Vec<String> = text.chars().map(|c| c.to_string()).collect();
+        if let Some(limit) = limit {
+            parts.truncate(limit);
+        }
+        return Some(parts);
+    }
+    let regex = cached_regex(pattern)?;
     let mut parts = Vec::new();
     let mut last = 0;
     for captures in regex.captures_iter(text) {
@@ -168,6 +200,11 @@ fn pad(args: Vec<Value>, left: bool) -> Value {
     };
     if length <= 0.0 || padding.is_empty() {
         return Value::Text(text.clone());
+    }
+    // Same guard as string repetition: padding must not allocate unbounded.
+    const MAX_PAD: f64 = 100_000.0;
+    if length > MAX_PAD {
+        return Value::Null;
     }
     let target = length as usize;
     let current: Vec<char> = text.chars().collect();

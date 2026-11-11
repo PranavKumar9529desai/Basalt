@@ -83,17 +83,24 @@ pub(crate) fn build_task_rows(
             needs_links,
         )?;
         for task in &meta.tasks {
-            rows.push(task_row(vault, &page, meta, task));
+            rows.push(task_row(vault, &page, meta, task, needs_tags, needs_links));
         }
     }
     Ok(rows)
 }
 
-fn task_row(vault: &Vault, page: &PageRow, meta: &FileMetadata, task: &TaskData) -> PageRow {
+fn task_row(
+    vault: &Vault,
+    page: &PageRow,
+    meta: &FileMetadata,
+    task: &TaskData,
+    needs_tags: bool,
+    needs_links: bool,
+) -> PageRow {
     let pool = vault.frontmatter_pool();
-    let page_name = page.name().to_string();
-    let mut fields = task_fields(task, &page.path, &page_name);
-    let task_keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
+    let mut fields = task_fields(task, &page.path);
+    let mut task_keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
+    task_keys.extend(task.inline_fields().iter().map(|(key, _)| key.to_string()));
 
     // Page frontmatter for keys the task does not own, in page order.
     let mut frontmatter: Vec<DecodedFrontmatterProperty> = fields
@@ -122,21 +129,21 @@ fn task_row(vault: &Vault, page: &PageRow, meta: &FileMetadata, task: &TaskData)
 
     PageRow {
         path: page.path.clone(),
-        tags: if meta.tags.is_empty() {
-            page.tags.clone()
-        } else {
+        tags: if needs_tags {
             basalt_types::to_string_vec(&meta.tags)
-        },
-        links: if meta.links.is_empty() {
-            page.links.clone()
         } else {
+            page.tags.clone()
+        },
+        links: if needs_links {
             basalt_types::to_string_vec(&meta.links)
+        } else {
+            page.links.clone()
         },
         frontmatter,
     }
 }
 
-fn task_fields(task: &TaskData, path: &str, note_name: &str) -> Vec<(String, TypedValue)> {
+fn task_fields(task: &TaskData, path: &str) -> Vec<(String, TypedValue)> {
     let mut fields = Vec::with_capacity(24);
     let mut push = |key: &str, value: TypedValue| fields.push((key.to_string(), value));
 
@@ -202,7 +209,7 @@ fn task_fields(task: &TaskData, path: &str, note_name: &str) -> Vec<(String, Typ
             value: path.to_string(),
         },
     );
-    push("section", section_value(task, path, note_name));
+    push("section", section_value(task, path));
     push(
         "tags",
         TypedValue::List {
@@ -220,11 +227,18 @@ fn task_fields(task: &TaskData, path: &str, note_name: &str) -> Vec<(String, Typ
         },
     );
     push("outlinks", TypedValue::List { items: Vec::new() });
-    push_date(&mut push, "created", task.created);
-    push_date(&mut push, "due", task.due);
-    push_date(&mut push, "completion", task.done);
-    push_date(&mut push, "start", task.start);
-    push_date(&mut push, "scheduled", task.scheduled);
+    // Inline fields on the task line override signifier-derived dates
+    // (DataView reads `due`/`completion` from the field map first).
+    let inline_keys: HashSet<&str> = task
+        .inline_fields()
+        .iter()
+        .map(|(key, _)| key.as_str())
+        .collect();
+    push_date(&mut push, "created", task.created, &inline_keys);
+    push_date(&mut push, "due", task.due, &inline_keys);
+    push_date(&mut push, "completion", task.done, &inline_keys);
+    push_date(&mut push, "start", task.start, &inline_keys);
+    push_date(&mut push, "scheduled", task.scheduled, &inline_keys);
     if let Some(recurrence) = &task.recurrence {
         push(
             "recurrence",
@@ -239,7 +253,15 @@ fn task_fields(task: &TaskData, path: &str, note_name: &str) -> Vec<(String, Typ
     fields
 }
 
-fn push_date(push: &mut impl FnMut(&str, TypedValue), key: &str, date: Option<chrono::NaiveDate>) {
+fn push_date(
+    push: &mut impl FnMut(&str, TypedValue),
+    key: &str,
+    date: Option<chrono::NaiveDate>,
+    inline_keys: &HashSet<&str>,
+) {
+    if inline_keys.contains(key) {
+        return;
+    }
     if let Some(date) = date {
         push(
             key,
@@ -254,7 +276,7 @@ fn push_date(push: &mut impl FnMut(&str, TypedValue), key: &str, date: Option<ch
 /// file when the task has no heading. Encoded as an object so `meta(section)`
 /// and `section.subpath` keep the header subpath (the wire `Link` variant has
 /// no subpath field).
-fn section_value(task: &TaskData, path: &str, note_name: &str) -> TypedValue {
+fn section_value(task: &TaskData, path: &str) -> TypedValue {
     let mut value = BTreeMap::new();
     match task.section() {
         Some(heading) => {
@@ -298,7 +320,6 @@ fn section_value(task: &TaskData, path: &str, note_name: &str) -> TypedValue {
                     value: "file".to_string(),
                 },
             );
-            let _ = note_name;
         }
     }
     value.insert("embed".to_string(), TypedValue::Checkbox { value: false });
@@ -328,7 +349,7 @@ mod tests {
             })),
             ..TaskData::default()
         };
-        let fields = task_fields(&task, "notes/a.md", "a");
+        let fields = task_fields(&task, "notes/a.md");
         let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
         for expected in [
             "text",
@@ -349,7 +370,7 @@ mod tests {
             ..TaskData::default()
         };
         task.tags.push(CompactString::from("work"));
-        let fields = task_fields(&task, "notes/a.md", "a");
+        let fields = task_fields(&task, "notes/a.md");
         let tags = fields
             .iter()
             .find(|(key, _)| key == "tags")
@@ -359,5 +380,39 @@ mod tests {
             tags,
             TypedValue::List { items } if items == vec![TypedValue::Text { value: "#work".into() }]
         ));
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+    use basalt_types::{TaskPriority, TaskStatus};
+
+    #[test]
+    fn every_emitted_task_field_is_declared_in_task_keys() {
+        let task = TaskData {
+            line: 3,
+            description: "x".into(),
+            status: TaskStatus::Done,
+            priority: TaskPriority::High,
+            created: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
+            due: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap()),
+            done: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 3).unwrap()),
+            start: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 4).unwrap()),
+            scheduled: Some(chrono::NaiveDate::from_ymd_opt(2024, 1, 5).unwrap()),
+            recurrence: Some("every week".into()),
+            id: Some("abc".into()),
+            extra: Some(Box::new(basalt_types::TaskViewData {
+                fully_completed: true,
+                ..Default::default()
+            })),
+            ..TaskData::default()
+        };
+        for (key, _) in task_fields(&task, "notes/a.md") {
+            assert!(
+                TASK_KEYS.contains(&key.as_str()),
+                "task field `{key}` missing from TASK_KEYS"
+            );
+        }
     }
 }

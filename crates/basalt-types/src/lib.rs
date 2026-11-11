@@ -67,7 +67,7 @@ pub use path_utils::{
 pub use text_extract::push_unique_text;
 pub use value::{
     compare_typed, inline_str_to_typed, parse_date_ts, parse_datetime_ts, type_tier, yaml_to_typed,
-    yaml_to_typed_pairs, DurationValue, TypedValue,
+    yaml_to_typed_pairs, DurationUnitSetter, DurationValue, TypedValue,
 };
 pub use wikilink::{wikilink_target, wikilink_target_owned};
 pub use workspace::{

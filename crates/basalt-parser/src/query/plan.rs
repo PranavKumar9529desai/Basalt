@@ -1,5 +1,5 @@
 use super::ast::*;
-use super::expr::{expr, ident, quoted_string, strip_comments};
+use super::expr::{expr, ident, quoted_string};
 use super::source::from_clause;
 use nom::{
     branch::alt,
@@ -175,6 +175,43 @@ fn query_plan(input: &str) -> IResult<&str, QueryPlan> {
             without_id,
         },
     ))
+}
+
+/// Strip `//` line comments, leaving quoted strings untouched.
+pub(super) fn strip_comments(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if in_string {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+            out.push(c);
+            continue;
+        }
+        if c == '/' && chars.peek() == Some(&'/') {
+            for next in chars.by_ref() {
+                if next == '\n' {
+                    out.push('\n');
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Parse a DQL query string into a QueryPlan.

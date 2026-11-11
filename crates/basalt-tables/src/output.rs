@@ -17,7 +17,6 @@ pub(crate) fn execute_table_query(
     rows: &[WorkRow],
     total: usize,
 ) -> Result<QueryResult, DqlError> {
-    let columns = build_columns(plan, rows);
     let data: Vec<Vec<TypedValue>> = rows
         .iter()
         .map(|r| {
@@ -27,6 +26,7 @@ pub(crate) fn execute_table_query(
                 .collect()
         })
         .collect();
+    let columns = table_columns(plan, &data);
     Ok(QueryResult {
         columns,
         rows: data,
@@ -48,23 +48,6 @@ pub(crate) fn execute_list_query(
             type_: QueryColumnType::Link,
         });
     }
-    if let Some(field) = plan.fields.first() {
-        let type_ = rows
-            .iter()
-            .map(|r| eval_to_typed(&field.expr, &r.ctx()))
-            .find(|val| !matches!(val, TypedValue::Null))
-            .as_ref()
-            .map(QueryColumnType::from_typed)
-            .unwrap_or(QueryColumnType::Text);
-        columns.push(QueryColumn {
-            name: field
-                .alias
-                .clone()
-                .unwrap_or_else(|| expr_text(&field.expr)),
-            type_,
-        });
-    }
-
     let data: Vec<Vec<TypedValue>> = rows
         .iter()
         .map(|r| {
@@ -84,6 +67,21 @@ pub(crate) fn execute_list_query(
             Ok::<_, DqlError>(cells)
         })
         .collect::<Result<_, _>>()?;
+    if let Some(field) = plan.fields.first() {
+        let type_ = data
+            .iter()
+            .filter_map(|row| row.last())
+            .find(|value| !matches!(value, TypedValue::Null))
+            .map(QueryColumnType::from_typed)
+            .unwrap_or(QueryColumnType::Text);
+        columns.push(QueryColumn {
+            name: field
+                .alias
+                .clone()
+                .unwrap_or_else(|| expr_text(&field.expr)),
+            type_,
+        });
+    }
     Ok(QueryResult {
         columns,
         rows: data,
@@ -133,6 +131,9 @@ pub(crate) fn execute_task_rows(
             }
         }
     }
+    // Grouped rows expand to one task per member; the `total` footer counts
+    // tasks, not groups.
+    let total = if grouped { data.len() } else { total };
     Ok(QueryResult {
         columns,
         rows: data,
@@ -167,7 +168,15 @@ fn key_text(key: &TypedValue) -> String {
         TypedValue::Link { name, .. } => name.clone(),
         TypedValue::List { items } => items.len().to_string(),
         TypedValue::Duration { value } => value.to_text(),
-        TypedValue::Object { .. } => "object".to_string(),
+        TypedValue::Object { value } => value
+            .get("subpath")
+            .filter(|value| !matches!(value, TypedValue::Null))
+            .or_else(|| value.get("path"))
+            .map(|value| match value {
+                TypedValue::Text { value } => value.clone(),
+                _ => String::new(),
+            })
+            .unwrap_or_default(),
         TypedValue::Null => String::new(),
     }
 }
@@ -192,7 +201,7 @@ fn first_page(row: &WorkRow) -> Option<&PageRow> {
     }
 }
 
-fn build_columns(plan: &QueryPlan, rows: &[WorkRow]) -> Vec<QueryColumn> {
+fn table_columns(plan: &QueryPlan, data: &[Vec<TypedValue>]) -> Vec<QueryColumn> {
     if plan.fields.is_empty() {
         if plan.without_id {
             return vec![];
@@ -205,14 +214,17 @@ fn build_columns(plan: &QueryPlan, rows: &[WorkRow]) -> Vec<QueryColumn> {
     }
     plan.fields
         .iter()
-        .map(|f| {
-            let name = f.alias.clone().unwrap_or_else(|| expr_text(&f.expr));
-            // Infer type from first non-null value
-            let type_ = rows
+        .enumerate()
+        .map(|(index, field)| {
+            let name = field
+                .alias
+                .clone()
+                .unwrap_or_else(|| expr_text(&field.expr));
+            // Infer the type from the first non-null computed cell.
+            let type_ = data
                 .iter()
-                .map(|r| eval_to_typed(&f.expr, &r.ctx()))
-                .find(|val| !matches!(val, TypedValue::Null))
-                .as_ref()
+                .filter_map(|row| row.get(index))
+                .find(|value| !matches!(value, TypedValue::Null))
                 .map(QueryColumnType::from_typed)
                 .unwrap_or(QueryColumnType::Text);
             QueryColumn { name, type_ }
@@ -228,13 +240,6 @@ pub(crate) fn expr_text(expr: &Expr) -> String {
         Expr::Literal(Literal::Number(n)) => format!("{}", n),
         Expr::Literal(Literal::Bool(b)) => b.to_string(),
         Expr::Literal(Literal::Null) => "null".to_string(),
-        Expr::Literal(Literal::List(items)) => {
-            let parts: Vec<String> = items
-                .iter()
-                .map(|lit| expr_text(&Expr::Literal(lit.clone())))
-                .collect();
-            format!("[{}]", parts.join(", "))
-        }
         Expr::Literal(Literal::Date(date)) => date.clone(),
         Expr::Literal(Literal::Duration(duration)) => crate::expr::duration_display(duration),
         Expr::Literal(Literal::Link(link)) => {
