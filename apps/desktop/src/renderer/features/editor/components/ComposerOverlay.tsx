@@ -2,12 +2,25 @@
    dialog/listbox anchored to a document position. Native <dialog> is modal and
    focus-trapping, and <select>/<datalist> cannot render a calendar or grid. */
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "@workspace/ui/components/ui/button";
+import {
+  IconArrowDown,
+  IconArrowLeft,
+  IconArrowRight,
+  IconArrowUp,
+  IconChevronDown,
+  IconChevronUp,
+  IconChevronsDown,
+  IconChevronsUp,
+  IconCornerDownLeft,
+  IconMinus,
+} from "@tabler/icons-react";
+import type { ButtonHTMLAttributes, CSSProperties } from "react";
 import { Calendar } from "@workspace/ui/components/ui/calendar";
 import {
   Popover,
   PopoverContent,
 } from "@workspace/ui/components/ui/popover";
+import { cn } from "@workspace/ui/lib/utils";
 import { useKeybindingScope } from "@workspace/keybindings";
 import {
   chooseComposerStep,
@@ -20,6 +33,93 @@ import {
   setComposerMonth,
   subscribeComposerStep,
 } from "../lib/composerOverlay";
+
+const OPTION_ICONS: Record<string, typeof IconMinus> = {
+  "chevrons-up": IconChevronsUp,
+  "chevron-up": IconChevronUp,
+  minus: IconMinus,
+  "chevron-down": IconChevronDown,
+  "chevrons-down": IconChevronsDown,
+};
+
+// A wash over the popover surface, so hover reads the same in light and dark
+// themes without inventing a fourth surface step.
+const HOVER_WASH =
+  "hover:bg-[color-mix(in_srgb,var(--sat-text-muted)_14%,transparent)]";
+const KEYCAP =
+  "flex h-[18px] min-w-[18px] items-center justify-center rounded-[var(--sat-radius-sm)] border border-[var(--sat-editor-popover-border)] px-1 sat-type-micro text-[var(--sat-editor-popover-muted)]";
+
+const ROW_BASE =
+  "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 text-left sat-type-body transition-colors";
+const ROW_SELECTED =
+  "bg-[var(--sat-surface-3)] font-medium text-[var(--sat-editor-popover-text)]";
+const ROW_IDLE =
+  "text-[var(--sat-editor-popover-text)] hover:text-[var(--sat-text-primary)]";
+
+const DAY_BUTTON =
+  "relative flex size-(--cell-size) items-center justify-center rounded-[var(--sat-radius-sm)] sat-type-compact tabular-nums outline-hidden transition-colors";
+
+interface ComposerDayButtonProps
+  extends ButtonHTMLAttributes<HTMLButtonElement> {
+  modifiers: { selected?: boolean; today?: boolean };
+}
+
+function ComposerDayButton({
+  modifiers,
+  className,
+  ...props
+}: ComposerDayButtonProps) {
+  return (
+    // eslint-disable-next-line basalt/no-raw-button-in-apps -- editor chrome: the calendar's DayButton contract is a native button
+    <button
+      type="button"
+      {...props}
+      // Keep focus in the editor; the overlay is modeless and a focused day
+      // button would both steal typing and paint the primitive's focus ring.
+      onMouseDown={(event) => event.preventDefault()}
+      className={cn(
+        DAY_BUTTON,
+        modifiers.selected
+          ? "bg-[var(--sat-accent-fill)] font-medium text-[var(--sat-text-on-accent)] hover:opacity-90"
+          : cn("text-[var(--sat-text-secondary)]", HOVER_WASH, "hover:text-[var(--sat-text-primary)]"),
+        modifiers.today &&
+          !modifiers.selected &&
+          "font-medium text-[var(--sat-accent-primary)]",
+        className,
+      )}
+    />
+  );
+}
+
+const CALENDAR_CLASS_NAMES = {
+  root: "w-full",
+  months: "relative flex w-full flex-col",
+  month: "w-full",
+  month_caption: "flex h-8 w-full items-center justify-center px-8",
+  caption_label:
+    "sat-type-compact font-medium text-[var(--sat-editor-popover-text)]",
+  nav: "absolute inset-x-0 top-0 flex w-full items-center justify-between",
+  button_previous: cn(
+    "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] p-0",
+    "text-[var(--sat-editor-popover-muted)] hover:text-[var(--sat-editor-popover-text)]",
+    HOVER_WASH,
+  ),
+  button_next: cn(
+    "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] p-0",
+    "text-[var(--sat-editor-popover-muted)] hover:text-[var(--sat-editor-popover-text)]",
+    HOVER_WASH,
+  ),
+  month_grid: "w-full border-collapse",
+  weekdays: "mt-1 flex w-full",
+  weekday:
+    "flex-1 sat-type-micro font-normal uppercase text-[var(--sat-editor-popover-muted)]",
+  week: "mt-0.5 flex w-full",
+  day: "group/day relative p-0 text-center",
+  today:
+    "bg-transparent ring-0 text-[var(--sat-accent-primary)] data-[selected=true]:rounded-[var(--sat-radius-sm)]",
+  outside: "invisible",
+  disabled: "opacity-30",
+} as const;
 
 /**
  * The composer's structure surface (ADR-099 §1): calendar, priority and
@@ -40,7 +140,10 @@ export function ComposerOverlay() {
   }, []);
 
   const pending = getComposerStep();
-  const isCalendar = pending?.request.step.surface === "calendar";
+  const surface = pending?.request.step.surface;
+  const isCalendar = surface === "calendar";
+  // `grid` is two columns: vertical keys jump a row, horizontal keys a cell.
+  const columns = surface === "grid" ? 2 : 1;
 
   useKeybindingScope(
     {
@@ -61,11 +164,11 @@ export function ComposerOverlay() {
         return true;
       },
       ArrowUp: () => {
-        moveComposerStep(isCalendar ? -7 : -1);
+        moveComposerStep(isCalendar ? -7 : -columns);
         return true;
       },
       ArrowDown: () => {
-        moveComposerStep(isCalendar ? 7 : 1);
+        moveComposerStep(isCalendar ? 7 : columns);
         return true;
       },
     },
@@ -103,28 +206,22 @@ export function ComposerOverlay() {
         sideOffset={6}
         initialFocus={false}
         finalFocus={false}
-        className="w-auto min-w-[248px] gap-0 p-0"
+        className={cn(
+          "w-[248px] gap-0 overflow-hidden rounded-[var(--sat-radius-md)] border p-0 ring-0",
+          "border-[var(--sat-editor-popover-border)] bg-[var(--sat-editor-popover-bg)]",
+          "text-[var(--sat-editor-popover-text)] shadow-[var(--sat-shadow-lg)]",
+        )}
         role="dialog"
         aria-label={step.title}
       >
-        <div className="flex items-center justify-between gap-3 px-3 py-2">
-          <span className="sat-type-body font-medium text-[var(--sat-text-primary)]">
+        <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
+          <span className="sat-type-compact font-medium text-[var(--sat-editor-popover-muted)]">
             {step.title}
           </span>
-          {step.surface === "calendar" ? (
-            <span className="sat-type-compact text-[var(--sat-text-secondary)]">
-              {parseIsoDate(date).toLocaleDateString(undefined, {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-              })}
+          {request.draft.length > 0 && (
+            <span className="sat-type-micro truncate text-[var(--sat-editor-popover-muted)]">
+              {request.draft.join(" · ")}
             </span>
-          ) : (
-            request.draft.length > 0 && (
-              <span className="sat-type-micro text-[var(--sat-text-muted)]">
-                {request.draft.join(" · ")}
-              </span>
-            )
           )}
         </div>
 
@@ -136,44 +233,81 @@ export function ComposerOverlay() {
             onMonthChange={setComposerMonth}
             onDayClick={(day) => chooseComposerStep(formatIsoDate(day))}
             showOutsideDays={false}
-            className="px-2"
+            classNames={CALENDAR_CLASS_NAMES}
+            components={{ DayButton: ComposerDayButton }}
+            style={{ "--cell-radius": "var(--sat-radius-sm)" } as CSSProperties}
+            className="px-1.5 pb-1"
           />
         ) : (
           <div
             role="listbox"
             aria-label={step.title}
-            className={
-              step.surface === "list"
-                ? "flex flex-col gap-0.5 px-2 pb-2"
-                : "flex flex-wrap gap-1 px-2 pb-2"
-            }
+            className={cn(
+              "grid gap-0.5 px-1.5 pb-1.5",
+              step.surface === "grid" ? "grid-cols-2" : "grid-cols-1",
+            )}
           >
-            {step.options.map((option, index) => (
-              <Button
-                key={option.id}
-                role="option"
-                aria-selected={index === highlight}
-                variant={index === highlight ? "secondary" : "ghost"}
-                size="sm"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => chooseComposerStep(option.id)}
-                className="justify-start gap-2"
-              >
-                {option.detail && <span>{option.detail}</span>}
-                <span>{option.label}</span>
-              </Button>
-            ))}
+            {step.options.map((option, index) => {
+              const Icon = option.icon ? OPTION_ICONS[option.icon] : null;
+              return (
+                <div
+                  key={option.id}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={index === highlight}
+                  onClick={() => chooseComposerStep(option.id)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") chooseComposerStep(option.id);
+                  }}
+                  className={cn(
+                    ROW_BASE,
+                    "cursor-pointer select-none",
+                    index === highlight ? ROW_SELECTED : ROW_IDLE,
+                  )}
+                >
+                  {Icon && (
+                    <Icon
+                      size={13}
+                      stroke={2}
+                      className="shrink-0 opacity-70"
+                    />
+                  )}
+                  <span className="truncate">{option.label}</span>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-3 border-t border-[var(--sat-layout-border)] px-3 py-1.5">
-          <span className="sat-type-micro text-[var(--sat-text-muted)]">
-            {step.surface === "calendar"
-              ? "← → day · ↑ ↓ week"
-              : "↑ ↓ move"}
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--sat-editor-popover-border)] px-2.5 py-1.5">
+          <span className="flex items-center gap-3 sat-type-micro font-medium text-[var(--sat-editor-popover-muted)]">
+            {isCalendar ? (
+              <>
+                <span className="flex items-center gap-1">
+                  <IconArrowLeft size={10} />
+                  <IconArrowRight size={10} />
+                  <span>day</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <IconArrowUp size={10} />
+                  <IconArrowDown size={10} />
+                  <span>week</span>
+                </span>
+              </>
+            ) : (
+              <span className="flex items-center gap-1">
+                <IconArrowUp size={10} />
+                <IconArrowDown size={10} />
+                <span>move</span>
+              </span>
+            )}
           </span>
-          <span className="sat-type-micro text-[var(--sat-text-muted)]">
-            Enter · Esc
+          <span className="flex items-center gap-1">
+            <span className={KEYCAP}>
+              <IconCornerDownLeft size={10} />
+            </span>
+            <span className={cn(KEYCAP, "uppercase")}>esc</span>
           </span>
         </div>
       </PopoverContent>

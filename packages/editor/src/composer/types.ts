@@ -41,14 +41,25 @@ export type ComposerPolicy = "eager" | "staged";
  */
 export type ComposerStepSurface = "calendar" | "grid" | "list";
 
+/** Monochrome icon token for a pick. Hosts map it to their icon set; an
+ *  unknown token renders nothing. Deliberately abstract — `packages/editor`
+ *  has no UI dependency, and emoji signifiers stay in `insert` (the text that
+ *  reaches the document). */
+export type ComposerOptionIcon =
+  | "chevrons-up"
+  | "chevron-up"
+  | "minus"
+  | "chevron-down"
+  | "chevrons-down";
+
 /** One pick a step offers. `insert` is the Markdown text it contributes; an
  *  empty string means "skip this step". */
 export interface ComposerOption {
   /** Value handed back to the resolver. */
   readonly id: string;
   readonly label: string;
-  /** Muted second line (emoji, hint). */
-  readonly detail?: string;
+  /** Leading monochrome icon; the host's presentation choice. */
+  readonly icon?: ComposerOptionIcon;
   readonly insert: string;
 }
 

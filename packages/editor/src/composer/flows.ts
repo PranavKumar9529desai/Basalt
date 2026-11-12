@@ -9,6 +9,7 @@ import {
 import { priorityToEmoji } from "../lib/task-line";
 import type {
   ComposerOption,
+  ComposerOptionIcon,
   ComposerPolicy,
   ComposerStep,
   ComposerStepSurface,
@@ -24,12 +25,16 @@ export const TASK_INSERT_FLOW_ID = "task-insert";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-const PRIORITIES: ReadonlyArray<{ id: string; label: string }> = [
-  { id: "highest", label: "Highest" },
-  { id: "high", label: "High" },
-  { id: "medium", label: "Medium" },
-  { id: "low", label: "Low" },
-  { id: "lowest", label: "Lowest" },
+const PRIORITIES: ReadonlyArray<{
+  id: string;
+  label: string;
+  icon: ComposerOptionIcon;
+}> = [
+  { id: "highest", label: "Highest", icon: "chevrons-up" },
+  { id: "high", label: "High", icon: "chevron-up" },
+  { id: "medium", label: "Medium", icon: "minus" },
+  { id: "low", label: "Low", icon: "chevron-down" },
+  { id: "lowest", label: "Lowest", icon: "chevrons-down" },
 ];
 
 const RECURRENCES: ReadonlyArray<{ id: string; label: string; rule?: string }> =
@@ -64,16 +69,18 @@ const PRIORITY_STEP: FlowStep = {
   surface: "grid",
   satisfied: (signifiers) => signifiers.priority !== "none",
   options: () => {
-    const priorities: ComposerOption[] = PRIORITIES.map((priority) => {
-      const emoji = priorityToEmoji(priority.id);
-      return {
-        id: priority.id,
-        label: priority.label,
-        insert: emoji ?? "",
-        ...(emoji ? { detail: emoji } : {}),
-      };
+    const priorities: ComposerOption[] = PRIORITIES.map((priority) => ({
+      id: priority.id,
+      label: priority.label,
+      icon: priority.icon,
+      insert: priorityToEmoji(priority.id) ?? "",
+    }));
+    priorities.push({
+      id: "none",
+      label: "No priority",
+      icon: "minus",
+      insert: "",
     });
-    priorities.push({ id: "none", label: "No priority", insert: "" });
     return priorities;
   },
 };
