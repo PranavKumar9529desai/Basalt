@@ -185,14 +185,22 @@ export function handleMarkHidingNode(
   // re-lay out the block on every keystroke typed inside the highlight. The
   // reveal also rides `activeLine`, which ADR-061 clears during a selection,
   // so dragging or Shift-selecting never reflows the block.
-  if (name === "HighlightMark") {
-    const markParent = node.node?.parent;
-    if (
-      markParent &&
-      node.from > markParent.from &&
-      isMultilineHighlight(ctx.state, markParent) &&
-      isCloserAloneOnLine(ctx.state, node)
-    ) {
+  const parent = node.node?.parent;
+  // A multi-line highlight's `==` marks reveal only from their own line: a
+  // span-granular reveal would re-render another line on every keystroke
+  // anywhere in the block.
+  const isMultilineMark =
+    name === "HighlightMark" &&
+    parent != null &&
+    isMultilineHighlight(ctx.state, parent);
+
+  if (
+    name === "HighlightMark" &&
+    parent &&
+    isMultilineMark &&
+    node.from > parent.from &&
+    isCloserAloneOnLine(ctx.state, node)
+  ) {
       if (onActiveLine) {
         collector.addMark(node.from, node.to, "cm-live-inline-mark");
       } else {
@@ -205,23 +213,14 @@ export function handleMarkHidingNode(
           highlightCollapseWidget,
         );
       }
-      return true;
-    }
+    return true;
   }
 
   // Inline mark: token-level scoping.
   // Delimiters only reveal when cursor/selection intersects the formatted span.
-  const parent = node.node?.parent;
   const spanFrom = parent ? parent.from : node.from;
   const spanTo = parent ? parent.to : node.to;
-  // A multi-line highlight's `==` marks reveal only from their own line: a
-  // span-granular reveal would re-render another line on every keystroke
-  // anywhere in the block.
-  const multilineMark =
-    name === "HighlightMark" &&
-    parent != null &&
-    isMultilineHighlight(ctx.state, parent);
-  const isTouching = multilineMark
+  const isTouching = isMultilineMark
     ? onActiveLine
     : isSelectionTouchingSpan(spanFrom, spanTo, ctx);
 

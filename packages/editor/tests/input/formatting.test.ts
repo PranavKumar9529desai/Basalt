@@ -348,6 +348,30 @@ describe("AST-driven inline formatting", () => {
     expect(view.state.doc.toString()).toBe(doc);
   });
 
+  it("refuses to wrap across a block boundary without a blank line", () => {
+    const doc = "# H\nbody";
+    const view = createEditor(doc, 0, doc.length);
+    expect(formatHighlight(view, "blue")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+
+    const list = "- a\n- b";
+    const listView = createEditor(list, 0, list.length);
+    expect(formatHighlight(listView, "blue")).toBe(false);
+    expect(listView.state.doc.toString()).toBe(list);
+  });
+
+  it("blocks a position at the end of an unclosed fence", () => {
+    const doc = "```\n==";
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: createBasaltGrammar() }),
+      ],
+    });
+    ensureSyntaxTree(state, doc.length);
+    expect(isHighlightBlockedAt(state, doc.length)).toBe(true);
+  });
+
   it("blocks only positions strictly inside opaque syntax", () => {
     const doc = "`a`";
     const state = EditorState.create({
@@ -359,6 +383,7 @@ describe("AST-driven inline formatting", () => {
     ensureSyntaxTree(state, doc.length);
     expect(isHighlightBlockedAt(state, 0)).toBe(false); // before the span
     expect(isHighlightBlockedAt(state, 1)).toBe(true); // between the backticks
+    expect(isHighlightBlockedAt(state, 2)).toBe(true); // on the closing backtick
     expect(isHighlightBlockedAt(state, 3)).toBe(false); // after the span
   });
 });

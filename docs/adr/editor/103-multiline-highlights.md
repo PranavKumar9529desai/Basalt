@@ -45,7 +45,7 @@ A closer stranded on its own line parses only because `syntax/setext-guard.ts` k
 
 This fixes three defects of the first implementation: resolving the block above the pair misclassified a pair that starts a new paragraph after a heading or fence; `resolveInner(pos, -1)` classified a `==` right after inline code as "inside" it; and per-hit tree resolves plus a full-paragraph slice allocated per `==`. Cost is one pass over the block's inline children, paid only on `=` keystrokes. The auto-pair engine (`input/delimiter-engine.ts`) and the color-palette trigger (`composer/highlight-trigger.ts`) share this function; the palette's `canStart` asks the blocked check instead.
 
-`isHighlightBlockedAt` blocks a position only when it is *strictly inside* an opaque node: at either edge the caret inserts before or after the node, not into it, so a pair typed immediately after inline code is not mistaken for one inside it (and the reverse edge stays available too).
+`isHighlightBlockedAt` blocks a position only when it is *strictly inside* an opaque node: at either edge the caret inserts before or after the node, not into it, so a pair typed immediately after inline code is not mistaken for one inside it (and the reverse edge stays available too). The one exception is a top-level block that ends at the document end (an unclosed fence), which has no "after": its end still counts as inside.
 
 ### 4. Decorations: one mark, at most one replace
 
@@ -58,7 +58,7 @@ This fixes three defects of the first implementation: resolving the block above 
 
 ### 5. One parser, one source of truth
 
-Every writer reads the same tree: `findHighlightNode`, `highlightColorAt`, `highlightColorChange`, `formatHighlight`, `clearFormatting`, the palette flow, and the callout renderer. `isMultilineHighlight` and `closerAloneOnLine` live beside the other highlight helpers in `input/formatting.ts`; no new abstraction module, no second node kind.
+Every writer reads the same tree: `findHighlightNode`, `highlightColorAt`, `highlightColorChange`, `formatHighlight`, `clearFormatting`, the palette flow, and the callout renderer. `isMultilineHighlight` and `isCloserAloneOnLine` live beside the other highlight helpers in `input/formatting.ts`; no new abstraction module, no second node kind.
 
 ### 6. Reading mode, PDF export, and the popover preview
 
@@ -74,7 +74,7 @@ All three consume `readingExtensions` and therefore the same decorations (PDF/pr
 - Limitations: a highlight whose closer is beyond the current parse prefix cannot exist yet (the parser has not seen it) and appears when the background parse reaches it; the closer line's gutter number disappears while collapsed; a multi-cursor on the closer line reveals only through the main selection.
 - Typing the closer on its own line still passes through a one-keystroke state where a single `=` is a valid setext underline (ADR-102 guards only `==`); accepted as a transient.
 - Pre-existing divergences, out of scope: `====` opens an empty highlight in Basalt but not in Obsidian; `===marked===` and `==>x==` differ from both Obsidian views; the callout renderer emits raw `==🟡` marks (tracked separately).
-- `formatHighlight` refuses to wrap a selection across a blank line or across a range that only partly overlaps an existing highlight: either would write `==` pairs the parser cannot resolve. Recoloring applies only to a highlight that fully contains the selection (or to the caret's highlight when the selection is empty).
+- `formatHighlight` refuses to wrap a selection that leaves one inline block (a blank line, a heading/list/table boundary) or that only partly overlaps an existing highlight: those would write `==` pairs the parser cannot resolve, or rewrite block structure. Recoloring applies only to a highlight that fully contains the selection (or to the caret's highlight when the selection is empty).
 - Coverage: `tests/syntax/highlight.test.ts` (trees, blank-line boundary, setext regression), the registry fixture, `tests/input/formatting.test.ts` (container-scoped parity, inline-code boundary, escaped and wikilink delimiters, multi-line wrap/color swap/unwrap), `tests/input/delimiter-engine.test.ts`, `tests/input/editor-keymaps-and-authoring.test.ts`, `tests/preview/inline-marks.test.ts` (band caps), `tests/preview/mark-hiding.test.ts` (collapse, prefix, trailing spaces, ADR-061 gate, mark granularity), and `tests/integration/multiline-highlight.test.ts` — a real `EditorView` asserting geometry, fragment count, caps, `End`, arrow stepping, selection stability, deleting a delimiter, typing the closer, Enter, reading mode, and a document-mode (PDF/print) build.
 
 ## Alternatives rejected

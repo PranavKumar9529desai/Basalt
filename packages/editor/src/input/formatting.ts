@@ -288,6 +288,13 @@ function countDelimitersBefore(
   return count;
 }
 
+/** Innermost inline container (paragraph, heading, table cell) around `pos`. */
+function inlineBlockAt(state: EditorState, pos: number): SyntaxNode | null {
+  let block: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+  while (block && !INLINE_BLOCK_NAME.test(block.name)) block = block.parent;
+  return block;
+}
+
 /** True when a `==` pair starting at `pairStart` opens a highlight: an even
  *  number of `==` delimiters precede it in the containing inline block. At an
  *  odd position the pair closes an existing highlight, so it must neither
@@ -301,8 +308,7 @@ export function isOpeningHighlightDelimiter(
   state: EditorState,
   pairStart: number,
 ): boolean {
-  let block: SyntaxNode | null = syntaxTree(state).resolveInner(pairStart, 1);
-  while (block && !INLINE_BLOCK_NAME.test(block.name)) block = block.parent;
+  const block = inlineBlockAt(state, pairStart);
   return countDelimitersBefore(state, block, pairStart) % 2 === 0;
 }
 
@@ -317,12 +323,19 @@ export function isHighlightBlockedAt(
   pos: number,
 ): boolean {
   const tree = syntaxTree(state);
+  const atDocEnd = pos === state.doc.length;
   for (const assoc of [-1, 1] as const) {
     let node: SyntaxNode | null = tree.resolveInner(pos, assoc);
     while (node) {
       if (OPAQUE_INLINE_NAME.test(node.name)) {
-        if (node.from < pos && node.to > pos) return true;
-        break;
+        // Strict containment keeps both edges of an inline span open. A
+        // top-level block ending at the document end (an unclosed fence) has
+        // no "after", so its end still counts as inside.
+        const inside =
+          node.from < pos &&
+          (node.to > pos ||
+            (atDocEnd && node.to === pos && node.parent?.name === "Document"));
+        if (inside) return true;
       }
       node = node.parent;
     }
@@ -662,14 +675,22 @@ export function formatCode(view: EditorView): boolean {
   return toggleInlineFormat(view, "code");
 }
 
-/** A highlight cannot cross a blank line (ADR-103), and wrapping a range that
- *  only partly overlaps an existing highlight would nest its delimiters. Both
- *  are refused rather than written as source that does not parse. */
+/** A highlight cannot leave one inline block (ADR-103), and wrapping a range
+ *  that only partly overlaps an existing highlight would nest its delimiters.
+ *  Both are refused rather than written as source that does not parse. */
 function canWrapHighlight(
   state: EditorState,
   range: { from: number; to: number },
 ): boolean {
+  if (range.from >= range.to) return true;
   if (/(?:^|\n)[ \t]*\n/.test(state.sliceDoc(range.from, range.to))) {
+    return false;
+  }
+  // The selection must stay inside one inline block: wrapping across a
+  // heading, list item, or table cell would rewrite block structure.
+  const start = inlineBlockAt(state, range.from);
+  const end = inlineBlockAt(state, range.to - 1);
+  if (!start || !end || start.from !== end.from || start.to !== end.to) {
     return false;
   }
   let intersects = false;
