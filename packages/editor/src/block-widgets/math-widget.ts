@@ -4,6 +4,7 @@ import type { BlockWidgetSpec } from "./registry";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { escapeHtml } from "./utils";
 import { createBoundedCache } from "./cache";
+import { revealButton } from "./widget-dom";
 
 let mathCompletionPromise: {
   promise: Promise<void>;
@@ -267,17 +268,26 @@ export const mathBlockSpec: BlockWidgetSpec<string> = {
   mount: (source, ui) => {
     const container = document.createElement("div");
     container.className = "cm-math-block";
-    container.innerHTML = '<span class="cm-math-loading">…</span>';
+    // Live-only, like the diagram reveal chip: reading mode has no raw source
+    // to go back to.
+    if (source.mode === "live") container.appendChild(revealButton(ui));
+
+    // The chip is a sibling: `paint` replaces this child wholesale, and a
+    // `textContent` write on the block itself would drop the chip's listener.
+    const content = document.createElement("div");
+    content.className = "cm-math-content";
+    content.innerHTML = '<span class="cm-math-loading">…</span>';
+    container.appendChild(content);
 
     const paint = (state: typeof ui.state) => {
       if (state.status !== "ready") return;
       if (state.value) {
-        if (container.innerHTML !== state.value) {
-          container.innerHTML = state.value;
+        if (content.innerHTML !== state.value) {
+          content.innerHTML = state.value;
         }
         void finishRenderMath();
       } else {
-        container.textContent = source.text;
+        content.textContent = source.text;
       }
       ui.measure();
     };
