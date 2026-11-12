@@ -5,8 +5,8 @@ import { TASK_CHECKBOX_TOKEN } from "./task-signifiers";
 
 /**
  * Task-line detector — the Obsidian Tasks parity trigger. The composer reads
- * `taskLineAt` on every update; typing a checkbox with the caret outside it
- * opens the task-metadata cascade once per line visit.
+ * `taskLineAt` on every update; the first typed stroke in a task line's
+ * description opens the task-metadata cascade, once per line visit.
  *
  * The line does not have to stay empty: the deferred open must survive the
  * user typing the description first. The caret only has to sit outside the

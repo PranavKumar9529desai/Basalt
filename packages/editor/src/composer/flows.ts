@@ -249,10 +249,11 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
     canStart(state, pos) {
       const line = lineAt(state, pos);
       if (isInsideCodeBlock(state, line.from)) return false;
-      return (
-        parseTaskSignifiers(line.text) !== null &&
-        caretOutsideCheckbox(state, pos)
-      );
+      const signifiers = parseTaskSignifiers(line.text);
+      if (!signifiers || !caretOutsideCheckbox(state, pos)) return false;
+      // Finished work is not annotated through the composer: typing while
+      // editing a done/cancelled task's text must not pop the cascade.
+      return signifiers.status !== "done" && signifiers.status !== "cancelled";
     },
     derive(state, pos, skipped) {
       const signifiers = parseTaskSignifiers(lineAt(state, pos).text);

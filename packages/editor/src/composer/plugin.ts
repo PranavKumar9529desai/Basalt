@@ -66,11 +66,15 @@ class ComposerPlugin {
     }
   }
 
-  /** Typing a checkbox, with the caret outside it, opens the cascade once per
-   *  line visit. A dismissed line stays dismissed until the caret leaves it. */
+  /** Typing in a task line's description opens the cascade once per line
+   *  visit. Caret movement alone — a pointer selection, or the Enter that
+   *  continued a list — must not consume the offer, or clicking into a task
+   *  and typing would never open it. A dismissed line stays dismissed until
+   *  the caret leaves it. */
   private trigger(update: ViewUpdate): void {
+    // An open session owns the line: its offer is spent, and the writes it
+    // dispatches must not schedule another open.
     if (update.state.field(composerSessionField, false)?.session) {
-      this.lastTaskLine = null;
       return;
     }
     // Suppression belongs to the line it was dismissed on; leaving that line
@@ -87,20 +91,17 @@ class ComposerPlugin {
       return;
     }
     if (this.suppressLine !== null) {
-      this.lastTaskLine = taskLine;
       return;
     }
-    // Offer once per line visit: returning to an existing task (a pointer
-    // selection, no user event) or typing inside its description must not pop
-    // the cascade again.
-    if (this.lastTaskLine === taskLine) return;
-    this.lastTaskLine = taskLine;
-    // `input.type` covers the keystroke that completes the checkbox and the
-    // selection-only skip over the auto-inserted `]`; paste/completion events
-    // are not typing and must not open it.
+    // Only typing consumes (and opens) the per-line offer. `input.type`
+    // covers the keystroke that completes the checkbox and the selection-only
+    // skip over the auto-inserted `]`; paste/completion events are not typing
+    // and must not open it.
     if (!update.transactions.some((tr) => tr.isUserEvent("input.type"))) {
       return;
     }
+    if (this.lastTaskLine === taskLine) return;
+    this.lastTaskLine = taskLine;
     this.scheduleOpen(taskLine);
   }
 
@@ -118,7 +119,11 @@ class ComposerPlugin {
       // Only a different line or a caret back inside the checkbox cancels it.
       if (state.doc.lineAt(caret).number !== line) return;
       if (!caretOutsideCheckbox(state, caret)) return;
-      openComposerSession(this.view);
+      // The open can be refused (code block, finished task, a staged draft
+      // holding the single slot). Re-arm so the next typed stroke retries.
+      if (!openComposerSession(this.view) && this.lastTaskLine === line) {
+        this.lastTaskLine = null;
+      }
     }, 0);
   }
 

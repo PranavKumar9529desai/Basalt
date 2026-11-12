@@ -488,6 +488,83 @@ describe("fresh-task trigger", () => {
     expect(h.latest().request.step.id).toBe("due");
   });
 
+  it("opens when typing in a task line reached by a pointer selection", () => {
+    vi.useFakeTimers();
+    const h = harness("- [ ] new task", 5);
+    live.push(h);
+
+    // A click moves the caret into the description with no user event. It
+    // must not consume the line's one offer: the next typed stroke opens.
+    h.view.dispatch({ selection: { anchor: 12 } });
+    h.view.dispatch({
+      changes: { from: 12, insert: "!" },
+      selection: { anchor: 13 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+
+    expect(h.published).toHaveLength(1);
+    expect(h.latest().request.flowId).toBe("task-metadata");
+  });
+
+  it("opens when typing the description of an Enter-continued checkbox", () => {
+    vi.useFakeTimers();
+    const h = harness("- [ ] task\n", 11);
+    live.push(h);
+
+    // Markdown list continuation appends the next empty checkbox with a plain
+    // `input` event, not `input.type`; the description stroke is the offer.
+    h.view.dispatch({
+      changes: { from: 11, insert: "- [ ] " },
+      selection: { anchor: 17 },
+      userEvent: "input",
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(0);
+
+    h.view.dispatch({
+      changes: { from: 17, insert: "next" },
+      selection: { anchor: 21 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(1);
+    expect(h.latest().request.flowId).toBe("task-metadata");
+  });
+
+  it("opens on the first typed stroke of an existing task line", () => {
+    vi.useFakeTimers();
+    const h = harness("- [ ] open task", 13);
+    live.push(h);
+
+    // Opening a note leaves the caret wherever it was; no transaction marks
+    // the line as visited. Typing in its description offers the cascade.
+    h.view.dispatch({
+      changes: { from: 13, insert: "!" },
+      selection: { anchor: 14 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+
+    expect(h.published).toHaveLength(1);
+  });
+
+  it("does not open while typing in a finished task", () => {
+    vi.useFakeTimers();
+    const h = harness("- [x] done task", 8);
+    live.push(h);
+
+    h.view.dispatch({
+      changes: { from: 8, insert: "!" },
+      selection: { anchor: 9 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+
+    expect(h.published).toHaveLength(0);
+    expect(h.session()).toBeNull();
+  });
+
   it("ignores a fresh checkbox that appears without user input", () => {
     vi.useFakeTimers();
     const h = harness("");
