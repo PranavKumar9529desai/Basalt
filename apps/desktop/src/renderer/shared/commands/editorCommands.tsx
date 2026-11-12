@@ -446,7 +446,8 @@ const editorCommands: EditorCommandDef[] = [
     name: "Highlight",
     category: "Format",
     icon: <IconHighlight size={16} />,
-    contextMenu: { group: "format", submenu: "highlight" },
+    // Not a context-menu row: the "Highlight" submenu already lists the
+    // colors, and a bare toggle beside them was a second, non-color entry.
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) formatHighlight(view);
