@@ -91,14 +91,16 @@ A task row inside a ```tasks fence belongs to another file (`(path, line)`, not 
 - **Caret-anchored flows.** `caretAnchored: true` makes the session's write
   point and overlay anchor follow the caret instead of the line end — the
   highlight palette applies at the caret inside a line.
-- **Trigger.** A fresh checkbox line (`freshTaskLineAt` — empty description,
-  outside a fence) opens the cascade once per entry, and only when the line
-  arrived through user input: undo/redo or a programmatic edit back to an
-  empty checkbox must not pop a picker. The caret must be **outside** the
-  checkbox (after `]`), the description position; the Tasks suggestor uses the
-  same rule (`cursorIsInTaskLineDescription`), and opening inside `[ ]` traps
-  the keystrokes meant for the task text. A session also closes when the caret
-  moves back into the checkbox. A cancelled line stays dismissed until
+- **Trigger.** Typing a task checkbox with the caret outside it (`taskLineAt`
+  — the caret on a task line, strictly after the closing `]`, outside a fence)
+  opens the cascade once per line visit, on `input.type` only: undo/redo,
+  paste and completion inserts never open it, and a pointer selection into an
+  existing task does not either. The line may already carry its description —
+  the deferred open does not require an empty task, so fast typing cannot lose
+  the trigger. The caret rule matches the Tasks suggestor
+  (`cursorIsInTaskLineDescription`); opening inside `[ ]` traps the keystrokes
+  meant for the task text. A session closes as soon as the caret moves back
+  into the checkbox. A cancelled line stays dismissed until
   the caret leaves it. A ```tasks fence is a code block, so a foreign task row
   never opens a composer (ADR-099 §6).
 - **Caret policy.** An eager pick writes at the line end but keeps the

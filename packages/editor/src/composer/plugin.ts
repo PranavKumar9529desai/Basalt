@@ -4,7 +4,10 @@ import {
   createEditorCapabilities,
   type EditorCapabilities,
 } from "../capabilities";
-import { freshTaskLineAt } from "../input/task-fresh";
+import {
+  caretOutsideCheckbox,
+  taskLineAt,
+} from "../input/task-fresh";
 import { highlightColorTrigger } from "./highlight-trigger";
 import { composerFlow } from "./flows";
 import { applyWrite, type ComposerWriteSpec } from "./write";
@@ -31,7 +34,7 @@ class ComposerPlugin {
   } | null = null;
   private lastClosedId = 0;
   private suppressLine: number | null = null;
-  private lastFreshLine: number | null = null;
+  private lastTaskLine: number | null = null;
   private scheduled = false;
   private destroyed = false;
   private readonly capabilities: EditorCapabilities;
@@ -63,47 +66,42 @@ class ComposerPlugin {
     }
   }
 
-  /** A fresh checkbox line (the Obsidian Tasks parity trigger) opens the
-   *  cascade once per entry. A dismissed line stays dismissed until the caret
-   *  leaves it. */
+  /** Typing a checkbox, with the caret outside it, opens the cascade once per
+   *  line visit. A dismissed line stays dismissed until the caret leaves it. */
   private trigger(update: ViewUpdate): void {
     if (update.state.field(composerSessionField, false)?.session) {
-      this.lastFreshLine = null;
+      this.lastTaskLine = null;
       return;
     }
     // Suppression belongs to the line it was dismissed on; leaving that line
-    // re-arms the trigger, even when the caret lands on a non-fresh line.
+    // re-arms the trigger, even when the caret lands on a non-task line.
     if (this.suppressLine !== null) {
       const caretLine = update.state.doc.lineAt(
         update.state.selection.main.head,
       ).number;
       if (caretLine !== this.suppressLine) this.suppressLine = null;
     }
-    const fresh = freshTaskLineAt(update.state);
-    if (fresh === null) {
-      this.lastFreshLine = null;
+    const taskLine = taskLineAt(update.state);
+    if (taskLine === null) {
+      this.lastTaskLine = null;
       return;
     }
     if (this.suppressLine !== null) {
-      this.lastFreshLine = fresh;
+      this.lastTaskLine = taskLine;
       return;
     }
-    if (this.lastFreshLine !== null) {
-      this.lastFreshLine = fresh;
+    // Offer once per line visit: returning to an existing task (a pointer
+    // selection, no user event) or typing inside its description must not pop
+    // the cascade again.
+    if (this.lastTaskLine === taskLine) return;
+    this.lastTaskLine = taskLine;
+    // `input.type` covers the keystroke that completes the checkbox and the
+    // selection-only skip over the auto-inserted `]`; paste/completion events
+    // are not typing and must not open it.
+    if (!update.transactions.some((tr) => tr.isUserEvent("input.type"))) {
       return;
     }
-    this.lastFreshLine = fresh;
-    // The trigger is "type `- [ ]`", not "the document now contains a fresh
-    // checkbox": undo/redo and programmatic edits back to an empty checkbox
-    // must not pop a picker the user did not ask for.
-    if (
-      !update.transactions.some(
-        (tr) => tr.docChanged && tr.isUserEvent("input.type"),
-      )
-    ) {
-      return;
-    }
-    this.scheduleOpen(fresh);
+    this.scheduleOpen(taskLine);
   }
 
   /** CodeMirror forbids dispatch during an update; open on the next task. */
@@ -114,7 +112,12 @@ class ComposerPlugin {
       this.scheduled = false;
       if (this.destroyed) return;
       if (this.suppressLine === line) return;
-      if (freshTaskLineAt(this.view.state) !== line) return;
+      const state = this.view.state;
+      const caret = state.selection.main.head;
+      // The description may have been typed in the meantime; that is fine.
+      // Only a different line or a caret back inside the checkbox cancels it.
+      if (state.doc.lineAt(caret).number !== line) return;
+      if (!caretOutsideCheckbox(state, caret)) return;
       openComposerSession(this.view);
     }, 0);
   }
@@ -131,7 +134,7 @@ class ComposerPlugin {
         this.suppressLine = this.view.state.doc.lineAt(
           this.view.state.selection.main.head,
         ).number;
-        this.lastFreshLine = this.suppressLine;
+        this.lastTaskLine = this.suppressLine;
       }
       try {
         this.host.onComposerClose?.(closed.id, closed.reason);

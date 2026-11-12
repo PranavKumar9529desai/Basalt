@@ -1,23 +1,19 @@
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import { type EditorState } from "@codemirror/state";
+import type { EditorState } from "@codemirror/state";
 import { TASK_CHECKBOX_TOKEN } from "./task-signifiers";
 
 /**
- * Fresh-task detector — the Obsidian Tasks "type `- [ ]`, get the picker"
- * trigger. The composer reads `freshTaskLineAt` on every update; a fresh line
- * opens the task-metadata cascade once per entry.
+ * Task-line detector — the Obsidian Tasks parity trigger. The composer reads
+ * `taskLineAt` on every update; typing a checkbox with the caret outside it
+ * opens the task-metadata cascade once per line visit.
  *
- * "Fresh" = the caret line is an empty todo checkbox (`- [ ]`, `* [ ]`,
- * `1. [ ]`, indented) with only whitespace after the marker, and the caret is
- * **outside** the checkbox — in the description position. The
- * Obsidian Tasks suggestor uses the same rule (`cursorIsInTaskLineDescription`:
- * the cursor must be at or after the space that follows the closing `]`);
- * opening a picker while the caret sits inside `[ ]` traps the keystrokes
- * meant for the task text.
+ * The line does not have to stay empty: the deferred open must survive the
+ * user typing the description first. The caret only has to sit outside the
+ * checkbox (`[ ]`), in the description position — the same rule the Obsidian
+ * Tasks suggestor uses (`cursorIsInTaskLineDescription`). Opening a picker
+ * while the caret is inside `[ ]` traps the keystrokes meant for the task text.
  */
-const FRESH_TASK_RE = /^\s*(?:[-*]|\d+\.) \[ \]\s*$/;
-
 const LIST_PREFIX = /^\s*(?:[-*]|\d+\.) /;
 
 /** Index of the checkbox's closing `]` on the line, or null when the line has
@@ -41,13 +37,13 @@ export function caretOutsideCheckbox(
   return pos - line.from > close;
 }
 
-export function freshTaskLineAt(state: EditorState): number | null {
+/** The caret's line when it is a task line and the caret is outside the
+ *  checkbox, outside code. */
+export function taskLineAt(state: EditorState): number | null {
   const pos = state.selection.main.head;
-  const line = state.doc.lineAt(pos);
-  if (line.length === 0 || !FRESH_TASK_RE.test(line.text)) return null;
   if (!caretOutsideCheckbox(state, pos)) return null;
   if (isInsideCodeBlock(state, pos)) return null;
-  return line.number;
+  return state.doc.lineAt(pos).number;
 }
 
 /** Is `pos` inside a fenced/indented code block? (Checkboxes and task

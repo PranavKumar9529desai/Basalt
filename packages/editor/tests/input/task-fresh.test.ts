@@ -4,7 +4,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import {
   caretOutsideCheckbox,
-  freshTaskLineAt,
+  taskLineAt,
 } from "../../src/input/task-fresh";
 
 function stateAt(doc: string, pos: number) {
@@ -17,23 +17,27 @@ function stateAt(doc: string, pos: number) {
   return state;
 }
 
-describe("freshTaskLineAt", () => {
+describe("taskLineAt", () => {
   it("requires the caret after the closing bracket", () => {
     const doc = "- [ ]";
     // 0..4 are before or inside the checkbox; 5 is the description position.
     for (const pos of [0, 1, 2, 3, 4]) {
-      expect(freshTaskLineAt(stateAt(doc, pos))).toBeNull();
+      expect(taskLineAt(stateAt(doc, pos))).toBeNull();
     }
-    expect(freshTaskLineAt(stateAt(doc, 5))).toBe(1);
+    expect(taskLineAt(stateAt(doc, 5))).toBe(1);
   });
 
   it("accepts the description position after trailing whitespace", () => {
-    expect(freshTaskLineAt(stateAt("- [ ]  ", 7))).toBe(1);
+    expect(taskLineAt(stateAt("- [ ]  ", 7))).toBe(1);
+  });
+
+  it("stays a candidate once the description is typed", () => {
+    expect(taskLineAt(stateAt("- [ ] new task", 14))).toBe(1);
   });
 
   it("ignores a fresh checkbox inside a code fence", () => {
     const doc = "```\n- [ ]\n```";
-    expect(freshTaskLineAt(stateAt(doc, doc.indexOf("- [ ]") + 5))).toBeNull();
+    expect(taskLineAt(stateAt(doc, doc.indexOf("- [ ]") + 5))).toBeNull();
   });
 });
 

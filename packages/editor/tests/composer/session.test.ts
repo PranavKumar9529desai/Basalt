@@ -552,19 +552,36 @@ describe("fresh-task trigger", () => {
     h.latest().resolve(null); // cancel on line 1
     expect(h.session()).toBeNull();
 
-    // Make the line non-fresh, leave it (clears suppression), come back.
+    // Leave the line (clears suppression), then replace the task with a new
+    // checkbox typed on the same line.
+    h.view.dispatch({ selection: { anchor: 7 } }); // line 2
     h.view.dispatch({
-      changes: { from: 5, insert: "x" },
-      selection: { anchor: 6 },
+      changes: { from: 0, to: 5, insert: "" },
+      selection: { anchor: 0 },
       userEvent: "input.type",
     });
-    h.view.dispatch({ selection: { anchor: 7 } }); // line 2
-    h.view.dispatch({ selection: { anchor: 6 } }); // back on line 1, still non-fresh
 
     h.published.length = 0;
     h.view.dispatch({
-      changes: { from: 0, to: 6, insert: "- [ ]" },
+      changes: { from: 0, insert: "- [ ]" },
       selection: { anchor: 5 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(1);
+    expect(h.latest().request.flowId).toBe("task-metadata");
+  });
+
+  it("opens when the description was typed before the deferred open ran", () => {
+    vi.useFakeTimers();
+    const h = harness("");
+    live.push(h);
+
+    // The whole line arrives in one typing transaction; the deferred open
+    // must not require the description to still be empty.
+    h.view.dispatch({
+      changes: { from: 0, insert: "- [ ] new task" },
+      selection: { anchor: 14 },
       userEvent: "input.type",
     });
     vi.runAllTimers();
