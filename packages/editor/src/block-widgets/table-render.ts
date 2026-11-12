@@ -1,4 +1,4 @@
-import type { EditorView } from "@codemirror/view";
+import type { EditorCapabilities } from "../capabilities";
 import type { TableBlockModel } from "../tables/model";
 import { renderInlineCell, type ResolveAssetFn } from "./table-html";
 
@@ -37,7 +37,7 @@ export interface TableRenderCallbacks {
 export function buildTableElement(
   model: TableBlockModel,
   resolve: ResolveAssetFn | undefined,
-  view: EditorView | undefined,
+  capabilities: EditorCapabilities | undefined,
   wrapper: HTMLElement,
   cbs: TableRenderCallbacks,
 ): HTMLElement {
@@ -159,7 +159,7 @@ export function buildTableElement(
         e.preventDefault();
         e.stopPropagation();
         cell.blur();
-        view?.focus();
+        capabilities?.focus();
       }
     });
   };

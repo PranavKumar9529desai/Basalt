@@ -1,0 +1,245 @@
+import type { Extension } from "@codemirror/state";
+import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
+import {
+  createEditorCapabilities,
+  type EditorCapabilities,
+} from "../capabilities";
+import { freshTaskLineAt } from "../input/task-fresh";
+import { composerFlow } from "./flows";
+import { applyWrite } from "./write";
+import {
+  closeComposerSessionEffect,
+  composerAnswerEffect,
+  composerSessionField,
+  openComposerSession,
+  releaseComposerSlot,
+  type ComposerSession,
+} from "./session";
+import type { ComposerHost } from "./types";
+
+function report(error: unknown, callback: string): void {
+  console.warn(`composer ${callback} failed`, error);
+}
+
+class ComposerPlugin {
+  private published: { id: number; stepId: string; index: number } | null =
+    null;
+  private lastClosedId = 0;
+  private suppressLine: number | null = null;
+  private lastFreshLine: number | null = null;
+  private scheduled = false;
+  private destroyed = false;
+  private readonly capabilities: EditorCapabilities;
+
+  constructor(
+    private readonly view: EditorView,
+    private readonly host: ComposerHost,
+  ) {
+    this.capabilities = createEditorCapabilities(view);
+    this.sync();
+  }
+
+  update(update: ViewUpdate): void {
+    // Close/publish first: the trigger must see the suppression a cancel just
+    // recorded, or the same transaction that closes would schedule a reopen.
+    this.sync();
+    this.trigger(update);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    if (this.published) {
+      releaseComposerSlot(this.view);
+      try {
+        this.host.onComposerClose?.(this.published.id, "invalid");
+      } catch (error) {
+        report(error, "onComposerClose");
+      }
+    }
+  }
+
+  /** A fresh checkbox line (the Obsidian Tasks parity trigger) opens the
+   *  cascade once per entry. A dismissed line stays dismissed until the caret
+   *  leaves it. */
+  private trigger(update: ViewUpdate): void {
+    if (update.state.field(composerSessionField, false)?.session) {
+      this.lastFreshLine = null;
+      return;
+    }
+    const fresh = freshTaskLineAt(update.state);
+    if (fresh === null) {
+      this.lastFreshLine = null;
+      return;
+    }
+    if (this.suppressLine !== null) {
+      const caretLine = update.state.doc.lineAt(
+        update.state.selection.main.head,
+      ).number;
+      if (caretLine === this.suppressLine) {
+        this.lastFreshLine = fresh;
+        return;
+      }
+      this.suppressLine = null;
+    }
+    if (this.lastFreshLine !== null) {
+      this.lastFreshLine = fresh;
+      return;
+    }
+    this.lastFreshLine = fresh;
+    this.scheduleOpen(fresh);
+  }
+
+  /** CodeMirror forbids dispatch during an update; open on the next task. */
+  private scheduleOpen(line: number): void {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    setTimeout(() => {
+      this.scheduled = false;
+      if (this.destroyed) return;
+      if (this.suppressLine === line) return;
+      if (freshTaskLineAt(this.view.state) !== line) return;
+      openComposerSession(this.view);
+    }, 0);
+  }
+
+  private sync(): void {
+    const value = this.view.state.field(composerSessionField, false);
+    const session = value?.session ?? null;
+    const closed = value?.closed ?? null;
+
+    if (closed && closed.id !== this.lastClosedId) {
+      this.lastClosedId = closed.id;
+      releaseComposerSlot(this.view, closed.id);
+      if (closed.reason === "cancel") {
+        this.suppressLine = this.view.state.doc.lineAt(
+          this.view.state.selection.main.head,
+        ).number;
+        this.lastFreshLine = this.suppressLine;
+      }
+      try {
+        this.host.onComposerClose?.(closed.id, closed.reason);
+      } catch (error) {
+        report(error, "onComposerClose");
+      }
+    }
+
+    if (!session) {
+      this.published = null;
+      return;
+    }
+    if (
+      this.published &&
+      this.published.id === session.id &&
+      this.published.stepId === session.step.id &&
+      this.published.index === session.index
+    ) {
+      return;
+    }
+    this.published = {
+      id: session.id,
+      stepId: session.step.id,
+      index: session.index,
+    };
+    try {
+      this.host.onComposerStep?.(this.buildRequest(session), (value) =>
+        this.pick(session.id, session.step.id, value),
+      );
+    } catch (error) {
+      report(error, "onComposerStep");
+    }
+  }
+
+  private buildRequest(session: ComposerSession) {
+    const view = this.view;
+    const id = session.id;
+    return {
+      sessionId: id,
+      flowId: session.flowId,
+      policy: session.policy,
+      step: session.step,
+      anchor: session.anchor,
+      index: session.index,
+      draft: session.draft
+        .map((option) => option.label)
+        .filter((label) => label.length > 0),
+      observeRect: (listener: (rect: DOMRect | null) => void) =>
+        this.capabilities.trackRange(() => {
+          const live = view.state.field(composerSessionField, false)?.session;
+          if (!live || live.id !== id) return null;
+          return { from: live.anchor.to, to: live.anchor.to, assoc: -1 };
+        }, listener),
+    };
+  }
+
+  private pick(
+    sessionId: number,
+    stepId: string,
+    value: string | null,
+  ): void {
+    const state = this.view.state;
+    const session = state.field(composerSessionField, false)?.session ?? null;
+    if (!session || session.id !== sessionId) return;
+    if (value === null) {
+      this.view.dispatch({
+        effects: closeComposerSessionEffect.of("cancel"),
+      });
+      return;
+    }
+    // A stale click on a step the user already left changes nothing.
+    if (session.step.id !== stepId) return;
+    const flow = composerFlow(session.flowId);
+    if (!flow) return;
+    const option = flow.pick(stepId, value);
+    if (!option) return;
+
+    if (session.policy === "eager") {
+      const spec = flow.write(state, session.anchor.to, [option]);
+      const answer = [composerAnswerEffect.of({ stepId, option })];
+      if (spec) applyWrite(this.view, { ...spec, effects: answer });
+      else this.view.dispatch({ effects: answer });
+      return;
+    }
+
+    const answered = session.answered.includes(stepId)
+      ? session.answered
+      : [...session.answered, stepId];
+    const draft = [...session.draft, option];
+    if (flow.derive(state, session.anchor.to, answered)) {
+      this.view.dispatch({
+        effects: composerAnswerEffect.of({ stepId, option }),
+      });
+      return;
+    }
+    // Last staged pick: commit and close in ONE transaction, so the whole
+    // draft is a single undo step and a skipped-everything draft still ends.
+    const close = closeComposerSessionEffect.of("resolved");
+    const spec = flow.write(state, session.anchor.to, draft);
+    if (spec) {
+      applyWrite(this.view, {
+        ...spec,
+        effects: [composerAnswerEffect.of({ stepId, option }), close],
+      });
+    } else {
+      this.view.dispatch({
+        effects: [composerAnswerEffect.of({ stepId, option }), close],
+      });
+    }
+  }
+}
+
+/** The composer surface: the session field plus the trigger/anchoring plugin.
+ *  Without a host callback the overlay cannot exist, so nothing is installed
+ *  (preview panes and canvas cards stay inert). */
+export function composerExtension(host: ComposerHost = {}): Extension {
+  if (!host.onComposerStep) return [];
+  return [
+    composerSessionField,
+    ViewPlugin.fromClass(
+      class extends ComposerPlugin {
+        constructor(view: EditorView) {
+          super(view, host);
+        }
+      },
+    ),
+  ];
+}

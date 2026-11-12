@@ -26,7 +26,7 @@ export {
   blockWidgetKernel,
   blockWidgetsFor,
   defineBlockWidget,
-  internalBlockView,
+  internalBlockCapabilities,
   invalidateBlockWidgets,
   registerBlockWidget,
 } from "./kernel";

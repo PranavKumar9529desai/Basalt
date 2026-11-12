@@ -101,6 +101,12 @@ describe("parseTaskSignifiers", () => {
     expect(r!.status).toBe("todo");
   });
 
+  it("parses glued date signifiers (the serializer layout)", () => {
+    const r = parseTaskSignifiers("- [ ] Ship 📅2024-01-07 ⏳2024-01-05");
+    expect(r!.due).toBe("2024-01-07");
+    expect(r!.scheduled).toBe("2024-01-05");
+  });
+
   it("does not choke on emoji in the description", () => {
     const r = parseTaskSignifiers("- [ ] 🎉 Party planning 📅 2024-01-07");
     expect(r!.due).toBe("2024-01-07");

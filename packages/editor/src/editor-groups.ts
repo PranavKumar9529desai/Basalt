@@ -45,6 +45,8 @@ import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { pasteExtension } from "./input/paste-extension";
 import { EMBED_MEDIA_THEME } from "./input/embed-media";
 import { createSuggestionsPlugin } from "./input/suggestions";
+import { composerExtension } from "./composer/plugin";
+import { editorCapabilitiesExtension } from "./capabilities";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
@@ -277,6 +279,10 @@ export function createEditorExtensionGroups(
       EditorState.allowMultipleSelections.of(true),
       drawSelection(),
       dropCursor(),
+      // Owns the measure pass for `EditorCapabilities.trackRange` (composer
+      // anchors). In `base` because every editor surface that can host an
+      // overlay needs it, in both render modes.
+      editorCapabilitiesExtension,
     ],
     syntax: [codeSyntaxHighlightingExtension()],
     input: [
@@ -321,6 +327,10 @@ export function createEditorExtensionGroups(
       ...(config.onTableCursorChange
         ? [tableCursorExtension(config.onTableCursorChange)]
         : []),
+      composerExtension({
+        onComposerStep: config.onComposerStep,
+        onComposerClose: config.onComposerClose,
+      }),
     ],
     livePreview: [
       LIVE_PREVIEW_THEME,

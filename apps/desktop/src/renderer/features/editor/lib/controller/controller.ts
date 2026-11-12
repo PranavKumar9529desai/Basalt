@@ -38,6 +38,7 @@ import { openExternalUrl, openLinkedNote } from "./linkFetch";
 import { linkSurfaceConfig } from "./linkSurface";
 import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../pasteAsPicker";
+import { closeComposerStep, showComposerStep } from "../composerOverlay";
 import { EditorViewStateAdapter } from "../adapter/editorViewStateAdapter";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { invalidateNoteCache } from "../noteIO";
@@ -331,6 +332,9 @@ export class EditorController {
         this.services.getPastePolicy?.().defaultPasteMode ?? "smart",
       onAmbiguousPaste: (request, resolve) =>
         showPasteAsPicker(request, resolve),
+      onComposerStep: (request, resolve) =>
+        showComposerStep(request, resolve),
+      onComposerClose: (sessionId) => closeComposerStep(sessionId),
       onPasteFile: this.io.onPasteFile,
       urlLinkFormatter: (url, selected) => {
         const mode = this.services.getPastePolicy?.().pastedUrlMode ?? "smart";

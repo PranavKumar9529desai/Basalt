@@ -84,11 +84,16 @@ const DATE_SIGNIFIERS: Record<string, string> = {
   "\u{2795}": "created", // ➕
 };
 
-/** Recurrence signifier. */
-const RECURRENCE_EMOJI = "\u{1F501}"; // 🔁
+/** Due-date signifier — the glued layout (`📅2024-01-07`) the Rust serializer
+ *  emits, also accepted with a space by the scanner. */
+export const DUE_EMOJI = "\u{1F4C5}"; // 📅
 
-/** ISO date pattern YYYY-MM-DD. */
-const ISO_DATE_RE = /\d{4}-\d{2}-\d{2}/;
+/** Recurrence signifier. */
+export const RECURRENCE_EMOJI = "\u{1F501}"; // 🔁
+
+/** ISO date pattern YYYY-MM-DD, optionally preceded by whitespace: the
+ *  scanner accepts the glued (`📅2024-01-07`) and separated forms. */
+const ISO_DATE_RE = /^\s*\d{4}-\d{2}-\d{2}/;
 
 /** Is the code point at `i` in `chars` a task signifier emoji? */
 function isSignifierAt(chars: string[], i: number): boolean {
@@ -148,15 +153,15 @@ export function parseTaskSignifiers(lineText: string): TaskSignifiers | null {
       continue;
     }
 
-    // Date signifiers — followed by a space then YYYY-MM-DD
+    // Date signifiers — the value may be glued (`📅2024-01-07`, the shape the
+    // Rust serializer emits) or separated by whitespace (`📅 2024-01-07`).
     if (ch in DATE_SIGNIFIERS) {
       const field = DATE_SIGNIFIERS[ch];
-      if (i + 1 < chars.length && chars[i + 1] === " ") {
-        const rest = chars.slice(i + 2).join("");
-        const dateMatch = rest.match(ISO_DATE_RE);
-        if (dateMatch) {
-          (result as unknown as Record<string, unknown>)[field] = dateMatch[0];
-        }
+      const rest = chars.slice(i + 1).join("");
+      const dateMatch = rest.match(ISO_DATE_RE);
+      if (dateMatch) {
+        (result as unknown as Record<string, unknown>)[field] =
+          dateMatch[0].trim();
       }
       continue;
     }

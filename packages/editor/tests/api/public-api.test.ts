@@ -42,6 +42,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "foldEffectsFor",
   "handleTagsInLine",
   "invalidateBlockWidgets",
+  "openComposerSession",
   "isPointInsideSelection",
   "linkHoverPlugin",
   "openFind",
@@ -54,6 +55,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "renderModeReading",
   "requestPreviewRebuild",
   "sanitizeHtml",
+  "TASK_INSERT_FLOW_ID",
+  "TASK_METADATA_FLOW_ID",
   "targetFromWikiLinkNode",
 ].sort();
 
@@ -95,6 +98,9 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expectTypeOf<editor.TaskQuery>().toBeObject();
     expectTypeOf<editor.QueryResult>().toBeObject();
     expectTypeOf<editor.TaskRowActionFn>().toBeFunction();
+    expectTypeOf<editor.EditorCapabilities>().toBeObject();
+    expectTypeOf<editor.ComposerStepRequest>().toBeObject();
+    expectTypeOf<editor.ComposerResolve>().toBeFunction();
   });
 
   it("keeps the exact signatures of widely-mocked re-exports (compile-time)", () => {

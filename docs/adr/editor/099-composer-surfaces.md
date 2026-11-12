@@ -6,7 +6,7 @@
 
 Accepted (2026-11-11). New. Extends ADR-085 (window-scoped presentation), ADR-089 (keybinding scopes), ADR-050 (a leaf iframe is not a model for this).
 
-**Implementation scope (accurate as of acceptance):** §1 step 0 and §4 are implemented — the provider registry behind one `override`, priority + fallthrough, provider rejection isolation, and `applyWrite`. **§1 steps ≥ 1, §2 (session field, anchor measurement, callback/resolver handoff), §3 (eager/staged policy) and §5 (single-slot arbitration) are designed and not yet built.** Nothing in the shipped code should be read as claiming them; the provider registry is the seam they will attach to.
+**Implementation scope (2026-11-12):** all of §1–§5 are built. Step 0 is the provider registry behind one `override` (`composer/registry.ts` + `composer/providers.ts`); §2 is `capabilities.ts` (`EditorCapabilities.trackRange`) plus `composer/session.ts`; §3 is `composer/flows.ts`; §4 is `composer/write.ts` (with optional `effects` so a closing write stays one transaction); §5 is the module-level slot in `composer/session.ts`. The host overlay is `features/editor/components/ComposerOverlay.tsx`, mounted from `Overlays.tsx`.
 
 ## Context
 
@@ -63,6 +63,40 @@ A single slot app-wide. A new open replaces an eager or empty session and is **r
 ### 6. A composer never opens inside a rendered query block
 
 A task row inside a ```tasks fence belongs to another file (`(path, line)`, not a range in this document), and the widget collapses to source when the caret enters its span. That path routes to the existing task modal.
+
+### Implementation notes (2026-11-12)
+
+- **The withheld-capability seam is one type, not two.** `EditorCapabilities`
+  (`capabilities.ts`) is the single bundle a consumer receives instead of the
+  view: `lineAt` / `sliceString` / `length` / `dispatch` / `focus` /
+  `scrollSnapshot` / `trackRange`. Frontmatter edits take it
+  (`FrontmatterEditFn`), table chrome takes it, the composer's anchor takes it.
+  `internalBlockView` is deleted; ADR-098's debt entry is updated rather than
+  extended with a third accessor.
+- **Anchor measurement** is `trackRange(read, listener)` over one `ViewPlugin`:
+  `requestMeasure` on `docChanged` / `geometryChanged` / `viewportChanged`, on
+  `scrollDOM` scroll (a scroll inside the rendered viewport still moves the
+  caret rect) and on window resize. The listener fires only when the rect
+  changed, and `null` when the range left the viewport — a host must not keep
+  a stale panel on screen.
+- **Flows.** `task-metadata` (eager) derives its next step from the line's
+  signifiers in the order date → priority → recurrence. `task-insert` (staged,
+  palette command `editor:insert-task`) accumulates the same steps and writes
+  one `- [ ] …` line, caret left inside the checkbox for the description. Both
+  flows share `parseTaskSignifiers`; the TS mirror now accepts the glued
+  `📅2024-01-07` layout the Rust serializer emits.
+- **Trigger.** A fresh checkbox line (`freshTaskLineAt` — empty description,
+  outside a fence) opens the cascade once per entry; a cancelled line stays
+  dismissed until the caret leaves it. A ```tasks fence is a code block, so
+  a foreign task row never opens a composer (ADR-099 §6).
+- **Overlay.** Body-level `Popover` with a virtual element anchor
+  (`getBoundingClientRect` from the measured rect), `initialFocus={false}` and
+  `finalFocus={false}` so the editor keeps focus and typing continues. Keys go
+  through `useKeybindingScope(..., { isolate: true })`; unbound keys still pass
+  through to CodeMirror.
+- **Still out of scope:** plugin-authored flows (a WIT-level surface needs the
+  serializable session ADR-100 §5 defers), and folding `revealButton` into
+  `createCodeToggleButton`.
 
 ## Consequences
 

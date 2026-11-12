@@ -1,5 +1,10 @@
 import type { Extension } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
+import type { EditorCapabilities } from "./capabilities";
+import type {
+  ComposerCloseReason,
+  ComposerResolve,
+  ComposerStepRequest,
+} from "./composer/types";
 import type { RunQueryFn } from "./block-widgets/dql-types";
 export type { RunQueryFn } from "./block-widgets/dql-types";
 import type { OpenLinkFn } from "./block-widgets/query-types";
@@ -70,11 +75,11 @@ export interface FrontmatterModel {
 export type ParseFrontmatterFn = (text: string) => FrontmatterModel | null;
 /** Callback the inline frontmatter widget uses to mutate a property. Supplied by
  * the feature layer (which owns the surgical span edits — ADR-015 rule 4);
- * the editor package stays pure (ADR-015 rule 2). The widget binds the view
- * itself at toDOM (no module-global "active editor", ADR-015 rule 10). `newKey`
- * renames an existing key. */
+ * the editor package stays pure (ADR-015 rule 2). It receives the kernel's
+ * capability bundle rather than the `EditorView`, so the view never escapes
+ * the editor package (ADR-099 §2). `newKey` renames an existing key. */
 export type FrontmatterEditFn = (
-  view: EditorView,
+  capabilities: EditorCapabilities,
   key: string,
   value?: FrontmatterValue,
   newKey?: string,
@@ -197,6 +202,16 @@ export interface EditorConfig {
     request: AmbiguousPasteRequest,
     resolve: AmbiguousPasteResolver,
   ) => void;
+  /** Composer overlay handoff (ADR-099 §1): a step whose query is not text
+   *  (calendar, priority, recurrence). The host renders it at the anchor and
+   *  calls `resolve` with the picked value, or `null` to cancel. Steps that
+   *  are still text stay in the autocomplete surface. */
+  onComposerStep?: (
+    request: ComposerStepRequest,
+    resolve: ComposerResolve,
+  ) => void;
+  /** The session ended; unmount the overlay. Fires once per session. */
+  onComposerClose?: (sessionId: number, reason: ComposerCloseReason) => void;
   themeExtensions?: Extension[];
   includeDefaultTheme?: boolean;
   /** Host-provided editor settings (tab size, auto-pair, line numbers,

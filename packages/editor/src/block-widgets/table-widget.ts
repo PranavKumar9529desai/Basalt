@@ -1,5 +1,5 @@
 import type { BlockSource, BlockWidgetSpec } from "./registry";
-import { internalBlockView } from "./registry";
+import { internalBlockCapabilities } from "./registry";
 import { insertRowBelow, updateCellText } from "../tables/rows";
 import { insertColumnRight } from "../tables/columns";
 import { evaluateTableFormulas } from "../tables/formula";
@@ -110,7 +110,7 @@ export const tableBlockSpec: BlockWidgetSpec = {
     wrapper.className = "cm-table-block";
     if (!model) return { el: wrapper };
 
-    const view = internalBlockView(ui);
+    const capabilities = internalBlockCapabilities(ui);
     // The table text is unchanged under DOM reuse, so the block length is a
     // constant; the kernel maps it to the live absolute span.
     const blockLength = source.to - source.from;
@@ -192,7 +192,7 @@ export const tableBlockSpec: BlockWidgetSpec = {
     const table = buildTableElement(
       model,
       ui.host.resolveAsset,
-      view,
+      capabilities,
       wrapper,
       cbs,
     );
@@ -203,7 +203,7 @@ export const tableBlockSpec: BlockWidgetSpec = {
 
     // Live Preview interactive chrome
     if (model.isLive) {
-      buildInteractiveChrome(model, view, container, cbs);
+      buildInteractiveChrome(model, capabilities, container, cbs);
     }
 
     wrapper.appendChild(container);

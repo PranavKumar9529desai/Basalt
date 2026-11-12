@@ -90,5 +90,5 @@ Invalidation is a **StateEffect dispatch**, `invalidateBlockWidgets(view)`, foll
 
 ## Known debt (recorded, not resolved)
 
-- `FrontmatterEditFn` is typed on `EditorView` (`types.ts:76`), and the table's `</>` toggle needs `scrollSnapshot()`. Until both take a sink instead, `internalBlockView(ui)` hands the real view to exactly those two callers. It is excluded from the package barrel and documented at its definition; it is not a sanctioned capability, and the fix is a signature change in `EditorConfig`, not another accessor.
+- Resolved 2026-11-12: `FrontmatterEditFn` now takes `EditorCapabilities`, not `EditorView`, and `internalBlockView` is deleted. The table `</>` toggle consumes the same bundle (`scrollSnapshot()` + `dispatch`). `internalBlockCapabilities(ui)` remains the kernel's two-caller accessor to that bundle (frontmatter panel, table chrome); it is excluded from the package barrel and documented at its definition. A new caller needs a capability added to the one interface, never a second accessor.
 - The drawing spec is registered only when `getDrawingSvg` is configured, because `claim` cannot see the host. Without the capability the block falls through to the embed chip.

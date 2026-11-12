@@ -943,10 +943,13 @@ const noUnregisteredListeners = {
 const FILE_BUDGET_LINES = 500;
 const FILE_BUDGET_LEDGER = new Map([
   // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-098 §4 — queries must not
-  // run against a partially hydrated index). Three unavoidable lines; splitting
-  // this controller is its own change, not a side effect of the widget kernel.
-  ["/features/editor/lib/controller/controller.ts", 1505],
-  ["/shared/commands/editorCommands.tsx", 853],
+  // run against a partially hydrated index). 1505 → 1509: the composer host
+  // handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
+  // its own change, not a side effect of the composer.
+  ["/features/editor/lib/controller/controller.ts", 1510],
+  // 853 → 864: the `editor:insert-task` palette entry for the staged composer
+  // flow (ADR-099 §3). The command table itself is the ledger's standing debt.
+  ["/shared/commands/editorCommands.tsx", 865],
   ["/features/graph/lib/interactions.ts", 610],
   ["/shared/commands/devBenchmarks.ts", 587],
   ["/features/search/components/SearchModal.tsx", 508],

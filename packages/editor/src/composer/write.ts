@@ -1,4 +1,4 @@
-import type { ChangeSpec } from "@codemirror/state";
+import type { ChangeSpec, StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 export interface ComposerChange {
@@ -26,6 +26,9 @@ export interface ComposerWriteSpec {
   postfix?: ComposerPostfix;
   /** Transaction annotation, e.g. `"input.complete"`. */
   userEvent?: string;
+  /** State effects dispatched with the same transaction, so a flow that ends
+   *  on this write closes atomically (one undo step, no second dispatch). */
+  effects?: readonly StateEffect<unknown>[];
 }
 
 /** No space before these: `space` would produce `tag ,` / `tag .` / … */
@@ -90,6 +93,7 @@ export function applyWrite(view: EditorView, spec: ComposerWriteSpec): boolean {
   view.dispatch({
     changes: transactionChanges,
     selection: { anchor },
+    ...(spec.effects ? { effects: spec.effects } : {}),
     ...(spec.userEvent ? { userEvent: spec.userEvent } : {}),
   });
   return true;

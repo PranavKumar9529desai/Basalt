@@ -21,16 +21,18 @@ import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
  */
 const FRESH_TASK_RE = /^\s*(?:[-*]|\d+\.) \[ \]\s*$/;
 
-function freshTaskLineAt(state: EditorState): number | null {
+export function freshTaskLineAt(state: EditorState): number | null {
   const pos = state.selection.main.head;
   const line = state.doc.lineAt(pos);
   if (line.length === 0 || !FRESH_TASK_RE.test(line.text)) return null;
-  if (insideCodeBlock(state, pos)) return null;
+  if (isInsideCodeBlock(state, pos)) return null;
   return line.number;
 }
 
-/** Is `pos` inside a fenced/indented code block? (Checkboxes there are code.) */
-function insideCodeBlock(state: EditorState, pos: number): boolean {
+/** Is `pos` inside a fenced/indented code block? (Checkboxes and task
+ *  signifiers there are code, not tasks — a ```tasks fence included, whose
+ *  rows belong to another file.) */
+export function isInsideCodeBlock(state: EditorState, pos: number): boolean {
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
   while (node) {
     if (node.name.includes("Code")) return true;

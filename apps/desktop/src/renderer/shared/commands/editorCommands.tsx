@@ -37,6 +37,7 @@ import {
   unfoldAll,
 } from "@codemirror/language";
 import { openFind } from "@workspace/editor/find-commands";
+import { openComposerSession, TASK_INSERT_FLOW_ID } from "@workspace/editor";
 import { targetFromWikiLinkNode } from "@workspace/editor/wiki-links";
 import {
   IconBold,
@@ -832,6 +833,17 @@ const editorCommands: EditorCommandDef[] = [
     callback: () => {
       const view = getActiveView();
       if (view && isEditorEditable()) toggleBlockquote(view);
+    },
+  },
+  {
+    id: "editor:insert-task",
+    name: "Insert task with date, priority and repeat",
+    category: "Editor",
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) {
+        openComposerSession(view, TASK_INSERT_FLOW_ID);
+      }
     },
   },
 ];

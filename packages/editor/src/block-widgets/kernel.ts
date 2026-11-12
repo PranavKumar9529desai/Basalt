@@ -33,6 +33,10 @@ import {
   WidgetType,
   type ViewUpdate,
 } from "@codemirror/view";
+import {
+  createEditorCapabilities,
+  type EditorCapabilities,
+} from "../capabilities";
 import { rebuildStats } from "../perf/rebuild-stats";
 import {
   blockWidgetSpecsFacet,
@@ -173,17 +177,19 @@ const blockWidgetKernel = ViewPlugin.fromClass(KernelPlugin);
 
 export { blockWidgetKernel };
 
-/** The editor view bound to a mounted widget — internal, not part of the
- *  public barrel.
+/** The document capabilities of the view a widget is mounted in — internal,
+ *  not part of the public barrel.
  *
- *  Debt: `FrontmatterEditFn` is typed on `EditorView` (types.ts:76) and the
- *  table `</>` toggle snapshots scroll before collapsing (`table-chrome.ts`).
- *  Until those take a change sink, these are the only two callers. Do not add
- *  callers; contributors use `ui.edit` / `ui.reveal` / `ui.measure` /
- *  `ui.lineAt`. */
-export function internalBlockView(ui: BlockUi<unknown>): EditorView {
+ *  Consumption: the frontmatter panel (surgical property edits) and the table
+ *  `</>` toggle (scroll snapshot + collapse). Both need the document, neither
+ *  needs the view, so they receive the same capability bundle the composer
+ *  uses instead of a hole into `EditorView` (ADR-099 §2). Do not add callers;
+ *  contributors use `ui.edit` / `ui.reveal` / `ui.measure` / `ui.lineAt`. */
+export function internalBlockCapabilities(
+  ui: BlockUi<unknown>,
+): EditorCapabilities {
   // Controller is the only implementation of BlockUi (constructed only by
   // this module), so the downcast is checked at its single construction site.
   const controller = ui as Controller;
-  return controller.view;
+  return createEditorCapabilities(controller.view);
 }

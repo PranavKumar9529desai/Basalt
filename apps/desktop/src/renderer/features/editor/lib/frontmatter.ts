@@ -1,4 +1,4 @@
-import type { EditorView } from "@codemirror/view";
+import type { EditorCapabilities } from "@workspace/editor";
 import {
   type FrontmatterModel,
   type FrontmatterValue,
@@ -49,7 +49,7 @@ function serializeFrontmatterValue(value: FrontmatterValue): string {
  * same transaction — no global "active view" indirection.
  */
 function surgicalEdit(
-  view: EditorView,
+  capabilities: EditorCapabilities,
   key: string,
   value?: FrontmatterValue,
   newKey?: string,
@@ -57,30 +57,32 @@ function surgicalEdit(
   // The model comes from the document text, not from a mounted decoration:
   // the properties panel must work even when the frontmatter block is scrolled
   // out of the rendered window.
-  const model = readFrontmatterModel(view);
+  const model = readFrontmatterModel(capabilities);
   if (!model) return;
-  surgicalEditWithModel(view, key, value, newKey, model);
+  surgicalEditWithModel(capabilities, key, value, newKey, model);
 }
 
 /** Parse the top-of-document YAML block without touching the preview window. */
-function readFrontmatterModel(view: EditorView): FrontmatterModel | null {
-  const doc = view.state.doc;
-  if (doc.lines < 2 || doc.line(1).text.trim() !== "---") return null;
-  const last = Math.min(doc.lines, 200);
-  let end = 0;
-  for (let ln = 2; ln <= last; ln++) {
-    const line = doc.line(ln);
+function readFrontmatterModel(
+  capabilities: EditorCapabilities,
+): FrontmatterModel | null {
+  if (capabilities.lineAt(0).text.trim() !== "---") return null;
+  let line = capabilities.lineAt(0);
+  // The closing fence is within the first 200 lines; scanning further is YAML
+  // we would not render as properties anyway.
+  for (let scanned = 1; scanned < 200; scanned++) {
+    const nextFrom = line.to + 1;
+    if (nextFrom > capabilities.length) return null;
+    line = capabilities.lineAt(nextFrom);
     if (line.text.trim() === "---") {
-      end = line.to + 1;
-      break;
+      return parseFrontmatter(capabilities.sliceString(0, line.to + 1));
     }
   }
-  if (!end) return null;
-  return parseFrontmatter(doc.sliceString(0, end));
+  return null;
 }
 
 function surgicalEditWithModel(
-  view: EditorView,
+  capabilities: EditorCapabilities,
   key: string,
   value: FrontmatterValue | undefined,
   newKey: string | undefined,
@@ -90,10 +92,9 @@ function surgicalEditWithModel(
 
   if (value === undefined) {
     if (!entry) return;
-    const doc = view.state.doc;
-    const from = doc.lineAt(entry.keySpan.start).from;
-    const to = doc.lineAt(entry.valueSpan.end).to + 1; // include trailing newline
-    view.dispatch({ changes: { from, to } });
+    const from = capabilities.lineAt(entry.keySpan.start).from;
+    const to = capabilities.lineAt(entry.valueSpan.end).to + 1; // include trailing newline
+    capabilities.dispatch({ changes: { from, to } });
     return;
   }
 
@@ -113,13 +114,13 @@ function surgicalEditWithModel(
       to: entry.valueSpan.end,
       insert: serialized,
     });
-    view.dispatch({ changes });
+    capabilities.dispatch({ changes });
     return;
   }
 
   if (!model.blockSpan) {
     // No block yet — create one so the properties panel can add from scratch.
-    view.dispatch({
+    capabilities.dispatch({
       changes: {
         from: 0,
         insert: `---\n${newKey ?? key}: ${serialized}\n---\n\n`,
@@ -127,7 +128,7 @@ function surgicalEditWithModel(
     });
     return;
   }
-  view.dispatch({
+  capabilities.dispatch({
     changes: {
       from: model.blockSpan.end,
       insert: `${newKey ?? key}: ${serialized}\n`,
@@ -135,16 +136,16 @@ function surgicalEditWithModel(
   });
 }
 
-/** Edit a property on the given editor view (injected into `packages/editor`
- * as `EditorConfig.editFrontmatter`). `value` undefined removes the property;
+/** Edit a property on the given editor (injected into `packages/editor` as
+ * `EditorConfig.editFrontmatter`). `value` undefined removes the property;
  * `newKey` renames an existing key. The editor model re-parses synchronously
  * in the same transaction, so the panel/inline widget re-render with the new
  * value — no raw-YAML flash (ADR-015 rule 2). */
 export function editFrontmatter(
-  view: EditorView,
+  capabilities: EditorCapabilities,
   key: string,
   value?: FrontmatterValue,
   newKey?: string,
 ): void {
-  surgicalEdit(view, key, value, newKey);
+  surgicalEdit(capabilities, key, value, newKey);
 }

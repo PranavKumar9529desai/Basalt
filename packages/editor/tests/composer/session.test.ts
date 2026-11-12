@@ -1,0 +1,304 @@
+/**
+ * Composer session behavior (ADR-099 §1–§5): cascade order, eager vs staged
+ * commits, single-slot arbitration, and the terminate conditions.
+ *
+ * Deliberately not covered here: anchor pixels. jsdom has no layout, so
+ * `coordsAtPos` correctness is verified in the running app, not by unit test
+ * (ADR-099 Consequences).
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { history, undo } from "@codemirror/commands";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { ensureSyntaxTree } from "@codemirror/language";
+import { EditorState, type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import {
+  composerSessionField,
+  openComposerSession,
+  type ComposerSession,
+} from "../../src/composer/session";
+import { composerExtension } from "../../src/composer/plugin";
+import { TASK_INSERT_FLOW_ID } from "../../src/composer/flows";
+import type {
+  ComposerCloseReason,
+  ComposerResolve,
+  ComposerStepRequest,
+} from "../../src/composer/types";
+import { editorCapabilitiesExtension } from "../../src/capabilities";
+
+// jsdom lacks Range layout; CodeMirror's measure pass calls getClientRects.
+if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+}
+
+interface Published {
+  request: ComposerStepRequest;
+  resolve: ComposerResolve;
+}
+
+interface Harness {
+  view: EditorView;
+  published: Published[];
+  closed: Array<{ id: number; reason: ComposerCloseReason }>;
+  session(): ComposerSession | null;
+  doc(): string;
+  latest(): Published;
+}
+
+function harness(
+  doc: string,
+  caret = doc.length,
+  extensions: Extension[] = [],
+): Harness {
+  const published: Published[] = [];
+  const closed: Array<{ id: number; reason: ComposerCloseReason }> = [];
+  const view = new EditorView({
+    state: EditorState.create({
+      doc,
+      selection: { anchor: caret },
+      extensions: [
+        history(),
+        editorCapabilitiesExtension,
+        ...extensions,
+        composerExtension({
+          onComposerStep: (request, resolve) =>
+            published.push({ request, resolve }),
+          onComposerClose: (id, reason) => closed.push({ id, reason }),
+        }),
+      ],
+    }),
+  });
+  return {
+    view,
+    published,
+    closed,
+    session: () =>
+      view.state.field(composerSessionField, false)?.session ?? null,
+    doc: () => view.state.doc.toString(),
+    latest: () => published[published.length - 1]!,
+  };
+}
+
+const live: Harness[] = [];
+
+function open(
+  doc: string,
+  caret?: number,
+  flowId?: string,
+): Harness {
+  const h = harness(doc, caret);
+  live.push(h);
+  expect(openComposerSession(h.view, flowId)).toBe(true);
+  return h;
+}
+
+afterEach(() => {
+  for (const h of live.splice(0)) h.view.destroy();
+  vi.useRealTimers();
+});
+
+describe("task metadata cascade (eager)", () => {
+  it("opens on the due step and writes each pick immediately", () => {
+    const h = open("- [ ] Ship");
+    expect(h.latest().request.step.id).toBe("due");
+    expect(h.latest().request.step.surface).toBe("calendar");
+    expect(h.latest().request.policy).toBe("eager");
+
+    h.latest().resolve("2026-11-12");
+    expect(h.doc()).toBe("- [ ] Ship 📅2026-11-12");
+    expect(h.latest().request.step.id).toBe("priority");
+
+    h.latest().resolve("high");
+    expect(h.doc()).toBe("- [ ] Ship 📅2026-11-12 ⏫");
+    expect(h.latest().request.step.id).toBe("recurrence");
+
+    h.latest().resolve("every-week");
+    expect(h.doc()).toBe("- [ ] Ship 📅2026-11-12 ⏫ 🔁every week");
+    expect(h.session()).toBeNull();
+    expect(h.closed).toEqual([{ id: 1, reason: "resolved" }]);
+  });
+
+  it("skips a step the line already satisfies", () => {
+    const h = open("- [ ] Ship 📅2024-01-07");
+    expect(h.latest().request.step.id).toBe("priority");
+  });
+
+  it("ignores an unknown calendar value", () => {
+    const h = open("- [ ] Ship");
+    h.latest().resolve("none");
+    expect(h.doc()).toBe("- [ ] Ship");
+    expect(h.session()?.step.id).toBe("due");
+  });
+
+  it("leaves earlier picks in place when cancelled", () => {
+    const h = open("- [ ] Ship");
+    h.latest().resolve("2026-11-12");
+    h.latest().resolve(null);
+
+    expect(h.doc()).toBe("- [ ] Ship 📅2026-11-12");
+    expect(h.session()).toBeNull();
+    expect(h.closed.at(-1)).toMatchObject({ reason: "cancel" });
+  });
+
+  it("accepts a priority skip and continues", () => {
+    const h = open("- [ ] Ship 📅2024-01-07");
+    h.latest().resolve("none");
+    expect(h.doc()).toBe("- [ ] Ship 📅2024-01-07");
+    expect(h.latest().request.step.id).toBe("recurrence");
+  });
+
+  it("closes when the caret leaves the anchor line", () => {
+    const h = open("- [ ] Ship\nsecond line", "- [ ] Ship".length);
+    h.view.dispatch({ selection: { anchor: h.doc().length } });
+    expect(h.session()).toBeNull();
+    expect(h.closed.at(-1)?.reason).toBe("invalid");
+  });
+
+  it("keeps the anchor at the live line end while the user types", () => {
+    const h = open("- [ ] Ship", "- [ ] Ship".length);
+    h.view.dispatch({
+      changes: { from: 5, insert: " the release" },
+      selection: { anchor: 17 },
+    });
+    const anchor = h.session()?.anchor;
+    expect(h.session()?.step.id).toBe("due");
+    expect(anchor?.to).toBe(h.doc().length);
+  });
+
+  it("does not open when the line already answers every step", () => {
+    const h = harness("- [ ] Ship 📅2024-01-07 ⏫ 🔁every week");
+    live.push(h);
+    expect(openComposerSession(h.view)).toBe(false);
+    expect(h.published).toHaveLength(0);
+  });
+
+  it("refuses to open inside a rendered query fence", () => {
+    const doc = "```tasks\n- [ ] foreign row\n```";
+    const caret = doc.indexOf("foreign");
+    const h = harness(doc, caret, [markdown({ base: markdownLanguage })]);
+    live.push(h);
+    ensureSyntaxTree(h.view.state, doc.length);
+    expect(openComposerSession(h.view)).toBe(false);
+    expect(h.published).toHaveLength(0);
+  });
+});
+
+describe("quick capture (staged)", () => {
+  it("writes the whole draft in one undo step on the last pick", () => {
+    const h = open("", 0, TASK_INSERT_FLOW_ID);
+    expect(h.latest().request.policy).toBe("staged");
+    expect(h.doc()).toBe("");
+
+    h.latest().resolve("2026-11-12");
+    expect(h.doc()).toBe("");
+    expect(h.latest().request.draft).toEqual(["2026-11-12"]);
+
+    h.latest().resolve("high");
+    expect(h.doc()).toBe("");
+
+    h.latest().resolve("every-week");
+    const committed = "- [ ] 📅2026-11-12 ⏫ 🔁every week";
+    expect(h.doc()).toBe(committed);
+    expect(h.view.state.selection.main.head).toBe("- [ ] ".length);
+    expect(h.session()).toBeNull();
+
+    undo(h.view);
+    expect(h.doc()).toBe("");
+  });
+
+  it("rolls the draft back on cancel", () => {
+    const h = open("", 0, TASK_INSERT_FLOW_ID);
+    h.latest().resolve("2026-11-12");
+    h.latest().resolve(null);
+    expect(h.doc()).toBe("");
+    expect(h.closed.at(-1)?.reason).toBe("cancel");
+  });
+
+  it("appends below an occupied line", () => {
+    const h = open("Buy milk", 8, TASK_INSERT_FLOW_ID);
+    h.latest().resolve("2026-11-12");
+    h.latest().resolve("none");
+    h.latest().resolve("none");
+    expect(h.doc()).toBe("Buy milk\n- [ ] 📅2026-11-12");
+  });
+});
+
+describe("single slot app-wide", () => {
+  it("replaces an eager session in another editor", () => {
+    const first = open("- [ ] First");
+    const second = harness("- [ ] Second");
+    live.push(second);
+
+    expect(openComposerSession(second.view)).toBe(true);
+    expect(first.session()).toBeNull();
+    expect(first.closed.at(-1)?.reason).toBe("replaced");
+    expect(second.session()?.step.id).toBe("due");
+  });
+
+  it("rejects a new open while a staged draft is non-empty", () => {
+    const first = open("", 0, TASK_INSERT_FLOW_ID);
+    first.latest().resolve("2026-11-12");
+
+    const second = harness("- [ ] Second");
+    live.push(second);
+    expect(openComposerSession(second.view)).toBe(false);
+    expect(second.session()).toBeNull();
+    expect(first.session()?.draft).toHaveLength(1);
+  });
+
+  it("re-renders the step after a stale resolve is ignored", () => {
+    const h = open("- [ ] Ship");
+    const due = h.latest();
+    due.resolve("2026-11-12");
+    const priority = h.latest();
+    expect(priority.request.step.id).toBe("priority");
+
+    // A late click on the date step must not write a second date.
+    due.resolve("2026-11-13");
+    expect(h.doc()).toBe("- [ ] Ship 📅2026-11-12");
+    expect(h.latest().request.step.id).toBe("priority");
+  });
+});
+
+describe("fresh-task trigger", () => {
+  it("opens the cascade when a checkbox line becomes fresh", () => {
+    vi.useFakeTimers();
+    const h = harness("");
+    live.push(h);
+
+    h.view.dispatch({
+      changes: { from: 0, insert: "- [ ]" },
+      selection: { anchor: 5 },
+    });
+    vi.runAllTimers();
+
+    expect(h.published).toHaveLength(1);
+    expect(h.latest().request.step.id).toBe("due");
+  });
+
+  it("does not reopen after Escape until the caret leaves the line", () => {
+    vi.useFakeTimers();
+    const h = harness("");
+    live.push(h);
+
+    h.view.dispatch({
+      changes: { from: 0, insert: "- [ ]" },
+      selection: { anchor: 5 },
+    });
+    vi.runAllTimers();
+    h.latest().resolve(null);
+    expect(h.session()).toBeNull();
+
+    // Typing a description, then deleting it, leaves the line fresh again.
+    h.view.dispatch({
+      changes: { from: 5, insert: "x" },
+      selection: { anchor: 6 },
+    });
+    h.view.dispatch({
+      changes: { from: 5, to: 6 },
+      selection: { anchor: 5 },
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(1);
+  });
+});

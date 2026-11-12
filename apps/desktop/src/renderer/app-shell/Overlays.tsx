@@ -16,7 +16,9 @@ import { useTemplatePickerStore } from "../features/templates";
 import { useTaskModalStore } from "../features/tasks";
 import {
   editorControllerRegistry,
+  getComposerStep,
   getPendingPasteAs,
+  subscribeComposerStep,
   subscribePasteAsPicker,
   useLightboxStore,
 } from "../features/editor";
@@ -83,6 +85,11 @@ const CreateTaskModal = lazy(() =>
 const PasteAsPicker = lazy(() =>
   import("../features/editor/components/PasteAsPicker").then((m) => ({
     default: m.PasteAsPicker,
+  })),
+);
+const ComposerOverlay = lazy(() =>
+  import("../features/editor/components/ComposerOverlay").then((m) => ({
+    default: m.ComposerOverlay,
   })),
 );
 const ThemePickerModal = lazy(() =>
@@ -174,6 +181,9 @@ export function Overlays({
   const [hasPasteAs, setHasPasteAs] = useState(() =>
     Boolean(getPendingPasteAs()),
   );
+  const [hasComposerStep, setHasComposerStep] = useState(() =>
+    Boolean(getComposerStep()),
+  );
   const isLightboxOpen = useLightboxStore((s) => s.isOpen);
   const lightboxItems = useLightboxStore((s) => s.items);
   const lightboxIndex = useLightboxStore((s) => s.activeIndex);
@@ -184,6 +194,12 @@ export function Overlays({
   useEffect(() => {
     return subscribePasteAsPicker(() => {
       setHasPasteAs(Boolean(getPendingPasteAs()));
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeComposerStep(() => {
+      setHasComposerStep(Boolean(getComposerStep()));
     });
   }, []);
 
@@ -285,6 +301,7 @@ export function Overlays({
           <CreateTaskModal getActivePath={taskModal.getActivePath} />
         )}
         {hasPasteAs && <PasteAsPicker />}
+        {hasComposerStep && <ComposerOverlay />}
         {isThemePickerOpen && <ThemePickerModal />}
         {isFileRecoveryOpen && (
           <FileRecoveryModal

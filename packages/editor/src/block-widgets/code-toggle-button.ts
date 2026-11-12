@@ -1,4 +1,5 @@
 import { EditorView } from "@codemirror/view";
+import type { EditorCapabilities } from "../capabilities";
 
 export interface CodeToggleButtonOptions {
   className?: string;
@@ -24,8 +25,8 @@ export interface CodeToggleButtonOptions {
  * backdrop blur overlay, used across Tables, Asset Embeds, and DQL widgets.
  */
 export function createCodeToggleButton(
-  view: EditorView,
-  onToggle: (view: EditorView) => void,
+  capabilities: EditorCapabilities,
+  onToggle: (capabilities: EditorCapabilities) => void,
   options?: CodeToggleButtonOptions,
 ): HTMLButtonElement {
   const btn = document.createElement("button");
@@ -44,17 +45,17 @@ export function createCodeToggleButton(
       // Snapshot BEFORE the collapse: the widget block is still the fold
       // anchor here, so the anchor line survives the collapse as the raw
       // block's first line and CM re-glues the fold to it.
-      const snapshot = view.scrollSnapshot();
-      onToggle(view);
+      const snapshot = capabilities.scrollSnapshot();
+      onToggle(capabilities);
       // Replay after the collapse so CodeMirror restores the fold to its
       // pre-click anchor; the browser's near-bottom clamp already ran during
       // the collapse dispatch, so this either pins the exact position or the
       // true content floor (nothing below) limits it.
-      view.dispatch({ effects: snapshot });
+      capabilities.dispatch({ effects: snapshot });
     } else {
-      onToggle(view);
+      onToggle(capabilities);
     }
-    view.focus();
+    capabilities.focus();
   });
 
   return btn;

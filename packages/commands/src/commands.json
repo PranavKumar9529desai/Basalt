@@ -544,6 +544,11 @@
     "category": "Format"
   },
   {
+    "id": "editor:insert-task",
+    "name": "Insert task with date, priority and repeat",
+    "category": "Editor"
+  },
+  {
     "id": "export:note",
     "name": "Export as PDF",
     "category": "File",

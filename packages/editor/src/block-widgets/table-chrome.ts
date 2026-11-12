@@ -1,4 +1,4 @@
-import { EditorView } from "@codemirror/view";
+import type { EditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { setTableRawMode } from "./table-state";
 import type { TableBlockModel } from "../tables/model";
@@ -55,18 +55,18 @@ function appendEdgeStrip(
  */
 export function buildInteractiveChrome(
   model: TableBlockModel,
-  view: EditorView | undefined,
+  capabilities: EditorCapabilities | undefined,
   container: HTMLElement,
   cbs: TableRenderCallbacks,
 ): void {
   // 1. Code toggle button (Live Preview only)
-  if (model.isLive && view) {
+  if (model.isLive && capabilities) {
     const codeBtn = createCodeToggleButton(
-      view,
-      (v) => {
-        const lineFrom = v.state.doc.lineAt(model.from).from;
-        const lineTo = v.state.doc.lineAt(model.to).to;
-        v.dispatch({
+      capabilities,
+      (cap) => {
+        const lineFrom = cap.lineAt(model.from).from;
+        const lineTo = cap.lineAt(model.to).to;
+        cap.dispatch({
           effects: setTableRawMode.of({ from: lineFrom, to: lineTo }),
           selection: { anchor: model.from },
         });

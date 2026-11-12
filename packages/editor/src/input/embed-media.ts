@@ -19,6 +19,7 @@ import {
   scanEmbedWikiLinks,
   type EmbedDimensions,
 } from "./embed-utils";
+import { createEditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
 import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
 import { createBoundedCache } from "../block-widgets/cache";
@@ -246,14 +247,17 @@ export class EmbedMediaWidget extends WidgetType {
     wrapper.dataset.embedTarget = this.target;
 
     if (this.isLive && this.from !== undefined && this.to !== undefined) {
-      const codeBtn = createCodeToggleButton(view, (v) => {
-        const from = this.from ?? 0;
-        const to = this.to ?? from;
-        v.dispatch({
-          effects: setEmbedRawMode.of({ from, to }),
-          selection: { anchor: from },
-        });
-      });
+      const codeBtn = createCodeToggleButton(
+        createEditorCapabilities(view),
+        (capabilities) => {
+          const from = this.from ?? 0;
+          const to = this.to ?? from;
+          capabilities.dispatch({
+            effects: setEmbedRawMode.of({ from, to }),
+            selection: { anchor: from },
+          });
+        },
+      );
       wrapper.appendChild(codeBtn);
     }
 

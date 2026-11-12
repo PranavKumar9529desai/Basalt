@@ -34,6 +34,18 @@ export {
   readingModeExtras,
 } from "./editor";
 export { openFind } from "./search/find-commands";
+export type { EditorCapabilities } from "./capabilities";
+export type {
+  ComposerOption,
+  ComposerResolve,
+  ComposerStep,
+  ComposerStepRequest,
+} from "./composer/types";
+export {
+  TASK_INSERT_FLOW_ID,
+  TASK_METADATA_FLOW_ID,
+} from "./composer/flows";
+export { openComposerSession } from "./composer/session";
 export type { LinkHoverTarget } from "./types";
 export { linkHoverPlugin } from "./syntax/link-hover-plugin";
 

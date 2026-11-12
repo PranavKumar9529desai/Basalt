@@ -8,7 +8,7 @@ import type {
 import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
 import { isNullValue } from "./utils";
-import { internalBlockView, type BlockUi } from "../block-widgets/registry";
+import { internalBlockCapabilities, type BlockUi } from "../block-widgets/registry";
 
 /** Render `text`, tinting the first query match like the editor completion. */
 function appendMatchedSuggestion(
@@ -36,7 +36,7 @@ function appendMatchedSuggestion(
  * re-renders.
  */
 class FrontmatterPanel {
-  private readonly view;
+  private readonly capabilities;
 
   constructor(
     readonly model: FrontmatterModel,
@@ -44,7 +44,7 @@ class FrontmatterPanel {
     readonly fetch: FrontmatterFetch | undefined,
     ui: BlockUi<unknown>,
   ) {
-    this.view = internalBlockView(ui);
+    this.capabilities = internalBlockCapabilities(ui);
   }
 
   /** Dispatch a surgical span edit through the owning view. */
@@ -53,7 +53,7 @@ class FrontmatterPanel {
     value?: FrontmatterValue,
     newKey?: string,
   ): void {
-    this.edit?.(this.view, key, value, newKey);
+    this.edit?.(this.capabilities, key, value, newKey);
   }
 
   element(): HTMLElement {
