@@ -11,7 +11,7 @@
  *     manifest order, consumed by both `editor.ts` and the test helper.
  */
 import { describe, expect, it } from "vitest";
-import { parseMarkdown } from "../_helpers";
+import { collectNodeNames, parseMarkdown } from "../_helpers";
 import {
   basaltSyntaxManifests,
   createBasaltGrammar,
@@ -22,13 +22,7 @@ import { allFencedBlockTags } from "../../src/syntax/fenced-blocks";
 function nodeNames(
   tree: ReturnType<typeof parseMarkdown>["tree"],
 ): Set<string> {
-  const found = new Set<string>();
-  tree.iterate({
-    enter(node) {
-      found.add(node.name);
-    },
-  });
-  return found;
+  return new Set(collectNodeNames(tree));
 }
 
 describe("syntax registry — coverage contract", () => {

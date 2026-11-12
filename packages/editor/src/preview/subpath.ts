@@ -6,6 +6,7 @@
  * blocks match a trailing `^id` token (Obsidian's block-id syntax).
  */
 import type { EditorState } from "@codemirror/state";
+import { isHighlightOnlyUnderline } from "../syntax/setext-guard";
 
 function normalizeHeading(text: string): string {
   return text
@@ -42,7 +43,8 @@ export function findSubpathOffset(
     if (
       ln < state.doc.lines &&
       line.text.trim() &&
-      /^\s{0,3}(=+|-+)\s*$/.test(state.doc.line(ln + 1).text)
+      /^\s{0,3}(=+|-+)\s*$/.test(state.doc.line(ln + 1).text) &&
+      !isHighlightOnlyUnderline(state.doc.line(ln + 1).text)
     ) {
       if (normalizeHeading(line.text) === wanted) return line.from;
     }

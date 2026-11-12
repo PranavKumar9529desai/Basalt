@@ -137,3 +137,14 @@ export function parseMarkdown(
 
   return { state, tree, doc: cleanDoc };
 }
+
+/** Every node name in `tree`, in traversal order (duplicates kept). */
+export function collectNodeNames(tree: Tree): string[] {
+  const names: string[] = [];
+  tree.iterate({
+    enter(node) {
+      names.push(node.name);
+    },
+  });
+  return names;
+}

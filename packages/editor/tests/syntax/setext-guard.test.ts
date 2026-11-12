@@ -1,32 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { parseMarkdown } from "../_helpers";
+import { collectNodeNames, parseMarkdown } from "../_helpers";
 
-function nodeNames(doc: string): string[] {
-  const { tree } = parseMarkdown(doc, { pipes: false });
-  const names: string[] = [];
-  tree.iterate({
-    enter(node) {
-      names.push(node.name);
-    },
-  });
-  return names;
+function namesOf(doc: string): string[] {
+  return collectNodeNames(parseMarkdown(doc, { pipes: false }).tree);
 }
 
 describe("setext guard — a line of exactly == is never a heading underline", () => {
   it("keeps the paragraph a stranded == would have promoted", () => {
-    const names = nodeNames("hello\n==");
+    const names = namesOf("hello\n==");
     expect(names).not.toContain("SetextHeading1");
     expect(names).toContain("Paragraph");
   });
 
   it("keeps the highlight and the paragraph for a colorized highlight", () => {
-    const names = nodeNames("==🟡new==\n==");
+    const names = namesOf("==🟡new==\n==");
     expect(names).not.toContain("SetextHeading1");
     expect(names).toContain("Highlight");
   });
 
   it("keeps the paragraph when the closing pair is still on its own line", () => {
-    const names = nodeNames("==🟡new\n==");
+    const names = namesOf("==🟡new\n==");
     expect(names).not.toContain("SetextHeading1");
     expect(names).toContain("Paragraph");
   });
@@ -45,19 +38,24 @@ describe("setext guard — a line of exactly == is never a heading underline", (
   });
 
   it("allows trailing spaces after the pair", () => {
-    expect(nodeNames("hello\n==  ")).not.toContain("SetextHeading1");
+    expect(namesOf("hello\n==  ")).not.toContain("SetextHeading1");
   });
 
   it("keeps real setext underlines", () => {
-    expect(nodeNames("hello\n=")).toContain("SetextHeading1");
-    expect(nodeNames("hello\n===")).toContain("SetextHeading1");
-    expect(nodeNames("hello\n--")).toContain("SetextHeading2");
+    expect(namesOf("hello\n=")).toContain("SetextHeading1");
+    expect(namesOf("hello\n===")).toContain("SetextHeading1");
+    expect(namesOf("hello\n--")).toContain("SetextHeading2");
     // The built-in HR/setext precedence must survive the guard.
-    expect(nodeNames("hello\n---")).toContain("SetextHeading2");
+    expect(namesOf("hello\n---")).toContain("SetextHeading2");
+  });
+
+  it("keeps a later === underline in the same paragraph", () => {
+    const names = namesOf("para\n==\nmore\n===");
+    expect(names).toContain("SetextHeading1");
   });
 
   it("still separates paragraphs on a blank line", () => {
-    const names = nodeNames("hello\n\n==");
+    const names = namesOf("hello\n\n==");
     expect(names).not.toContain("SetextHeading1");
     expect(names.filter((name) => name === "Paragraph")).toHaveLength(2);
   });

@@ -19,6 +19,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import type { DecorationSet } from "@codemirror/view";
 import type { Tree } from "@lezer/common";
+import { collectNodeNames } from "../_helpers/parse-markdown";
 import {
   blockWidgetSpecsFacet,
   defineBlockWidget,
@@ -75,13 +76,7 @@ function treeOf(state: EditorState): Tree {
 }
 
 function nodeNames(tree: Tree): Set<string> {
-  const found = new Set<string>();
-  tree.iterate({
-    enter(node) {
-      found.add(node.type.name);
-    },
-  });
-  return found;
+  return new Set(collectNodeNames(tree));
 }
 
 /** Spec ids of the block widgets a build emitted, in document order. */

@@ -23,7 +23,7 @@ import {
   foldKeymap,
   indentOnInput,
 } from "@codemirror/language";
-import { EditorState, type Extension } from "@codemirror/state";
+import { EditorState, Prec, type Extension } from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -247,10 +247,6 @@ export function createEditorExtensionGroups(
         base: markdownLanguage,
         codeLanguages: matchCodeLanguage,
         extensions: createBasaltGrammar(),
-        // `markdownKeymap` is listed explicitly in the ordered keymap below;
-        // its automatic Prec.high install would outrank that list (and the
-        // closing-run Enter binding) for Enter.
-        addKeymap: false,
       }),
       ...themeStack,
       EditorView.lineWrapping,
@@ -295,6 +291,11 @@ export function createEditorExtensionGroups(
       taskListPlugin,
       keyRepeatCoalescingExtension,
       delimiterEngineExtension,
+      // Commits an auto-inserted closing run on the current line. Highest
+      // precedence because the language support installs its own Prec.high
+      // `markdownKeymap` for Enter; this binding declines outside its narrow
+      // condition, so it costs the other Enter handlers nothing.
+      Prec.highest(keymap.of(closingDelimiterEnterKeymap)),
       editorSettingsCompartment.of(editorSettingsExtensions(settings)),
       bracketMatching(),
       indentOnInput(),
@@ -306,18 +307,16 @@ export function createEditorExtensionGroups(
       // 3. Outliner list operations (outlinerKeymap: Tab/Shift-Tab/Mod-Shift-Arrows/Alt-Arrows/Mod-Enter in lists)
       // 4. Multi-character markdown pair deletion (markdownPairDeletionKeymap: Backspace in **|**, ~~|~~, ==|==)
       // 5. Paired bracket deletion (closeBracketsKeymap)
-      // 6. Enter before an auto-inserted closing run (closingDelimiterEnterKeymap: ==word|==)
-      // 7. Undo/redo history (historyKeymap)
-      // 8. Markdown list continuation and deletion (markdownKeymap)
-      // 9. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
-      // 10. Tab/Shift-Tab indentation outside tables (indentWithTab)
+      // 6. Undo/redo history (historyKeymap)
+      // 7. Markdown list continuation and deletion (markdownKeymap)
+      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
+      // 9. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
         ...tableNavigationKeymap,
         ...outlinerKeymap,
         ...markdownPairDeletionKeymap,
         ...closeBracketsKeymap,
-        ...closingDelimiterEnterKeymap,
         ...historyKeymap,
         ...markdownKeymap,
         ...defaultKeymap,

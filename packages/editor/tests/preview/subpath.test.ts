@@ -22,6 +22,11 @@ describe("findSubpathOffset", () => {
     );
   });
 
+  it("does not resolve a lone == line as a heading", () => {
+    const state = createEditorState(["==word==", "=="].join("\n"));
+    expect(findSubpathOffset(state, "#==word==")).toBeNull();
+  });
+
   it("resolves a block id", () => {
     const state = createEditorState(DOC);
     expect(findSubpathOffset(state, "#^block-1")).toBe(state.doc.line(5).from);

@@ -1,5 +1,8 @@
-import type { EditorState } from "@codemirror/state";
-import type { KeyBinding } from "@codemirror/view";
+import type { EditorState, StateCommand } from "@codemirror/state";
+import type { EditorView, KeyBinding } from "@codemirror/view";
+import { insertNewlineAndIndent } from "@codemirror/commands";
+import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
 
 /**
@@ -8,6 +11,10 @@ import { insertNewlineContinueMarkup } from "@codemirror/lang-markdown";
  * closeBrackets pairs. Enter with the caret in front of one must end the line
  * after it: splitting there strands the pair on the next line, and a stranded
  * `==` is a setext underline that turns the paragraph above into a heading.
+ *
+ * The list is deliberately its own table: the auto-pair sources
+ * (`input/delimiter-engine.ts`, `input/markdown-pair-deletion.ts`) describe
+ * editing pairs, not "what may follow a caret at end of line".
  */
 const CLOSING_RUNS: Record<string, true> = {
   "==": true,
@@ -27,6 +34,16 @@ const CLOSING_RUNS: Record<string, true> = {
   "'": true,
 };
 
+/** A caret inside a table row belongs to table cell navigation. */
+function insideTable(state: EditorState, head: number): boolean {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(head, -1);
+  while (node) {
+    if (node.name === "Table") return true;
+    node = node.parent;
+  }
+  return false;
+}
+
 /** End of the line when it holds nothing but a closing run after `head`. */
 function closingRunEnd(state: EditorState, head: number): number | null {
   const line = state.doc.lineAt(head);
@@ -34,6 +51,33 @@ function closingRunEnd(state: EditorState, head: number): number | null {
   return Object.prototype.hasOwnProperty.call(CLOSING_RUNS, rest)
     ? line.to
     : null;
+}
+
+/**
+ * Run `command` as if the caret sat at `at` (the line end), then apply its
+ * change to the live state. The command builds its transaction from the
+ * shifted state, so that transaction cannot be dispatched as-is.
+ */
+function runFromLineEnd(
+  view: EditorView,
+  at: number,
+  command: StateCommand,
+): boolean {
+  const shifted = view.state.update({ selection: { anchor: at } }).state;
+  let ran = false;
+  command({
+    state: shifted,
+    dispatch: (tr) => {
+      ran = true;
+      view.dispatch({
+        changes: tr.changes,
+        selection: tr.newSelection,
+        scrollIntoView: true,
+        userEvent: "input",
+      });
+    },
+  });
+  return ran;
 }
 
 export const closingDelimiterEnterKeymap: KeyBinding[] = [
@@ -45,35 +89,15 @@ export const closingDelimiterEnterKeymap: KeyBinding[] = [
       if (state.selection.ranges.length !== 1) return false;
       const range = state.selection.main;
       if (!range.empty) return false;
+      if (insideTable(state, range.head)) return false;
       const at = closingRunEnd(state, range.head);
       if (at === null) return false;
 
       // Continue lists and blockquotes from the line end, exactly as Enter
-      // does there. The command declines outside a markdown block (code,
-      // HTML), where a plain newline is the whole job. Its transaction starts
-      // from the shifted state, so rebuild it against the live one.
-      const shifted = state.update({ selection: { anchor: at } }).state;
-      let moved = false;
-      insertNewlineContinueMarkup({
-        state: shifted,
-        dispatch: (tr) => {
-          moved = true;
-          view.dispatch({
-            changes: tr.changes,
-            selection: tr.newSelection,
-            scrollIntoView: true,
-            userEvent: "input",
-          });
-        },
-      });
-      if (moved) return true;
-      view.dispatch({
-        changes: { from: at, insert: state.lineBreak },
-        selection: { anchor: at + state.lineBreak.length },
-        scrollIntoView: true,
-        userEvent: "input",
-      });
-      return true;
+      // does there. Inside code/HTML it declines, and the default newline
+      // command (indentation, brace handling) takes over from the same point.
+      if (runFromLineEnd(view, at, insertNewlineContinueMarkup)) return true;
+      return runFromLineEnd(view, at, insertNewlineAndIndent);
     },
   },
 ];

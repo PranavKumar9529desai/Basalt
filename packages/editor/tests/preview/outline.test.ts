@@ -22,6 +22,11 @@ describe("collectNoteOutline", () => {
     expect(outline.blocks).toEqual(["block-1"]);
   });
 
+  it("does not treat a lone == line as a heading underline", () => {
+    const outline = collectNoteOutline(["==word==", "==", "", "Real", "===="].join("\n"));
+    expect(outline.headings).toEqual(["Real"]);
+  });
+
   it("ignores indented code and inline carets", () => {
     const outline = collectNoteOutline(
       ["    # not a heading", "E = mc^2", "text ^not-a-block more"].join("\n"),

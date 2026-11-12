@@ -5,6 +5,8 @@
  * completion only needs the target note's headings/blocks, and the host
  * already reads that note's text.
  */
+import { isHighlightOnlyUnderline } from "../syntax/setext-guard";
+
 export interface NoteOutline {
   headings: string[];
   blocks: string[];
@@ -23,7 +25,8 @@ export function collectNoteOutline(text: string): NoteOutline {
     } else if (
       line.trim() &&
       i + 1 < lines.length &&
-      /^\s{0,3}(=+|-+)\s*$/.test(lines[i + 1])
+      /^\s{0,3}(=+|-+)\s*$/.test(lines[i + 1]) &&
+      !isHighlightOnlyUnderline(lines[i + 1])
     ) {
       headings.push(line.trim());
     }

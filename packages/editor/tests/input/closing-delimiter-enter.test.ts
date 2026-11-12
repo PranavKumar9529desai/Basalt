@@ -22,6 +22,12 @@ describe("Enter before an auto-inserted closing run", () => {
     expect(view.state.doc.toString()).toBe("**bold**\n");
   });
 
+  it("ends the line after a stranded ]]", () => {
+    const { view } = buildKeymapEditor("[[word]]", 6);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("[[word]]\n");
+  });
+
   it("continues a list item", () => {
     const { view } = buildKeymapEditor("- ==word==", 8);
     expect(dispatchKeyEvent(view, "Enter")).toBe(true);
@@ -44,6 +50,13 @@ describe("Enter before an auto-inserted closing run", () => {
     const { view } = buildKeymapEditor("==word==", 7);
     dispatchKeyEvent(view, "Enter");
     expect(view.state.doc.toString()).toBe("==word=\n=");
+  });
+
+  it("leaves a table row to cell navigation", () => {
+    const doc = ["| a | b |", "|---|---|", "| x | ==word=="].join("\n");
+    const { view } = buildKeymapEditor(doc, doc.length - 2);
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe(`${doc}\n|  |`);
   });
 
   it("declines a non-empty selection", () => {
