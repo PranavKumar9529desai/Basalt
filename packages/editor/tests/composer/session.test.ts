@@ -473,6 +473,20 @@ describe("fresh-task trigger", () => {
     expect(h.published).toHaveLength(0);
   });
 
+  it("ignores a fresh checkbox inserted by a completion (not typed)", () => {
+    vi.useFakeTimers();
+    const h = harness("");
+    live.push(h);
+
+    h.view.dispatch({
+      changes: { from: 0, insert: "- [ ]" },
+      selection: { anchor: 5 },
+      userEvent: "input.complete",
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(0);
+  });
+
   it("does not reopen after Escape until the caret leaves the line", () => {
     vi.useFakeTimers();
     const h = harness("");

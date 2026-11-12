@@ -232,7 +232,9 @@ export const delimiterEngineExtension: Extension = Prec.high(
     if (
       (text === "*" && doc.sliceString(from, from + 2) === "**") ||
       (text === "_" && doc.sliceString(from, from + 2) === "__") ||
-      (text === "=" && doc.sliceString(from, from + 2) === "==")
+      (text === "=" &&
+        doc.sliceString(from, from + 2) === "==" &&
+        !isHighlightBlockedAt(state, from))
     ) {
       view.dispatch({
         selection: EditorSelection.cursor(from + 2),

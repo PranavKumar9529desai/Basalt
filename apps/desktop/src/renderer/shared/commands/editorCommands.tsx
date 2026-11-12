@@ -37,7 +37,11 @@ import {
   unfoldAll,
 } from "@codemirror/language";
 import { openFind } from "@workspace/editor/find-commands";
-import { openComposerSession, TASK_INSERT_FLOW_ID } from "@workspace/editor";
+import {
+  HIGHLIGHT_COLORS,
+  openComposerSession,
+  TASK_INSERT_FLOW_ID,
+} from "@workspace/editor";
 import { targetFromWikiLinkNode } from "@workspace/editor/wiki-links";
 import {
   IconBold,
@@ -360,6 +364,42 @@ interface EditorCommandDef extends CommandGuardOptions {
   contextSubmenus?: ContextSubmenuDefinition[];
 }
 
+/** Color commands come from the editor's canonical palette, so the command
+ *  menu, the toolbar and the `==` picker can never drift apart. */
+const highlightColorCommands: EditorCommandDef[] = [
+  {
+    id: "editor:highlight-default",
+    name: "Highlight: Default",
+    category: "Format",
+    icon: (
+      <span className="inline-block size-3 rounded-full border border-[var(--sat-layout-border)]" />
+    ),
+    contextMenu: { group: "format", submenu: "highlight" },
+    callback: () => {
+      const view = getActiveView();
+      if (view && isEditorEditable()) formatHighlight(view, "default");
+    },
+  },
+  ...HIGHLIGHT_COLORS.filter((color) => color.id !== "default").map(
+    (color): EditorCommandDef => ({
+      id: `editor:highlight-${color.id}`,
+      name: `Highlight: ${color.label}`,
+      category: "Format",
+      icon: (
+        <span
+          className="inline-block size-3 rounded-full"
+          style={{ backgroundColor: color.swatch }}
+        />
+      ),
+      contextMenu: { group: "format", submenu: "highlight" },
+      callback: () => {
+        const view = getActiveView();
+        if (view && isEditorEditable()) formatHighlight(view, color.id);
+      },
+    }),
+  ),
+];
+
 const editorCommands: EditorCommandDef[] = [
   {
     id: "editor:bold",
@@ -417,72 +457,7 @@ const editorCommands: EditorCommandDef[] = [
       if (view && isEditorEditable()) formatHighlight(view);
     },
   },
-  {
-    id: "editor:highlight-red",
-    name: "Highlight: Red",
-    category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-danger, #ef4444)" }} />,
-    contextMenu: { group: "format", submenu: "highlight" },
-    callback: () => {
-      const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "red");
-    },
-  },
-  {
-    id: "editor:highlight-orange",
-    name: "Highlight: Orange",
-    category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-warning, #f97316)" }} />,
-    contextMenu: { group: "format", submenu: "highlight" },
-    callback: () => {
-      const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "orange");
-    },
-  },
-  {
-    id: "editor:highlight-yellow",
-    name: "Highlight: Yellow",
-    category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-highlight-yellow, #eab308)" }} />,
-    contextMenu: { group: "format", submenu: "highlight" },
-    callback: () => {
-      const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "yellow");
-    },
-  },
-  {
-    id: "editor:highlight-green",
-    name: "Highlight: Green",
-    category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-success, #22c55e)" }} />,
-    contextMenu: { group: "format", submenu: "highlight" },
-    callback: () => {
-      const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "green");
-    },
-  },
-  {
-    id: "editor:highlight-blue",
-    name: "Highlight: Blue",
-    category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-state-info, #3b82f6)" }} />,
-    contextMenu: { group: "format", submenu: "highlight" },
-    callback: () => {
-      const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "blue");
-    },
-  },
-  {
-    id: "editor:highlight-purple",
-    name: "Highlight: Purple",
-    category: "Format",
-    icon: <span className="inline-block size-3 rounded-full" style={{ backgroundColor: "var(--sat-accent-primary, #a855f7)" }} />,
-    contextMenu: { group: "format", submenu: "highlight" },
-    callback: () => {
-      const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "purple");
-    },
-  },
+  ...highlightColorCommands,
   {
     id: "editor:clear-formatting",
     name: "Clear formatting",

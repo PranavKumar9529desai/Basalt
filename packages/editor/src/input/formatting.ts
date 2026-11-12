@@ -144,35 +144,48 @@ export function findHighlightNode(
 }
 
 /** The color currently stored on the highlight at `pos`. */
+interface ColorMarker {
+  readonly emoji: string;
+  readonly color: HighlightColorId;
+  readonly length: number;
+}
+
+function markerFromSlice(slice: string): ColorMarker | null {
+  for (const emoji of COLOR_EMOJIS) {
+    if (!slice.startsWith(emoji)) continue;
+    return {
+      emoji,
+      color: (HIGHLIGHT_COLOR_BY_EMOJI[emoji] as HighlightColorId) ?? "default",
+      length: emoji.length,
+    };
+  }
+  return null;
+}
+
+/** The color marker at `from` — the position right after a highlight's
+ *  opening `==`. */
+function markerAt(state: EditorState, from: number): ColorMarker | null {
+  return markerFromSlice(state.sliceDoc(from, from + 4));
+}
+
+/** The marker immediately before `pos` when the caret follows an opening
+ *  pair (`==🔴|`), for a highlight that has no closing `==` yet. */
+export function colorMarkerBefore(
+  state: EditorState,
+  pos: number,
+): ColorMarker | null {
+  const before = state.sliceDoc(Math.max(0, pos - 4), pos);
+  if (!before.startsWith("==")) return null;
+  return markerFromSlice(before.slice(2));
+}
+
 export function highlightColorAt(
   state: EditorState,
   pos: number,
 ): HighlightColorId {
   const node = findHighlightNode(state, pos);
-  if (node) return colorFromMarker(state, node.from);
-
-  // A highlight that is still open (`==🔴|`) has no node yet; its marker sits
-  // right after the opening pair, before the caret.
-  const window = state.sliceDoc(Math.max(0, pos - 4), pos);
-  if (window.startsWith("==")) {
-    const after = window.slice(2);
-    for (const emoji of COLOR_EMOJIS) {
-      if (after === emoji) {
-        return (HIGHLIGHT_COLOR_BY_EMOJI[emoji] as HighlightColorId) ?? "default";
-      }
-    }
-  }
-  return "default";
-}
-
-function colorFromMarker(state: EditorState, nodeFrom: number): HighlightColorId {
-  const after = state.sliceDoc(nodeFrom + 2, nodeFrom + 6);
-  for (const emoji of COLOR_EMOJIS) {
-    if (after.startsWith(emoji)) {
-      return (HIGHLIGHT_COLOR_BY_EMOJI[emoji] as HighlightColorId) ?? "default";
-    }
-  }
-  return "default";
+  if (node) return markerAt(state, node.from + 2)?.color ?? "default";
+  return colorMarkerBefore(state, pos)?.color ?? "default";
 }
 
 /** Change that sets `color` on an existing highlight, or null when it already
@@ -184,17 +197,10 @@ export function highlightColorChange(
   color: HighlightColorId,
 ): { from: number; to: number; insert: string } | null {
   const from = node.from + 2;
-  const after = state.sliceDoc(from, from + 4);
-  let existing = "";
-  for (const emoji of COLOR_EMOJIS) {
-    if (after.startsWith(emoji)) {
-      existing = emoji;
-      break;
-    }
-  }
+  const existing = markerAt(state, from);
   const insert = highlightColorMarker(color);
-  if (existing === insert) return null;
-  return { from, to: from + existing.length, insert };
+  if (existing?.emoji === insert) return null;
+  return { from, to: from + (existing?.length ?? 0), insert };
 }
 
 /** True when a `==` pair starting at `pairStart` opens a highlight: an even
@@ -213,7 +219,8 @@ export function isOpeningHighlightDelimiter(
     at >= 0;
     at = before.indexOf("==", at + 2)
   ) {
-    count++;
+    // A `==` inside code or math is text, not a delimiter.
+    if (!isHighlightBlockedAt(state, line.from + at)) count++;
   }
   return count % 2 === 0;
 }
@@ -483,13 +490,7 @@ function unwrapNode(
       : def.altDelimiter ?? def.delimiter;
     let openingTo = node.from + delim.length;
     if (def.nodeName === "Highlight") {
-      const afterMark = state.sliceDoc(openingTo, openingTo + 4);
-      for (const emoji of COLOR_EMOJIS) {
-        if (afterMark.startsWith(emoji)) {
-          openingTo += emoji.length;
-          break;
-        }
-      }
+      openingTo += markerAt(state, openingTo)?.length ?? 0;
     }
     changes.length = 0;
     changes.push({ from: node.from, to: openingTo, insert: "" });

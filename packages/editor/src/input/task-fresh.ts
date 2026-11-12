@@ -1,23 +1,15 @@
 import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
-import {
-  StateField,
-  type EditorState,
-  type Extension,
-} from "@codemirror/state";
-import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
+import { type EditorState } from "@codemirror/state";
 
 /**
  * Fresh-task detector — the Obsidian Tasks "type `- [ ]`, get the picker"
- * trigger. Exposes a `onFreshTaskChange(line | null)` callback the shell
- * wires to open the create/edit task modal, so the full capture flow
- * (priority, due/scheduled/start, recurrence, tags) happens inline.
+ * trigger. The composer reads `freshTaskLineAt` on every update; a fresh line
+ * opens the task-metadata cascade once per entry.
  *
  * "Fresh" = the caret line is an empty todo checkbox (`- [ ]`, `* [ ]`,
  * `1. [ ]`, indented, blockquote) with only whitespace after the marker —
- * i.e. a brand-new task that has not been given a description yet. The
- * callback fires ONCE per transition (null ⇄ line number), never per
- * keystroke.
+ * i.e. a brand-new task that has not been given a description yet.
  */
 const FRESH_TASK_RE = /^\s*(?:[-*]|\d+\.) \[ \]\s*$/;
 
@@ -39,41 +31,4 @@ export function isInsideCodeBlock(state: EditorState, pos: number): boolean {
     node = node.parent;
   }
   return false;
-}
-
-const freshTaskField = StateField.define<number | null>({
-  create: (state) => freshTaskLineAt(state),
-  update(value, tr) {
-    if (!tr.docChanged && !tr.selection) return value;
-    return freshTaskLineAt(tr.state);
-  },
-});
-
-/**
- * Extension that reports caret entry/exit of a fresh task line. Pass no
- * callback (read-only previews, canvas cards) → returns `[]`, no overhead.
- */
-export function freshTaskExtension(
-  onChange?: (line: number | null) => void,
-): Extension {
-  if (!onChange) return [];
-  return [
-    freshTaskField,
-    ViewPlugin.fromClass(
-      class {
-        private last: number | null = null;
-
-        constructor(view: EditorView) {
-          this.last = view.state.field(freshTaskField, false) ?? null;
-        }
-
-        update(update: ViewUpdate) {
-          const next = update.view.state.field(freshTaskField, false) ?? null;
-          if (next === this.last) return;
-          this.last = next;
-          onChange(next);
-        }
-      },
-    ),
-  ];
 }

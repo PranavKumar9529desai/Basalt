@@ -360,6 +360,12 @@
     "icon": "IconHighlight"
   },
   {
+    "id": "editor:highlight-default",
+    "name": "Highlight: Default",
+    "category": "Format",
+    "icon": "IconHighlight"
+  },
+  {
     "id": "editor:highlight-red",
     "name": "Highlight: Red",
     "category": "Format",

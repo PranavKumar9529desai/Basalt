@@ -41,10 +41,9 @@ export type {
   ComposerStep,
   ComposerStepRequest,
 } from "./composer/types";
-export {
-  TASK_INSERT_FLOW_ID,
-  TASK_METADATA_FLOW_ID,
-} from "./composer/flows";
+export { TASK_INSERT_FLOW_ID } from "./composer/flows";
+export { HIGHLIGHT_COLORS } from "./input/formatting";
+export type { HighlightColorId } from "./input/formatting";
 export { openComposerSession } from "./composer/session";
 export type { LinkHoverTarget } from "./types";
 export { linkHoverPlugin } from "./syntax/link-hover-plugin";

@@ -55,8 +55,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "renderModeReading",
   "requestPreviewRebuild",
   "sanitizeHtml",
+  "HIGHLIGHT_COLORS",
   "TASK_INSERT_FLOW_ID",
-  "TASK_METADATA_FLOW_ID",
   "targetFromWikiLinkNode",
 ].sort();
 

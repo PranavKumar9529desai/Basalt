@@ -96,7 +96,7 @@ class ComposerPlugin {
     // must not pop a picker the user did not ask for.
     if (
       !update.transactions.some(
-        (tr) => tr.docChanged && tr.isUserEvent("input"),
+        (tr) => tr.docChanged && tr.isUserEvent("input.type"),
       )
     ) {
       return;

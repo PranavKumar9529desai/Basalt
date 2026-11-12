@@ -18,7 +18,10 @@ import {
 } from "@workspace/ui/components/ui/popover";
 import { cn } from "@workspace/ui/lib/utils";
 import { useKeybindingScope } from "@workspace/keybindings";
-import type { ComposerStepRequest } from "@workspace/editor";
+import {
+  HIGHLIGHT_COLORS,
+  type ComposerStepRequest,
+} from "@workspace/editor";
 import {
   chooseComposerStep,
   commitComposerStep,
@@ -32,14 +35,9 @@ import {
 } from "../lib/composerOverlay";
 
 /** Solid swatch dot per highlight color; `default` stays hollow. */
-const SWATCH_COLORS: Record<string, string> = {
-  red: "var(--sat-accent-red)",
-  orange: "var(--sat-accent-orange)",
-  yellow: "var(--sat-accent-yellow)",
-  green: "var(--sat-accent-green)",
-  blue: "var(--sat-accent-blue)",
-  purple: "var(--sat-accent-purple)",
-};
+const SWATCH_COLORS: Record<string, string> = Object.fromEntries(
+  HIGHLIGHT_COLORS.map((color) => [color.id, color.swatch]),
+);
 
 const OPTION_ICONS: Record<string, typeof IconMinus> = {
   "chevrons-up": IconChevronsUp,

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { createBasaltGrammar } from "../../src/syntax/registry";
 import {
   clearFormatting,
@@ -13,6 +14,7 @@ import {
   findHighlightNode,
   highlightColorAt,
   isFormatActive,
+  isOpeningHighlightDelimiter,
   trimSelectionBounds,
 } from "../../src/input/formatting";
 
@@ -134,6 +136,20 @@ describe("AST-driven inline formatting", () => {
     });
     expect(highlightColorAt(state, 4)).toBe("blue");
     expect(highlightColorAt(state, 20)).toBe("default");
+  });
+
+  it("ignores == delimiters inside inline code when counting pairs", () => {
+    const doc = "`==` ==";
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: createBasaltGrammar() }),
+      ],
+    });
+    ensureSyntaxTree(state, doc.length);
+    // The `==` inside the code span is text; the typed pair is the first
+    // delimiter on the line and therefore opens a highlight.
+    expect(isOpeningHighlightDelimiter(state, doc.length - 1)).toBe(true);
   });
 
   it("treats a caret just after the closing == as inside the highlight", () => {

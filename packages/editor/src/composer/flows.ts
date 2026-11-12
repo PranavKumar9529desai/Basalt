@@ -1,6 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import {
-  COLOR_EMOJIS,
+  colorMarkerBefore,
   findHighlightNode,
   HIGHLIGHT_COLORS,
   highlightColorAt,
@@ -257,10 +257,7 @@ function highlightContextAt(
   // Plain opening pair: the two characters before the caret.
   if (state.sliceDoc(Math.max(0, pos - 2), pos) === "==") return "opening";
   // A marker already applied to a still-open pair: `==🔴|`.
-  const window = state.sliceDoc(Math.max(0, pos - 4), pos);
-  if (window.startsWith("==") && COLOR_EMOJIS.includes(window.slice(2))) {
-    return "opening";
-  }
+  if (colorMarkerBefore(state, pos)) return "opening";
   return null;
 }
 
@@ -323,11 +320,7 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
         };
       }
       // No closing `==` yet: the marker belongs right after the opening pair.
-      const window = state.sliceDoc(Math.max(0, pos - 4), pos);
-      const existing =
-        window.startsWith("==") && COLOR_EMOJIS.includes(window.slice(2))
-          ? window.slice(2).length
-          : 0;
+      const existing = colorMarkerBefore(state, pos)?.length ?? 0;
       return {
         changes: [
           { from: pos - existing, to: pos, insert: highlightColorMarker(color) },
