@@ -147,6 +147,19 @@ describe("task metadata cascade (eager)", () => {
     expect(h.session()?.step.id).toBe("due");
   });
 
+  it("keeps the caret where the description is typed, and follows it at the append point", () => {
+    const atEnd = open("- [ ] Ship");
+    atEnd.latest().resolve("2026-11-12");
+    expect(atEnd.view.state.selection.main.head).toBe(atEnd.doc().length);
+
+    const midLine = harness("- [ ] Ship the release", 10); // after "Ship"
+    live.push(midLine);
+    expect(openComposerSession(midLine.view)).toBe(true);
+    midLine.latest().resolve("2026-11-12");
+    expect(midLine.doc()).toBe("- [ ] Ship the release 📅2026-11-12");
+    expect(midLine.view.state.selection.main.head).toBe(10);
+  });
+
   it("leaves earlier picks in place when cancelled", () => {
     const h = open("- [ ] Ship");
     h.latest().resolve("2026-11-12");

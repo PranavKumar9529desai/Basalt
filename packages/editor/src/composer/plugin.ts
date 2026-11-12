@@ -207,6 +207,10 @@ class ComposerPlugin {
       const answer = [composerAnswerEffect.of({ stepId, option })];
       if (spec) applyWrite(this.view, { ...spec, effects: answer });
       else this.view.dispatch({ effects: answer });
+      // A press inside the popover can leave DOM focus on the floating
+      // container; the selection moved, but an unfocused CodeMirror paints no
+      // caret. Keep the editor the focused surface for the next keystroke.
+      this.view.focus();
       return;
     }
 
@@ -218,6 +222,7 @@ class ComposerPlugin {
       this.view.dispatch({
         effects: composerAnswerEffect.of({ stepId, option }),
       });
+      this.view.focus();
       return;
     }
     // Last staged pick: commit and close in ONE transaction, so the whole
@@ -234,6 +239,7 @@ class ComposerPlugin {
         effects: [composerAnswerEffect.of({ stepId, option }), close],
       });
     }
+    this.view.focus();
   }
 }
 

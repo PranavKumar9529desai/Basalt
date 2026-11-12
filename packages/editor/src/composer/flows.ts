@@ -192,7 +192,9 @@ function metadataWrite(
     changes: [
       { from: line.to, to: line.to, insert: `${separator}${inserts.join(" ")}` },
     ],
-    selection: "after-last",
+    // The description being typed comes first: a caret earlier on the line
+    // stays there; a caret at the append point follows the signifier.
+    selection: "keep-caret",
     userEvent: "input.complete",
   };
 }

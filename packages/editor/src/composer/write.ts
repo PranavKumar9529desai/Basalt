@@ -1,4 +1,4 @@
-import type { ChangeSpec, StateEffect } from "@codemirror/state";
+import { ChangeSet, type ChangeSpec, type StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 export interface ComposerChange {
@@ -15,8 +15,14 @@ export interface ComposerChange {
 
 export type ComposerPostfix = "close-brackets" | "space" | "none";
 
-/** `anchor` is a position in the post-change document. */
-export type ComposerSelection = { anchor: number } | "after-last";
+/** `anchor` is a position in the post-change document. `"keep-caret"` maps the
+ *  caret as it is now through the changes: text inserted exactly at the caret
+ *  moves it after that text, while a caret earlier on the line (where the user
+ *  is typing the description) stays put. */
+export type ComposerSelection =
+  | { anchor: number }
+  | "after-last"
+  | "keep-caret";
 
 export interface ComposerWriteSpec {
   changes: readonly ComposerChange[];
@@ -88,7 +94,12 @@ export function applyWrite(view: EditorView, spec: ComposerWriteSpec): boolean {
   const anchor =
     spec.selection === "after-last"
       ? afterLast + postfix.length + skip
-      : spec.selection.anchor;
+      : spec.selection === "keep-caret"
+        ? ChangeSet.of(transactionChanges, doc.length).mapPos(
+            view.state.selection.main.head,
+            1,
+          )
+        : spec.selection.anchor;
 
   view.dispatch({
     changes: transactionChanges,

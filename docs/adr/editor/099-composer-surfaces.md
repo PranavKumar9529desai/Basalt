@@ -92,6 +92,15 @@ A task row inside a ```tasks fence belongs to another file (`(path, line)`, not 
   empty checkbox must not pop a picker. A cancelled line stays dismissed until
   the caret leaves it. A ```tasks fence is a code block, so a foreign task row
   never opens a composer (ADR-099 §6).
+- **Caret policy.** An eager pick writes at the line end but keeps the
+  caret where the user is typing: the selection is the current caret mapped
+  through the write, so text appended after it never drags the caret. A caret
+  that sits exactly at the append point (the normal case — the flow appends at
+  the line end) follows the inserted signifier, so the caret visibly ends up
+  after what was just written. The staged flow still lands inside the
+  checkbox, before the metadata, so the description is typed in place.
+  Presses inside the overlay never move focus off the editor: an unfocused
+  CodeMirror paints no caret and would swallow the next keystrokes.
 - **Derivation is document-first.** Eager picks are not recorded as
   "answered" — the signifiers are; undoing a pick therefore re-offers that
   step instead of advancing past it. Only declined steps (empty insert) and

@@ -23,8 +23,8 @@ function createView(
   });
 }
 
-function write(doc: string, spec: ComposerWriteSpec) {
-  const view = createView(doc);
+function write(doc: string, spec: ComposerWriteSpec, pos = doc.length) {
+  const view = createView(doc, [], pos);
   const result = applyWrite(view, spec);
   return {
     result,
@@ -33,6 +33,30 @@ function write(doc: string, spec: ComposerWriteSpec) {
     caret: view.state.selection.main.head,
   };
 }
+
+describe("applyWrite keep-caret", () => {
+  it("moves a caret sitting at the append point after the inserted text", () => {
+    const out = write("task", {
+      changes: [{ from: 4, to: 4, insert: " 📅2026-11-12" }],
+      selection: "keep-caret",
+    });
+    expect(out.doc).toBe("task 📅2026-11-12");
+    expect(out.caret).toBe(out.doc.length);
+  });
+
+  it("leaves a caret earlier on the line where the user is typing", () => {
+    const out = write(
+      "- [ ] Ship",
+      {
+        changes: [{ from: 10, to: 10, insert: " 📅2026-11-12" }],
+        selection: "keep-caret",
+      },
+      6,
+    );
+    expect(out.doc).toBe("- [ ] Ship 📅2026-11-12");
+    expect(out.caret).toBe(6);
+  });
+});
 
 describe("applyWrite postfix resolution", () => {
   it("adds ]] when the doc has no closing brackets", () => {

@@ -213,6 +213,9 @@ export function ComposerOverlay() {
         )}
         role="dialog"
         aria-label={step.title}
+        // Presses inside the panel must never move focus off the editor: an
+        // unfocused CodeMirror paints no caret, and typing would stop landing.
+        onMouseDown={(event) => event.preventDefault()}
       >
         <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
           <span className="sat-type-compact font-medium text-[var(--sat-editor-popover-muted)]">
