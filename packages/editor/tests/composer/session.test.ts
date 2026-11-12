@@ -218,7 +218,7 @@ describe("task metadata cascade (eager)", () => {
 });
 
 describe("highlight colors", () => {
-  it("offers the palette and keeps it open while colors are tried", () => {
+  it("offers the palette and closes after one pick", () => {
     const h = harness("==text==", "==text==".length, [
       markdown({
         base: markdownLanguage,
@@ -246,17 +246,16 @@ describe("highlight colors", () => {
 
     h.latest().resolve("red");
     expect(h.doc()).toBe("==🔴text==");
-    expect(h.session()?.step.value).toBe("red");
     expect(h.view.state.selection.main.head).toBe("==🔴text==".length);
+    expect(h.session()).toBeNull();
+    expect(h.closed.at(-1)).toMatchObject({ reason: "resolved" });
 
-    h.latest().resolve("green");
-    expect(h.doc()).toBe("==🟢text==");
-    expect(h.latest().request.step.value).toBe("green");
-
+    // A second visit finds the stored color and can clear it.
+    expect(openComposerSession(h.view, HIGHLIGHT_COLOR_FLOW_ID)).toBe(true);
+    expect(h.latest().request.step.value).toBe("red");
     h.latest().resolve("default");
     expect(h.doc()).toBe("==text==");
-    expect(h.session()?.step.value).toBe("default");
-    expect(h.closed).toHaveLength(0);
+    expect(h.session()).toBeNull();
   });
 
   it("opens on an opening pair at the start of a line", () => {
@@ -274,8 +273,10 @@ describe("highlight colors", () => {
 
     h.latest().resolve("blue");
     expect(h.doc()).toBe("==🔵");
-    expect(h.session()?.step.value).toBe("blue");
+    expect(h.session()).toBeNull();
 
+    expect(openComposerSession(h.view, HIGHLIGHT_COLOR_FLOW_ID)).toBe(true);
+    expect(h.latest().request.step.value).toBe("blue");
     h.latest().resolve("purple");
     expect(h.doc()).toBe("==🟣");
   });

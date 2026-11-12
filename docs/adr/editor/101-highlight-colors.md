@@ -34,9 +34,9 @@ Whether that second stroke pairs is decided by **delimiter parity on the line**:
 
 ### 3. The palette is a composer flow, and only for the opening
 
-`highlight-color` is a composer flow (ADR-099): eager, `caretAnchored`, one persistent `swatches` step. It is opened when an **opening** `==` is typed — not on the closing pair. The palette stays open while colors are tried, marks the current color, and writes through `highlightColorChange` with `keep-caret`. `default` clears the marker.
+`highlight-color` is a composer flow (ADR-099): eager, `caretAnchored`, `closeOnPick`, one `swatches` step. It is opened when an **opening** `==` is typed — not on the closing pair. A pick applies the color and **closes the palette in the same transaction** (one undo step); one color per interaction. The step marks the current color, writes through `highlightColorChange` with `keep-caret`, and `default` clears the marker. The floating toolbar palette is the "try colors" surface and stays open.
 
-The floating toolbar's highlight popover uses the same table and the same writer, renders the labeled swatch rows, stays open across picks, and marks the current color.
+The floating toolbar's highlight popover uses the same table and the same writer, renders the labeled swatch rows, stays open across picks, and marks the current color. Swatch dots use the solid `--sat-accent-*` roles; the `--sat-highlight-*` mixes are 30% transparent backgrounds and read as dull grey in a menu. The current-color check uses `--sat-accent-fill`.
 
 ### 4. Presentation is already shared
 

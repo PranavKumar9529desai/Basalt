@@ -94,7 +94,11 @@ function ComposerRow({
           className="size-3.5 shrink-0 rounded-full"
           style={{
             backgroundColor: SWATCH_COLORS[option.swatch] ?? "transparent",
-            boxShadow: "inset 0 0 0 1px var(--sat-layout-border)",
+            // `default` is the only hollow swatch; filled dots need no ring.
+            boxShadow:
+              option.swatch === "default"
+                ? "inset 0 0 0 1px var(--sat-layout-border)"
+                : "none",
           }}
         />
       ) : (
@@ -104,7 +108,7 @@ function ComposerRow({
       {active && (
         <IconCheck
           size={12}
-          className="ml-auto shrink-0 text-[var(--sat-accent-primary)]"
+          className="ml-auto shrink-0 text-[var(--sat-accent-fill)]"
         />
       )}
     </div>

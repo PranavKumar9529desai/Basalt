@@ -76,19 +76,24 @@ export function showComposerStep(
     previous !== null &&
     previous.request.sessionId === request.sessionId &&
     previous.request.step.id === request.step.id;
-  clear();
   const sessionId = request.sessionId;
-  const highlight =
-    nextHighlight ?? (sameStep ? (previous?.highlight ?? 0) : 0);
+  if (sameStep) {
+    // Update in place: clearing the slot would unmount the overlay for a frame
+    // and look like the palette closed and reopened.
+    stopRect?.();
+    stopRect = null;
+    current = { ...previous, request, resolve };
+  } else {
+    clear();
+    current = {
+      request,
+      resolve,
+      rect: null,
+      highlight: nextHighlight ?? 0,
+      date: request.step.value ?? todayIso(),
+    };
+  }
   nextHighlight = null;
-  current = {
-    request,
-    resolve,
-    rect: sameStep ? (previous?.rect ?? null) : null,
-    highlight,
-    date:
-      sameStep && previous ? previous.date : (request.step.value ?? todayIso()),
-  };
   stopRect = request.observeRect((rect) => {
     if (!current || current.request.sessionId !== sessionId) return;
     current = { ...current, rect };

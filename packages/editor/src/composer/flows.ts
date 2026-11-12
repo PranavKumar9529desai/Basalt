@@ -132,6 +132,9 @@ export interface ComposerFlow {
    *  colors apply at the caret inside a line; task metadata appends at the
    *  line end). */
   readonly caretAnchored?: boolean;
+  /** A single pick ends the flow. One color, one interaction: the palette
+   *  must not come back after Enter. */
+  readonly closeOnPick?: boolean;
   /** Whether the flow may start (or continue) at `pos`. */
   canStart(state: EditorState, pos: number): boolean;
   /** The next unanswered step, or null when the flow is complete. `skipped`
@@ -282,6 +285,7 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
     id: HIGHLIGHT_COLOR_FLOW_ID,
     policy: "eager",
     caretAnchored: true,
+    closeOnPick: true,
     canStart(state, pos) {
       if (isHighlightBlockedAt(state, pos)) return false;
       return highlightContextAt(state, pos) !== null;

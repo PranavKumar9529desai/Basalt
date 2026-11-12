@@ -222,7 +222,7 @@ const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
   },
   ".cm-floating-toolbar-color-check": {
     marginLeft: "auto",
-    color: "var(--sat-accent-primary, #ffbcc6)",
+    color: "var(--sat-accent-fill, #dd5071)",
     fontSize: "var(--sat-type-label)",
     lineHeight: "1",
   },

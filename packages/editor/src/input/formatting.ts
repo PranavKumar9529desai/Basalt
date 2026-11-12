@@ -86,6 +86,9 @@ export type HighlightColorId =
 
 export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
   { id: "default", label: "Default", marker: "", swatch: "" },
+  // Solid accent dots. The `--sat-highlight-*` mixes are 30% transparent by
+  // design (they are text backgrounds) and read as dull grey-brown dots on a
+  // popover; a swatch must be the color itself.
   { id: "red", label: "Red", marker: "🔴", swatch: "var(--sat-accent-red)" },
   { id: "orange", label: "Orange", marker: "🟠", swatch: "var(--sat-accent-orange)" },
   { id: "yellow", label: "Yellow", marker: "🟡", swatch: "var(--sat-accent-yellow)" },

@@ -86,7 +86,7 @@ A task row inside a ```tasks fence belongs to another file (`(path, line)`, not 
   one `- [ ] …` line, caret left inside the checkbox for the description. Both
   flows share `parseTaskSignifiers`; the TS mirror now accepts the glued
   `📅2024-01-07` layout the Rust serializer emits. `highlight-color` (eager,
-  `caretAnchored`, one persistent `swatches` step) is opened by typing an
+  `caretAnchored`, one `swatches` step, closes on pick) is opened by typing an
   opening `==` on a line; see ADR-101.
 - **Caret-anchored flows.** `caretAnchored: true` makes the session's write
   point and overlay anchor follow the caret instead of the line end — the

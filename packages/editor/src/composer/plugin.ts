@@ -1,4 +1,4 @@
-import type { Extension } from "@codemirror/state";
+import type { Extension, StateEffect } from "@codemirror/state";
 import { ViewPlugin, type EditorView, type ViewUpdate } from "@codemirror/view";
 import {
   createEditorCapabilities,
@@ -211,7 +211,12 @@ class ComposerPlugin {
 
     if (session.policy === "eager") {
       const spec = flow.write(state, session.anchor.to, [option]);
-      const answer = [composerAnswerEffect.of({ stepId, option })];
+      const answer: StateEffect<unknown>[] = [
+        composerAnswerEffect.of({ stepId, option }),
+      ];
+      if (flow.closeOnPick) {
+        answer.push(closeComposerSessionEffect.of("resolved"));
+      }
       if (spec) applyWrite(this.view, { ...spec, effects: answer });
       else this.view.dispatch({ effects: answer });
       // A press inside the popover can leave DOM focus on the floating
