@@ -125,30 +125,32 @@ describe("Floating Editing Toolbar on Text Selection (T3)", () => {
     expect(view.state.doc.toString()).toBe("const x = 1");
   });
 
-  it("wraps and unwraps highlight formatting", () => {
+  it("wraps with a color and stays open for the default reset", () => {
     const { view } = buildEditor("Important text", { anchor: 0, head: 9 });
     const hlBtn = view.dom.querySelector<HTMLButtonElement>(
       'button[data-action="highlight"]',
     );
+    const row = (label: string) =>
+      [...view.dom.querySelectorAll<HTMLElement>(
+        ".cm-floating-toolbar-color-row",
+      )].find((candidate) => candidate.textContent?.includes(label));
+    const pick = (label: string) =>
+      row(label)?.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+      );
 
     hlBtn?.dispatchEvent(
       new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
     );
-    // Now click the first swatch in the popover
-    const swatch = view.dom.querySelector<HTMLElement>(".cm-floating-toolbar-popover-swatch");
-    swatch?.dispatchEvent(
-      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-    );
+    pick("Red");
+    expect(view.state.doc.toString()).toBe("==🔴Important== text");
+    // The palette stays open: trying colors is the point.
+    expect(
+      view.dom.querySelector(".cm-floating-toolbar-popover"),
+    ).not.toBeNull();
+
+    pick("Default");
     expect(view.state.doc.toString()).toBe("==Important== text");
-
-    hlBtn?.dispatchEvent(
-      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-    );
-    const swatch2 = view.dom.querySelector<HTMLElement>(".cm-floating-toolbar-popover-swatch");
-    swatch2?.dispatchEvent(
-      new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-    );
-    expect(view.state.doc.toString()).toBe("Important text");
   });
 
   it("wraps and unwraps link formatting", () => {

@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { history, undo } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { createBasaltGrammar } from "../../src/syntax/registry";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -18,7 +19,10 @@ import {
   type ComposerSession,
 } from "../../src/composer/session";
 import { composerExtension } from "../../src/composer/plugin";
-import { TASK_INSERT_FLOW_ID } from "../../src/composer/flows";
+import {
+  HIGHLIGHT_COLOR_FLOW_ID,
+  TASK_INSERT_FLOW_ID,
+} from "../../src/composer/flows";
 import type {
   ComposerCloseReason,
   ComposerResolve,
@@ -210,6 +214,153 @@ describe("task metadata cascade (eager)", () => {
     ensureSyntaxTree(h.view.state, doc.length);
     expect(openComposerSession(h.view)).toBe(false);
     expect(h.published).toHaveLength(0);
+  });
+});
+
+describe("highlight colors", () => {
+  it("offers the palette and keeps it open while colors are tried", () => {
+    const h = harness("==text==", "==text==".length, [
+      markdown({
+        base: markdownLanguage,
+        extensions: createBasaltGrammar(),
+      }),
+    ]);
+    live.push(h);
+    ensureSyntaxTree(h.view.state, "==text==".length);
+    expect(openComposerSession(h.view, HIGHLIGHT_COLOR_FLOW_ID)).toBe(true);
+
+    const step = h.latest().request.step;
+    expect(step.surface).toBe("swatches");
+    expect(step.title).toBe("");
+    expect(step.value).toBe("default");
+    expect(step.options.map((option) => option.id)).toEqual([
+      "default",
+      "red",
+      "orange",
+      "yellow",
+      "green",
+      "blue",
+      "purple",
+    ]);
+    expect(step.options[1]?.swatch).toBe("red");
+
+    h.latest().resolve("red");
+    expect(h.doc()).toBe("==🔴text==");
+    expect(h.session()?.step.value).toBe("red");
+    expect(h.view.state.selection.main.head).toBe("==🔴text==".length);
+
+    h.latest().resolve("green");
+    expect(h.doc()).toBe("==🟢text==");
+    expect(h.latest().request.step.value).toBe("green");
+
+    h.latest().resolve("default");
+    expect(h.doc()).toBe("==text==");
+    expect(h.session()?.step.value).toBe("default");
+    expect(h.closed).toHaveLength(0);
+  });
+
+  it("opens on an opening pair at the start of a line", () => {
+    const doc = "text\n==";
+    const h = harness(doc, doc.length);
+    live.push(h);
+    expect(openComposerSession(h.view, HIGHLIGHT_COLOR_FLOW_ID)).toBe(true);
+    expect(h.latest().request.step.value).toBe("default");
+  });
+
+  it("colors a highlight that is still being typed", () => {
+    const h = harness("==", 2);
+    live.push(h);
+    expect(openComposerSession(h.view, HIGHLIGHT_COLOR_FLOW_ID)).toBe(true);
+
+    h.latest().resolve("blue");
+    expect(h.doc()).toBe("==🔵");
+    expect(h.session()?.step.value).toBe("blue");
+
+    h.latest().resolve("purple");
+    expect(h.doc()).toBe("==🟣");
+  });
+
+  it("does not open on the == that closes a highlight", () => {
+    vi.useFakeTimers();
+    const doc = "==text=";
+    const h = harness(doc, doc.length, [
+      markdown({
+        base: markdownLanguage,
+        extensions: createBasaltGrammar(),
+      }),
+    ]);
+    live.push(h);
+    ensureSyntaxTree(h.view.state, doc.length);
+
+    // The second `=` of the closing pair: one opener already precedes it.
+    h.view.dispatch({
+      changes: { from: doc.length, insert: "=" },
+      selection: { anchor: doc.length + 1 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.doc()).toBe("==text==");
+    expect(h.session()).toBeNull();
+    expect(h.published).toHaveLength(0);
+  });
+
+  it("does not open on a stray == typed right after a closed highlight", () => {
+    vi.useFakeTimers();
+    const doc = "==text==";
+    const h = harness(doc, doc.length, [
+      markdown({
+        base: markdownLanguage,
+        extensions: createBasaltGrammar(),
+      }),
+    ]);
+    live.push(h);
+    ensureSyntaxTree(h.view.state, doc.length);
+
+    // First `=` skips over the existing closing pair; the second one is a
+    // stray character and must not offer colors.
+    h.view.dispatch({
+      changes: { from: doc.length, insert: "=" },
+      selection: { anchor: doc.length + 1 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.session()).toBeNull();
+    expect(h.published).toHaveLength(0);
+  });
+
+  it("refuses the palette inside a code fence", () => {
+    const doc = "```\n==\n```";
+    const h = harness(doc, doc.indexOf("==") + 2, [
+      markdown({ base: markdownLanguage }),
+    ]);
+    live.push(h);
+    ensureSyntaxTree(h.view.state, doc.length);
+    expect(openComposerSession(h.view, HIGHLIGHT_COLOR_FLOW_ID)).toBe(false);
+  });
+
+  it("opens on an opening == and not on pasted text", () => {
+    vi.useFakeTimers();
+    const h = harness("");
+    live.push(h);
+
+    h.view.dispatch({
+      changes: { from: 0, insert: "==" },
+      selection: { anchor: 2 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.published.at(-1)?.request.flowId).toBe(HIGHLIGHT_COLOR_FLOW_ID);
+    h.latest().resolve(null);
+    expect(h.session()).toBeNull();
+
+    // Paste is not typing: no palette.
+    h.view.dispatch({
+      changes: { from: 2, insert: "==" },
+      selection: { anchor: 4 },
+      userEvent: "input.paste",
+    });
+    vi.runAllTimers();
+    expect(h.session()).toBeNull();
   });
 });
 

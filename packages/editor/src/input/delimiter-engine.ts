@@ -1,7 +1,11 @@
 import { EditorSelection, Prec, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { startCompletion } from "@codemirror/autocomplete";
-import { trimSelectionBounds } from "./formatting";
+import {
+  isHighlightBlockedAt,
+  isOpeningHighlightDelimiter,
+  trimSelectionBounds,
+} from "./formatting";
 
 interface DelimiterPair {
   open: string;
@@ -49,6 +53,8 @@ const EMPTY_PAIR_INSERTS: Record<
  * 5. Fence completion: the backtick pair plus one more stroke on a line of its
  *    own becomes a fenced code block.
  * 6. Type-through skip-over when typing closing delimiters.
+ * 7. `==` pairing on the second stroke (a two-character delimiter cannot pair
+ *    on the first without producing `====`), never when it closes a highlight.
  */
 export const delimiterEngineExtension: Extension = Prec.high(
   EditorView.inputHandler.of((view, from, to, text) => {
@@ -222,9 +228,11 @@ export const delimiterEngineExtension: Extension = Prec.high(
     }
 
     // Skip-over for the double-delimiter markdown pairs we create (** and __)
+    // and for `==` (a highlight pair is created on the second stroke).
     if (
       (text === "*" && doc.sliceString(from, from + 2) === "**") ||
-      (text === "_" && doc.sliceString(from, from + 2) === "__")
+      (text === "_" && doc.sliceString(from, from + 2) === "__") ||
+      (text === "=" && doc.sliceString(from, from + 2) === "==")
     ) {
       view.dispatch({
         selection: EditorSelection.cursor(from + 2),
@@ -273,7 +281,25 @@ export const delimiterEngineExtension: Extension = Prec.high(
       return true;
     }
 
-    // 6. Delimiter auto-pairing at empty cursor
+    // 6. Highlight pair: `==` is two characters, so the pair is created by the
+    //    second stroke. Pairing the first produced `====`; pairing a closing
+    //    pair would turn `==text` + `==` into a stray empty highlight.
+    if (
+      text === "=" &&
+      charBefore === "=" &&
+      doc.sliceString(from - 2, from) !== "==" &&
+      !isHighlightBlockedAt(state, from) &&
+      isOpeningHighlightDelimiter(state, from - 1)
+    ) {
+      view.dispatch({
+        changes: { from, to, insert: "===" },
+        selection: EditorSelection.cursor(from + 1),
+        userEvent: "input.type",
+      });
+      return true;
+    }
+
+    // 7. Delimiter auto-pairing at empty cursor
     const pairConfig = EMPTY_PAIR_INSERTS[text];
     if (pairConfig) {
       view.dispatch({

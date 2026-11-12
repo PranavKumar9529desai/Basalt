@@ -85,7 +85,12 @@ A task row inside a ```tasks fence belongs to another file (`(path, line)`, not 
   palette command `editor:insert-task`) accumulates the same steps and writes
   one `- [ ] …` line, caret left inside the checkbox for the description. Both
   flows share `parseTaskSignifiers`; the TS mirror now accepts the glued
-  `📅2024-01-07` layout the Rust serializer emits.
+  `📅2024-01-07` layout the Rust serializer emits. `highlight-color` (eager,
+  `caretAnchored`, one persistent `swatches` step) is opened by typing an
+  opening `==` on a line; see ADR-101.
+- **Caret-anchored flows.** `caretAnchored: true` makes the session's write
+  point and overlay anchor follow the caret instead of the line end — the
+  highlight palette applies at the caret inside a line.
 - **Trigger.** A fresh checkbox line (`freshTaskLineAt` — empty description,
   outside a fence) opens the cascade once per entry, and only when the line
   arrived through user input: undo/redo or a programmatic edit back to an

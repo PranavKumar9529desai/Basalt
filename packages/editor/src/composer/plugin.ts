@@ -5,6 +5,7 @@ import {
   type EditorCapabilities,
 } from "../capabilities";
 import { freshTaskLineAt } from "../input/task-fresh";
+import { highlightColorTrigger } from "./highlight-trigger";
 import { composerFlow } from "./flows";
 import { applyWrite } from "./write";
 import {
@@ -22,8 +23,12 @@ function report(error: unknown, callback: string): void {
 }
 
 class ComposerPlugin {
-  private published: { id: number; stepId: string; index: number } | null =
-    null;
+  private published: {
+    id: number;
+    stepId: string;
+    index: number;
+    value: string | undefined;
+  } | null = null;
   private lastClosedId = 0;
   private suppressLine: number | null = null;
   private lastFreshLine: number | null = null;
@@ -141,7 +146,8 @@ class ComposerPlugin {
       this.published &&
       this.published.id === session.id &&
       this.published.stepId === session.step.id &&
-      this.published.index === session.index
+      this.published.index === session.index &&
+      this.published.value === session.step.value
     ) {
       return;
     }
@@ -149,6 +155,7 @@ class ComposerPlugin {
       id: session.id,
       stepId: session.step.id,
       index: session.index,
+      value: session.step.value,
     };
     try {
       this.host.onComposerStep?.(this.buildRequest(session), (value) =>
@@ -257,5 +264,6 @@ export function composerExtension(host: ComposerHost = {}): Extension {
         }
       },
     ),
+    highlightColorTrigger,
   ];
 }

@@ -61,17 +61,17 @@ function startSession(
 ): ComposerSession | null {
   const flow = composerFlow(spec.flowId);
   if (!flow) return null;
-  const line = state.doc.lineAt(
-    Math.max(0, Math.min(spec.at, state.doc.length)),
-  );
-  if (!flow.canStart(state, line.to)) return null;
-  const derivation = flow.derive(state, line.to, []);
+  const caret = Math.max(0, Math.min(spec.at, state.doc.length));
+  const line = state.doc.lineAt(caret);
+  const pos = flow.caretAnchored ? caret : line.to;
+  if (!flow.canStart(state, pos)) return null;
+  const derivation = flow.derive(state, pos, []);
   if (!derivation) return null;
   return {
     id: spec.id,
     flowId: flow.id,
     policy: flow.policy,
-    anchor: { from: line.from, to: line.to, assoc: -1 },
+    anchor: { from: line.from, to: pos, assoc: -1 },
     step: derivation.step,
     index: derivation.index,
     draft: [],
@@ -138,17 +138,20 @@ export const composerSessionField = StateField.define<ComposerState>({
       return { session: null, closed: { id: session.id, reason: "invalid" } };
     }
     const flow = composerFlow(session.flowId);
-    if (!flow || !flow.canStart(tr.state, line.to)) {
+    const pos = flow?.caretAnchored
+      ? tr.state.selection.main.head
+      : line.to;
+    if (!flow || !flow.canStart(tr.state, pos)) {
       return { session: null, closed: { id: session.id, reason: "invalid" } };
     }
-    const derivation = flow.derive(tr.state, line.to, session.skipped);
+    const derivation = flow.derive(tr.state, pos, session.skipped);
     if (!derivation) {
       return { session: null, closed: { id: session.id, reason: "resolved" } };
     }
     return {
       session: {
         ...session,
-        anchor: { from: line.from, to: line.to, assoc: -1 },
+        anchor: { from: line.from, to: pos, assoc: -1 },
         step: derivation.step,
         index: derivation.index,
       },

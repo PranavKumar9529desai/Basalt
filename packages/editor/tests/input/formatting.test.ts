@@ -10,6 +10,8 @@ import {
   formatHighlight,
   formatItalic,
   formatStrikethrough,
+  findHighlightNode,
+  highlightColorAt,
   isFormatActive,
   trimSelectionBounds,
 } from "../../src/input/formatting";
@@ -107,16 +109,39 @@ describe("AST-driven inline formatting", () => {
     formatHighlight(view2);
     expect(view2.state.doc.toString()).toBe("==highlight== this");
   });
-  it("formats colored highlight when color marker is provided", () => {
+  it("formats colored highlight when a color is provided", () => {
     const view = createEditor("colored highlight", 0, 7);
-    formatHighlight(view, "🔴");
+    formatHighlight(view, "red");
     expect(view.state.doc.toString()).toBe("==🔴colored== highlight");
   });
 
   it("swaps color on an already-highlighted span", () => {
     const view = createEditor("==🔴red text==", 4, 12);
-    formatHighlight(view, "🟢");
+    formatHighlight(view, "green");
     expect(view.state.doc.toString()).toBe("==🟢red text==");
+  });
+
+  it("clears the marker for the default color without unwrapping", () => {
+    const view = createEditor("==🔴red text==", 4, 12);
+    formatHighlight(view, "default");
+    expect(view.state.doc.toString()).toBe("==red text==");
+  });
+
+  it("reads the color stored on a highlight", () => {
+    const state = EditorState.create({
+      doc: "==🔵blue== and ==plain==",
+      extensions: [markdown({ base: markdownLanguage, extensions: createBasaltGrammar() })],
+    });
+    expect(highlightColorAt(state, 4)).toBe("blue");
+    expect(highlightColorAt(state, 20)).toBe("default");
+  });
+
+  it("treats a caret just after the closing == as inside the highlight", () => {
+    const state = EditorState.create({
+      doc: "==🔴red==",
+      extensions: [markdown({ base: markdownLanguage, extensions: createBasaltGrammar() })],
+    });
+    expect(findHighlightNode(state, "==🔴red==".length)?.from).toBe(0);
   });
 
 

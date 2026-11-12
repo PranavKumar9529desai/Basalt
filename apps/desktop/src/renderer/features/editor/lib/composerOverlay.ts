@@ -22,6 +22,9 @@ export interface PendingComposerStep {
 
 let current: PendingComposerStep | null = null;
 let stopRect: (() => void) | null = null;
+/** Row an explicit pick landed on; carried into the step republished by a
+ *  persistent flow so the keyboard target does not jump back to the top. */
+let nextHighlight: number | null = null;
 const changeEmitter = new Emitter<void>();
 
 function publish(): void {
@@ -68,14 +71,23 @@ export function showComposerStep(
   request: ComposerStepRequest,
   resolve: ComposerResolve,
 ): void {
+  const previous = current;
+  const sameStep =
+    previous !== null &&
+    previous.request.sessionId === request.sessionId &&
+    previous.request.step.id === request.step.id;
   clear();
   const sessionId = request.sessionId;
+  const highlight =
+    nextHighlight ?? (sameStep ? (previous?.highlight ?? 0) : 0);
+  nextHighlight = null;
   current = {
     request,
     resolve,
-    rect: null,
-    highlight: 0,
-    date: request.step.value ?? todayIso(),
+    rect: sameStep ? (previous?.rect ?? null) : null,
+    highlight,
+    date:
+      sameStep && previous ? previous.date : (request.step.value ?? todayIso()),
   };
   stopRect = request.observeRect((rect) => {
     if (!current || current.request.sessionId !== sessionId) return;
@@ -109,7 +121,9 @@ export function dismissComposerStep(): void {
 /** Accept an option id (or an ISO date for the calendar step). */
 export function chooseComposerStep(value: string): void {
   if (!current) return;
-  const { resolve } = current;
+  const { resolve, request } = current;
+  const index = request.step.options.findIndex((option) => option.id === value);
+  if (index >= 0) nextHighlight = index;
   // Clear before resolving: the resolve dispatches synchronously and may
   // publish the next step through the same store.
   clear();

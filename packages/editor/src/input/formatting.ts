@@ -60,35 +60,174 @@ export const INLINE_FORMATS: Record<InlineFormatType, FormatDefinition> = {
     delimiter: "$",
   },
 };
+/**
+ * The one highlight-color list. Obsidian stores the color as an emoji at the
+ * start of the highlight (`==🔴text==`), so the palette, the toolbar, the
+ * command menu and the composer all read this table — a color added here is
+ * picked up everywhere and cannot drift into three half-copies.
+ */
+export interface HighlightColor {
+  readonly id: HighlightColorId;
+  readonly label: string;
+  /** Emoji written after the opening `==`; `""` = the theme's default color. */
+  readonly marker: string;
+  /** Solid dot for pickers; `""` renders a hollow dot. */
+  readonly swatch: string;
+}
+
+export type HighlightColorId =
+  | "default"
+  | "red"
+  | "orange"
+  | "yellow"
+  | "green"
+  | "blue"
+  | "purple";
+
+export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
+  { id: "default", label: "Default", marker: "", swatch: "" },
+  { id: "red", label: "Red", marker: "🔴", swatch: "var(--sat-accent-red)" },
+  { id: "orange", label: "Orange", marker: "🟠", swatch: "var(--sat-accent-orange)" },
+  { id: "yellow", label: "Yellow", marker: "🟡", swatch: "var(--sat-accent-yellow)" },
+  { id: "green", label: "Green", marker: "🟢", swatch: "var(--sat-accent-green)" },
+  { id: "blue", label: "Blue", marker: "🔵", swatch: "var(--sat-accent-blue)" },
+  { id: "purple", label: "Purple", marker: "🟣", swatch: "var(--sat-accent-purple)" },
+];
+
+const HIGHLIGHT_COLOR_BY_ID = new Map(
+  HIGHLIGHT_COLORS.map((color) => [color.id, color]),
+);
+
+export function highlightColorMarker(color: HighlightColorId): string {
+  return HIGHLIGHT_COLOR_BY_ID.get(color)?.marker ?? "";
+}
+
+/** Emoji → color id. Squares are accepted for notes written by other tools;
+ *  Basalt always writes the circles from `HIGHLIGHT_COLORS`. */
 export const HIGHLIGHT_COLOR_BY_EMOJI: Record<string, string> = {
-  "🔴": "red",
+  ...Object.fromEntries(
+    HIGHLIGHT_COLORS.filter((color) => color.marker).map((color) => [
+      color.marker,
+      color.id,
+    ]),
+  ),
   "🟥": "red",
-  "🟠": "orange",
   "🟧": "orange",
-  "🟡": "yellow",
   "🟨": "yellow",
-  "🟢": "green",
   "🟩": "green",
-  "🔵": "blue",
   "🟦": "blue",
-  "🟣": "purple",
   "🟪": "purple",
 };
 
-export const COLOR_EMOJIS = [
-  "🔴",
-  "🟥",
-  "🟠",
-  "🟧",
-  "🟡",
-  "🟨",
-  "🟢",
-  "🟩",
-  "🔵",
-  "🟦",
-  "🟣",
-  "🟪",
-];
+export const COLOR_EMOJIS = Object.keys(HIGHLIGHT_COLOR_BY_EMOJI);
+
+/** Nearest `Highlight` node containing or ending at `pos` — a caret right
+ *  after the closing `==` still belongs to the highlight. */
+export function findHighlightNode(
+  state: EditorState,
+  pos: number,
+): SyntaxNode | null {
+  const tree = syntaxTree(state);
+  for (const assoc of [1, -1] as const) {
+    let node: SyntaxNode | null = tree.resolveInner(pos, assoc);
+    while (node) {
+      if (node.name === "Highlight" && node.from <= pos && node.to >= pos) {
+        return node;
+      }
+      node = node.parent;
+    }
+  }
+  return null;
+}
+
+/** The color currently stored on the highlight at `pos`. */
+export function highlightColorAt(
+  state: EditorState,
+  pos: number,
+): HighlightColorId {
+  const node = findHighlightNode(state, pos);
+  if (node) return colorFromMarker(state, node.from);
+
+  // A highlight that is still open (`==🔴|`) has no node yet; its marker sits
+  // right after the opening pair, before the caret.
+  const window = state.sliceDoc(Math.max(0, pos - 4), pos);
+  if (window.startsWith("==")) {
+    const after = window.slice(2);
+    for (const emoji of COLOR_EMOJIS) {
+      if (after === emoji) {
+        return (HIGHLIGHT_COLOR_BY_EMOJI[emoji] as HighlightColorId) ?? "default";
+      }
+    }
+  }
+  return "default";
+}
+
+function colorFromMarker(state: EditorState, nodeFrom: number): HighlightColorId {
+  const after = state.sliceDoc(nodeFrom + 2, nodeFrom + 6);
+  for (const emoji of COLOR_EMOJIS) {
+    if (after.startsWith(emoji)) {
+      return (HIGHLIGHT_COLOR_BY_EMOJI[emoji] as HighlightColorId) ?? "default";
+    }
+  }
+  return "default";
+}
+
+/** Change that sets `color` on an existing highlight, or null when it already
+ *  has that color. Removes any existing marker first, so switching never
+ *  stacks emoji. */
+export function highlightColorChange(
+  state: EditorState,
+  node: { from: number; to: number },
+  color: HighlightColorId,
+): { from: number; to: number; insert: string } | null {
+  const from = node.from + 2;
+  const after = state.sliceDoc(from, from + 4);
+  let existing = "";
+  for (const emoji of COLOR_EMOJIS) {
+    if (after.startsWith(emoji)) {
+      existing = emoji;
+      break;
+    }
+  }
+  const insert = highlightColorMarker(color);
+  if (existing === insert) return null;
+  return { from, to: from + existing.length, insert };
+}
+
+/** True when a `==` pair starting at `pairStart` opens a highlight: an even
+ *  number of `==` delimiters precede it on the line. At an odd position the
+ *  pair closes an existing highlight, so it must neither auto-pair nor offer
+ *  the color palette. */
+export function isOpeningHighlightDelimiter(
+  state: EditorState,
+  pairStart: number,
+): boolean {
+  const line = state.doc.lineAt(pairStart);
+  const before = state.sliceDoc(line.from, pairStart);
+  let count = 0;
+  for (
+    let at = before.indexOf("==");
+    at >= 0;
+    at = before.indexOf("==", at + 2)
+  ) {
+    count++;
+  }
+  return count % 2 === 0;
+}
+
+/** Colors that cannot contain a highlight: fenced/indented/inline code,
+ *  inline and block math, and HTML tags. */
+export function isHighlightBlockedAt(
+  state: EditorState,
+  pos: number,
+): boolean {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
+  while (node) {
+    if (/Code|Math|HTML/.test(node.name)) return true;
+    node = node.parent;
+  }
+  return false;
+}
 
 
 /** Trim whitespace within selection bounds to ensure CommonMark flanking compliance. */
@@ -430,41 +569,38 @@ export function formatCode(view: EditorView): boolean {
 
 export function formatHighlight(
   view: EditorView,
-  colorMarker?: string,
+  color?: HighlightColorId,
 ): boolean {
-  if (colorMarker) {
-    const sel = view.state.selection.main;
-    const trimmed = trimSelectionBounds(view.state.doc, sel.from, sel.to);
-    const enclosing = findEnclosingFormatNode(
-      view.state,
+  if (!color) return toggleInlineFormat(view, "highlight");
+
+  const state = view.state;
+  const sel = state.selection.main;
+  const trimmed = trimSelectionBounds(state.doc, sel.from, sel.to);
+  const enclosing =
+    findEnclosingFormatNode(
+      state,
       trimmed.from,
       trimmed.to,
       INLINE_FORMATS.highlight,
-    );
-    if (enclosing) {
-      // Node already highlighted: swap the color emoji or insert it
-      const sliceAfterDelim = view.state.sliceDoc(enclosing.from + 2, enclosing.from + 5);
-      let existingEmojiLen = 0;
-      for (const emoji of COLOR_EMOJIS) {
-        if (sliceAfterDelim.startsWith(emoji)) {
-          existingEmojiLen = emoji.length;
-          break;
-        }
-      }
-      view.dispatch({
-        changes: {
-          from: enclosing.from + 2,
-          to: enclosing.from + 2 + existingEmojiLen,
-          insert: colorMarker,
-        },
-        userEvent: "format.highlightColor",
-      });
-      view.focus();
-      return true;
+    ) ?? findHighlightNode(state, sel.from);
+
+  if (enclosing) {
+    // Already highlighted: swap or remove the marker, keep the highlight.
+    const change = highlightColorChange(state, enclosing, color);
+    if (change) {
+      view.dispatch({ changes: change, userEvent: "format.highlightColor" });
     }
-    return toggleInlineFormat(view, "highlight", `==${colorMarker}`, "==");
+    view.focus();
+    return true;
   }
-  return toggleInlineFormat(view, "highlight");
+  // Nothing to color yet: `default` applies a plain highlight; a color wraps
+  // the selection with its marker so the stored form matches the emoji layout.
+  return toggleInlineFormat(
+    view,
+    "highlight",
+    `==${highlightColorMarker(color)}`,
+    "==",
+  );
 }
 
 const FORMATTING_MARKS: Record<string, true> = {

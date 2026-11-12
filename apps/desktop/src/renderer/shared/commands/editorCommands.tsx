@@ -425,7 +425,7 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "🔴");
+      if (view && isEditorEditable()) formatHighlight(view, "red");
     },
   },
   {
@@ -436,7 +436,7 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "🟠");
+      if (view && isEditorEditable()) formatHighlight(view, "orange");
     },
   },
   {
@@ -447,7 +447,7 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "🟡");
+      if (view && isEditorEditable()) formatHighlight(view, "yellow");
     },
   },
   {
@@ -458,7 +458,7 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "🟢");
+      if (view && isEditorEditable()) formatHighlight(view, "green");
     },
   },
   {
@@ -469,7 +469,7 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "🔵");
+      if (view && isEditorEditable()) formatHighlight(view, "blue");
     },
   },
   {
@@ -480,7 +480,7 @@ const editorCommands: EditorCommandDef[] = [
     contextMenu: { group: "format", submenu: "highlight" },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "🟣");
+      if (view && isEditorEditable()) formatHighlight(view, "purple");
     },
   },
   {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { delimiterEngineExtension } from "../../src/input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "../../src/input/markdown-pair-deletion";
 
@@ -58,6 +59,47 @@ function simulateInput(view: EditorView, text: string): boolean {
   }
   return false;
 }
+
+describe("highlight pairing", () => {
+  it("pairs == on the second stroke, never on the first", () => {
+    const view = createTestEditor("", { anchor: 0 });
+    expect(simulateInput(view, "=")).toBe(false);
+    view.dispatch({
+      changes: { from: 0, insert: "=" },
+      selection: { anchor: 1 },
+      userEvent: "input.type",
+    });
+    expect(simulateInput(view, "=")).toBe(true);
+    expect(view.state.doc.toString()).toBe("====");
+    expect(view.state.selection.main.head).toBe(2);
+    view.destroy();
+  });
+
+  it("does not pair the == that closes an unclosed highlight", () => {
+    const doc = "==text=";
+    const view = createTestEditor(doc, { anchor: doc.length });
+    // Second stroke of the closing pair: one opener precedes it.
+    expect(simulateInput(view, "=")).toBe(false);
+    view.destroy();
+  });
+
+  it("leaves == alone inside a code fence", () => {
+    const doc = "```\n=\n```";
+    const view = createTestEditor(doc, { anchor: 5 });
+    ensureSyntaxTree(view.state, doc.length);
+    expect(simulateInput(view, "=")).toBe(false);
+    view.destroy();
+  });
+
+  it("skips over an existing == pair", () => {
+    const doc = "==text==";
+    const view = createTestEditor(doc, { anchor: 6 });
+    expect(simulateInput(view, "=")).toBe(true);
+    expect(view.state.doc.toString()).toBe(doc);
+    expect(view.state.selection.main.head).toBe(8);
+    view.destroy();
+  });
+});
 
 describe("delimiterEngineExtension", () => {
   describe("Selection wrapping", () => {

@@ -1,4 +1,14 @@
 import type { EditorState } from "@codemirror/state";
+import {
+  COLOR_EMOJIS,
+  findHighlightNode,
+  HIGHLIGHT_COLORS,
+  highlightColorAt,
+  highlightColorChange,
+  highlightColorMarker,
+  isHighlightBlockedAt,
+  type HighlightColorId,
+} from "../input/formatting";
 import { isInsideCodeBlock } from "../input/task-fresh";
 import {
   DUE_EMOJI,
@@ -22,6 +32,8 @@ export const TASK_METADATA_FLOW_ID = "task-metadata";
 /** Quick capture generates a line: picks accumulate and are written together,
  *  one undo step, so Escape leaves the document untouched. */
 export const TASK_INSERT_FLOW_ID = "task-insert";
+/** Obsidian 1.14 parity: typing `==` offers the highlight palette. */
+export const HIGHLIGHT_COLOR_FLOW_ID = "highlight-color";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -116,6 +128,10 @@ export interface ComposerDerivation {
 export interface ComposerFlow {
   readonly id: string;
   readonly policy: ComposerPolicy;
+  /** Anchor and write point follow the caret, not the line end (highlight
+   *  colors apply at the caret inside a line; task metadata appends at the
+   *  line end). */
+  readonly caretAnchored?: boolean;
   /** Whether the flow may start (or continue) at `pos`. */
   canStart(state: EditorState, pos: number): boolean;
   /** The next unanswered step, or null when the flow is complete. `skipped`
@@ -219,6 +235,32 @@ function taskInsertWrite(
   };
 }
 
+const HIGHLIGHT_OPTIONS: readonly ComposerOption[] = HIGHLIGHT_COLORS.map(
+  (color) => ({
+    id: color.id,
+    label: color.label,
+    swatch: color.id,
+    insert: color.marker,
+  }),
+);
+
+/** The caret is inside/at a highlight, or right after an opening `==` that
+ *  has no closing mark yet (the palette is offered on every typed `==`). */
+function highlightContextAt(
+  state: EditorState,
+  pos: number,
+): "inside" | "opening" | null {
+  if (findHighlightNode(state, pos)) return "inside";
+  // Plain opening pair: the two characters before the caret.
+  if (state.sliceDoc(Math.max(0, pos - 2), pos) === "==") return "opening";
+  // A marker already applied to a still-open pair: `==🔴|`.
+  const window = state.sliceDoc(Math.max(0, pos - 4), pos);
+  if (window.startsWith("==") && COLOR_EMOJIS.includes(window.slice(2))) {
+    return "opening";
+  }
+  return null;
+}
+
 const FLOWS: Readonly<Record<string, ComposerFlow>> = {
   [TASK_METADATA_FLOW_ID]: {
     id: TASK_METADATA_FLOW_ID,
@@ -235,6 +277,61 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
     },
     pick: pickTaskOption,
     write: metadataWrite,
+  },
+  [HIGHLIGHT_COLOR_FLOW_ID]: {
+    id: HIGHLIGHT_COLOR_FLOW_ID,
+    policy: "eager",
+    caretAnchored: true,
+    canStart(state, pos) {
+      if (isHighlightBlockedAt(state, pos)) return false;
+      return highlightContextAt(state, pos) !== null;
+    },
+    derive(state, pos) {
+      // One persistent step: the palette stays open while colors are tried,
+      // and `value` tells the host which swatch is current.
+      return {
+        step: {
+          id: "color",
+          title: "",
+          surface: "swatches",
+          options: HIGHLIGHT_OPTIONS,
+          value: highlightColorAt(state, pos),
+        },
+        index: 1,
+      };
+    },
+    pick(stepId, value) {
+      if (stepId !== "color") return null;
+      return HIGHLIGHT_OPTIONS.find((option) => option.id === value) ?? null;
+    },
+    write(state, pos, picks) {
+      const option = picks[picks.length - 1];
+      if (!option) return null;
+      const color = option.id as HighlightColorId;
+      const node = findHighlightNode(state, pos);
+      if (node) {
+        const change = highlightColorChange(state, node, color);
+        if (!change) return null;
+        return {
+          changes: [change],
+          selection: "keep-caret",
+          userEvent: "format.highlightColor",
+        };
+      }
+      // No closing `==` yet: the marker belongs right after the opening pair.
+      const window = state.sliceDoc(Math.max(0, pos - 4), pos);
+      const existing =
+        window.startsWith("==") && COLOR_EMOJIS.includes(window.slice(2))
+          ? window.slice(2).length
+          : 0;
+      return {
+        changes: [
+          { from: pos - existing, to: pos, insert: highlightColorMarker(color) },
+        ],
+        selection: "keep-caret",
+        userEvent: "format.highlightColor",
+      };
+    },
   },
   [TASK_INSERT_FLOW_ID]: {
     id: TASK_INSERT_FLOW_ID,

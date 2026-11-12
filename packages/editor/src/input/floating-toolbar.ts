@@ -6,6 +6,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import {
+  findHighlightNode,
   formatBold,
   formatCode,
   formatHeading,
@@ -13,13 +14,19 @@ import {
   formatItalic,
   formatLink,
   formatStrikethrough,
+  HIGHLIGHT_COLORS,
+  highlightColorAt,
   isFormatActive,
+  type HighlightColorId,
 } from "./formatting";
 
 interface ToolbarSubAction {
   id: string;
   label: string;
+  /** CSS color for the leading dot; absent = hollow (the default color). */
   swatchColor?: string;
+  /** Highlight color this row applies, for the active marker. */
+  color?: HighlightColorId;
   run: (view: EditorView) => boolean;
 }
 
@@ -71,15 +78,15 @@ const TOOLBAR_ACTIONS: ToolbarAction[] = [
     label: "Highlight",
     shortcut: "==",
     iconHtml: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h3l6-6"></path><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"></path></svg>`,
-    popover: [
-      { id: "highlight-default", label: "Default", swatchColor: "var(--sat-highlight-bg, #facc15)", run: (v) => formatHighlight(v) },
-      { id: "highlight-red", label: "Red", swatchColor: "var(--sat-state-danger, #ef4444)", run: (v) => formatHighlight(v, "🔴") },
-      { id: "highlight-orange", label: "Orange", swatchColor: "var(--sat-state-warning, #f97316)", run: (v) => formatHighlight(v, "🟠") },
-      { id: "highlight-yellow", label: "Yellow", swatchColor: "var(--sat-highlight-yellow, #eab308)", run: (v) => formatHighlight(v, "🟡") },
-      { id: "highlight-green", label: "Green", swatchColor: "var(--sat-state-success, #22c55e)", run: (v) => formatHighlight(v, "🟢") },
-      { id: "highlight-blue", label: "Blue", swatchColor: "var(--sat-state-info, #3b82f6)", run: (v) => formatHighlight(v, "🔵") },
-      { id: "highlight-purple", label: "Purple", swatchColor: "var(--sat-accent-primary, #a855f7)", run: (v) => formatHighlight(v, "🟣") },
-    ],
+    popover: HIGHLIGHT_COLORS.map((color) => ({
+      id: `highlight-${color.id}`,
+      label: color.label,
+      color: color.id,
+      swatchColor: color.swatch || undefined,
+      // `formatHighlight` with an id swaps the marker in place (or clears it
+      // for "default"); it does not toggle the highlight off.
+      run: (v) => formatHighlight(v, color.id),
+    })),
   },
   {
     id: "link",
@@ -173,28 +180,51 @@ const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
     position: "absolute",
     top: "calc(100% + 6px)",
     left: "0",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: "4px",
-    padding: "4px 6px",
-    backgroundColor: "var(--sat-surface-1, #1e1e24)",
+    display: "flex",
+    flexDirection: "column",
+    gap: "1px",
+    minWidth: "132px",
+    padding: "4px",
+    // The app's menu surface, not the editor's completion-popover surface:
+    // every theme defines the surface/layout tokens, so the palette can never
+    // fall back to an off-theme slab.
+    backgroundColor: "var(--sat-surface-2, #201b1c)",
     border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
-    borderRadius: "var(--sat-radius-md, 6px)",
-    boxShadow: "0 6px 20px rgba(0, 0, 0, 0.4)",
+    borderRadius: "var(--sat-radius-md, 8px)",
+    boxShadow: "var(--sat-shadow-md, 0 4px 12px rgba(0, 0, 0, 0.25))",
     zIndex: "101",
     pointerEvents: "auto",
     userSelect: "none",
   },
-  ".cm-floating-toolbar-popover-swatch": {
-    width: "16px",
-    height: "16px",
-    borderRadius: "50%",
+  ".cm-floating-toolbar-color-row": {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    height: "24px",
+    padding: "0 6px",
+    borderRadius: "var(--sat-radius-sm, 4px)",
+    fontSize: "var(--sat-type-body, 13px)",
+    letterSpacing: "var(--sat-type-body-tracking, 0)",
+    color: "var(--sat-text-primary, #f5eaeb)",
     cursor: "pointer",
-    border: "1px solid var(--sat-layout-border, rgba(255, 255, 255, 0.12))",
-    transition: "transform 80ms ease",
+    transition: "background-color 80ms ease",
   },
-  ".cm-floating-toolbar-popover-swatch:hover": {
-    transform: "scale(1.15)",
+  // Same step the command palette uses for its selected row.
+  ".cm-floating-toolbar-color-row:hover": {
+    backgroundColor: "var(--sat-surface-3, #282324)",
+  },
+  ".cm-floating-toolbar-color-dot": {
+    width: "14px",
+    height: "14px",
+    borderRadius: "50%",
+    flexShrink: "0",
+    boxShadow: "inset 0 0 0 1px var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
+  },
+  ".cm-floating-toolbar-color-check": {
+    marginLeft: "auto",
+    color: "var(--sat-accent-primary, #ffbcc6)",
+    fontSize: "var(--sat-type-label)",
+    lineHeight: "1",
   },
   ".cm-floating-toolbar-divider": {
     width: "1px",
@@ -328,30 +358,63 @@ class FloatingToolbarPlugin implements PluginValue {
     popover.style.top = "calc(100% + 4px)";
 
     for (const sub of subActions) {
-      const swatch = document.createElement("div");
-      swatch.className = "cm-floating-toolbar-popover-swatch";
-      if (sub.swatchColor) {
-        swatch.style.backgroundColor = sub.swatchColor;
-      }
-      swatch.dataset.tooltip = sub.label;
-      swatch.setAttribute("aria-label", sub.label);
+      const row = document.createElement("div");
+      row.className = "cm-floating-toolbar-color-row";
+      row.dataset.color = sub.color ?? "";
+      row.dataset.tooltip = sub.label;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", sub.label);
+
+      const dot = document.createElement("span");
+      dot.className = "cm-floating-toolbar-color-dot";
+      if (sub.swatchColor) dot.style.backgroundColor = sub.swatchColor;
+
+      const label = document.createElement("span");
+      label.textContent = sub.label;
+
+      const check = document.createElement("span");
+      check.className = "cm-floating-toolbar-color-check";
+      check.textContent = "✓";
+      check.hidden = true;
+
+      row.append(dot, label, check);
 
       const runAction = (e: Event) => {
         e.preventDefault();
         e.stopPropagation();
         sub.run(this.view);
-        this.closePopover();
+        // Keep the palette open: trying colors is the point, and the editor
+        // keeps focus (the toolbar cancels the press default).
+        this.refreshPopoverState(popover);
         this.updatePosition();
         this.updateButtonsState();
       };
 
-      swatch.addEventListener("mousedown", runAction);
+      row.addEventListener("mousedown", runAction);
 
-      popover.appendChild(swatch);
+      popover.appendChild(row);
     }
 
     this.dom.appendChild(popover);
     this.activePopover = popover;
+    this.refreshPopoverState(popover);
+  }
+
+  /** Mark the row matching the highlight's current color. */
+  private refreshPopoverState(popover: HTMLElement): void {
+    const state = this.view.state;
+    const sel = state.selection.main;
+    const active = findHighlightNode(state, sel.from)
+      ? highlightColorAt(state, sel.from)
+      : null;
+    popover
+      .querySelectorAll<HTMLElement>(".cm-floating-toolbar-color-row")
+      .forEach((row) => {
+        const check = row.querySelector<HTMLElement>(
+          ".cm-floating-toolbar-color-check",
+        );
+        if (check) check.hidden = row.dataset.color !== active;
+      });
   }
 
   private closePopover(): void {

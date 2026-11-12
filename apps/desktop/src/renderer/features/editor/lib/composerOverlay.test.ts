@@ -157,6 +157,33 @@ describe("composer step store", () => {
     expect(getComposerStep()).toBeNull();
   });
 
+  it("keeps the picked row and the keyboard target across a step republish", () => {
+    const resolve = vi.fn();
+    const { request: step } = request({
+      ...priorityStep,
+      surface: "swatches",
+      options: [
+        { id: "default", label: "Default", insert: "" },
+        { id: "red", label: "Red", insert: "🔴" },
+        { id: "green", label: "Green", insert: "🟢" },
+      ],
+      value: "default",
+    });
+    showComposerStep(step, resolve);
+
+    // Simulate the editor republishing the same step with the new value.
+    const republished = { ...step, step: { ...step.step, value: "green" } };
+    showComposerStep(republished, resolve);
+    expect(getComposerStep()?.highlight).toBe(0);
+
+    moveComposerStep(2);
+    chooseComposerStep("green");
+    expect(resolve).toHaveBeenCalledWith("green");
+    showComposerStep(republished, resolve);
+    expect(getComposerStep()?.highlight).toBe(2);
+    expect(getComposerStep()?.request.step.value).toBe("green");
+  });
+
   it("resolves before the next step replaces the slot", () => {
     const seen: string[] = [];
     const { request: step } = request(priorityStep);

@@ -2,6 +2,7 @@ import type {
   CompletionContext,
   CompletionResult,
 } from "@codemirror/autocomplete";
+import type { HighlightColorId } from "../input/formatting";
 
 /**
  * One trigger source for the composer's single autocompletion `override`.
@@ -39,7 +40,7 @@ export type ComposerPolicy = "eager" | "staged";
  * structure steps `@codemirror/autocomplete` cannot express; `list` is a
  * one-column grid with the same keyboard model.
  */
-export type ComposerStepSurface = "calendar" | "grid" | "list";
+export type ComposerStepSurface = "calendar" | "grid" | "list" | "swatches";
 
 /** Monochrome icon token for a pick. Hosts map it to their icon set; an
  *  unknown token renders nothing. Deliberately abstract — `packages/editor`
@@ -60,6 +61,8 @@ export interface ComposerOption {
   readonly label: string;
   /** Leading monochrome icon; the host's presentation choice. */
   readonly icon?: ComposerOptionIcon;
+  /** Color dot for a `swatches` step, from the shared highlight palette. */
+  readonly swatch?: HighlightColorId;
   readonly insert: string;
 }
 
