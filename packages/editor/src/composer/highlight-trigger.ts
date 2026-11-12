@@ -3,7 +3,7 @@ import {
   isHighlightBlockedAt,
   isOpeningHighlightDelimiter,
 } from "../input/formatting";
-import { HIGHLIGHT_COLOR_FLOW_ID } from "./flows";
+import { HIGHLIGHT_COLOR_FLOW_ID } from "./highlight-flow";
 import { openComposerSession } from "./session";
 
 /**

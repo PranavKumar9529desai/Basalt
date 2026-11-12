@@ -53,7 +53,7 @@ function request(
 const priorityStep = {
   id: "priority",
   title: "Priority",
-  surface: "grid" as const,
+  surface: "list" as const,
   options: [
     { id: "highest", label: "Highest", insert: "🔺" },
     { id: "high", label: "High", insert: "⏫" },
@@ -157,31 +157,18 @@ describe("composer step store", () => {
     expect(getComposerStep()).toBeNull();
   });
 
-  it("keeps the picked row and the keyboard target across a step republish", () => {
-    const resolve = vi.fn();
-    const { request: step } = request({
-      ...priorityStep,
-      surface: "swatches",
-      options: [
-        { id: "default", label: "Default", insert: "" },
-        { id: "red", label: "Red", insert: "🔴" },
-        { id: "green", label: "Green", insert: "🟢" },
-      ],
-      value: "default",
-    });
-    showComposerStep(step, resolve);
-
-    // Simulate the editor republishing the same step with the new value.
-    const republished = { ...step, step: { ...step.step, value: "green" } };
-    showComposerStep(republished, resolve);
-    expect(getComposerStep()?.highlight).toBe(0);
-
+  it("updates a republished step in place, keeping the keyboard target", () => {
+    const { request: step } = request(priorityStep);
+    showComposerStep(step, vi.fn());
     moveComposerStep(2);
-    chooseComposerStep("green");
-    expect(resolve).toHaveBeenCalledWith("green");
-    showComposerStep(republished, resolve);
     expect(getComposerStep()?.highlight).toBe(2);
-    expect(getComposerStep()?.request.step.value).toBe("green");
+
+    // The editor republishes the same step (data refresh): no unmount, the
+    // keyboard target stays where the user left it.
+    const republished = { ...step, step: { ...step.step, value: "low" } };
+    showComposerStep(republished, vi.fn());
+    expect(getComposerStep()?.highlight).toBe(2);
+    expect(getComposerStep()?.request.step.value).toBe("low");
   });
 
   it("resolves before the next step replaces the slot", () => {

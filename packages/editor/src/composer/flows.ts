@@ -1,14 +1,4 @@
 import type { EditorState } from "@codemirror/state";
-import {
-  colorMarkerBefore,
-  findHighlightNode,
-  HIGHLIGHT_COLORS,
-  highlightColorAt,
-  highlightColorChange,
-  highlightColorMarker,
-  isHighlightBlockedAt,
-  type HighlightColorId,
-} from "../input/formatting";
 import { isInsideCodeBlock } from "../input/task-fresh";
 import {
   DUE_EMOJI,
@@ -17,6 +7,10 @@ import {
   type TaskSignifiers,
 } from "../input/task-signifiers";
 import { priorityToEmoji } from "../lib/task-line";
+import {
+  HIGHLIGHT_COLOR_FLOW_ID,
+  highlightColorFlow,
+} from "./highlight-flow";
 import type {
   ComposerOption,
   ComposerOptionIcon,
@@ -32,8 +26,6 @@ export const TASK_METADATA_FLOW_ID = "task-metadata";
 /** Quick capture generates a line: picks accumulate and are written together,
  *  one undo step, so Escape leaves the document untouched. */
 export const TASK_INSERT_FLOW_ID = "task-insert";
-/** Obsidian 1.14 parity: typing `==` offers the highlight palette. */
-export const HIGHLIGHT_COLOR_FLOW_ID = "highlight-color";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -78,7 +70,7 @@ const DUE_STEP: FlowStep = {
 const PRIORITY_STEP: FlowStep = {
   id: "priority",
   title: "Priority",
-  surface: "grid",
+  surface: "list",
   satisfied: (signifiers) => signifiers.priority !== "none",
   options: () => {
     const priorities: ComposerOption[] = PRIORITIES.map((priority) => ({
@@ -162,6 +154,19 @@ function lineAt(state: EditorState, pos: number) {
   return state.doc.lineAt(Math.max(0, Math.min(pos, state.doc.length)));
 }
 
+function stepDerivation(index: number): ComposerDerivation {
+  const step = TASK_STEPS[index]!;
+  return {
+    step: {
+      id: step.id,
+      title: step.title,
+      surface: step.surface,
+      options: step.options(),
+    },
+    index: index + 1,
+  };
+}
+
 function deriveTaskStep(
   signifiers: TaskSignifiers,
   skipped: readonly string[],
@@ -170,15 +175,7 @@ function deriveTaskStep(
     const step = TASK_STEPS[index]!;
     if (skipped.includes(step.id)) continue;
     if (step.satisfied(signifiers)) continue;
-    return {
-      step: {
-        id: step.id,
-        title: step.title,
-        surface: step.surface,
-        options: step.options(),
-      },
-      index: index + 1,
-    };
+    return stepDerivation(index);
   }
   return null;
 }
@@ -238,29 +235,6 @@ function taskInsertWrite(
   };
 }
 
-const HIGHLIGHT_OPTIONS: readonly ComposerOption[] = HIGHLIGHT_COLORS.map(
-  (color) => ({
-    id: color.id,
-    label: color.label,
-    swatch: color.id,
-    insert: color.marker,
-  }),
-);
-
-/** The caret is inside/at a highlight, or right after an opening `==` that
- *  has no closing mark yet (the palette is offered on every typed `==`). */
-function highlightContextAt(
-  state: EditorState,
-  pos: number,
-): "inside" | "opening" | null {
-  if (findHighlightNode(state, pos)) return "inside";
-  // Plain opening pair: the two characters before the caret.
-  if (state.sliceDoc(Math.max(0, pos - 2), pos) === "==") return "opening";
-  // A marker already applied to a still-open pair: `==🔴|`.
-  if (colorMarkerBefore(state, pos)) return "opening";
-  return null;
-}
-
 const FLOWS: Readonly<Record<string, ComposerFlow>> = {
   [TASK_METADATA_FLOW_ID]: {
     id: TASK_METADATA_FLOW_ID,
@@ -278,58 +252,7 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
     pick: pickTaskOption,
     write: metadataWrite,
   },
-  [HIGHLIGHT_COLOR_FLOW_ID]: {
-    id: HIGHLIGHT_COLOR_FLOW_ID,
-    policy: "eager",
-    caretAnchored: true,
-    closeOnPick: true,
-    canStart(state, pos) {
-      if (isHighlightBlockedAt(state, pos)) return false;
-      return highlightContextAt(state, pos) !== null;
-    },
-    derive(state, pos) {
-      // One persistent step: the palette stays open while colors are tried,
-      // and `value` tells the host which swatch is current.
-      return {
-        step: {
-          id: "color",
-          title: "",
-          surface: "swatches",
-          options: HIGHLIGHT_OPTIONS,
-          value: highlightColorAt(state, pos),
-        },
-        index: 1,
-      };
-    },
-    pick(stepId, value) {
-      if (stepId !== "color") return null;
-      return HIGHLIGHT_OPTIONS.find((option) => option.id === value) ?? null;
-    },
-    write(state, pos, picks) {
-      const option = picks[picks.length - 1];
-      if (!option) return null;
-      const color = option.id as HighlightColorId;
-      const node = findHighlightNode(state, pos);
-      if (node) {
-        const change = highlightColorChange(state, node, color);
-        if (!change) return null;
-        return {
-          changes: [change],
-          selection: "keep-caret",
-          userEvent: "format.highlightColor",
-        };
-      }
-      // No closing `==` yet: the marker belongs right after the opening pair.
-      const existing = colorMarkerBefore(state, pos)?.length ?? 0;
-      return {
-        changes: [
-          { from: pos - existing, to: pos, insert: highlightColorMarker(color) },
-        ],
-        selection: "keep-caret",
-        userEvent: "format.highlightColor",
-      };
-    },
-  },
+  [HIGHLIGHT_COLOR_FLOW_ID]: highlightColorFlow,
   [TASK_INSERT_FLOW_ID]: {
     id: TASK_INSERT_FLOW_ID,
     policy: "staged",
@@ -338,18 +261,9 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
     },
     derive(_state, _pos, skipped) {
       for (let index = 0; index < TASK_STEPS.length; index++) {
-        const step = TASK_STEPS[index]!;
         // A generated line has no existing signifiers to satisfy a step.
-        if (skipped.includes(step.id)) continue;
-        return {
-          step: {
-            id: step.id,
-            title: step.title,
-            surface: step.surface,
-            options: step.options(),
-          },
-          index: index + 1,
-        };
+        if (skipped.includes(TASK_STEPS[index]!.id)) continue;
+        return stepDerivation(index);
       }
       return null;
     },

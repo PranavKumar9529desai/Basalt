@@ -7,7 +7,7 @@ import {
 import { freshTaskLineAt } from "../input/task-fresh";
 import { highlightColorTrigger } from "./highlight-trigger";
 import { composerFlow } from "./flows";
-import { applyWrite } from "./write";
+import { applyWrite, type ComposerWriteSpec } from "./write";
 import {
   closeComposerSessionEffect,
   composerAnswerEffect,
@@ -71,20 +71,22 @@ class ComposerPlugin {
       this.lastFreshLine = null;
       return;
     }
+    // Suppression belongs to the line it was dismissed on; leaving that line
+    // re-arms the trigger, even when the caret lands on a non-fresh line.
+    if (this.suppressLine !== null) {
+      const caretLine = update.state.doc.lineAt(
+        update.state.selection.main.head,
+      ).number;
+      if (caretLine !== this.suppressLine) this.suppressLine = null;
+    }
     const fresh = freshTaskLineAt(update.state);
     if (fresh === null) {
       this.lastFreshLine = null;
       return;
     }
     if (this.suppressLine !== null) {
-      const caretLine = update.state.doc.lineAt(
-        update.state.selection.main.head,
-      ).number;
-      if (caretLine === this.suppressLine) {
-        this.lastFreshLine = fresh;
-        return;
-      }
-      this.suppressLine = null;
+      this.lastFreshLine = fresh;
+      return;
     }
     if (this.lastFreshLine !== null) {
       this.lastFreshLine = fresh;
@@ -217,8 +219,7 @@ class ComposerPlugin {
       if (flow.closeOnPick) {
         answer.push(closeComposerSessionEffect.of("resolved"));
       }
-      if (spec) applyWrite(this.view, { ...spec, effects: answer });
-      else this.view.dispatch({ effects: answer });
+      this.dispatchWrite(spec, answer);
       // A press inside the popover can leave DOM focus on the floating
       // container; the selection moved, but an unfocused CodeMirror paints no
       // caret. Keep the editor the focused surface for the next keystroke.
@@ -231,27 +232,30 @@ class ComposerPlugin {
       : [...session.skipped, stepId];
     const draft = [...session.draft, option];
     if (flow.derive(state, session.anchor.to, skipped)) {
-      this.view.dispatch({
-        effects: composerAnswerEffect.of({ stepId, option }),
-      });
+      this.dispatchWrite(null, [
+        composerAnswerEffect.of({ stepId, option }),
+      ]);
       this.view.focus();
       return;
     }
     // Last staged pick: commit and close in ONE transaction, so the whole
     // draft is a single undo step and a skipped-everything draft still ends.
-    const close = closeComposerSessionEffect.of("resolved");
     const spec = flow.write(state, session.anchor.to, draft);
-    if (spec) {
-      applyWrite(this.view, {
-        ...spec,
-        effects: [composerAnswerEffect.of({ stepId, option }), close],
-      });
-    } else {
-      this.view.dispatch({
-        effects: [composerAnswerEffect.of({ stepId, option }), close],
-      });
-    }
+    this.dispatchWrite(spec, [
+      composerAnswerEffect.of({ stepId, option }),
+      closeComposerSessionEffect.of("resolved"),
+    ]);
     this.view.focus();
+  }
+
+  /** One transaction for a flow write and its state effects; a flow that
+   *  writes nothing still dispatches the effects. */
+  private dispatchWrite(
+    spec: ComposerWriteSpec | null,
+    effects: StateEffect<unknown>[],
+  ): void {
+    if (spec) applyWrite(this.view, { ...spec, effects });
+    else this.view.dispatch({ effects });
   }
 }
 

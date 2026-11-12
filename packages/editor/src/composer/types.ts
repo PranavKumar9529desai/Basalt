@@ -40,7 +40,7 @@ export type ComposerPolicy = "eager" | "staged";
  * structure steps `@codemirror/autocomplete` cannot express; `list` is a
  * one-column grid with the same keyboard model.
  */
-export type ComposerStepSurface = "calendar" | "grid" | "list" | "swatches";
+export type ComposerStepSurface = "calendar" | "list" | "swatches";
 
 /** Monochrome icon token for a pick. Hosts map it to their icon set; an
  *  unknown token renders nothing. Deliberately abstract — `packages/editor`

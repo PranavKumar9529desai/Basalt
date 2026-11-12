@@ -19,10 +19,8 @@ import {
   type ComposerSession,
 } from "../../src/composer/session";
 import { composerExtension } from "../../src/composer/plugin";
-import {
-  HIGHLIGHT_COLOR_FLOW_ID,
-  TASK_INSERT_FLOW_ID,
-} from "../../src/composer/flows";
+import { TASK_INSERT_FLOW_ID } from "../../src/composer/flows";
+import { HIGHLIGHT_COLOR_FLOW_ID } from "../../src/composer/highlight-flow";
 import type {
   ComposerCloseReason,
   ComposerResolve,

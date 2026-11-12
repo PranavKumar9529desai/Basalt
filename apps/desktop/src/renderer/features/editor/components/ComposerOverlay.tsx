@@ -1,27 +1,10 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- ADR-099 requires a non-modal
    dialog/listbox anchored to a document position. Native <dialog> is modal and
-   focus-trapping, and <select>/<datalist> cannot render a calendar or grid. */
+   focus-trapping, and <select>/<datalist> cannot render a calendar or a grid. */
 import { useEffect, useMemo, useState } from "react";
-import {
-  IconCheck,
-  IconChevronDown,
-  IconChevronUp,
-  IconChevronsDown,
-  IconChevronsUp,
-  IconMinus,
-} from "@tabler/icons-react";
-import type { ButtonHTMLAttributes, CSSProperties } from "react";
-import { Calendar } from "@workspace/ui/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-} from "@workspace/ui/components/ui/popover";
+import { Popover, PopoverContent } from "@workspace/ui/components/ui/popover";
 import { cn } from "@workspace/ui/lib/utils";
 import { useKeybindingScope } from "@workspace/keybindings";
-import {
-  HIGHLIGHT_COLORS,
-  type ComposerStepRequest,
-} from "@workspace/editor";
 import {
   chooseComposerStep,
   commitComposerStep,
@@ -33,150 +16,8 @@ import {
   setComposerMonth,
   subscribeComposerStep,
 } from "../lib/composerOverlay";
-
-/** Solid swatch dot per highlight color; `default` stays hollow. */
-const SWATCH_COLORS: Record<string, string> = Object.fromEntries(
-  HIGHLIGHT_COLORS.map((color) => [color.id, color.swatch]),
-);
-
-const OPTION_ICONS: Record<string, typeof IconMinus> = {
-  "chevrons-up": IconChevronsUp,
-  "chevron-up": IconChevronUp,
-  minus: IconMinus,
-  "chevron-down": IconChevronDown,
-  "chevrons-down": IconChevronsDown,
-};
-
-// A wash over the popover surface, so hover reads the same in light and dark
-// themes without inventing a fourth surface step.
-const HOVER_WASH =
-  "hover:bg-[color-mix(in_srgb,var(--sat-text-muted)_14%,transparent)]";
-
-const ROW_BASE =
-  "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 text-left sat-type-body transition-colors";
-const ROW_SELECTED =
-  "bg-[var(--sat-surface-3)] font-medium text-[var(--sat-text-primary)]";
-const ROW_IDLE =
-  "text-[var(--sat-text-primary)] hover:text-[var(--sat-text-primary)]";
-
-function ComposerRow({
-  option,
-  selected,
-  active,
-  onPick,
-}: {
-  option: ComposerStepRequest["step"]["options"][number];
-  selected: boolean;
-  active: boolean;
-  onPick: () => void;
-}) {
-  const Icon = option.icon ? OPTION_ICONS[option.icon] : null;
-  return (
-    <div
-      role="option"
-      tabIndex={-1}
-      aria-selected={selected}
-      onClick={onPick}
-      onMouseDown={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") onPick();
-      }}
-      className={cn(
-        ROW_BASE,
-        "cursor-pointer select-none",
-        selected ? ROW_SELECTED : ROW_IDLE,
-      )}
-    >
-      {option.swatch ? (
-        <span
-          className="size-3.5 shrink-0 rounded-full"
-          style={{
-            backgroundColor: SWATCH_COLORS[option.swatch] ?? "transparent",
-            // `default` is the only hollow swatch; filled dots need no ring.
-            boxShadow:
-              option.swatch === "default"
-                ? "inset 0 0 0 1px var(--sat-layout-border)"
-                : "none",
-          }}
-        />
-      ) : (
-        Icon && <Icon size={13} stroke={2} className="shrink-0 opacity-70" />
-      )}
-      <span className="truncate">{option.label}</span>
-      {active && (
-        <IconCheck
-          size={12}
-          className="ml-auto shrink-0 text-[var(--sat-accent-fill)]"
-        />
-      )}
-    </div>
-  );
-}
-
-const DAY_BUTTON =
-  "relative flex size-(--cell-size) items-center justify-center rounded-[var(--sat-radius-sm)] sat-type-compact tabular-nums outline-hidden transition-colors";
-
-interface ComposerDayButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement> {
-  modifiers: { selected?: boolean; today?: boolean };
-}
-
-function ComposerDayButton({
-  modifiers,
-  className,
-  ...props
-}: ComposerDayButtonProps) {
-  return (
-    // eslint-disable-next-line basalt/no-raw-button-in-apps -- editor chrome: the calendar's DayButton contract is a native button
-    <button
-      type="button"
-      {...props}
-      // Keep focus in the editor; the overlay is modeless and a focused day
-      // button would both steal typing and paint the primitive's focus ring.
-      onMouseDown={(event) => event.preventDefault()}
-      className={cn(
-        DAY_BUTTON,
-        modifiers.selected
-          ? "bg-[var(--sat-accent-fill)] font-medium text-[var(--sat-text-on-accent)] hover:opacity-90"
-          : cn("text-[var(--sat-text-secondary)]", HOVER_WASH, "hover:text-[var(--sat-text-primary)]"),
-        modifiers.today &&
-          !modifiers.selected &&
-          "font-medium text-[var(--sat-accent-primary)]",
-        className,
-      )}
-    />
-  );
-}
-
-const CALENDAR_CLASS_NAMES = {
-  root: "w-full",
-  months: "relative flex w-full flex-col",
-  month: "w-full",
-  month_caption: "flex h-8 w-full items-center justify-center px-8",
-  caption_label:
-    "sat-type-compact font-medium text-[var(--sat-text-primary)]",
-  nav: "absolute inset-x-0 top-0 flex w-full items-center justify-between",
-  button_previous: cn(
-    "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] p-0",
-    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-    HOVER_WASH,
-  ),
-  button_next: cn(
-    "flex size-7 items-center justify-center rounded-[var(--sat-radius-sm)] p-0",
-    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-    HOVER_WASH,
-  ),
-  month_grid: "w-full border-collapse",
-  weekdays: "mt-1 flex w-full",
-  weekday:
-    "flex-1 sat-type-micro font-normal uppercase text-[var(--sat-text-muted)]",
-  week: "mt-0.5 flex w-full",
-  day: "group/day relative p-0 text-center",
-  today:
-    "bg-transparent ring-0 text-[var(--sat-accent-primary)] data-[selected=true]:rounded-[var(--sat-radius-sm)]",
-  outside: "invisible",
-  disabled: "opacity-30",
-} as const;
+import { ComposerCalendar } from "./ComposerCalendar";
+import { ComposerOptionRow } from "./ComposerOptionRow";
 
 /**
  * The composer's structure surface (ADR-099 §1): calendar, priority and
@@ -197,8 +38,8 @@ export function ComposerOverlay() {
   }, []);
 
   const pending = getComposerStep();
-  const surface = pending?.request.step.surface;
-  const isCalendar = surface === "calendar";
+  const isCalendar = pending?.request.step.surface === "calendar";
+
   useKeybindingScope(
     {
       Escape: () => {
@@ -229,7 +70,9 @@ export function ComposerOverlay() {
     {
       name: "composer-overlay",
       isolate: true,
-      enabled: Boolean(pending),
+      // No rect = the panel is hidden (anchor scrolled away); it must not keep
+      // stealing Enter/Escape/shortcuts while it is not on screen.
+      enabled: Boolean(pending?.rect),
     },
   );
 
@@ -289,17 +132,10 @@ export function ComposerOverlay() {
         )}
 
         {step.surface === "calendar" ? (
-          <Calendar
-            mode="single"
+          <ComposerCalendar
             month={parseIsoDate(date)}
-            selected={parseIsoDate(date)}
             onMonthChange={setComposerMonth}
             onDayClick={(day) => chooseComposerStep(formatIsoDate(day))}
-            showOutsideDays={false}
-            classNames={CALENDAR_CLASS_NAMES}
-            components={{ DayButton: ComposerDayButton }}
-            style={{ "--cell-radius": "var(--sat-radius-sm)" } as CSSProperties}
-            className="px-1.5 pb-1"
           />
         ) : (
           <div
@@ -308,7 +144,7 @@ export function ComposerOverlay() {
             className="grid grid-cols-1 gap-0.5 px-1.5 pb-1.5"
           >
             {step.options.map((option, index) => (
-              <ComposerRow
+              <ComposerOptionRow
                 key={option.id}
                 option={option}
                 selected={index === highlight}
@@ -320,7 +156,6 @@ export function ComposerOverlay() {
             ))}
           </div>
         )}
-
       </PopoverContent>
     </Popover>
   );
