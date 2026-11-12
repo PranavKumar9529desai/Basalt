@@ -19,6 +19,7 @@ import {
 } from "./icons";
 import { InlineEditInput } from "./InlineEditInput";
 import type { FileNode } from "./types";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 /** Pixels of indentation per depth level (Obsidian --nav-item-children-margin-start). */
 const INDENT_PX = 12;
@@ -107,6 +108,10 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
         ? stemOf(node.name)
         : node.name;
 
+    // Full path keeps a truncated label recoverable (VS Code parity,
+    // `labelService.getUriLabel`).
+    const label = node.path ?? displayName;
+
     const handleClick = (e: React.UIEvent) => {
       if (isEditing) return; // Don't navigate while editing
       e.stopPropagation();
@@ -135,101 +140,110 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
 
     return (
       <div style={rowStyle} className="px-2">
-        <div
-          className={cn(
-            "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden",
-            // Avoid transform transitions causing subpixel antialiasing weirdness on Webkit:
-            "transform-gpu transition-colors duration-75",
-            "rounded-[var(--sat-radius-md)] px-1.5",
-            isEditing
-              ? "bg-[var(--sat-surface-2)] font-normal"
-              : isSelected
-                ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_15%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-normal"
-                : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-            isCut ? "opacity-60" : "",
-          )}
-          role="treeitem"
-          // Full path as the native tooltip so a truncated label stays
-          // recoverable (VS Code parity, `labelService.getUriLabel`).
-          title={node.path ?? displayName}
-          aria-selected={isSelected}
-          aria-expanded={isFolder ? isOpen : undefined}
-          data-leaf-kind={leafKind}
-          onClick={handleClick}
-          onContextMenu={handleContextMenu}
-          onPointerDown={handlePointerDown}
-          onKeyDown={(e) => {
-            if (isEditing) return;
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              handleClick(e);
-            }
-          }}
-          tabIndex={isEditing ? -1 : 0}
-        >
-          {/* Indentation guide lines */}
-          <div
-            className="relative flex h-full shrink-0"
-            style={{ width: paddingLeft }}
-          >
-            {Array.from({ length: node.depth }).map((_, i) => (
+        <Tooltip disabled={isEditing}>
+          <TooltipTrigger
+            render={
               <div
-                key={i}
-                className="absolute top-0 bottom-0 w-px bg-[var(--sat-layout-border)] opacity-30"
-                style={{ left: `${i * INDENT_PX + 4 + INDENT_PX / 2}px` }}
-              />
-            ))}
-          </div>
-
-          {/* Chevron — only for folders, takes fixed width so files align.
-              Obsidian's exact rule: `.collapse-icon svg { transition: transform
-              100ms ease-in-out }`, rotating to 90deg when expanded. */}
-          <span className="w-4 flex items-center justify-center shrink-0">
-            {isFolder && (
-              <ChevronRight
                 className={cn(
-                  "text-[var(--sat-text-muted)] transition-transform duration-100 ease-[ease-in-out]",
-                  isOpen ? "rotate-90" : "",
+                  "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden",
+                  // Avoid transform transitions causing subpixel antialiasing weirdness on Webkit:
+                  "transform-gpu transition-colors duration-75",
+                  "rounded-[var(--sat-radius-md)] px-1.5",
+                  isEditing
+                    ? "bg-[var(--sat-surface-2)] font-normal"
+                    : isSelected
+                      ? "bg-[color-mix(in_srgb,var(--sat-accent-primary)_15%,var(--sat-surface-2))] text-[var(--sat-text-primary)] font-normal"
+                      : "font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+                  isCut ? "opacity-60" : "",
                 )}
+                role="treeitem"
+                aria-label={label}
+                aria-selected={isSelected}
+                aria-expanded={isFolder ? isOpen : undefined}
+                data-leaf-kind={leafKind}
+                onClick={handleClick}
+                onContextMenu={handleContextMenu}
+                onPointerDown={handlePointerDown}
+                onKeyDown={(e) => {
+                  if (isEditing) return;
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleClick(e);
+                  }
+                }}
+                tabIndex={isEditing ? -1 : 0}
               />
-            )}
-          </span>
-
-          {/* Icon */}
-          <span className="mr-1.5 flex items-center shrink-0">
-            {isFolder ? (
-              <FolderIcon />
-            ) : isDrawing ? (
-              <DrawingIcon />
-            ) : isCanvas ? (
-              <CanvasIcon />
-            ) : isKanban ? (
-              <KanbanIcon />
-            ) : isCalendar ? (
-              <CalendarIcon />
-            ) : (
-              <FileIcon />
-            )}
-          </span>
-
-          {/* Label or inline edit input */}
-          {isEditing ? (
-            <InlineEditInput
-              node={node}
-              onCommitEdit={onCommitEdit}
-              onCancelEdit={onCancelEdit}
-            />
-          ) : (
-            <span
-              className={cn(
-                "truncate leading-6 antialiased",
-                isSelected ? "font-medium" : "font-normal",
-              )}
+            }
+          >
+            {/* Indentation guide lines */}
+            <div
+              className="relative flex h-full shrink-0"
+              style={{ width: paddingLeft }}
             >
-              {displayName}
+              {Array.from({ length: node.depth }).map((_, i) => (
+                <div
+                  key={i}
+                  className="absolute top-0 bottom-0 w-px bg-[var(--sat-layout-border)] opacity-30"
+                  style={{ left: `${i * INDENT_PX + 4 + INDENT_PX / 2}px` }}
+                />
+              ))}
+            </div>
+
+            {/* Chevron — only for folders, takes fixed width so files align.
+                Obsidian's exact rule: `.collapse-icon svg { transition: transform
+                100ms ease-in-out }`, rotating to 90deg when expanded. */}
+            <span className="w-4 flex items-center justify-center shrink-0">
+              {isFolder && (
+                <ChevronRight
+                  className={cn(
+                    "text-[var(--sat-text-muted)] transition-transform duration-100 ease-[ease-in-out]",
+                    isOpen ? "rotate-90" : "",
+                  )}
+                />
+              )}
             </span>
-          )}
-        </div>
+
+            {/* Icon */}
+            <span className="mr-1.5 flex items-center shrink-0">
+              {isFolder ? (
+                <FolderIcon />
+              ) : isDrawing ? (
+                <DrawingIcon />
+              ) : isCanvas ? (
+                <CanvasIcon />
+              ) : isKanban ? (
+                <KanbanIcon />
+              ) : isCalendar ? (
+                <CalendarIcon />
+              ) : (
+                <FileIcon />
+              )}
+            </span>
+
+            {/* Label or inline edit input */}
+            {isEditing ? (
+              <InlineEditInput
+                node={node}
+                onCommitEdit={onCommitEdit}
+                onCancelEdit={onCancelEdit}
+              />
+            ) : (
+              <span
+                className={cn(
+                  "truncate leading-6 antialiased",
+                  isSelected ? "font-medium" : "font-normal",
+                )}
+              >
+                {displayName}
+              </span>
+            )}
+          </TooltipTrigger>
+          {/* Full path tooltip — suppressed while renaming so it never
+              covers the inline input. */}
+          <TooltipContent side="right" sideOffset={8}>
+            <span className="sat-type-compact">{label}</span>
+          </TooltipContent>
+        </Tooltip>
       </div>
     );
   },
