@@ -77,8 +77,9 @@ A task row inside a ```tasks fence belongs to another file (`(path, line)`, not 
   `requestMeasure` on `docChanged` / `geometryChanged` / `viewportChanged`, on
   `scrollDOM` scroll (a scroll inside the rendered viewport still moves the
   caret rect) and on window resize. The listener fires only when the rect
-  changed, and `null` when the range left the viewport — a host must not keep
-  a stale panel on screen.
+  changed, and `null` when the range left the viewport (`coordsAtPos`
+  extrapolates for off-screen positions, so the bundle clamps against the
+  scroller's client rect) — a host must not keep a stale panel on screen.
 - **Flows.** `task-metadata` (eager) derives its next step from the line's
   signifiers in the order date → priority → recurrence. `task-insert` (staged,
   palette command `editor:insert-task`) accumulates the same steps and writes
@@ -86,9 +87,15 @@ A task row inside a ```tasks fence belongs to another file (`(path, line)`, not 
   flows share `parseTaskSignifiers`; the TS mirror now accepts the glued
   `📅2024-01-07` layout the Rust serializer emits.
 - **Trigger.** A fresh checkbox line (`freshTaskLineAt` — empty description,
-  outside a fence) opens the cascade once per entry; a cancelled line stays
-  dismissed until the caret leaves it. A ```tasks fence is a code block, so
-  a foreign task row never opens a composer (ADR-099 §6).
+  outside a fence) opens the cascade once per entry, and only when the line
+  arrived through user input: undo/redo or a programmatic edit back to an
+  empty checkbox must not pop a picker. A cancelled line stays dismissed until
+  the caret leaves it. A ```tasks fence is a code block, so a foreign task row
+  never opens a composer (ADR-099 §6).
+- **Derivation is document-first.** Eager picks are not recorded as
+  "answered" — the signifiers are; undoing a pick therefore re-offers that
+  step instead of advancing past it. Only declined steps (empty insert) and
+  staged picks (still in the draft) are tracked in `skipped`.
 - **Overlay.** Body-level `Popover` with a virtual element anchor
   (`getBoundingClientRect` from the measured rect), `initialFocus={false}` and
   `finalFocus={false}` so the editor keeps focus and typing continues. Keys go

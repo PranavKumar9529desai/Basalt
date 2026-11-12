@@ -130,6 +130,23 @@ describe("task metadata cascade (eager)", () => {
     expect(h.session()?.step.id).toBe("due");
   });
 
+  it("re-offers an eager step when its write is undone", () => {
+    const h = open("- [ ] Ship");
+    h.latest().resolve("2026-11-12");
+    expect(h.doc()).toBe("- [ ] Ship 📅2026-11-12");
+    expect(h.latest().request.step.id).toBe("priority");
+
+    // Undo removes the signifier; the document is the record, so the date
+    // step must come back rather than the cascade pretending it was answered.
+    h.view.dispatch({
+      changes: { from: 10, to: h.doc().length },
+      selection: { anchor: 10 },
+      userEvent: "undo",
+    });
+    expect(h.doc()).toBe("- [ ] Ship");
+    expect(h.session()?.step.id).toBe("due");
+  });
+
   it("leaves earlier picks in place when cancelled", () => {
     const h = open("- [ ] Ship");
     h.latest().resolve("2026-11-12");
@@ -269,11 +286,26 @@ describe("fresh-task trigger", () => {
     h.view.dispatch({
       changes: { from: 0, insert: "- [ ]" },
       selection: { anchor: 5 },
+      userEvent: "input.type",
     });
     vi.runAllTimers();
 
     expect(h.published).toHaveLength(1);
     expect(h.latest().request.step.id).toBe("due");
+  });
+
+  it("ignores a fresh checkbox that appears without user input", () => {
+    vi.useFakeTimers();
+    const h = harness("");
+    live.push(h);
+
+    h.view.dispatch({
+      changes: { from: 0, insert: "- [ ]" },
+      selection: { anchor: 5 },
+      userEvent: "undo",
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(0);
   });
 
   it("does not reopen after Escape until the caret leaves the line", () => {
@@ -284,6 +316,7 @@ describe("fresh-task trigger", () => {
     h.view.dispatch({
       changes: { from: 0, insert: "- [ ]" },
       selection: { anchor: 5 },
+      userEvent: "input.type",
     });
     vi.runAllTimers();
     h.latest().resolve(null);
@@ -293,10 +326,12 @@ describe("fresh-task trigger", () => {
     h.view.dispatch({
       changes: { from: 5, insert: "x" },
       selection: { anchor: 6 },
+      userEvent: "input.type",
     });
     h.view.dispatch({
       changes: { from: 5, to: 6 },
       selection: { anchor: 5 },
+      userEvent: "input.delete",
     });
     vi.runAllTimers();
     expect(h.published).toHaveLength(1);

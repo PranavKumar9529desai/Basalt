@@ -86,6 +86,16 @@ class ComposerPlugin {
       return;
     }
     this.lastFreshLine = fresh;
+    // The trigger is "type `- [ ]`", not "the document now contains a fresh
+    // checkbox": undo/redo and programmatic edits back to an empty checkbox
+    // must not pop a picker the user did not ask for.
+    if (
+      !update.transactions.some(
+        (tr) => tr.docChanged && tr.isUserEvent("input"),
+      )
+    ) {
+      return;
+    }
     this.scheduleOpen(fresh);
   }
 
@@ -200,11 +210,11 @@ class ComposerPlugin {
       return;
     }
 
-    const answered = session.answered.includes(stepId)
-      ? session.answered
-      : [...session.answered, stepId];
+    const skipped = session.skipped.includes(stepId)
+      ? session.skipped
+      : [...session.skipped, stepId];
     const draft = [...session.draft, option];
-    if (flow.derive(state, session.anchor.to, answered)) {
+    if (flow.derive(state, session.anchor.to, skipped)) {
       this.view.dispatch({
         effects: composerAnswerEffect.of({ stepId, option }),
       });

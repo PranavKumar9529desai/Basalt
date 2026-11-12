@@ -28,9 +28,11 @@ export interface ComposerSession {
   /** Staged picks, in order. Eager flows keep this empty — the document is
    *  the record. */
   readonly draft: readonly ComposerOption[];
-  /** Step ids already answered. Staged picks are not in the document yet, so
-   *  this is the only way derivation advances (ADR-099 §3). */
-  readonly answered: readonly string[];
+  /** Step ids derivation must not offer again although the document cannot
+   *  show the answer: a declined step (empty insert), or a staged pick that
+   *  is still only in the draft. An eager pick is NOT listed — undo removes
+   *  it from the document, and the step must then be offered again. */
+  readonly skipped: readonly string[];
 }
 
 export interface ComposerState {
@@ -73,7 +75,7 @@ function startSession(
     step: derivation.step,
     index: derivation.index,
     draft: [],
-    answered: [],
+    skipped: [],
   };
 }
 
@@ -104,15 +106,18 @@ export const composerSessionField = StateField.define<ComposerState>({
       } else if (effect.is(composerAnswerEffect)) {
         if (!session) continue;
         const { stepId, option } = effect.value;
+        const settled =
+          session.policy === "staged" || option.insert.length === 0;
         session = {
           ...session,
           draft:
             session.policy === "staged"
               ? [...session.draft, option]
               : session.draft,
-          answered: session.answered.includes(stepId)
-            ? session.answered
-            : [...session.answered, stepId],
+          skipped:
+            settled && !session.skipped.includes(stepId)
+              ? [...session.skipped, stepId]
+              : session.skipped,
         };
       } else if (effect.is(closeComposerSessionEffect)) {
         if (!session) continue;
@@ -136,7 +141,7 @@ export const composerSessionField = StateField.define<ComposerState>({
     if (!flow || !flow.canStart(tr.state, line.to)) {
       return { session: null, closed: { id: session.id, reason: "invalid" } };
     }
-    const derivation = flow.derive(tr.state, line.to, session.answered);
+    const derivation = flow.derive(tr.state, line.to, session.skipped);
     if (!derivation) {
       return { session: null, closed: { id: session.id, reason: "resolved" } };
     }

@@ -99,6 +99,19 @@ function measureTracker(view: EditorView, tracker: Tracker): void {
       next = new DOMRect(start.left, top, Math.max(0, end.right - start.left), bottom - top);
     }
   }
+  // `coordsAtPos` extrapolates for positions inside the document but outside
+  // the rendered viewport, so a scrolled-away anchor would otherwise publish a
+  // rect that puts the overlay over unrelated text. The contract is `null` when
+  // the range is not visible; enforce it here, once.
+  if (next) {
+    const viewport = view.scrollDOM.getBoundingClientRect();
+    const visible =
+      next.bottom >= viewport.top &&
+      next.top <= viewport.bottom &&
+      next.right >= viewport.left &&
+      next.left <= viewport.right;
+    if (!visible) next = null;
+  }
   if (tracker.emitted && sameRect(tracker.last, next)) return;
   tracker.emitted = true;
   tracker.last = next;

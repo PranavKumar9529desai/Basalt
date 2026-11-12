@@ -111,13 +111,14 @@ export interface ComposerFlow {
   readonly policy: ComposerPolicy;
   /** Whether the flow may start (or continue) at `pos`. */
   canStart(state: EditorState, pos: number): boolean;
-  /** The next unanswered step, or null when the flow is complete. Steps the
-   *  user already accepted are in `answered` — a staged pick is not in the
-   *  document yet, so the document alone cannot answer this. */
+  /** The next unanswered step, or null when the flow is complete. `skipped`
+   *  holds steps the document cannot answer for: declined steps and staged
+   *  picks that are still only in the draft. Everything else is derived from
+   *  the line, so an eager pick that is later undone is offered again. */
   derive(
     state: EditorState,
     pos: number,
-    answered: readonly string[],
+    skipped: readonly string[],
   ): ComposerDerivation | null;
   /** Map a host value (an option id, or an ISO date for calendar steps) to a
    *  pick. Unknown values are rejected. */
@@ -137,11 +138,11 @@ function lineAt(state: EditorState, pos: number) {
 
 function deriveTaskStep(
   signifiers: TaskSignifiers,
-  answered: readonly string[],
+  skipped: readonly string[],
 ): ComposerDerivation | null {
   for (let index = 0; index < TASK_STEPS.length; index++) {
     const step = TASK_STEPS[index]!;
-    if (answered.includes(step.id)) continue;
+    if (skipped.includes(step.id)) continue;
     if (step.satisfied(signifiers)) continue;
     return {
       step: {
@@ -218,10 +219,10 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
       if (isInsideCodeBlock(state, line.from)) return false;
       return parseTaskSignifiers(line.text) !== null;
     },
-    derive(state, pos, answered) {
+    derive(state, pos, skipped) {
       const signifiers = parseTaskSignifiers(lineAt(state, pos).text);
       if (!signifiers) return null;
-      return deriveTaskStep(signifiers, answered);
+      return deriveTaskStep(signifiers, skipped);
     },
     pick: pickTaskOption,
     write: metadataWrite,
@@ -232,11 +233,11 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
     canStart(state, pos) {
       return !isInsideCodeBlock(state, lineAt(state, pos).from);
     },
-    derive(_state, _pos, answered) {
+    derive(_state, _pos, skipped) {
       for (let index = 0; index < TASK_STEPS.length; index++) {
         const step = TASK_STEPS[index]!;
         // A generated line has no existing signifiers to satisfy a step.
-        if (answered.includes(step.id)) continue;
+        if (skipped.includes(step.id)) continue;
         return {
           step: {
             id: step.id,
