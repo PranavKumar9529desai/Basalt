@@ -1,5 +1,8 @@
 import type { EditorState } from "@codemirror/state";
-import { isInsideCodeBlock } from "../input/task-fresh";
+import {
+  caretOutsideCheckbox,
+  isInsideCodeBlock,
+} from "../input/task-fresh";
 import {
   DUE_EMOJI,
   parseTaskSignifiers,
@@ -127,6 +130,9 @@ export interface ComposerFlow {
   /** A single pick ends the flow. One color, one interaction: the palette
    *  must not come back after Enter. */
   readonly closeOnPick?: boolean;
+  /** Optional: whether the caret may keep this session open. A flow that
+   *  annotates a line ends when the caret leaves its target region. */
+  readonly hold?: (state: EditorState, caret: number) => boolean;
   /** Whether the flow may start (or continue) at `pos`. */
   canStart(state: EditorState, pos: number): boolean;
   /** The next unanswered step, or null when the flow is complete. `skipped`
@@ -239,6 +245,7 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
   [TASK_METADATA_FLOW_ID]: {
     id: TASK_METADATA_FLOW_ID,
     policy: "eager",
+    hold: caretOutsideCheckbox,
     canStart(state, pos) {
       const line = lineAt(state, pos);
       if (isInsideCodeBlock(state, line.from)) return false;

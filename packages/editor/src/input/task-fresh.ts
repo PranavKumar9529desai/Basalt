@@ -8,15 +8,38 @@ import { type EditorState } from "@codemirror/state";
  * opens the task-metadata cascade once per entry.
  *
  * "Fresh" = the caret line is an empty todo checkbox (`- [ ]`, `* [ ]`,
- * `1. [ ]`, indented, blockquote) with only whitespace after the marker —
- * i.e. a brand-new task that has not been given a description yet.
+ * `1. [ ]`, indented, blockquote) with only whitespace after the marker, and
+ * the caret is **outside** the checkbox — in the description position. The
+ * Obsidian Tasks suggestor uses the same rule (`cursorIsInTaskLineDescription`:
+ * the cursor must be at or after the space that follows the closing `]`);
+ * opening a picker while the caret sits inside `[ ]` traps the keystrokes
+ * meant for the task text.
  */
 const FRESH_TASK_RE = /^\s*(?:[-*]|\d+\.) \[ \]\s*$/;
+
+/** Index of the checkbox's closing `]` on the line, or null when the line has
+ *  no task checkbox. */
+function checkboxCloseIndex(lineText: string): number | null {
+  const match = /^\s*(?:[-*]|\d+\.) \[[ xX/?-]\]/.exec(lineText);
+  return match ? match[0].length - 1 : null;
+}
+
+/** The caret sits after the checkbox, in the description position. */
+export function caretOutsideCheckbox(
+  state: EditorState,
+  pos: number,
+): boolean {
+  const line = state.doc.lineAt(pos);
+  const close = checkboxCloseIndex(line.text);
+  if (close === null) return false;
+  return pos - line.from > close;
+}
 
 export function freshTaskLineAt(state: EditorState): number | null {
   const pos = state.selection.main.head;
   const line = state.doc.lineAt(pos);
   if (line.length === 0 || !FRESH_TASK_RE.test(line.text)) return null;
+  if (!caretOutsideCheckbox(state, pos)) return null;
   if (isInsideCodeBlock(state, pos)) return null;
   return line.number;
 }

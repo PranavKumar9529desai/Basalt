@@ -502,6 +502,33 @@ describe("fresh-task trigger", () => {
     expect(h.published).toHaveLength(0);
   });
 
+  it("does not open while the caret is inside the checkbox", () => {
+    vi.useFakeTimers();
+    const h = harness("- [x]", 3);
+    live.push(h);
+
+    // Rewrite the status to a todo box; the caret lands between the brackets.
+    h.view.dispatch({
+      changes: { from: 3, to: 4, insert: " " },
+      selection: { anchor: 4 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.doc()).toBe("- [ ]");
+    expect(h.published).toHaveLength(0);
+    expect(h.session()).toBeNull();
+  });
+
+  it("closes when the caret moves into the checkbox", () => {
+    const h = harness("- [ ]", 5);
+    live.push(h);
+    expect(openComposerSession(h.view)).toBe(true);
+
+    h.view.dispatch({ selection: { anchor: 4 } });
+    expect(h.session()).toBeNull();
+    expect(h.closed.at(-1)).toMatchObject({ reason: "invalid" });
+  });
+
   it("ignores a fresh checkbox inserted by a completion (not typed)", () => {
     vi.useFakeTimers();
     const h = harness("");

@@ -138,10 +138,12 @@ export const composerSessionField = StateField.define<ComposerState>({
       return { session: null, closed: { id: session.id, reason: "invalid" } };
     }
     const flow = composerFlow(session.flowId);
-    const pos = flow?.caretAnchored
-      ? tr.state.selection.main.head
-      : line.to;
+    const caret = tr.state.selection.main.head;
+    const pos = flow?.caretAnchored ? caret : line.to;
     if (!flow || !flow.canStart(tr.state, pos)) {
+      return { session: null, closed: { id: session.id, reason: "invalid" } };
+    }
+    if (flow.hold && !flow.hold(tr.state, caret)) {
       return { session: null, closed: { id: session.id, reason: "invalid" } };
     }
     const derivation = flow.derive(tr.state, pos, session.skipped);
