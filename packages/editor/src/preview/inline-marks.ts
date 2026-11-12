@@ -6,7 +6,7 @@ import { isInCodeBlock } from "./types";
 import { selectionTouchesSpan } from "./mark-hiding";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { linkTargetKindFacet } from "../facets";
-import { HIGHLIGHT_COLOR_BY_EMOJI, closerAloneOnLine, isMultilineHighlight } from "../input/formatting";
+import { HIGHLIGHT_COLOR_BY_EMOJI, isCloserAloneOnLine, isMultilineHighlight } from "../input/formatting";
 
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
  * `lastIndex` is not shared across calls (no state leakage between lines). */
@@ -253,7 +253,7 @@ export function handleInlineNode(
       // above, so that line carries the closing cap.
       const closerAlone =
         node.to - 2 >= node.from &&
-        closerAloneOnLine(state, { from: node.to - 2, to: node.to });
+        isCloserAloneOnLine(state, { from: node.to - 2, to: node.to });
       const endLine =
         closerAlone && lastLine.number > firstLine.number
           ? state.doc.line(lastLine.number - 1)

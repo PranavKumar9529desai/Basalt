@@ -2,7 +2,7 @@ import type { EditorState } from "@codemirror/state";
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
-import { COLOR_EMOJIS, closerAloneOnLine, isMultilineHighlight } from "../input/formatting";
+import { COLOR_EMOJIS, isCloserAloneOnLine, isMultilineHighlight } from "../input/formatting";
 import type { DecorationCollector, DecorationContext } from "./types";
 
 /** Zero-size widget that replaces `"\n" + "=="` where a multi-line highlight's
@@ -65,6 +65,11 @@ export const HIDE_MARKS = new Set([
 
 export const MARK_HIDING_THEME = EditorView.baseTheme({
   ".cm-live-hide": {
+    display: "none",
+  },
+  // Zero-size widget replacing the collapsed closer line. The rule keeps it
+  // out of layout entirely; the class stays as the stable probe/test handle.
+  ".cm-live-highlight-collapse": {
     display: "none",
   },
   ".cm-live-block-mark": {
@@ -186,7 +191,7 @@ export function handleMarkHidingNode(
       markParent &&
       node.from > markParent.from &&
       isMultilineHighlight(ctx.state, markParent) &&
-      closerAloneOnLine(ctx.state, node)
+      isCloserAloneOnLine(ctx.state, node)
     ) {
       if (onActiveLine) {
         collector.addMark(node.from, node.to, "cm-live-inline-mark");
@@ -209,15 +214,14 @@ export function handleMarkHidingNode(
   const parent = node.node?.parent;
   const spanFrom = parent ? parent.from : node.from;
   const spanTo = parent ? parent.to : node.to;
-  // A multi-line highlight's opening `==` reveals only from its own line: a
-  // span-granular reveal would re-render line 1 on every keystroke anywhere
-  // in the block.
-  const openerLineGranular =
+  // A multi-line highlight's `==` marks reveal only from their own line: a
+  // span-granular reveal would re-render another line on every keystroke
+  // anywhere in the block.
+  const multilineMark =
     name === "HighlightMark" &&
     parent != null &&
-    node.from === spanFrom &&
     isMultilineHighlight(ctx.state, parent);
-  const isTouching = openerLineGranular
+  const isTouching = multilineMark
     ? onActiveLine
     : isSelectionTouchingSpan(spanFrom, spanTo, ctx);
 

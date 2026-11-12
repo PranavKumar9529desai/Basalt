@@ -14,6 +14,7 @@ import {
   findHighlightNode,
   highlightColorAt,
   isFormatActive,
+  isHighlightBlockedAt,
   isOpeningHighlightDelimiter,
   trimSelectionBounds,
 } from "../../src/input/formatting";
@@ -331,5 +332,33 @@ describe("AST-driven inline formatting", () => {
     ensureSyntaxTree(view.state, doc.length);
     formatHighlight(view);
     expect(view.state.doc.toString()).toBe("a\nb\n");
+  });
+
+  it("refuses to wrap a highlight across a blank line", () => {
+    const doc = "a\n\nb";
+    const view = createEditor(doc, 0, doc.length);
+    expect(formatHighlight(view, "blue")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("refuses to wrap a range that only partly covers highlights", () => {
+    const doc = "==a==\n==b==";
+    const view = createEditor(doc, 0, doc.length);
+    expect(formatHighlight(view, "blue")).toBe(false);
+    expect(view.state.doc.toString()).toBe(doc);
+  });
+
+  it("blocks only positions strictly inside opaque syntax", () => {
+    const doc = "`a`";
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        markdown({ base: markdownLanguage, extensions: createBasaltGrammar() }),
+      ],
+    });
+    ensureSyntaxTree(state, doc.length);
+    expect(isHighlightBlockedAt(state, 0)).toBe(false); // before the span
+    expect(isHighlightBlockedAt(state, 1)).toBe(true); // between the backticks
+    expect(isHighlightBlockedAt(state, 3)).toBe(false); // after the span
   });
 });

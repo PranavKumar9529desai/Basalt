@@ -16,25 +16,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { readingExtensions } from "../../src/editor";
+import { previewBuildModeFacet } from "../../src/preview/live-preview";
 import {
   buildKeymapEditor,
   destroyKeymapEditor,
   dispatchKeyEvent,
 } from "../_helpers/keymap-harness";
+import { simulateInput } from "../_helpers/input-handler";
 
 afterEach(destroyKeymapEditor);
-
-/** Dispatch through the installed input handlers (the delimiter engine path). */
-function simulateInput(view: EditorView, text: string): boolean {
-  for (const handler of view.state.facet(EditorView.inputHandler)) {
-    const sel = view.state.selection.main;
-    const handled = handler(view, sel.from, sel.to, text, () => {
-      throw new Error("Default insert called");
-    });
-    if (handled) return true;
-  }
-  return false;
-}
 
 describe("multi-line highlight — rendered DOM", () => {
   const doc = "==🟡 color\nmulti line text\nmulti line text\n==\n\nafter";
@@ -116,6 +106,44 @@ describe("multi-line highlight — rendered DOM", () => {
     // ADR-061: a selection clears `activeLine`, so the collapsed closer stays
     // collapsed and geometry does not churn mid-drag.
     expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(5);
+  });
+
+  it("drops the block and the collapse when a delimiter is deleted", () => {
+    const { view } = buildKeymapEditor(doc, doc.length);
+    view.dispatch({ changes: { from: 0, to: 2 } });
+    expect(view.contentDOM.querySelector(".cm-live-highlight")).toBeNull();
+    expect(
+      view.contentDOM.querySelector(".cm-live-highlight-collapse"),
+    ).toBeNull();
+    // The closer's line is plain source again.
+    expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(6);
+  });
+
+  it("renders the same band in a document-mode (PDF/print) build", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        extensions: [
+          readingExtensions({}),
+          previewBuildModeFacet.of("document"),
+          EditorState.readOnly.of(true),
+        ],
+      }),
+      parent,
+    });
+    const mark = view.contentDOM.querySelector(
+      ".cm-live-highlight.cm-live-highlight-yellow",
+    );
+    expect(mark).not.toBeNull();
+    expect(mark?.classList.contains("cm-live-highlight-multiline")).toBe(true);
+    expect(
+      view.contentDOM.querySelectorAll(".cm-live-highlight"),
+    ).toHaveLength(3);
+    expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(5);
+    view.destroy();
+    parent.remove();
   });
 
   it("reveals the closer when the caret steps into it", () => {

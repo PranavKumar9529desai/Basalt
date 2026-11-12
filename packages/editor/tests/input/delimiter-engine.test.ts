@@ -5,6 +5,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { delimiterEngineExtension } from "../../src/input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "../../src/input/markdown-pair-deletion";
+import { simulateInput } from "../_helpers/input-handler";
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -49,17 +50,6 @@ function createTestEditor(
   return new EditorView({ state });
 }
 
-function simulateInput(view: EditorView, text: string): boolean {
-  for (const handler of view.state.facet(EditorView.inputHandler)) {
-    const sel = view.state.selection.main;
-    const handled = handler(view, sel.from, sel.to, text, () => {
-      throw new Error("Default insert called");
-    });
-    if (handled) return true;
-  }
-  return false;
-}
-
 describe("highlight pairing", () => {
   it("pairs == on the second stroke, never on the first", () => {
     const view = createTestEditor("", { anchor: 0 });
@@ -84,7 +74,9 @@ describe("highlight pairing", () => {
   });
 
   it("does not pair the closer written on its own line", () => {
-    const doc = "==text\n";
+    // The first stroke already landed; the second reaches the parity check
+    // (with one `=` the line is briefly a setext underline — ADR-102).
+    const doc = "==text\n=";
     const view = createTestEditor(doc, { anchor: doc.length });
     ensureSyntaxTree(view.state, doc.length);
     // The pair starts a fresh line, but it closes the opener on the line above.

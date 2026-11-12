@@ -157,7 +157,7 @@ export function isMultilineHighlight(
 /** True when a highlight's closing `==` is the only content on its line,
  *  ignoring indentation and blockquote markers. Those prefixes disappear with
  *  the line when the closer is collapsed (ADR-103). */
-export function closerAloneOnLine(
+export function isCloserAloneOnLine(
   state: EditorState,
   closer: { from: number; to: number },
 ): boolean {
@@ -308,15 +308,24 @@ export function isOpeningHighlightDelimiter(
 
 /** True when a position cannot host a highlight delimiter: inline/fenced/
  *  indented code, inline and block math, HTML, wikilinks and embeds, link and
- *  image targets, escapes, and the typed fences (DQL, tasks, mermaid). */
+ *  image targets, escapes, and the typed fences (DQL, tasks, mermaid).
+ *
+ *  Only a position *strictly inside* such a node is blocked: typing at its
+ *  edge inserts before or after it, so both boundaries stay available. */
 export function isHighlightBlockedAt(
   state: EditorState,
   pos: number,
 ): boolean {
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
-  while (node) {
-    if (OPAQUE_INLINE_NAME.test(node.name)) return true;
-    node = node.parent;
+  const tree = syntaxTree(state);
+  for (const assoc of [-1, 1] as const) {
+    let node: SyntaxNode | null = tree.resolveInner(pos, assoc);
+    while (node) {
+      if (OPAQUE_INLINE_NAME.test(node.name)) {
+        if (node.from < pos && node.to > pos) return true;
+        break;
+      }
+      node = node.parent;
+    }
   }
   return false;
 }
@@ -653,32 +662,65 @@ export function formatCode(view: EditorView): boolean {
   return toggleInlineFormat(view, "code");
 }
 
+/** A highlight cannot cross a blank line (ADR-103), and wrapping a range that
+ *  only partly overlaps an existing highlight would nest its delimiters. Both
+ *  are refused rather than written as source that does not parse. */
+function canWrapHighlight(
+  state: EditorState,
+  range: { from: number; to: number },
+): boolean {
+  if (/(?:^|\n)[ \t]*\n/.test(state.sliceDoc(range.from, range.to))) {
+    return false;
+  }
+  let intersects = false;
+  syntaxTree(state).iterate({
+    from: range.from,
+    to: range.to,
+    enter(node) {
+      if (node.name !== "Highlight") return;
+      intersects = true;
+      return false;
+    },
+  });
+  return !intersects;
+}
+
 export function formatHighlight(
   view: EditorView,
   color?: HighlightColorId,
 ): boolean {
-  if (!color) return toggleInlineFormat(view, "highlight");
-
   const state = view.state;
   const sel = state.selection.main;
   const trimmed = trimSelectionBounds(state.doc, sel.from, sel.to);
-  const enclosing =
-    findEnclosingFormatNode(
-      state,
-      trimmed.from,
-      trimmed.to,
-      INLINE_FORMATS.highlight,
-    ) ?? findHighlightNode(state, sel.from);
+  const enclosing = findEnclosingFormatNode(
+    state,
+    trimmed.from,
+    trimmed.to,
+    INLINE_FORMATS.highlight,
+  );
 
-  if (enclosing) {
+  if (!color) {
+    // Toggle: an enclosing node is unwrapped; anything else is wrapped, and a
+    // range that cannot host one highlight must not be written.
+    if (!enclosing && !canWrapHighlight(state, trimmed)) return false;
+    return toggleInlineFormat(view, "highlight");
+  }
+
+  // A caret right after a closer belongs to that highlight; a selection must
+  // be fully inside one to recolor it, otherwise it is a wrap.
+  const target =
+    enclosing ?? (sel.empty ? findHighlightNode(state, sel.from) : null);
+
+  if (target) {
     // Already highlighted: swap or remove the marker, keep the highlight.
-    const change = highlightColorChange(state, enclosing, color);
+    const change = highlightColorChange(state, target, color);
     if (change) {
       view.dispatch({ changes: change, userEvent: "format.highlightColor" });
     }
     view.focus();
     return true;
   }
+  if (!canWrapHighlight(state, trimmed)) return false;
   // Nothing to color yet: `default` applies a plain highlight; a color wraps
   // the selection with its marker so the stored form matches the emoji layout.
   return toggleInlineFormat(

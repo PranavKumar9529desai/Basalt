@@ -298,6 +298,21 @@ describe("handleMarkHidingNode multi-line highlight closer", () => {
     expect(collector.replaces).toHaveLength(1);
   });
 
+  it("hides a closer that shares its line with text", () => {
+    // "==a\nb==" — closer [5, 7], caret on line 1.
+    const doc = "==a\nb==";
+    const { ctx } = makeContext(doc, { headPos: 1 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(5, 7, "HighlightMark", { from: 0, to: 7, name: "Highlight" }),
+      ctx,
+      collector,
+    );
+    expect(collector.marks).toEqual([
+      { from: 5, to: 7, className: "cm-live-hide" },
+    ]);
+  });
+
   it("hides a multi-line opener while the caret is on another line", () => {
     // "==🟡 a\nb==" — opener [0, 2], caret on line 2.
     const doc = "==🟡 a\nb==";
