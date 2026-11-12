@@ -123,6 +123,18 @@ describe("composer step store", () => {
     expect(getComposerStep()!.date).toBe("2026-02-28");
   });
 
+  it("starts a new step at the first row after a pick", () => {
+    const first = request(priorityStep);
+    showComposerStep(first.request, vi.fn());
+    moveComposerStep(2);
+    chooseComposerStep("low");
+
+    // The next step is a different step id; the picked row must not carry.
+    const next = request({ ...priorityStep, id: "recurrence" });
+    showComposerStep(next.request, vi.fn());
+    expect(getComposerStep()?.highlight).toBe(0);
+  });
+
   it("resolves null on cancel and clears the slot", () => {
     const resolve = vi.fn();
     const { request: step } = request(priorityStep);

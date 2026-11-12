@@ -303,6 +303,37 @@ describe("highlight colors", () => {
     expect(h.published).toHaveLength(0);
   });
 
+  it("does not open on a closer typed on its own line", () => {
+    vi.useFakeTimers();
+    const doc = "==text\n";
+    const h = harness(doc, doc.length, [
+      markdown({
+        base: markdownLanguage,
+        extensions: createBasaltGrammar(),
+      }),
+    ]);
+    live.push(h);
+    ensureSyntaxTree(h.view.state, doc.length);
+
+    // Two `=` strokes at the start of line 2: the opener sits above, so the
+    // pair closes the highlight instead of starting a new one.
+    h.view.dispatch({
+      changes: { from: doc.length, insert: "=" },
+      selection: { anchor: doc.length + 1 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    h.view.dispatch({
+      changes: { from: doc.length + 1, insert: "=" },
+      selection: { anchor: doc.length + 2 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.doc()).toBe("==text\n==");
+    expect(h.session()).toBeNull();
+    expect(h.published).toHaveLength(0);
+  });
+
   it("does not open on a stray == typed right after a closed highlight", () => {
     vi.useFakeTimers();
     const doc = "==text==";
@@ -483,6 +514,35 @@ describe("fresh-task trigger", () => {
     });
     vi.runAllTimers();
     expect(h.published).toHaveLength(0);
+  });
+
+  it("re-arms the trigger after the caret leaves a dismissed line", () => {
+    vi.useFakeTimers();
+    const h = harness("- [ ]\n\n", 5);
+    live.push(h);
+
+    expect(openComposerSession(h.view)).toBe(true);
+    h.latest().resolve(null); // cancel on line 1
+    expect(h.session()).toBeNull();
+
+    // Make the line non-fresh, leave it (clears suppression), come back.
+    h.view.dispatch({
+      changes: { from: 5, insert: "x" },
+      selection: { anchor: 6 },
+      userEvent: "input.type",
+    });
+    h.view.dispatch({ selection: { anchor: 7 } }); // line 2
+    h.view.dispatch({ selection: { anchor: 6 } }); // back on line 1, still non-fresh
+
+    h.published.length = 0;
+    h.view.dispatch({
+      changes: { from: 0, to: 6, insert: "- [ ]" },
+      selection: { anchor: 5 },
+      userEvent: "input.type",
+    });
+    vi.runAllTimers();
+    expect(h.published).toHaveLength(1);
+    expect(h.latest().request.flowId).toBe("task-metadata");
   });
 
   it("does not reopen after Escape until the caret leaves the line", () => {
