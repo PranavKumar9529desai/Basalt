@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { undo } from "@codemirror/commands";
+import {
+  buildKeymapEditor,
+  destroyKeymapEditor,
+  dispatchKeyEvent,
+} from "../_helpers/keymap-harness";
+
+afterEach(destroyKeymapEditor);
+
+describe("Enter before an auto-inserted closing run", () => {
+  it("ends the line after a stranded ==", () => {
+    const { view } = buildKeymapEditor("==word==", 6);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("==word==\n");
+    expect(view.state.selection.main.head).toBe(9);
+  });
+
+  it("ends the line after a stranded **", () => {
+    const { view } = buildKeymapEditor("**bold**", 6);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("**bold**\n");
+  });
+
+  it("continues a list item", () => {
+    const { view } = buildKeymapEditor("- ==word==", 8);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- ==word==\n- ");
+  });
+
+  it("continues a blockquote", () => {
+    const { view } = buildKeymapEditor("> ==word==", 8);
+    expect(dispatchKeyEvent(view, "Enter")).toBe(true);
+    expect(view.state.doc.toString()).toBe("> ==word==\n> ");
+  });
+
+  it("leaves the closer when text follows it", () => {
+    const { view } = buildKeymapEditor("==word== tail", 6);
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("==word\n== tail");
+  });
+
+  it("leaves a single = inside the run alone", () => {
+    const { view } = buildKeymapEditor("==word==", 7);
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("==word=\n=");
+  });
+
+  it("declines a non-empty selection", () => {
+    const { view } = buildKeymapEditor("hello\nworld", { anchor: 0, head: 5 });
+    dispatchKeyEvent(view, "Enter");
+    expect(view.state.doc.toString()).toBe("\n\nworld");
+  });
+
+  it("undoes the newline in one step", () => {
+    const { view } = buildKeymapEditor("==word==", 6);
+    dispatchKeyEvent(view, "Enter");
+    undo(view);
+    expect(view.state.doc.toString()).toBe("==word==");
+  });
+});

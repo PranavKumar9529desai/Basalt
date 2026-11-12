@@ -18,3 +18,4 @@
 | [086](086-inline-fold-indicators.md) | Inline fold indicators, atomic folded ranges, document-wide fold commands |
 | [098](098-block-widget-host.md) | Block widget host: host-owned lifecycle, one capability bundle, no module-level registries |
 | [099](099-composer-surfaces.md) | Composer surfaces: completion for text, overlay for structure, one write function |
+| [102](102-highlight-setext-guard.md) | `==` is never a setext underline; Enter commits a stranded closing run on the current line |

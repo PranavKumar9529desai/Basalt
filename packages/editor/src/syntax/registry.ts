@@ -2,6 +2,7 @@ import { Table, type MarkdownConfig } from "@lezer/markdown";
 import { mathMarkdownExtension } from "./math";
 import { yamlFrontmatterExtension } from "./frontmatter";
 import { highlightExtension } from "./highlight";
+import { setextHeadingGuard } from "./setext-guard";
 import { EMBED_MARK, wikiLinkExtension } from "./wiki-links";
 import { taskStatusExtension } from "./task-status";
 import { footnoteExtension } from "./footnotes";
@@ -105,11 +106,15 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
   {
     id: "highlight",
     description:
-      "==highlight== — custom inline node because the base Emphasis parser steals the ==.",
+      "==highlight== — custom inline node because the base Emphasis parser steals the ==; a line of exactly == is never a setext heading underline.",
     nodeNames: ["Highlight", "HighlightMark"],
-    grammar: [highlightExtension],
+    grammar: [highlightExtension, setextHeadingGuard],
     hiddenMarks: ["HighlightMark"],
-    fixtures: ["This is ==important== text", "==spans== and ==more=="],
+    fixtures: [
+      "This is ==important== text",
+      "==spans== and ==more==",
+      "==not a heading==\n==",
+    ],
   },
   {
     id: "table",
