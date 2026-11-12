@@ -365,40 +365,35 @@ interface EditorCommandDef extends CommandGuardOptions {
 }
 
 /** Color commands come from the editor's canonical palette, so the command
- *  menu, the toolbar and the `==` picker can never drift apart. */
-const highlightColorCommands: EditorCommandDef[] = [
-  {
-    id: "editor:highlight-default",
-    name: "Highlight: Default",
+ *  menu, the toolbar and the `==` picker can never drift apart. The row label
+ *  is the bare color word: the submenu title already says "Highlight". */
+const highlightColorCommands: EditorCommandDef[] = HIGHLIGHT_COLORS.map(
+  (color): EditorCommandDef => ({
+    id: `editor:highlight-${color.id}`,
+    name: `Highlight: ${color.label}`,
     category: "Format",
     icon: (
-      <span className="inline-block size-3 rounded-full border border-[var(--sat-layout-border)]" />
+      <span
+        className="inline-block size-3.5 rounded-full"
+        style={{
+          backgroundColor: color.swatch || "transparent",
+          boxShadow: color.swatch
+            ? "none"
+            : "inset 0 0 0 1px var(--sat-layout-border)",
+        }}
+      />
     ),
-    contextMenu: { group: "format", submenu: "highlight" },
+    contextMenu: {
+      group: "format",
+      submenu: "highlight",
+      label: color.label,
+    },
     callback: () => {
       const view = getActiveView();
-      if (view && isEditorEditable()) formatHighlight(view, "default");
+      if (view && isEditorEditable()) formatHighlight(view, color.id);
     },
-  },
-  ...HIGHLIGHT_COLORS.filter((color) => color.id !== "default").map(
-    (color): EditorCommandDef => ({
-      id: `editor:highlight-${color.id}`,
-      name: `Highlight: ${color.label}`,
-      category: "Format",
-      icon: (
-        <span
-          className="inline-block size-3 rounded-full"
-          style={{ backgroundColor: color.swatch }}
-        />
-      ),
-      contextMenu: { group: "format", submenu: "highlight" },
-      callback: () => {
-        const view = getActiveView();
-        if (view && isEditorEditable()) formatHighlight(view, color.id);
-      },
-    }),
-  ),
-];
+  }),
+);
 
 const editorCommands: EditorCommandDef[] = [
   {

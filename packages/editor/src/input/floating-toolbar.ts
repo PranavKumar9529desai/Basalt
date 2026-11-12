@@ -183,7 +183,7 @@ const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
     display: "flex",
     flexDirection: "column",
     gap: "1px",
-    minWidth: "132px",
+    minWidth: "112px",
     padding: "4px",
     // The app's menu surface, not the editor's completion-popover surface:
     // every theme defines the surface/layout tokens, so the palette can never
@@ -218,6 +218,10 @@ const FLOATING_TOOLBAR_THEME = EditorView.baseTheme({
     height: "14px",
     borderRadius: "50%",
     flexShrink: "0",
+  },
+  // Only the hollow "Default" dot carries the ring, like the command menu and
+  // the `==` palette; a filled dot is the color itself.
+  ".cm-floating-toolbar-color-dot[data-hollow='true']": {
     boxShadow: "inset 0 0 0 1px var(--sat-layout-border, rgba(255, 255, 255, 0.2))",
   },
   ".cm-floating-toolbar-color-check": {
@@ -367,6 +371,7 @@ class FloatingToolbarPlugin implements PluginValue {
 
       const dot = document.createElement("span");
       dot.className = "cm-floating-toolbar-color-dot";
+      dot.dataset.hollow = sub.swatchColor ? "false" : "true";
       if (sub.swatchColor) dot.style.backgroundColor = sub.swatchColor;
 
       const label = document.createElement("span");

@@ -104,8 +104,11 @@ export function ComposerOverlay() {
         initialFocus={false}
         finalFocus={false}
         className={cn(
-          // The calendar needs seven 32px cells; every other step is a list.
-          step.surface === "calendar" ? "w-[248px]" : "w-[168px]",
+          // The palette hugs its rows: a fixed width left a dead gutter on
+          // short steps. The calendar needs seven 32px cells, so it stays fixed.
+          step.surface === "calendar"
+            ? "w-[248px]"
+            : "w-fit min-w-[140px] max-w-[280px]",
           "gap-0 overflow-hidden rounded-[var(--sat-radius-md)] border p-0 ring-0",
           "border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]",
           "text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)]",

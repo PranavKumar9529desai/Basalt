@@ -57,6 +57,9 @@ export interface CommandContextMenuConfig<TCtx = any> {
   group: CommandContextMenuGroup;
   /** Optional submenu ID to nest this command under (e.g. "highlight", "heading"). */
   submenu?: string;
+  /** Row label inside the context menu; defaults to `name`. Use it when the
+   *  submenu title already carries the verb ("Highlight" → "Red"). */
+  label?: string;
   order?: number;
   when?: (ctx: TCtx) => boolean;
 }

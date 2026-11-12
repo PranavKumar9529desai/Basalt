@@ -82,7 +82,7 @@ export function ContextMenu({
           <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
             {node.command.icon}
           </div>
-          <span>{node.command.name}</span>
+          <span>{node.command.contextMenu?.label ?? node.command.name}</span>
         </ContextMenuItem>
       );
     }
@@ -94,7 +94,7 @@ export function ContextMenu({
             {node.icon && <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">{node.icon}</div>}
             <span>{node.title}</span>
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="min-w-36">
+          <ContextMenuSubContent className="min-w-28">
             {node.children.map(renderMenuNode)}
           </ContextMenuSubContent>
         </ContextMenuSub>
