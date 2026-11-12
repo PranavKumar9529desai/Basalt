@@ -1,9 +1,26 @@
 import type { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, WidgetType } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { isSyntaxHiddenMark, syntaxHiddenMarks } from "../syntax/registry";
-import { COLOR_EMOJIS } from "../input/formatting";
+import { COLOR_EMOJIS, closerAloneOnLine, isMultilineHighlight } from "../input/formatting";
 import type { DecorationCollector, DecorationContext } from "./types";
+
+/** Zero-size widget that replaces `"\n" + "=="` where a multi-line highlight's
+ *  closer sits alone on its line. A replace supplied by a `StateField` may cross
+ *  a line break, and covering the break makes CM render the two source lines as
+ *  one — the highlight then reads as a single block instead of gaining a
+ *  highlighted blank line (ADR-103). */
+class HighlightCollapseWidget extends WidgetType {
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-live-highlight-collapse";
+    return span;
+  }
+  eq(): boolean {
+    return true;
+  }
+}
+const highlightCollapseWidget = new HighlightCollapseWidget();
 
 /**
  * True when the marker's line holds nothing but the marker itself (`###`).
@@ -155,12 +172,54 @@ export function handleMarkHidingNode(
     return true;
   }
 
+  // Closing delimiter of a *multi-line* highlight that sits alone on its line:
+  // that line exists only in source. Reveal it while the caret is on it, and
+  // collapse the line break together with the whole line everywhere else so
+  // the highlight reads as one block instead of gaining a highlighted blank
+  // line (ADR-103). Line-granular on purpose — a span-granular reveal would
+  // re-lay out the block on every keystroke typed inside the highlight. The
+  // reveal also rides `activeLine`, which ADR-061 clears during a selection,
+  // so dragging or Shift-selecting never reflows the block.
+  if (name === "HighlightMark") {
+    const markParent = node.node?.parent;
+    if (
+      markParent &&
+      node.from > markParent.from &&
+      isMultilineHighlight(ctx.state, markParent) &&
+      closerAloneOnLine(ctx.state, node)
+    ) {
+      if (onActiveLine) {
+        collector.addMark(node.from, node.to, "cm-live-inline-mark");
+      } else {
+        const line = ctx.state.doc.lineAt(node.from);
+        // The whole line, prefix included: a blockquote marker or indentation
+        // belongs to the collapsed line, and trailing spaces must not survive.
+        collector.addReplace(
+          line.from - 1,
+          line.to,
+          highlightCollapseWidget,
+        );
+      }
+      return true;
+    }
+  }
+
   // Inline mark: token-level scoping.
   // Delimiters only reveal when cursor/selection intersects the formatted span.
   const parent = node.node?.parent;
   const spanFrom = parent ? parent.from : node.from;
   const spanTo = parent ? parent.to : node.to;
-  const isTouching = isSelectionTouchingSpan(spanFrom, spanTo, ctx);
+  // A multi-line highlight's opening `==` reveals only from its own line: a
+  // span-granular reveal would re-render line 1 on every keystroke anywhere
+  // in the block.
+  const openerLineGranular =
+    name === "HighlightMark" &&
+    parent != null &&
+    node.from === spanFrom &&
+    isMultilineHighlight(ctx.state, parent);
+  const isTouching = openerLineGranular
+    ? onActiveLine
+    : isSelectionTouchingSpan(spanFrom, spanTo, ctx);
 
   if (isTouching) {
     collector.addMark(node.from, node.to, "cm-live-inline-mark");

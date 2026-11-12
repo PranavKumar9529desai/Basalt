@@ -5,12 +5,15 @@
  * Behavior contract (from source):
  *  - `==text==` parses to a `Highlight` node with two `HighlightMark` children
  *    (the opening `==` and closing `==`).
- *  - Highlights are single-line: a newline before `==` aborts the match.
+ *  - Inline parsing is scoped to one leaf block, so a highlight spans soft line
+ *    breaks inside a paragraph and stops at a blank line (ADR-103).
+ *  - A line of exactly two `=` is never a setext underline, so a closer on its
+ *    own line stays the highlight's closer.
  *  - Runs BEFORE the Emphasis parser.
  *
  * Note (from probing): `====` (4 equals, no inner text) DOES produce a
- * Highlight — the source requires only that a `==` closer is found, not that
- * non-empty text lies between.
+ * Highlight — the delimiter engine pairs the two delimiters, not the text
+ * between them.
  */
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../_helpers";
@@ -70,9 +73,42 @@ describe("highlightExtension", () => {
     expect(nodesOfType(tree, "Highlight")).toHaveLength(0);
   });
 
-  it("does not span newlines", () => {
-    const { tree } = parseMarkdown("==a\nb==");
+  it("spans soft line breaks inside one paragraph", () => {
+    const { tree, state } = parseMarkdown("==a\nb==");
+    expect(nodesOfType(tree, "Highlight")).toHaveLength(1);
+    expect(highlightInner(tree, state)).toEqual(["a\nb"]);
+  });
+
+  it("pairs a closer that sits alone on its own line", () => {
+    const doc = "==🟡 color\nmulti line text\nmulti line text\n==";
+    const { tree, state } = parseMarkdown(doc);
+    const highlights = nodesOfType(tree, "Highlight");
+    expect(highlights).toEqual([{ from: 0, to: doc.length }]);
+    expect(nodesOfType(tree, "HighlightMark")).toHaveLength(2);
+    // The closer starts line 4, so line 3's line break is inside the span.
+    expect(highlightInner(tree, state)).toEqual([
+      "🟡 color\nmulti line text\nmulti line text\n",
+    ]);
+  });
+
+  it("does not span a blank line", () => {
+    // A blank line ends the leaf, so each paragraph keeps one unpaired `==`.
+    const { tree } = parseMarkdown("==a\n\nb==");
     expect(nodesOfType(tree, "Highlight")).toHaveLength(0);
+  });
+
+  it("never treats a line of exactly two = as a setext underline", () => {
+    const twoEquals = parseMarkdown("text\n==").tree;
+    expect(nodesOfType(twoEquals, "SetextHeading1")).toHaveLength(0);
+    expect(nodesOfType(twoEquals, "HeaderMark")).toHaveLength(0);
+
+    // One `=` and three-or-more stay setext underlines.
+    expect(nodesOfType(parseMarkdown("text\n=").tree, "SetextHeading1")).toHaveLength(
+      1,
+    );
+    expect(
+      nodesOfType(parseMarkdown("text\n===").tree, "SetextHeading1"),
+    ).toHaveLength(1);
   });
 
   it("parses multiple highlights on one line", () => {

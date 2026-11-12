@@ -41,6 +41,32 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report).toHaveMark(25, 31, "cm-live-inline-code");
   });
 
+  it("renders a highlight spanning soft line breaks as one block", () => {
+    // Trailing paragraph so the caret can sit outside the highlight; the closer
+    // line only collapses while the caret is not on it.
+    const doc = "==🟡 color\nmulti line text\nmulti line text\n==\n\nafter";
+    const { state, report } = testMarkdownFixture(doc, {
+      selection: doc.length,
+    });
+    expect(report);
+    const closerLine = state.doc.line(4);
+    expect(report).toHaveMark(
+      0,
+      closerLine.to,
+      "cm-live-highlight cm-live-highlight-yellow cm-live-highlight-multiline",
+    );
+    // The closer's own line is source only: its line break + `==` collapse.
+    expect(report).toHaveReplace(
+      closerLine.from - 1,
+      closerLine.to,
+      "HighlightCollapseWidget",
+    );
+    // A line of exactly `==` is never a setext heading underline.
+    expect(
+      report.lineClasses.some((entry) => entry.class === "cm-live-heading-1"),
+    ).toBe(false);
+  });
+
   it("decorates the bullet when caret does not touch the marker", () => {
     const doc = "- a\n- b";
     const { report } = testMarkdownFixture(doc, { selection: 0 }); // caret on first item

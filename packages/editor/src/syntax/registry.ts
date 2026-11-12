@@ -114,6 +114,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "This is ==important== text",
       "==spans== and ==more==",
       "==not a heading==\n==",
+      "==🟡 color\nmulti line text\nmulti line text\n==",
     ],
   },
   {

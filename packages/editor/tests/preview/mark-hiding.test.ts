@@ -203,6 +203,118 @@ describe("handleMarkHidingNode unfocused", () => {
   });
 });
 
+describe("handleMarkHidingNode multi-line highlight closer", () => {
+  // "==🟡 a\nb\n==" — closer mark [9, 11] alone on line 3, parent Highlight 0..11.
+  const doc = "==🟡 a\nb\n==";
+  const closer = () => nodeRef(9, 11, "HighlightMark", { from: 0, to: 11, name: "Highlight" });
+
+  it("collapses the line break and the closer when the caret is inside the span", () => {
+    // Caret on line 2: inside the highlight, but not on the closer's line.
+    const { ctx } = makeContext(doc, { headPos: 7 });
+    const collector = makeCollector();
+    expect(handleMarkHidingNode(closer(), ctx, collector)).toBe(true);
+    expect(collector.marks).toEqual([]);
+    expect(collector.replaces).toHaveLength(1);
+    expect(collector.replaces[0]).toMatchObject({
+      from: 8,
+      to: 11,
+      block: false,
+      atomic: false,
+    });
+  });
+
+  it("reveals the closer while the caret is on its line", () => {
+    const { ctx } = makeContext(doc, { headPos: 9 });
+    const collector = makeCollector();
+    handleMarkHidingNode(closer(), ctx, collector);
+    expect(collector.marks).toEqual([
+      { from: 9, to: 11, className: "cm-live-inline-mark" },
+    ]);
+    expect(collector.replaces).toHaveLength(0);
+  });
+
+  it("collapses the line break in an unfocused editor (reading mode)", () => {
+    const { ctx } = makeUnfocusedContext(doc);
+    const collector = makeCollector();
+    handleMarkHidingNode(closer(), ctx, collector);
+    expect(collector.marks).toEqual([]);
+    expect(collector.replaces).toHaveLength(1);
+  });
+
+  it("keeps hiding a single-line highlight's closer", () => {
+    const { ctx } = makeContext("==a== b", { headPos: 6 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(3, 5, "HighlightMark", { from: 0, to: 5, name: "Highlight" }),
+      ctx,
+      collector,
+    );
+    expect(collector.marks).toEqual([
+      { from: 3, to: 5, className: "cm-live-hide" },
+    ]);
+    expect(collector.replaces).toHaveLength(0);
+  });
+
+  it("collapses the whole closer line, trailing spaces included", () => {
+    // "==a\nb\n==  " — closer [6, 8], line 3 [6, 10].
+    const doc = "==a\nb\n==  ";
+    const { ctx } = makeContext(doc, { headPos: 4 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(6, 8, "HighlightMark", { from: 0, to: 10, name: "Highlight" }),
+      ctx,
+      collector,
+    );
+    expect(collector.replaces).toHaveLength(1);
+    expect(collector.replaces[0]).toMatchObject({ from: 5, to: 10 });
+  });
+
+  it("collapses a closer that carries a blockquote prefix", () => {
+    // "> ==a\n> b\n> ==" — closer [12, 14], closer line [10, 14].
+    const doc = "> ==a\n> b\n> ==";
+    const { ctx } = makeContext(doc, { headPos: 7 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(12, 14, "HighlightMark", { from: 2, to: 14, name: "Highlight" }),
+      ctx,
+      collector,
+    );
+    expect(collector.replaces).toHaveLength(1);
+    expect(collector.replaces[0]).toMatchObject({ from: 9, to: 14 });
+  });
+
+  it("keeps the closer collapsed while a selection clears the active line", () => {
+    // ADR-061: `activeLine` is null during a selection; the caret sits on the
+    // closer's own line but the block must not reflow mid-drag.
+    const doc = "==a\nb\n==";
+    const { ctx } = makeUnfocusedContext(doc, { headPos: 6 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(6, 8, "HighlightMark", { from: 0, to: 8, name: "Highlight" }),
+      ctx,
+      collector,
+    );
+    expect(collector.marks).toEqual([]);
+    expect(collector.replaces).toHaveLength(1);
+  });
+
+  it("hides a multi-line opener while the caret is on another line", () => {
+    // "==🟡 a\nb==" — opener [0, 2], caret on line 2.
+    const doc = "==🟡 a\nb==";
+    const { ctx } = makeContext(doc, { headPos: 8 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(0, 2, "HighlightMark", { from: 0, to: 9, name: "Highlight" }),
+      ctx,
+      collector,
+    );
+    // The color emoji is absorbed with the opening pair.
+    expect(collector.marks).toEqual([
+      { from: 0, to: 4, className: "cm-live-hide" },
+    ]);
+  });
+});
+
 describe("handleMarkHidingNode marker-only heading line", () => {
   // A marker-only line is never concealed: it stays raw text so an otherwise
   // empty heading remains visible and clickable.

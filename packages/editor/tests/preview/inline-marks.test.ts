@@ -245,6 +245,80 @@ describe("handleInlineNode", () => {
     ]);
   });
 
+  it("adds the color class from the emoji at the opening delimiter", () => {
+    const { tree, state } = parseMarkdown("==🟡hl==");
+    const node = firstNode(tree, "Highlight");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
+    expect(collector.marks).toEqual([
+      {
+        from: node!.from,
+        to: node!.to,
+        className: "cm-live-highlight cm-live-highlight-yellow",
+      },
+    ]);
+  });
+
+  it("marks a highlight spanning soft line breaks as multiline", () => {
+    const { tree, state } = parseMarkdown("==🟡a\nb==");
+    const node = firstNode(tree, "Highlight");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
+    expect(collector.marks).toEqual([
+      {
+        from: node!.from,
+        to: node!.to,
+        className:
+          "cm-live-highlight cm-live-highlight-yellow cm-live-highlight-multiline",
+      },
+    ]);
+  });
+
+  it("puts the band caps on the first and last visible lines", () => {
+    // Closer alone on line 3: its line collapses into line 2, so line 2 carries
+    // the closing cap.
+    const { tree, state } = parseMarkdown("==🟡a\nb\n==");
+    const node = firstNode(tree, "Highlight");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    expect(collector.lines).toEqual([
+      { pos: 0, className: "cm-live-highlight-start" },
+      { pos: 6, className: "cm-live-highlight-end" },
+    ]);
+  });
+
+  it("caps the closer's own line when the closer shares it with text", () => {
+    const { tree, state } = parseMarkdown("==🟡a\nb==");
+    const node = firstNode(tree, "Highlight");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    expect(collector.lines).toEqual([
+      { pos: 0, className: "cm-live-highlight-start" },
+      { pos: 6, className: "cm-live-highlight-end" },
+    ]);
+  });
+
+  it("adds no band caps to a single-line highlight", () => {
+    const { tree, state } = parseMarkdown("==🟡hl==");
+    const node = firstNode(tree, "Highlight");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    expect(collector.lines).toEqual([]);
+  });
+
   it("maps Strikethrough -> cm-live-strikethrough", () => {
     const { tree } = parseMarkdown("~~gone~~");
     const node = firstNode(tree, "Strikethrough");

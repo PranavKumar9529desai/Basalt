@@ -51,6 +51,21 @@ describe("Editor keymaps & authoring extensions (Consolidated)", () => {
     expect(view.state.doc.toString()).toBe(tableDoc);
   });
 
+  it("breaks inside a highlight when Enter is not at its closer", () => {
+    const doc = "==🔴text==";
+    const { view } = buildEditor(doc, 4); // before "text", still inside the span
+    dispatchKey(view, "Enter");
+    expect(view.state.doc.toString()).toBe("==🔴\ntext==");
+    expect(view.state.selection.main.head).toBe(5);
+  });
+
+  it("leaves Enter alone when the closer is not adjacent", () => {
+    const doc = "==a\nb==\nmore";
+    const { view } = buildEditor(doc, doc.indexOf("more"));
+    dispatchKey(view, "Enter");
+    expect(view.state.doc.toString()).toBe("==a\nb==\n\nmore");
+  });
+
   it("retains multiple selections and renders simulated DOM selection layer", () => {
     const multiSel = EditorSelection.create([
       EditorSelection.range(0, 4),

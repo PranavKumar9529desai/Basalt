@@ -143,6 +143,29 @@ export function findHighlightNode(
   return null;
 }
 
+/** True when the highlight spans more than one source line. */
+export function isMultilineHighlight(
+  state: EditorState,
+  node: { from: number; to: number },
+): boolean {
+  return (
+    state.doc.lineAt(node.from).number !==
+    state.doc.lineAt(Math.max(node.from, node.to - 1)).number
+  );
+}
+
+/** True when a highlight's closing `==` is the only content on its line,
+ *  ignoring indentation and blockquote markers. Those prefixes disappear with
+ *  the line when the closer is collapsed (ADR-103). */
+export function closerAloneOnLine(
+  state: EditorState,
+  closer: { from: number; to: number },
+): boolean {
+  const line = state.doc.lineAt(closer.from);
+  if (state.doc.sliceString(closer.to, line.to).trim().length > 0) return false;
+  return /^\s*(?:>\s*)*$/.test(state.doc.sliceString(line.from, closer.from));
+}
+
 /** The color currently stored on the highlight at `pos`. */
 interface ColorMarker {
   readonly emoji: string;
@@ -203,37 +226,96 @@ export function highlightColorChange(
   return { from, to: from + (existing?.length ?? 0), insert };
 }
 
+/** Inline containers whose content Lezer parses as inline markdown. */
+const INLINE_BLOCK_NAME =
+  /^(?:Paragraph|ATXHeading[1-7]|SetextHeading[12]|TableCell)$/;
+
+/** Nodes whose content is not inline markdown: a `==` inside them is text.
+ *  `Link` is deliberately absent — link text is inline markdown; only its
+ *  `URL` target is opaque. */
+const OPAQUE_INLINE_NAME =
+  /(?:Code|Math|HTML|WikiLink|Embed|URL|Autolink|Escape|Dql|Tasks|Mermaid)/;
+
+/** Number of `==` pairs in a raw text run. */
+function countDelimiterPairs(text: string): number {
+  let count = 0;
+  for (let at = text.indexOf("=="); at >= 0; at = text.indexOf("==", at + 2)) {
+    count++;
+  }
+  return count;
+}
+
+/** `==` delimiters between the start of the inline block and `pairStart`.
+ *
+ *  Counted in the text gaps between the block's inline children, so a pair
+ *  inside code, math, a wikilink, a link target or an escape is literal text
+ *  and contributes nothing. Resolving at the pair itself classified a `==`
+ *  right after inline code as "inside" it. A closed `Highlight` subtree
+ *  contributes exactly two delimiters, so it is skipped: parity is unchanged.
+ *  Cost is one pass over the block's inline nodes, no per-pair tree resolve. */
+function countDelimitersBefore(
+  state: EditorState,
+  block: SyntaxNode | null,
+  pairStart: number,
+): number {
+  const doc = state.doc;
+  let count = 0;
+  const visit = (node: SyntaxNode): void => {
+    if (OPAQUE_INLINE_NAME.test(node.name)) return;
+    let pos = node.from;
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.from >= pairStart) break;
+      if (child.from > pos) {
+        count += countDelimiterPairs(doc.sliceString(pos, child.from));
+      }
+      if (!(child.name === "Highlight" && child.to <= pairStart)) {
+        visit(child);
+      }
+      pos = Math.max(pos, child.to);
+    }
+    if (pos < pairStart) {
+      count += countDelimiterPairs(
+        doc.sliceString(pos, Math.min(pairStart, node.to)),
+      );
+    }
+  };
+  if (block) visit(block);
+  else {
+    count += countDelimiterPairs(
+      doc.sliceString(doc.lineAt(pairStart).from, pairStart),
+    );
+  }
+  return count;
+}
+
 /** True when a `==` pair starting at `pairStart` opens a highlight: an even
- *  number of `==` delimiters precede it on the line. At an odd position the
- *  pair closes an existing highlight, so it must neither auto-pair nor offer
- *  the color palette. */
+ *  number of `==` delimiters precede it in the containing inline block. At an
+ *  odd position the pair closes an existing highlight, so it must neither
+ *  auto-pair nor offer the color palette.
+ *
+ *  Paragraph-scoped, not line-scoped: a closer is routinely the first `==` on
+ *  its own line. Scoped to the *containing* block, not the block above it: a
+ *  pair that starts a new paragraph after a heading or a fence has nothing
+ *  before it (ADR-103). */
 export function isOpeningHighlightDelimiter(
   state: EditorState,
   pairStart: number,
 ): boolean {
-  const line = state.doc.lineAt(pairStart);
-  const before = state.sliceDoc(line.from, pairStart);
-  let count = 0;
-  for (
-    let at = before.indexOf("==");
-    at >= 0;
-    at = before.indexOf("==", at + 2)
-  ) {
-    // A `==` inside code or math is text, not a delimiter.
-    if (!isHighlightBlockedAt(state, line.from + at)) count++;
-  }
-  return count % 2 === 0;
+  let block: SyntaxNode | null = syntaxTree(state).resolveInner(pairStart, 1);
+  while (block && !INLINE_BLOCK_NAME.test(block.name)) block = block.parent;
+  return countDelimitersBefore(state, block, pairStart) % 2 === 0;
 }
 
-/** Colors that cannot contain a highlight: fenced/indented/inline code,
- *  inline and block math, and HTML tags. */
+/** True when a position cannot host a highlight delimiter: inline/fenced/
+ *  indented code, inline and block math, HTML, wikilinks and embeds, link and
+ *  image targets, escapes, and the typed fences (DQL, tasks, mermaid). */
 export function isHighlightBlockedAt(
   state: EditorState,
   pos: number,
 ): boolean {
-  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, -1);
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
   while (node) {
-    if (/Code|Math|HTML/.test(node.name)) return true;
+    if (OPAQUE_INLINE_NAME.test(node.name)) return true;
     node = node.parent;
   }
   return false;

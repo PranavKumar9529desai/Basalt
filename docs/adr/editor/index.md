@@ -19,3 +19,4 @@
 | [098](098-block-widget-host.md) | Block widget host: host-owned lifecycle, one capability bundle, no module-level registries |
 | [099](099-composer-surfaces.md) | Composer surfaces: completion for text, overlay for structure, one write function |
 | [102](102-highlight-setext-guard.md) | `==` is never a setext underline; Enter commits a stranded closing run on the current line |
+| [103](103-multiline-highlights.md) | Multi-line `==` highlights: paragraph-scoped pairing, gap-scan parity, one mark + one collapsed closer line, continuous band with end caps |

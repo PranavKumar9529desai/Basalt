@@ -83,6 +83,15 @@ describe("highlight pairing", () => {
     view.destroy();
   });
 
+  it("does not pair the closer written on its own line", () => {
+    const doc = "==text\n";
+    const view = createTestEditor(doc, { anchor: doc.length });
+    ensureSyntaxTree(view.state, doc.length);
+    // The pair starts a fresh line, but it closes the opener on the line above.
+    expect(simulateInput(view, "=")).toBe(false);
+    view.destroy();
+  });
+
   it("leaves == alone inside a code fence", () => {
     const doc = "```\n=\n```";
     const view = createTestEditor(doc, { anchor: 5 });

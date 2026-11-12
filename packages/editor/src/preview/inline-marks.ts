@@ -6,7 +6,7 @@ import { isInCodeBlock } from "./types";
 import { selectionTouchesSpan } from "./mark-hiding";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { linkTargetKindFacet } from "../facets";
-import { HIGHLIGHT_COLOR_BY_EMOJI } from "../input/formatting";
+import { HIGHLIGHT_COLOR_BY_EMOJI, closerAloneOnLine, isMultilineHighlight } from "../input/formatting";
 
 /** Module-scoped regex; `matchAll` uses an internal copy so the `g` flag's
  * `lastIndex` is not shared across calls (no state leakage between lines). */
@@ -68,6 +68,25 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
     padding: "0.08rem 0.25rem",
     boxDecorationBreak: "clone",
     WebkitBoxDecorationBreak: "clone",
+  },
+  // A highlight that spans lines renders one fragment per line. The cloned
+  // box-decoration padding would then indent every continuation line by
+  // 0.25rem and break the text's left edge; a cloned radius would draw a pill
+  // per line. The multi-line form is a continuous band, and the first/last
+  // line classes restore the outer padding and caps (ADR-103).
+  ".cm-live-highlight-multiline": {
+    paddingInline: "0",
+    borderRadius: "0",
+  },
+  ".cm-line.cm-live-highlight-start .cm-live-highlight-multiline": {
+    paddingLeft: "0.25rem",
+    borderTopLeftRadius: "var(--sat-radius-sm, 3px)",
+    borderBottomLeftRadius: "var(--sat-radius-sm, 3px)",
+  },
+  ".cm-line.cm-live-highlight-end .cm-live-highlight-multiline": {
+    paddingRight: "0.25rem",
+    borderTopRightRadius: "var(--sat-radius-sm, 3px)",
+    borderBottomRightRadius: "var(--sat-radius-sm, 3px)",
   },
   ".cm-live-highlight-red": {
     backgroundColor: "var(--sat-highlight-red, rgba(239, 68, 68, 0.28))",
@@ -219,6 +238,28 @@ export function handleInlineNode(
           break;
         }
       }
+    }
+    // A highlight spanning soft line breaks renders one fragment per source
+    // line. The extra class drops the cloned inline padding and radius so the
+    // fragments read as one band; the start/end line classes put the padding
+    // and rounded caps back on the first and last visible fragments only
+    // (ADR-103).
+    if (state && isMultilineHighlight(state, node)) {
+      highlightClass += " cm-live-highlight-multiline";
+      const firstLine = state.doc.lineAt(node.from);
+      const lastLine = state.doc.lineAt(Math.max(node.from, node.to - 1));
+      // A `Highlight` always ends with its two-character closing mark. When
+      // that closer sits alone on its line it is collapsed into the line
+      // above, so that line carries the closing cap.
+      const closerAlone =
+        node.to - 2 >= node.from &&
+        closerAloneOnLine(state, { from: node.to - 2, to: node.to });
+      const endLine =
+        closerAlone && lastLine.number > firstLine.number
+          ? state.doc.line(lastLine.number - 1)
+          : lastLine;
+      collector.addLineClass(firstLine.from, "cm-live-highlight-start");
+      collector.addLineClass(endLine.from, "cm-live-highlight-end");
     }
     collector.addMark(node.from, node.to, highlightClass);
     return true;
