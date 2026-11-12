@@ -95,6 +95,10 @@ export const RECURRENCE_EMOJI = "\u{1F501}"; // 🔁
  *  scanner accepts the glued (`📅2024-01-07`) and separated forms. */
 const ISO_DATE_RE = /^\s*\d{4}-\d{2}-\d{2}/;
 
+/** A markdown checkbox token: `[ ]`, `[x]`, `[/]`, `[?]`, `[-]`. The one
+ *  source for the status characters, shared with `input/task-fresh.ts`. */
+export const TASK_CHECKBOX_TOKEN = /\[[ xX/?-]\]/;
+
 /** Is the code point at `i` in `chars` a task signifier emoji? */
 function isSignifierAt(chars: string[], i: number): boolean {
   const ch = chars[i];
@@ -107,7 +111,7 @@ function isSignifierAt(chars: string[], i: number): boolean {
  */
 export function parseTaskSignifiers(lineText: string): TaskSignifiers | null {
   // Must contain a checkbox marker
-  const checkboxMatch = lineText.match(/\[[ xX/?-]\]/);
+  const checkboxMatch = lineText.match(TASK_CHECKBOX_TOKEN);
   if (!checkboxMatch) return null;
 
   // Determine status from checkbox character

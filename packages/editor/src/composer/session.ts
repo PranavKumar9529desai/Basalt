@@ -63,8 +63,8 @@ function startSession(
   if (!flow) return null;
   const caret = Math.max(0, Math.min(spec.at, state.doc.length));
   const line = state.doc.lineAt(caret);
+  if (!flow.canStart(state, caret)) return null;
   const pos = flow.caretAnchored ? caret : line.to;
-  if (!flow.canStart(state, pos)) return null;
   const derivation = flow.derive(state, pos, []);
   if (!derivation) return null;
   return {
@@ -139,13 +139,10 @@ export const composerSessionField = StateField.define<ComposerState>({
     }
     const flow = composerFlow(session.flowId);
     const caret = tr.state.selection.main.head;
-    const pos = flow?.caretAnchored ? caret : line.to;
-    if (!flow || !flow.canStart(tr.state, pos)) {
+    if (!flow || !flow.canStart(tr.state, caret)) {
       return { session: null, closed: { id: session.id, reason: "invalid" } };
     }
-    if (flow.hold && !flow.hold(tr.state, caret)) {
-      return { session: null, closed: { id: session.id, reason: "invalid" } };
-    }
+    const pos = flow.caretAnchored ? caret : line.to;
     const derivation = flow.derive(tr.state, pos, session.skipped);
     if (!derivation) {
       return { session: null, closed: { id: session.id, reason: "resolved" } };

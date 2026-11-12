@@ -130,10 +130,9 @@ export interface ComposerFlow {
   /** A single pick ends the flow. One color, one interaction: the palette
    *  must not come back after Enter. */
   readonly closeOnPick?: boolean;
-  /** Optional: whether the caret may keep this session open. A flow that
-   *  annotates a line ends when the caret leaves its target region. */
-  readonly hold?: (state: EditorState, caret: number) => boolean;
-  /** Whether the flow may start (or continue) at `pos`. */
+  /** Whether the flow may start — or continue — with the caret at `pos`.
+   *  Continuation uses the live caret, so a flow that annotates a line can
+   *  end when the caret leaves its target region. */
   canStart(state: EditorState, pos: number): boolean;
   /** The next unanswered step, or null when the flow is complete. `skipped`
    *  holds steps the document cannot answer for: declined steps and staged
@@ -245,11 +244,15 @@ const FLOWS: Readonly<Record<string, ComposerFlow>> = {
   [TASK_METADATA_FLOW_ID]: {
     id: TASK_METADATA_FLOW_ID,
     policy: "eager",
-    hold: caretOutsideCheckbox,
+    // `pos` is the caret: the cascade both starts and stays open only from
+    // the description position, never from inside the checkbox.
     canStart(state, pos) {
       const line = lineAt(state, pos);
       if (isInsideCodeBlock(state, line.from)) return false;
-      return parseTaskSignifiers(line.text) !== null;
+      return (
+        parseTaskSignifiers(line.text) !== null &&
+        caretOutsideCheckbox(state, pos)
+      );
     },
     derive(state, pos, skipped) {
       const signifiers = parseTaskSignifiers(lineAt(state, pos).text);
