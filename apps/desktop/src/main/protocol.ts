@@ -53,6 +53,20 @@ export function registerPrivilegedSchemes(): void {
         // would make those directives decorative for vault media.
       },
     },
+    {
+      // Sandboxed widget documents (issue 10). `standard` + `secure` give each
+      // widget a real origin and response headers, which is what makes its own
+      // CSP enforceable. Nothing else: no `supportFetchAPI` (a widget must not
+      // fetch), no `corsEnabled`, no `bypassCSP`, no service workers, no
+      // stream. The handler in `widgetScheme.ts` serves from an id -> path map,
+      // so the request URL never reaches the filesystem.
+      scheme: 'widget',
+      privileges: {
+        standard: true,
+        secure: true,
+        corsEnabled: false,
+      },
+    },
   ]);
 }
 
@@ -129,7 +143,6 @@ export function setupAppProtocol(rendererRoot: string): void {
       const isHtml = ext === '.html';
       const headers: Record<string, string> = {
         'Content-Type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
-        // Ticket 10 appends `widget:` to `frame-src` for the WASM widget lane.
         'Content-Security-Policy': prodCsp(isHtml ? inlineScriptHashes(body.toString('utf8')) : []),
       };
       return new Response(body, { headers });
