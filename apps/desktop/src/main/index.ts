@@ -12,6 +12,7 @@ import {
   APP_INDEX_URL,
 } from './protocol';
 import { applyDevCsp, devServerUrl } from './csp';
+import { guardWidgetNavigation, setupWidgetProtocol } from './widgetScheme';
 import { applyGpuPreference, armGpuFallback, reportGpuState } from './gpuPreference';
 
 // Register custom schemes as privileged before app.whenReady()
@@ -131,6 +132,16 @@ async function bootApplication() {
   // build's output root in dev — the same base `loadFile` used before.
   const rendererRoot = path.join(app.getAppPath(), 'dist/renderer');
   setupAppProtocol(rendererRoot);
+  // Sandboxed widgets: `frame-ancestors` names the app origin in production and
+  // the Vite origin in dev, since the widget is framed by whichever document is
+  // the app.
+  setupWidgetProtocol(
+    app.isPackaged ? ['app:'] : ['app:', new URL(devServerUrl()).origin],
+    getActiveVaultRoot,
+  );
+  // A sandboxed frame may always navigate itself; this is what keeps a widget
+  // from turning `location = 'https://…'` into network egress.
+  guardWidgetNavigation(mainWindow.webContents);
 
   // The preload registers its relay before page scripts run; the channel is
   // created per navigation because the renderer's port dies with the document.

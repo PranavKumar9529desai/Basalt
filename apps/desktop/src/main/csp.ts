@@ -17,8 +17,8 @@ import type { Session } from 'electron';
  * - `media-src asset: blob:` — video/audio embeds come from the vault only.
  * - `font-src 'self' data:` — bundled fonts and inline data-URI faces.
  * - `connect-src 'self'` — RPC goes through the contextBridge, not the network.
- * - `frame-src 'self' asset:` — plugin iframe leaves (ADR-050) and the PDF
- *   asset leaf. Ticket 10 appends `widget:` here for the WASM widget lane.
+ * - `frame-src 'self' asset: widget:` — plugin iframe leaves (ADR-050), the PDF
+ *   asset leaf, and sandboxed widgets served from `widget://` (issue 10).
  * - `worker-src`/`child-src 'self' blob:` — the WASM/graph workers are bundled
  *   modules plus blob workers.
  * - `object-src 'none'`, `base-uri 'none'`, `form-action 'none'` — the app
@@ -37,7 +37,7 @@ const PROD_DIRECTIVES = [
   // (`features/editor/components/ContextMenu.tsx`). Moving that read behind the
   // host bridge would let this revert to `'self'`.
   "connect-src 'self' asset:",
-  "frame-src 'self' asset:",
+  "frame-src 'self' asset: widget:",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "object-src 'none'",
@@ -58,6 +58,35 @@ export function prodCsp(inlineScriptHashes: readonly string[] = []): string {
 }
 
 /**
+ * Isolation policy for `widget://` documents (issue 10). A widget is untrusted
+ * vault content: it may run inline script and style, render data/blob images,
+ * and do nothing else — no network, no nested frames, no workers, no plugins,
+ * no form posts, no base URL. `frame-ancestors` names the only embedder: the
+ * app origin in production, plus the Vite origin in dev (the widget CSP is a
+ * response header, so the dev server cannot relax it any other way).
+ *
+ * Deliberately spelled out per directive rather than shared with `PROD_*`: the
+ * widget policy must never inherit a relaxation added for the app renderer.
+ */
+export function widgetCsp(ancestors: readonly string[]): string {
+  return [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline'",
+    "img-src data: blob:",
+    "media-src 'none'",
+    "connect-src 'none'",
+    "frame-src 'none'",
+    "child-src 'none'",
+    "worker-src 'none'",
+    "object-src 'none'",
+    "form-action 'none'",
+    "base-uri 'none'",
+    `frame-ancestors ${ancestors.join(' ')}`,
+  ].join('; ');
+}
+
+/**
  * Dev-only policy for the Vite server origin. Same shape as production plus
  * what HMR needs: `'unsafe-inline'` for Vite's injected client preamble and
  * `ws:`/`http(s):` for the HMR socket and module fetches. NEVER applied to
@@ -71,7 +100,7 @@ const DEV_CSP = [
   "media-src asset: blob:",
   "font-src 'self' data:",
   "connect-src 'self' asset: ws: http: https:",
-  "frame-src 'self' asset:",
+  "frame-src 'self' asset: widget:",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "object-src 'none'",
