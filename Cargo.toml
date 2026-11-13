@@ -15,6 +15,7 @@ members = [
   "crates/basalt-doc-text",
   "crates/basalt-onboarding",
   "crates/basalt-paste",
+  "crates/basalt-media",
   "plugins/host",
   "plugins/sdk",
   "crates/basalt-napi",

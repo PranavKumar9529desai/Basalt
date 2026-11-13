@@ -1,0 +1,15 @@
+[package]
+name = "basalt-media"
+version = "0.1.0"
+edition = "2021"
+description = "The only Basalt crate allowed to fetch remote media, with hardcoded network guardrails"
+
+[dependencies]
+basalt-types = { path = "../basalt-types" }
+thiserror = "2"
+# `default-features = false` + `rustls` keeps ureq's own gzip decompression
+# off: this crate decodes `Content-Encoding: gzip` itself so the 10 MiB cap
+# applies to decompressed bytes (ureq's `Body::limit` caps compressed bytes).
+ureq = { version = "3.4.2", default-features = false, features = ["rustls"] }
+flate2 = "1"
+url = "2.5"
