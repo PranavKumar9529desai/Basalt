@@ -217,7 +217,8 @@ export function handleMarkdownImageNode(
       node.to,
       new RemoteImageChipWidget(
         target,
-        dimensions.alt ?? rawAlt,
+        // Only a real caption: a size-only suffix (`|320x200`) is not alt text.
+        dimensions.alt ?? (dimensions.width ? "" : rawAlt),
         dimensions,
         node.from,
         node.to,

@@ -81,7 +81,7 @@ default-src 'none';
 script-src 'self' 'wasm-unsafe-eval';
 style-src 'self' 'unsafe-inline';
 img-src 'self' asset: data: blob:;
-media-src asset: data: blob:;
+media-src asset: blob:;
 font-src 'self' data:;
 connect-src 'self' asset:;
 frame-src 'self' asset: widget:;
@@ -99,7 +99,7 @@ frame-ancestors 'none';
 | `script-src 'self' 'wasm-unsafe-eval'`           | App bundle only; plugin WASM compiles in the renderer via Vite `?init` imports                                                                                                                                                              |
 | `style-src 'self' 'unsafe-inline'`               | CM6 injects style elements at runtime                                                                                                                                                                                                       |
 | `img-src 'self' asset: data: blob:`              | Vault media, KaTeX/Mermaid output, in-memory paste previews                                                                                                                                                                                 |
-| `media-src asset: data: blob:`                   | Vault audio/video; no remote media                                                                                                                                                                                                          |
+| `media-src asset: blob:`                          | Vault audio/video; no remote media                                                                                                                                                                                                          |
 | `font-src 'self' data:`                          | Bundled and KaTeX fonts                                                                                                                                                                                                                     |
 | `connect-src 'self' asset:`                      | No remote egress. `asset:` is required because the renderer `fetch`es vault bytes for clipboard image copy (`clipboardService.ts:79`), drawing export, and the image context menu; that reads existing files, it does not reach the network |
 | `frame-src 'self' asset: widget:`                | App-origin leaf documents, plugin iframe leaves and the PDF asset leaf (`asset:`); sandboxed widgets (`widget:`)                                                                                                                                                       |
