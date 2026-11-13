@@ -2,14 +2,12 @@ import type { EditorCapabilities } from "../capabilities";
 import type { TableBlockModel } from "./model";
 import { renderInlineText, type InlineRenderHost } from "../markdown";
 
-// ---------------------------------------------------------------------------
 // Table DOM rendering — builds the <table> element and its cells.
 //
 // Split out of the table widget: the widget owns lifecycle + editing commits,
 // this file owns pure DOM construction. Cell editing (Tab/Enter/Escape,
 // commit-on-blur) is wired through the `TableRenderCallbacks` interface so the
 // renderer stays framework-agnostic about how changes reach the document.
-// ---------------------------------------------------------------------------
 
 /** Callbacks the widget provides so the renderer can drive document edits. */
 export interface TableRenderCallbacks {
@@ -82,7 +80,7 @@ export function buildTableElement(
     cell.addEventListener("paste", (e) => {
       e.preventDefault();
       const text = e.clipboardData?.getData("text/plain") ?? "";
-      const clean = text.replace(/\r?\n/g, " ").replace(/\|/g, "\\|");
+      const clean = text.replace(/\r?\n/g, " ");
       document.execCommand("insertText", false, clean);
     });
 

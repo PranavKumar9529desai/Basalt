@@ -35,8 +35,9 @@ export function updateCellText(
   if (rowIdx < 0 || rowIdx >= model.rows.length) return null;
   if (colIdx < 0 || colIdx >= model.colCount) return null;
 
-  // Sanitize any newlines or unescaped pipes inside table cell text to preserve table integrity
-  const clean = newText.replace(/\r?\n/g, " ").replace(/\|/g, "\\|");
+  // Newlines are illegal in a cell. Pipes are legal in the model (serialization
+  // escapes them once); sanitizing here would double-escape on write.
+  const clean = newText.replace(/\r?\n/g, " ");
   const newRows = model.rows.map((r, ri) => {
     if (ri !== rowIdx) return [...r];
     const copy = padCells(r, model.colCount);

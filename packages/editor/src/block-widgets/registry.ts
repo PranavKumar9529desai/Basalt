@@ -8,8 +8,10 @@
  */
 export {
   blockHostFacet,
+  blockRootClassFacet,
   blockWidgetSpecsFacet,
 } from "./contract";
+export type { BlockRootClassProvider } from "./contract";
 export type {
   AnyBlockWidgetSpec,
   BlockHost,

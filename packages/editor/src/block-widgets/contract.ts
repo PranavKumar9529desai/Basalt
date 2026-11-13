@@ -2,7 +2,7 @@
  * Block-widget contracts: what a contributor may implement and what the
  * kernel guarantees them. No behaviour lives here.
  */
-import { Facet, type Extension } from "@codemirror/state";
+import { Facet, type EditorState, type Extension } from "@codemirror/state";
 import type {
   FrontmatterEditFn,
   FrontmatterFetch,
@@ -161,6 +161,19 @@ export const blockWidgetSpecsFacet = Facet.define<
     return order.map((entry) => entry.spec);
   },
 });
+
+/** A container (e.g. a callout) may claim a block widget's root for styling.
+ *  The provider returns extra class names, or null when the widget is outside
+ *  any such container. */
+export type BlockRootClassProvider = (
+  state: EditorState,
+  from: number,
+) => string | null;
+
+export const blockRootClassFacet = Facet.define<
+  BlockRootClassProvider,
+  BlockRootClassProvider | null
+>({ combine: (values) => values[0] ?? null });
 
 export const blockHostFacet = Facet.define<
   BlockHost | undefined,

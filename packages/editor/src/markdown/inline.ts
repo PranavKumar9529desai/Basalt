@@ -157,14 +157,20 @@ function appendNode(
       return;
     }
     case "Link": {
-      const match = /^\[([^\]]*)\]\(([^)\s]*)(?:\s+"[^"]*")?\s*\)/.exec(text);
-      const label = element("a", "cm-link");
-      label.textContent = match?.[1] ?? text;
-      if (match?.[2]) {
-        label.setAttribute("href", match[2]);
-        label.setAttribute("rel", "noopener noreferrer");
+      // The URL is a parsed child, not a regex capture: balanced parentheses
+      // inside the URL (`…/Rust_(programming_language)`) stay intact.
+      const urlNode = node.getChild("URL");
+      const href = urlNode ? source.slice(urlNode.from, urlNode.to) : null;
+      const labelMatch = /^\[([^\]]*)\]/.exec(text);
+      const anchor = element("a", "cm-link");
+      // Label content is markdown too (`[**bold**](url)`): run it through the
+      // same inline renderer rather than flattening it to text.
+      anchor.appendChild(renderInlineText(labelMatch?.[1] ?? text, options));
+      if (href) {
+        anchor.setAttribute("href", href);
+        anchor.setAttribute("rel", "noopener noreferrer");
       }
-      parent.appendChild(label);
+      parent.appendChild(anchor);
       return;
     }
     case "Image": {
@@ -178,10 +184,6 @@ function appendNode(
       return;
     }
     case "BlockMath": {
-      if (options.displayMath === "raw") {
-        appendText(parent, text);
-        return;
-      }
       // A cell is inline-only: display math renders inline rather than as a
       // block-level <div> inside a <td>.
       const latex = text

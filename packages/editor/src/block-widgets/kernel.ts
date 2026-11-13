@@ -51,6 +51,7 @@ import {
   controllersFor,
   type Descriptor,
 } from "./controller";
+import { blockRootClassFacet } from "./contract";
 import { warnOnBlockRootVerticalMargin } from "./root-geometry";
 
 export function blockWidgetsFor(
@@ -104,6 +105,11 @@ export class BlockWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     rebuildStats.toDom += 1;
     const el = new Controller(view, this.descriptor).mount();
+    const rootClass = view.state.facet(blockRootClassFacet)?.(
+      view.state,
+      this.descriptor.source.from,
+    );
+    if (rootClass) el.classList.add(...rootClass.split(/\s+/));
     if (import.meta.env.DEV) {
       warnOnBlockRootVerticalMargin(el, this.descriptor.specId);
     }

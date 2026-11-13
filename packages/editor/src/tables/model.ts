@@ -58,12 +58,17 @@ function splitCells(line: string): string[] {
     // GFM's only cell-level escape is `\|`. Every other backslash belongs to
     // the cell content (LaTeX commands, markdown escapes) and must survive;
     // dropping it would turn `\frac` into `frac` before the inline parser sees it.
+    if (char === "\\" && trimmed[i + 1] === "\\") {
+      // `\\` is an escaped backslash, so a following `|` is a delimiter.
+      current += "\\";
+      i++;
+      continue;
+    }
     if (char === "\\" && trimmed[i + 1] === "|") {
       current += "|";
       i++;
       continue;
     }
-
     if (char === "\\") {
       current += "\\";
       continue;
@@ -150,17 +155,26 @@ export function padCells(cells: string[], colCount: number): string[] {
   return result.slice(0, colCount);
 }
 
+/** A cell's literal text back to GFM source: a bare `|` would split columns. */
+function serializeCell(cell: string): string {
+  return cell.replace(/\|/g, "\\|");
+}
+
 /** Serialize a TableSource back to markdown text. */
 export function serializeTableSource(model: TableSource): string {
   const { rows, alignments, colCount } = model;
 
-  const headerLine = "| " + padCells(rows[0], colCount).join(" | ") + " |";
+  const headerLine =
+    "| " + padCells(rows[0], colCount).map(serializeCell).join(" | ") + " |";
   const delimLine =
     "| " + padCells(alignments.map(alignmentChar), colCount).join(" | ") + " |";
 
   const bodyLines = rows
     .slice(1)
-    .map((r) => "| " + padCells(r, colCount).join(" | ") + " |");
+    .map(
+      (r) =>
+        "| " + padCells(r, colCount).map(serializeCell).join(" | ") + " |",
+    );
 
   return [headerLine, delimLine, ...bodyLines].join("\n");
 }

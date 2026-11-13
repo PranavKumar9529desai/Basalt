@@ -18,6 +18,11 @@
 - **Clean, maintainable, modular.** Small cohesive modules with one job,
   explicit imports, no dead code, no parallel implementations of the same
   idea. If a change needs three files to explain itself, the design is wrong.
+- **No legacy code.** Basalt is a single-user project in active development;
+  there is no backward-compatibility surface. When a thing is replaced, delete
+  the old implementation in the same change — files, exports, CSS, tests,
+  aliases, adapters. Never keep a "legacy" path or name anything "legacy".
+  Persisted-data migrations are the only allowed compatibility code.
 
 ---
 

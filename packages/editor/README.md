@@ -333,7 +333,11 @@ live-preview walk):
 Callouts are deliberately **not** a block widget (ADR-104): the handler in
 `preview/callouts.ts` paints line classes, replaces only the header line, and
 leaves the body as real editor lines — so tables, math, mermaid, embeds, and
-nested callouts inside a callout render through the normal walk. The header
+nested callouts inside a callout render through the normal walk. Block widgets
+inside a callout claim the card background through `blockRootClassFacet`
+(`cm-callout-widget`); the hover ring and `</>` source chip are one overlay
+(`preview/callout-chrome.ts`), and the chip switches the callout to raw source
+via `calloutRawField`. The header
 line ends its paragraph (`syntax/callouts.ts`), which lets a GFM table start
 directly under `[!type]`.
 
@@ -344,6 +348,8 @@ The rules:
 - never build markdown HTML with `innerHTML` (lint-enforced);
 - never create a second body renderer — a container either is CM lines or is
   inline-only;
+- no legacy path: a replaced renderer is deleted in the same change, not kept
+  behind a flag;
 - every grammar node must be covered by `tests/parity/matrix.ts` in every
   container that can host it (`unhandled` must stay empty).
 
@@ -478,13 +484,15 @@ src/
 ├── input/          # Interaction: fences.ts (Enter fence seal), table-*, suggestions,
 │                   #   task-list, task-signifiers, context-menu, paste-extension,
 │                   #   embed-media / embed-utils / embed-state
-├── block-widgets/  # DOM-only widget collection: registry.ts kernel +
-│                   #   frontmatter/table/dql/tasks/html/mermaid/math (+ task-query-parser/,
-│                   #   task-query-theme/ subdomains)
+├── block-widgets/  # Widget specs + kernel: registry.ts, table-widget.ts, dql/tasks/html/
+│                   #   mermaid/math widget specs (+ task-query-parser/, task-query-theme/)
+├── markdown/       # the one static markdown→DOM renderer (inline-only: table cells)
+├── math/           # KaTeX/MathJax engine: renderMath, caches, stylesheet batching
+├── tables/         # table source model + <table> DOM renderer (cells use markdown/)
 ├── frontmatter/    # FrontmatterWidget CM6 domain: widget, value-utils, icons
 ├── styling/        # CM6 EditorView.baseTheme/theme + HighlightStyle (NOT SAT tokens)
 ├── perf/           # typing benchmark harness + dev watchdog
-├── lib/            # task-line (Rust serializer mirror), active-editor
+├── lib/            # task-line (Rust serializer mirror), active-editor, cache, escape
 ├── test-utils/     # makeCollector test harness
 ├── facets.ts       # the injection seams (resolveAsset, openExternalLink, openTag)
 ├── editor.ts       # createEditorExtensions / previewExtensions / reading* factories
@@ -517,6 +525,7 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 
 ## ADRs
 
+- ADR-104 One Markdown Renderer — CM pipeline for editable surfaces, inline-only `markdown/` for cells (`docs/adr/editor/104-single-markdown-renderer.md`)
 - ADR-026 Syntax Registry — one grammar, manifest-driven (`docs/adr/editor/026-syntax-registry.md`)
 - ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/ui-layout/022-single-renderer-architecture.md`)
 - ADR-027 Embed Rendering (`docs/adr/editor/027-embed-rendering.md`)

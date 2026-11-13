@@ -64,6 +64,8 @@ Every writer reads the same tree: `findHighlightNode`, `highlightColorAt`, `high
 
 All three consume `readingExtensions` and therefore the same decorations (PDF/print forces `previewBuildModeFacet` document mode). There is no HTML serializer. The only `<mark>` producer is the callout-body renderer (`block-widgets/callout-render.ts`), whose `Highlight` always sits inside one `Paragraph`, so a `<mark>` can never wrap a block element.
 
+**Update (ADR-104):** callout bodies are CM lines now; `block-widgets/callout-render.ts` is deleted. The `<mark>` producers are the CM highlight decoration and the inline `markdown/` renderer used by table cells — both still paragraph-scoped, so the invariant holds.
+
 ## Consequences
 
 - `==a\nb==`, `==a\nb\nc==`, and the closer-alone form parse as one `Highlight`; `==a\n\nb==` does not. A closer on its own line inside a blockquote collapses with its prefix.

@@ -1255,6 +1255,7 @@ const INNER_HTML_ALLOWLIST = new Map([
   ["/input/task-list.ts", "static checkbox SVG"],
   ["/math/engine.ts", "KaTeX HTML cache"],
   ["/preview/callout-header.ts", "static callout icon SVG"],
+  ["/preview/callout-chrome.ts", "static source-chip icon SVG"],
   ["/preview/code-blocks.ts", "static code-block chrome icon"],
   ["/search/find-dom.ts", "static find-panel icon"],
 ]);

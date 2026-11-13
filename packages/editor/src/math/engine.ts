@@ -117,9 +117,7 @@ function flushMathStylesheet(): void {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Module-level caches (content-keyed)
-// ---------------------------------------------------------------------------
 
 /** Block math HTML cache. Key = latex source string. */
 const mathBlockCache = /*#__PURE__*/ createBoundedCache<string>(256, {

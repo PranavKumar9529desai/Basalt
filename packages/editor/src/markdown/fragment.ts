@@ -27,7 +27,7 @@ function fragmentParser(): Parser {
 /** Parsed trees are immutable; keying by cell text makes re-mounts cheap. */
 const treeCache = createBoundedCache<Tree>(256, { contentKeyed: true });
 
-export interface InlineFragment {
+interface InlineFragment {
   tree: Tree;
   /** Paragraph, or a standalone BlockMath (`$$…$$` alone in a cell). */
   node: SyntaxNode;
@@ -48,5 +48,8 @@ export function parseInlineFragment(text: string): InlineFragment | null {
   const first = tree.topNode.firstChild;
   if (!first) return null;
   if (first.name !== "Paragraph" && first.name !== "BlockMath") return null;
+  // A cell is inline-only: more than one block would be silently dropped, so
+  // fall back to literal source instead.
+  if (first.nextSibling) return null;
   return { tree, node: first };
 }

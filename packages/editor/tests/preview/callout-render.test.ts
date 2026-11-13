@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { createEditorExtensions } from "../../src/editor";
+import {
+  createEditorExtensions,
+  readingExtensions,
+  readingModeExtras,
+} from "../../src/editor";
+import { setCalloutRaw } from "../../src/preview/callout-raw";
+import { enclosingCallout } from "../../src/preview/callouts";
 import type { EditorConfig } from "../../src/types";
 
 /**
@@ -36,6 +43,17 @@ describe("callout rendering", () => {
     view.destroy();
   });
 
+  it("paints block widgets as part of the callout card", () => {
+    const doc =
+      "> [!note] Formula\n> Text before the equation:\n> $$x^2$$\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    const math = view.dom.querySelector(".cm-math-block");
+    expect(math).not.toBeNull();
+    expect(math?.classList.contains("cm-callout-widget")).toBe(true);
+    expect(math?.classList.contains("cm-callout-note")).toBe(true);
+    view.destroy();
+  });
+
   it("renders a GFM table inside a callout, including math cells", () => {
     const doc =
       "> [!note] Table\n> | Formula | Domain |\n> |---|---|\n> | $x^2$ | Statistics |\n\nafter";
@@ -60,6 +78,57 @@ describe("callout rendering", () => {
     expect(view.dom.querySelector(".cm-callout-header")).not.toBeNull();
     expect(view.dom.querySelectorAll(".cm-callout").length).toBeGreaterThan(0);
     view.destroy();
+  });
+
+  it("shows the callout raw source, including nested math, in raw mode", () => {
+    const doc =
+      "> [!tip] Title\n> Text before:\n> $$x^2$$\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    ensureSyntaxTree(view.state, view.state.doc.length, 1000);
+    const info = enclosingCallout(view.state, doc.indexOf("> [!tip]"));
+    expect(info).not.toBeNull();
+    view.dispatch({ effects: setCalloutRaw.of(info!) });
+
+    expect(view.dom.querySelector(".cm-callout-header")).toBeNull();
+    expect(view.dom.querySelector(".cm-math-block")).toBeNull();
+    expect(view.dom.textContent).toContain("$$x^2$$");
+    view.destroy();
+  });
+
+  it("shows a hover ring and source chip when the pointer is over a callout", () => {
+    const doc = "> [!tip] Title\n> body\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    document.body.appendChild(view.dom);
+    const line = view.dom.querySelector<HTMLElement>(".cm-line.cm-callout");
+    expect(line).not.toBeNull();
+    line!.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true, clientX: 0, clientY: 0 }),
+    );
+    expect(view.dom.querySelector(".cm-callout-hover-ring")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-callout-source")).not.toBeNull();
+    view.destroy();
+    view.dom.remove();
+  });
+
+  it("does not show the source chip in reading mode", () => {
+    const doc = "> [!tip] Title\n> body";
+    const state = EditorState.create({
+      doc,
+      extensions: [
+        ...readingExtensions(dummyConfig),
+        ...readingModeExtras(dummyConfig),
+      ],
+    });
+    const view = new EditorView({ state });
+    document.body.appendChild(view.dom);
+    view.dom
+      .querySelector(".cm-line.cm-callout")
+      ?.dispatchEvent(
+        new MouseEvent("mousemove", { bubbles: true, clientX: 0, clientY: 0 }),
+      );
+    expect(view.dom.querySelector(".cm-callout-hover-ring")).toBeNull();
+    view.destroy();
+    view.dom.remove();
   });
 
   it("collapses a `-` callout only while the caret is outside", () => {

@@ -1,9 +1,11 @@
-import type { Text } from "@codemirror/state";
+import { syntaxTree } from "@codemirror/language";
+import type { EditorState, Text } from "@codemirror/state";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import type { DecorationCollector, DecorationContext } from "./types";
 import { CALLOUT_ALIASES, CALLOUT_RE } from "./callout-data";
 import { CalloutHeaderWidget } from "./callout-header";
+import { isCalloutRaw } from "./callout-raw";
 
 /**
  * Callouts are line-decorated live-preview blocks, not a monolithic widget:
@@ -51,13 +53,58 @@ function isCallout(node: SyntaxNode, doc: Text): boolean {
   return CALLOUT_RE.test(doc.sliceString(node.from, line.to));
 }
 
-/** Direct child blockquotes that are themselves callouts. */
-function nestedCallouts(node: SyntaxNode, doc: Text): { from: number; to: number }[] {
+/** Direct child blockquotes that are themselves callouts, window-bounded. */
+function nestedCallouts(
+  node: SyntaxNode,
+  doc: Text,
+  window: { from: number; to: number },
+): { from: number; to: number }[] {
   const ranges: { from: number; to: number }[] = [];
-  for (let child = node.firstChild; child; child = child.nextSibling) {
+  let child = node.childAfter(window.from) ?? node.firstChild;
+  for (; child && child.from <= window.to; child = child.nextSibling) {
     if (isCallout(child, doc)) ranges.push({ from: child.from, to: child.to });
   }
   return ranges;
+}
+
+export interface CalloutInfo {
+  from: number;
+  to: number;
+  canonical: string;
+}
+
+/** The callout enclosing `pos`, if any. Used by block-widget styling and the
+ *  hover chrome; one node walk for both. */
+export function enclosingCallout(
+  state: EditorState,
+  pos: number,
+): CalloutInfo | null {
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+  for (; node; node = node.parent) {
+    if (node.name !== "Blockquote") continue;
+    const line = state.doc.lineAt(node.from);
+    const header = state.doc.sliceString(node.from, line.to);
+    const match = CALLOUT_RE.exec(header);
+    if (!match) continue;
+    return {
+      from: node.from,
+      to: node.to,
+      canonical: CALLOUT_ALIASES[match[1].toLowerCase()] ?? "note",
+    };
+  }
+  return null;
+}
+
+/** Root class for a block widget inside a callout (math, table, mermaid …):
+ * the callout background must continue across block-level widgets. */
+export function calloutWidgetRootClass(
+  state: EditorState,
+  from: number,
+): string | null {
+  const callout = enclosingCallout(state, from);
+  return callout
+    ? `cm-callout-widget cm-callout-${callout.canonical}`
+    : null;
 }
 
 export interface CalloutHandleResult {
@@ -89,7 +136,7 @@ export function handleCalloutNode(
 
   // A line is painted by exactly one callout: nested callouts own their lines,
   // so per-type colour never conflicts on a line with two classes.
-  const nested = nestedCallouts(nodeRef, doc);
+  const nested = nestedCallouts(nodeRef, doc, ctx.window);
   const startLine = doc.lineAt(Math.max(nodeRef.from, ctx.window.from));
   const stopLine = doc.lineAt(Math.min(nodeRef.to, ctx.window.to));
   const owned: number[] = [];
@@ -118,6 +165,13 @@ export function handleCalloutNode(
     if (windowHasEnd && pos === lastOwned) {
       collector.addLineClass(pos, "cm-callout-last");
     }
+  }
+
+  if (isCalloutRaw(ctx.state, nodeRef.from)) {
+    for (const pos of owned) collector.addLineClass(pos, "cm-callout-raw");
+    // Raw source: stop at the blockquote so inline marks and every nested
+    // block widget stay undecked and the markdown text shows verbatim.
+    return { callout: true, collapsed: true };
   }
 
   const caretInHeader =

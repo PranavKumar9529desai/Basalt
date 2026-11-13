@@ -41,6 +41,18 @@ contract is a single parser and a single renderer per surface kind.
    construction. A callout header ends its paragraph
    (`syntax/callouts.ts`, `endLeaf`) so a table directly under the header
    parses.
+   - **Block widgets inside a callout stay inside the card.** A widget root is
+     a sibling of `.cm-line`, so `blockRootClassFacet` lets the callout claim
+     those roots (`cm-callout-widget cm-callout-<type>`) and the callout theme
+     paints the card background across them, suppressing the widget's own
+     hover box and source chip.
+   - **Hover chrome is an overlay.** A run of lines has no wrapper element, so
+     `callout-chrome.ts` draws one absolutely-positioned ring around the
+     measured callout and hosts the single `</>` chip.
+   - **Raw mode stops the walk.** `callout-raw.ts` stores the raw callout
+     ranges; the handler returns `collapsed` for those, so the header widget,
+     inline marks, math, tables, and query widgets all stay as source text.
+     Toggling the chip flips the range; edits map the stored positions.
 3. **The only static renderer is inline-only.** `markdown/` walks the same
    Lezer tree and renders the node set a table cell can contain: marks, code,
    wikilinks/embeds, links, images, math, footnote refs, escapes. It parses

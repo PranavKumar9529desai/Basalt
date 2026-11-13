@@ -11,7 +11,6 @@ import { tableRawModeField } from "./table-state";
 import { buildTableElement, type TableRenderCallbacks } from "../tables/render";
 import { buildInteractiveChrome } from "./table-chrome";
 
-// ---------------------------------------------------------------------------
 // Table block widget — renders markdown tables as rich, interactive tables.
 //
 // In Live Preview:
@@ -22,23 +21,20 @@ import { buildInteractiveChrome } from "./table-chrome";
 // - In-cell direct editing with Tab / Shift-Tab / Enter navigation
 // - In Reading mode: clean, read-only rendered table
 //
-// Split layout (ADR-031 §3): parsing → table-parse.ts, HTML → table-html.ts,
-// theme → table-theme.ts, table DOM → table-render.ts, interactive chrome
-// (code toggle, ghost col/row, zone tracking) → table-chrome.ts. This module
-// owns the widget lifecycle: editing commits, pending-focus restore, and the
-// BlockWidgetSpec.
-// ---------------------------------------------------------------------------
+// Split layout: parsing → tables/model.ts, table DOM + cell markdown →
+// tables/render.ts (cells render through `markdown/`), theme → table-theme.ts,
+// interactive chrome (code toggle, ghost col/row, zone tracking) →
+// table-chrome.ts. This module owns the widget lifecycle: editing commits,
+// pending-focus restore, and the BlockWidgetSpec.
 
-// Re-exports from split modules (ADR-031 §3): the public surface of this module
-// is unchanged — parsing lives in table-parse.ts, HTML building in table-html.ts,
-// and the theme in table-theme.ts.
+// Re-exports from split modules: the public surface of this module is
+// unchanged — parsing lives in tables/model.ts, cell rendering in
+// tables/render.ts, and the theme in table-theme.ts.
 export type { TableBlockModel } from "../tables/model";
 
 export { TABLE_BLOCK_THEME } from "./table-theme";
 
-// ---------------------------------------------------------------------------
 // Widget
-// ---------------------------------------------------------------------------
 
 let pendingTableFocus: { from: number; row: number; col: number } | null = null;
 

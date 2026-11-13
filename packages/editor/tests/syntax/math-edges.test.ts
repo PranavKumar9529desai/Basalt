@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../_helpers/parse-markdown";
-import { parseMarkdownTable } from "../../src/tables/model";
+import {
+  parseMarkdownTable,
+  parseTableSource,
+  serializeTableSource,
+} from "../../src/tables/model";
 
 /**
  * Math delimiter edge cases, pinned as grammar behaviour.
@@ -53,6 +57,20 @@ describe("math inside GFM table cells", () => {
   it("preserves LaTeX backslashes in a cell", () => {
     const parsed = parseMarkdownTable("| $\\frac{1}{2}$ | x |\n|---|---|");
     expect(parsed.headers[0]).toBe("$\\frac{1}{2}$");
+  });
+
+  it("treats an escaped backslash before a pipe as a delimiter", () => {
+    // `\\|`: the backslash is escaped, so the pipe still splits columns.
+    const parsed = parseMarkdownTable("| a \\\\| b |\n|---|---|");
+    expect(parsed.headers).toEqual(["a \\", "b"]);
+  });
+
+  it("round-trips an escaped pipe without splitting on serialize", () => {
+    const source = parseTableSource("| a \\| b | x |\n|---|---|\n| 1 | 2 |");
+    expect(source).not.toBeNull();
+    const text = serializeTableSource(source!);
+    expect(text).toContain("a \\| b");
+    expect(parseTableSource(text)!.rows[0]).toEqual(["a | b", "x"]);
   });
 
   it("splits a bare pipe inside math, matching GFM (use \\vert)", () => {

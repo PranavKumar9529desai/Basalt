@@ -4,13 +4,8 @@ export interface InlineRenderHost {
   resolveAsset?(target: string): string | null;
 }
 
-/** `$$…$$` handling inside an inline-only container (a table cell). */
-export type InlineDisplayMath = "inline" | "raw";
-
 export interface InlineRenderOptions {
   host?: InlineRenderHost;
-  /** Defaults to "inline": display math is block-level, a cell is not. */
-  displayMath?: InlineDisplayMath;
   /** Node names the renderer had no case for. Tests assert this stays empty. */
   unhandled?: Set<string>;
 }

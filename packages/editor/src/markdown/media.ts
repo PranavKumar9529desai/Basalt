@@ -5,6 +5,7 @@ import {
   type EmbedDimensions,
 } from "../input/embed-utils";
 import type { InlineRenderOptions } from "./context";
+import { parseWikiLinkTarget } from "../syntax/wiki-target";
 
 /**
  * Media/link elements for the static inline renderer. Class names and
@@ -55,20 +56,30 @@ export function renderWikiLink(
 ): HTMLElement {
   const inner = source.slice(2, -2);
   const pipe = inner.indexOf("|");
-  const targetPart = pipe === -1 ? inner : inner.slice(0, pipe);
   const suffix = pipe === -1 ? "" : inner.slice(pipe + 1);
-  const cleanTarget = targetPart.split("#")[0].trim();
+  // Link identity is shared: alias stripping and `#subpath` belong to the one
+  // wiki-target parser, never a local split.
+  const parsed = parseWikiLinkTarget(inner);
+  const target = parsed?.path ?? "";
+  // `[[Note#Heading]]` must keep its subpath: the click payload (`data-name`)
+  // is the full target, and the label falls back to it, never to a bare path.
+  const rawTarget = (pipe === -1 ? inner : inner.slice(0, pipe)).trim();
   const dimensions = suffix ? parseEmbedDimensions(suffix) : undefined;
-  const display = dimensions?.alt || suffix.trim() || cleanTarget;
+  const display =
+    dimensions?.alt ||
+    suffix.trim() ||
+    rawTarget ||
+    parsed?.subpath ||
+    inner;
 
-  if (embed) {
-    const kind = classifyMediaExtension(extensionOf(cleanTarget));
+  if (embed && target) {
+    const kind = classifyMediaExtension(extensionOf(target));
     if (kind === "image" || kind === "video" || kind === "audio") {
-      const url = options.host?.resolveAsset?.(cleanTarget);
-      if (url) return mediaElement(kind, url, cleanTarget, dimensions);
+      const url = options.host?.resolveAsset?.(target);
+      if (url) return mediaElement(kind, url, target, dimensions);
     }
   }
-  return linkElement(cleanTarget, display);
+  return linkElement(rawTarget, display);
 }
 
 /** `![alt](url)` — external/relative image, not a vault embed. */
@@ -84,7 +95,10 @@ export function renderMarkdownImage(
   img.setAttribute("src", url);
   img.alt = alt;
   img.loading = "lazy";
-  const resolved = url ? options.host?.resolveAsset?.(url) : null;
+  // Vault-relative targets resolve through the host; absolute URLs (http,
+  // data, file) are already loadable and must not be treated as vault paths.
+  const isAbsolute = /^[a-z][a-z0-9+.-]*:/i.test(url);
+  const resolved = url && !isAbsolute ? options.host?.resolveAsset?.(url) : null;
   if (resolved) img.src = resolved;
   return img;
 }

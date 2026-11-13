@@ -37,6 +37,10 @@ import { EditorView, ViewPlugin } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callout-theme";
+import { calloutWidgetRootClass } from "./callouts";
+import { calloutRawField } from "./callout-raw";
+import { calloutChromePlugin } from "./callout-chrome";
+import { blockRootClassFacet } from "../block-widgets/registry";
 import { CODE_BLOCKS_THEME } from "./code-blocks";
 import { FRONTMATTER_THEME } from "./frontmatter";
 import { INLINE_MARKS_THEME } from "./inline-marks";
@@ -411,6 +415,9 @@ export const livePreviewPlugin = [
   focusTracking,
   ...pointerHoldExtension,
   ...compositionExtension,
+  blockRootClassFacet.of(calloutWidgetRootClass),
+  calloutRawField,
+  calloutChromePlugin,
 ];
 
 /** Force a synchronous window rebuild — the one sanctioned catch-up for the

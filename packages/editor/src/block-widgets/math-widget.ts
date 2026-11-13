@@ -9,9 +9,7 @@ import {
   renderMathHtml,
 } from "../math/engine";
 
-// ---------------------------------------------------------------------------
 // Block math widget ($$...$$)
-// ---------------------------------------------------------------------------
 
 /** LaTeX between the `$$` delimiters, trimmed. */
 function blockLatex(raw: string): string {
@@ -72,9 +70,7 @@ export const mathBlockSpec: BlockWidgetSpec<string> = {
   },
 };
 
-// ---------------------------------------------------------------------------
 // Inline math widget ($...$)
-// ---------------------------------------------------------------------------
 
 export class MathInlineWidget extends WidgetType {
   constructor(private readonly latex: string) {
