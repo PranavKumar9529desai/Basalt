@@ -113,4 +113,22 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
     ],
     keywords: ["paste", "url", "link", "internal link"],
   },
+  // Paste ingestion (rich content). Math normalization from pasted LaTeX is
+  // deliberately not configurable — it is always on, so there is no key.
+  {
+    key: "pasteMediaFetch",
+    name: "Fetch images from pasted content",
+    description:
+      "Save images a paste links to into the attachment folder. Off keeps the remote URLs, which may expire.",
+    type: "toggle",
+    keywords: ["paste", "image", "media", "fetch", "download", "clipboard"],
+  },
+  {
+    key: "pasteShowProvenance",
+    name: "Show paste source",
+    description:
+      "Label the paste chooser with where the content came from (for example Claude or ChatGPT).",
+    type: "toggle",
+    keywords: ["paste", "source", "provenance", "claude", "chatgpt"],
+  },
 ];

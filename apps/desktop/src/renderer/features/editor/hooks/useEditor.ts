@@ -33,7 +33,7 @@ import { useTableCursorStore } from "../store";
  */
 export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const services = useViewServices();
-  const io = useNoteIO();
+  const io = useNoteIO(services.getPastePolicy);
   const keybindingService = useKeybindingService();
 
   const [menuState, setMenuState] = useState<ContextMenuState | null>(null);

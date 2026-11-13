@@ -1,10 +1,12 @@
 import { SingleFlight } from "@workspace/ui";
 import { invoke, materializePasteAssets, type MaterializedPasteAsset } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
+import type { PastePolicy } from "@workspace/views";
 import { useActiveNoteStore } from "../store";
 import type { LinkSuggestion, SaveStatus } from "../types";
 
 import { parseFrontmatter } from "./frontmatter";
+import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { editorControllerRegistry } from "./registry";
 import type { NoteIO } from "./controller/types";
 
@@ -135,16 +137,24 @@ interface NoteIOUi {
   setStatus: (status: string | null) => void;
   /** Active tab's save state (saved | saving | unsaved | conflict). */
   setSaveStatus: (status: SaveStatus) => void;
+  /** Paste policy read at paste time (shell-injected; the feature never
+   *  imports the settings feature). */
+  getPastePolicy?: () => Pick<PastePolicy, "pasteMediaFetch"> | undefined;
 }
 
 /** Build the full `NoteIO` contract with the UI setters wired in. */
-export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
+export function createNoteIO({
+  setStatus,
+  setSaveStatus,
+  getPastePolicy,
+}: NoteIOUi): NoteIO {
   /**
    * Turn a paste's images into vault files, detached from the paste: the text
    * is already in the document, so the rewrite lands in a later dispatch.
-   * Failures aggregate into ONE status line — never a toast per image.
+   * Failures aggregate into ONE paste warning — never one per image.
    */
   async function materializePastedAssets(
+    token: number,
     result: NormalizePasteResult,
     notePath: string | null,
   ): Promise<void> {
@@ -161,11 +171,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
         else if (asset.warning) failed += 1;
       }
       if (urlToPath.size > 0) applyAssetEmbeds(notePath, urlToPath);
-      if (failed > 0) {
-        setStatus(
-          `${failed} image${failed === 1 ? "" : "s"} could not be saved — they may expire`,
-        );
-      }
+      if (failed > 0) recordPasteOutcome(token, { failedMedia: failed });
     } catch (err) {
       // Images are an upgrade; a failed upgrade must not surface as an error.
       console.error("[noteIO] materialize_paste_assets failed:", err);
@@ -223,6 +229,9 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
       filename: string,
       rgba?: { width: number; height: number },
     ): Promise<string | null> {
+      // A paste of raw bytes still owns the paste surface: the previous
+      // paste's provenance and warnings must not survive it.
+      beginPaste(null);
       try {
         const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
         const result = await invoke<{
@@ -246,6 +255,9 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
       sourceUrl?: string | null,
       plain?: string,
     ): Promise<string | null> {
+      // Every paste owns the provenance/warning surface; a late result from the
+      // previous paste carries a stale token and is dropped.
+      const token = beginPaste(sourceUrl ?? null);
       try {
         const result = await invoke<NormalizePasteResult>("normalize_paste", {
           html,
@@ -254,12 +266,21 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
         });
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
+        recordPasteOutcome(token, {
+          lane: result.lane,
+          // No save path for an interactive paste yet: the Markdown we have is
+          // the honest fallback, said once at the paste point.
+          widgetUnsupported: result.lane === "widgetAsset",
+        });
         // Images are materialized after the Markdown upgrade lands: a slow
         // fetch must never delay the text the user pasted.
-        void materializePastedAssets(
-          result,
-          useActiveNoteStore.getState().activeNote?.path ?? null,
-        );
+        if (getPastePolicy?.()?.pasteMediaFetch !== false) {
+          void materializePastedAssets(
+            token,
+            result,
+            useActiveNoteStore.getState().activeNote?.path ?? null,
+          );
+        }
         return result.markdown ? result.markdown : null;
       } catch (err) {
         // The plain flavour is already in the document; one warning, no throw.
@@ -270,6 +291,7 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
     },
 
     async onPasteFile(uri: string, _filename: string): Promise<string | null> {
+      beginPaste(null);
       try {
         const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
         const result = await invoke<{

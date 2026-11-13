@@ -1,5 +1,9 @@
 export { initWorkspacePins } from "./lib/workspacePins";
-export { getPendingPasteAs, subscribePasteAsPicker } from "./lib/pasteAsPicker";
+export {
+  getPendingPasteAs,
+  subscribePasteAsPicker,
+  visiblePasteWarnings,
+} from "./lib/pasteAsPicker";
 export { getComposerStep, subscribeComposerStep } from "./lib/composerOverlay";
 export {
   useActiveNoteStore,

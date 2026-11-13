@@ -20,6 +20,7 @@ export type {
   FileChangeItem,
   ViewLinkTarget,
   OpenNoteOptions,
+  PastePolicy,
   ViewServices,
 } from "./services";
 

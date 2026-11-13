@@ -21,6 +21,7 @@ import {
   subscribeComposerStep,
   subscribePasteAsPicker,
   useLightboxStore,
+  visiblePasteWarnings,
 } from "../features/editor";
 import {
   PluginModalDialog,
@@ -29,7 +30,7 @@ import {
 } from "../features/plugins";
 import { IndexingProgressToast, useIndexingStore, useVaultModalStore } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
-import { mergeSettings } from "../features/settings";
+import { mergeSettings, useSetting } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
 import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
@@ -178,9 +179,12 @@ export function Overlays({
   const isTemplatePickerOpen = useTemplatePickerStore((s) => s.isOpen);
   const isTaskModalOpen = useTaskModalStore((s) => s.isOpen);
   const isThemePickerOpen = useLiveThemePreviewStore((s) => s.isOpen);
-  const [hasPasteAs, setHasPasteAs] = useState(() =>
-    Boolean(getPendingPasteAs()),
+  // A paste owns one surface: the chooser when it is ambiguous, otherwise the
+  // warnings it produced (failed media, widget kept as Markdown).
+  const [hasPasteAs, setHasPasteAs] = useState(
+    () => Boolean(getPendingPasteAs()) || visiblePasteWarnings().length > 0,
   );
+  const showPasteProvenance = useSetting("pasteShowProvenance");
   const [hasComposerStep, setHasComposerStep] = useState(() =>
     Boolean(getComposerStep()),
   );
@@ -193,7 +197,9 @@ export function Overlays({
 
   useEffect(() => {
     return subscribePasteAsPicker(() => {
-      setHasPasteAs(Boolean(getPendingPasteAs()));
+      setHasPasteAs(
+        Boolean(getPendingPasteAs()) || visiblePasteWarnings().length > 0,
+      );
     });
   }, []);
 
@@ -300,7 +306,7 @@ export function Overlays({
         {isTaskModalOpen && (
           <CreateTaskModal getActivePath={taskModal.getActivePath} />
         )}
-        {hasPasteAs && <PasteAsPicker />}
+        {hasPasteAs && <PasteAsPicker showProvenance={showPasteProvenance} />}
         {hasComposerStep && <ComposerOverlay />}
         {isThemePickerOpen && <ThemePickerModal />}
         {isFileRecoveryOpen && (

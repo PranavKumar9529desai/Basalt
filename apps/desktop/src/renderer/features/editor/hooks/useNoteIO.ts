@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import type { PastePolicy } from "@workspace/views";
 import type { SaveStatus } from "../types";
 import { createNoteIO } from "../lib/noteIO";
+import { useLatestRef } from "./useLatestRef";
 
 /**
  * useNoteIO — the React state half of note file I/O; the invoke wrappers and
@@ -10,11 +12,25 @@ import { createNoteIO } from "../lib/noteIO";
  * EditorView). This hook only owns the status line + save-status state the
  * editor surface renders and mirrors backlinks into the active-note store.
  */
-export function useNoteIO() {
+export function useNoteIO(
+  getPastePolicy?: () => Pick<PastePolicy, "pasteMediaFetch">,
+) {
   const [status, setStatus] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
+  // The controller keeps the first `io` for the pane's whole life, so the
+  // policy must be read through a ref: the shell hands in a fresh closure and
+  // each paste must see the current setting.
+  const policyRef = useLatestRef(getPastePolicy);
 
-  const io = useMemo(() => createNoteIO({ setStatus, setSaveStatus }), []);
+  const io = useMemo(
+    () =>
+      createNoteIO({
+        setStatus,
+        setSaveStatus,
+        getPastePolicy: () => policyRef.current?.(),
+      }),
+    [policyRef],
+  );
 
   return { ...io, status, saveStatus };
 }

@@ -18,6 +18,7 @@ export type {
   ViewPriority,
   ViewProps,
   OpenNoteOptions,
+  PastePolicy,
   ViewServices,
   ViewSide,
   ViewTabInfo,

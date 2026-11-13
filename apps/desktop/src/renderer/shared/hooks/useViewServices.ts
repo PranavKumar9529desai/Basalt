@@ -198,6 +198,8 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getPastePolicy: () => ({
         defaultPasteMode: getSetting("defaultPasteMode"),
         pastedUrlMode: getSetting("pastedUrlMode"),
+        pasteMediaFetch: getSetting("pasteMediaFetch"),
+        pasteShowProvenance: getSetting("pasteShowProvenance"),
       }),
       getEditorSettings: () => ({
         tabSize: getSetting("tabSize"),

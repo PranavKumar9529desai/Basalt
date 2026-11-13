@@ -185,6 +185,11 @@ const DEFAULTS = {
   defaultPasteMode: "smart" as "smart" | "keep-formatting" | "plain-text",
   /** When a pasted URL wraps the current selection into a link (Files & links). */
   pastedUrlMode: "smart" as "smart" | "always" | "never",
+  /** Save images referenced by a paste into the vault (Files & links). Off
+   *  keeps the remote URLs, which may expire. */
+  pasteMediaFetch: true as boolean,
+  /** Label the paste chooser with the source page's vendor (Files & links). */
+  pasteShowProvenance: true as boolean,
   /** Global filter applied to all task queries (Tasks). */
   tasksGlobalFilter: "" as string,
   /** Priority applied to new tasks; "none" omits a signifier (Tasks). */

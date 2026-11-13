@@ -18,6 +18,17 @@ export interface ViewLinkTarget {
   name: string;
 }
 
+/** Paste policy read at paste time — the shell reads the settings, the editor
+ *  surface (which may not import the settings feature) only consumes it. */
+export interface PastePolicy {
+  defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
+  pastedUrlMode: "smart" | "always" | "never";
+  /** Save remote images a paste references into the vault (Files & links). */
+  pasteMediaFetch: boolean;
+  /** Label the paste chooser with the source page's vendor (Files & links). */
+  pasteShowProvenance: boolean;
+}
+
 /** Options accepted by `openNote`; `mode` picks a preview (default) or pinned tab. */
 export interface OpenNoteOptions {
   line?: number;
@@ -92,10 +103,7 @@ export interface ViewServices {
   /** Open search with a pre-filled query (tag pills, future operators). */
   openSearch?: (query: string) => void;
   /** Paste policy read at paste time. */
-  getPastePolicy?: () => {
-    defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
-    pastedUrlMode: "smart" | "always" | "never";
-  };
+  getPastePolicy?: () => PastePolicy;
   /** Current editor settings (tab size, auto-pair, line numbers, width). */
   getEditorSettings?: () => EditorSettings;
   /** Fires when an editor setting changes; returns an unsubscribe fn. */
