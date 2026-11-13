@@ -1,10 +1,9 @@
 import { EditorView } from "@codemirror/view";
-import type { Extension } from "@codemirror/state";
+import { Transaction, type Extension } from "@codemirror/state";
 import {
   buildRichPasteChoices,
   extractFileUris,
   looksLikeUri,
-  type RichPasteChoices,
 } from "./paste-utils";
 import type {
   AmbiguousPasteRequest,
@@ -29,6 +28,10 @@ export const RGBA_PASTE_DIMS_TYPE = "application/x-basalt-rgba-dims";
 /// (`cleanPaste(..., { format: true })`, ADR-047).
 export const FORMAT_PASTE_MARKER = "application/x-basalt-format-paste";
 
+/// Custom DataTransfer type carrying the page URL a browser copy came from,
+/// read by the host from the raw OS flavour. Native pastes never set it.
+export const SOURCE_URL_PASTE_MARKER = "application/x-basalt-source-url";
+
 export type { AmbiguousPasteRequest, AmbiguousPasteResolver, PasteRichChoice };
 export {
   buildRichPasteChoices,
@@ -47,7 +50,8 @@ export interface PasteCallbacks {
   onPasteImage?: OnPasteImageFn;
   /** Convert pasted HTML to Markdown insert text. Never policy-gated: the
    *  extension applies the active paste mode (`getPasteMode`) at insert
-   *  time so the Paste-As picker can offer BOTH flavors afterwards. */
+   *  time so the Paste-As picker can offer BOTH flavors afterwards. The
+   *  plain flavour is already in the document; `null` keeps it. */
   onPasteHtml?: OnPasteHtmlFn;
   /** Save an external file (uri-list) into the vault; returns insert text. */
   onPasteFile?: OnPasteFileFn;
@@ -82,13 +86,14 @@ let pendingPasteAs: PendingPasteAs | null = null;
  *
  *   1. `image/*` items   → save to vault (onPasteImage) → insert `![[rel]]`
  *   2. `file://` uri-list → save external file to vault (onPasteFile)
- *   3. `text/html`        → convert to Markdown (onPasteHtml)
+ *   3. `text/html`        → plain lands now, Markdown upgrade replaces it
  *   4. `text/plain` URL + non-empty selection → smart link wrap
  *   5. default            → plain-text insert (CM built-in)
  *
  * Every insert is a single `view.dispatch` = one undo step (file save +
- * text insert undo together). Returns an empty extension when no callback
- * is supplied (no-op).
+ * text insert undo together); the two-phase rich paste merges its provisional
+ * plain insert and its upgrade into that same step. Returns an empty extension
+ * when no callback is supplied (no-op).
  */
 export function pasteExtension(callbacks: PasteCallbacks): Extension {
   const { onPasteImage, onPasteHtml, onPasteFile, urlLinkFormatter } =
@@ -171,34 +176,63 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
         }
       }
 
-      // 3. HTML — rich content pasted from browsers/apps. The feature layer
-      //    converts to Markdown; the paste mode decides the default insert,
-      //    and when plain text genuinely differs an inline Paste-As chooser
-      //    offers the alternative afterwards.
+      // 3. HTML — rich content pasted from browsers/apps. The plain flavour
+      //    lands first (nothing waits on the host round-trip); the converted
+      //    Markdown then replaces it as ONE undo step. If the host call fails
+      //    the plain insert simply stands — the note is never left empty.
       const html = data.getData("text/html");
       if (html && onPasteHtml) {
         event.preventDefault();
-        void onPasteHtml(html).then((md) => {
-          if (!md) {
-            dispatchPlainFallback(view, plain);
-            return;
-          }
+        const sourceUrl = data.getData(SOURCE_URL_PASTE_MARKER) || null;
+        const { from, to } = view.state.selection.main;
+        // Both dispatches share one timestamp: the history field merges an
+        // adjacent change made at the same time into the same undo group, so
+        // undo removes the whole paste even when the host call outlasts it.
+        const time = Date.now();
+        if (plain) {
+          view.dispatch({
+            changes: { from, to, insert: plain },
+            annotations: Transaction.time.of(time),
+          });
+        }
+        void onPasteHtml(html, sourceUrl, plain).then((md) => {
+          if (!md) return;
+          // Never clobber text the user typed through the placeholder.
+          if (view.state.sliceDoc(from, from + plain.length) !== plain) return;
           const cleaned = cleanPaste(md, { format: isFormatted });
           const mode = callbacks.getPasteMode?.() ?? "smart";
           const choices = buildRichPasteChoices(cleaned, plain, mode);
-          if (choices.ambiguous && callbacks.onAmbiguousPaste) {
-            insertRichWithPicker(
-              view,
-              md,
-              plain,
-              choices,
-              callbacks.onAmbiguousPaste,
-            );
-          } else if (choices.lead === "keep-formatting") {
-            dispatchInsert(view, md);
-          } else {
-            dispatchPlainFallback(view, plain);
+          const leadText = choices.lead === "keep-formatting" ? md : plain;
+          if (leadText !== plain) {
+            view.dispatch({
+              changes: { from, to: from + plain.length, insert: leadText },
+              annotations: Transaction.time.of(time),
+            });
           }
+          if (!leadText || !choices.ambiguous || !callbacks.onAmbiguousPaste) {
+            return;
+          }
+          const alternative = choices.alternative === "keep-formatting" ? md : plain;
+          const pending: PendingPasteAs = {
+            view,
+            from,
+            to: from + leadText.length,
+            inserted: leadText,
+            alternative,
+            defaultId: choices.lead,
+          };
+          pendingPasteAs = pending;
+          callbacks.onAmbiguousPaste(
+            {
+              options: [
+                { id: "keep-formatting", label: "Keep formatting" },
+                { id: "plain-text", label: "Plain text" },
+              ],
+              defaultId: choices.lead,
+              anchor: pasteAnchor(view, from),
+            },
+            (id) => applyPasteAsChoice(pending, id),
+          );
         });
         return true;
       }
@@ -248,43 +282,6 @@ function dispatchInsert(view: EditorView, text: string) {
 /** Whatever CM would insert for plain text (used when an async converter declines). */
 function dispatchPlainFallback(view: EditorView, text: string) {
   view.dispatch(view.state.replaceSelection(text));
-}
-
-/** Insert the default flavor immediately (one undo step) and offer the
- *  alternative via the host's Paste-As chooser. */
-function insertRichWithPicker(
-  view: EditorView,
-  md: string,
-  plain: string,
-  choices: RichPasteChoices,
-  onAmbiguousPaste: NonNullable<PasteCallbacks["onAmbiguousPaste"]>,
-) {
-  const { from, to } = view.state.selection.main;
-  const leadText = choices.lead === "keep-formatting" ? md : plain;
-  const alternative = choices.alternative === "keep-formatting" ? md : plain;
-
-  const pending: PendingPasteAs = {
-    view,
-    from,
-    to,
-    inserted: leadText,
-    alternative,
-    defaultId: choices.lead,
-  };
-  pendingPasteAs = pending;
-
-  view.dispatch({ changes: { from, to, insert: leadText } });
-
-  const anchor = pasteAnchor(view, from);
-  const request: AmbiguousPasteRequest = {
-    options: [
-      { id: "keep-formatting", label: "Keep formatting" },
-      { id: "plain-text", label: "Plain text" },
-    ],
-    defaultId: choices.lead,
-    anchor,
-  };
-  onAmbiguousPaste(request, (id) => applyPasteAsChoice(pending, id));
 }
 
 /** Swap the just-inserted paste for the alternative flavor, only while the

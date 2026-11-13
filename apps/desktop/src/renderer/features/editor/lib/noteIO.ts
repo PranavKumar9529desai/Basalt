@@ -5,7 +5,6 @@ import { useActiveNoteStore } from "../store";
 import type { LinkSuggestion, SaveStatus } from "../types";
 
 import { parseFrontmatter } from "./frontmatter";
-import { htmlToMarkdown } from "./htmlToMarkdown";
 import type { NoteIO } from "./controller/types";
 
 /** One row from the unified `suggest` endpoint
@@ -64,6 +63,14 @@ export function invalidateNoteCache(path?: string): void {
   } else {
     readFlight.clear();
   }
+}
+
+/** One paste through `basalt-paste::normalize`. */
+interface NormalizePasteResult {
+  markdown: string;
+  lane: "markdown" | "inlineHtml" | "svgAsset" | "widgetAsset";
+  assets: { url: string; alt: string | null }[];
+  warnings: string[];
 }
 
 interface NoteIOUi {
@@ -144,9 +151,26 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
       }
     },
 
-    async onPasteHtml(html: string): Promise<string | null> {
-      const md = htmlToMarkdown(html);
-      return md ? md : null;
+    async onPasteHtml(
+      html: string,
+      sourceUrl?: string | null,
+      plain?: string,
+    ): Promise<string | null> {
+      try {
+        const result = await invoke<NormalizePasteResult>("normalize_paste", {
+          html,
+          plain: plain ?? "",
+          sourceUrl: sourceUrl ?? null,
+        });
+        const warning = result.warnings[0];
+        if (warning) setStatus(warning);
+        return result.markdown ? result.markdown : null;
+      } catch (err) {
+        // The plain flavour is already in the document; one warning, no throw.
+        console.error("[noteIO] normalize_paste failed:", err);
+        setStatus("Paste conversion failed — plain text was kept.");
+        return null;
+      }
     },
 
     async onPasteFile(uri: string, _filename: string): Promise<string | null> {

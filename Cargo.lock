@@ -227,6 +227,7 @@ dependencies = [
  "basalt-kanban",
  "basalt-onboarding",
  "basalt-parser",
+ "basalt-paste",
  "basalt-plugin-host",
  "basalt-search",
  "basalt-tables",

@@ -51,6 +51,7 @@ export type QueryEndpoint =
   | "load_bookmarks"
   | "load_named_workspace"
   | "move_paths"
+  | "normalize_paste"
   | "open_canvas"
   | "open_daily_note"
   | "open_in_system"
@@ -118,7 +119,9 @@ export type HostEndpoint =
   | "host_clipboard_write_text"
   | "host_clipboard_write_html"
   | "host_clipboard_read_image"
+  | "host_clipboard_read_payload"
   | "host_clipboard_write_image"
+  | "host_widget_mint"
   | "host_window";
 
 export type TransportEndpoint = QueryEndpoint | BulkEndpoint | HostEndpoint;
@@ -171,6 +174,7 @@ export const ENDPOINT_IDS = {
   load_bookmarks: 46,
   load_named_workspace: 47,
   move_paths: 48,
+  normalize_paste: 1004,
   open_canvas: 49,
   open_daily_note: 50,
   open_in_system: 51,

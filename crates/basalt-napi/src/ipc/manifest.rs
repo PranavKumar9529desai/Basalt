@@ -349,6 +349,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_move_paths,
     },
     EndpointSpec {
+        name: "normalize_paste",
+        id: 1004,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_normalize_paste,
+    },
+    EndpointSpec {
         name: "open_canvas",
         id: 49,
         kind: EndpointKind::Query,

@@ -151,6 +151,23 @@ export async function openPath(path: string): Promise<void> {
   window.open(`file://${path}`, "_blank", "noopener,noreferrer");
 }
 
+/**
+ * Ask the host for a `widget://` URL for one vault-relative `.html` asset.
+ *
+ * The URL is opaque: it names nothing the renderer can reconstruct, and the
+ * host refuses a non-`.html` path, a symlink, an oversize file or an inactive
+ * vault by returning `null`. There is deliberately no `asset://` fallback —
+ * that origin is privileged and unsandboxed (ADR-106).
+ */
+export async function mintWidget(relativePath: string): Promise<string | null> {
+  if (bridge.runtime !== "electron") return null;
+  try {
+    return await bridge.invoke<string | null>("host_widget_mint", { path: relativePath });
+  } catch {
+    return null;
+  }
+}
+
 function toBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunk = 0x8000;
@@ -174,7 +191,51 @@ export interface ClipboardImage {
   height: number;
 }
 
+/** Every text flavour of the OS clipboard, as one paste sees it. */
+export interface ClipboardPayload {
+  /** Rich HTML, or `null` when the source offered none. */
+  html: string | null;
+  plain: string;
+  /** Page URL a browser copy came from, when the OS recorded one. */
+  sourceUrl: string | null;
+  /** Raw format names the OS clipboard carried. */
+  formats: string[];
+  /** The HTML flavour exceeded the host's 8 MiB cap and was dropped. */
+  truncated: boolean;
+}
+
 export const clipboard = {
+  /**
+   * One read of every text flavour, for the paste normalizer.
+   *
+   * Rejects when the host call itself fails, so the caller can fall back to
+   * {@link clipboard.readText} instead of mistaking a broken bridge for an
+   * empty clipboard.
+   */
+  async readPayload(): Promise<ClipboardPayload> {
+    if (bridge.runtime === "electron") {
+      return bridge.invoke<ClipboardPayload>("host_clipboard_read_payload");
+    }
+    const payload: ClipboardPayload = {
+      html: null,
+      plain: "",
+      sourceUrl: null,
+      formats: [],
+      truncated: false,
+    };
+    try {
+      const items = await navigator.clipboard.read();
+      payload.formats = [...new Set(items.flatMap((item) => item.types))];
+      const plainItem = items.find((item) => item.types.includes("text/plain"));
+      if (plainItem) payload.plain = await (await plainItem.getType("text/plain")).text();
+      const htmlItem = items.find((item) => item.types.includes("text/html"));
+      if (htmlItem) payload.html = await (await htmlItem.getType("text/html")).text();
+    } catch {
+      // Permission denied: no flavours is a valid answer on the web path.
+    }
+    return payload;
+  },
+
   async readText(): Promise<string> {
     if (bridge.runtime === "electron") {
       try {

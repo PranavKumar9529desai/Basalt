@@ -80,7 +80,9 @@ import { keybindingService } from "@workspace/keybindings";
 import {
   FORMAT_PASTE_MARKER,
   RGBA_PASTE_DIMS_TYPE,
+  SOURCE_URL_PASTE_MARKER,
 } from "@workspace/editor/paste-extension";
+import { clipboard } from "@workspace/platform";
 import { useRenameSignalStore } from "../../features/editor";
 import { getSetting, setSetting } from "../../features/settings";
 import { resolveActiveController, resolveActiveTab } from "../actions/activeEditor";
@@ -148,17 +150,32 @@ function followLinkUnderCursor(split = false): boolean {
 async function routePaste(format: boolean): Promise<void> {
   const view = getActiveView();
   if (!view) return;
+  const controller = resolveActiveController();
   const dt = new DataTransfer();
-  // Read text + image independently: an image-only clipboard (OS screenshot)
-  // makes the text read come back empty, and either read may be denied — one
-  // failure must never abort the other or surface as an unhandled rejection.
-  const [textRes, imageRes] = await Promise.allSettled([
-    clipboardService.readText(),
+  // Read every flavour + the image independently: an image-only clipboard (OS
+  // screenshot) has no text, and either read may fail — one failure must never
+  // abort the other or surface as an unhandled rejection.
+  const [payloadRes, imageRes] = await Promise.allSettled([
+    clipboard.readPayload(),
     clipboardService.readImage(),
   ]);
-  const text = textRes.status === "fulfilled" ? textRes.value : "";
+  const payload = payloadRes.status === "fulfilled" ? payloadRes.value : null;
   const image = imageRes.status === "fulfilled" ? imageRes.value : null;
+  // Without the host payload there is no rich flavour; plain text still pastes.
+  const text = payload ? payload.plain : await clipboardService.readText();
+  if (!payload) {
+    controller?.io.setStatus("Rich paste unavailable — pasted as plain text.");
+  } else if (payload.truncated) {
+    controller?.io.setStatus(
+      "Clipboard content was too large to convert — pasted as plain text.",
+    );
+  }
   if (text) dt.setData("text/plain", text);
+  // The CM6 handler reads the html flavour and the source URL synchronously,
+  // so both must ride the synthetic event (it never awaits inside the DOM
+  // handler; the Rust conversion happens after preventDefault).
+  if (payload?.html) dt.setData("text/html", payload.html);
+  if (payload?.sourceUrl) dt.setData(SOURCE_URL_PASTE_MARKER, payload.sourceUrl);
   if (format) dt.setData(FORMAT_PASTE_MARKER, "1");
   if (image) {
     dt.items.add(
@@ -175,7 +192,7 @@ async function routePaste(format: boolean): Promise<void> {
       );
     }
   }
-  if (!text && !image) return;
+  if (!text && !payload?.html && !image) return;
   view.focus();
   view.contentDOM.dispatchEvent(
     new ClipboardEvent("paste", {

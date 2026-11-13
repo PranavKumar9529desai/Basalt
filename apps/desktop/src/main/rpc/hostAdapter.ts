@@ -1,5 +1,7 @@
 import { handleFlushAndClose } from '../lifecycle';
 import { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, shell } from 'electron';
+import { coreHost } from '../coreHost';
+import { mintWidget, widgetUrl } from '../widgetScheme';
 
 /**
  * First-party host capabilities.
@@ -16,7 +18,9 @@ const HOST_COMMANDS: Record<string, true> = {
   host_clipboard_write_text: true,
   host_clipboard_write_html: true,
   host_clipboard_read_image: true,
+  host_clipboard_read_payload: true,
   host_clipboard_write_image: true,
+  host_widget_mint: true,
   host_window: true,
   open_vault_dialog: true,
   open_in_system: true,
@@ -33,6 +37,80 @@ function toBase64(buffer: Buffer): string {
 
 function fromBase64(data: string): Buffer {
   return Buffer.from(data, 'base64');
+}
+
+/** Chromium records the page a copy came from in a raw OS clipboard format;
+ *  Linux and macOS spell it differently. */
+const SOURCE_URL_FORMATS = ['chromium/x-source-url', 'org.chromium.source-url'] as const;
+
+/** Hard cap before the HTML reaches the (in-process) Rust parser: an unbounded
+ *  parse freezes the host, so past that the paste degrades to its plain text. */
+const PASTE_HTML_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Decode an OS-provided string; a malformed value is absent, not an error. */
+async function decodeUtf8(blob: Blob): Promise<string | null> {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+interface ClipboardPayload {
+  html: string | null;
+  plain: string;
+  sourceUrl: string | null;
+  formats: string[];
+  /** HTML flavour exceeded {@link PASTE_HTML_MAX_BYTES} and was dropped. */
+  truncated: boolean;
+}
+
+/** Every text flavour of one clipboard read, for the paste normalizer. */
+async function readClipboardPayload(): Promise<ClipboardPayload> {
+  const payload: ClipboardPayload = {
+    html: null,
+    plain: '',
+    sourceUrl: null,
+    formats: [],
+    truncated: false,
+  };
+  let items: ClipboardItem[] = [];
+  try {
+    items = await clipboard.read();
+  } catch {
+    // An unreadable clipboard is a valid answer (empty), never a crash.
+  }
+  payload.formats = [...new Set(items.flatMap((item) => item.types))];
+
+  for (const item of items) {
+    // One unreadable flavour must not cost the whole paste its text.
+    try {
+      if (!payload.plain && item.types.includes('text/plain')) {
+        const blob = await item.getType('text/plain');
+        payload.plain = blob instanceof Blob ? await blob.text() : String(blob);
+      }
+      if (payload.html === null && !payload.truncated && item.types.includes('text/html')) {
+        const blob = await item.getType('text/html');
+        if (blob instanceof Blob) {
+          // Cap before the text ever reaches the parser.
+          if (blob.size > PASTE_HTML_MAX_BYTES) payload.truncated = true;
+          else payload.html = await blob.text();
+        }
+      }
+      if (payload.sourceUrl === null) {
+        for (const format of SOURCE_URL_FORMATS) {
+          // Raw OS formats are read through Electron's custom-format spelling.
+          const type = `electron application/osclipboard;format="${format}"`;
+          if (!item.types.includes(type)) continue;
+          const blob = await item.getType(type);
+          if (blob instanceof Blob) payload.sourceUrl = await decodeUtf8(blob);
+        }
+      }
+    } catch {
+      // Keep whatever was read; the caller falls back to the flavours we have.
+    }
+  }
+  return payload;
 }
 
 export async function handleHostCommand(
@@ -120,6 +198,9 @@ export async function handleHostCommand(
       return null;
     }
 
+    case 'host_clipboard_read_payload':
+      return readClipboardPayload();
+
     case 'host_clipboard_write_image': {
       const data = args.data as string;
       if (!data) return;
@@ -130,6 +211,22 @@ export async function handleHostCommand(
         new ClipboardItem({ 'image/png': new Blob([pngBuffer], { type: 'image/png' }) }),
       ]);
       return;
+    }
+
+    case 'host_widget_mint': {
+      // An `.html` asset is served only over `widget://` (ADR-106). The
+      // renderer names a vault-relative path; main validates it against the
+      // active vault and returns the opaque widget URL. Any rejection (not a
+      // vault-relative `.html`, symlink, oversize, no vault) is "not a
+      // widget", so the caller gets `null` and falls back to the card.
+      const relativePath = args.path as string;
+      const vaultRoot = coreHost.activeVaultPath;
+      if (!relativePath || !vaultRoot) return null;
+      try {
+        return widgetUrl(await mintWidget(vaultRoot, relativePath));
+      } catch {
+        return null;
+      }
     }
 
     case 'host_window': {

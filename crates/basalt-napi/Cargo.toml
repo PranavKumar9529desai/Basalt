@@ -49,6 +49,7 @@ basalt-vault = { path = "../basalt-vault" }
 basalt-search = { path = "../basalt-search" }
 basalt-graph = { path = "../basalt-graph" }
 basalt-parser = { path = "../basalt-parser" }
+basalt-paste = { path = "../basalt-paste" }
 basalt-tables = { path = "../basalt-tables" }
 basalt-task = { path = "../basalt-task" }
 basalt-canvas = { path = "../basalt-canvas" }

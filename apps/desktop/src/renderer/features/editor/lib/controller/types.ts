@@ -28,7 +28,7 @@ export interface NoteIO {
   runTasksQuery: (query: TaskQuery) => Promise<QueryResult>;
   parseFrontmatter: (text: string) => FrontmatterModel | null;
   onPasteImage?: (data: Uint8Array, filename: string) => Promise<string | null>;
-  onPasteHtml?: (html: string) => Promise<string | null>;
+  onPasteHtml?: (html: string, sourceUrl: string | null, plain: string) => Promise<string | null>;
   onPasteFile?: (uri: string, filename: string) => Promise<string | null>;
   urlLinkFormatter?: (url: string, selectionText: string) => string | null;
 }

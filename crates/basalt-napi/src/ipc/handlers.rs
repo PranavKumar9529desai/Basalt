@@ -1389,6 +1389,50 @@ pub fn h_plugin_ui_prompt_result<'a>(
     })
 }
 
+/// One paste through the pure Rust normalizer: HTML → Markdown plus the lane,
+/// asset plan, and warnings the renderer needs. The payload is already capped
+/// by the host (8 MiB HTML), so this parse is bounded.
+pub fn h_normalize_paste<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let text = |key: &str| {
+            payload
+                .get(key)
+                .and_then(|value| value.as_str())
+                .map(str::to_string)
+        };
+        let input = basalt_paste::PasteInput {
+            html: text("html"),
+            plain: text("plain").unwrap_or_default(),
+            source_url: text("sourceUrl").or_else(|| text("source_url")),
+            options: basalt_paste::PasteOptions::default(),
+        };
+        let pasting = basalt_paste::normalize(&input);
+        let lane = match pasting.lane {
+            basalt_paste::Lane::Markdown => "markdown",
+            basalt_paste::Lane::InlineHtml => "inlineHtml",
+            basalt_paste::Lane::SvgAsset => "svgAsset",
+            basalt_paste::Lane::WidgetAsset => "widgetAsset",
+        };
+        Ok(serde_json::json!({
+            "markdown": pasting.markdown,
+            "lane": lane,
+            "assets": pasting
+                .assets
+                .iter()
+                .map(|asset| serde_json::json!({ "url": asset.url, "alt": asset.alt }))
+                .collect::<Vec<_>>(),
+            "warnings": pasting
+                .warnings
+                .iter()
+                .map(|warning| warning.message.clone())
+                .collect::<Vec<_>>(),
+        }))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
