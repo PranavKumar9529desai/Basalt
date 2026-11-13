@@ -192,7 +192,7 @@ fn serve_ready(ready: Arc<BootResult>, arrival_ms: u64, waited: Duration) -> Boo
 }
 
 /// Strip the flat tree from an invoke response. A 25k-row tree is ~5 MB of
-/// JSON — serialize + WebKit IPC + JS parse alone measured ~198 ms on the
+/// JSON — serialize + webview IPC + JS parse alone measured ~198 ms on the
 /// invoke critical path (no-vault control: 19 ms). The tree rides the
 /// stage's generation-keyed bytes (`get_vault_tree`), never the result, so
 /// every invoke path slims: `boot`, `set_vault`, and the `Ready` carry.

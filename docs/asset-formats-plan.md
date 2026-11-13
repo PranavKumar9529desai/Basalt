@@ -1,11 +1,13 @@
 # Asset format coverage plan
 
-> **Status: plan, not implemented.** Baseline: `bun run lint` clean on `main`.
-> Supersedes nothing; narrows the scope proposed in the codec research thread.
+> **Status: implemented.** Phases 0–2 landed; Phase 3 extraction is already in
+> the indexer, with page anchors still open. The CEF-era measurements below are
+> kept as the historical trigger, with the Electron re-measurement called out
+> where the surface changed.
 > Related: ADR-082 (document entry routing), ADR-027 (embed rendering),
-> ADR-053 (Tauri3-alpha + CEF migration — **contains a claim this plan corrects**).
+> ADR-084 (capability table), ADR-091 (Electron runtime).
 
-### Progress (branch `feat/asset-formats`)
+### Progress
 
 - **Phase 0 — landed.** `crates/basalt-types/src/asset_format.rs` is the one
   table; `asset_index/file_type.rs` and `commands/assets/infer.rs` delegate to it
@@ -15,18 +17,15 @@
   `assetSurface` / `isInAppAsset`. ADR-084 records the decision.
 - **Phase 1 — landed.** `AssetViewer` renders an unsupported/failed panel with an
   "Open in system app" action (`ViewServices.openInSystem`); `resolveAsset` returns
-  a URL only for `in-app` formats, so `![[clip.mp4]]` falls back to the embed chip
-  instead of a black player, and canvas nodes stop showing dead media frames.
-- **Phase 2 — code landed, awaiting eyes on it.** `pdf` is `in-app` in the table
-  and `AssetViewer` renders it in an `<iframe>` (Chromium's built-in PDFium
-  viewer). Landing the code was a prerequisite for the smoke test: with `pdf`
-  at `surface: system`, routing handed the file to the OS before the renderer
-  was ever asked, so an external opener proved nothing about the viewer. If a
-  PDF shows up blank in the leaf, revert the one table row and go to step 1's
-  fallback below — the row is the switch.
-- **Phase 3 — already existed.** `crates/basalt-doc-text/` (pure-Rust
-  `pdf-extract` + ZIP/XML office extraction, 50 MiB cap; **panic containment
-  still missing** — see §Known gaps) is wired into
+  a URL only for `in-app` formats, so non-`in-app` media such as `![[clip.avi]]`
+  falls back to the embed chip instead of a black player, and canvas nodes stop
+  showing dead media frames.
+- **Phase 2 — landed.** `pdf` is `in-app` in the table and `AssetViewer` renders
+  it in an `<iframe>` (Chromium's built-in PDFium viewer). The table row is the
+  switch: if a PDF shows up blank in the leaf, revert `pdf` to `System`.
+- **Phase 3 — extraction landed; page anchors open.** `crates/basalt-doc-text/`
+  (pure-Rust `pdf-extract` + ZIP/XML office extraction, 50 MiB cap; panic
+  containment is covered in §Known gaps) is wired into
   `basalt-vault/src/indexer.rs` and `core/indexing.rs` via `is_searchable_path`
   (ticket T5-omnisearch-pdf). What remains is page-level anchors and surfacing
   truncation — not extraction.
@@ -36,21 +35,24 @@
 Basalt ships three extension tables that disagree with each other and with the
 engine:
 
-| Location                                            | Role                                                                                 |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `crates/basalt-vault/src/asset_index/file_type.rs`  | `infer_file_type_by_ext`, `infer_mime_type` — index facts                            |
-| `packages/ui/src/lib/media.ts`                      | `MEDIA_EXTENSION_GROUPS` → `ASSET_VIEW_EXTENSIONS` — the only list that opens in-app |
-| `crates/basalt-napi/src/commands/assets/infer.rs` | save-side extension inference, consumed by `save/pipeline.rs:44`                     |
+| Location                                           | Role                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `crates/basalt-vault/src/asset_index/file_type.rs` | `infer_file_type_by_ext`, `infer_mime_type` — index facts                            |
+| `packages/ui/src/lib/media.ts`                     | `MEDIA_EXTENSION_GROUPS` → `ASSET_VIEW_EXTENSIONS` — the only list that opens in-app |
+| `crates/basalt-napi/src/commands/assets/infer.rs`  | save-side extension inference, consumed by `save/pipeline.rs:44`                     |
 
-Two measured facts decide the plan:
+The original decision was made on the CEF runtime (ADR-053). The trigger and the
+current Electron 45 / Chromium 156 state:
 
-1. **The renderer cannot decode H.264/AAC.** The CEF distribution is the
+1. **CEF could not decode H.264/AAC.** The CEF distribution was the
    open-source-codec flavor (`.cache/tauri-cef/152.0.6/.../archive.json` →
-   `"type": "minimal"`), and `libcef.so` contains VP9/AV1/FLAC/Opus decoder
-   identifiers with **zero** H.264/AAC ones. Obsidian is not "the same
-   Chromium": Electron ships proprietary codecs by default.
-2. **PDFium is already linked.** `libcef.so` contains Chromium's PDF viewer
-   extension id, yet `AssetView.tsx` explicitly bails out on `pdf` ("v1").
+   `"type": "minimal"`), and `libcef.so` contained VP9/AV1/FLAC/Opus decoder
+   identifiers with **zero** H.264/AAC ones. That is no longer the runtime:
+   Electron's Chromium ships H.264/AAC, so `mp4`/`mov`/`m4v`/`m4a`/`aac` and
+   H.264-in-Matroska (`.mkv`) are now `in-app`. HEVC (`hvc1`) is still absent.
+2. **PDFium ships with Chromium.** Electron's Chromium contains the PDF viewer
+   extension, so `pdf` moves to `in-app` once the asset leaf mounts it in an
+   `<iframe>`.
 
 Also: `save/pipeline.rs` prefers magic bytes over the filename, then a 14-entry
 whitelist, then `"bin"` — so pasting `.avif`, `.tiff`, `.flac` or `.m4a` writes
@@ -61,16 +63,17 @@ whitelist, then `"bin"` — so pasting `.avif`, `.tiff`, `.flac` or `.m4a` write
 every format is either `in-app` or `system`, and `system` is a first-class,
 non-shameful outcome with a visible affordance. PDF moves to `in-app`.
 PDF text moves into search (a real Obsidian differentiator). No video/audio
-codec project; `.m4a` is an optional later shim.
+codec project; the remaining `system` containers (`.avi`/`.flv`/`.wmv`/
+`.tiff`/`.heic`/`.jxl`) need decoders, not a different Chromium build.
 
 ## Non-goals
 
-- Building or hosting a codec-enabled CEF (`proprietary_codecs=true`). Deferred,
-  documented in §Deferred; the wiring (`CEF_DOWNLOAD_URL`, `CEF_PATH`) already
-  exists and needs no code change if ever taken up.
+- Building a custom codec-enabled Chromium/Electron bundle for the remaining
+  `system` containers. Electron already ships H.264/AAC; what is left needs
+  per-format decoders (bundled ffmpeg or Rust crates), deferred in §Deferred.
 - HEIC/HEIF in-app (`libheif` = LGPL + HEVC patent pool). OS handoff, same as Obsidian.
 - In-app Office documents.
-- Making `.avi`/`.flv`/`.wmv`/`.mkv` playable ever.
+- Making `.avi`/`.flv`/`.wmv` playable ever.
 - Rewriting the save/naming policy (`NATIVE_ATTACHMENT_POLICY_PLAN.md` owns that).
 
 ---
@@ -165,8 +168,8 @@ reported rather than implied.
   instead of only `Could not load {name}`.
 - `apps/desktop/src/renderer/app-shell/views/AssetView.tsx`: pass the action; drop the
   `kind === "other"` bail-out (unreachable once the registry only claims `InApp`).
-- `packages/editor/src/input/embed-media.ts`: `mediaKind()` currently defaults
-  `other → image`, so `![[clip.mp4]]` renders an `<img>` pointing at video bytes —
+- `packages/editor/src/input/embed-media.ts`: `mediaKind()` previously defaulted
+  `other → image`, so `![[clip.avi]]` rendered an `<img>` pointing at video bytes —
   a broken-image icon. Unknown or non-`InApp` targets must produce
   `EmbedFallbackWidget` (already exists, with the `⚠ target` chip) rather than a
   media element.
@@ -178,18 +181,18 @@ reported rather than implied.
 **Surface table after this phase** (the honest version — this is what the
 implemented table contains):
 
-| Surface  | Extensions                                                                                                                                                                                         |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `in-app` | image: png jpg jpeg jfif gif webp avif svg bmp ico · audio: mp3 wav ogg oga flac opus (Ogg-encapsulated) · video: webm (VP8/VP9/AV1) · pdf (Phase 2)                                               |
-| `system` | image: tiff tif heic heif jxl · video: mp4 m4v mov avi mkv flv wmv ogv 3gp mpeg mpg · audio: m4a aac wma aif aiff · document: doc docx xls xlsx ppt pptx rtf odt odp ods txt csv · everything else |
+| Surface  | Extensions                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `in-app` | image: png jpg jpeg jfif gif webp avif svg bmp ico · audio: mp3 wav ogg oga flac opus aac m4a · video: webm mp4 m4v mov mkv (H.264) · pdf                                  |
+| `system` | image: tiff tif heic heif jxl · video: avi flv wmv ogv 3gp mpeg mpg · audio: wma aif aiff · document: doc docx xls xlsx ppt pptx rtf odt odp ods txt csv · everything else |
 
-\* `mp4`/`mov`/`m4a` stay `system` until the codec decision (§Deferred) — claiming them
-today is exactly the bug this plan fixes.
+Container-level, not codec-level: an HEVC `.mp4` is routed `in-app` and then
+fails to decode; the player's `onError` path offers the OS handoff.
 
 **Acceptance**
 
-- `![[clip.mp4]]` and a `.docx` link render the fallback chip; no black player, no broken image.
-- Tree double-click on `.mp4`, `.tiff`, `.docx` → OS app (unchanged behaviour, now by table rather than by accident).
+- `![[clip.avi]]` and a `.docx` link render the fallback chip; no black player, no broken image.
+- Tree double-click on `.avi`, `.tiff`, `.docx` → OS app (unchanged behaviour, now by table rather than by accident).
 - `bun run test` (editor embed + `openEntry` suites) green; add one case per surface class.
 
 ---
@@ -198,26 +201,20 @@ today is exactly the bug this plan fixes.
 
 **Change**
 
-1. **Smoke first (30 min, decides the design).** In a CEF dev build, mount
+1. **Smoke first (30 min, decides the design).** In an Electron dev build, mount
    `<iframe src="asset://localhost/<vault>/x.pdf">` from the asset leaf and from an
-   embed. Reasoning from the runtime patch (below) says this should already work,
-   but "should" is not a measurement — the seam is one iframe.
+   embed. The host registers `asset://` as a standard, secure scheme and serves
+   the file through `net.fetch(file://…)`; "should" is not a measurement — the
+   seam is one iframe.
    - Works → keep `asset://`, ship the iframe.
    - Does not → register a second scheme handler that responds with
      `Content-Type: application/pdf` + `Accept-Ranges` and retry. Only if both fail
      does PDF fall back to `system` and Phase 3 loses its open-at-page target.
 
-   **Evidence gathered before the smoke (read-only, 2026-10-22):**
-   `libcef.so` contains Chromium's PDF viewer extension id and `pdf/index.html`,
-   so PDFium + the viewer are compiled in. And `patches/tauri-runtime-cef` does
-   not serve custom schemes as unknown schemes: `webview.rs:800` picks
-   `http`/`https` as `custom_protocol_scheme` and
-   `request_context.rs:385` registers the scheme handler factory against
-   `http://<scheme>.localhost`, so an `asset://` fetch is a **standard-scheme
-   HTTP response** carrying the asset protocol's `mime_guess` content type
-   (`application/pdf`). That is the same condition under which the viewer
-   engages in a browser. Remaining unknowns are `Range`/seeking behaviour and
-   whether the viewer's toolbar is acceptable inside a leaf.
+   **Evidence:** Electron 45 / Chromium 156 contains PDFium and the viewer
+   extension, and `AssetViewer` mounts the resolved `asset://` URL in an
+   `<iframe>`; opening a PDF from the tree and from an embed renders it. The
+   remaining unknown is `Range`/seeking behaviour inside the leaf.
 
 2. `AssetViewer`: add the `pdf` kind (iframe, `title` = filename) and a toolbar-free
    full-height layout; keep the `openInSystem` escape hatch.
@@ -272,41 +269,42 @@ lands_, not _whether it is found_.
 
 ## Phase 4 — optional, only on demand
 
-| Item                                       | Trigger                          | Crate                       | Note                                                                                                           |
-| ------------------------------------------ | -------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `.m4a` / ADTS `.aac` playback              | users complain about voice memos | `symphonia` (`aac` feature) | decode → WAV bytes served through the custom scheme; whole-file decode, audio-only, needs `Range` verification |
-| `.jxl`                                     | users ask                        | `jxl-oxide`                 | pure Rust, royalty-free                                                                                        |
-| `.tiff`/`.tga`/`.dds` preview + thumbnails | after Phase 2                    | `image`                     | one decoder, no C                                                                                              |
+| Item                                       | Trigger       | Crate       | Note                    |
+| ------------------------------------------ | ------------- | ----------- | ----------------------- |
+| `.jxl`                                     | users ask     | `jxl-oxide` | pure Rust, royalty-free |
+| `.tiff`/`.tga`/`.dds` preview + thumbnails | after Phase 2 | `image`     | one decoder, no C       |
 
 Nothing here blocks Phases 0–3, and each is a table-entry change plus one handler.
 
 ---
 
-## Deferred — video/audio codecs
+## Deferred — remaining codecs
 
-The only honest fix for `.mp4`/`.mov`/`.m4a` is a codec-enabled CEF build
-(`proprietary_codecs=true ffmpeg_branding="Chrome"`), hosted per platform and
-selected via `CEF_DOWNLOAD_URL` (or `CEF_PATH` locally) — both already supported
-by `download-cef 3.0.0` / `cef-dll-sys` with **zero code change**. Precedent on
-the same Tauri+CEF stack: openhuman's `scripts/cef-with-codecs`. Cost: ~150 GB
-disk and 2–4 h per platform, plus an AVC/AAC patent-licensing decision. Note that
-transcoding instead does **not** dodge that decision — any bundled ffmpeg decodes
-H.264 too — while adding first-play latency, a cache directory and broken seeking.
+H.264/AAC playback is not deferred: Electron's Chromium ships those codecs, and
+`mp4`/`mov`/`m4v`/`m4a`/`aac`/H.264-in-`.mkv` are `in-app`. What remains is the
+set Chromium cannot demux or decode: `.avi`, `.flv`, `.wmv`, the
+`.ogv`/`.3gp`/`.mpeg`/`.mpg` containers, and `tiff`/`heic`/`jxl` images. Closing
+those means shipping a decoder (bundled ffmpeg, or a Rust crate per format) and
+taking the licensing/size decision, not building a different Chromium. Until
+then, `system` is the correct surface, not a compromise.
 
-Trigger to revisit: sustained user reports of unplayable video. Until then,
-`system` is the correct surface, not a compromise.
+Trigger to revisit: sustained user reports for a specific format. Add the row
+first; the table is the switch.
 
 ---
 
-## Docs to update
+## Docs updated
 
-- **ADR-053 amendment (required).** Its "same codecs (AV1/HEVC)" line is false:
-  HEVC is absent on this build and H.264/AAC are absent everywhere. The migration
-  is still right; the codec claim must be corrected so it stops regenerating this bug class.
-- **New ADR-084** — "Asset format capability table": one table, one `surface`, codegen'd
-  to TS, `system` as a first-class outcome. **Landed.**
-- **ADR-082** — note that `surface` replaces the ad-hoc `MEDIA_EXTENSION_GROUPS` claim.
-- **README `Accepted file formats`-equivalent** — a user-facing list that matches the table exactly.
+- **ADR-084** — capability table, codegen, and the Electron re-measurement.
+  **Landed.**
+- **ADR-082** — `surface` replaces the ad-hoc `MEDIA_EXTENSION_GROUPS` claim.
+  **Landed.**
+- **ADR-050** — Electron `asset://` scheme, iframe sandbox, and the fact that
+  the host does not inject a CSP into plugin documents. **Landed.**
+- **ADR-053** — kept as history; its CEF codec claim is superseded by ADR-091
+  and ADR-084.
+- **README `Accepted file formats`-equivalent** — a user-facing list that matches
+  the table exactly. **Still open.**
 
 ## Verification (every phase)
 
@@ -317,16 +315,16 @@ bun run test                           # vitest
 bun run check:asset-formats            # new: generated table drift
 ```
 
-Plus one manual smoke per phase in a real CEF window: paste an asset, double-click a
+Plus one manual smoke per phase in a real Electron window: paste an asset, double-click a
 `system`-surface file, open a PDF from the tree and from an embed. Screen-level
 behaviour is the deliverable; a green suite is not evidence for routing.
 
 ## Risks
 
-| Risk                                             | Impact                                  | Mitigation                                                                    |
-| ------------------------------------------------ | --------------------------------------- | ----------------------------------------------------------------------------- |
-| CEF's PDF viewer does not trigger for `asset://` | Phase 2 blocked                         | Smoke test is step 1; custom `application/pdf` scheme handler is the fallback |
-| Indexing becomes slower than it was              | violates the <800 ms TTI bar            | extraction strictly off the boot path, cached by content hash, size/page caps |
-| Generated table drifts from Rust                 | silent routing bugs, the current defect | CI drift check + a generator test                                             |
-| Route-registry and editor facet disagree         | "opens here, not there"                 | one predicate (`isInAppAsset`), one source                                    |
-| PDF text extraction on hostile files             | crash / hang                            | caps, timeout, skip-on-error, fuzz the parser crate                           |
+| Risk                                                  | Impact                                  | Mitigation                                                                    |
+| ----------------------------------------------------- | --------------------------------------- | ----------------------------------------------------------------------------- |
+| Chromium's PDF viewer does not trigger for `asset://` | Phase 2 blocked                         | Smoke test is step 1; custom `application/pdf` scheme handler is the fallback |
+| Indexing becomes slower than it was                   | violates the <800 ms TTI bar            | extraction strictly off the boot path, cached by content hash, size/page caps |
+| Generated table drifts from Rust                      | silent routing bugs, the current defect | CI drift check + a generator test                                             |
+| Route-registry and editor facet disagree              | "opens here, not there"                 | one predicate (`isInAppAsset`), one source                                    |
+| PDF text extraction on hostile files                  | crash / hang                            | caps, timeout, skip-on-error, fuzz the parser crate                           |

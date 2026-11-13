@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import "./drawing-chrome.css";
-// WebKit canvas-filter polyfill: importing this installs the
+// Canvas-filter polyfill: importing this installs the
 // strokeStyle/fillStyle interception that re-applies Excalidraw's dark-mode
 // color mapping at `strokeStyle`/`fillStyle` set time instead of one CSS
 // filter pass over the whole bitmap per frame. The render-phase flag sync

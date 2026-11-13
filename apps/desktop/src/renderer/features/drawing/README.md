@@ -144,8 +144,8 @@ SVG/PNG export. That upgrade also replaces `scrollToContent` with
 the `excalidrawAPI` prop to `onExcalidrawAPI`, so `DrawingView.tsx`,
 `ExcalidrawWrapper.tsx`, and `lib/export.ts` migrate with it.
 
-Known leaves on WebKit: dark-mode **export** (PNG via `exportToBlob`) still
-mixes raw images with the theme filter (#8365) — out of scope for this module.
+Known limitation: dark-mode **export** (PNG via `exportToBlob`) still mixes raw
+images with the theme filter (#8365) — out of scope for this module.
 
 ## Known boundaries
 

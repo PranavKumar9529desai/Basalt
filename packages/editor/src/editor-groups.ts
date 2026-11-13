@@ -304,7 +304,7 @@ export function createEditorExtensionGroups(
       // 5. Paired bracket deletion (closeBracketsKeymap)
       // 6. Undo/redo history (historyKeymap)
       // 7. Markdown list continuation and deletion (markdownKeymap)
-      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents WebKit hold-backspace backlog, ADR-033 §5)
+      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents native contenteditable hold-backspace backlog, ADR-033 §5)
       // 9. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,

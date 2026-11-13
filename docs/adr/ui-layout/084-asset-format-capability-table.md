@@ -1,40 +1,42 @@
 # ADR-084: Asset format capability table
 
-- **Status:** Accepted (2026-10-22); branch `feat/asset-formats`
+- **Status:** Accepted (2026-10-22); amended 2026-11-13 for Electron 45 / Chromium 156 after [ADR-091](../foundations/091-desktop-runtime-migration-electron-napi.md)
 - **Layer:** `crates/basalt-types` (table), `packages/ui` (generated copy),
   `crates/basalt-vault`, `crates/basalt-napi/src/commands/assets`
 - **Related:** ADR-082 (document entry routing — this ADR replaces the ad-hoc
-  extension claim it references), ADR-027 (embed rendering), ADR-053 (CEF
-  migration — its codec claim is corrected here), ADR-023 §2.5 (allocation-free
-  hot paths)
+  extension claim it references), ADR-027 (embed rendering), ADR-091 (Electron
+  runtime — the engine this table is measured on), ADR-023 §2.5
+  (allocation-free hot paths)
 - **Supersedes:** the three ad-hoc extension tables
 
 ## Context
 
 Three tables answered "what is this extension" and disagreed with each other:
 
-| Location                                            | Role before                                                 |
-| --------------------------------------------------- | ----------------------------------------------------------- |
-| `crates/basalt-vault/src/asset_index/file_type.rs`  | index facts (`FileType`, MIME)                              |
-| `packages/ui/src/lib/media.ts`                      | `MEDIA_EXTENSION_GROUPS` → the only list that opened in-app |
-| `crates/basalt-napi/src/commands/assets/infer.rs` | save-side extension inference                               |
+| Location                                           | Role before                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| `crates/basalt-vault/src/asset_index/file_type.rs` | index facts (`FileType`, MIME)                              |
+| `packages/ui/src/lib/media.ts`                     | `MEDIA_EXTENSION_GROUPS` → the only list that opened in-app |
+| `crates/basalt-napi/src/commands/assets/infer.rs`  | save-side extension inference                               |
 
 Measured consequences:
 
-1. **The renderer cannot decode H.264/AAC.** The CEF distribution is the
-   open-source-codec build (`archive.json` → `"type": "minimal"`), and
-   `libcef.so` contains VP9/AV1/FLAC/Opus decoder identifiers with zero
-   H.264/AAC ones. Obsidian is not "the same Chromium" — Electron ships
-   proprietary codecs by default. `mp4`/`mov`/`m4a` were nevertheless claimed
-   `in-app`, so a double-click produced a dead player with no explanation.
-2. **Containers Chromium does not demux** (`avi`, `flv`, `wmv`, `mkv`) were
-   claimed `in-app` for the same reason.
+1. **The original trigger was the CEF minimal-codec build (ADR-053).** That
+   `libcef.so` had no H.264/AAC decoders, so `mp4`/`mov`/`m4a` were claimed
+   `in-app` but produced a dead player. That runtime is gone (ADR-091). On
+   Electron 45 / Chromium 156, H.264 and AAC decode: `mp4`, `mov`, `m4v`,
+   `m4a`, `aac`, and H.264-in-Matroska (`.mkv`) are `in-app`. HEVC (`hvc1`) is
+   still absent, so an HEVC-in-MP4 file fails even though its container is
+   `in-app`.
+2. **Some containers still do not play in this build.** `avi`, `flv`, `wmv`,
+   `ogv`, `3gp`, `mpeg`, and `mpg` stay `system`: the renderer cannot open them.
 3. **`save/pipeline.rs` preferred magic bytes, then a 14-entry name whitelist,
    then `"bin"`** — so pasting `.avif`, `.tiff`, `.flac` or `.m4a` wrote
    `_attachments/*.bin`, which no view claims. This is one cause of "the asset
    is in the note but not in the file tree".
-4. `FileType::Image` included `tiff`/`heic`/`heif`, which this renderer cannot
-   display at all.
+4. `FileType::Image` included `tiff`/`heic`/`heif`, which the renderer cannot
+   display. They remain `AssetKind::Image` (correct classification) with
+   `Surface::System` (honest routing).
 
 ## Decision
 
@@ -48,15 +50,14 @@ without allocating.
 - **`Surface`** (`in-app | system`) answers _where does it open_. `system` means
   the OS default handler, and it is a first-class outcome, not an error.
 - **PDF is `in-app`** because the capability is already in the binary we ship:
-  `libcef.so` contains PDFium and Chromium's viewer extension, this CEF
-  distribution's pack declares the viewer resources (`IDR_PDF_MANIFEST`,
-  `IDR_PDF_INDEX_HTML`, `IDR_PDF_EMBEDDER_HTML`, …), and `tauri-runtime-cef`
-  serves custom schemes through `http://<scheme>.localhost`, i.e. a
-  standard-scheme response with `application/pdf` — the condition Chromium's
-  viewer engages on. The asset leaf mounts an `<iframe>`; no Rust decoder, no
-  bundled binary, nothing to package.
+  Electron's Chromium contains PDFium and Chromium's viewer extension.
+  `asset://` is registered as a standard, secure scheme, and `AssetViewer`
+  mounts the resolved URL in an `<iframe>` (no `sandbox` attribute — the viewer
+  is an extension-host page and a sandboxed frame would never load it). The
+  viewer honours the `#page=N` fragment that Phase 3's search anchors will use.
+  No Rust decoder, no bundled binary, nothing to package.
 - The two are **independent**: TIFF is an `image` with surface `system`, MP4 is
-  a `video` with surface `system`. Callers must never infer one from the other.
+  a `video` with surface `in-app`. Callers must never infer one from the other.
 - **Unlisted extensions default to `Other` / `System`**, so nothing can claim a
   surface it cannot serve.
 - `FileType` (the stored, serialized index enum) is unchanged; `Pdf` folds into
@@ -64,7 +65,8 @@ without allocating.
   stay valid.
 
 The frontend cannot read Rust at runtime — `packages/ui` and `packages/editor`
-must never import Tauri — so the table is **generated** into
+must never import the host runtime (`@workspace/platform`, Electron) — so the
+table is **generated** into
 `packages/ui/src/lib/asset-formats.generated.ts` by
 `cargo run -p basalt-types --bin gen-asset-formats`, and
 `bun run check:asset-formats` regenerates, formats, and diffs it to catch drift.
@@ -76,9 +78,9 @@ so the editor's embed surfaces fall back to their chip instead of rendering a
 dead `<video>`).
 
 `surface` is a claim about this specific engine build, verified by probe rather
-than copied from another app's documentation. Rows backed by measurements:
-H.264/AAC absence in `libcef.so`; no Chromium demuxer for `mkv`/`avi`/`flv`/`wmv`;
-no decoder for `tiff`/`heic`/`jxl`.
+than copied from another app's documentation. Rows backed by measurements on
+Electron 45 / Chromium 156: H.264/AAC present; Matroska demuxes; no Chromium
+playback for `avi`/`flv`/`wmv`/`ogv`/`3gp`; no decoder for `tiff`/`heic`/`jxl`.
 
 ## Consequences
 
@@ -97,15 +99,19 @@ no decoder for `tiff`/`heic`/`jxl`.
   is the guard, and it is wired into the verification list.
 - `lookup` binary-searches a table that a human must keep sorted — a unit test
   enforces the sort, so the failure is a red test rather than a miss.
-- Formats stay `system` until a decoder exists; closing `.m4a`/video needs a
-  codec-enabled CEF build (see `docs/asset-formats-plan.md` §Deferred), which is
-  a packaging decision, not a table decision.
+- `surface` is container-level, not codec-level: an HEVC `.mp4` routes to the
+  player and then fails to decode. The player's `onError` path offers the OS
+  handoff, so the failure has an escape hatch; expressing codec variants would
+  require probing bytes, which the table deliberately does not do.
+- Formats stay `system` until a decoder exists. Closing `.avi`/`.flv`/`.wmv`,
+  `.tiff`/`.heic`/`.jxl` needs a decoder (a bundled ffmpeg or a Rust codec), not
+  a different Chromium build. `.mp4`/`.m4a`/`.mkv` already play on Electron.
 
 ## Alternatives rejected
 
-| Alternative                        | Why not                                                                                 |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
-| Keep three tables, patch each      | Triples the edit cost per format and leaves the drift bug class alive                   |
-| Read the table over IPC at boot    | Violates the `packages/ui` "no Tauri" rule and adds a boot dependency to a pure lookup  |
-| Claim everything Obsidian supports | Copies another app's engine capabilities onto ours; produces the dead-player bug        |
-| Build codec-enabled CEF now        | 150 GB / 2–4 h per platform plus an AVC/AAC licensing decision — deferred, not rejected |
+| Alternative                              | Why not                                                                                                                          |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Keep three tables, patch each            | Triples the edit cost per format and leaves the drift bug class alive                                                            |
+| Read the table over IPC at boot          | Violates the `packages/ui` no-host-import rule and adds a boot dependency to a pure lookup                                       |
+| Claim everything Obsidian supports       | Copies another app's engine capabilities onto ours; produces the dead-player bug                                                 |
+| Build a codec-enabled Chromium build now | Electron already ships H.264/AAC; the remaining containers need per-format decoders plus licensing/size — deferred, not rejected |

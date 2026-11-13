@@ -89,10 +89,10 @@ one of two vertex shaders, chosen once by a driver probe
 - **texelFetch (default):** edges carry static `(nodeA, nodeB)` index pairs;
   the vertex shader fetches endpoint positions from an **RG32F positions
   texture** (`texelFetch`, core GLSL ES 3.00 — unlike
-  `EXT_texture_buffer`, which the WebKitGL compiler rejects). This removes the
-  O(E) per-frame CPU endpoint gather and its ~400KB/frame upload: the index
-  buffer is static, and the only per-frame change is the positions texture,
-  uploaded from the same array the node path already sends.
+  `EXT_texture_buffer`, which not every GL backend Basalt ships supports).
+  This removes the O(E) per-frame CPU endpoint gather and its ~400KB/frame
+  upload: the index buffer is static, and the only per-frame change is the
+  positions texture, uploaded from the same array the node path already sends.
 - **CPU gather (fallback):** if the driver's compiler rejects `texelFetch` in
   a vertex shader, the renderer falls back to gathering endpoint positions
   into a per-edge `vec4` attribute every frame.

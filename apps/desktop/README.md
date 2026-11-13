@@ -219,6 +219,33 @@ commands/
   dev.rs          write_dev_report → <tempdir>/basalt-reports/
 ```
 
+### 5.1 Host security surface (scheme / CSP / sandbox)
+
+The Electron host is the trust boundary; the renderer gets one narrow surface.
+
+- **Window:** `webPreferences` sets `sandbox: true`, `contextIsolation: true`,
+  `nodeIntegration: false` (`src/main/window.ts`). The preload exposes only
+  `window.basalt`; renderer code reaches it through `@workspace/platform`.
+- **`asset://`:** registered before `app.whenReady()` with `standard`, `secure`,
+  `supportFetchAPI`, `corsEnabled`, `stream`, `bypassCSP`
+  (`src/main/protocol.ts`). `convertFileSrc` emits
+  `asset://localhost/<encoded-path>`; the handler serves an absolute path as
+  given, or resolves a relative path against the active vault root, through
+  `net.fetch(file://…)`. `bypassCSP` lets pages load `asset://` resources
+  despite their own policy; it is not a CSP for the page.
+- **Plugin iframe:** `PluginIframeLeaf` mounts `sandbox="allow-scripts"` over
+  `asset://` and bridges only `postMessage` (ADR-050 §2.3). The opaque origin
+  blocks host DOM/`window.basalt` access, forms, popups, and top navigation.
+  It does **not** block network egress: the host injects no CSP into plugin
+  documents, so "no remote resources" is an authoring/review rule, not an
+  engine guarantee.
+- **Renderer CSP:** none is installed — `src/renderer/index.html` has no
+  `Content-Security-Policy` meta and main installs no header. The renderer is
+  trusted app code; the boundary is process isolation plus the preload surface,
+  not CSP.
+- **Navigation:** `setWindowOpenHandler` sends only `http:`/`https:` to the OS
+  browser and denies every other window open (`src/main/window.ts`).
+
 ---
 
 ## 6. Registries — the ADR-011 spine

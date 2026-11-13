@@ -15,9 +15,11 @@ WASM guest that owns logic, a bundled `ui/` leaf that owns pixels, and the
 
 The `ui/` bundle is a self-contained Vite app (`ui/src/{main.tsx, App.tsx,
 bridge.ts, scene/, components/}`) built to a single inlined
-`ui/dist/index.html`. It imports nothing from `apps/` or `packages/` and
-carries its own `default-src 'none'` CSP; the live `--sat-*` theme is forwarded
-across the bridge by the host.
+`ui/dist/index.html`. It imports nothing from `apps/` or `packages/`; the host
+mounts it in a `sandbox="allow-scripts"` iframe over `asset://` and bridges the
+live `--sat-*` theme across `postMessage`. The host does not inject a CSP into
+plugin documents, so remote requests are forbidden by the plugin contract
+(ADR-050 §2.3), not blocked by the runtime.
 
 ## Build & install
 

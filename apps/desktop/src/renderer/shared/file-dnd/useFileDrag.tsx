@@ -92,8 +92,7 @@ export function useFileDrag() {
         if (e.key === "Escape" && pendingPointer) cancelPointerSession();
       };
 
-      // Prevent text selection while a drag is in flight (WebKit selects on
-      // move otherwise).
+      // Prevent text selection while a drag is in flight.
       const onSelectStart = (e: Event) => {
         if (draggedFile) e.preventDefault();
       };

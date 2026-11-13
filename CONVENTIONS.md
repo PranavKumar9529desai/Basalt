@@ -371,8 +371,9 @@ The first two rows are the line to get right. A shortcut belongs to the keybindi
 system because only that system knows scope precedence and user rebinding; a
 leaf-local keymap ("`t` = today, but only when I am not typing in the calendar
 search box") cannot be expressed as a global binding without a context key, and
-capture-phase interception (canvas Ctrl+C/V overriding WebKitGTK) must sit ahead
-of the `KeybindingListener`'s own window listener.
+capture-phase interception (canvas Ctrl+C/V overriding the browser's native
+clipboard handling) must sit ahead of the `KeybindingListener`'s own window
+listener.
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only
 when the listener must be attached synchronously inside `pointerdown` (drag
@@ -430,7 +431,7 @@ useEffect(() => {
 Basalt is a desktop application with native transactional storage engines (`WorkspaceDb` and `VaultDb`).
 
 - 🚫 **NEVER use webview `localStorage` or `sessionStorage`** for persisting workspace state, user preferences, pinned commands, bookmarks, or layout settings.
-- In CEF/Chromium webview environments, `localStorage` can be wiped by cache flushes, partition clears, or user profile resets; it does not travel with the user's vault and does not participate in ACID transactions.
+- In Electron's Chromium renderer, `localStorage` can be wiped by cache flushes, partition clears, or user profile resets; it does not travel with the user's vault and does not participate in ACID transactions.
 - **Vault-scoped state**: tabs, panes, docks, tree expansion, and pinned commands belong to the vault and MUST persist transactionally into `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_snapshot` (ADR-056).
 - **Global app state**: app-level settings (active theme, known vault list) persist to `app_data_dir()/config.json`.
 - **Vault-interoperable metadata**: user data shared with Obsidian (such as bookmarks and custom hotkeys) persists via native file storage to `.basalt/bookmarks.json` / `.obsidian/bookmarks.json` and `.basalt/hotkeys.json` / `.obsidian/hotkeys.json`.

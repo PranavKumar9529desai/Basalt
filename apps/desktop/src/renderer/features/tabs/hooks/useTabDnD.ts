@@ -155,8 +155,7 @@ export function useTabDnD(): UseTabDnDReturn {
         if (e.key === "Escape" && pendingPointer) cancelPointerSession();
       };
 
-      // Prevent text selection while a drag is in flight (WebKit selects on
-      // move otherwise).
+      // Prevent text selection while a drag is in flight.
       const onSelectStart = (e: Event) => {
         if (draggedTab) e.preventDefault();
       };

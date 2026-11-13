@@ -201,8 +201,8 @@ void main() {
 
 // GPU path: edges carry only (nodeA, nodeB) indices; endpoint positions are
 // fetched from the RG32F positions texture via texelFetch (core GLSL ES 3.00 —
-// unlike EXT_texture_buffer/samplerBuffer, which the WebKitGL compiler
-// rejects). This removes the O(E) CPU endpoint gather + 400KB/frame upload:
+// unlike EXT_texture_buffer/samplerBuffer, which not every GL backend we ship
+// supports). This removes the O(E) CPU endpoint gather + 400KB/frame upload:
 // the node-index buffer is static and the only per-frame change is the
 // positions texture (uploaded from the same array the node path already sends).
 export const VERT_EDGE_TEX = `#version 300 es
