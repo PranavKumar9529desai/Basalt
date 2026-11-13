@@ -49,6 +49,15 @@ export const calloutBlockSpec: BlockWidgetSpec = {
     const canonical = CALLOUT_ALIASES[header.type.toLowerCase()] ?? "note";
     const icon = CALLOUT_ICONS[canonical] ?? CALLOUT_ICONS.note;
 
+    // The element a block widget returns IS the element CM6 measures, and
+    // HeightMap reads border-box heights: a vertical margin here is invisible
+    // to `posAtCoords`/`moveVertically` and desyncs the caret. The transparent
+    // rhythm therefore lives on this root as padding; the painted box keeps its
+    // own padding and no margin. See packages/editor/README.md "Block widget
+    // geometry".
+    const root = document.createElement("div");
+    root.className = "cm-callout-root";
+
     const container = document.createElement("div");
     container.className = `cm-callout callout callout-${canonical}`;
     container.setAttribute("data-callout", canonical);
@@ -96,15 +105,16 @@ export const calloutBlockSpec: BlockWidgetSpec = {
     );
     container.appendChild(content);
 
-    // Clicking anywhere in the callout (except interactive links/buttons)
+    // Clicking anywhere in the callout — including the root's rhythm padding —
     // reveals the editable raw lines by positioning the caret inside.
-    container.addEventListener("mousedown", (e) => {
+    root.addEventListener("mousedown", (e) => {
       const target = e.target as HTMLElement;
       if (target.closest(".callout-fold, a, button, input")) return;
       e.preventDefault();
       ui.reveal();
     });
 
-    return { el: container };
+    root.appendChild(container);
+    return { el: root };
   },
 };

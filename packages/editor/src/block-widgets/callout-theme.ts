@@ -1,8 +1,20 @@
 import { EditorView } from "@codemirror/view";
 
 export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
+  // Root of the block widget = the element CM6 measures. Its height must be
+  // border-box only: a vertical margin here would be invisible to HeightMap and
+  // shift every line below the callout in `posAtCoords`/`moveVertically`.
+  // Vertical rhythm belongs here as padding (lint: no-vertical-margin-in-editor-theme).
+  ".cm-callout-root": {
+    padding: "1em 0",
+  },
+  // Two stacked callouts used to collapse their 1em margins; padding does not
+  // collapse, so the follow-on root drops its top padding to keep one 1em gap.
+  ".cm-callout-root + .cm-callout-root": {
+    paddingTop: "0",
+  },
   ".cm-callout": {
-    margin: "1em 0",
+    margin: "0",
   },
   ".callout": {
     "--callout-color": "var(--sat-accent-primary)",
@@ -12,7 +24,8 @@ export const CALLOUT_WIDGET_THEME = EditorView.baseTheme({
     borderLeftWidth: "4px",
     borderLeftColor: "var(--callout-color)",
     borderRadius: "var(--sat-radius-md, 6px)",
-    margin: "1em 0",
+    // Painted child of `.cm-callout-root`: the root's padding owns the gap.
+    margin: "0",
     backgroundColor:
       "var(--callout-bg, color-mix(in oklch, var(--callout-color) 10%, transparent))",
     padding: "12px 16px",

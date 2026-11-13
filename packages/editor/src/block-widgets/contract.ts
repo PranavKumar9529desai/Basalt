@@ -121,6 +121,10 @@ export interface BlockWidgetSpec<T = unknown> {
    *  the widget still mounts with `state: {status:"idle"}` so reading mode and
    *  export render the spec's unavailable presentation. */
   readonly fetch?: (source: BlockSource, host: BlockHost) => DataRequest<T> | null;
+  /** Build the widget DOM. The returned `el` **is** the element CM6 measures,
+   *  and HeightMap reads border-box heights: keep vertical margins at 0 and put
+   *  the rhythm in padding on that root, or clicks land one line low and arrow
+   *  keys skip lines. See `packages/editor/README.md` → "Block widget geometry". */
   readonly mount: (source: BlockSource, ui: BlockUi<T>) => Mounted<T>;
   /** REQUIRED. `-1` = unknown (CM substitutes one line height). */
   readonly height: (source: BlockSource) => number;

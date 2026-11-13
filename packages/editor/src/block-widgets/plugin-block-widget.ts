@@ -111,6 +111,12 @@ export function pluginBlockWidgetSpec(
     // source through `ui.reveal()`, and typing must reach the document.
     events: "editor",
     mount: (source, ui) => {
+      // Measured root: CM6 reads border-box heights, so the transparent gap is
+      // padding here, never a margin on `.cm-plugin-block` (README "Block
+      // widget geometry").
+      const root = document.createElement("div");
+      root.className = "cm-plugin-block-root";
+
       const container = document.createElement("div");
       container.className = `cm-plugin-block ${className ?? ""}`.trim();
 
@@ -123,24 +129,32 @@ export function pluginBlockWidgetSpec(
       // DOMPurify-clean; insert as-is and never re-process the sink afterward.
       container.innerHTML = html;
 
-      // Clicking a rendered block should let the user edit its source.
-      container.addEventListener("mousedown", (event) => {
+      // Clicking a rendered block — including the root's rhythm padding —
+      // should let the user edit its source.
+      root.addEventListener("mousedown", (event) => {
         event.preventDefault();
         ui.reveal();
       });
 
-      return { el: container };
+      root.appendChild(container);
+      return { el: root };
     },
   };
 }
 
 /** Theme for plugin block widgets. */
 const PLUGIN_BLOCK_THEME = EditorView.baseTheme({
+  // Root = the measured element. Vertical rhythm is padding, never margin:
+  // HeightMap ignores margins and the caret desyncs (README "Block widget
+  // geometry"; lint rule no-vertical-margin-in-editor-theme).
+  ".cm-plugin-block-root": {
+    padding: "0.5rem 0",
+  },
   ".cm-plugin-block": {
     border: "1px solid var(--sat-layout-divider, rgba(255,255,255,0.1))",
     borderRadius: "6px",
     padding: "0.75rem 1rem",
-    margin: "0.5rem 0",
+    margin: "0",
     background: "var(--sat-surface-2, rgba(255,255,255,0.03))",
     overflowX: "auto",
     boxSizing: "border-box",

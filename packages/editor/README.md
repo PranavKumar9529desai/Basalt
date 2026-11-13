@@ -324,11 +324,28 @@ live-preview walk):
 | ---------------------- | ----------------- | --------------------------------------------------------------------- |
 | Frontmatter properties | `YAMLFrontMatter` | `block-widgets/frontmatter-block.ts` (+ `frontmatter/` widget domain) |
 | Sanitized HTML blocks  | `HTMLBlock`       | `block-widgets/html-block.ts`                                         |
-| Rich tables            | `Table`           | `block-widgets/table-widget.ts` (+ `table-*.ts`)                      |
+| Rich tables            | `Table`           | `block-widgets/table-widget.ts` (+ `tables/render.ts`, `table-*.ts`)  |
 | Mermaid diagrams       | `Mermaid`         | `block-widgets/mermaid-widget.ts`                                     |
 | Math / KaTeX           | `BlockMath`       | `block-widgets/math-widget.ts`                                        |
 | DQL results            | `DqlQuery`        | `block-widgets/dql-widget.ts`                                         |
 | Task queries           | `TasksQuery`      | `block-widgets/task-query-widget.ts`                                  |
+
+Callouts are deliberately **not** a block widget (ADR-104): the handler in
+`preview/callouts.ts` paints line classes, replaces only the header line, and
+leaves the body as real editor lines — so tables, math, mermaid, embeds, and
+nested callouts inside a callout render through the normal walk. The header
+line ends its paragraph (`syntax/callouts.ts`), which lets a GFM table start
+directly under `[!type]`.
+
+Table cells are the one static surface. `markdown/` walks the same Lezer tree
+(inline nodes only) and returns DOM; `tables/render.ts` installs it per cell.
+The rules:
+
+- never build markdown HTML with `innerHTML` (lint-enforced);
+- never create a second body renderer — a container either is CM lines or is
+  inline-only;
+- every grammar node must be covered by `tests/parity/matrix.ts` in every
+  container that can host it (`unhandled` must stay empty).
 
 `commonBlockWidgetExtensions(config?)` (`editor-groups.ts:104`) registers the
 HTML/table/mermaid/math widgets plus themes unconditionally, and adds DQL
@@ -355,8 +372,7 @@ for read-only panes.
   embed chip (raw source under the caret); reading mode: `embedMediaPlugin`
   (`input/embed-media.ts`) scans `![[…]]` via `scanEmbedWikiLinks` and
   replaces with the full media widget. Rich table cells route embeds through
-  `renderInlineCell` + `classifyMediaExtension` (`block-widgets/table-html.ts`,
-  `input/embed-utils.ts`).
+  `renderInlineText` + `markdown/media.ts` (`input/embed-utils.ts`).
 
 `EMBED_MEDIA_THEME` styles `img`/`video`/`audio`/`iframe` and the fallback.
 
@@ -376,13 +392,75 @@ rebuilds the window. `previewBuildModeFacet.of("document")` is reserved for the
 PDF/print snapshot. `requestPreviewRebuild` is the one sanctioned synchronous
 catch-up for the boot-time WASM parse race.
 
-The live-preview and input engine incorporates four key performance pillars:
+The live-preview and input engine incorporates three key performance pillars:
 
 - **Change-Filtered Viewport Plugins:** `taskListPlugin` guards edits with regex pre-checks (`mightAffectTasks`); tag marks are folded into the same window build.
 - **In-Place DOM Recycling (`updateDOM`):** Custom inline chips, task checkboxes, and math widgets implement `updateDOM` to mutate DOM nodes directly without full rebuilds.
 - **AST Leaf Fast-Exits & Static Singletons:** `walk.ts` skips leaf nodes (`Text`, `CodeText`) to eliminate redundant child checks, while static widgets (`horizontalRuleWidget`, `codeFooterWidget`) reuse cached singletons.
 - **Layout Containment & Height Estimation:** Heavy block widgets specify explicit `estimatedHeight` and are styled with CSS `contain: layout style` to prevent line measurement reflow loops and scroll-anchor jumps.
-- **Zero Vertical Margins on Block Widgets & Lines:** CodeMirror 6 computes line positions and click coordinates (`posAtCoords`) by measuring `getBoundingClientRect().height` on line elements and block widgets (`measureVisibleLineHeights`). `getBoundingClientRect()` measures border-box (`content + padding + border`) and excludes CSS `margin`. Never use `margin-top` or `margin-bottom` on `.cm-line` or root block widget containers (`.cm-frontmatter-properties`, `.cm-math-block`, etc.); always use `padding`. Vertical margins push visual DOM lines downward without CodeMirror's `HeightMap` knowing, causing coordinate desync where users must click above a line to target it.
+
+### Block widget geometry — no vertical margins, ever
+
+CodeMirror builds its `HeightMap` from each measured child's
+`getBoundingClientRect().height` (`measureVisibleLineHeights`) — the **border
+box**. `getBoundingClientRect()` excludes CSS `margin`, and both caret gestures
+read positions through that map:
+
+- `posAtCoords()` maps a click y to a line via the map;
+- `moveVertically()` (arrow up/down) takes the real DOM caret rect, steps by
+  `heightOracle.textHeight / 2` (≈9px at the default 16px face) and looks the
+  result up in the map.
+
+A vertical `margin` on the element a block widget returns adds real layout space
+that the map does not know about, so every line below the widget is shifted in
+map coordinates. The symptoms are exact: **a click must land above the line to
+put the caret on it**, and **arrow keys skip one or two lines**, cumulatively
+per widget (one callout used to cost 30px ≈ 1.2 lines; three of them above the
+caret ≈ 3.5 lines). The bug has shipped twice — 2026-10-15 `cea7a46c` fixed six
+widget types, then the callout/plugin-block themes reintroduced it — which is
+why it is now machine-checked.
+
+Rules:
+
+1. **Never** put `margin-top`/`margin-bottom`/`margin` with a vertical component
+   on `.cm-line` or on the root element a block widget returns
+   (`mount().el`). Vertical rhythm on the root is **padding**.
+2. If the gap must stay visually transparent (a painted box with a background or
+   border), wrap the painted element in a root that carries the padding:
+
+   ```ts
+   // mount() — the root is what CM6 measures (block-widgets/plugin-block-widget.ts)
+   const root = document.createElement("div");
+   root.className = "cm-plugin-block-root"; // { padding: 0.5rem 0 }
+   const box = document.createElement("div");
+   box.className = "cm-plugin-block"; // { margin: 0; padding: 0.75rem 1rem; border }
+   root.appendChild(box);
+   return { el: root };
+   ```
+
+3. Margins on elements *inside* a measured box are harmless (`getBoundingClientRect`
+   of the root includes their layout). Each one needs an allowlist entry with a
+   reason in `oxlint-plugins/basalt-architecture.mjs`.
+4. Padding on a `.cm-line` is measured, so clicks stay correct. It does change
+   arrow travel: during an upward move `posAtCoords` treats the text-less top of
+   a line as padding and hops over that line. A line is skipped when
+   `padding-top > lineHeight + (dead space below the incoming line's text) - textHeight/2`,
+   i.e. only lines much taller than their text are affected. Prefer
+   `line-height` over large vertical padding for line rhythm.
+
+Enforced by `basalt/no-vertical-margin-in-editor-theme` (fails `bun run lint`)
+and, at runtime, by `assertBlockRootHasNoVerticalMargin` in
+`block-widgets/root-geometry.ts` (dev-only: catches inline styles and
+third-party plugin specs the static rule cannot see). Both probes are
+dev-only, and the line sweep runs once per editor view on the lines rendered at
+mount, so they are tripwires, not proofs.
+
+Known blind spots, covered by review: plain CSS
+(`packages/ui/src/styles/editor.css`) is outside the lint rule; theme objects
+built by object spread are not statically visible; a `WidgetType` used directly
+(not through the block-widget kernel) never reaches the runtime probe; and
+production builds drop both probes.
+
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
 ADR-033 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.

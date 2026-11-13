@@ -1060,6 +1060,232 @@ const noAdhocFontSize = {
   },
 };
 
+/**
+ * Rule: no-vertical-margin-in-editor-theme
+ *
+ * CM6 builds its HeightMap from `getBoundingClientRect().height` (border box)
+ * and resolves clicks / vertical cursor motion through it
+ * (`measureVisibleLineHeights`, `posAtCoords`, `moveVertically`). CSS `margin`
+ * is invisible to that measurement while it does move the DOM, so a vertical
+ * margin inside a CodeMirror theme makes clicks land one line low and arrow keys
+ * skip lines — cumulatively per block widget. The bug shipped twice
+ * (`cea7a46c`, then the callout/plugin-block regressions).
+ *
+ * Vertical rhythm belongs on the measured root as `padding`. Margins on
+ * elements *inside* a measured box are harmless; each one costs an allowlist
+ * entry with a reason, so the decision is made consciously.
+ *
+ * See packages/editor/README.md → "Block widget geometry".
+ */
+const THEME_CALLS = new Set(["theme", "baseTheme"]);
+const VERTICAL_MARGIN_KEYS = new Set([
+  "marginTop",
+  "marginBottom",
+  "marginBlock",
+  "marginBlockStart",
+  "marginBlockEnd",
+]);
+const ZERO_LENGTH = /^0(?:\.0+)?(?:px|rem|em|%|vh|vw|ch|ex)?$/;
+/** Vertical-margin selectors inside a measured box, with the reason. Keep this
+ *  list to rules the walker actually reaches (theme objects built by spread are
+ *  not statically visible — the widget-root assertion in `root-geometry.ts`
+ *  covers those at runtime). */
+const INNER_MARGIN_ALLOWLIST = new Map([
+  [".cm-dql-table-container", "inside the .cm-dql-result widget root"],
+  [".cm-frontmatter-properties-header", "inside .cm-frontmatter-properties"],
+  [".cm-table-block table.cm-table-rendered", "inside .cm-table-block"],
+]);
+/** Selectors that only ever appear inside a measured box, matched by prefix
+ *  (rendered markdown bodies whose rhythm is not editor geometry). */
+const INNER_MARGIN_SELECTOR_PATTERNS = [
+  [/^\.callout-content\b/, "rendered callout body inside .cm-callout-root"],
+];
+
+const isZeroLength = (token) =>
+  ZERO_LENGTH.test(String(token).replace(/!important/i, "").trim());
+
+/** True when every selector group in one rule is allowlisted. A comma group
+ *  may not exempt its neighbours (`".callout-content, .cm-root"`). */
+function isInnerMarginSelector(selector) {
+  if (INNER_MARGIN_ALLOWLIST.has(selector)) return true;
+  const groups = selector.split(",").map((group) => group.trim());
+  return (
+    groups.length > 0 &&
+    groups.every((group) =>
+      INNER_MARGIN_SELECTOR_PATTERNS.some(([pattern]) => pattern.test(group)),
+    )
+  );
+}
+
+/** Vertical tokens of a `margin`/`marginBlock*` value, or null when dynamic.
+ *  `var()`/`calc()` values are not evaluated here; the dev probes in
+ *  `block-widgets/root-geometry.ts` cover them at runtime. */
+function verticalMarginTokens(key, value) {
+  if (typeof value === "number") return [value];
+  if (typeof value !== "string") return null;
+  if (value.includes("(")) return null;
+  const parts = value.trim().split(/\s+/);
+  if (key !== "margin") return parts;
+  switch (parts.length) {
+    case 1:
+      return [parts[0]];
+    case 2:
+      return [parts[0]];
+    case 3:
+      return [parts[0], parts[2]];
+    case 4:
+      return [parts[0], parts[2]];
+    default:
+      return null;
+  }
+}
+
+const noVerticalMarginInEditorTheme = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (!file.includes("/packages/") && !file.includes(SRC_APPS)) return {};
+
+    const report = (node, key, selector) => {
+      context.report({
+        node,
+        message:
+          `Vertical margin in a CodeMirror theme (${selector}: ${key}). ` +
+          `CM6's HeightMap measures border-box heights and ignores margins, so clicks ` +
+          `land one line low and arrow keys skip lines. Put the gap on the widget root ` +
+          `as padding (packages/editor/README.md → "Block widget geometry"); an inner ` +
+          `element needs an allowlist entry with a reason (CONVENTIONS §2.6).`,
+      });
+    };
+
+    const checkValue = (prop, key, selector) => {
+      const value = prop.value;
+      const literal =
+        value?.type === "Literal"
+          ? value.value
+          : value?.type === "TemplateLiteral" && value.expressions.length === 0
+            ? value.quasis.map((q) => q.value.cooked).join("")
+            : undefined;
+      const tokens = verticalMarginTokens(key, literal);
+      if (!tokens) return;
+      if (tokens.every(isZeroLength)) return;
+      report(value ?? prop, key, selector || "<root>");
+    };
+
+    // `atSpecRoot` is true only for the object literal passed to the theme
+    // call: its keys are selectors. Nested objects (`&:hover`, `@media`) keep
+    // the enclosing selector, so the allowlist cannot be dodged by nesting.
+    const walk = (node, selector, atSpecRoot) => {
+      if (!node || node.type !== "ObjectExpression") return;
+      for (const prop of node.properties ?? []) {
+        if (!prop || prop.type !== "Property") continue;
+        const key = prop.computed
+          ? null
+          : prop.key.type === "Identifier"
+            ? prop.key.name
+            : prop.key.type === "Literal"
+              ? prop.key.value
+              : null;
+        if (key == null) continue;
+        if (prop.value.type === "ObjectExpression") {
+          const next =
+            atSpecRoot && typeof key === "string" ? key : selector;
+          walk(prop.value, next, false);
+          continue;
+        }
+        if (key !== "margin" && !VERTICAL_MARGIN_KEYS.has(key)) continue;
+        if (isInnerMarginSelector(selector)) continue;
+        checkValue(prop, key, selector);
+      }
+    };
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (
+          callee?.type !== "MemberExpression" ||
+          callee.object?.type !== "Identifier" ||
+          callee.object.name !== "EditorView" ||
+          !THEME_CALLS.has(callee.property?.name)
+        ) {
+          return;
+        }
+        for (const arg of node.arguments ?? []) walk(arg, "", true);
+      },
+    };
+  },
+};
+
+
+/**
+ * Rule: no-adhoc-markdown-renderer
+ *
+ * The editor has exactly one markdown→DOM path outside CodeMirror: the static
+ * inline renderer in `packages/editor/src/markdown/` (table cells). Every
+ * hand-rolled `innerHTML` markdown renderer that came before it drifted from
+ * the grammar (math, highlight, strike, links, footnotes vanished in table
+ * cells and callout bodies).
+ *
+ * This rule fails a new `innerHTML =` sink in `packages/editor/src` unless the
+ * file is on the allowlist below with a reason. The allowlist entries are the
+ * HTML sinks that are NOT markdown renderers (static icon SVG, KaTeX/Mermaid
+ * engine output, sanitized raw HTML, query-result HTML). Build DOM with
+ * `markdown/` (inline) or make the construct a block widget instead.
+ */
+const EDITOR_SRC = "/packages/editor/src/";
+const INNER_HTML_ALLOWLIST = new Map([
+  ["/block-widgets/code-toggle-button.ts", "static icon SVG"],
+  ["/block-widgets/dql-widget.ts", "query-result HTML from dql-html"],
+  ["/block-widgets/drawing-widget.ts", "host-provided drawing SVG"],
+  ["/block-widgets/html-block.ts", "sanitized raw HTML block"],
+  ["/block-widgets/math-widget.ts", "KaTeX HTML cache"],
+  ["/block-widgets/mermaid-widget.ts", "Mermaid SVG"],
+  ["/block-widgets/plugin-block-widget.ts", "sanitized plugin HTML template"],
+  ["/block-widgets/table-chrome.ts", "static icon SVG"],
+  ["/block-widgets/task-query-widget.ts", "query-result HTML from task-query-html"],
+  ["/block-widgets/widget-dom.ts", "static icon SVG"],
+  ["/frontmatter/widget.ts", "escaped property-editor DOM"],
+  ["/input/floating-toolbar.ts", "static icon SVG"],
+  ["/input/task-list.ts", "static checkbox SVG"],
+  ["/math/engine.ts", "KaTeX HTML cache"],
+  ["/preview/callout-header.ts", "static callout icon SVG"],
+  ["/preview/code-blocks.ts", "static code-block chrome icon"],
+  ["/search/find-dom.ts", "static find-panel icon"],
+]);
+
+const noAdhocMarkdownRenderer = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const at = file.indexOf(EDITOR_SRC);
+    if (at === -1) return {};
+    const rel = file.slice(at + EDITOR_SRC.length - 1);
+    if (INNER_HTML_ALLOWLIST.has(rel)) return {};
+
+    return {
+      AssignmentExpression(node) {
+        const left = node.left;
+        if (left?.type !== "MemberExpression") return;
+        const prop = left.property;
+        const name =
+          prop?.type === "Identifier"
+            ? prop.name
+            : prop?.type === "Literal"
+              ? prop.value
+              : null;
+        if (name !== "innerHTML") return;
+        context.report({
+          node: left,
+          message:
+            "Ad-hoc innerHTML markdown renderer. Use packages/editor/src/markdown for inline markdown, or a block widget. If this sink is not a markdown renderer, add the file to INNER_HTML_ALLOWLIST with a reason.",
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -1080,6 +1306,8 @@ export default {
     "no-getstate-in-getter": noGetStateInGetter,
     "no-getstate-in-memo": noGetStateInMemo,
     "no-unregistered-listeners": noUnregisteredListeners,
+    "no-vertical-margin-in-editor-theme": noVerticalMarginInEditorTheme,
+    "no-adhoc-markdown-renderer": noAdhocMarkdownRenderer,
     "max-file-lines": maxFileLines,
   },
 };

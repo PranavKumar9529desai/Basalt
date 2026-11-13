@@ -48,6 +48,7 @@ import { EMBED_MEDIA_THEME } from "./input/embed-media";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
 import { editorCapabilitiesExtension } from "./capabilities";
+import { lineGeometryGuard } from "./block-widgets/root-geometry";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
@@ -284,6 +285,10 @@ export function createEditorExtensionGroups(
       // anchors). In `base` because every editor surface that can host an
       // overlay needs it, in both render modes.
       editorCapabilitiesExtension,
+      // Dev-only caret-geometry tripwire: CM6's HeightMap ignores vertical
+      // margins, so a margin on `.cm-line` silently desyncs clicks and arrow
+      // travel. One scheduled sweep per view; no cost in production.
+      lineGeometryGuard,
     ],
     syntax: [codeSyntaxHighlightingExtension()],
     input: [
