@@ -1,0 +1,133 @@
+//! Pure paste ingest: HTML → Markdown plus the lane, asset, and warning plan.
+//!
+//! Nothing in this crate touches the filesystem, the clock, the environment, or
+//! async runtimes. Callers hand in a [`PasteInput`] and get a [`Pasting`] back.
+//!
+//! The HTML → Markdown step mirrors the renderer's Turndown configuration
+//! (atx headings, fenced code blocks, `-` bullets, `*` emphasis). Rule
+//! extensions land in [`rules`]; vendor-specific overrides in [`vendor`].
+
+mod asset_plan;
+mod classify;
+mod markdown;
+pub mod provenance;
+mod rules;
+pub mod vendor;
+
+pub use asset_plan::AssetRequest;
+pub use classify::Lane;
+pub use provenance::Provenance;
+
+/// One paste, as the host observed it.
+#[derive(Clone, Debug, Default)]
+pub struct PasteInput {
+    /// Rich clipboard HTML, when the source offered any.
+    pub html: Option<String>,
+    /// Clipboard plain text; always present.
+    pub plain: String,
+    /// URL the paste came from, when known (e.g. a browser copy).
+    pub source_url: Option<String>,
+    /// Converter configuration.
+    pub options: PasteOptions,
+}
+
+/// Converter configuration. Defaults are the renderer's Turndown options.
+#[derive(Clone, Copy, Debug)]
+pub struct PasteOptions {
+    pub heading_style: HeadingStyle,
+    pub code_block_style: CodeBlockStyle,
+    pub bullet_list_marker: BulletListMarker,
+    pub emphasis: Emphasis,
+}
+
+impl Default for PasteOptions {
+    fn default() -> Self {
+        Self {
+            heading_style: HeadingStyle::Atx,
+            code_block_style: CodeBlockStyle::Fenced,
+            bullet_list_marker: BulletListMarker::Dash,
+            emphasis: Emphasis::Asterisk,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HeadingStyle {
+    /// `## Heading`
+    #[default]
+    Atx,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CodeBlockStyle {
+    /// ``` fences
+    #[default]
+    Fenced,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BulletListMarker {
+    /// `- item`
+    #[default]
+    Dash,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Emphasis {
+    /// `*emph*`
+    #[default]
+    Asterisk,
+}
+
+/// The ingest result: Markdown to insert, how it was classified, the remote
+/// assets it references, and anything the caller should surface.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pasting {
+    pub markdown: String,
+    pub lane: Lane,
+    pub assets: Vec<AssetRequest>,
+    pub warnings: Vec<Warning>,
+}
+
+/// A paste the caller should tell the user about (degraded conversion, dropped
+/// content). Empty today: the parity path only fails when the HTML parser
+/// rejects the input.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub message: String,
+}
+
+/// Convert one paste into Markdown plus its plan.
+pub fn normalize(input: &PasteInput) -> Pasting {
+    let converter = markdown::converter(input.options);
+    let mut assets = Vec::new();
+    let mut warnings = Vec::new();
+
+    let markdown = match input
+        .html
+        .as_deref()
+        .map(str::trim)
+        .filter(|html| !html.is_empty())
+    {
+        Some(html) => match converter.html_to_tree(html) {
+            Ok(tree) => {
+                assets = asset_plan::collect(&tree);
+                converter.tree_to_markdown(&tree)
+            }
+            Err(error) => {
+                warnings.push(Warning {
+                    message: format!("html parse failed: {error}"),
+                });
+                input.plain.clone()
+            }
+        },
+        None => input.plain.clone(),
+    };
+
+    Pasting {
+        markdown: rules::apply(markdown.trim().to_string()),
+        lane: classify::lane(input.html.as_deref(), &input.plain),
+        assets,
+        warnings,
+    }
+}

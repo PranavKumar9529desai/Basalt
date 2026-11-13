@@ -1,0 +1,11 @@
+[package]
+name = "basalt-paste"
+version = "0.1.0"
+edition = "2021"
+description = "Pure HTML-to-Markdown paste ingest for Basalt"
+
+[dependencies]
+htmd = "0.5"
+# Same DOM crate htmd parses into: asset planning walks that one tree instead of
+# re-parsing the HTML with a second parser.
+markup5ever_rcdom = "0.38"
