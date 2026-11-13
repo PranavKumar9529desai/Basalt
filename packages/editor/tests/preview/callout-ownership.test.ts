@@ -115,6 +115,40 @@ describe("callout source ownership", () => {
     teardown(view);
   });
 
+  it("renders the header again when source mode is toggled off", () => {
+    const doc = "> [!tip] Title\n> $$x^2$$\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    hover(view.dom.querySelector(".cm-line.cm-callout")!);
+    clickChip(view.dom.querySelector(".cm-callout-source")!);
+    expect(view.dom.querySelector(".cm-callout-raw")).not.toBeNull();
+
+    hover(view.dom.querySelector(".cm-line.cm-callout")!);
+    clickChip(view.dom.querySelector(".cm-callout-source")!);
+    expect(view.dom.querySelector(".cm-callout-raw")).toBeNull();
+    expect(view.dom.querySelector(".cm-callout-header")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-math-block")).not.toBeNull();
+    teardown(view);
+  });
+
+  it("lets an open completion popup own Escape", () => {
+    const doc = "> [!tip] Title\n> $$x^2$$\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    const info = enclosingCallout(view.state, doc.indexOf("> [!tip]"))!;
+    view.dispatch({
+      effects: setCalloutRaw.of(info),
+      selection: { anchor: info.from },
+    });
+    const popup = document.createElement("div");
+    popup.className = "cm-tooltip-autocomplete";
+    document.body.appendChild(popup);
+    view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(isCalloutRaw(view.state, info.from)).toBe(true);
+    popup.remove();
+    teardown(view);
+  });
+
   it("renders the entire callout — header, math, table, fence — in raw mode", () => {
     const doc =
       "> [!tip] Whole\n> intro\n> $$x^2$$\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n>\n> ```mermaid\n> graph TD\n> A-->B\n> ```\n\nafter";
@@ -158,6 +192,49 @@ describe("callout source ownership", () => {
 
     hover(view.dom.querySelector(".cm-line.cm-callout")!);
     expect(view.dom.querySelector(".cm-callout-hover-ring")).toBeNull();
+    teardown(view);
+  });
+
+  it("suppresses a nested widget's own hover box without hiding its chip", () => {
+    const doc = "> [!note] T\n> $$x^2$$\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    const math = view.dom.querySelector(".cm-math-block.cm-callout-widget");
+    expect(math).not.toBeNull();
+
+    const rule = [...document.styleSheets]
+      .flatMap((sheet) => {
+        try {
+          return [...sheet.cssRules];
+        } catch {
+          return [];
+        }
+      })
+      .find(
+        (candidate): candidate is CSSStyleRule =>
+          candidate instanceof CSSStyleRule &&
+          candidate.selectorText.includes("cm-callout-widget:hover") &&
+          candidate.style.boxShadow === "none",
+      );
+    expect(rule).toBeDefined();
+    // Strip the hover state: jsdom has no :hover, but the selector must still
+    // match the widget's ancestor chain (the dead `.cm-editor` prefix did not).
+    expect(math!.matches(rule!.selectorText.replace(/:hover/g, ""))).toBe(true);
+    teardown(view);
+  });
+
+  it("drops a raw range once its header is no longer a callout", () => {
+    const doc = "> [!tip] Title\n> body\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    const info = enclosingCallout(view.state, doc.indexOf("> [!tip]"))!;
+    view.dispatch({
+      effects: setCalloutRaw.of(info),
+      selection: { anchor: info.from },
+    });
+    expect(view.state.field(calloutRawField).length).toBe(1);
+
+    const line = view.state.doc.lineAt(info.from);
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: "plain" } });
+    expect(view.state.field(calloutRawField)).toEqual([]);
     teardown(view);
   });
 
@@ -227,6 +304,7 @@ describe("callout source ownership", () => {
     );
     expect(isCalloutRaw(view.state, info.from)).toBe(false);
     expect(view.dom.querySelector(".cm-math-block")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-callout-header")).not.toBeNull();
     teardown(view);
   });
 

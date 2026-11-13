@@ -192,11 +192,21 @@ class CalloutChrome {
    *  callout — every other Escape keeps its normal meaning. */
   handleEscape(event: KeyboardEvent): boolean {
     if (event.key !== "Escape") return false;
+    // A completion popup owns Escape while it is open; clearing source under
+    // it would swallow the user's first Escape.
+    if (document.querySelector(".cm-tooltip-autocomplete")) return false;
     const state = this.view.state;
     const raw = rawCalloutAt(state, state.selection.main.head);
     if (!raw) return false;
     event.preventDefault();
-    this.view.dispatch({ effects: clearCalloutRaw.of(raw) });
+    // Exit source mode to a rendered card: the caret was possibly on the
+    // header line (raw toggle parks it there), which would keep the header
+    // raw via title-edit reveal. Step past the callout instead.
+    const end = Math.min(raw.to + 1, state.doc.length);
+    this.view.dispatch({
+      effects: clearCalloutRaw.of(raw),
+      selection: { anchor: end },
+    });
     return true;
   }
 
@@ -227,7 +237,15 @@ class CalloutChrome {
         const current = this.hovered;
         if (!current) return;
         if (isCalloutRaw(this.view.state, current.from)) {
-          this.view.dispatch({ effects: clearCalloutRaw.of(current) });
+          // Leaving source mode should render the header again. The caret was
+          // parked at the header end when raw turned on, and a caret on that
+          // line keeps the header raw (title editing reveal); step just past
+          // the callout so the whole card renders.
+          const end = Math.min(current.to + 1, this.view.state.doc.length);
+          this.view.dispatch({
+            effects: clearCalloutRaw.of(current),
+            selection: { anchor: end },
+          });
         } else {
           // Enter the callout as part of the toggle: raw mode closes as soon
           // as the selection sits outside the owner, so a chip click that left

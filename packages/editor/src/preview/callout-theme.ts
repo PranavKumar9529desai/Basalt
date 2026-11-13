@@ -24,7 +24,11 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   // standalone hover box, but keep its own source chip — ownership is
   // nearest-first, so a nested math/table/diagram block still reveals just
   // its own source, while the callout chip reveals the whole callout.
-  ".cm-editor .cm-callout-widget:hover": {
+  // `.cm-content` (not `.cm-editor`) is the ancestor to key on: style-mod
+  // prefixes theme selectors with the editor's generated class on the SAME
+  // element as `.cm-editor`, so `.ͼ1 .cm-editor …` never matches and the
+  // nested math/table hover box leaked through.
+  ".cm-content .cm-callout-widget:hover": {
     boxShadow: "none",
   },
   [`.${CALLOUT_RING_CLASS}`]: {
