@@ -15,7 +15,7 @@ import {
   isHtmlWidgetTarget,
 } from "../input/embed-media";
 import { isEmbedInRawMode } from "../input/embed-state";
-import { resolveAssetFacet } from "../facets";
+import { materializeRemoteImageFacet, resolveAssetFacet } from "../facets";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 /**
@@ -32,6 +32,9 @@ import { rebuildStats } from "../perf/rebuild-stats";
 
 /** Class applied to the embed chip element. */
 const EMBED_CHIP_CLASS = "cm-embed-chip";
+
+/** Class applied to the remote-image chip (blocked by `img-src`). */
+const REMOTE_IMAGE_CLASS = "cm-remote-image";
 
 /** Base theme for the embed chip. */
 export const EMBED_PREVIEW_THEME = EditorView.baseTheme({
@@ -59,6 +62,40 @@ export const EMBED_PREVIEW_THEME = EditorView.baseTheme({
   [`.${EMBED_CHIP_CLASS} .cm-embed-icon`]: {
     fontSize: "1em",
     flexShrink: 0,
+  },
+  // A remote `![](https://…)` is blocked by the production `img-src` (no
+  // `https:`), so it renders as this chip instead of a broken image. The only
+  // egress is the explicit "Save" gesture, which goes through the host's
+  // allowlisted fetch — never the renderer.
+  [`.${REMOTE_IMAGE_CLASS}`]: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "1px 8px",
+    border: "1px solid var(--sat-layout-border, #334155)",
+    borderRadius: "999px",
+    backgroundColor: "var(--sat-surface-2, #0f172a)",
+    color: "var(--sat-text-muted, #94a3b8)",
+    fontSize: "0.8em",
+    lineHeight: "1.5",
+    verticalAlign: "baseline",
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    maxWidth: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  [`.${REMOTE_IMAGE_CLASS}:hover`]: {
+    backgroundColor: "var(--sat-surface-3, #1e293b)",
+    color: "var(--sat-text-primary, #e2e8f0)",
+  },
+  [`.${REMOTE_IMAGE_CLASS}.is-busy`]: {
+    opacity: "0.7",
+    cursor: "progress",
+  },
+  [`.${REMOTE_IMAGE_CLASS} .cm-remote-image-action`]: {
+    color: "var(--sat-accent-primary, #3b82f6)",
+    fontWeight: "600",
   },
 });
 
@@ -178,6 +215,117 @@ export function handleEmbedNode(
 }
 
 const WEB_URL_RE = /^(https?:\/\/|data:|asset:\/\/|file:\/\/)/;
+const REMOTE_URL_RE = /^https?:\/\//i;
+
+/** The URL's host, or the URL itself when it does not parse (never throws). */
+function remoteHost(url: string): string {
+  try {
+    return new URL(url).hostname || url;
+  } catch {
+    return url;
+  }
+}
+
+/** `![[path|alt]]`, dropping characters the embed grammar cannot carry. */
+function remoteEmbedMarkdown(path: string, alt: string): string {
+  const caption = alt.replace(/[|\]]/g, "").trim();
+  return caption ? `![[${path}|${caption}]]` : `![[${path}]]`;
+}
+
+/**
+ * A remote image the note references but the renderer must not load: the
+ * production `img-src` has no `https:`, so `<img src="https://…">` is blocked.
+ * The chip shows the host and one explicit action that asks the host to fetch
+ * the image into the vault (allowlisted hosts only) and rewrites the Markdown
+ * to the vault embed — no render-time egress.
+ */
+class RemoteImageChipWidget extends WidgetType {
+  constructor(
+    private readonly url: string,
+    private readonly alt: string,
+    private readonly from: number,
+    private readonly to: number,
+  ) {
+    super();
+  }
+
+  eq(other: RemoteImageChipWidget): boolean {
+    return (
+      this.url === other.url &&
+      this.alt === other.alt &&
+      this.from === other.from &&
+      this.to === other.to
+    );
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const host = remoteHost(this.url);
+    const el = document.createElement("span");
+    el.className = REMOTE_IMAGE_CLASS;
+    el.setAttribute("role", "button");
+    el.tabIndex = 0;
+    el.title = `${this.url} — remote images are not loaded in place`;
+
+    const icon = document.createElement("span");
+    icon.textContent = "🖼";
+    el.appendChild(icon);
+
+    const label = document.createElement("span");
+    label.textContent = host;
+    el.appendChild(label);
+
+    const action = document.createElement("span");
+    action.className = "cm-remote-image-action";
+    action.textContent = "Save";
+    el.appendChild(action);
+
+    let busy = false;
+    const fail = (text: string) => {
+      busy = false;
+      el.classList.remove("is-busy");
+      action.textContent = text;
+    };
+    const run = () => {
+      if (busy) return;
+      const save = view.state.facet(materializeRemoteImageFacet);
+      if (!save) {
+        fail("Unavailable");
+        return;
+      }
+      busy = true;
+      el.classList.add("is-busy");
+      action.textContent = "Saving…";
+      void save(this.url, this.alt)
+        .then((path) => {
+          if (!path) {
+            fail("Host not allowed");
+            el.title = `${this.url} — this host is not on the paste media allowlist`;
+            return;
+          }
+          view.dispatch({
+            changes: {
+              from: this.from,
+              to: this.to,
+              insert: remoteEmbedMarkdown(path, this.alt),
+            },
+            userEvent: "paste.remote-image",
+          });
+        })
+        .catch(() => fail("Save failed"));
+    };
+
+    el.addEventListener("click", (event) => {
+      event.preventDefault();
+      run();
+    });
+    el.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      run();
+    });
+    return el;
+  }
+}
 
 /**
  * Handles standard markdown `![alt](url)` and `![alt|width](url)` image nodes.
@@ -204,6 +352,24 @@ export function handleMarkdownImageNode(
   const rawAlt = match[1];
   const target = match[2];
   const dimensions = parseEmbedDimensions(rawAlt);
+
+  // A remote image is never loaded in place: the production CSP has no
+  // `https:` in `img-src`, so the honest surface is a chip whose one action
+  // materializes the bytes through the host's allowlisted fetch.
+  if (REMOTE_URL_RE.test(target)) {
+    rebuildStats.widgets += 1;
+    collector.addReplace(
+      node.from,
+      node.to,
+      new RemoteImageChipWidget(
+        target,
+        dimensions?.alt ?? rawAlt,
+        node.from,
+        node.to,
+      ),
+    );
+    return true;
+  }
 
   const resolveAsset = ctx.state.facet(resolveAssetFacet);
   const url =

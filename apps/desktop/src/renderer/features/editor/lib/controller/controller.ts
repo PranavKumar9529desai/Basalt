@@ -353,6 +353,7 @@ export class EditorController {
       onToggleTask: this.toggleTask,
       onEditTask: this.services.onEditTask,
       ...linkSurfaceConfig(this.services),
+      materializeRemoteImage: this.services.materializeRemoteImage,
       onTableCursorChange,
       openImageLightbox: (items, initialIndex, sourceRect) => {
         useLightboxStore.getState().openLightbox(

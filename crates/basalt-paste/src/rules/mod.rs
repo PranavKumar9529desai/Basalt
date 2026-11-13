@@ -14,15 +14,17 @@
 //!    block while the table structure is still inspectable.
 //! 3. [`whitespace`] — Markdown. Scrub NBSP / zero-width characters first so
 //!    every later rule matches plain ASCII delimiters.
-//! 4. [`math`] — Markdown. Rewrite `\(` `\)` `\[` `\]` after scrubbing, so a
+//! 4. [`list_repair`] — Markdown. Tightens nested lists and closes task
+//!    markers after the scrub, so an NBSP cannot hide a marker gap.
+//! 5. [`math`] — Markdown. Rewrite `\(` `\)` `\[` `\]` after scrubbing, so a
 //!    zero-width character wedged between a backslash and its bracket cannot
 //!    hide a delimiter.
-//! 5. [`heading_emphasis`] — Markdown. Runs after the scrubbing so an NBSP
+//! 6. [`heading_emphasis`] — Markdown. Runs after the scrubbing so an NBSP
 //!    cannot make emphasis look like it does not wrap the heading text.
-//! 6. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
+//! 7. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
 //!    must not run before anything that could change that line.
 //!
-//! `apply` only performs steps 3–6; steps 1–2 are wired into
+//! `apply` only performs steps 3–7; steps 1–2 are wired into
 //! [`crate::markdown::converter`]. Every rule is idempotent, so `apply` is too.
 //!
 //! # Boundaries
@@ -38,6 +40,7 @@ mod code_spans;
 mod frontmatter;
 mod heading_emphasis;
 pub(crate) mod citations;
+pub(crate) mod list_repair;
 pub(crate) mod math;
 mod math_unescape;
 pub(crate) mod table;
@@ -46,6 +49,7 @@ mod whitespace;
 /// Normalize converted Markdown.
 pub fn apply(markdown: String) -> String {
     let markdown = whitespace::apply(&markdown);
+    let markdown = list_repair::apply(&markdown);
     let markdown = math_unescape::apply(&markdown);
     let markdown = heading_emphasis::apply(&markdown);
     frontmatter::apply(markdown)

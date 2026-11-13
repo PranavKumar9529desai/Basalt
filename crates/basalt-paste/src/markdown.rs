@@ -28,6 +28,7 @@ pub(crate) fn converter(options: PasteOptions) -> HtmlToMarkdown {
     HtmlToMarkdownBuilder::new()
         .options(options)
         .add_handler(vec!["code"], crate::rules::code_language::handler)
+        .add_handler(vec!["input"], crate::rules::list_repair::checkbox_handler)
         .add_handler(vec!["table"], crate::rules::table::handler)
         .build()
 }

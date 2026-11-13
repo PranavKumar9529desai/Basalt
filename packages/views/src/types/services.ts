@@ -96,6 +96,15 @@ export interface ViewServices {
   ) => Promise<RenameResult>;
   /** Resolve an embed target (![[target]]) to a loadable asset URL. */
   resolveAsset?: (target: string) => string | null;
+  /** Save a remote image a note references into the vault, on the user's
+   *  explicit gesture from the embed chip. Production `img-src` has no
+   *  `https:`, so this is the only path that may fetch remote media. Resolves
+   *  with the vault-relative path, or null when the host is not allowlisted or
+   *  the fetch failed. */
+  materializeRemoteImage?: (
+    url: string,
+    alt: string,
+  ) => Promise<string | null>;
   /** Hand a vault path to the OS default handler (used by the asset leaf). */
   openInSystem?: (path: string) => void;
   /** Render a saved drawing file to an SVG string for ![[drawing]] embeds. */

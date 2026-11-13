@@ -1,10 +1,15 @@
 import type { PastedImageData, ViewServices } from "@workspace/views";
-import { convertFileSrc, invoke } from "@workspace/platform";
+import {
+  convertFileSrc,
+  invoke,
+  materializePasteAssets,
+} from "@workspace/platform";
 import { useCallback, useMemo } from "react";
 
 import {
   editorControllerRegistry,
   pluginRuntime,
+  useActiveNoteStore,
   type ExtensionSpec,
 } from "../../features/editor";
 import { commandService } from "@workspace/commands";
@@ -248,6 +253,17 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
           }
         : undefined,
       openInSystem: (path: string) => void openInSystem(path),
+      materializeRemoteImage: async (url: string, alt: string) => {
+        // The one egress path for a remote image: the host's allowlisted
+        // fetch, triggered by a user gesture, never by decoration. A host off
+        // the list returns no path and the chip says so.
+        const notePath =
+          useActiveNoteStore.getState().activeNote?.path ?? null;
+        const [asset] = await materializePasteAssets(notePath, [
+          { url, alt: alt || null },
+        ]);
+        return asset?.path ?? null;
+      },
       getDrawingSvg: async (target: string): Promise<string | null> => {
         // Embeds hand us raw wikilink text (`![[sketch.excalidraw]]`); the tree
         // resolves it to the real file (`sketch.excalidraw.md`) before the

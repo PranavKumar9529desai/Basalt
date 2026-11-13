@@ -104,6 +104,7 @@ import type { EditorConfig } from "./types";
 import {
   linkTargetKindFacet,
   openImageLightboxFacet,
+  materializeRemoteImageFacet,
   openLinkFacet,
   resolveAssetFacet,
 } from "./facets";
@@ -341,6 +342,9 @@ export function createEditorExtensionGroups(
       // (ADR-027 part C); the reading-mode path re-feeds this inside
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
+      // Remote `![](https://…)` images render as a chip; only this explicit
+      // gesture may fetch, and it never happens during decoration.
+      materializeRemoteImageFacet.of(config.materializeRemoteImage),
       linkTargetKindFacet.of(config.resolveLinkTargetKind),
       openLinkFacet.of(config.onOpenLink),
       openImageLightboxFacet.of(config.openImageLightbox),

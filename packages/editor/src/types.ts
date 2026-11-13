@@ -268,6 +268,15 @@ export interface EditorConfig {
    */
   resolveAsset?: (target: string) => string | null;
   /**
+   * Save a remote image (`![](https://…)`) into the vault when the user asks
+   * for it from the embed chip. Injected so `packages/editor` stays pure and
+   * synchronous rendering never reaches the network.
+   */
+  materializeRemoteImage?: (
+    url: string,
+    alt: string,
+  ) => Promise<string | null>;
+  /**
    * Classify a wikilink target as a note, a folder, or unknown. Folder links
    * (`[[docs/]]`) get their own styling; injected by the feature layer from
    * the vault's link-identity table so `packages/editor` never infers a kind

@@ -35,3 +35,26 @@ table policy (simple to GFM, complex to sanitized HTML block); nested list repai
   frontmatter; pasted `![[...]]` stays text.
 - A fixture must prove `<img src=x onerror=...>` inside a pasted table survives
   conversion as inert text and is neutralised at the render sink.
+
+## Answer
+
+Every rule is a module under `src/rules/`, wired in the documented order: HTML stage
+`code_language` → `table`, Markdown stage `whitespace` → `list_repair` → `math` →
+`heading_emphasis` → `frontmatter`; `citations` and `math` also rewrite the parsed
+tree before serialization. `rules::apply` is idempotent (`rules/mod.rs` tests), and
+the cross-rule fixtures live in `tests/rules.rs`.
+
+**List repair (the deliverable this ticket named and did not have):** vendor markup
+wraps every item in `<p>`, so htmd separated a parent item from its sub-list with a
+blank line (tight list → loose), and GitHub/Claude task lists lost their state
+because the checkbox is an `<input>` htmd drops. `rules/list_repair.rs` adds an HTML
+`input[type=checkbox]` handler inside `<li>` (`[x]`/`[ ]`), tightens the blank line
+only when the next content line is a deeper list item (a multi-paragraph item keeps
+its blank line), and closes the task marker to one space so `basalt_parser::task_scan`
+recognises `- [x]`. Fenced code is never touched; fixtures in `tests/rules.rs`
+(`vendor_nested_list_stays_tight`, `multi_paragraph_list_item_keeps_its_blank_line`,
+`task_list_checkboxes_keep_their_state`, `a_checkbox_outside_a_list_is_not_a_task`).
+
+**Embed guard:** pasted `![[target]]` stays text — the converter escapes the brackets
+(`!\[\[target\]\]`), proven by the probe recorded in this effort; a pasted leading
+`---` is escaped by `frontmatter`, so it cannot synthesize frontmatter.

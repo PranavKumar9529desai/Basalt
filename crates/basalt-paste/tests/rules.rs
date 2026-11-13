@@ -138,3 +138,50 @@ fn onerror_in_a_table_never_becomes_markdown_markup() {
 // idempotent by construction: that Markdown is fed back in as *HTML*, so the
 // serializer escapes `#` and re-parses raw HTML tables. Deleting the test was the
 // honest fix; asserting the escape round-trip would pin a bug.
+
+#[test]
+fn vendor_nested_list_stays_tight() {
+    // Claude/GitHub wrap every item in `<p>`; htmd put a blank line between the
+    // parent item and its sub-list, which renders a tight list loose.
+    let pasting = convert_html(
+        "<ul><li><p>Parent</p><ul><li><p>Child</p></li></ul></li>\
+         <li><p>Sibling</p></li></ul>",
+    );
+
+    assert_eq!(
+        pasting.markdown,
+        "-   Parent\n    -   Child\n-   Sibling"
+    );
+}
+
+#[test]
+fn multi_paragraph_list_item_keeps_its_blank_line() {
+    let pasting = convert_html(
+        "<ul><li><p>para one</p><p>para two</p></li><li><p>next</p></li></ul>",
+    );
+
+    assert_eq!(
+        pasting.markdown,
+        "-   para one\n\n    para two\n\n-   next"
+    );
+}
+
+#[test]
+fn task_list_checkboxes_keep_their_state() {
+    // The checkbox is an `<input>`, which htmd drops; without the rule the
+    // paste is two plain bullets and the done state is gone. The marker gap is
+    // closed to one space because the vault's task scanner only reads `- [x]`.
+    let pasting = convert_html(
+        "<ul><li><input type=\"checkbox\" checked disabled> done</li>\
+         <li><input type=\"checkbox\" disabled> todo</li></ul>",
+    );
+
+    assert_eq!(pasting.markdown, "- [x] done\n- [ ] todo");
+}
+
+#[test]
+fn a_checkbox_outside_a_list_is_not_a_task() {
+    let pasting = convert_html("<p>before <input type=\"checkbox\" checked> after</p>");
+
+    assert_eq!(pasting.markdown, "before after");
+}

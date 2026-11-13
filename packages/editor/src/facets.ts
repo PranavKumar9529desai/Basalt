@@ -62,5 +62,21 @@ export const openImageLightboxFacet = Facet.define<
   OpenImageLightboxFn | undefined
 >({ combine: (values) => values[0] });
 
+/** Save a remote image a note references into the vault, on an explicit user
+ *  gesture from the embed chip. The renderer never loads remote media in
+ *  place (production `img-src` has no `https:`), so this is the only way a
+ *  non-materialized image can become local. Resolves with the vault-relative
+ *  path, or `null` when the host is not on the fetch allowlist or the fetch
+ *  failed. Injected by the feature layer so `packages/editor` does no I/O. */
+export type MaterializeRemoteImageFn = (
+  url: string,
+  alt: string,
+) => Promise<string | null>;
+
+export const materializeRemoteImageFacet = Facet.define<
+  MaterializeRemoteImageFn | undefined,
+  MaterializeRemoteImageFn | undefined
+>({ combine: (values) => values[0] });
+
 export { openLinkFacet } from "./block-widgets/query-facets";
 export type { OpenLinkFn } from "./block-widgets/query-types";

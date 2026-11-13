@@ -21,8 +21,8 @@ ADR-091 (Electron runtime)
 ## Context
 
 A pasted chart, dashboard, or artifact is HTML with script. Rendering it means
-executing code the user did not write, in a frame that shares a process with the
-editor. The pre-Electron ceiling for this was a `srcdoc` iframe or the
+executing code the user did not write, framed by the application that holds the
+vault. The pre-Electron ceiling for this was a `srcdoc` iframe or the
 `asset://` scheme; both are wrong for untrusted documents: `srcdoc` inherits the
 embedder policy, and `asset://` today serves absolute paths verbatim with
 `bypassCSP` (`apps/desktop/src/main/protocol.ts:11-50`), which makes it a file-read
@@ -223,9 +223,11 @@ proves demand.
   CSP bypass; `html` never reaches it.
 - Cost: the origin change touches every load path (deep links, relative assets,
   `loadFile` fallbacks) and must be tested in the packaged build, not a harness.
-- Open question, measured later: whether `widget://` gets its own renderer process
-  (OOPIF) on Electron 45. If not, the accepted availability risk is written down
-  here rather than assumed away.
+- **OOPIF, measured on Electron 45.2.1** with the shipped scheme privileges,
+  `frame-ancestors app:` and `sandbox="allow-scripts"`: the widget frame runs in its
+  own renderer process (top frame process 4 / OS pid A vs widget frame process 5 /
+  OS pid B, read from `WebFrameMain`). Widget CPU cannot block the editor process,
+  so the `WebContentsView` fallback is not needed for availability.
 
 ## Alternatives rejected
 

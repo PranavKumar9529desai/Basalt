@@ -143,22 +143,33 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   a definition renders literally), and the string scanner (kept as the parse-failure
   fallback).
 
+- Second action round (the reviewer's open spec items, not rejected ones):
+  - **List repair landed** (`rules/list_repair.rs`): task-list checkboxes keep their
+    state (`- [x]`), marker gap closed to one space so the vault task scanner sees it,
+    and a vendor `<li><p>` parent/sub-list pair stays tight while a genuine
+    multi-paragraph item keeps its blank line. Fenced code untouched.
+  - **Remote-image chip landed**: a non-materialized `![](https://…)` is a chip with
+    one explicit `Save` action (host allowlist, same endpoint); it never loads in
+    place, and a refused host leaves the document unchanged.
+  - **OOPIF answered by measurement** (Electron 45.2.1, shipped scheme + CSP +
+    `sandbox="allow-scripts"`): the widget frame runs in its own renderer process.
+    Widget CPU cannot block the editor; no `WebContentsView` fallback needed.
+  - The two review nits stand as recorded: the `![alt](url)` rewrite still scans the
+    whole note (only mapped URLs are touched), and the navigation guard's live-frame
+    proof is still a gap.
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).
 - Windows and macOS source-url format names, and whether real site copies always
   emit the flavour (Phase-0 corpus on those boxes).
-- Whether `widget://` gets its own renderer process (OOPIF) on Electron 45.
 - Chart spec to Basalt-native chart conversion (vs storing the widget HTML as-is).
 - Obsidian interop: what an exported `.md` containing `![[x.html]]` looks like there.
 - Widget re-paste semantics beyond immutable content-addressed assets (versioning UI).
 - Whether the plugin iframe leaf (ADR-050) should move to its own CSP now or later.
 - Whether `asset://` should stop serving absolute paths and drop `bypassCSP`
   (pre-existing weakness, multiplies every other finding).
-- How a non-materialized remote image renders when `img-src` has no `https:`
-  (chip with an explicit load, or accept render-time egress).
-- Whether widget CPU can freeze the editor (OOPIF status unknown) and whether that
-  forces the `WebContentsView` path.
+
 
 ## Out of scope
 

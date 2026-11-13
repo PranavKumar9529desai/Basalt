@@ -290,6 +290,32 @@ terminal-flattened markdown on top of safe cleaning — quote bars → `> `,
 line-numbered runs → fenced code, cycled list markers → numbered, prose
 reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
 
+## Agent tooling (dev-only)
+
+**agent tool**: A named, schema-described capability the running app exposes to a
+coding agent through `window.__basaltAgent` (`shared/agent/catalog.ts`), called
+by `bun run agent:call <tool> '<json>'`. Reads stores and commands the UI already
+uses; never the DOM. _Avoid_: debug hook, dev command, CDP script.
+
+**tool registry**: The dev/`VITE_BENCH=1`-only handle installed from a gated
+dynamic import in `main.tsx`. Absent from release bundles — `build:renderer` runs
+`check:agent-docs --bundle`, which fails the build if any part of it leaks.
+
+**agent tool catalog**: The pure, import-free descriptor table (name,
+description, JSON Schema, annotations, runtime) that the registry, `agent:list`
+and `check:agent-docs` all read. One source of truth; the README table is held
+to it in both directions.
+
+**runtime tag**: Where a tool executes. `renderer` (page JS) is the only runner
+today; the union widens when a main-process or protocol-only runner exists, and a
+capability page JS cannot reach is never re-measured in-page.
+
+**remote image chip**: The live-preview affordance for a `![](https://…)` the
+renderer will not load (production `img-src` has no `https:`). Shows the host and
+one explicit `Save` action that materializes the bytes through the host's media
+allowlist and rewrites the Markdown to `![[path|alt]]`. _Avoid_: broken image,
+lazy image, remote embed.
+
 ## Layer rules (seams agents must not cross)
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring
