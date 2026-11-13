@@ -25,15 +25,20 @@ import {
  * paste landed. `null` when no editor is mounted (then nothing is shown).
  */
 function livePastePoint(): { x: number; y: number } | null {
-  let point: { x: number; y: number } | null = null;
+  // Split layouts mount several editors; the warning belongs to the one the user
+  // is typing in, not whichever the registry happens to visit first.
+  let focused: { x: number; y: number } | null = null;
+  let fallback: { x: number; y: number } | null = null;
   editorControllerRegistry.forEach((controller) => {
-    if (point) return;
     const view = controller.getView();
     if (!view) return;
     const rect = view.coordsAtPos(view.state.selection.main.head);
-    if (rect) point = { x: rect.left, y: rect.bottom + 4 };
+    if (!rect) return;
+    const point = { x: rect.left, y: rect.bottom + 4 };
+    if (view.hasFocus) focused ??= point;
+    else fallback ??= point;
   });
-  return point;
+  return focused ?? fallback;
 }
 
 /**

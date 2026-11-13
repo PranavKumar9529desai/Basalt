@@ -192,7 +192,11 @@ export function guardWidgetNavigation(contents: WebContents): void {
     }
 
     if (target.protocol === `${WIDGET_SCHEME}:`) {
-      if (widgets.has(target.hostname)) return;
+      // Only the one URL a mint can produce is a legitimate frame location;
+      // any other path on a known id is a navigation away from the widget.
+      if (target.pathname === ENTRY_PATH && target.port === '' && widgets.has(target.hostname)) {
+        return;
+      }
       event.preventDefault();
       return;
     }

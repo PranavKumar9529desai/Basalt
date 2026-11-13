@@ -1,4 +1,4 @@
-//! Rule 5 — table policy.
+//! Rule 2 — table policy.
 //!
 //! GFM expresses a table as one line per row: a cell cannot span columns or
 //! rows, cannot hold more than one block, and cannot hold a line break. htmd

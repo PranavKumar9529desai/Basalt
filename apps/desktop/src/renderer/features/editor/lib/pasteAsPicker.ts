@@ -203,6 +203,12 @@ export function recordPasteOutcome(
   publish();
 }
 
+/// True while `token` still belongs to the newest paste. Detached work (image
+/// materialization) checks this before touching the document.
+export function isPasteCurrent(token: number): boolean {
+  return token === pasteToken;
+}
+
 export function getPasteOutcome(): PasteOutcome | null {
   return outcome;
 }

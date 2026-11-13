@@ -365,7 +365,7 @@ impl Drop for SlotPermit {
     fn drop(&mut self) {
         let mut active = self.slots.0.lock().unwrap_or_else(|e| e.into_inner());
         *active = active.saturating_sub(1);
-        self.slots.1.notify_one();
+        self.slots.1.notify_all();
     }
 }
 

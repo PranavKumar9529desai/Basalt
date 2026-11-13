@@ -1,4 +1,4 @@
-//! Rule 3 — fence language.
+//! Rule 1 — fence language.
 //!
 //! htmd recognises exactly one spelling: a `class="language-x"` attribute on
 //! `<code>` or `<pre>` (`find_language_from_attrs`). Real vendor HTML also uses

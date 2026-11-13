@@ -117,6 +117,12 @@ export type OnPasteHtmlFn = (
   html: string,
   sourceUrl: string | null,
   plain: string,
+  /**
+   * `Transaction.time` of the provisional insert. Work that lands seconds later
+   * (image materialization) stamps its change with this value so the whole paste
+   * stays one undo step.
+   */
+  at: number,
 ) => Promise<string | null>;
 
 /** The two insertion flavors a rich paste offers (VS Code PostEditWidget). */

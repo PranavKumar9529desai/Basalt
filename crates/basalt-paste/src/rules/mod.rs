@@ -37,14 +37,16 @@ pub(crate) mod code_language;
 mod code_spans;
 mod frontmatter;
 mod heading_emphasis;
-mod math;
+pub(crate) mod citations;
+pub(crate) mod math;
+mod math_unescape;
 pub(crate) mod table;
 mod whitespace;
 
 /// Normalize converted Markdown.
 pub fn apply(markdown: String) -> String {
     let markdown = whitespace::apply(&markdown);
-    let markdown = math::apply(&markdown);
+    let markdown = math_unescape::apply(&markdown);
     let markdown = heading_emphasis::apply(&markdown);
     frontmatter::apply(markdown)
 }

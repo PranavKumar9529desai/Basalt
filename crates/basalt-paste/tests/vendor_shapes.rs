@@ -1,0 +1,96 @@
+//! Regression fixtures for the shapes the four target products actually paste.
+//!
+//! These are hand-built from the documented/measured formats (see the effort map),
+//! not captured bytes: they pin the *pipeline contracts* — math delimiters, code
+//! fences, tables, citation markers, and the lane each shape takes.
+
+use basalt_paste::{normalize, Lane, PasteInput, PasteOptions};
+
+fn normalize_html(html: &str) -> basalt_paste::Pasting {
+    normalize(&PasteInput {
+        html: Some(html.to_string()),
+        plain: String::new(),
+        source_url: None,
+        options: PasteOptions::default(),
+    })
+}
+
+#[test]
+fn perplexity_citation_markers_survive_as_text_and_stay_markdown() {
+    let pasting = normalize_html(
+        "<p>Quantum error correction improved<sup>[1]</sup> and scaled<sup>[2][3]</sup>.</p>\
+         <p>Sources: <a href=\"https://a.example\">A</a>, <a href=\"https://b.example\">B</a></p>",
+    );
+
+    // The citation marker is text, never display math, and the superscript tag
+    // no longer forces an HTML block.
+    println!("LANE={:?}\nMD={}", pasting.lane, pasting.markdown);
+    assert_eq!(pasting.lane, Lane::Markdown);
+    assert!(!pasting.markdown.contains("$$"), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains('1'), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains("[A](https://a.example)"), "{}", pasting.markdown);
+}
+
+#[test]
+fn chatgpt_shape_keeps_heading_and_both_math_forms() {
+    let pasting = normalize_html(
+        "<h2><strong>Answer</strong></h2><p>Area is \\(\\pi r^2\\) and</p>\
+         <p>\\[ V = \\frac{4}{3}\\pi r^3 \\]</p>",
+    );
+
+    assert_eq!(pasting.lane, Lane::Markdown);
+    assert!(pasting.markdown.starts_with("## Answer"), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains("$\\pi r^2$"), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains("$$ V = \\frac{4}{3}\\pi r^3 $$"), "{}", pasting.markdown);
+}
+
+#[test]
+fn gemini_shape_keeps_latex_and_table() {
+    let pasting = normalize_html(
+        "<h3>Formula</h3><p>Use \\(E=mc^2\\).</p>\
+         <table><thead><tr><th>Term</th><th>Meaning</th></tr></thead>\
+         <tbody><tr><td>E</td><td>energy</td></tr></tbody></table>",
+    );
+
+    assert_eq!(pasting.lane, Lane::Markdown);
+    assert!(pasting.markdown.contains("$E=mc^2$"), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains("| Term"), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains("| E    | energy"), "{}", pasting.markdown);
+}
+
+#[test]
+fn deepseek_shape_keeps_fence_language_and_math() {
+    let pasting = normalize_html(
+        "<p>Try \\(a^2+b^2=c^2\\):</p>\
+         <pre><code class=\"language-python\">print(1)\n</code></pre>",
+    );
+
+    assert_eq!(pasting.lane, Lane::Markdown);
+    assert!(pasting.markdown.contains("$a^2+b^2=c^2$"), "{}", pasting.markdown);
+    assert!(pasting.markdown.contains("```python"), "{}", pasting.markdown);
+}
+
+#[test]
+fn claude_artifact_wrapper_stays_inline_html_not_a_widget() {
+    // A wrapper div is markup Markdown cannot express, but there is nothing
+    // executable in it: it belongs inline, not in a sandboxed file.
+    let pasting = normalize_html(
+        "<div class=\"artifact-block\"><h2>Plan</h2><ul><li>one</li><li>two</li></ul></div>",
+    );
+
+    assert_eq!(pasting.lane, Lane::InlineHtml);
+}
+
+#[test]
+fn a_script_payload_is_still_a_widget() {
+    let pasting = normalize_html("<div id=\"root\"></div><script>render()</script>");
+
+    assert_eq!(pasting.lane, Lane::WidgetAsset);
+}
+
+#[test]
+fn an_svg_root_is_an_svg_asset() {
+    let pasting = normalize_html("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"4\"/></svg>");
+
+    assert_eq!(pasting.lane, Lane::SvgAsset);
+}

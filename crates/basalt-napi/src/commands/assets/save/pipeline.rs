@@ -118,15 +118,27 @@ pub(crate) fn save_attachment_impl(
     std::fs::create_dir_all(&sub_dir)
         .map_err(|e| AppError::Io(format!("failed to create dir: {e}")))?;
 
-    // Collision handling: append -1, -2, … until we find a free name.
-    let mut final_name = format!("{}.{ext}", target.stem);
-    let mut final_path = sub_dir.join(&final_name);
-    let mut counter = 1u32;
-    while final_path.exists() {
-        final_name = format!("{}-{counter}.{ext}", target.stem);
-        final_path = sub_dir.join(&final_name);
-        counter += 1;
-    }
+    // Collision handling: append -1, -2, … until a name is reserved.
+    //
+    // `create_new` is the reservation: four paste workers write concurrently, and
+    // a `exists()` check would let two of them pick the same name and let the
+    // second silently overwrite the first.
+    let mut counter = 0u32;
+    let (final_name, final_path) = loop {
+        let candidate = if counter == 0 {
+            format!("{}.{ext}", target.stem)
+        } else {
+            format!("{}-{counter}.{ext}", target.stem)
+        };
+        let path = sub_dir.join(&candidate);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => break (candidate, path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => counter += 1,
+            Err(e) => {
+                return Err(AppError::Io(format!("failed to reserve attachment name: {e}")))
+            }
+        }
+    };
 
     register_self_writes(state, &[final_path.clone()]);
 

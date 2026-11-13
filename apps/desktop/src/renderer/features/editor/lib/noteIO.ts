@@ -3,6 +3,8 @@ import { invoke, materializePasteAssets, type MaterializedPasteAsset } from "@wo
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import type { PastePolicy } from "@workspace/views";
 import { useActiveNoteStore } from "../store";
+import { Transaction } from "@codemirror/state";
+import { isPasteCurrent } from "./pasteAsPicker";
 import type { LinkSuggestion, SaveStatus } from "../types";
 
 import { parseFrontmatter } from "./frontmatter";
@@ -121,6 +123,7 @@ export function assetEmbedChanges(
 function applyAssetEmbeds(
   notePath: string | null,
   urlToPath: ReadonlyMap<string, string>,
+  at: number,
 ): void {
   editorControllerRegistry.forEach((controller) => {
     const tabPath = controller.activeTab()?.path ?? null;
@@ -128,7 +131,11 @@ function applyAssetEmbeds(
     const view = controller.getView();
     if (!view) return;
     const changes = assetEmbedChanges(view.state.doc.toString(), urlToPath);
-    if (changes.length > 0) view.dispatch({ changes });
+    if (changes.length === 0) return;
+    // Same `time` as the provisional insert: history merges adjacent changes
+    // stamped together, so the embed rewrite undoes with the paste rather than
+    // costing a second Cmd+Z.
+    view.dispatch({ changes, annotations: Transaction.time.of(at) });
   });
 }
 
@@ -157,6 +164,7 @@ export function createNoteIO({
     token: number,
     result: NormalizePasteResult,
     notePath: string | null,
+    at: number,
   ): Promise<void> {
     if (result.assets.length === 0) return;
     try {
@@ -170,7 +178,9 @@ export function createNoteIO({
         if (asset.path) urlToPath.set(asset.url, asset.path);
         else if (asset.warning) failed += 1;
       }
-      if (urlToPath.size > 0) applyAssetEmbeds(notePath, urlToPath);
+      // A later paste owns the surface now; its document is not ours to rewrite.
+      if (!isPasteCurrent(token)) return;
+      if (urlToPath.size > 0) applyAssetEmbeds(notePath, urlToPath, at);
       if (failed > 0) recordPasteOutcome(token, { failedMedia: failed });
     } catch (err) {
       // Images are an upgrade; a failed upgrade must not surface as an error.
@@ -254,6 +264,7 @@ export function createNoteIO({
       html: string,
       sourceUrl?: string | null,
       plain?: string,
+      at?: number,
     ): Promise<string | null> {
       // Every paste owns the provenance/warning surface; a late result from the
       // previous paste carries a stale token and is dropped.
@@ -279,6 +290,7 @@ export function createNoteIO({
             token,
             result,
             useActiveNoteStore.getState().activeNote?.path ?? null,
+            at ?? Date.now(),
           );
         }
         return result.markdown ? result.markdown : null;

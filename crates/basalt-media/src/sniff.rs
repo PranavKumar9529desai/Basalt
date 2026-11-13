@@ -87,6 +87,9 @@ fn is_svg_document(bytes: &[u8]) -> bool {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut rest = text.trim_start();
     loop {
+        // A design tool writes `<?xml ...?>\n<svg`, so the prolog loop must
+        // re-trim before deciding there is nothing left to skip.
+        rest = rest.trim_start();
         if rest.starts_with("<?") {
             rest = after(rest, "?>");
         } else if rest.starts_with("<!--") {
@@ -97,6 +100,7 @@ fn is_svg_document(bytes: &[u8]) -> bool {
             break;
         }
     }
+    let rest = rest.trim_start();
     let Some(rest) = rest.strip_prefix("<svg") else {
         return false;
     };
@@ -115,6 +119,23 @@ mod tests {
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR";
+
+    /// Design tools export a prolog followed by a newline; the prolog loop must
+    /// re-trim or every real SVG is rejected.
+    #[test]
+    fn an_svg_with_a_newline_after_the_prolog_is_accepted() {
+        let svg = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+        assert!(is_svg_document(svg));
+
+        let commented = b"<!-- exported -->\n  <svg xmlns=\"http://www.w3.org/2000/svg\"/>";
+        assert!(is_svg_document(commented));
+    }
+
+    #[test]
+    fn markup_that_is_not_an_svg_is_rejected() {
+        assert!(!is_svg_document(b"<!DOCTYPE html>\n<html></html>"));
+        assert!(!is_svg_document(b"<div>not svg</div>"));
+    }
     const JPG: &[u8] = b"\xff\xd8\xff\xe0\x00\x10JFIF";
     const GIF: &[u8] = b"GIF89a\x01\x00\x01\x00";
     const WEBP: &[u8] = b"RIFF\x24\x00\x00\x00WEBPVP8 ";

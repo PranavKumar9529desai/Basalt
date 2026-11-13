@@ -5,18 +5,16 @@
 //!
 //! The HTML → Markdown step mirrors the renderer's Turndown configuration
 //! (atx headings, fenced code blocks, `-` bullets, `*` emphasis). Rule
-//! extensions land in [`rules`]; vendor-specific overrides in [`vendor`].
+//! extensions land in [`rules`]. Provenance (which product a paste came from) is
+//! resolved in the renderer, next to the label it produces; see `pasteAsPicker.ts`.
 
 mod asset_plan;
 mod classify;
 mod markdown;
-pub mod provenance;
 mod rules;
-pub mod vendor;
 
 pub use asset_plan::AssetRequest;
 pub use classify::Lane;
-pub use provenance::Provenance;
 
 /// One paste, as the host observed it.
 #[derive(Clone, Debug, Default)]
@@ -102,6 +100,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     let converter = markdown::converter(input.options);
     let mut assets = Vec::new();
     let mut warnings = Vec::new();
+    let mut lane = classify::lane(input.html.as_deref(), &input.plain);
 
     let markdown = match input
         .html
@@ -111,6 +110,11 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     {
         Some(html) => match converter.html_to_tree(html) {
             Ok(tree) => {
+                rules::citations::rewrite_tree(&tree);
+                rules::math::rewrite_tree(&tree);
+                // Classify the tree the converter will actually serialize, not
+                // the raw HTML: a rule may have made the payload Markdown.
+                lane = classify::lane_for_tree(&tree, input.html.as_deref().unwrap_or_default());
                 assets = asset_plan::collect(&tree);
                 converter.tree_to_markdown(&tree)
             }
@@ -126,7 +130,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
 
     Pasting {
         markdown: rules::apply(markdown.trim().to_string()),
-        lane: classify::lane(input.html.as_deref(), &input.plain),
+        lane,
         assets,
         warnings,
     }

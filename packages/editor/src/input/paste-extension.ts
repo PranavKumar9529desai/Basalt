@@ -95,6 +95,13 @@ let pendingPasteAs: PendingPasteAs | null = null;
  * plain insert and its upgrade into that same step. Returns an empty extension
  * when no callback is supplied (no-op).
  */
+/**
+ * Last HTML paste per editor view. A rich paste lands twice (provisional plain,
+ * then Markdown), so a newer paste must invalidate the older one's upgrade —
+ * otherwise the first result overwrites the second's text.
+ */
+const pasteGeneration = new WeakMap<EditorView, number>();
+
 export function pasteExtension(callbacks: PasteCallbacks): Extension {
   const { onPasteImage, onPasteHtml, onPasteFile, urlLinkFormatter } =
     callbacks;
@@ -189,14 +196,28 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
         // adjacent change made at the same time into the same undo group, so
         // undo removes the whole paste even when the host call outlasts it.
         const time = Date.now();
+        const generation = (pasteGeneration.get(view) ?? 0) + 1;
+        pasteGeneration.set(view, generation);
         if (plain) {
           view.dispatch({
             changes: { from, to, insert: plain },
             annotations: Transaction.time.of(time),
           });
         }
-        void onPasteHtml(html, sourceUrl, plain).then((md) => {
+        void onPasteHtml(html, sourceUrl, plain, time).then((md) => {
           if (!md) return;
+          // A newer paste owns the document now; this result is stale.
+          if (pasteGeneration.get(view) !== generation) return;
+          if (!plain) {
+            // Nothing provisional was inserted, so there is no range to verify:
+            // land the Markdown wherever the cursor is now.
+            const selection = view.state.selection.main;
+            view.dispatch({
+              changes: { from: selection.from, to: selection.to, insert: md },
+              annotations: Transaction.time.of(time),
+            });
+            return;
+          }
           // Never clobber text the user typed through the placeholder.
           if (view.state.sliceDoc(from, from + plain.length) !== plain) return;
           const cleaned = cleanPaste(md, { format: isFormatted });

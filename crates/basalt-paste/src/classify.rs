@@ -103,6 +103,68 @@ fn tag_end(bytes: &[u8], start: usize) -> usize {
     bytes.len()
 }
 
+/// Tag inventory of an already-parsed tree.
+///
+/// Classification runs *after* the tree-level rules (citations, math), because
+/// those rules can make a payload Markdown-expressible: `<sup>[1]</sup>` is
+/// inline HTML, but the `[1]` it becomes is not.
+pub fn lane_for_tree(root: &markup5ever_rcdom::Node, source: &str) -> Lane {
+    use markup5ever_rcdom::NodeData;
+
+    // html5ever wraps every fragment in `<html><head><body>`, so those three
+    // tags prove nothing about the paste. They only count when the author wrote
+    // them.
+    let authored_wrapper = ["<html", "<head", "<body"]
+        .iter()
+        .any(|needle| source.to_ascii_lowercase().contains(needle));
+
+    fn visit(
+        node: &markup5ever_rcdom::Node,
+        scan: &mut TagScan,
+        first: &mut Option<String>,
+        authored_wrapper: bool,
+    ) {
+        if let NodeData::Element { name, .. } = &node.data {
+            let local = name.local.as_ref();
+            let synthetic = matches!(local, "html" | "head" | "body");
+            if authored_wrapper || !synthetic {
+                if first.is_none() {
+                    *first = Some(local.to_string());
+                }
+                scan.note_tag(local.as_bytes());
+            }
+        }
+        for child in node.children.borrow().iter() {
+            visit(child, scan, first, authored_wrapper);
+        }
+    }
+
+    let mut scan = TagScan {
+        any_tag: false,
+        markdown_only: true,
+        static_only: true,
+        executable: false,
+        is_document: false,
+        svg_root: false,
+    };
+    let mut first = None;
+    visit(root, &mut scan, &mut first, authored_wrapper);
+
+    if scan.executable || scan.is_document {
+        return Lane::WidgetAsset;
+    }
+    if matches!(first.as_deref(), Some(name) if name.eq_ignore_ascii_case("svg")) {
+        return Lane::SvgAsset;
+    }
+    if !scan.any_tag || scan.markdown_only {
+        return Lane::Markdown;
+    }
+    if scan.static_only && scan.any_tag {
+        return Lane::InlineHtml;
+    }
+    Lane::WidgetAsset
+}
+
 /// Single-pass tag inventory. Compares tag names against the source bytes, so it
 /// allocates nothing per tag.
 struct TagScan {
@@ -120,6 +182,31 @@ struct TagScan {
 }
 
 impl TagScan {
+    /// Record one element name. Shared by the string scan and the tree scan so
+    /// the two can never disagree.
+    fn note_tag(&mut self, name: &[u8]) {
+        self.any_tag = true;
+
+        let is = |tag: &str| name.eq_ignore_ascii_case(tag.as_bytes());
+        if is("html") || is("head") || is("body") {
+            self.is_document = true;
+        }
+        if EXECUTABLE_TAGS.iter().any(|tag| is(tag)) {
+            self.executable = true;
+        }
+        let in_markdown = MARKDOWN_TAGS.iter().any(|tag| is(tag));
+        let in_static = STATIC_TAGS.iter().any(|tag| is(tag));
+        if !in_markdown {
+            self.markdown_only = false;
+        }
+        // Inline-safe means "expressible by Markdown OR by a sanitized static
+        // tag": a payload mixing `<a>` with `<sup>` is inline markup, not a
+        // widget. Testing the lists separately made that mixture a widget.
+        if !in_markdown && !in_static {
+            self.static_only = false;
+        }
+    }
+
     fn new(html: &str) -> Self {
         let bytes = html.as_bytes();
         let mut scan = Self {
@@ -162,22 +249,10 @@ impl TagScan {
             }
 
             let name = &bytes[name_start..name_end];
-            scan.any_tag = true;
-            first_tag.get_or_insert(name);
-
-            let is = |tag: &str| name.eq_ignore_ascii_case(tag.as_bytes());
-            if is("html") || is("head") || is("body") {
-                scan.is_document = true;
+            if first_tag.is_none() {
+                first_tag = Some(name);
             }
-            if EXECUTABLE_TAGS.iter().any(|tag| is(tag)) {
-                scan.executable = true;
-            }
-            if !MARKDOWN_TAGS.iter().any(|tag| is(tag)) {
-                scan.markdown_only = false;
-            }
-            if !STATIC_TAGS.iter().any(|tag| is(tag)) {
-                scan.static_only = false;
-            }
+            scan.note_tag(name);
 
             // Skip past this tag, quote-aware, so an attribute value cannot be
             // mistaken for a nested element (`title="<script>"` is not a script).
