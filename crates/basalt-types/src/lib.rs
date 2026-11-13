@@ -1,5 +1,6 @@
 pub mod asset;
 pub mod asset_format;
+pub mod asset_sniff;
 pub mod entry;
 pub mod frontmatter;
 pub mod generation;
@@ -12,6 +13,7 @@ pub mod text_extract;
 
 pub use asset::{AssetInfo, FileType};
 pub use asset_format::{AssetFormat, AssetKind, Surface, ASSET_FORMATS};
+pub use asset_sniff::{infer_ext_from_data, infer_ext_from_name};
 pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
 pub use generation::{GenerationKeyed, GenerationSource, GenerationToken, StaleGenerationError};
 pub use leaf_kind::DocumentKind;
