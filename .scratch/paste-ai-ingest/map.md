@@ -1,0 +1,106 @@
+# Map: Paste from AI tools into Basalt
+
+## Destination
+
+A paste from Claude, ChatGPT, Gemini, or DeepSeek lands in a note as clean
+Basalt Markdown plus materialized assets plus sandboxed widgets, with measured
+provenance, zero-network paste by default (allowlisted media fetch being the
+only exception), and no silent loss. Shipped on Electron 45 with evidence-backed
+CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
+
+## Notes
+
+- Skills every session should consult: `writing-for-agents` (docs), `code-review`,
+  `security-reviewer` is a review agent, not a skill.
+- Repo rules that bind this effort: `AGENTS.md` (pre-flight: read `CONVENTIONS.md`,
+  run `bun run lint` as baseline), anti-shadow rule (delete the JS Turndown path in
+  the same cutover, never ship two converters), behavioural probe contract (no
+  "fixed" claims from compilation alone).
+- Verified on this machine (Electron 45.2.1 / Chromium 156.0.8078.75, Linux X11):
+  - `srcdoc` iframes inherit the embedder CSP; inline script blocked; cannot be relaxed.
+  - Real-URL custom-scheme iframes do NOT inherit the parent CSP; the response CSP applies.
+  - Parent `frame-src` must name the widget scheme or the frame is refused.
+  - `sandbox="allow-scripts"` gives an opaque origin (`self.origin === "null"`), no
+    storage, no parent DOM.
+  - `frame-ancestors app:` is honoured; `'none'` blocks.
+  - CORRECTED after review: the probe's "Cross origin requests are only supported
+    for protocol schemes" error came from a target scheme registered with
+    `corsEnabled: false`. The real invariant is: cross-origin `fetch()` to a custom
+    scheme works when that scheme sets `corsEnabled: true` — which `asset://` does
+    (`protocol.ts:11-18`), and the renderer relies on it. A widget's protection is
+    `connect-src 'none'` alone, never the scheme list.
+  - The shipped renderer runs on `file://` (`loadFile`, `main/index.ts:144`), so the
+    probed `frame-ancestors app:` has no matching ancestor in the real app. Gated by
+    ticket 16.
+  - Electron main `clipboard.read()` exposes text/plain, text/html and raw OS formats;
+    Linux Chromium writes the source URL as `chromium/x-source-url` (raw UTF-8).
+  - The app currently has NO renderer CSP anywhere in `apps/desktop`.
+- Evidence files from the probes: `/tmp/omp-probe-electron/results2.json`,
+  `results3.json` (probe harness is throwaway, not committed).
+- Paste entry (verified after review): `Cmd/Ctrl+V` is bound at app level
+  (`keybindings.json:38`) and routed through `editor:paste` -> `routePaste()` in
+  `shared/commands/editorCommands.tsx`, which today carries `text/plain` and image
+  bytes but NOT `text/html`. The CM6 paste handler itself is synchronous; it reads
+  the HTML, prevents default, then upgrades asynchronously. `packages/editor` is
+  IPC-free and React-free inside CM6 widgets.
+- Two independent reviews (structural + security) were run against this map on
+  2026-11-13; their findings are folded into tickets 01/04-13/15/16/17. The map's
+  measured-facts block above already reflects the corrected fetch/CSP claims.
+- Parallelism cap: 4 concurrent agent worktrees. Heavy commands run under
+  `scripts/with-limits.sh`.
+
+## Decisions so far
+
+- Destination fixed: Markdown-first paste with four lanes (markdown, inline HTML,
+  small static; SVG asset; HTML widget asset). See `issues/05-lane-classifier.md`.
+- Widget primitive fixed: `widget://` privileged scheme + `protocol.handle` response
+  CSP + `sandbox="allow-scripts"`; `srcdoc` and `<webview>` rejected, `WebContentsView`
+  reserved for a full pane. See `issues/10-widget-scheme-and-csp.md`.
+- Widget placement: card in the note for v1, sandboxed view opens in the existing
+  asset leaf (`app-shell/views/AssetView.tsx`). Inline iframe embed stays fog.
+- Media policy: no network at paste except an allowlisted download
+  (`claudeusercontent.com`, `oaiusercontent.com`, `googleusercontent.com`, `ggpht.com`),
+  content-addressed into the existing attachment placement rules.
+- Paste conversion moves to Rust (`htmd`, the Turndown port) behind the host
+  clipboard read; the JS Turndown path is deleted at cutover.
+- Provenance is read, not guessed: host reads `chromium/x-source-url`
+  (Linux) / `org.chromium.source-url` (macOS); class-name fingerprints are fallback only.
+- Text lands immediately, rich upgrade is async, one undo step.
+
+- Security review (independent, 2026-11-13) found four blockers now written into
+  tickets 01/10/11/12: opaque widget ids (no decoded paths), `html` assets must never
+  resolve to `asset://`, the `frame-ancestors` ancestor must be a real origin
+  (ticket 16), and widget self-navigation must be intercepted.
+- `asset://` today serves absolute paths and sets `bypassCSP`
+  (`protocol.ts`), so it is both a pre-existing file-read primitive and a CSP
+  escape hatch. Tickets 01/10 shrink it; fixing it fully is its own decision.
+
+- Renderer origin decided: `app://` scheme, packaged renderer loaded from it, dev on
+  the Vite server with a relaxed policy. See `issues/16-app-origin-decision.md`.
+
+- Asset sniffer moved to `basalt-types` (ticket 17, commit 4a67eb28), so the media
+  crate can reuse one table instead of duplicating magic-byte logic.
+
+## Not yet specified
+
+- Inline widget embeds inside the note body (deferred until the card proves demand).
+- Windows and macOS source-url format names, and whether real site copies always
+  emit the flavour (Phase-0 corpus on those boxes).
+- Whether `widget://` gets its own renderer process (OOPIF) on Electron 45.
+- Chart spec to Basalt-native chart conversion (vs storing the widget HTML as-is).
+- Obsidian interop: what an exported `.md` containing `![[x.html]]` looks like there.
+- Widget re-paste semantics beyond immutable content-addressed assets (versioning UI).
+- Whether the plugin iframe leaf (ADR-050) should move to its own CSP now or later.
+- Whether `asset://` should stop serving absolute paths and drop `bypassCSP`
+  (pre-existing weakness, multiplies every other finding).
+- How a non-materialized remote image renders when `img-src` has no `https:`
+  (chip with an explicit load, or accept render-time egress).
+- Whether widget CPU can freeze the editor (OOPIF status unknown) and whether that
+  forces the `WebContentsView` path.
+
+## Out of scope
+
+- Fetching arbitrary URLs at paste, or any allowlist beyond the four media hosts.
+- Rendering untrusted widgets with a `postMessage` bridge back into the app (no
+  vendor widget needs it; the bridge is a later, separate capability decision).
+- Reworking the PDF asset preview path.
