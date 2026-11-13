@@ -29,8 +29,8 @@ mod tests {
 
     #[test]
     fn the_sentinel_becomes_a_backslash() {
-        let markdown = format!("$\u{e000}pi r^2$");
-        assert_eq!(apply(&markdown), "$\\pi r^2$");
+        let markdown = "$\u{e000}pi r^2$";
+        assert_eq!(apply(markdown), "$\\pi r^2$");
     }
 
     #[test]
