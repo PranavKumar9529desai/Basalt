@@ -1,7 +1,7 @@
 # 11 — Widget card in the note
 
 **Type:** task
-**Status:** open
+**Status:** resolved
 **Blocked by:** 05, 16
 
 ## Question
@@ -41,3 +41,18 @@ map, existing `--sat-*` tokens and shadcn primitives. Embed dispatch lives in
 requires the keystroke path to stay React-free). The card is therefore **native DOM
 styled with `--sat-*` tokens** — not shadcn/React primitives. Strike any earlier
 "existing shadcn primitives" wording.
+
+## Answer
+
+`html` row added (Document / text/html / in-app) and the TS table regenerated;
+`resolveAsset` returns `null` for html *before* the in-app gate, so no `asset://` URL
+can ever be produced for a widget. The card is native DOM in both reading mode and
+live preview (no iframe, resolver never called, cursor-aware raw reveal), with the
+Open action calling `openLinkFacet`.
+
+Deviation: byte size is not on the card — a CM6 inline widget has no synchronous stat
+source, and an async stat per card would break the cheap/stable-height invariant. Size
+belongs to the leaf chrome in ticket 12.
+
+Commit `99fed280`; the mint transport (`host_widget_mint` + `platform.mintWidget`)
+landed with `f0c40456`.

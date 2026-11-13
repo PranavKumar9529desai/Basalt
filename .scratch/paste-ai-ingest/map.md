@@ -103,6 +103,13 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   counts decompressed bytes.
 - Widget ids are process-lifetime: bounded to 256 and scoped to the active vault.
 
+- Paste is wired end to end: host payload -> platform -> `normalize_paste` -> editor,
+  Turndown deleted, one undo step. Commit `f0c40456`.
+- Widget assets are first-class: card in the note, `resolveAsset` refuses `asset://`
+  for html, mint transport in place. Commit `99fed280`.
+- Remaining code paths: media materialization (09), the leaf (12), then the end-to-end
+  proof (15).
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).

@@ -1,7 +1,7 @@
 # 12 — Widget view in the asset leaf
 
 **Type:** task
-**Status:** open
+**Status:** claimed
 **Blocked by:** 10, 11, 16
 
 ## Question
@@ -46,3 +46,18 @@ files (`corsEnabled: true`, `bypassCSP: true`).
   — do not copy that attribute set.
 - `classifyMediaExtension` (from `@workspace/ui`) must classify `html` for the leaf to
   route it; that mapping follows the ADR-084 table, so it is a table edit plus regen.
+
+## Execution notes (prepared while 10/11 land)
+
+- The leaf receives a tab path, not a URL. `resolveAsset` will return `null` for
+  `html` (ticket 11), so the leaf must ask the host for a minted widget URL
+  (`host_widget_mint`, added by ticket 11) and hold it in component state.
+- `packages/ui/src/components/asset-viewer/AssetViewer.tsx` is presentational: add a
+  `widgetUrl?: string` prop and an `html` branch that renders
+  `<iframe sandbox="allow-scripts" src={widgetUrl}>` plus the persistent chrome
+  (kind, "sandboxed", "no network", source toggle, reload). It must not mint or call
+  the host.
+- `kind` stays `Document` in the asset table; branch on `extensionOf(path) === "html"`,
+  not on a new `AssetKind`, so the generated union does not grow for one row.
+- Tests: frame `src` starts with `widget://` and carries `sandbox="allow-scripts"`; a
+  negative test asserts no `asset://` URL is ever produced for an `html` path.

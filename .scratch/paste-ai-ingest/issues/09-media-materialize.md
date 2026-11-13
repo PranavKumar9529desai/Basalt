@@ -1,7 +1,7 @@
 # 09 — Media materialization into the attachment policy
 
 **Type:** task
-**Status:** open
+**Status:** claimed
 **Blocked by:** 07, 08
 
 ## Question
