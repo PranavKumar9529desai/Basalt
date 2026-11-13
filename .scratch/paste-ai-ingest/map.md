@@ -81,6 +81,28 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
 - Asset sniffer moved to `basalt-types` (ticket 17, commit 4a67eb28), so the media
   crate can reuse one table instead of duplicating magic-byte logic.
 
+- Ingest crate landed with the fixed public surface and a parity baseline; tables
+  are the one accepted deviation from Turndown (GFM table instead of flattened
+  paragraphs). See `issues/03-paste-crate-parity.md`, commit `d5d03ff1`.
+
+- ADR-105 (paste ingest) and ADR-106 (widget embedding) are accepted, and the
+  Tauri-era ADRs (019/041/050/084) are amended rather than rewritten. See
+  `issues/14-adr-and-doc-debt.md`, commit `22e7041d`.
+
+- Renderer CSP is live on `app://` with hash-allowlisted boot scripts, `asset://`
+  enumerated instead of `bypassCSP`, a dev-only relaxed policy, and a `will-navigate`
+  guard. See `issues/01-csp-baseline.md`, commit `3aa5a6e8`.
+- `asset://` reading is still possible from the renderer (`connect-src asset:`) for the
+  Copy-image path; moving that read behind the host bridge is the follow-up that lets
+  the directive tighten to `'self'`.
+
+- Ingest is complete end to end: rules, classifier, media fetch, widget scheme.
+  Commits `746b0fe4`, `75f699f5`, `5dc2d5b4`, `33e53418`.
+- Media crate uses `ureq` (already in the workspace) rather than `reqwest`; the
+  pinning resolver is the reason it works, and gzip is decoded by us so the byte cap
+  counts decompressed bytes.
+- Widget ids are process-lifetime: bounded to 256 and scoped to the active vault.
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).

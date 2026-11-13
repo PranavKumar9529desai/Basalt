@@ -1,7 +1,7 @@
 # 05 — Lane classifier
 
 **Type:** task
-**Status:** open
+**Status:** claimed
 **Blocked by:** 03
 
 ## Question
@@ -32,3 +32,15 @@ influences rules, never the lane decision.
   additionally capped (see ticket 07). Classification must be O(n) and must not
   parse twice.
 - A pasted body at top-of-note is a test case (frontmatter synthesis, embed spoofing).
+
+## Answer
+
+Single O(n), quote-aware tag scan (`classify.rs`), precedence: executable markup or
+document wrapper → `WidgetAsset`; svg root → `SvgAsset`; no tags or only
+Markdown-expressible tags → `Markdown`; static-but-unexpressible under
+`INLINE_HTML_MAX_BYTES` (16 KiB) → `InlineHtml`; anything else → `WidgetAsset`.
+
+`STATIC_TAGS` is documented as a routing heuristic, never a boundary (DOMPurify owns
+that). Attribute values containing `<script>` cannot fool the scan. 36 unit tests
+cover the size boundary, svg-with-script, fragment-with-script, document wrapper and
+the attribute case. Commit `75f699f5`.

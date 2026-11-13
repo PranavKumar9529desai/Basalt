@@ -1,7 +1,7 @@
 # 10 — `widget://` scheme and sandboxed embed contract
 
 **Type:** task
-**Status:** open
+**Status:** claimed
 **Blocked by:** 16
 
 ## Question
@@ -53,3 +53,19 @@ model to copy.
 - The OOPIF question is answered by measurement (does `widget://` get its own
   renderer process) and the result is recorded; if not isolated, the accepted
   availability risk is written down.
+
+## Answer
+
+`apps/desktop/src/main/widgetScheme.ts`: `mintWidget` validates a vault-relative
+`.html` (extension, NUL, absolute/drive path, `..` segment, `lstat` symlink,
+canonical-prefix escape, 5 MiB cap) and returns a random id; the handler serves only
+`/index.html` for a known id, re-checks the file at serve time, and streams it with
+constant MIME + CSP. `guardWidgetNavigation` cancels every subframe navigation that is
+not a minted widget id and hands `http(s)` to the system browser.
+
+**Two gaps closed during merge:** the id map is bounded (256, oldest evicted) instead
+of growing for the process lifetime; and an id stops serving once its vault is no
+longer the active one, so a widget minted in vault A cannot render after switching to
+vault B.
+
+15 vitest cases, tsc clean, oxlint clean. Commit `33e53418`.

@@ -1,7 +1,7 @@
 # 01 — Renderer CSP baseline
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** none
 
 ## Question
@@ -40,3 +40,26 @@ leaves, PDF asset leaf); `style-src` needs `'unsafe-inline'` (CM6 injects styles
   the `img-src` decision (no `https:` plus an explicit load affordance, vs accepting
   render-time egress) is part of this ticket's done-when.
 - Dev/prod split must be explicit: dev needs `ws:`/inline for HMR, prod must not.
+
+## Answer
+
+Renderer now loads from `app://app/index.html` (standard+secure, `corsEnabled:false`,
+no `bypassCSP`); the handler attaches the production CSP and allowlists the inline
+boot seed by sha256 computed from the served bytes. `asset://` lost `bypassCSP` and is
+enumerated in `img-src`/`media-src`/`frame-src`/`connect-src`. Dev gets a separate,
+relaxed policy scoped to the Vite origin only. `will-navigate` mirrors
+`setWindowOpenHandler`: own origin allowed, `http(s)` to the system browser, rest
+cancelled.
+
+Runtime evidence (Electron 45, real dist/renderer, probe bundle over the real
+modules): page loads at `app://app/index.html` with the header and zero CSP
+violations; `..%2F`, absolute-path, `//etc/passwd` and symlink requests all 403 with
+no leaked bytes; `location.href='file:///etc/passwd'` does not navigate; dev policy
+does not leak onto `app://`.
+
+Open follow-ups: packaged build (`dist/main` stale) needs a real `build:debug:quick`
+run; prod `img-src` intentionally has no `https:`, so remote-image rendering needs the
+explicit load affordance owned by tickets 09/13; `connect-src asset:` is retained for
+the Copy-image fetch and should be dropped once that read moves behind the host bridge.
+
+Commit `3aa5a6e8`.

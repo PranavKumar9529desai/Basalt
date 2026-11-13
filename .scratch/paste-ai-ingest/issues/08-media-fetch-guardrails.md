@@ -38,3 +38,15 @@ the ADR-084 sniffer); SVG stored but tagged script-untrusted; 5s connect / 15s w
   current 30 x 15s budget allows a multi-minute worst case.
 - State the invariant: `svg` stays `AssetKind::Image` and is only ever rendered via
   `<img>`; it must never be served to an iframe surface.
+
+## Answer
+
+`crates/basalt-media` on `ureq` (already in the workspace) with rustls, gzip disabled
+so decompression happens under our own byte counter. All ten gates implemented:
+`PinnedResolver` refuses any `host:port` this crate did not validate, so a second
+lookup cannot rebind; `max_redirects(0)` plus a manual loop re-running gates 1-4 per
+hop; `MultiGzDecoder` + `read_capped` for the 10 MiB decompressed cap; IPv4-mapped
+IPv6 canonicalised before the range checks; `allow_loopback` is `pub(crate)` and only
+reachable from the `#[cfg(test)]` seam.
+
+40 tests against a loopback fixture server; clippy `-D warnings` clean. Commit `5dc2d5b4`.
