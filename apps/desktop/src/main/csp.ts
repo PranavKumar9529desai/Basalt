@@ -7,9 +7,12 @@ import type { Session } from 'electron';
  *
  * Directive rationale:
  * - `default-src 'none'` — deny by default; every allowed source is enumerated.
- * - `script-src 'self'` — the bundle is the only script source. The boot seed
- *   `<script>` in `index.html` is inline, so the handler appends its sha256 to
- *   this directive instead of widening it to `'unsafe-inline'`.
+ * - `script-src 'self' 'wasm-unsafe-eval'` — the bundle is the only script
+ *   source. `'wasm-unsafe-eval'` is required because the graph simulator and the
+ *   frontmatter parser are WebAssembly modules compiled in the renderer; without
+ *   it Chromium refuses `WebAssembly.compile`. It permits WASM only, not `eval`.
+ *   The boot seed `<script>` in `index.html` is inline, so the handler appends its
+ *   sha256 to this directive instead of widening it to `'unsafe-inline'`.
  * - `style-src 'self' 'unsafe-inline'` — CM6/mermaid/KaTeX inject `<style>`
  *   at runtime; a nonce would have to be threaded through every package.
  * - `img-src 'self' asset: data: blob:` — vault media over `asset://`, plus
@@ -27,7 +30,7 @@ import type { Session } from 'electron';
  */
 const PROD_DIRECTIVES = [
   "default-src 'none'",
-  "script-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' asset: data: blob:",
   "media-src asset: blob:",
@@ -53,7 +56,9 @@ const PROD_DIRECTIVES = [
 export function prodCsp(inlineScriptHashes: readonly string[] = []): string {
   const hashes = inlineScriptHashes.map((hash) => ` 'sha256-${hash}'`).join('');
   return PROD_DIRECTIVES.map((directive) =>
-    directive === "script-src 'self'" ? `script-src 'self'${hashes}` : directive,
+    directive === "script-src 'self' 'wasm-unsafe-eval'"
+      ? `script-src 'self' 'wasm-unsafe-eval'${hashes}`
+      : directive,
   ).join('; ');
 }
 
