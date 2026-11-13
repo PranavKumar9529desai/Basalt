@@ -131,6 +131,18 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   truncated to zero bytes mid-write. Ref restored to `2acc8ec9`, commit re-created;
   the worktree content was intact throughout.
 
+- Review loop run as the user asked: `code-review` (Standards + Spec) and
+  `ponytail-review`, after the security and structural passes. Nine fixes landed in
+  `26acaf71`: the asset lanes finally materialize as files, the tree classifier's
+  missing 16 KiB cap, alt text preserved on materialized images, math state across
+  inline elements, the 0-byte reservation on a failed write, duplicate
+  classification, banner/ticket/TODO comments, BMP sniffing unified, and embed
+  rewrites scoped to the pasted note. ADR-105/106 corrected in `408328d9`.
+- Rejected with reason: vendor data files (no captured defect justifies them;
+  `tests/vendor_shapes.rs` pins the shapes), citations-to-footnotes (a `[^1]` without
+  a definition renders literally), and the string scanner (kept as the parse-failure
+  fallback).
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).
