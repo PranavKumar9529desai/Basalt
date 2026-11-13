@@ -73,16 +73,22 @@
     "gutterGap": "8px"
   },
   "graph": {
-    "background": "var(--sat-editor-background)",
-    "node": "var(--sat-text-muted)",
-    "nodeFocused": "var(--sat-accent-primary)",
-    "tag": "var(--sat-state-success)",
-    "attachment": "var(--sat-state-warning)",
-    "unresolved": "var(--sat-text-faint)",
-    "edge": "var(--sat-layout-border)",
-    "label": "var(--sat-text-primary)",
-    "hoverFill": "var(--sat-accent-primary)",
-    "hoverRing": "var(--sat-graph-node-focused)"
+    "background": "{editor.background}",
+    "node": "{text.muted}",
+    "nodeFocused": "{accent.fill}",
+    "tag": "{accent.fill}",
+    "edge": "{text.faint}",
+    "label": "{text.primary}",
+    "hoverFill": "{accent.fill}",
+    "hoverRing": "{text.inverse}",
+    "series": {
+      "1": "{accent.blue}",
+      "2": "{accent.cyan}",
+      "3": "{accent.green}",
+      "4": "{accent.yellow}",
+      "5": "{accent.purple}",
+      "6": "{accent.red}"
+    }
   },
   "excalidraw": {
     "primary": "{accent.primary}",

@@ -136,6 +136,15 @@ three-valued logic).
 **graph**: The note-link network; `basalt-graph` compute + WebGL2 renderer
 (ADR-014/044).
 
+**graph node type**: The glyph a graph node draws — note/tag (disc), folder
+(rounded square), attachment (diamond), unresolved (ring). Type is a silhouette,
+never a hue (ADR-098); `nodeTypeOf` is the single priority shared by colour and
+shape.
+
+**graph series**: The six derived categorical hues (`graph.series-1…6`) used by
+the tag/folder/cluster colour modes, all solved to one APCA floor. _Avoid_:
+palette, colors (they are not status roles).
+
 **canvas**: A JSON-Canvas-1.0 spatial note (ADR-028); `basalt-canvas`.
 _Avoid_: viewport (retired primitive).
 

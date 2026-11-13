@@ -74,6 +74,20 @@ export const CHROMA = {
   envelopeMean: { light: 0.6, dark: 0.7 },
 } as const;
 
+/**
+ * Categorical graph series (tag/folder/cluster colour modes).
+ *
+ * Six evenly spaced hues, every one solved to the same APCA floor on the canvas,
+ * so a bucket is identified by hue alone and no bucket is visually heavier than
+ * another. Offsets start 30° off the seed hue: the series never lands on the
+ * accent, which is reserved for tags, focus, and hover.
+ */
+export const SERIES = {
+  offsets: [30, 90, 150, 210, 270, 330],
+  chroma: 0.11,
+  minimum: 55,
+} as const;
+
 /** Canonical hues for roles whose meaning depends on the hue staying put. */
 export const ROLE_HUE = {
   success: 148,

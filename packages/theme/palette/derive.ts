@@ -8,7 +8,7 @@
  * graph nodes) are not emitted at all — they inherit through the var() chain.
  */
 import { contrast } from "../color";
-import { CHROMA, LADDER, ROLE_HUE, type Ladder } from "./ladder";
+import { CHROMA, LADDER, ROLE_HUE, SERIES, type Ladder } from "./ladder";
 import { chromaEnvelope, lchToHex } from "./oklch";
 
 export interface Seed {
@@ -107,6 +107,29 @@ export function deriveOverrides(
   const chromatic = (roleHue: number) =>
     chromaticAt(mode, roleHue, CHROMA.state, mode === "light" ? 0.5 : 0.74, canvas, 55);
 
+  // Graph ink: a ladder step from the canvas toward muted text, which keeps the
+  // theme hue and the text ramp's predictable contrast. APCA is asymmetric by
+  // polarity, so the dark canvas needs the larger step to land on the same
+  // visible weight as the light one. The series is categorical identity for the
+  // optional tag/folder/cluster modes — never a status colour.
+  const graphEdge = ink(
+    hue,
+    ladder.canvas + (ladder.tMuted - ladder.canvas) * (mode === "light" ? 0.3 : 0.5),
+  );
+  const graphSeries = Object.fromEntries(
+    SERIES.offsets.map((offset, index) => [
+      `graph.series.${index + 1}`,
+      chromaticAt(
+        mode,
+        (hue + offset) % 360,
+        SERIES.chroma,
+        mode === "light" ? 0.5 : 0.74,
+        canvas,
+        SERIES.minimum,
+      ),
+    ]),
+  ) as Record<string, string>;
+
   const comment = ink(hue, ladder.tMuted);
   // Syntax hues keep their relative distances but rotate with the theme, so a
   // warm theme reads warm and a cool theme reads cool. Without the rotation every
@@ -159,6 +182,8 @@ export function deriveOverrides(
     "state.info": state(ROLE_HUE.info),
     "layout.border": border,
     "layout.divider": divider,
+    "graph.edge": graphEdge,
+    ...graphSeries,
     "editor.codeBg": codeBg,
     "editor.codeMuted": comment,
     "editor.inlineBg": raised,

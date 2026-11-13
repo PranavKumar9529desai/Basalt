@@ -59,6 +59,9 @@ const SYNTAX_ON_CODE = [
   "operator",
 ].map((role) => `syntax.${role}`);
 
+/** Categorical graph fills; every bucket must clear the same canvas floor. */
+const GRAPH_SERIES = Array.from({ length: 6 }, (_, i) => `graph.series.${i + 1}`);
+
 export const CONTRAST_PAIRS: ContrastPair[] = [
   { id: "text.primary/surface.1", fg: "text.primary", bg: "surface.1", minimum: 75, preferred: 90 },
   { id: "text.primary/surface.2", fg: "text.primary", bg: "surface.2", minimum: 75, preferred: 90 },
@@ -98,6 +101,23 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     bg: "surface.1",
     minimum: 30,
     preferred: 60,
+  })),
+  // Graph ink. Node/label ink aliases text roles and keeps their floors; tag
+  // and hover fills are large non-text graphics, so they use APCA's 35 Lc
+  // graphic band (stricter than the 30 state-badge floor). Edges are 1px
+  // lines, gated only as a regression ratchet against the ink they replace.
+  { id: "graph.node/editor.background", fg: "graph.node", bg: "editor.background", minimum: 55, preferred: 70 },
+  { id: "graph.tag/editor.background", fg: "graph.tag", bg: "editor.background", minimum: 35, preferred: 45 },
+  { id: "graph.edge/editor.background", fg: "graph.edge", bg: "editor.background", minimum: 18, preferred: 25 },
+  // The hovered glyph is accent-filled with a rim; the rim must separate from
+  // that fill or the ring is invisible.
+  { id: "graph.hoverRing/graph.hoverFill", fg: "graph.hoverRing", bg: "graph.hoverFill", minimum: 35, preferred: 45 },
+  ...GRAPH_SERIES.map((fg) => ({
+    id: `${fg}/editor.background`,
+    fg,
+    bg: "editor.background",
+    minimum: 55,
+    preferred: 70,
   })),
 ];
 

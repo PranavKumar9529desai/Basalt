@@ -1,5 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { readThemeColors } from "./themeColors";
+import {
+  buildColorArray,
+  buildNodeTypes,
+  FALLBACK_COLORS,
+  NODE_TYPE,
+  nodeTypeOf,
+  readThemeColors,
+  type ColorContext,
+} from "./themeColors";
+
+function context(overrides: Partial<ColorContext> = {}): ColorContext {
+  return {
+    colors: FALLBACK_COLORS,
+    mode: "single",
+    isTag: [false],
+    isFolder: [false],
+    isUnresolved: [false],
+    paths: ["note.md"],
+    attach: [false],
+    cluster: new Uint32Array(1),
+    clusterCount: 1,
+    tags: [[]],
+    ...overrides,
+  };
+}
 
 describe("themeColors resolution", () => {
   it("resolves visible non-black edge colors even in blank DOM environment", () => {
@@ -50,5 +74,63 @@ describe("themeColors resolution", () => {
       globalThis.document = origDoc;
       globalThis.getComputedStyle = origGcs;
     }
+  });
+});
+
+describe("graph encoding", () => {
+  it("assigns one glyph per node with tag winning every tie", () => {
+    const ctx = context({
+      isTag: [true],
+      isFolder: [true],
+      isUnresolved: [true],
+      attach: [true],
+    });
+    expect(nodeTypeOf(0, ctx)).toBe(NODE_TYPE.tag);
+    expect(nodeTypeOf(0, context({ isFolder: [true], isUnresolved: [true] }))).toBe(
+      NODE_TYPE.unresolved,
+    );
+    expect(nodeTypeOf(0, context({ isFolder: [true], attach: [true] }))).toBe(
+      NODE_TYPE.attachment,
+    );
+    expect(nodeTypeOf(0, context({ isFolder: [true] }))).toBe(NODE_TYPE.folder);
+    expect(nodeTypeOf(0, context())).toBe(NODE_TYPE.note);
+  });
+
+  it("maps types for the drawn subset in order", () => {
+    const types = buildNodeTypes([0, 1, 2], {
+      ...context(),
+      isTag: [false, true, false],
+      isFolder: [false, false, true],
+    });
+    expect([...types]).toEqual([NODE_TYPE.note, NODE_TYPE.tag, NODE_TYPE.folder]);
+  });
+
+  it("keeps non-tag glyphs on the node ink in single mode", () => {
+    for (const flags of [
+      {},
+      { isFolder: [true] },
+      { attach: [true] },
+      { isUnresolved: [true] },
+    ]) {
+      const color = buildColorArray([0], context(flags));
+      expect(color[0]).toBeCloseTo(FALLBACK_COLORS.note[0], 5);
+      expect(color[1]).toBeCloseTo(FALLBACK_COLORS.note[1], 5);
+      expect(color[2]).toBeCloseTo(FALLBACK_COLORS.note[2], 5);
+    }
+  });
+
+  it("uses the tag accent and the categorical series where colour carries identity", () => {
+    const tag = buildColorArray([0], context({ isTag: [true] }));
+    expect(tag[0]).toBeCloseTo(FALLBACK_COLORS.tag[0], 5);
+    expect(tag[1]).toBeCloseTo(FALLBACK_COLORS.tag[1], 5);
+    expect(tag[2]).toBeCloseTo(FALLBACK_COLORS.tag[2], 5);
+
+    const cluster = buildColorArray([0], {
+      ...context({ cluster: new Uint32Array([1]), clusterCount: 2 }),
+      mode: "cluster",
+    });
+    expect(cluster[0]).toBeCloseTo(FALLBACK_COLORS.series[1][0], 5);
+    expect(cluster[1]).toBeCloseTo(FALLBACK_COLORS.series[1][1], 5);
+    expect(cluster[2]).toBeCloseTo(FALLBACK_COLORS.series[1][2], 5);
   });
 });
