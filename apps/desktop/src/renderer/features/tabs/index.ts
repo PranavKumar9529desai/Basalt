@@ -18,6 +18,7 @@ export { DockRecentFiles } from "./components/DockRecentFiles";
 
 export type {
   TabModel,
+  LeafNode,
   PaneId,
   DockGroupState,
   DockTabState,

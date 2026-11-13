@@ -8,6 +8,7 @@
  *   bun scripts/bench/resource-report.ts --label idle --seconds 5
  *   bun scripts/bench/resource-report.ts --pid 1234 --label graph
  */
+import { connect, type Cdp } from "../agent/cdp";
 import { readdirSync, readFileSync } from "node:fs";
 
 type Proc = {
@@ -124,44 +125,16 @@ function cpuCores(): number[] {
       return v.reduce((a, b) => a + b, 0) - (v[3] ?? 0) - (v[4] ?? 0);
     });
 }
-type Cdp = {
-  send: (method: string, params?: object) => Promise<any>;
-  eval: (expression: string) => Promise<any>;
-  close: () => void;
-};
-async function connectCdp(port: number): Promise<Cdp | null> {
+/**
+ * Page-level attach: enables it, this script's long-task observer, and returns
+ * the shared client. The protocol client itself lives in `agent/cdp.ts`.
+ */
+async function attachPage(port: number): Promise<Cdp | null> {
+  const cdp = await connect({ port, waitMs: 1_000 }).catch(() => null);
+  if (!cdp) return null;
   try {
-    const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    if (!pages[0]) return null;
-    const ws = new WebSocket(pages[0].webSocketDebuggerUrl);
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error("CDP websocket failed"));
-    });
-    let id = 0;
-    const pending = new Map<number, (v: any) => void>();
-    ws.onmessage = (event) => {
-      const msg = JSON.parse(String(event.data));
-      if (msg.id && pending.has(msg.id)) {
-        pending.get(msg.id)!(msg);
-        pending.delete(msg.id);
-      }
-    };
-    const send = (method: string, params = {}) => {
-      const n = ++id;
-      ws.send(JSON.stringify({ id: n, method, params }));
-      return new Promise<any>((resolve) => pending.set(n, resolve));
-    };
-    const evalJs = async (expression: string) => {
-      const r = await send("Runtime.evaluate", {
-        expression,
-        awaitPromise: true,
-        returnByValue: true,
-      });
-      return r.result?.result?.value;
-    };
-    await send("Performance.enable");
-    await evalJs(`
+    await cdp.send("Performance.enable");
+    await cdp.evaluate(`
       (() => {
         window.__resourceLongTasks = { count: 0, total: 0 };
         window.__resourceObserver?.disconnect();
@@ -174,29 +147,23 @@ async function connectCdp(port: number): Promise<Cdp | null> {
         window.__resourceObserver.observe({ entryTypes: ["longtask"] });
       })()
     `);
-    return { send, eval: evalJs, close: () => ws.close() };
+    return cdp;
   } catch {
+    // Setup failed after the socket opened: close it or the process never exits.
+    cdp.close();
     return null;
   }
 }
+
+/** Per-process roles from the browser target (`SystemInfo.getProcessInfo`). */
 async function processKinds(port: number): Promise<Map<number, string>> {
   try {
-    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-    const ws = new WebSocket(version.webSocketDebuggerUrl);
-    await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error("CDP browser websocket failed"));
-    });
-    const result = await new Promise<any>((resolve) => {
-      ws.onmessage = (event) => resolve(JSON.parse(String(event.data)));
-      ws.send(JSON.stringify({ id: 1, method: "SystemInfo.getProcessInfo" }));
-    });
-    ws.close();
+    const browser = await connect({ port, kind: "browser", waitMs: 1_000 });
+    const result = await browser
+      .send<{ processInfo?: { id: number; type: string }[] }>("SystemInfo.getProcessInfo")
+      .finally(() => browser.close());
     return new Map(
-      (result.result?.processInfo ?? []).map((p: any) => [
-        p.id as number,
-        String(p.type),
-      ]),
+      (result?.processInfo ?? []).map((entry) => [entry.id, String(entry.type)]),
     );
   } catch {
     return new Map();
@@ -205,15 +172,17 @@ async function processKinds(port: number): Promise<Map<number, string>> {
 
 async function cdpMetrics(cdp: Cdp | null): Promise<Record<string, number>> {
   if (!cdp) return {};
-  const r = await cdp.send("Performance.getMetrics");
+  const r = await cdp.send<{ metrics?: { name: string; value: number }[] }>("Performance.getMetrics");
   const metrics = Object.fromEntries(
-    (r.result?.metrics ?? []).map((m: any) => [m.name, m.value]),
+    (r?.metrics ?? []).map((m: any) => [m.name, m.value]),
   );
-  const memory = await cdp.eval(
+  const memory = await cdp.evaluate<{ used: number; total: number } | null>(
     `performance.memory ? { used: performance.memory.usedJSHeapSize, total: performance.memory.totalJSHeapSize } : null`,
   );
-  const longTasks = await cdp.eval(`window.__resourceLongTasks ?? null`);
-  const dom = await cdp.eval(
+  const longTasks = await cdp.evaluate<{ count: number; total: number } | null>(
+    `window.__resourceLongTasks ?? null`,
+  );
+  const dom = await cdp.evaluate<{ lines: number; widgets: number }>(
     `({ lines: document.querySelectorAll(".cm-line").length, widgets: document.querySelectorAll(".cm-table-block,.cm-mermaid-container,.cm-callout-header").length })`,
   );
   return {
@@ -242,7 +211,7 @@ const opts: Options = {
   cdpPort: Number(arg("cdp") ?? 9222),
 };
 const root = opts.pid ?? findRoot();
-const cdp = await connectCdp(opts.cdpPort);
+const cdp = await attachPage(opts.cdpPort);
 const startCores = cpuCores();
 const first = tree(root);
 const beforeMetrics = await cdpMetrics(cdp);

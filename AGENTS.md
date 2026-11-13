@@ -273,6 +273,11 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
   `dev:editor-benchmark-isolation` (registered in
   `shared/commands/devBenchmarks.ts`; palette commands, not npm scripts),
   plus the `editorBenchmarkState.debug` phase timings.
+- **Inspecting the running app (agents):** use the agent tool layer
+  (`scripts/agent/README.md`) — `bun run agent:doctor`, then `agent:list` and
+  `agent:call <tool> '<json>'`. It reads the same stores the UI renders from and
+  answers most state questions in one call, without DOM dumps or hand-written
+  CDP scripts. Tools are dev/`VITE_BENCH=1` only.
 
 ---
 
@@ -280,6 +285,7 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
 
 ```bash
 bun run dev          # Electron dev harness: vite + main/preload build + window (repo root)
+bun run agent:doctor # Is the agent tool layer usable right now? (`agent:list`, `agent:call`)
 bun run lint         # Oxlint (repo root)
 bun run test         # Vitest, all projects (repo root)
 bun run lint:rust    # cargo clippy -D warnings && cargo test --workspace
@@ -381,6 +387,9 @@ Issues and specs live as GitHub issues in `github.com/PranavKumar9529desai/Basal
 
 Five canonical roles with default label strings: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
 
-### Domain docs
+### Running app tools
 
+`basalt-agent-tools` (`.agents/skills/basalt-agent-tools/SKILL.md`) — inspect or drive the running app over the agent tool layer instead of writing CDP scripts. Start with `bun run agent:doctor`.
+
+### Domain docs
 Single-context layout: the root `CONTEXT.md` is the full domain glossary; `CONVENTIONS.md` holds system-wide decisions and standards.

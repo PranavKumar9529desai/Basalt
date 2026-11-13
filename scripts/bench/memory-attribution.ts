@@ -19,6 +19,7 @@
  *     --curve --interval 1 --settle 60 --seconds 30 --post 60 \
  *     --bench all --wait-log '^\[index\] complete$'
  */
+import { connect, type Cdp } from "../agent/cdp";
 import {
   closeSync,
   mkdirSync,
@@ -303,81 +304,17 @@ async function waitForLog(
   throw new Error(`log pattern ${pattern} not seen in ${path}`);
 }
 
-async function waitForCdp(port: number, timeoutMs = 90_000): Promise<string> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const pages = (await (
-        await fetch(`http://127.0.0.1:${port}/json/list`)
-      ).json()) as { webSocketDebuggerUrl: string; type: string; url: string }[];
-      const page = pages.find((p) => p.type === "page" && p.webSocketDebuggerUrl);
-      if (page) return page.webSocketDebuggerUrl;
-    } catch {}
-    await sleep(300);
-  }
-  throw new Error(`CDP did not open on :${port}`);
-}
-
-type Cdp = {
-  ws: WebSocket;
-  opened: Promise<void>;
-  send: (method: string, params?: Record<string, unknown>) => Promise<unknown>;
-  evaluate: <T>(expression: string) => Promise<T | undefined>;
-};
-
-function connect(url: string): Cdp {
-  const ws = new WebSocket(url);
-  let nextId = 0;
-  const pending = new Map<
-    number,
-    { resolve: (value: unknown) => void; reject: (err: Error) => void }
-  >();
-  ws.onmessage = (event) => {
-    const msg = JSON.parse(String(event.data));
-    if (!msg.id) return;
-    const entry = pending.get(msg.id);
-    if (!entry) return;
-    pending.delete(msg.id);
-    if (msg.error) entry.reject(new Error(JSON.stringify(msg.error)));
-    else entry.resolve(msg.result);
-  };
-  const opened = new Promise<void>((resolve, reject) => {
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error("CDP websocket error"));
-  });
-  const send = (method: string, params: Record<string, unknown> = {}) =>
-    new Promise<unknown>((resolve, reject) => {
-      const id = ++nextId;
-      pending.set(id, { resolve, reject });
-      ws.send(JSON.stringify({ id, method, params }));
-    });
-  const evaluate = async <T>(expression: string): Promise<T | undefined> => {
-    const result = (await send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    })) as { result?: { value?: T } };
-    return result?.result?.value;
-  };
-  return { ws, opened, send, evaluate };
-}
-
 async function fetchProcessRoles(port: number): Promise<Map<number, string>> {
   const roles = new Map<number, string>();
   try {
-    const version = (await (
-      await fetch(`http://127.0.0.1:${port}/json/version`)
-    ).json()) as { webSocketDebuggerUrl?: string };
-    if (!version.webSocketDebuggerUrl) return roles;
-    const browser = connect(version.webSocketDebuggerUrl);
-    await browser.opened;
-    const info = (await browser.send("SystemInfo.getProcessInfo")) as {
+    const browser = await connect({ port, kind: "browser", waitMs: 1_000 });
+    const info = (await browser.send<{
       processInfo?: { type: string; id: number }[];
-    };
+    }>("SystemInfo.getProcessInfo")) ?? {};
     for (const p of info.processInfo ?? []) {
       roles.set(p.id, p.type === "GPU" ? "gpu" : p.type);
     }
-    browser.ws.close();
+    browser.close();
   } catch {
     // Chromium only exposes SystemInfo on recent builds; fall back to cmdline labels.
   }
@@ -541,9 +478,7 @@ async function main() {
   let cdp: Cdp | null = null;
   let failure: unknown = null;
   try {
-    const wsUrl = await waitForCdp(cli.port);
-    cdp = connect(wsUrl);
-    await cdp.opened;
+    cdp = await connect({ port: cli.port, waitMs: 90_000 });
 
     if (cli.waitLog) {
       console.log(`[memory] waiting for app log: /${cli.waitLog}/`);

@@ -52,6 +52,21 @@ class EditorControllerRegistry {
     this.controllers.forEach((controller, paneId) => fn(controller, paneId));
   }
 
+  /**
+   * Controller displaying `path`: the focused one if any, else the first pane
+   * holding it. Callers outside this module resolve a controller here instead of
+   * re-walking the map with their own preference order.
+   */
+  findByPath(path: string): EditorController | undefined {
+    let fallback: EditorController | undefined;
+    for (const controller of this.controllers.values()) {
+      if (controller.activeTab?.()?.path !== path) continue;
+      if (controller.getView?.()?.hasFocus) return controller;
+      fallback ??= controller;
+    }
+    return fallback;
+  }
+
   reloadPath(path: string): void {
     this.controllers.forEach((controller) => {
       controller.reloadTabContent(path);

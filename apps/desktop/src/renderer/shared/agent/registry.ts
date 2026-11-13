@@ -1,0 +1,149 @@
+/**
+ * The agent tool registry: one handle, six read-only tools.
+ *
+ * Installed only from the dev-gated dynamic import in `main.tsx`, so neither the
+ * install call nor the tool bodies are reachable from a release graph.
+ */
+import {
+  AGENT_REGISTRY_KEY,
+  AGENT_TOOLS,
+  AGENT_TOOL_SENTINEL,
+  type AgentToolSpec,
+} from "./catalog";
+import { appState, editorState, listTabs } from "./tools/workspace";
+import { paletteSearch, readNote, search } from "./tools/content";
+
+export interface AgentToolResult {
+  ok: boolean;
+  tool: string;
+  ms: number;
+  data?: unknown;
+  error?: string;
+}
+
+export interface AgentRegistry {
+  version: string;
+  build: "dev" | "bench";
+  /** True only when mutating tools exist AND the opt-in was set at boot. */
+  mutate: boolean;
+  list: () => AgentToolSpec[];
+  call: (name: string, args?: Record<string, unknown>) => Promise<AgentToolResult>;
+}
+
+export interface InstallOptions {
+  /** From `VITE_AGENT_MUTATE=1`. An accident guard, not an auth boundary. */
+  allowMutate?: boolean;
+}
+
+declare global {
+  interface Window {
+    __basaltAgent?: AgentRegistry;
+  }
+}
+
+type ToolImpl = (args: Record<string, unknown>) => unknown | Promise<unknown>;
+
+/**
+ * Implementations keyed by catalog name. Every entry delegates to an existing
+ * store, command or IPC endpoint — tools hold no business logic, so a tool can
+ * never disagree with the app it inspects.
+ */
+const IMPLEMENTATIONS: Record<string, ToolImpl> = {
+  app_state: () => appState(),
+  list_tabs: (args) => listTabs({ limit: numberArg(args, "limit") }),
+  editor_state: () => editorState(),
+  read_note: (args) => readNote(readNoteArgs(args)),
+  search: (args) => search({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+  palette_search: (args) =>
+    paletteSearch({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+};
+
+/** `Object.hasOwn` needs an ES2022 lib; the tsconfig targets older, so spell it out. */
+const hasOwn = (target: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(target, key);
+
+function stringArg(args: Record<string, unknown>, key: string): string {
+  const value = args[key];
+  return typeof value === "string" ? value : "";
+}
+
+function numberArg(args: Record<string, unknown>, key: string): number | undefined {
+  const value = args[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function readNoteArgs(args: Record<string, unknown>) {
+  return {
+    path: stringArg(args, "path"),
+    startLine: numberArg(args, "startLine"),
+    endLine: numberArg(args, "endLine"),
+  };
+}
+
+export function install(options: InstallOptions = {}): void {
+  // Vite re-evaluates modules on HMR; a second handle would shadow the live one.
+  if (window.__basaltAgent) return;
+
+  // A tool advertised in the catalog but missing here would be listed and then
+  // rejected as unknown — fail loudly at install instead of one call later.
+  const unimplemented = AGENT_TOOLS.filter((tool) => !hasOwn(IMPLEMENTATIONS, tool.name));
+  if (unimplemented.length > 0) {
+    throw new Error(
+      `agent tools missing implementations: ${unimplemented.map((tool) => tool.name).join(", ")}`,
+    );
+  }
+
+  const mutatingSpecs = AGENT_TOOLS.filter((tool) => tool.mutating);
+  const mutate = mutatingSpecs.length > 0 && options.allowMutate === true;
+
+  const registry: AgentRegistry = {
+    version: AGENT_TOOL_SENTINEL,
+    build: __VITE_BENCH__ ? "bench" : "dev",
+    mutate,
+    list: () => [...AGENT_TOOLS],
+    call: async (name, args) => {
+      const started = performance.now();
+      const elapsed = () => Math.round(performance.now() - started);
+      // `name in IMPLEMENTATIONS` would resolve prototype keys ("constructor").
+      const impl = hasOwn(IMPLEMENTATIONS, name) ? IMPLEMENTATIONS[name] : undefined;
+      if (!impl) {
+        return {
+          ok: false,
+          tool: name,
+          ms: 0,
+          error: `unknown tool "${name}"; tools: ${Object.keys(IMPLEMENTATIONS).join(", ")}`,
+        };
+      }
+      const spec = AGENT_TOOLS.find((tool) => tool.name === name);
+      if (spec?.mutating && !mutate) {
+        return {
+          ok: false,
+          tool: name,
+          ms: elapsed(),
+          error: `"${name}" mutates app state; start the app with VITE_AGENT_MUTATE=1 to enable it`,
+        };
+      }
+      try {
+        const data = await impl(args ?? {});
+        return { ok: true, tool: name, ms: elapsed(), data };
+      } catch (error) {
+        // A failed tool must never look like an empty result.
+        return {
+          ok: false,
+          tool: name,
+          ms: elapsed(),
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+  };
+
+  window[AGENT_REGISTRY_KEY] = registry;
+
+  // Without this an edited tool keeps its previous closure alive: the guard
+  // above then refuses to replace it and `agent:list` describes dead code.
+  // Dev only — `import.meta.hot` does not exist in builds.
+  import.meta.hot?.dispose(() => {
+    delete window[AGENT_REGISTRY_KEY];
+  });
+}

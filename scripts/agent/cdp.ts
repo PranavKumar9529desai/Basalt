@@ -1,0 +1,305 @@
+/**
+ * The one Chromium DevTools Protocol client for repo scripts: target selection,
+ * sends with timeout cleanup, evaluation with exceptions surfaced. Bun runtime.
+ */
+
+const DEFAULT_PORT = 9222;
+
+/** How long to keep polling `/json` for a target before giving up. */
+const DEFAULT_WAIT_MS = 15_000;
+/** Per-send protocol timeout. */
+const DEFAULT_SEND_TIMEOUT_MS = 15_000;
+
+export interface CdpTarget {
+  id: string;
+  type: string;
+  url: string;
+  webSocketDebuggerUrl: string;
+}
+
+export interface ConnectOptions {
+  /** Devtools port. Defaults to `BASALT_CDP_PORT` then 9222. */
+  port?: number;
+  /**
+   * `page` attaches to the renderer; `browser` attaches to the browser target
+   * from `/json/version`, which is required for `SystemInfo.*`, `HeapProfiler.*`
+   * and anything else that is not frame-scoped.
+   */
+  kind?: "page" | "browser";
+  /** Keep only targets whose URL contains this substring. */
+  urlIncludes?: string;
+  /** Poll `/json` until a target appears. 0 disables the wait. */
+  waitMs?: number;
+}
+
+export interface EvaluateOptions {
+  awaitPromise?: boolean;
+  returnByValue?: boolean;
+  /** Milliseconds before the send times out. */
+  timeoutMs?: number;
+}
+
+export interface Cdp {
+  readonly port: number;
+  readonly target: CdpTarget;
+  readonly ws: WebSocket;
+  /** Send and resolve the protocol `result`. Rejects on protocol error or timeout. */
+  send<T = unknown>(
+    method: string,
+    params?: Record<string, unknown>,
+    timeoutMs?: number,
+  ): Promise<T>;
+  /** `Runtime.evaluate` by value. Rejects when the renderer threw. */
+  evaluate<T = unknown>(
+    expression: string,
+    options?: EvaluateOptions,
+  ): Promise<T>;
+  /** Subscribe to a protocol event (`method`). Returns an unsubscribe function. */
+  on(method: string, handler: (params: Record<string, unknown>) => void): () => void;
+  /** Close the socket; pending sends reject with `CDP socket closed`. */
+  close(): void;
+}
+
+function sleep(ms: number): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setTimeout(resolve, ms);
+  return promise;
+}
+
+async function fetchJson<T>(url: string, timeoutMs: number): Promise<T | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isUsableTarget(value: unknown): value is CdpTarget {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.webSocketDebuggerUrl === "string" &&
+    candidate.webSocketDebuggerUrl.length > 0 &&
+    typeof candidate.type === "string"
+  );
+}
+
+/** Renderer target selection. Devtools fronts are never the app. */
+function pickPage(targets: unknown[], urlIncludes?: string): CdpTarget | null {
+  const candidates = targets.filter(isUsableTarget).filter((target) => {
+    if (target.type !== "page") return false;
+    const url = typeof target.url === "string" ? target.url : "";
+    if (url.startsWith("devtools://")) return false;
+    return urlIncludes === undefined || url.includes(urlIncludes);
+  });
+  const first = candidates[0];
+  if (!first) return null;
+  return {
+    id: String(first.id ?? ""),
+    type: first.type,
+    url: String(first.url ?? ""),
+    webSocketDebuggerUrl: first.webSocketDebuggerUrl,
+  };
+}
+
+async function resolveTarget(options: ConnectOptions & { port: number }): Promise<CdpTarget> {
+  const { port } = options;
+  const kind = options.kind ?? "page";
+  const waitMs = options.waitMs ?? DEFAULT_WAIT_MS;
+  const deadline = Date.now() + waitMs;
+  const endpoint = `http://127.0.0.1:${port}`;
+
+  for (;;) {
+    if (kind === "browser") {
+      const version = await fetchJson<Record<string, unknown>>(
+        `${endpoint}/json/version`,
+        1_000,
+      );
+      const socketUrl = version?.webSocketDebuggerUrl;
+      if (typeof socketUrl === "string" && socketUrl.length > 0) {
+        return {
+          id: "browser",
+          type: "browser",
+          url: String(version?.Browser ?? ""),
+          webSocketDebuggerUrl: socketUrl,
+        };
+      }
+    } else {
+      const list = await fetchJson<unknown[]>(`${endpoint}/json/list`, 1_000);
+      const target = Array.isArray(list)
+        ? pickPage(list, options.urlIncludes)
+        : null;
+      if (target) return target;
+    }
+    if (Date.now() >= deadline) break;
+    await sleep(250);
+  }
+
+  throw new Error(
+    `No CDP ${kind} target on ${endpoint} — start the app with CDP enabled ` +
+      `(bun run dev opens ${DEFAULT_PORT}; BASALT_CDP_PORT overrides)`,
+  );
+}
+
+interface PendingSend {
+  resolve: (message: Record<string, unknown>) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+export async function connect(options: ConnectOptions = {}): Promise<Cdp> {
+  const port = options.port ?? Number(process.env.BASALT_CDP_PORT ?? DEFAULT_PORT);
+  const target = await resolveTarget({ ...options, port });
+
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  const pending = new Map<number, PendingSend>();
+  const listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>();
+  let nextId = 0;
+  let closed = false;
+
+  ws.onmessage = (event: MessageEvent) => {
+    let message: Record<string, unknown>;
+    try {
+      message = JSON.parse(String(event.data)) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    const id = message.id;
+    if (typeof id === "number") {
+      const entry = pending.get(id);
+      if (!entry) return;
+      // Clear the timer and drop the entry on every reply, success or error:
+      // leaving either behind is what kept the old clients' processes alive.
+      pending.delete(id);
+      clearTimeout(entry.timer);
+      entry.resolve(message);
+      return;
+    }
+    const method = message.method;
+    if (typeof method !== "string") return;
+    const handlers = listeners.get(method);
+    if (!handlers) return;
+    const params = (message.params ?? {}) as Record<string, unknown>;
+    for (const handler of handlers) handler(params);
+  };
+
+  const opened = Promise.withResolvers<void>();
+  ws.onopen = () => opened.resolve();
+  ws.onerror = () => opened.reject(new Error(`CDP websocket failed for ${target.url}`));
+  await opened.promise;
+
+  const failAll = (reason: string) => {
+    for (const [id, entry] of pending) {
+      pending.delete(id);
+      clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+    }
+  };
+
+  ws.onclose = () => {
+    closed = true;
+    failAll("CDP socket closed");
+  };
+  ws.onerror = () => failAll("CDP socket error");
+
+  const sendRaw = (
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs = DEFAULT_SEND_TIMEOUT_MS,
+  ): Promise<Record<string, unknown>> => {
+    if (closed) return Promise.reject(new Error("CDP socket closed"));
+    const id = ++nextId;
+    const { promise, resolve, reject } = Promise.withResolvers<Record<string, unknown>>();
+    const timer = setTimeout(() => {
+      if (!pending.delete(id)) return;
+      reject(new Error(`CDP timeout: ${method} (${timeoutMs}ms)`));
+    }, timeoutMs);
+    pending.set(id, { resolve, reject, timer });
+    try {
+      ws.send(JSON.stringify({ id, method, params }));
+    } catch (error) {
+      pending.delete(id);
+      clearTimeout(timer);
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    return promise;
+  };
+
+  const send: Cdp["send"] = async <T = unknown>(
+    method: string,
+    params: Record<string, unknown> = {},
+    timeoutMs?: number,
+  ): Promise<T> => {
+    const message = await sendRaw(method, params, timeoutMs);
+    const error = message.error;
+    if (typeof error === "object" && error !== null) {
+      const detail = error as Record<string, unknown>;
+      throw new Error(
+        `CDP error on ${method}: ${String(detail.message ?? JSON.stringify(detail))}`,
+      );
+    }
+    return message.result as T;
+  };
+
+  const evaluate: Cdp["evaluate"] = async <T = unknown>(
+    expression: string,
+    evaluateOptions: EvaluateOptions = {},
+  ): Promise<T> => {
+    const result = await send<{
+      result?: { value?: T };
+      exceptionDetails?: { exception?: { description?: string }; text?: string };
+    }>(
+      "Runtime.evaluate",
+      {
+        expression,
+        awaitPromise: evaluateOptions.awaitPromise ?? true,
+        returnByValue: evaluateOptions.returnByValue ?? true,
+      },
+      evaluateOptions.timeoutMs,
+    );
+    const thrown = result?.exceptionDetails;
+    if (thrown) {
+      // A thrown expression must never look like an empty result: that is how
+      // "undefined" reads as "no bug" to whoever parses this output.
+      const description = thrown.exception?.description ?? thrown.text ?? "unknown error";
+      throw new Error(`Renderer evaluation failed: ${description}`);
+    }
+    return result?.result?.value as T;
+  };
+
+  const on: Cdp["on"] = (method, handler) => {
+    const set = listeners.get(method) ?? new Set();
+    set.add(handler);
+    listeners.set(method, set);
+    return () => {
+      set.delete(handler);
+      if (set.size === 0) listeners.delete(method);
+    };
+  };
+
+  return {
+    port,
+    target,
+    ws,
+    send,
+    evaluate,
+    on,
+    close: () => {
+      if (closed) return;
+      closed = true;
+      failAll("CDP socket closed");
+      ws.close();
+    },
+  };
+}
+
+/** Read the port the app is actually listening on, for diagnostics. */
+export function resolvePort(port?: number): number {
+  return port ?? Number(process.env.BASALT_CDP_PORT ?? DEFAULT_PORT);
+}

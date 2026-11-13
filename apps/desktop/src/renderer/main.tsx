@@ -68,6 +68,21 @@ console.log(
   `[boot] bundle fetch+eval: ${(performance.now() - basaltStart).toFixed(1)} ms (splash visible since nav start)`,
 );
 
+// Agent tool layer (scripts/agent): installed for dev and bench builds only.
+// The import MUST stay dynamic — a static import keeps the tool modules
+// reachable in a production graph, and the gate would then skip only the call
+// while shipping every tool body. Never re-export this from `shared/index.ts`.
+if (import.meta.env.DEV || __VITE_BENCH__) {
+  void import("./shared/agent")
+    .then((agent) =>
+      agent.install({ allowMutate: import.meta.env.VITE_AGENT_MUTATE === "1" }),
+    )
+    .catch((error: unknown) => {
+      // Silent failure would make `agent:doctor` blame the build instead.
+      console.error("[agent] tool layer failed to install:", error);
+    });
+}
+
 import { routeTree } from "./routeTree.gen";
 import {
   registerRouterInvalidator,

@@ -21,6 +21,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { connect } from "./agent/cdp";
 
 const DEFAULT_EXPECTED = path.resolve(
   import.meta.dirname,
@@ -38,61 +39,6 @@ function arg(name, fallback) {
 const port = Number(arg("port", process.env.BASALT_CDP_PORT ?? 9222));
 const expectedPath = String(arg("expected", DEFAULT_EXPECTED));
 const update = Boolean(arg("update", false));
-
-async function connect() {
-  const response = await fetch(`http://127.0.0.1:${port}/json`).catch(() => null);
-  if (!response?.ok) {
-    throw new Error(
-      `No CDP endpoint on http://127.0.0.1:${port}/json — start the app with --remote-debugging-port=${port}`,
-    );
-  }
-  const targets = await response.json();
-  const page = targets.find((target) => target.type === "page");
-  if (!page) throw new Error("CDP has no page target");
-
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  const pending = new Map();
-  let nextId = 0;
-  socket.onmessage = (event) => {
-    const message = JSON.parse(String(event.data));
-    const resolve = pending.get(message.id);
-    if (resolve) {
-      pending.delete(message.id);
-      resolve(message);
-    }
-  };
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = () => reject(new Error("CDP socket failed"));
-  });
-
-  const send = (method, params = {}, timeoutMs = 15000) => {
-    const id = ++nextId;
-    socket.send(JSON.stringify({ id, method, params }));
-    return Promise.race([
-      new Promise((resolve) => pending.set(id, resolve)),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error(`CDP timeout: ${method}`)), timeoutMs),
-      ),
-    ]);
-  };
-
-  const evaluate = async (expression) => {
-    const reply = await send("Runtime.evaluate", {
-      expression,
-      returnByValue: true,
-      awaitPromise: true,
-    });
-    if (reply.result?.exceptionDetails) {
-      throw new Error(
-        `Renderer evaluation failed: ${reply.result.exceptionDetails.text}`,
-      );
-    }
-    return reply.result?.result?.value;
-  };
-
-  return { socket, evaluate };
-}
 
 /** The probe — keep this free of vault-dependent state where possible. */
 const PROBE = String.raw`(() => {
@@ -279,9 +225,13 @@ function compare(actual, expected) {
   return { failures, lines };
 }
 
-const { socket, evaluate } = await connect();
-const actual = await evaluate(PROBE);
-socket.close();
+const cdp = await connect({ port, waitMs: 15_000 });
+let actual;
+try {
+  actual = await cdp.evaluate(PROBE);
+} finally {
+  cdp.close();
+}
 
 if (update) {
   writeFileSync(expectedPath, `${JSON.stringify(actual, null, 2)}\n`);

@@ -14,6 +14,7 @@
  *
  * Requires the renderer dev server (bun run dev starts it on :1425).
  */
+import { connect } from "./agent/cdp";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,7 +29,6 @@ const DEV_URL = process.env.VITE_DEV_SERVER_URL ?? "http://127.0.0.1:1425";
 const CDP_PORT = Number(process.env.THEME_MATRIX_PORT ?? 9227);
 const VIEWPORT = { width: Number(process.env.THEME_MATRIX_WIDTH ?? 1100), height: 660 };
 const SCRATCH = path.join(os.tmpdir(), "basalt-theme-matrix");
-const CAPTURE_TIMEOUT_MS = 12_000;
 
 const args = new Set(process.argv.slice(2));
 const check = args.has("--check");
@@ -96,84 +96,46 @@ function prepareScratchVault() {
   return vault;
 }
 
-/** Minimal CDP client: evaluate + capture, no dependencies. */
-async function connect() {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    try {
-      const targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const page = targets.find((t) => t.type === "page");
-      if (page) {
-        const ws = new WebSocket(page.webSocketDebuggerUrl);
-        await new Promise((resolve, reject) => {
-          ws.onopen = resolve;
-          ws.onerror = reject;
-        });
-        let id = 0;
-        const pending = new Map();
-        const frameWaiters = [];
-        let framesSeen = 0;
-        let latestFrame = null;
-        ws.onmessage = (event) => {
-          const message = JSON.parse(String(event.data));
-          if (message.id) {
-            pending.get(message.id)?.(message);
-            pending.delete(message.id);
-            return;
-          }
-          if (message.method === "Page.screencastFrame") {
-            framesSeen += 1;
-            latestFrame = message.params;
-            // Screencast stalls without an ack per frame.
-            ws.send(
-              JSON.stringify({
-                id: ++id,
-                method: "Page.screencastFrameAck",
-                params: { sessionId: message.params.sessionId },
-              }),
-            );
-            const waiter = frameWaiters.shift();
-            if (waiter) waiter(message.params);
-          }
-        };
-        const send = (method, params = {}) =>
-          new Promise((resolve, reject) => {
-            const messageId = ++id;
-            const timer = setTimeout(() => {
-              pending.delete(messageId);
-              reject(new Error(`${method} timed out`));
-            }, CAPTURE_TIMEOUT_MS);
-            pending.set(messageId, (message) => {
-              clearTimeout(timer);
-              resolve(message);
-            });
-            ws.send(JSON.stringify({ id: messageId, method, params }));
-          });
-        /**
-         * The newest painted frame. Waits for one that arrives after `after`
-         * frames; if the stream already moved past that mark, returns what it
-         * has instead of resolving empty.
-         */
-        const nextFrame = (after, timeoutMs = 6000) =>
-          new Promise((resolve) => {
-            if (framesSeen > after && latestFrame) {
-              resolve(latestFrame);
-              return;
-            }
-            const timer = setTimeout(() => resolve(latestFrame), timeoutMs);
-            frameWaiters.push((params) => {
-              clearTimeout(timer);
-              resolve(params);
-            });
-          });
-        const frameCount = () => framesSeen;
-        return { ws, send, nextFrame, frameCount };
+/**
+ * Attach to the running renderer and own the screencast state.
+ *
+ * The protocol client itself lives in `agent/cdp.ts` — one connect path for the
+ * whole repo. What stays here is the matrix-specific frame bookkeeping: the
+ * first frame painted *after* a theme switch is what gets captured, because
+ * `Page.captureScreenshot` stalls on an occluded window.
+ */
+async function attach() {
+  const cdp = await connect({ port: CDP_PORT, waitMs: 30_000 });
+  let framesSeen = 0;
+  let latestFrame = null;
+  const frameWaiters = [];
+
+  cdp.on("Page.screencastFrame", (params) => {
+    framesSeen += 1;
+    latestFrame = params;
+    // Screencast stalls without an ack per frame.
+    void cdp
+      .send("Page.screencastFrameAck", { sessionId: params.sessionId })
+      .catch(() => {});
+    const waiter = frameWaiters.shift();
+    if (waiter) waiter(params);
+  });
+
+  /** Newest painted frame; falls back to the latest seen rather than resolving empty. */
+  const nextFrame = (after, timeoutMs = 6000) =>
+    new Promise((resolve) => {
+      if (framesSeen > after && latestFrame) {
+        resolve(latestFrame);
+        return;
       }
-    } catch {
-      /* not up yet */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  throw new Error(`no CDP page on :${CDP_PORT} — is the renderer dev server running?`);
+      const timer = setTimeout(() => resolve(latestFrame), timeoutMs);
+      frameWaiters.push((params) => {
+        clearTimeout(timer);
+        resolve(params);
+      });
+    });
+
+  return { cdp, nextFrame, frameCount: () => framesSeen };
 }
 
 async function main() {
@@ -219,15 +181,15 @@ async function main() {
 
   let client;
   try {
-    client = await connect();
-    await client.send("Emulation.setDeviceMetricsOverride", {
+    client = await attach();
+    await client.cdp.send("Emulation.setDeviceMetricsOverride", {
       width: VIEWPORT.width,
       height: VIEWPORT.height,
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await client.send("Page.enable");
-    await client.send("Page.startScreencast", {
+    await client.cdp.send("Page.enable");
+    await client.cdp.send("Page.startScreencast", {
       format: "jpeg",
       quality: 78,
       maxWidth: VIEWPORT.width,
@@ -238,7 +200,7 @@ async function main() {
     // Boot, then open a note the way a user does: a real click on the tree row.
     // (Dynamic-importing the action races Vite's dep optimizer on a cold server.)
     const openNote = async () => {
-      const rect = await client.send("Runtime.evaluate", {
+      const rect = await client.cdp.send("Runtime.evaluate", {
         expression: `(async () => {
           for (let i = 0; i < 80; i += 1) {
             if (document.querySelector('.sat-ribbon') && document.body.innerText.includes('Basalt Workspace')) break;
@@ -254,10 +216,10 @@ async function main() {
         awaitPromise: true,
         returnByValue: true,
       });
-      const point = rect.result?.result?.value ? JSON.parse(rect.result.result.value) : null;
+      const point = rect?.result?.value ? JSON.parse(rect.result.value) : null;
       if (!point) return false;
       for (const type of ["mousePressed", "mouseReleased"]) {
-        await client.send("Input.dispatchMouseEvent", {
+        await client.cdp.send("Input.dispatchMouseEvent", {
           type,
           x: point.x,
           y: point.y,
@@ -266,14 +228,14 @@ async function main() {
         });
       }
       await new Promise((resolve) => setTimeout(resolve, 700));
-      const state = await client.send("Runtime.evaluate", {
+      const state = await client.cdp.send("Runtime.evaluate", {
         expression: `JSON.stringify({
           tabs: document.querySelectorAll('[role=tab]').length,
           empty: document.body.innerText.includes('No file is open'),
         })`,
         returnByValue: true,
       });
-      return String(state.result?.result?.value ?? "");
+      return String(state?.result?.value ?? "");
     };
 
     let openedState = "";
@@ -289,7 +251,7 @@ async function main() {
     const hashes = {};
     const failures = [];
     for (const theme of themes) {
-      await client.send("Runtime.evaluate", {
+      await client.cdp.send("Runtime.evaluate", {
         expression: `(() => {
           const root = document.documentElement;
           root.dataset.theme = ${JSON.stringify(theme.id)};
@@ -299,7 +261,7 @@ async function main() {
         returnByValue: true,
       });
       await new Promise((resolve) => setTimeout(resolve, 260));
-      await client.send("Runtime.evaluate", {
+      await client.cdp.send("Runtime.evaluate", {
         expression: `(() => { window.scrollBy(0, 0); document.body.dataset.matrixTick = String(Date.now()); return true; })()`,
         returnByValue: true,
       });
@@ -310,7 +272,7 @@ async function main() {
       const frame = await client.nextFrame(before);
       const bytes = frame?.data ? Buffer.from(frame.data, "base64") : null;
       if (frame?.sessionId) {
-        await client.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
+        await client.cdp.send("Page.screencastFrameAck", { sessionId: frame.sessionId }).catch(() => {});
       }
       if (!bytes) {
         failures.push(theme.id);
@@ -343,7 +305,14 @@ async function main() {
     );
     if (failures.length) process.exitCode = 1;
   } finally {
-    client?.ws.close();
+    // The emulation override and the screencast are properties of the page
+    // TARGET, not of this socket: leaving them set makes every later reader
+    // measure an emulated viewport.
+    if (client) {
+      await client.cdp.send("Emulation.clearDeviceMetricsOverride").catch(() => {});
+      await client.cdp.send("Page.stopScreencast").catch(() => {});
+      client.cdp.close();
+    }
     if (!keep) {
       child.kill("SIGTERM");
       rmSync(SCRATCH, { recursive: true, force: true });

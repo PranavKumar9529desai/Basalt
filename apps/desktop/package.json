@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
-    "build:renderer": "tsc --noEmit && vite build",
+    "build:renderer": "tsc --noEmit && vite build && bun ../../scripts/agent/check-docs.ts --bundle",
     "build:main": "bun build src/main/index.ts --target=node --format=cjs --outfile=dist/main/index.cjs --external=electron",
     "build:preload": "bun build src/preload/index.ts --target=node --format=cjs --outfile=dist/preload/index.cjs --external=electron",
     "build:host": "bun run build:main && bun run build:preload && bun run build:core",

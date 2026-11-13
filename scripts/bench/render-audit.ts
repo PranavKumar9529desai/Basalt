@@ -19,93 +19,13 @@
  *
  *   bun run scripts/bench/render-audit.ts
  */
+import { connect, type Cdp } from "../agent/cdp";
+
 const PORT = Number(process.env.BASALT_CDP_PORT ?? 9222);
 
 interface Metric {
   name: string;
   value: number;
-}
-
-class Cdp {
-  private ws: WebSocket;
-  private id = 0;
-  private pending = new Map<number, (v: CdpResult) => void>();
-
-  private constructor(ws: WebSocket) {
-    this.ws = ws;
-    this.ws.onmessage = (e) => {
-      const msg = JSON.parse(String(e.data));
-      const resolve = this.pending.get(msg.id);
-      if (resolve) {
-        this.pending.delete(msg.id);
-        resolve(msg.result);
-      }
-    };
-  }
-
-  static async connect(): Promise<Cdp> {
-    const raw: unknown = await (
-      await fetch(`http://127.0.0.1:${PORT}/json/list`)
-    ).json();
-    const page = isPageTarget(raw);
-    if (!page) {
-      throw new Error("no CDP page target — is the app running with BASALT_CDP=1?");
-    }
-    const ws = new WebSocket(page.webSocketDebuggerUrl);
-    const { promise, resolve, reject } = Promise.withResolvers<void>();
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error("CDP websocket failed"));
-    await promise;
-    return new Cdp(ws);
-  }
-
-  send(method: string, params: Record<string, unknown> = {}): Promise<CdpResult> {
-    const id = ++this.id;
-    return new Promise((resolve) => {
-      this.pending.set(id, resolve);
-      this.ws.send(JSON.stringify({ id, method, params }));
-    });
-  }
-
-  async eval<T>(expression: string): Promise<T | null> {
-    const r = await this.send("Runtime.evaluate", {
-      expression,
-      awaitPromise: true,
-      returnByValue: true,
-    });
-    const described = r?.exceptionDetails?.exception?.description;
-    if (described) throw new Error(described);
-    return (r?.result?.value ?? null) as T | null;
-  }
-}
-
-interface CdpResult {
-  result?: { value?: unknown };
-  metrics?: Metric[];
-  exceptionDetails?: { exception?: { description?: string } };
-}
-
-interface PageTarget {
-  type: string;
-  webSocketDebuggerUrl: string;
-}
-
-function isPageTarget(raw: unknown): PageTarget | null {
-  if (!Array.isArray(raw)) return null;
-  for (const entry of raw) {
-    if (typeof entry !== "object" || entry === null) continue;
-    const candidate = entry as Record<string, unknown>;
-    if (
-      candidate.type === "page" &&
-      typeof candidate.webSocketDebuggerUrl === "string"
-    ) {
-      return {
-        type: "page",
-        webSocketDebuggerUrl: candidate.webSocketDebuggerUrl,
-      };
-    }
-  }
-  return null;
 }
 
 const KEYS = [
@@ -118,7 +38,7 @@ const KEYS = [
 ] as const;
 
 async function metrics(cdp: Cdp): Promise<Record<string, number>> {
-  const r = await cdp.send("Performance.getMetrics");
+  const r = await cdp.send<{ metrics?: Metric[] }>("Performance.getMetrics");
   const out: Record<string, number> = {};
   for (const m of (r?.metrics ?? []) as Metric[]) out[m.name] = m.value;
   return out;
@@ -161,16 +81,16 @@ const clickTreeRow = (match: string) => `(async () => {
 })()`;
 
 async function main() {
-  const cdp = await Cdp.connect();
+  const cdp = await connect({ port: PORT });
   await cdp.send("Performance.enable");
   await cdp.send("Runtime.enable");
 
-  const url = await cdp.eval<string>("location.href");
-  const title = await cdp.eval<string>("document.title");
-  const rows = await cdp.eval<number>(
+  const url = await cdp.evaluate<string>("location.href");
+  const title = await cdp.evaluate<string>("document.title");
+  const rows = await cdp.evaluate<number>(
     `document.querySelectorAll('[role="treeitem"]').length`,
   );
-  const panes = await cdp.eval<number>(
+  const panes = await cdp.evaluate<number>(
     `document.querySelectorAll('[data-basalt-pane-body]').length`,
   );
 
@@ -181,13 +101,13 @@ async function main() {
 
   // Case 1: open a note from the file tree.
   results.push(await measure(cdp, "open note (file tree click)", async () => {
-    const r = await cdp.eval<string>(clickTreeRow("Accusamus"));
+    const r = await cdp.evaluate<string>(clickTreeRow("Accusamus"));
     return String(r);
   }));
 
   // Case 2: typing — 40 synthetic key events into the focused editor.
   results.push(await measure(cdp, "typing 40 keystrokes", async () => {
-    const focused = await cdp.eval<boolean>(`(() => {
+    const focused = await cdp.evaluate<boolean>(`(() => {
       const cm = document.querySelector('.cm-content');
       if (cm) cm.focus();
       return Boolean(cm);
@@ -207,7 +127,7 @@ async function main() {
 
   // Case 3: toggle the right dock (ribbon / header button).
   results.push(await measure(cdp, "toggle right dock", async () => {
-    const r = await cdp.eval<string>(`(() => {
+    const r = await cdp.evaluate<string>(`(() => {
       const btn = [...document.querySelectorAll('button')]
         .find((b) => (b.getAttribute('aria-label') || '').toLowerCase().includes('right dock'));
       if (!btn) return 'no-button';
@@ -220,7 +140,7 @@ async function main() {
   // Case: split into two panes, then add a tab to the left pane only.
   // Browser work should stay local; a tree-wide re-render shows as layout churn.
   results.push(await measure(cdp, "split pane (2 panes)", async () => {
-    const r = await cdp.eval<string>(`(() => {
+    const r = await cdp.evaluate<string>(`(() => {
       const btn = [...document.querySelectorAll('button')]
         .find((b) => /split/i.test(b.getAttribute('aria-label') || b.title || ''));
       if (!btn) return 'no-split-button';
@@ -232,7 +152,7 @@ async function main() {
 
   // Case 4: idle — nothing should happen.
   results.push(await measure(cdp, "open note in second pane", async () => {
-    const r = await cdp.eval<string>(clickTreeRow("Accusamus Ut"));
+    const r = await cdp.evaluate<string>(clickTreeRow("Accusamus Ut"));
     return String(r);
   }, 700));
 
