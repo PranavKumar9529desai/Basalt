@@ -1,7 +1,7 @@
 # 08 — Allowlisted media fetch with guardrails
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 17
 
 ## Question

@@ -1,7 +1,7 @@
 # 04 — Normalization rules
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 03
 
 ## Question

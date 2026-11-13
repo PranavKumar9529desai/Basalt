@@ -1,7 +1,7 @@
 # 05 — Lane classifier
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 03
 
 ## Question

@@ -1,7 +1,7 @@
 # 10 — `widget://` scheme and sandboxed embed contract
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 16
 
 ## Question
