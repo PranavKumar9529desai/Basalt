@@ -10,7 +10,7 @@
 
 ## 1. Why this plan exists
 
-ADR-091 fixed the *host* (Electron instead of Tauri) and ADR-091 §8 records what
+ADR-091 fixed the *host* (Electron instead of the pre-Electron host) and ADR-091 §8 records what
 conforms. It did not specify the **data plane**: what crosses each boundary, in
 what format, owned by whom, and how many times it is copied.
 
@@ -148,11 +148,11 @@ achievable floor for a cache hit is therefore one Rust→V8 copy plus one IPC
 copy. The port removes the extra `Arc → Vec` clone and the main-process hop;
 it cannot remove the cage copy.
 
-### 2.4 Standards reused from the Tauri-era codebase
+### 2.4 Standards reused from the pre-Electron codebase
 
 This migration extends the existing conventions; it does not establish a second
 set. The reference implementation is the pre-migration command layer at
-`d7856167^` (`apps/tauri/src-tauri` and the old `crates/basalt-napi`): module
+`d7856167^` (the old app tree and the old `crates/basalt-napi`): module
 split, command names, and error serialization are carried over unchanged. The
 transport is the only thing that changes.
 

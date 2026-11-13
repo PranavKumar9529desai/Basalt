@@ -21,8 +21,8 @@ Three tables answered "what is this extension" and disagreed with each other:
 
 Measured consequences:
 
-1. **The original trigger was the CEF minimal-codec build (ADR-053).** That
-   `libcef.so` had no H.264/AAC decoders, so `mp4`/`mov`/`m4a` were claimed
+1. **The original trigger was the pre-Electron Chromium host's minimal-codec build.** The
+   pre-Electron webview library had no H.264/AAC decoders, so `mp4`/`mov`/`m4a` were claimed
    `in-app` but produced a dead player. That runtime is gone (ADR-091). On
    Electron 45 / Chromium 156, H.264 and AAC decode: `mp4`, `mov`, `m4v`,
    `m4a`, `aac`, and H.264-in-Matroska (`.mkv`) are `in-app`. HEVC (`hvc1`) is

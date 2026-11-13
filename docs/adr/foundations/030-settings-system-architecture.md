@@ -174,7 +174,7 @@ read stays a plain `config.json` read.
 
 ## Non-goals
 
-1. **Native OS Multi-Window Popout (v1):** Settings renders as an in-app modal overlay inside the primary Tauri window, not as a separate OS-level window.
+1. **Native OS Multi-Window Popout (v1):** Settings renders as an in-app modal overlay inside the primary Electron window, not as a separate OS-level window.
 2. **Cloud Sync Backend (v1):** The Account and License sections match Obsidian's UI layout as design placeholders; backend auth/sync infrastructure is deferred to dedicated cloud milestones.
 3. **Arbitrary CSS Injection Sandbox:** Custom CSS snippet loading will follow a dedicated security ADR before allowing arbitrary CSS execution.
 

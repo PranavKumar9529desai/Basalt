@@ -11,7 +11,7 @@ kanban-plugin: board
 - [ ] Design DnD drop indicator ^dn001
 - [ ] Settings panel per ADR-042 §2.8
       acceptance criteria:
-      - pointer DnD on WebKitGTK
+      - pointer DnD on Chromium
 - [ ] Archive restore/delete @2026-09-30 #phase5
 
 ## In Progress (2)

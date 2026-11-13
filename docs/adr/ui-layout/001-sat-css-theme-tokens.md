@@ -97,7 +97,7 @@ The semantic layer becomes load-bearing here: users only need to override the ~1
 
 Work required to enable user themes:
 
-1. A Tauri command to enumerate and read theme files from a user data directory (e.g. `~/.config/basalt/themes/`)
+1. A host command to enumerate and read theme files from a user data directory (e.g. `~/.config/basalt/themes/`)
 2. Runtime `<style>` tag injection in `ThemeProvider`
 3. `ThemeProvider` extended to discover and register user themes alongside built-ins
 4. A settings UI for theme selection and management

@@ -179,8 +179,8 @@ diagnostics, block_span }` in `basalt-types`. The vault indexer and the live
    parser through `EditorConfig.parseFrontmatter`, exactly like the existing
    `onFetchLinks` / `onFetchTags` callbacks (`packages/editor/src/editor.ts`).
    The feature layer supplies the WASM-backed implementation. The package imports
-   **no** WASM/IPC/`@tauri-apps` — preserving the `AGENTS.md` purity rule and
-   keeping it unit-testable with a stub.
+   **no** WASM, IPC, or host imports — preserving the `AGENTS.md` purity rule
+   and keeping it unit-testable with a stub.
 3. **Incremental reparse (ADR-012).** A `frontmatterModelPlugin` (`StateField` +
    `ViewPlugin`) reparses only when a transaction's changed range intersects the
    `YAMLFrontMatter` node (the Lezer node already computed for decoration). Body
@@ -229,7 +229,7 @@ safe, and extensible to future property types:
    `crates/basalt-wasm/graph-wasm`), wrapped and injected as `EditorConfig.parseFrontmatter`
    (rule 2). A frontmatter-region transaction reparses and re-renders the
    widget in the same frame — no async gap, no "widget lags the keystroke."
-   The Tauri `parse_frontmatter` **command** remains for the vault
+   The host `parse_frontmatter` **command** remains for the vault
    indexer/batch only. The sync WASM path is the code.
 10. **Per-view state, never module globals.** The live-preview field's
     `widgetModels` (kernel) is the single per-editor holder of the model;
@@ -331,7 +331,7 @@ Webview (per keystroke, synchronous via frontmatter-wasm)
 - **JS YAML parser inside the editor (e.g. `yaml` / `js-yaml`).** A second parser
   → drift vs the Rust-indexed model; JS allocation at vault scale violates
   ADR-005. Reuse Rust via WASM.
-- **Rust per keystroke over Tauri IPC.** Re-litigates ADR-012's "Why not Rust for
+- **Rust per keystroke over host IPC.** Re-litigates ADR-012's "Why not Rust for
   the keystroke path": serializing document state across IPC each keystroke costs
   more than the compute and breaks CM6's synchronous-tree contract. WASM runs _in_
   the webview (no IPC), so it is acceptable; full re-parse of the FM block is

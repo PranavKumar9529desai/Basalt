@@ -63,7 +63,7 @@ User Clicks Task Checkbox / Edits Note Metadata from Sidebar
 ```
 
 ### 1. Frontend Mutation Router (`features/tasks/lib/rowActions.ts`)
-Before invoking Tauri backend IPC commands that modify note content by line or offset:
+Before invoking host backend IPC commands that modify note content by line or offset:
 ```ts
 export async function toggleTaskRow(task: TaskItem): Promise<void> {
   const controller = editorControllerRegistry.getForPath(task.path);

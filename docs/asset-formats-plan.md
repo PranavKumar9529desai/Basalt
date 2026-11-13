@@ -1,9 +1,9 @@
 # Asset format coverage plan
 
 > **Status: implemented.** Phases 0–2 landed; Phase 3 extraction is already in
-> the indexer, with page anchors still open. The CEF-era measurements below are
-> kept as the historical trigger, with the Electron re-measurement called out
-> where the surface changed.
+> the indexer, with page anchors still open. The earlier pre-Electron
+> measurements below are kept as the historical trigger, with the Electron
+> re-measurement called out where the surface changed.
 > Related: ADR-082 (document entry routing), ADR-027 (embed rendering),
 > ADR-084 (capability table), ADR-091 (Electron runtime).
 
@@ -41,12 +41,12 @@ engine:
 | `packages/ui/src/lib/media.ts`                     | `MEDIA_EXTENSION_GROUPS` → `ASSET_VIEW_EXTENSIONS` — the only list that opens in-app |
 | `crates/basalt-napi/src/commands/assets/infer.rs`  | save-side extension inference, consumed by `save/pipeline.rs:44`                     |
 
-The original decision was made on the CEF runtime (ADR-053). The trigger and the
+The original decision was made on the pre-Electron Chromium runtime (ADR-053). The trigger and the
 current Electron 45 / Chromium 156 state:
 
-1. **CEF could not decode H.264/AAC.** The CEF distribution was the
-   open-source-codec flavor (`.cache/tauri-cef/152.0.6/.../archive.json` →
-   `"type": "minimal"`), and `libcef.so` contained VP9/AV1/FLAC/Opus decoder
+1. **The pre-Electron Chromium host could not decode H.264/AAC.** The pre-Electron Chromium distribution was the
+   open-source-codec flavor (the pre-Electron cache →
+   `"type": "minimal"`), and the webview library contained VP9/AV1/FLAC/Opus decoder
    identifiers with **zero** H.264/AAC ones. That is no longer the runtime:
    Electron's Chromium ships H.264/AAC, so `mp4`/`mov`/`m4v`/`m4a`/`aac` and
    H.264-in-Matroska (`.mkv`) are now `in-app`. HEVC (`hvc1`) is still absent.
@@ -301,8 +301,8 @@ first; the table is the switch.
   **Landed.**
 - **ADR-050** — Electron `asset://` scheme, iframe sandbox, and the fact that
   the host does not inject a CSP into plugin documents. **Landed.**
-- **ADR-053** — kept as history; its CEF codec claim is superseded by ADR-091
-  and ADR-084.
+- **ADR-053** — superseded stub; the migration record lives in ADR-091, and
+  the codec claim lives in ADR-084.
 - **README `Accepted file formats`-equivalent** — a user-facing list that matches
   the table exactly. **Still open.**
 

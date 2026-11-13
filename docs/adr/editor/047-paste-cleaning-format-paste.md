@@ -50,7 +50,7 @@ single-surface clean would not cover every insert path.
 
 3. **TypeScript, not Rust or WASM.** The ADR-005 bar is not met — the
    workload is one bounded clipboard payload through a handful of linear
-   regex passes (microseconds), while a Tauri IPC round trip costs ~1–5ms and
+   regex passes (microseconds), while a host IPC round trip costs ~1–5ms and
    the WASM bridge drains string-heavy transforms (measured: hand-tuned WASM
    JSON.parse was ~25% slower than V8; OpenUI measured 2.2–4.6× end-to-end
    after dropping WASM). The feature is also purely webview-integrated

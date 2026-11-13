@@ -2,21 +2,21 @@
 
 - **Status:** Accepted; implemented (2026-10-17)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, Graph Engine, WebGL2 Simulation, CEF Runtime
+- **Consulted:** Architecture, Graph Engine, WebGL2 Simulation, Chromium Runtime
 
 ---
 
 ## Context and Problem Statement
 
-Basalt provides an interactive 2D graph view backed by a WebGL2 renderer and a WASM force-directed simulation (`crates/basalt-graph`). The graph snapshot is requested over Tauri IPC via `commands/vault/mod.rs:141-156`:
+Basalt provides an interactive 2D graph view backed by a WebGL2 renderer and a WASM force-directed simulation (`crates/basalt-graph`). The graph snapshot is requested over host IPC via `commands/vault/mod.rs:141-156`:
 ```rust
-#[tauri::command]
-pub fn get_graph(state: State<AppState>) -> AppResult<tauri::ipc::Response> {
-    let vault_path = state.vault_path.read()?...;
-    let vault = state.vault.read()?...;
-    let snapshot = basalt_vault::build_graph_snapshot(&vault, Path::new(&vault_path))?;
-    let bytes = basalt_vault::encode_graph_snapshot_binary(&snapshot)?;
-    Ok(tauri::ipc::Response::new(bytes))
+pub async fn get_graph(
+    state: State<'_, AppState>,
+) -> AppResult<crate::host::ipc::Response> {
+    let session = state.session()?;
+    let tree_cache = Arc::clone(&state.cached_tree);
+    let bytes = graph::get_graph_impl(session, tree_cache).await?;
+    Ok(crate::host::ipc::Response::new(bytes))
 }
 ```
 
@@ -30,7 +30,7 @@ There was no graph-binary cache in the command path, so returning to the graph r
 
 ## Decision
 
-We use the active vault's in-memory graph, an asynchronous Tauri command, and a revision-keyed binary cache scoped to `VaultSession`.
+We use the active vault's in-memory graph, an asynchronous host command, and a revision-keyed binary cache scoped to `VaultSession`.
 
 
 ```
@@ -52,7 +52,7 @@ The graph cache key is `(note_graph_revision, asset_index_revision, tree_cache_r
 
 ### 3. Asynchronous IPC command
 
-`get_graph` is async and delegates snapshot construction and encoding to `tauri::async_runtime::spawn_blocking`, keeping the CEF browser IPC thread available while a cache miss is built.
+`get_graph` is async and delegates snapshot construction and encoding to `tokio::task::spawn_blocking`, keeping the Chromium browser IPC thread available while a cache miss is built.
 
 ### 4. Session-scoped binary cache
 
@@ -66,7 +66,7 @@ Cache entries are created on demand, not pre-encoded during boot. No sub-millise
 
 ### Positive
 - Cache hits reuse the encoded graph until a note, asset, or tree revision changes.
-- Cache misses run on a blocking worker rather than the CEF browser IPC thread.
+- Cache misses run on a blocking worker rather than the Chromium browser IPC thread.
 - Snapshot derivation itself uses in-memory graph and supplied flat-tree data; a missing/stale tree may still require a filesystem walk on the worker.
 
 ### Negative / Tradeoffs

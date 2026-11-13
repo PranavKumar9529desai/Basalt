@@ -136,7 +136,7 @@ guarded against Enter-then-blur double-fires.
 
 ### Rename contract (backend)
 
-`rename_note(path, newName)` in the Tauri crate is the single rename
+`rename_note(path, newName)` in the napi crate is the single rename
 endpoint, executed **entirely in Rust** (ADR-005: filesystem + graph + index
 mutations belong there):
 

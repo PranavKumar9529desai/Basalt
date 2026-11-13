@@ -46,13 +46,13 @@ Classification is marker-authoritative: `is_calendar_content` returns true only 
 
 ### 2.2 New crate: `crates/basalt-calendar`
 
-Mirrors `basalt-kanban` (workspace member, no Tauri/vault deps): `types.rs` (`CalendarModel { frontmatter, events, shell_lines, prefix, suffix }`, `CalendarEvent { uid, title, start, end?, all_day, description }` — same serde shape as the guest: `allDay`, omitted-empty `description`), `parse.rs` + `serialize.rs` (ICS engine moved verbatim from the guest `ics.rs`: `unfold`, `unescape`/`escape`, `parse_vevents`, `to_iso`/`from_iso` with total-input guards), `create_untitled_calendar` skeleton (marker + empty `VCALENDAR`), `wrap_raw_vcalendar` (import wrapper).
+Mirrors `basalt-kanban` (workspace member, no host/vault deps): `types.rs` (`CalendarModel { frontmatter, events, shell_lines, prefix, suffix }`, `CalendarEvent { uid, title, start, end?, all_day, description }` — same serde shape as the guest: `allDay`, omitted-empty `description`), `parse.rs` + `serialize.rs` (ICS engine moved verbatim from the guest `ics.rs`: `unfold`, `unescape`/`escape`, `parse_vevents`, `to_iso`/`from_iso` with total-input guards), `create_untitled_calendar` skeleton (marker + empty `VCALENDAR`), `wrap_raw_vcalendar` (import wrapper).
 
 ### 2.3 Vault pipeline cutover
 
 `LeafKind::Calendar` is first-class (kanban precedent), not `Custom("calendar")`; the `CALENDAR_LEAF_KIND` const and `LeafKind::calendar()` constructor are deleted. `classify_leaf` checks `is_calendar_content` after kanban in the `.md` content branch; the `is_calendar_path` extension arm is deleted. `is_calendar_path` is deleted from `path_utils.rs` and `is_note_path` (back to md/canvas/drawing). The indexer loses `extract_calendar_text` and the `.ics` batch arm — `.md` calendars flow through the default markdown arm, so event text indexes with zero special code. `CACHE_VERSION` 6 → 7 (old cached `Custom("calendar")` values die with the bump).
 
-### 2.4 Tauri IPC (`commands/event_calendar.rs`, mirrors `commands/kanban.rs`)
+### 2.4 host IPC (`commands/event_calendar.rs`, mirrors `commands/kanban.rs`)
 
 `read_calendar` (marker guard rejects plain notes), `save_calendar` (marker guard both directions + `register_self_writes` + `atomic_write_file` + `vault.add_note` + `index_upsert`), `create_untitled_calendar` (`Untitled[N].md` via `write_markdown_note`), `import_calendar` (read an `.ics` asset, parse raw VCALENDAR, wrap into a marker `.md` note next to it — the only migration path, explicit-only, never automatic). `resolve_note_kind` needs no change (generic classify path). `canonical_md_path` drops `"ics"` (`.ics` files are assets again).
 

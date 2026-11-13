@@ -147,7 +147,7 @@ Reducer behavior/invariant tests (open/dedupe, close-with-neighbor, empty-group 
 - **Positive:** performance posture intact — no new IPC, one mounted view per group, keep-alive via CSS (no React remount churn), strips are O(tabs).
 - **Negative:** `SideDock` grows during Phase 2 — the ≤200-line shell budget is met by delegating strip/menu to `packages/ui` primitives; keep the rewire in `features/tabs` store actions.
 - **Negative:** pin is v1-semantic (selection freeze for note-tracking views only); general "pinned view ignores active note" is documented, not implemented for every view.
-- **Risk:** drag in WebKitGTK (HTMl5 drag events unreliable) — mitigated by the mandated pointer-based implementation (proven in kanban, ADR-042 §2.5 (Drag-and-drop: spike-gated @dnd-kit)).
+- **Risk:** drag in the pre-Electron webview (HTML5 drag events unreliable) — mitigated by the mandated pointer-based implementation (proven in kanban, ADR-042 §2.5 (Drag-and-drop: spike-gated @dnd-kit)).
 - **Risk:** hydrate dropping unknown `viewType` silent-loss — acceptable (plugin unregistered); log a `console.warn` on drop for debuggability.
 
 ## 9. Sources

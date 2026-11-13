@@ -2,7 +2,7 @@
 
 Recorded run: `2026-10-23T13:44:37.289Z`
 Binary: `bun run build:debug:quick:bench` (debug + `VITE_BENCH=1`)
-Environment: Linux x86_64, Chrome/154.0.0.0 (CEF 154.5.0+154.0.34)
+Environment: Linux x86_64, Chromium 154 (pre-Electron host)
 Vault: 900 notes, warm index
 Reports: `/tmp/basalt-reports/` (`benchmarks-summary.md` + one file per surface)
 
@@ -10,14 +10,14 @@ Reports: `/tmp/basalt-reports/` (`benchmarks-summary.md` + one file per surface)
 
 - Numbers are **debug-build** figures. Compute-bound paths will be materially
   lower in a `bun run build:bench` release build. The previous record
-  (2026-10-14, CEF 152) was not the same environment, so treat cross-run deltas
+  (2026-10-14, pre-Electron Chromium host 152) was not the same environment, so treat cross-run deltas
   as directional only.
 - A paint measurement runs from dispatch to the **next painted frame**, so
   ~16.7 ms is the metric's floor: those rows mean "inside one frame", not
   "exactly 16.7 ms of work". Rows at the floor are listed separately and are
   not optimization targets.
 - A run is only valid while the Basalt window is the **foreground/active
-  window**. With another window in front, CEF clamps frame production to ~1 fps
+  window**. With another window in front, the pre-Electron Chromium host clamps frame production to ~1 fps
   while timers keep running, which reports ~1000 ms "latency" that measures the
   host. The harness probes frame cadence per phase and excludes contaminated
   rows; a `⚠ CONTAMINATED RUN` block in the summary voids the run.
@@ -174,7 +174,7 @@ comparable to the release-build record below and must not be recorded as the
 TTI headline. Re-measure on `bun run build:bench`.
 
 Historical release-build record (2026-10-20, ADR-081 Zero-Leak Entry &
-Early Zero-Wait IPC, CEF 152, 900 notes):
+Early Zero-Wait IPC, pre-Electron Chromium host 152, 900 notes):
 
 | Phase / Metric | Pre-Opt Baseline | Optimized (ADR-081) |
 |---|---|---|
@@ -283,7 +283,7 @@ Notes and limits:
   `buildPreviewWindow`, which is what the field runs against the real
   viewport.
 - The app-level `dev:bench:all` / `dev:editor-benchmark` run still needs a
-  `build:debug:quick:bench` pass in the Tauri shell; this section records the
+  `build:debug:quick:bench` pass in the pre-Electron shell; this section records the
   engine measurement only.
 
 ---
@@ -291,7 +291,7 @@ Notes and limits:
 ## 12. Electron 25k baseline (2026-11-02, ADR-091)
 
 First measurement of the **Electron + `napi-rs`** build at the target vault size.
-Everything above this section was measured on the Tauri/CEF shell and stays
+Everything above this section was measured on the pre-Electron shell and stays
 historical — do not compare across shells.
 
 - Runtime: Electron `45.2.1`, Chromium in-process Node main, release addon
@@ -360,7 +360,7 @@ what produced the 15.85 s figure above.
 |---:|---:|---:|---:|
 | **5.81 ms** | **9.08 ms** | **11.65 ms** | 89.74 ms |
 
-Against ADR-091's `< 15 ms` target and the search section above (Tauri/CEF,
+Against ADR-091's `< 15 ms` target and the search section above (the pre-Electron shell,
 4–100 KB notes, 23–28 ms for `nav-same-file`): the Rust path is not the
 bottleneck at 25k. The single 89.74 ms outlier is the first query after the
 index commit; steady state stays under 12 ms at p99.

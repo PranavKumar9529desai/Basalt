@@ -18,7 +18,7 @@ Basalt supports splitting the workspace into multiple editor panes (`splitActive
 - When the user types in Pane 1, only Pane 1's local `EditorState` updates. Pane 2 receives zero events.
 - After a 300ms pause, Pane 1 invokes `save_note`.
 - In Rust (`commands/files.rs:write_note`), the path is registered in `self_writes` before writing to disk (ADR-063 contract).
-- The filesystem watcher consumes the self-write marker and suppresses the external file change event. Tauri emits nothing back to the webview.
+- The filesystem watcher consumes the self-write marker and suppresses the external file change event. host emits nothing back to the webview.
 - Pane 2 never discovers that the disk content changed.
 - When the user focuses Pane 2, types a single character, or closes the pane, Pane 2 flushes its stale `EditorState` to disk, **silently overwriting and permanently destroying all edits made in Pane 1**.
 

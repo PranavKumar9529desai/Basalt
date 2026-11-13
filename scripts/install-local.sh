@@ -111,15 +111,6 @@ EOF
   cp -a "$UNPACKED" "$APP_DIR/app"
   chmod +x "$APP_DIR/app/$EXEC_NAME"
 
-  # Drop leftovers from the retired CEF/WebKit editions at the top level of the
-  # app dir (obsolete runtime, ~380 MB). The unpacked tree lives in app/.
-  rm -rf "$APP_DIR/locales" "$APP_DIR/extensions"
-  rm -f "$APP_DIR/basalt" "$APP_DIR/libcef.so" "$APP_DIR/libEGL.so" \
-        "$APP_DIR/libGLESv2.so" "$APP_DIR/libvk_swiftshader.so" \
-        "$APP_DIR/libvulkan.so.1" "$APP_DIR/chrome-sandbox" \
-        "$APP_DIR"/chrome_*.pak "$APP_DIR/resources.pak" "$APP_DIR/icudtl.dat" \
-        "$APP_DIR/v8_context_snapshot.bin" "$APP_DIR/vk_swiftshader_icd.json"
-
   cat > "$LAUNCHER" <<EOF
 #!/bin/sh
 set -e
@@ -140,13 +131,6 @@ Terminal=false
 Type=Application
 Categories=Office;Utility;Development;
 EOF
-
-# The CEF and WebKitGTK editions no longer exist; drop their launchers so the
-# menu cannot offer two dead entries beside the real one.
-for legacy in basalt-cef basalt-native; do
-  rm -f "$BIN_PATH/$legacy" "$APPS/$legacy.desktop"
-done
-rm -rf "$HOME/.local/lib/basalt-cef" "$HOME/.local/lib/basalt-native"
 
 echo "==> Installing icons (flat variant <= 48px, full mark above)"
 SMALL=(16 22 24 32 48)

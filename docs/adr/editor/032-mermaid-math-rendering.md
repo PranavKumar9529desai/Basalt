@@ -76,7 +76,7 @@ years. Rust/WASM alternatives:
 
 - `latex2mathml` (Rust WASM) — outputs MathML, not HTML/CSS. MathML rendering
   is browser-dependent: Chromium added MathML Core support only in 2023, and
-  WebKitGTK's MathML rendering is inconsistent and visually inferior to KaTeX's
+  The pre-Electron webview's MathML rendering was inconsistent and visually inferior to KaTeX's
   HTML/CSS output. The power users who write math in their notes expect KaTeX's
   visual quality.
 - `katex-rs` — Rust bindings. Incomplete macro coverage; common environments

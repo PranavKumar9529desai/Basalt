@@ -447,7 +447,7 @@ claims were corrected above.
 ### P0 — Land ADR-085 first
 
 `arch/preview-window` merges cleanly against main (0 conflicts at review time;
-main is 3 commits ahead in unrelated CEF/devtools work). Every later phase edits
+main is 3 commits ahead in unrelated pre-Electron Chromium host/devtools work). Every later phase edits
 `live-preview.ts` / `walk.ts` / `editor-groups.ts`, so the engine must land
 before tests are written twice against the scheduler-era code.
 

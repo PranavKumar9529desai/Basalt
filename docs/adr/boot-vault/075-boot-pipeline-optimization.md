@@ -2,7 +2,7 @@
 
 - **Status:** Partially Implemented (2026-10-17) — §1, §5, §6 landed; §2 rejected in review; §3 deferred (see Implementation Notes)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, Performance Baseline, CEF Runtime, V8/WASM, Ignore Parallel Walk
+- **Consulted:** Architecture, Performance Baseline, Chromium Runtime, V8/WASM, Ignore Parallel Walk
 
 ---
 
@@ -22,11 +22,11 @@ In `crates/basalt-vault/src/tree/build.rs:113-178` (`fast_scan_flat_tree`), cold
 In `apps/desktop/src/renderer/routes/index.tsx`, when restoring a previous session with an open note:
 - `shouldPrefetchEditor(boot)` called `prefetchEditorChunk()`, pulling the JS chunk.
 - However, `initFrontmatterWasm()` (compiling `frontmatter.wasm`, 384 KB) was only initiated after React mounted `<EditorView>` and called `controller.showTab()` via `Promise.all([readFile, initWasm])`.
-- While reading note markdown from disk took ~1.5–3ms, compiling and instantiating WASM in Chromium/CEF took **15ms–35ms**, directly stalling the first paint of the active note.
+- While reading note markdown from disk took ~1.5–3ms, compiling and instantiating WASM in Chromium took **15ms–35ms**, directly stalling the first paint of the active note.
 
 ### 3. Collapsed Dock Layout Traversal on Frame 1 (15ms–25ms)
 When `<Shell>` committed on Frame 1, `packages/ui/src/components/dock/DockPanel.tsx` applied `visibility: hidden` and `width: 0` to the collapsed right dock.
-- In Chromium/CEF (Blink LayoutNG), **`visibility: hidden` does not omit elements from layout generation**. Blink traversed 180–320 DOM nodes in the collapsed right dock, shaping text with HarfBuzz, resolving CSS custom properties, and calculating flexbox constraints inside a zero-width container during the synchronous `forceLayoutFlush()`.
+- In Chromium (Blink LayoutNG), **`visibility: hidden` does not omit elements from layout generation**. Blink traversed 180–320 DOM nodes in the collapsed right dock, shaping text with HarfBuzz, resolving CSS custom properties, and calculating flexbox constraints inside a zero-width container during the synchronous `forceLayoutFlush()`.
 ### 4. CodeMirror & Editor Bundle Leaking into Frame 0 (2.27 MB JS Parsed)
 In `apps/desktop/src/renderer/main.tsx:60`, `bundle fetch+eval` currently measures 80ms–150ms.
 Auditing the production bundle reveals that `routes/__root.tsx` and `routes/index.tsx` imported barrels from `features/editor`. These barrel re-exports caused Rollup to statically link `editor-controller.js` (425 KB) and `codemirror-vendor.js` (390 KB) directly into the entry evaluation graph. Total uncompressed JS parsed and compiled by V8 before `main.tsx` executes line 1 was **2.27 Megabytes**.
@@ -44,7 +44,7 @@ We establish three high-performance optimizations across the boot pipeline:
                              │
             ┌────────────────┴────────────────┐
             ▼                                 ▼
-   Rust Preboot Lane                 CEF Webview Starts
+   Rust Preboot Lane                 Chromium Webview Starts
    (Single-Pass Walk)                (routes/index.tsx Loader)
             │                                 │
    • Zero-stat fast_scan:            • Concurrent IPC:
@@ -111,8 +111,8 @@ In `plugins/host/src/engine.rs` and `crates/basalt-napi/src/commands/boot/perfor
 ### 7. Explicitly Rejected Proposals
 1. **`libc::madvise` / `posix_fadvise` on `VaultDb` (REJECTED):**
    `redb` does not use `mmap`. It uses `pread(2)` on Unix and Win32 `ReadFile` with internal userspace LRU caching. `madvise` cannot be called on non-mapped memory, and `posix_fadvise` does not exist on macOS or Windows.
-2. **Direct Window Birth (`visible: true`) in `tauri.conf.json` (REJECTED):**
-   In Chromium/CEF 152, setting `visible: true` causes an unavoidable **250ms–500ms white flash** across Windows, Linux, and macOS due to a race between native OS window mapping and Chromium's GPU compositor initialization (CEF bugs #3841 and #3891). Creating the window `visible: false` and revealing it once the dark inline HTML splash paints (`main.tsx:26`) is strictly required.
+2. **Direct Window Birth (`visible: true`) in the Electron window configuration (REJECTED):**
+   In Chromium 152, setting `visible: true` causes an unavoidable **250ms–500ms white flash** across Windows, Linux, and macOS due to a race between native OS window mapping and Chromium's GPU compositor initialization (upstream compositor bugs #3841 and #3891). Creating the window `visible: false` and revealing it once the dark inline HTML splash paints (`main.tsx:26`) is strictly required.
 
 ---
 

@@ -13,7 +13,7 @@
 
 ## 1. Context
 
-Boot compute is no longer the problem — on the CEF branch the warm pipeline
+Boot compute is no longer the problem — on the pre-Electron branch the warm pipeline
 measured `rust:boot_total` 16.9 ms (2026-10-09, 25,024 notes). What remains on
 the boot lane is the *readiness handshake*: how the webview learns the vault
 and its flat tree are available. That handshake grew one device at a time,
@@ -24,7 +24,7 @@ answering one question — "is the data ready?":
 | --- | --- | --- |
 | `PREBOOT` mutex slot (`commands/boot.rs`) | a `boot` invoke arriving mid-compute should not compute twice (ADR-038) | a single-slot cache whose staleness across vault switches is a correctness surface (`set_vault` clears it; a racing preboot needed `506a169f`'s generation guard) |
 | one-shot `cached_tree` bytes (`AppState`) | first `get_vault_tree` after boot should not re-derive 25k rows | consumed destructively, never republished — so it is a handoff, not a cache |
-| `vault://cache-ready` event | announce the loader published the tree | Tauri does not replay missed events; the loader publishes ~130 ms into boot, before the listener exists |
+| `vault://cache-ready` event | announce the loader published the tree | the host does not replay missed events; the loader publishes ~130 ms into boot, before the listener exists |
 | `tree_published` flag on `BootResult` (`cd70f26f`) | the missed-event hole on the warm path | a second, special-cased channel — the flag only exists because the event is unreliable |
 | 2 s fallback timer (`useVaultTree.ts`) | cold vault / post-consume refresh | timescale-coupled: a slow loader shows an empty sidebar for a fixed 2 s regardless |
 

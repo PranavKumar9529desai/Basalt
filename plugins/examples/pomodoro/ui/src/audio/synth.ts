@@ -4,11 +4,7 @@
 
 export function playChime() {
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = new AudioContext();
     const freqs = [523.25, 659.25, 783.99, 1046.5];
     const now = ctx.currentTime;
 

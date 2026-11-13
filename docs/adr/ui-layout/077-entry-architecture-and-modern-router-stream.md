@@ -30,7 +30,7 @@ Basalt's entry points (`apps/desktop/src/renderer/routes/index.tsx`, `apps/deskt
 
 To maintain absolute stability and prevent cross-subsystem regressions, entry modernization is divided into two strict phases:
 - **Phase 1 (This ADR):** Entry point cleanup, domain session hydrator, trampoline collapse, streaming router seed, and declarative preloading.
-- **Phase 2 (ADR-078):** `AppEventBridge` — centralized Tauri IPC event hub, generation-aware event filtering, and file-change event batching.
+- **Phase 2 (ADR-078):** `AppEventBridge` — centralized host IPC event hub, generation-aware event filtering, and file-change event batching.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -136,7 +136,7 @@ Beyond streaming entry points, core workspace surfaces utilize native React 19 p
 - **55% LOC Reduction in Entry Layer:** Eliminates ~400 lines of boilerplate, props definitions, and redundant component wrappers.
 - **Sub-8ms Frame 1 Paint:** Awaiting 25k-node tree decoding no longer gates the window render.
 - **Architectural Clarity:** The router loader is a clean data fetcher; stores are hydrated by an explicit domain function; layout components strictly render layout.
-- **Zero Risk to IPC Listeners:** Leaves Tauri event listeners untouched until Phase 2 (`AppEventBridge`), guaranteeing zero event regressions in this phase.
+- **Zero Risk to IPC Listeners:** Leaves host event listeners untouched until Phase 2 (`AppEventBridge`), guaranteeing zero event regressions in this phase.
 
 ### Negative / Tradeoffs
 - On cold first launches, the file tree panel displays a lightweight skeleton for the brief duration of the initial disk scan while the outer workspace is fully interactive.

@@ -17,13 +17,13 @@ Basalt's state management and dataflow model (`apps/desktop/src/renderer/shared/
    To prevent an infinite render loop caused by allocating new arrays in selectors, `TabsBar` selected `tabsRef: s.tabs` (the global dictionary of all open tabs across all panes). Whenever a user typed a character in CodeMirror that marked a tab dirty (`markTabDirty`), or switched a tab in Split 1, `s.tabs` was shallow-copied. This caused **every `TabsBar` in every split pane** across the workspace to re-render.
 
 3. **Multi-Store Tearing Hazards:**
-   An initial proposal suggested splitting `useTabsStore` into 3 independent Zustand stores (`useLayoutStore`, `useTabStore`, `useActiveLeafStore`). In React 19, asynchronous dispatches (e.g. from Tauri IPC or wikilink clicks) across independent stores are not guaranteed to batch atomically. Under rapid tab closing, deleting a tab in `useTabStore` before `useLayoutStore` removed its ID caused fatal render crashes (`TypeError: Cannot read properties of undefined`).
+   An initial proposal suggested splitting `useTabsStore` into 3 independent Zustand stores (`useLayoutStore`, `useTabStore`, `useActiveLeafStore`). In React 19, asynchronous dispatches (e.g. from host IPC or wikilink clicks) across independent stores are not guaranteed to batch atomically. Under rapid tab closing, deleting a tab in `useTabStore` before `useLayoutStore` removed its ID caused fatal render crashes (`TypeError: Cannot read properties of undefined`).
 
 4. **Multi-View Document State Desynchronization:**
    When Note A was opened in Split 1 (`tab:notes/a.md`) and Split 2 (`tab:notes/a.md#clone`), `setTabTitle` updated only the single tab ID. The sibling tab pill retained the stale title. Furthermore, applying remote CodeMirror transactions without rebasing undo changesets caused range exceptions (`RangeError: Position out of bounds`) when undoing edits across splits.
 
 5. **Persistence Durability Boundary:**
-   `WorkspaceDb` used `Durability::Eventual` to eliminate blocking `fsync` stalls on the Tauri thread. However, writing `live` and `last_known_good` snapshots inside the same transaction left a window where an immediate OS power cut or hard kill on window close could roll back both tables simultaneously.
+   `WorkspaceDb` used `Durability::Eventual` to eliminate blocking `fsync` stalls on the host thread. However, writing `live` and `last_known_good` snapshots inside the same transaction left a window where an immediate OS power cut or hard kill on window close could roll back both tables simultaneously.
 
 ---
 

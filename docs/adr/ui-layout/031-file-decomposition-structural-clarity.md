@@ -194,7 +194,7 @@ perf-claiming step (none expected — this is decomposition).
 
 **Final gate (phase 5):** lint/tsc clean (only the user's in-flight ADR-030 settings WIP
 errors remain, pre-existing and untouched); `cargo test --workspace` green (parser 82,
-tables 56, tauri 53, canvas 33, graph 8, types 8 — plus doc/ser suites); clippy
+tables 56, napi 53, canvas 33, graph 8, types 8 — plus doc/ser suites); clippy
 `-D warnings` clean; apps/desktop vitest 319/319; packages/editor vitest 34/36 (2
 pre-existing `codeBtn` failures, identical on clean HEAD); typing-latency full-stack
 p95 = 3.10 ms @ 100 KB (gate ≤ 4 ms, ADR-012).

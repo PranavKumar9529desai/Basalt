@@ -27,7 +27,7 @@ The graph at 25k — the single highest-impact unmeasured surface — is why thi
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **(a) Declarative spec on a kernel (chosen)**    | Contributor writes `SurfaceSpec { mount, unmount, tiers, phases, reps }`; kernel owns pacing, gating, stats, cleanup | ✅ One contract to learn; the kernel is unit-testable against fakes; contributors describe intent, not timing bookkeeping |
 | (b) Fully imperative per-surface runner          | Each surface hand-rolls warmup/rep/stats/paint-gating                                                                | ❌ Sixth copy of the same bookkeeping; drift guaranteed                                                                   |
-| (c) Pure web-standard harness (web-vitals-style) | Zero Tauri knowledge in the harness                                                                                  | ❌ Can't open tabs/panels, write fixtures, or reset graph workspace state — the app-layer lease is the point              |
+| (c) Pure web-standard harness (web-vitals-style) | Zero host knowledge in the harness                                                                                  | ❌ Can't open tabs/panels, write fixtures, or reset graph workspace state — the app-layer lease is the point              |
 | (d) Rust-side benchmark commands                 | Measure rendering from outside the process                                                                           | ❌ Can't see React commits or dispatches; the surfaces are FE-owned                                                       |
 
 ### 1.2 The one contract
@@ -68,7 +68,7 @@ Editor typing is deliberately NOT a kernel entry. It needs the per-keystroke ext
 
 ## 4. DEV-tree-shake boundary
 
-`packages/benchmarks` is a pure package (no Tauri, no Zustand — matching the `ui/` rule). The app layer owns the only Tauri-touching seam: `benchServices` (`shared/benchmarks/services.ts` — fixture create/save, tab open/close). Registrations use lazy `load()` dynamic imports so spec bodies never enter plain prod bundles; command registration is wrapped in `if (import.meta.env.DEV || __VITE_BENCH__)` (existing `devBenchmarks.ts` gate). `VITE_BENCH=1` builds a prod-minified bin where benchmark code is tree-shaken in — the numbers that matter at 25k.
+`packages/benchmarks` is a pure package (no host, no Zustand — matching the `ui/` rule). The app layer owns the only host-touching seam: `benchServices` (`shared/benchmarks/services.ts` — fixture create/save, tab open/close). Registrations use lazy `load()` dynamic imports so spec bodies never enter plain prod bundles; command registration is wrapped in `if (import.meta.env.DEV || __VITE_BENCH__)` (existing `devBenchmarks.ts` gate). `VITE_BENCH=1` builds a prod-minified bin where benchmark code is tree-shaken in — the numbers that matter at 25k.
 
 ## 5. Consequences
 

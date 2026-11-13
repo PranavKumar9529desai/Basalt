@@ -49,7 +49,7 @@ We adopt **`@xyflow/react` (React Flow)** for the Canvas UI layer, backed by our
 │                                JSON Canvas v1.0 parse/      │
 │                                serialize & file I/O         │
 └──────────────────────────────┬──────────────────────────────┘
-                               │ Tauri invoke: open_canvas / save_canvas
+                               │ Host invoke: open_canvas / save_canvas
 ┌──────────────────────────────▼──────────────────────────────┐
 │  features/canvas/              Obsidian Canvas Feature UI   │
 │  ├── CanvasView.tsx            React Flow Provider & Canvas │
@@ -80,7 +80,7 @@ We adopt **`@xyflow/react` (React Flow)** for the Canvas UI layer, backed by our
 1. **Rust Backend (`crates/basalt-canvas`):**
    - Implements JSON Canvas v1.0 schema (`CanvasDocument`, `CanvasNode`, `CanvasEdge`, `CanvasGroup`).
    - Fast native parse, validate, and serialize off the JS main thread.
-   - Handled via Tauri IPC (`open_canvas`, `save_canvas`).
+   - Handled via host IPC (`open_canvas`, `save_canvas`).
 2. **SVG Connection Layer (`@xyflow/react`):**
    - Native cubic Bezier edge routing (`type: "bezier"`).
    - Tangents calculated based on handle side (`Top`, `Right`, `Bottom`, `Left`).

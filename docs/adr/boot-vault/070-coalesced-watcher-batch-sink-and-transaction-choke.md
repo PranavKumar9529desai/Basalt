@@ -2,7 +2,7 @@
 
 - **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, Filesystem Watcher, Storage Engine (`redb`), CEF IPC
+- **Consulted:** Architecture, Filesystem Watcher, Storage Engine (`redb`), host IPC
 
 ---
 
@@ -35,8 +35,8 @@ for (path, _content, _tags) in &upserts {
    Lines 86–90 executed:
    `for prepared in basalt_vault::prepare_note_batch(std::slice::from_ref(&path_string), ...)`
    Calling `prepare_note_batch` on 1-item slices in a serial loop destroys Rayon's multi-core parallel parsing and degrades to single-threaded CPU execution.
-3. **CEF IPC Bridge Flooding:**
-   Lines 98–105 emitted `app_handle.emit("vault://file-changed", ...)` for every file individually. 200 files emitted **200 distinct IPC messages across the CEF bridge**, flooding Chromium's message loop and triggering 200 separate React renders.
+3. **Host IPC bridge flooding:**
+   Lines 98–105 emitted `app_handle.emit("vault://file-changed", ...)` for every file individually. 200 files emitted **200 distinct IPC messages across the Chromium bridge**, flooding Chromium's message loop and triggering 200 separate React renders.
 
 ---
 
@@ -85,7 +85,7 @@ Incoming Watcher Burst (e.g. 200 files)
 ### Positive
 - **Instant External Synchronization:** Bulk operations (git checkout, folder paste) commit in **~10ms instead of 2,000ms–3,000ms (200x speedup)**.
 - **Zero Editor Autosave Blockage:** Reduces `VaultDb` write lock acquisition window from seconds down to milliseconds.
-- **UI Responsiveness:** Eliminates IPC message storms across the Tauri/CEF bridge.
+- **UI Responsiveness:** Eliminates IPC message storms across the host/Chromium bridge.
 
 ### Negative / Tradeoffs
 - Minor memory buffering overhead during the batch (~200 KB in RAM while parsing 200 notes before flushing).

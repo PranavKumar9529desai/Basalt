@@ -2,7 +2,7 @@
 
 - **Status:** Implemented (2026-10-16)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, CEF runtime, Route Loader, File Tree
+- **Consulted:** Architecture, Chromium runtime, Route Loader, File Tree
 
 ---
 
@@ -11,7 +11,7 @@
 Switching active vaults (e.g. from an existing vault to a new vault or folder) previously resulted in cascading runtime bugs:
 1. **Memory Pollution:** `state.vault` was not reset on a cold vault switch; thousands of notes from the old vault remained in memory and merged with the new vault's files.
 2. **Double Boot & Indexer Clash:** `start_fused_indexing` bumped `indexing_generation` independently, causing the ready stage to be invalidated. When the frontend loader called `boot`, it fell through to a second `perform_boot`, spawning competing indexers and duplicate toasts.
-3. **CEF Main Thread Lockup:** Synchronous recursive watcher initialization on Linux inotify blocked the CEF IPC thread for seconds.
+3. **Chromium Main Thread Lockup:** Synchronous recursive watcher initialization on Linux inotify blocked the host IPC thread for seconds.
 4. **Stale UI Stores:** In the frontend, `<AppProvider>` had no root identity key, so `useVaultTree` and file controllers retained old state across vault switches.
 
 ## Decision
@@ -22,7 +22,7 @@ A vault switch represents a **workspace root lifecycle boundary**. When `set_vau
    - Cancel all background tasks by incrementing `indexing_generation` ($G$) and claiming `claim_booting(G)`.
    - Clear `state.vault = Vault::new()`, `state.search = None`, and `state.vault_db = None`.
    - Update `vault_path` and install `WorkspaceDb`.
-   - Spawn recursive watcher startup on a worker thread to keep the CEF IPC event loop non-blocking.
+   - Spawn recursive watcher startup on a worker thread to keep the host IPC event loop non-blocking.
    - Scan/load the new tree, publish tree bytes, and publish `Ready` for generation $G$.
    - Pass generation $G$ to `start_fused_indexing` without incrementing `indexing_generation` inside it.
 

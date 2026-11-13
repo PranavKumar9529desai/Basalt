@@ -46,8 +46,8 @@ Follow-up (not this ADR): `save_workspace_snapshot` accepting a partial patch in
 
 ### 2.2 One module, Rust engine + thin commands
 
-- **`crates/basalt-onboarding`** — pure: no Tauri, no `AppState`, no filesystem. Input: a capped byte map of the `.obsidian/` files. Output: a validated plan.
-- **`commands/onboarding.rs`** — the only seam that reads the vault, touches `AppState.config` or the `vault_settings` table, or writes the import record. Thin `#[tauri::command]` over `*_impl(&AppState, …)` (rust.md §11.5).
+- **`crates/basalt-onboarding`** — pure: no host, no `AppState`, no filesystem. Input: a capped byte map of the `.obsidian/` files. Output: a validated plan.
+- **`commands/onboarding.rs`** — the only seam that reads the vault, touches `AppState.config` or the `vault_settings` table, or writes the import record. Thin host command over `*_impl(&AppState, …)` (rust.md §11.5).
 - **`features/onboarding/`** — settle gate, toast, palette commands, summary.
 - **`shared/`** — the one cross-feature step: merge the returned `applied` map into the settings store.
 
@@ -154,7 +154,10 @@ pub enum ObsidianImportStatus {
     Dismissed,
     NothingToImport,
 }
-#[tauri::command] fn plan_obsidian_import(state, force: bool) -> AppResult<ObsidianImportStatus>;
+pub async fn plan_obsidian_import(
+    state: State<'_, AppState>,
+    force: bool,
+) -> AppResult<ObsidianImportStatus>;
 ```
 
 Fixed check order: no vault / no `.obsidian/` → `NothingToImport`; record dismissed → `Dismissed`; record applied → `Applied`; else build → `Pending`/`NothingToImport`. `force = true` (palette) skips the two record arms. One call answers state and plan, so no cached boolean can go stale.

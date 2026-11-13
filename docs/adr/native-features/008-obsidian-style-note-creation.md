@@ -18,7 +18,7 @@ All three note creation entry points (Ctrl+N keyboard shortcut, sidebar "New not
 - Name is auto-generated: `Untitled`, then `Untitled 1`, `Untitled 2`, … up to `Untitled 99`
 - File is created in the same folder as the currently focused/selected tree node, or vault root if nothing is selected
 - The file opens in the editor immediately after creation
-- Deduplication is handled Rust-side via a new `create_untitled_note(parent?)` Tauri command that loops until it finds a free slot
+- Deduplication is handled Rust-side via a new `create_untitled_note(parent?)` host command that loops until it finds a free slot
 
 The ghost-node inline input is **preserved for folder creation only** (`startFolderInline`) — naming a folder before creation is still the right UX there.
 

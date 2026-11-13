@@ -42,20 +42,25 @@ Vault metadata → build_page_rows() → Vec<PageRow>
 FROM → WHERE → FLATTEN → [GROUP BY → aggregates] → SORT → LIMIT → QueryResult
 ```
 
-### Tauri command thin wrapper
+### Host command thin wrapper
 
-`crates/basalt-napi/src/commands/query.rs` is a 19-line wrapper that maps
-engine errors into the typed `AppError` variant:
+`crates/basalt-napi/src/commands/query.rs` is a thin wrapper that maps
+engine errors into the typed `AppError` variant and moves the query off the
+command thread:
 
 ```rust
-#[tauri::command]
-pub fn run_query(
+pub async fn run_query(
     dql: String,
-    _path: String,
     state: State<'_, AppState>,
 ) -> Result<QueryResult, AppError> {
-    let vault = state.vault.read()?;
-    basalt_tables::execute_query(&vault, &dql).map_err(|e| AppError::Query(e.to_string()))
+    let session = state.session()?;
+    let vault = Arc::clone(&session.vault);
+    tokio::task::spawn_blocking(move || {
+        let guard = vault.read();
+        basalt_tables::execute_query(&guard, &dql).map_err(|e| AppError::Query(e.to_string()))
+    })
+    .await
+    .map_err(|e| AppError::Io(format!("dql query task failed: {e}")))?
 }
 ```
 
@@ -149,8 +154,8 @@ row splits into one row per item (empty lists drop the row).
 ### Achieved
 
 - Parser and engine are independent Rust crates — testable and benchmarkable
-  without a Tauri runtime, and reusable outside the app.
-- The thin Tauri wrapper is 19 lines; all logic lives in the crates.
+  without an Electron runtime, and reusable outside the app.
+- The thin host wrapper is 19 lines; all logic lives in the crates.
 - Boolean FROM (AND/OR/NOT/parenthesized) works end-to-end.
 - Array frontmatter is preserved as `TypedValue::List` (no truncation).
 - Unknown WHERE functions do not silently match everything.

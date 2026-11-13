@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (Implemented 2026-10-17)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, Concurrency, Performance Baseline, CEF Runtime
+- **Consulted:** Architecture, Concurrency, Performance Baseline, Chromium Runtime
 
 ---
 
@@ -66,7 +66,7 @@ pub struct AppState {
     pub indexing_generation: Arc<AtomicU64>,
     pub boot_stage: Arc<RwLock<BootStage>>,
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
-    pub app_handle: Arc<RwLock<Option<tauri::AppHandle>>>,
+    pub app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     pub folder_suggestions: RwLock<FolderSuggestionCache>,

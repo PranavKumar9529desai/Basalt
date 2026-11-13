@@ -35,7 +35,7 @@ An Obsidian-class desktop Markdown workspace must feel like a native desktop bin
 - `features/export/index.ts` eagerly imported `./lib/commands`, which imported `findActiveMarkdownEditor` from `@workspace/editor`. In addition, `contentFeatures.ts` imported `hasLeadingFrontmatter` from `@workspace/editor`.
 - `features/templates/index.ts` exported `createTemplatePaletteStep` from `./lib/commands`, which imported `findActiveMarkdownEditor` from `@workspace/editor`.
 - `app-shell/Overlays.tsx` and `shared/workspacePersistence.ts` imported from `features/export` and `features/templates`.
-- Rollup emitted static named imports from `editor-controller` into `index-*.js`, which statically imported `codemirror-vendor`. This forced CEF to parse and evaluate the entire CodeMirror and Lezer AST engine before `main.tsx` evaluated.
+- Rollup emitted static named imports from `editor-controller` into `index-*.js`, which statically imported `codemirror-vendor`. This forced Chromium to parse and evaluate the entire CodeMirror and Lezer AST engine before `main.tsx` evaluated.
 
 ### 2. The 190ms Idle IPC Gap
 `index.html` evaluated at $t=0\text{ ms}$. Script fetch and evaluation consumed 160ms, and router bootstrap took 30ms. Only at $t=191\text{ ms}$ did `Route.loader` dispatch `invoke("boot")`, leaving the backend idle for nearly 200ms and forcing the user to watch a "Loading vault…" spinner for 80ms while Rust opened the vault database.
@@ -80,7 +80,7 @@ In `apps/desktop/index.html` `<head>`:
 ### 4. Sequenced Post-Paint Frame Pipeline
 - **Frames 1–2 (Dedicated Editor Lane):** Main thread is reserved 100% for `EditorView` compilation, document parsing, and first editor paint. Zero preloads allowed.
 - **Frames 3–4:** Priority command registrations (`editorCommands`, `tableCommands`) execute via `scheduler.postTask(..., { priority: "background" })` with cooperative yielding.
-- **Frame 5+ / User Interaction:** Drop speculative modal preloading (`QuickSwitcher`, `SearchModal`). Both are `React.lazy()` and compile from CEF local cache in $<10\text{ ms}$ upon hotkey trigger (`Mod+O`).
+- **Frame 5+ / User Interaction:** Drop speculative modal preloading (`QuickSwitcher`, `SearchModal`). Both are `React.lazy()` and compile from Chromium local cache in $<10\text{ ms}$ upon hotkey trigger (`Mod+O`).
 
 ---
 

@@ -7,7 +7,7 @@
 
 ## Context
 
-Basalt runs Rust via Tauri IPC. The question of what belongs in TypeScript vs Rust comes up constantly. Getting this wrong in either direction causes performance problems (JS doing heavy parsing) or over-engineering (Rust doing trivial UI logic).
+Basalt runs Rust via host IPC. The question of what belongs in TypeScript vs Rust comes up constantly. Getting this wrong in either direction causes performance problems (JS doing heavy parsing) or over-engineering (Rust doing trivial UI logic).
 
 ## Decision
 
@@ -40,7 +40,7 @@ Basalt runs Rust via Tauri IPC. The question of what belongs in TypeScript vs Ru
 > If it allocates memory proportional to vault size, blocks on I/O, or runs more than once per second on a background task → Rust.  
 > If it responds to a user gesture and completes in one event loop tick → TypeScript.
 
-Never make N serial Tauri `invoke()` calls where one batched call works. The
+Never make N serial host `invoke()` calls where one batched call works. The
 frontend currently calls the singular `open_note`/`save_note` pair; the
 batched `open_files`/`save_files` commands exist in Rust but are not yet
 consumed.

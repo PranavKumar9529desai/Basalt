@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-10-26)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, React 19 Engine, Chromium/CEF Runtime, Obsidian Recovered Architecture, VS Code Grid Benchmarks
+- **Consulted:** Architecture, React 19 Engine, Chromium Runtime, Obsidian Recovered Architecture, VS Code Grid Benchmarks
 
 ---
 

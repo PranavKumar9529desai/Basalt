@@ -58,7 +58,7 @@ We adopt **`@excalidraw/excalidraw`** for the frontend canvas rendering and gest
 │  • Markdown PostProcessor (`![[Drawing.md]]` / `![[Drawing.md#^frame=...]]`)           │
 │    - Renders static/interactive SVG preview inside standard editor notes               │
 └───────────────────────────────────────────┬────────────────────────────────────────────┘
-                                            │ Tauri IPC Commands
+                                            │ host IPC Commands
                                             │ (read_drawing, save_drawing, export_drawing)
 ┌───────────────────────────────────────────▼────────────────────────────────────────────┐
 │                                  BACKEND (Rust Core)                                   │
@@ -175,8 +175,8 @@ crates/basalt-napi/src/
 ├── core/
 │   └── drawing.rs                    # Fast SIMD parser, atomic file serializer (tempfile+rename)
 └── commands/
-    ├── drawing.rs                    # Tauri commands: read_drawing, save_drawing, export_drawing
-    └── mod.rs                        # Command registration in Tauri invoke handler
+    ├── drawing.rs                    # host commands: read_drawing, save_drawing, export_drawing
+    └── mod.rs                        # Command registration in host invoke handler
 ```
 
 ### C. App Shell Layer (`app-shell/`)

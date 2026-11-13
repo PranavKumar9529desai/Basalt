@@ -11,7 +11,7 @@
 A cross-subsystem audit across the desktop shell, CodeMirror 6 Live Preview, and tab lifecycle revealed three independent, user-facing failure modes:
 
 ### 1. The macOS Traffic Light Physical Collision
-In `tauri.conf.json`, `decorations: false` creates a frameless native window:
+In `apps/desktop/src/main/window.ts`, `frame: false` creates a frameless native window:
 - In macOS AppKit, native window traffic light buttons (Red/Close, Yellow/Minimize, Green/Zoom) occupy $x \in [0, 78\text{px}]$ and $y \in [0, 36\text{px}]$.
 - In `Shell.tsx:271`, the `Ribbon` is rendered in `col-start-1 row-span-full`, starting at $x = 0, y = 0$ with width $44\text{px}$.
 - The topmost button in the Ribbon is the **`file-tree` toggle button** ($x \in [0, 44\text{px}], y \in [4, 40\text{px}]$).

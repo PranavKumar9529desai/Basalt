@@ -45,7 +45,7 @@ floor, and it scales with document size. Root causes in
 
 ### Why not Rust for the keystroke path
 
-Basalt renders through a system webview (Tauri). A keystroke must become DOM
+Basalt renders through Electron's Chromium renderer. A keystroke must become DOM
 mutations inside that webview, where CodeMirror owns the pipeline. Involving
 Rust per keystroke would require serializing document state across the IPC
 boundary each time — a fixed cost larger than the computation it would

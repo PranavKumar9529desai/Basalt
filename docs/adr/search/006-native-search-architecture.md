@@ -13,7 +13,7 @@
 
 ## Context
 
-Obsidian's search is JavaScript running in a browser sandbox — it cannot build a real inverted index or leverage SIMD-accelerated text processing. Basalt has a native Rust backend via Tauri. Search is the feature where that advantage is most measurable: sub-150ms full-text search across 5k notes is impossible in JS, straightforward in Rust.
+Obsidian's search is JavaScript running in a browser sandbox — it cannot build a real inverted index or leverage SIMD-accelerated text processing. Basalt has a native Rust backend reached through the host bridge. Search is the feature where that advantage is most measurable: sub-150ms full-text search across 5k notes is impossible in JS, straightforward in Rust.
 
 Two distinct search problems exist in the product:
 
@@ -113,7 +113,7 @@ On file change (via the vault `notify` watcher, `crates/basalt-vault/src/watcher
 2. Re-parse and add updated document
 3. Flush on the lazy-commit schedule (not per change)
 
-### Tauri IPC Commands (as shipped)
+### Host IPC commands (as shipped)
 
 ```
 search_content(query: String, limit: Option<usize>) -> SearchContentResult { total_hits, files: Vec<FileMatch> }

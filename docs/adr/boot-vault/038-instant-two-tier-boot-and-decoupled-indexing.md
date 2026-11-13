@@ -13,7 +13,7 @@ The readiness handshake in §2/§5 (PREBOOT slot, one-shot `cached_tree`, `cache
 
 ## 1. The problem this still solves
 
-A 25k-note vault froze the UI for 11.6–13.2 s because boot treated note-graph indexing, full-text indexing, and tree display as one synchronous transaction, and because synchronous `#[tauri::command]` handlers block the webview renderer event loop.
+A 25k-note vault froze the UI for 11.6–13.2 s because boot treated note-graph indexing, full-text indexing, and tree display as one synchronous transaction, and because synchronous host command handlers block the webview renderer event loop.
 
 The split that fixed it is unchanged and still the whole decision:
 
@@ -37,7 +37,7 @@ sequenceDiagram
     participant W as Webview (routes/index.tsx)
     participant BG as Background
 
-    N->>N: platform::init() + CEF builder
+    N->>N: platform::init() + Electron builder
     N->>N: setup() — claim BootStage::Booting{gen} + spawn preboot lane
     N->>W: window mapped at js_entry → route loader starts
     N->>P: run_preboot — generation-checked lane (no PREBOOT mutex)
@@ -83,7 +83,7 @@ sequenceDiagram
 | `rust:load_workspace` | `.basalt/workspace.json` (tabs, panes, active leaf) |
 | `rust:boot_total` | whole `perform_boot` |
 | `tree_rows_omitted` | rows stripped by `slim()` |
-| `rust:setup_enter` … `rust:window_shown` | spawn-relative CEF/window marks (see `lib.rs`), including `page_load_started` / `page_load_finished` |
+| `rust:setup_enter` … `rust:window_shown` | spawn-relative Chromium/window marks (see `lib.rs`), including `page_load_started` / `page_load_finished` |
 
 ### Measured (25k notes, debug binary, 2026-10-08)
 
@@ -91,13 +91,13 @@ sequenceDiagram
 
 Those numbers predate the walk leaving the boot lane entirely (359a3429): the walk is now off the command path by construction rather than by overlap, so `rust:boot_total` should land at the bottom of that band with no tree-walk term in it at all. Re-measuring on the release bench binary is still an open item in `docs/CURRENT_WORK.md`.
 
-One run on the CEF branch (25,024 notes, debug bin, 2026-10-09, `/tmp/basalt-reports/tti-report.md`) lands where that predicted: `rust:boot_total` 16.9 ms, `cache_header_check` 16.1 ms, and TTI 614.8 ms webview / 1195.2 ms process-est — the backend lane is no longer the gate; spawn → `setup_enter` (315.5 ms, CEF/Chromium bring-up) and bundle eval + React tail (~490 ms) are. Single run, not a 5-run median.
+One run on the pre-Electron branch (25,024 notes, debug bin, 2026-10-09, `/tmp/basalt-reports/tti-report.md`) lands where that predicted: `rust:boot_total` 16.9 ms, `cache_header_check` 16.1 ms, and TTI 614.8 ms webview / 1195.2 ms process-est — the backend lane is no longer the gate; spawn → `setup_enter` (315.5 ms, Chromium bring-up) and bundle eval + React tail (~490 ms) are. Single run, not a 5-run median.
 
 ---
 
 ## 3. Why each stage sits where it does
 
-**The walk no longer starts at `setup()` entry.** The walk is 340–450 ms at 25k and independent of everything else in boot, but it produced two things on the command path — a tree `Vec` that `slim()` stripped before IPC, and a note count redb already knew. So it left that lane entirely (359a3429): the `cache-loader` thread derives the tree from the populated vault when warm (`build_flat_tree`, no filesystem access) and walks only when cold. A pre-`CefInitialize` thread still kills the CEF zygote, so nothing may start before the builder runs — the constraint survives the move.
+**The walk no longer starts at `setup()` entry.** The walk is 340–450 ms at 25k and independent of everything else in boot, but it produced two things on the command path — a tree `Vec` that `slim()` stripped before IPC, and a note count redb already knew. So it left that lane entirely (359a3429): the `cache-loader` thread derives the tree from the populated vault when warm (`build_flat_tree`, no filesystem access) and walks only when cold. A thread started before the runtime initializer still kills the Chromium zygote, so nothing may start before the builder runs — the constraint survives the move.
 
 **Preboot thread holds the mutex for the whole computation.** The setup thread runs the complete `perform_boot` pipeline while the webview loads, so the `boot` invoke usually finds a finished `BootResult`. A `boot` arriving mid-compute blocks on the mutex instead of duplicating the work — the alternative (compute twice) is strictly worse, and the invoke can only arrive *after* the page loads, by which time preboot has long finished.
 
@@ -141,5 +141,5 @@ One run on the CEF branch (25,024 notes, debug bin, 2026-10-09, `/tmp/basalt-rep
 
 ## 7. Frontend Startup & Reveal Optimization (2026-10-13)
 
-- **Synchronous Window Reveal at JS Entry**: In `apps/desktop/src/renderer/main.tsx`, `currentWindow.show()` was previously deferred inside `requestAnimationFrame`. Because the window starts hidden (`visible: false` in `tauri.conf.json`), Chromium suspends/throttles `requestAnimationFrame` on hidden webviews, creating a deadlock that added **~1.5 seconds** of idle latency between document load and window mapping. Calling `void currentWindow.show();` directly on `js_entry` maps the window immediately after the static DOM and inline `#startup-splash` style are ready, cutting TTI by ~1.5s.
+- **Synchronous Window Reveal at JS Entry**: In `apps/desktop/src/renderer/main.tsx`, `currentWindow.show()` was previously deferred inside `requestAnimationFrame`. Because the window starts hidden (`visible: false` in the Electron window configuration), Chromium suspends/throttles `requestAnimationFrame` on hidden webviews, creating a deadlock that added **~1.5 seconds** of idle latency between document load and window mapping. Calling `void currentWindow.show();` directly on `js_entry` maps the window immediately after the static DOM and inline `#startup-splash` style are ready, cutting TTI by ~1.5s.
 - **Lazy-Loaded Dock Views**: In `apps/desktop/src/renderer/app-shell/registrations.ts`, non-initial left-dock views (`SearchView`, `BookmarksView`, `RecentFilesView`) are now loaded with `React.lazy()`. Only `FileExplorerView` is loaded on initial render, dropping non-critical feature graphs (Tantivy bindings, bookmarks store) from the entry bundle.

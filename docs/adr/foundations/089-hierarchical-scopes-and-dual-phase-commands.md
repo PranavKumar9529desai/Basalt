@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (2026-10-27)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, CodeMirror 6 Event Architecture, Chromium Input Pipeline, CEF Runtime, Obsidian Interop
+- **Consulted:** Architecture, CodeMirror 6 Event Architecture, Chromium Input Pipeline, Chromium Runtime, Obsidian Interop
 
 ---
 
@@ -43,7 +43,7 @@ We adopt a **Centralized Command Registry with Dual-Phase Execution** paired wit
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                              Rust (CEF)                                │
+│                              Rust (napi)                                │
 │  keyboard.rs: Pre-key interception table for Chromium accelerators     │
 └───────────────────────────────────┬────────────────────────────────────┘
                                     │ window 'keydown' (Capture Phase)

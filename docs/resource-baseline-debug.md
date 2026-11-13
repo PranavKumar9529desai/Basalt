@@ -1,18 +1,18 @@
 # Debug Resource Baseline — 2026-10-25
 
 > **Debug-build measurement, not a release baseline.** Binary:
-> `target/debug/tauri` built with `bun run build:debug:quick:bench`,
-> `BASALT_CDP=1`, CEF Chrome/154.0.8037.98, Linux x86_64.
+> the old host binary built with `bun run build:debug:quick:bench`,
+> `BASALT_CDP=1`, Chromium 154 (pre-Electron host), Linux x86_64.
 > These numbers include debug code, the benchmark harness, and CDP.
 > Re-run with the release profile before using them as a product target.
 
 ## Setup
 
 - Harness: `scripts/bench/resource-report.ts`
-- Metric: process-tree **PSS** (shared CEF pages counted once), plus RSS
+- Metric: process-tree **PSS** (shared Chromium pages counted once), plus RSS
 - Idle = 5 s after settling; benchmark = 120 s of `dev:bench:all`
-- Process types from CDP `SystemInfo.getProcessInfo`; unresolved CEF helpers
-  are grouped as `cef-child`
+- Process types from CDP `SystemInfo.getProcessInfo`; unresolved Chromium helpers
+  are grouped as `chromium-child`
 
 ## Headline
 
@@ -29,7 +29,7 @@ memory it allocated. This is the unexpected number.
 > **677.8 MB** (`app-org.chromium.Chromium-55275.scope`), not 1064 MB.
 > The PSS sum therefore overcounts relative to the cgroup charge. Reconcile
 > the two before treating ~1 GB as the product footprint; PSS summed across
-> CEF processes is not identical to cgroup memory accounting.
+> pre-Electron Chromium processes is not identical to cgroup memory accounting.
 
 ## Component breakdown during the benchmark
 
@@ -38,7 +38,7 @@ memory it allocated. This is the unexpected number.
 | browser | 1 | 407.1 MB | 10.79 s |
 | renderer | 2 | 302.3 MB | 48.42 s |
 | GPU | 1 | 167.2 MB | 19.43 s |
-| cef-child | 4 | 98.9 MB | 0.00 s |
+| chromium-child | 4 | 98.9 MB | 0.00 s |
 | network service | 1 | 74.6 MB | 0.21 s |
 | storage service | 1 | 13.9 MB | 0.00 s |
 

@@ -41,14 +41,14 @@ Layer 3: Feature copy/paste handlers                 features/vault, features/ca
 1. **Single `ClipboardService`** in `shared/` (cross-feature infrastructure,
    imported by vault, editor, canvas, shell — never duplicated per feature):
    OS clipboard access only — `readText`/`writeText`, `writeHtml`,
-   `readImage`/`writeImage` — via `@tauri-apps/plugin-clipboard-manager` and
-   the Tauri webview `navigator.clipboard`. Persists across restarts. Feature
+   `readImage`/`writeImage` — via the Electron clipboard bridge and
+   the Electron renderer `navigator.clipboard`. Persists across restarts. Feature
    copy state (file-tree cut/copy, canvas node snapshot) stays in feature-owned
    in-memory state, not in the shared service.
    **Reads are native-first:** the Rust plugin (arboard) answers text and image
    reads; `navigator.clipboard.read*` is only a fallback for when the plugin
    module is absent, because Chromium gates async clipboard reads behind the
-   `clipboard-read` permission and CEF renders its "allow clipboard" bubble
+   `clipboard-read` permission and Chromium renders its "allow clipboard" bubble
    inside the app window — a website affordance in a native editor. The one
    exception is canvas `text/uri-list` (file-manager copies), which has no
    native equivalent and is probed only when the clipboard held neither text

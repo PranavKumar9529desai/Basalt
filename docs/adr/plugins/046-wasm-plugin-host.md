@@ -103,10 +103,10 @@ Design choices: string paths over resource handles (no stale-handle class); `res
 Three threads, message-passing, plugin code never on the app's hot paths:
 
 - **Webview (Chromium)** — React, CM6 editor, plugin UI. Never blocked by plugins (async IPC).
-- **Rust main (Tauri)** — commands, registry routing, host-function dispatch. Sends messages, never waits on plugin compute.
+- **Rust host (napi)** — commands, registry routing, host-function dispatch. Sends messages, never waits on plugin compute.
 - **Plugin pool (tokio blocking tasks, one per plugin)** — WASM execution, host-function implementations. A plugin's panic or infinite loop is contained to its task and trapped by epoch interruption (wasmtime `increment_epoch` on a ~100ms background timer).
 
-Editor extensions bridge as: WASM exports a declarative spec → host forwards via Tauri event → webview TypeScript constructs the real CM6 `Extension` into the editor `Compartment`. No plugin code ever executes in the webview.
+Editor extensions bridge as: WASM exports a declarative spec → host forwards via host event → webview TypeScript constructs the real CM6 `Extension` into the editor `Compartment`. No plugin code ever executes in the webview.
 
 ### CM6 extension bridge
 

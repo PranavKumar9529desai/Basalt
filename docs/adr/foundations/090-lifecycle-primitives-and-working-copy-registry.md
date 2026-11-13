@@ -13,8 +13,8 @@ As Basalt expanded across 15 feature domains, several subtle structural weakness
 1. **The Non-Markdown Data-Loss Bug (`quitFlush.ts` and `vaultSwitch.ts`):**
    `quitFlush.ts` (handling `app://request-close` on window close or `Cmd+Q`) and `vaultSwitch.ts` (handling `switchVaultOrchestrated`) only flushed `editorControllerRegistry` (Markdown). Non-markdown document leaves (**Canvas**, **Drawing**, **Kanban**, **Calendar**) use debounced persistence windows (400–500ms). When a user edited a Canvas card, sketched in Drawing, or dragged a Kanban task and closed the window or switched vaults within 500ms, the process terminated or swapped session pointers before the in-memory changes were persisted, **silently corrupting or permanently losing the user's edits**.
 
-2. **Tauri IPC Unlisten Boilerplate & Async Race Trap:**
-   Tauri's `listen<T>()` returns `Promise<UnlistenFn>`. Managing asynchronous unlisteners required verbose boilerplate across hooks:
+2. **Host IPC unlisten boilerplate & async race trap:**
+   The pre-Electron host's `listen<T>()` returned `Promise<UnlistenFn>`. Managing asynchronous unlisteners required verbose boilerplate across hooks:
    ```ts
    let cancelled = false;
    let unlistenFn: (() => void) | null = null;
@@ -102,7 +102,7 @@ All pure algorithmic, path manipulation, lifecycle, and concurrency primitives a
   This eliminates data loss on quit or vault switch across all document types.
 
 ### 3. Asynchronous `DisposableStore` & `useDisposables()`
-- `DisposableStore.add(item)` natively accepts synchronous closures `() => void`, `{ dispose(): void }` objects, and **`Promise<UnlistenFn>`** (Tauri's event signature).
+- `DisposableStore.add(item)` natively accepts synchronous closures `() => void`, `{ dispose(): void }` objects, and **`Promise<UnlistenFn>`** (the pre-Electron host's event signature).
 - If the component unmounts while the IPC listen promise is still in-flight, it automatically unlistens immediately upon resolution, eliminating orphan listener leaks.
 - `useDisposables()` drains the store on dispose (`splice(0)` / `clear()`), ensuring complete resilience across React 18+ StrictMode mount/remount cycles.
 

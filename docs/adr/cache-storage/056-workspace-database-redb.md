@@ -87,7 +87,7 @@ get_workspace_snapshot() -> WorkspaceSnapshot
 save_workspace_snapshot(snapshot: WorkspaceSnapshot) -> Result<()>
 ```
 
-The frontend owns one debounced snapshot flush; the backend commits the full snapshot and recovery copy in one redb write transaction. The old generic key command is removed from the Tauri interface.
+The frontend owns one debounced snapshot flush; the backend commits the full snapshot and recovery copy in one redb write transaction. The old generic key command is removed from the host interface.
 
 ### 2.4 Migration and recovery
 
@@ -126,7 +126,7 @@ After migration, `workspace.redb` is authoritative. The implementation MUST NOT 
 
 Basalt is a desktop application with native transactional storage engines (`WorkspaceDb` and `VaultDb`). Webview `localStorage` is prohibited for persisting workspace state, user preferences, pinned commands, or layout settings.
 
-`localStorage` in CEF/Chromium runtimes is subject to origin isolation boundaries, partition flushes, and cache evictions; it does not travel with the vault folder and does not participate in ACID transactions. All vault-scoped customization (such as pinned commands, tab layouts, and dock configurations) MUST persist natively into `workspace.redb` via `save_workspace_snapshot` / `WorkspaceDb`.
+`localStorage` in Chromium runtimes is subject to origin isolation boundaries, partition flushes, and cache evictions; it does not travel with the vault folder and does not participate in ACID transactions. All vault-scoped customization (such as pinned commands, tab layouts, and dock configurations) MUST persist natively into `workspace.redb` via `save_workspace_snapshot` / `WorkspaceDb`.
 
 ## 3. Consequences
 

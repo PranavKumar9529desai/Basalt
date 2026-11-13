@@ -132,7 +132,7 @@ into a single IPC so opening any `.md` stays one round-trip:
 
 ### 2.3 IPC & write contract
 
-New Tauri commands in `crates/basalt-napi/src/commands/kanban.rs` (registered in
+New host commands in `crates/basalt-napi/src/commands/kanban.rs` (registered in
 `commands/mod.rs`, `lib.rs`):
 
 - `read_kanban { path } -> KanbanBoard` — read file, Rust-parse, return the
@@ -165,13 +165,13 @@ live under `features/tasks` per ADR-040):
 
 ### 2.5 Drag-and-drop: spike-gated `@dnd-kit`
 
-The repo's HTML5 drag is barred by WebKitGTK's `dragstart` bug, but that
+The repo's HTML5 drag is barred by the pre-Electron webview's `dragstart` bug, but that
 disqualifies only HTML5 drag — `@dnd-kit`'s `PointerSensor` runs on the same
 Pointer Events the existing hand-rolled sessions (`shared/fileDnd/useFileDrag`,
 `features/tabs/useTabDnD`) already use. Decision procedure:
 
 1. **Phase 0 spike (30 min):** a throwaway `@dnd-kit/core` + `@dnd-kit/sortable`
-   pointer-sensor drag inside the real `bun run dev` WebKitGTK window, covering
+   pointer-sensor drag inside the real `bun run dev` desktop window, covering
    `pointerdown` → move → drop with `touch-action` handling.
 2. **Gate:** pointer capture behaves (no scroll-jump, no mid-drag drop loss) →
    adopt `@dnd-kit` (core + sortable + utilities, lazy-imported so it loads
@@ -263,7 +263,7 @@ and every board edit rewrites its whole note).
 
 | Risk | Mitigation |
 | --- | --- |
-| `@dnd-kit` pointer capture misbehaves on WebKitGTK | Phase 0 spike gate; documented hand-rolled fallback (§2.5); DnD-agnostic save layer |
+| `@dnd-kit` pointer capture misbehaves in the pre-Electron webview | Phase 0 spike gate; documented hand-rolled fallback (§2.5); DnD-agnostic save layer |
 | Concurrent markdown tab + board leaf on the same note clobber edits | Board save goes through the self-write contract; reconcile wiring for the same-note-two-surfaces case is added in Phase 6 of implementation |
 | Round-trip fidelity regressions on real-world boards | Byte-identical fixture suite over ≥10 real boards; build first as the crate's test gate |
 | Board cards pollute task queries unexpectedly | Matches Obsidian semantics (board cards do appear in Tasks searches); documented as intended interop |
@@ -293,7 +293,7 @@ and every board edit rewrites its whole note).
 
 ## 5. Phases & Gates
 
-1. **Phase 0 — DnD spike gate** (throwaway webkit pointer-sensor drag).
+1. **Phase 0 — DnD spike gate** (throwaway pointer-sensor drag).
 2. **Phase 1 — `crates/basalt-kanban`** — parse/serialize/schema + unit tests +
    byte-identical round-trip fixture suite (≥10 real Obsidian boards; the
    `features/drawing` 13-fixture harness precedent).

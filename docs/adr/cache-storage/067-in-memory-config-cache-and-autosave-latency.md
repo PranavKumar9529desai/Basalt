@@ -40,7 +40,7 @@ Every single 300ms editor autosave triggers:
 ### Concurrency Race in `set_setting`
 In `commands/settings.rs`:
 ```rust
-pub fn set_setting(key: String, value: serde_json::Value, app: tauri::AppHandle) {
+pub fn set_setting(key: String, value: serde_json::Value, app: crate::host::AppHandle) {
     let mut config = load_config(&app);
     config.settings.insert(key, value);
     save_config(&app, &config);
@@ -92,12 +92,11 @@ let opts = {
 
 ### 4. Thread-Safe Mutation Path (`set_setting`)
 ```rust
-#[tauri::command]
 pub fn set_setting(
     key: String,
     value: serde_json::Value,
     state: State<AppState>,
-    app: tauri::AppHandle,
+    app: crate::host::AppHandle,
 ) -> AppResult<()> {
     let config_to_persist = {
         let mut guard = state.config.write();

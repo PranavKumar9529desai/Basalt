@@ -269,9 +269,9 @@ A push channel is correct only if three properties hold end-to-end:
 2. **Backpressure** — the queue is bounded, so a stalled consumer cannot grow memory without limit.
 3. **Delivery semantics** — at-least-once, with coalescing at the source.
 
-Tauri supplied all three implicitly: `emit()` → per-window IPC → handler registered by `plugin:event|listen`, with the callback identified by an id from `transformCallback` and delivered at `__TAURI_INTERNALS__.invoke('plugin:event|callback', …)`.
+The old host supplied all three implicitly: `emit()` → per-window IPC → a preload handler registered through `transformCallback`.
 
-Replacing Tauri means replacing **all three**, not just the producer side. The port kept the producer and dropped the consumer.
+Replacing the pre-Electron host means replacing **all three**, not just the producer side. The port kept the producer and dropped the consumer.
 
 ### Current
 
@@ -287,25 +287,9 @@ nativeBridge.setEventEmitter((event, payload) => {
 ```
 
 **Consumer (dead):**
-`apps/desktop/src/renderer/shared/events/AppEventBridge.ts:2` imports `listen` from `@tauri-apps/api/event`. That library does (`node_modules/@tauri-apps/api/event.js:139`):
+`apps/desktop/src/renderer/shared/events/AppEventBridge.ts:2` imported the old event API, which issued an `invoke('plugin:event|listen', …)` call with a callback id from `transformCallback`. That reached `apps/desktop/src/main/rpc/hostAdapter.ts:92`, where the `plugin:event|listen` case returned a fabricated listener id and registered nothing.
 
-```js
-return invoke('plugin:event|listen', {
-  event, target, handler: transformCallback(handler)
-})
-```
-
-That reaches `apps/desktop/src/main/rpc/hostAdapter.ts:92`:
-
-```ts
-// Tauri Event Compatibility
-case 'plugin:event|listen':
-  return 1;        // ← returns a fabricated listener id, registers nothing
-case 'plugin:event|unlisten':
-  return;
-```
-
-And `apps/desktop/src/preload/index.ts:38` `transformCallback` stores the handler in a local `callbacks` Map that **nothing ever reads**.
+`apps/desktop/src/preload/index.ts:38` `transformCallback` stored the handler in a local `callbacks` Map that **nothing ever read**.
 
 ```mermaid
 sequenceDiagram
@@ -355,32 +339,13 @@ Secondary defects in the same seam (fix in the same pass, they are cheaper toget
 
 **Choose one transport and delete the other** (AGENTS.md: no shadow implementations).
 
-**Option A — minimal correct fix, keeps the Tauri API (recommended if the Tauri shim is staying):**
+**Option A — minimal correct fix, keeps the old host API (recommended if the old preload shim stays):**
 
-In `preload/index.ts`, make `transformCallback`'s map real, and implement the two host commands:
-
-```ts
-// preload
-const callbacks = new Map<number, (payload: unknown) => void>();
-const channels = new Map<string, number>();   // event name → callbackId
-
-contextBridge.exposeInMainWorld('__TAURI_INTERNALS__', {
-  transformCallback: (cb) => { const id = ++callbackId; callbacks.set(id, cb); return id; },
-  registerEvent: (event: string, id: number) => {
-    const sub = (_e: unknown, payload: unknown) => callbacks.get(id)?.({ event, id, payload });
-    ipcRenderer.on(event, sub);
-    channels.set(event, id);
-    return () => ipcRenderer.removeListener(event, sub);
-  },
-  // …
-});
-```
-
-`plugin:event|listen` then returns the real id and performs the registration; `plugin:event|unlisten` removes it. The Tauri envelope shape (`{ event, id, payload }`) must be preserved — every handler reads `event.payload`.
+In `preload/index.ts`, make `transformCallback`'s map real, and implement the two host commands. `plugin:event|listen` then returns the real id and performs the registration; `plugin:event|unlisten` removes it. The old envelope shape (`{ event, id, payload }`) must be preserved — every handler reads `event.payload`.
 
 **Option B — clean cutover (ADR-091 Phase 4):**
 
-Make `packages/platform` the only event seam: switch `AppEventBridge` and `usePluginBridge` to `platform.listen`, delete the `__TAURI_INTERNALS__` event shim and the `@tauri-apps/api/event` dependency outright. This is the correct end state — the Tauri shim is permanent adapter tax on every future change — but it touches more call sites.
+Make `packages/platform` the only event seam: switch `AppEventBridge` and `usePluginBridge` to `platform.listen`, delete the old preload event shim and the old event API dependency outright. This is the correct end state — the old shim is permanent adapter tax on every future change — but it touches more call sites.
 
 Either way:
 
@@ -486,7 +451,7 @@ For a long-lived, heavily concurrent process, allocator behavior is dominated by
 ### Current
 
 - `crates/basalt-napi/Cargo.toml` has **no** `mimalloc` dependency, and there is no `#[global_allocator]` in `crates/basalt-napi/src/lib.rs`. The shipping Electron core therefore uses glibc malloc on Linux and the system allocator elsewhere.
-- mimalloc *is* declared in the legacy Tauri crate (`crates/basalt-napi/Cargo.toml:64-65`, `src/main.rs:4` with `mi_option_set(mi_option_purge_delay, 0)`) — the decision was never carried across the migration.
+- mimalloc *was* declared in the old host crate (`crates/basalt-napi/Cargo.toml:64-65`, `src/main.rs:4` with `mi_option_set(mi_option_purge_delay, 0)`) — the decision was never carried across the migration.
 - `crates/basalt-napi/src/lib.rs:81` defines `trim_memory()` (calling `libc::malloc_trim(0)` on Linux) and `apps/desktop/src/main/rpc/nativeBridge.ts:60` exposes it — but **nothing calls it**. `grep -rn "trim" apps/desktop/src/main/{index,window}.ts` → no matches.
 
 So: the allocator the ADR specifies is absent, and the mitigation for the allocator that *is* present is dead code.

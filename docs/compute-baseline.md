@@ -3,7 +3,7 @@
 - **Date:** 2026-10-20
 - **Platform:** Linux x86_64 (`7.2.8-1-cachyos-bore-lto`)
 - **Global Allocator:** `mimalloc` (ADR-013)
-- **Runtime:** Tauri 3-alpha + CEF (`Chrome/152.0.0.0`)
+- **Runtime:** the pre-Electron Chromium host (`Chrome/152.0.0.0`)
 - **Compilation Profile:** `release` (`opt-level = 3`, `lto = "fat"`, `codegen-units = 1`, `strip = true`, `panic = "abort"`)
 
 ---
@@ -82,16 +82,16 @@ Measured across two real production vaults under standard release builds:
 
 | Component | Metric | Value |
 |---|---|---|
-| **Stripped Release Executable** | `target/release/tauri` | **39.83 MB** (41,768,976 bytes) |
+| **Stripped Release Executable** | the old host binary | **39.83 MB** (41,768,976 bytes) |
 | **Database Overhead (1k notes)** | Redb table size | **1.52 MB** |
 | **Database Overhead (25k notes)** | Redb table size | **32.64 MB** |
 | **Cache Expansion Ratio (25k)** | DB Size / Vault Size | **0.237x** (Compact tabular binary layout) |
 
 ---
 
-## 4. UI Latency & Interaction Baselines (CEF Runtime)
+## 4. UI Latency & Interaction Baselines (pre-Electron Chromium runtime)
 
-*Source: `docs/benchmark-stats.md` (Chromium 152 / CEF, release builds)*
+*Source: `docs/benchmark-stats.md` (Chromium 152 / pre-Electron Chromium host, release builds)*
 
 | Surface | Action / Phase | p50 Latency | Budget / Target | Status |
 |---|---|---|---|---|

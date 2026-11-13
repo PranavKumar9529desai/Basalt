@@ -38,7 +38,7 @@ Extension surfaces are divided strictly by their operational nature:
 Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`, and `commandService` is owned entirely by `apps/desktop/src/renderer/shared/pluginBridge.ts`:
 
 - **Boot Snapshot Reconciliation:** On startup or vault switch, loads `list_plugins()` snapshot and registers all declared commands and dock views before layout rendering.
-- **Tauri Event Dispatch:** Subscribes to backend IPC events (`plugin://notice`, `plugin://registry/*`, `plugin://modal`, `plugin://event`, `plugin://editor/extension`) and routes payloads directly to store slices, registries, or the event bus.
+- **Host event dispatch:** Subscribes to backend IPC events (`plugin://notice`, `plugin://registry/*`, `plugin://modal`, `plugin://event`, `plugin://editor/extension`) and routes payloads directly to store slices, registries, or the event bus.
 - **Resource Disposer:** When a plugin is disabled or uninstalled, unregisters its commands, views, ribbon icons, status widgets, and CM6 compartment specs in a single unified pass.
 
 ### 3. Dynamic Reactive Views (`PluginViewHost`)
@@ -52,7 +52,7 @@ Cross-feature wiring between `features/plugins`, `features/tabs`, `viewRegistry`
 ### 4. Bi-Directional Event Broker (`PluginEventBus` & `EventsPort`)
 
 - **Webview Event Bus (`shared/pluginEventBus.ts`):** Typed in-memory EventEmitter for webview components.
-- **Host-to-Webview Bridge:** `AppEventsPort` emits `plugin://event` over Tauri IPC; `usePluginBridge` dispatches into `pluginEventBus`.
+- **Host-to-Webview Bridge:** `AppEventsPort` emits `plugin://event` over host IPC; `usePluginBridge` dispatches into `pluginEventBus`.
 - **Webview-to-Host Bridge:** Core app events (`workspace:active-note-changed`, `workspace:note-saved`, `editor:selection-changed`) invoke `dispatch_plugin_event`, routing to `PluginHost::dispatch_event` on a blocking task.
 
 ### 5. Declarative CM6 Extension Reconstructor
@@ -94,10 +94,10 @@ A plugin may claim a **free fence info token** (e.g. ` ```x-name ```` ) and rend
 │  • AppVaultPort, AppStoragePort, AppNetPort                 │
 │  • AppMetadataPort, AppSearchPort, AppEventsPort            │
 └──────────────────────────────┬──────────────────────────────┘
-                               │ Tauri IPC (plugin://*)
+                               │ host IPC (plugin://*)
 ┌──────────────────────────────▼──────────────────────────────┐
 │                  apps/desktop/src/renderer/shared/                     │
-│  • pluginBridge (Snapshot sync, Tauri listener routing)     │
+│  • pluginBridge (Snapshot sync, host listener routing)     │
 │  • pluginEventBus (Two-way pub/sub broker)                  │
 │  • PluginViewHost (Reactive guest container)                │
 └──────────────┬──────────────────────────────┬───────────────┘

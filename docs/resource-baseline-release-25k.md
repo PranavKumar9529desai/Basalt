@@ -1,8 +1,8 @@
 # Release Resource + Benchmark Baseline — 25k Vault
 
 - **Date:** 2026-10-25
-- **Binary:** `target/release/tauri`, 41 MB, `bun run build:bench`
-- **Runtime:** CEF Chrome/154.0.8037.98, Linux x86_64
+- **Binary:** the old host binary, 41 MB, `bun run build:bench`
+- **Runtime:** Chromium 154 (pre-Electron host), Linux x86_64
 - **Vault:** 25,029 notes, 137.41 MB Markdown
 - **Harness:** `scripts/bench/resource-report.ts` + `dev:bench:all`
 
@@ -23,7 +23,7 @@ Process split during the benchmark:
 | browser | 1 | 393.5 MB | 10.57 s |
 | renderer | 2 | 311.6 MB | 63.11 s |
 | GPU | 1 | 163.4 MB | 23.61 s |
-| cef-child | 4 | 81.8 MB | 0.00 s |
+| chromium-child | 4 | 81.8 MB | 0.00 s |
 | network service | 1 | 63.9 MB | 0.22 s |
 | storage service | 1 | 13.1 MB | 0.00 s |
 
@@ -57,7 +57,7 @@ the ~1 GB peak and non-returning idle remain.
 
 ## Caveats
 
-- Summed PSS spans CEF processes in different cgroups when launched from tmux;
+- Summed PSS spans pre-Electron Chromium processes in different cgroups when launched from tmux;
   cgroup alone undercounts. Treat PSS as total and compare like-for-like.
 - Only the 25k vault was measured on release; the 891-note vault has debug
   numbers only.

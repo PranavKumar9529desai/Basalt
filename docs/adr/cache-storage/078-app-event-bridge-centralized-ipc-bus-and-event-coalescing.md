@@ -1,22 +1,22 @@
-# ADR-078: AppEventBridge — Centralized Tauri IPC Bus, Generation-Aware Filtering, & Coalesced Event Sinks
+# ADR-078: AppEventBridge — Centralized Host IPC Bus, Generation-Aware Filtering, & Coalesced Event Sinks
 
 - **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
-- **Consulted:** Architecture, React 19 Engine, Tauri 3 CEF Runtime, Concurrency Baseline
+- **Consulted:** Architecture, React 19 Engine, Chromium Runtime, Concurrency Baseline
 - **Extends:** [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.md), [ADR-070](../boot-vault/070-coalesced-watcher-batch-sink-and-transaction-choke.md), [ADR-077](../ui-layout/077-entry-architecture-and-modern-router-stream.md)
 
 ---
 
 ## Context and Problem Statement
 
-Basalt runs on a decoupled architecture: a Rust native backend (`tauri::AppHandle`) emits IPC events to a React 19 webview frontend running in CEF. Over time, more than 15 scattered `listen()` calls were introduced directly across feature hooks, view components, and layout shell elements.
+Basalt runs on a decoupled architecture: a Rust native backend (`crate::host::AppHandle`) emits IPC events to a React 19 webview frontend running in Chromium. Over time, more than 15 scattered `listen()` calls were introduced directly across feature hooks, view components, and layout shell elements.
 
 ```
 Scattered IPC Listeners (Current Architecture — Vulnerable to Leaks & Storms):
 
 ┌───────────────────┐     ┌──────────────────────────────────────────────────────────────┐
 │  Rust AppHandle   │────▶│ main.tsx (app://instance-focus)                              │
-│  (Tauri 3 / CEF)  │────▶│ useVaultTree.ts (vault::stage, file-changed, index-complete) │
+│  (host / Chromium)       │────▶│ useVaultTree.ts (vault::stage, file-changed, index-complete) │
 │                   │────▶│ useIndexingProgress.ts (indexing-progress, complete)         │
 │                   │────▶│ useEditor.ts (vault://file-changed × N split panes!)         │
 │                   │────▶│ loader.ts (vault://file-changed in graph engine)             │
@@ -30,14 +30,14 @@ Scattered IPC Listeners (Current Architecture — Vulnerable to Leaks & Storms):
 This decentralized event consumption introduces five critical vulnerabilities and performance bottlenecks:
 
 ### 1. Unlisten Promise Race Leaks in React 19
-In Tauri 3, `listen()` returns `Promise<UnlistenFn>`. When components mount and unmount rapidly (e.g. React 19 StrictMode double-mounting effects in development, rapid tab closing, split-pane reorganization, or fast note navigation):
-- **Null Unlisten Drops:** Components like `PluginViewHost.tsx:44-50`, `PluginLeafHost.tsx:47-53`, and `PluginIframeLeaf.tsx:222-229` store `unlistenFn` in an outer variable inside `useEffect`. If the component unmounts *before* the asynchronous `listen()` Promise resolves, cleanup runs while `unlistenFn` is still `null`. When the promise subsequently settles, the listener remains registered indefinitely in the CEF webview IPC listener table, leaking memory and executing callbacks against dead DOM nodes.
+In the pre-Electron host, `listen()` returned `Promise<UnlistenFn>`. When components mount and unmount rapidly (e.g. React 19 StrictMode double-mounting effects in development, rapid tab closing, split-pane reorganization, or fast note navigation):
+- **Null Unlisten Drops:** Components like `PluginViewHost.tsx:44-50`, `PluginLeafHost.tsx:47-53`, and `PluginIframeLeaf.tsx:222-229` store `unlistenFn` in an outer variable inside `useEffect`. If the component unmounts *before* the asynchronous `listen()` Promise resolves, cleanup runs while `unlistenFn` is still `null`. When the promise subsequently settles, the listener remains registered indefinitely in the Chromium renderer IPC listener table, leaking memory and executing callbacks against dead DOM nodes.
 - **Dangling Promise Chains:** Hooks like `useEditor.ts:211-212` and `useVaultTree.ts:207-208` mitigate null drops via `unlistenPromise.then(u => u())`, but cannot prevent callbacks from firing *between* component unmount and promise resolution, triggering React unmounted-state warnings or accessing invalidated refs.
 
 ### 2. Duplicate IPC Queries & Thundering Herds
 Multiple split panes and side-dock views simultaneously register independent listeners for `vault://file-changed`. When a single file is saved on disk:
 - Every open editor instance (`useEditor.ts:158-208`) invokes `clearEditorCaches()`, `refreshBlockWidgets()`, and `requestPreviewRebuild()`.
-- If two or three split panes display the same note (e.g. Source Mode, Live Preview, and Side-by-Side Diff), each split pane independently invokes `ioRef.current.readFile(changedPath)` via Tauri IPC. A single disk write causes 3–4 redundant IPC reads and multiple full decoration pipeline re-runs.
+- If two or three split panes display the same note (e.g. Source Mode, Live Preview, and Side-by-Side Diff), each split pane independently invokes `ioRef.current.readFile(changedPath)` via host IPC. A single disk write causes 3–4 redundant IPC reads and multiple full decoration pipeline re-runs.
 - Concurrently, `loader.ts` (Graph Engine) and `useVaultTree.ts` (File Tree) trigger independent timers and re-evaluations.
 
 ### 3. Generation Token Desynchronization (ADR-065 Violation)
@@ -52,20 +52,20 @@ External tools (`git checkout`, `git pull`, `npm install`, formatting scripts, o
 - Disagreeing events arrive in rapid succession: 100 file changes trigger 100 cache purges and CM6 preview rebuild calls within a single frame, violating Basalt's `<16ms input latency` and `60fps` viewport invariants.
 
 ### 5. Architectural Entanglement Across Layers
-Current components mix **stateful store mutations** (updating file tree nodes, computing indexing percentages) with **transient view reactions** (reconciling active editor text, reloading graph layout). This violates CONVENTIONS §2: features directly import Tauri IPC primitives rather than receiving clean domain events through the shared infrastructure layer.
+Current components mix **stateful store mutations** (updating file tree nodes, computing indexing percentages) with **transient view reactions** (reconciling active editor text, reloading graph layout). This violates CONVENTIONS §2: features directly import host IPC primitives rather than receiving clean domain events through the shared infrastructure layer.
 
 ---
 
 ## Decision Matrix & Target Architecture
 
-We introduce **`AppEventBridge`** in `apps/desktop/src/renderer/shared/events/` as the single authoritative IPC hub and event orchestrator between Tauri and the webview.
+We introduce **`AppEventBridge`** in `apps/desktop/src/renderer/shared/events/` as the single authoritative IPC hub and event orchestrator between the host and the renderer.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│                        RUST TAURI 3 BACKEND                            │
+│                        RUST HOST BACKEND                               │
 │   vault://file-changed  •  vault::stage  •  vault://indexing-*         │
 └───────────────────────────────────┬────────────────────────────────────┘
-                                    │ Single Tauri listen() per channel
+                                    │ Single host listen() per channel
 ┌───────────────────────────────────▼────────────────────────────────────┐
 │                  AppEventBridge (Singleton Broker)                     │
 │  apps/desktop/src/renderer/shared/events/AppEventBridge.ts                       │
@@ -91,7 +91,7 @@ We introduce **`AppEventBridge`** in `apps/desktop/src/renderer/shared/events/` 
 ### Core Architecture Pillars
 
 1. **Single Root Subscription Model:**
-   `AppEventBridge` establishes exactly **one** Tauri `listen()` call per IPC channel on application boot. No individual React component, hook, or view ever calls Tauri's `listen()` directly for application lifecycle or vault events.
+   `AppEventBridge` establishes exactly **one** host `listen()` call per IPC channel on application boot. No individual React component, hook, or view ever calls the host's `listen()` directly for application lifecycle or vault events.
 2. **Synchronous Zero-Leak Subscriber Interface:**
    Components subscribe to the bridge via `appEventBridge.subscribe(topic, handler)`. Because subscription and cancellation are pure in-memory `Set` operations, cleanup is **100% synchronous** ($O(1)$). React 19 StrictMode and rapid component unmounts cannot leak listeners or drop unlisten callbacks.
 3. **Generation Token Filtering:**
@@ -141,7 +141,7 @@ export type AppEventHandler<T extends EventTopic> = (payload: EventPayloadMap[T]
 ### 2. The `AppEventBridge` Engine (`apps/desktop/src/renderer/shared/events/AppEventBridge.ts`)
 
 ```ts
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type UnlistenFn } from "@workspace/platform";
 import type { AppEventHandler, BatchedFileChangeEvent, EventPayloadMap, EventTopic } from "./types";
 import type { BootStageEvent, FileChangeEvent, IndexingCompletePayload, IndexingProgressPayload } from "../../features/vault/types";
 import { useIndexingStore } from "./indexingStore";
@@ -154,7 +154,7 @@ export class AppEventBridge {
   private initialized = false;
 
   private subscribers = new Map<EventTopic, Set<AppEventHandler<any>>>();
-  private tauriUnlisteners: UnlistenFn[] = [];
+  private hostUnlisteners: UnlistenFn[] = [];
 
   // 16ms RAF Coalescing Buffer for file events
   private pendingFileChanges = new Map<string, FileChangeEvent>();
@@ -168,7 +168,7 @@ export class AppEventBridge {
   }
 
   /**
-   * Initializes root Tauri listeners once at app boot.
+   * Initializes root host listeners once at app boot.
    */
   async init(generation: number, vaultPath: string | null): Promise<void> {
     if (this.initialized) {
@@ -179,14 +179,14 @@ export class AppEventBridge {
     this.setSession(generation, vaultPath);
 
     // 1. Single Instance Focus Relay (ADR-055)
-    this.tauriUnlisteners.push(
+    this.hostUnlisteners.push(
       await listen<void>("app://instance-focus", () => {
         this.emit("app:focus", undefined);
       })
     );
 
     // 2. Boot Stage Readiness (ADR-054)
-    this.tauriUnlisteners.push(
+    this.hostUnlisteners.push(
       await listen<BootStageEvent>("vault::stage", (event) => {
         if (event.payload.generation < this.activeGeneration) return;
         this.emit("vault:stage", event.payload);
@@ -194,21 +194,21 @@ export class AppEventBridge {
     );
 
     // 3. File Watcher Events (ADR-070 Coalescing)
-    this.tauriUnlisteners.push(
+    this.hostUnlisteners.push(
       await listen<FileChangeEvent>("vault://file-changed", (event) => {
         this.queueFileChange(event.payload);
       })
     );
 
     // 4. Indexing Progress Sinks (ADR-038)
-    this.tauriUnlisteners.push(
+    this.hostUnlisteners.push(
       await listen<IndexingProgressPayload>("vault://indexing-progress", (event) => {
         useIndexingStore.getState().setProgress(event.payload);
         this.emit("vault:indexing-progress", event.payload);
       })
     );
 
-    this.tauriUnlisteners.push(
+    this.hostUnlisteners.push(
       await listen<IndexingCompletePayload>("vault://indexing-complete", (event) => {
         useIndexingStore.getState().setComplete(event.payload);
         this.emit("vault:indexing-complete", event.payload);
@@ -309,10 +309,10 @@ export class AppEventBridge {
   }
 
   destroy(): void {
-    for (const unlisten of this.tauriUnlisteners) {
+    for (const unlisten of this.hostUnlisteners) {
       unlisten();
     }
-    this.tauriUnlisteners = [];
+    this.hostUnlisteners = [];
     this.subscribers.clear();
     this.pendingFileChanges.clear();
     if (this.rafId !== null) {
@@ -437,8 +437,8 @@ Every direct `listen()` call across `apps/desktop/src/renderer/` is migrated to 
 | **`PluginIframeLeaf.tsx`** | `listen("plugin://event")` | `pluginEventBus.on(...)` | Synchronous frame relay; zero IPC listener leak |
 | **`PluginViewHost.tsx`** | `listen("plugin://event")` | `pluginEventBus.on(...)` | Eliminates raw IPC; fixes null-cleanup race |
 | **`WindowControls.tsx`** | `win.onResized()` | Wrapped with safe cancel ref | Prevents post-unmount maximized state updates |
-| **`useVaultTree.test.ts`** | Mocking `@tauri-apps/api/event` | Test utility `emitAppEvent(...)` | Deterministic unit tests without async microtask flushing |
-| **`useIndexingProgress.test.ts`** | Mocking `@tauri-apps/api/event` | Testing `useIndexingStore` directly | 100% synchronous, reliable tests without timers |
+| **`useVaultTree.test.ts`** | Mocking `@workspace/platform` | Test utility `emitAppEvent(...)` | Deterministic unit tests without async microtask flushing |
+| **`useIndexingProgress.test.ts`** | Mocking `@workspace/platform` | Testing `useIndexingStore` directly | 100% synchronous, reliable tests without timers |
 
 ---
 
@@ -534,7 +534,7 @@ useAppEvent("vault:files-changed", async (batch) => {
 
 #### 4. `apps/desktop/src/renderer/features/plugins/components/PluginViewHost.tsx` & Leaf Hosts
 ```tsx
-// BEFORE: Raw Tauri listen() with null unlistenFn drop bug
+// BEFORE: Raw host listen() with null unlistenFn drop bug
 useEffect(() => {
   let unlistenFn: (() => void) | null = null;
   listen<PluginEventMessage>("plugin://event", (event) => { ... })
@@ -567,7 +567,7 @@ useEffect(() => {
 
 | Metric | Before (Scattered Listeners) | After (`AppEventBridge`) | Target Invariant |
 | :--- | :--- | :--- | :--- |
-| **CEF Webview IPC Listeners** | 18+ active listeners across UI | Exactly 5 persistent root listeners | Constant $O(1)$ IPC registration |
+| **Chromium renderer IPC listeners** | 18+ active listeners across UI | Exactly 5 persistent root listeners | Constant $O(1)$ IPC registration |
 | **Unlisten Promise Leaks** | Frequent on rapid tab/pane churn | **0** (Synchronous $O(1)$ `Set` teardown) | Zero zombie listeners |
 | **File Event Burst (100 files in 50ms)** | 100 cache purges, 100 widget sweeps | **1–2 coalesced frame dispatches** | Sub-16ms render loop (<1 frame) |
 | **Multi-Pane Reconcile Read IPC** | 1 read per split pane ($N$ duplicate reads) | Deduplicated / single read per touched file | Zero redundant disk I/O |

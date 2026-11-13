@@ -10,7 +10,7 @@
 
 Basalt provides native full-text (Tantivy BM25) and fuzzy file search (Nucleo) in `crates/basalt-search`. In `crates/basalt-napi/src/commands/search.rs` (lines 41–52), search execution was historically structured as:
 ```rust
-tauri::async_runtime::spawn_blocking(move || {
+tokio::task::spawn_blocking(move || {
     let mut search = search_arc.write()?; // <-- EXCLUSIVE WRITE LOCK
     Ok(search.search_files(&query, limit))
 })
@@ -43,7 +43,7 @@ We decouple dynamic matching working memory from the index and introduce **Read-
   ```
 - `SearchState::search_files` and `search_content` now require only `&self` (shared read lock):
   ```rust
-  tauri::async_runtime::spawn_blocking(move || {
+  tokio::task::spawn_blocking(move || {
       let search = search_arc.read()?; // <-- SHARED READ LOCK
       Ok(search.search_files(&query, limit))
   })

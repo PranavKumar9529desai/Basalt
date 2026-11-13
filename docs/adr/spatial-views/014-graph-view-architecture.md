@@ -105,7 +105,7 @@ app-shell/registrations.ts       one-line contribution, no shell surgery
 3. **Engine tier — `packages/graph` (primitive).** A pure WebGL2 renderer
    (`GraphRenderer`): given a canvas and typed-array scene buffers it draws
    nodes (`gl.POINTS`), edges (`gl.LINES` via `UNSIGNED_INT` index buffer), and
-   directional arrowhead triangles. No React, no Tauri, no business state —
+   directional arrowhead triangles. No React, no host, no business state —
    renders in an empty `index.html` given position buffers (passes the
    `packages/` litmus). **Zero React per frame.** No WebGPU path is used;
    WebGL2 is the shipped renderer.
@@ -121,12 +121,12 @@ app-shell/registrations.ts       one-line contribution, no shell surgery
 
 ### Snapshot IPC
 
-The feature pulls `get_graph` (a regular Tauri command) which returns a JSON
+The feature pulls `get_graph` (a regular host command) which returns a JSON
 snapshot — `GraphSnapshot { node_count, nodes (meta: path, tags, is_attachment,
 is_tag, cluster), edges (index pairs), edge_weights }`. The snapshot is built
 once and transferred to the worker as an `Uint32Array` of edges plus the node
 count; the worker copies the edges into wasm linear memory and ticks from then
-on. No binary IPC (`tauri::ipc::Response` bytes), no slice-level paging, and no
+on. No binary IPC (`crate::host::ipc::Response` bytes), no slice-level paging, and no
 `Channel` streaming are used — the graph is re-snapshotted on demand.
 
 ### Physics spec ("real physics")

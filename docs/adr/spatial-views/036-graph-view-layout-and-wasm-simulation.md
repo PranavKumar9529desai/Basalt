@@ -69,7 +69,7 @@ Graph performance is evaluated through native Rust Criterion benchmarks and in-b
 | **FPS at 5,000 Notes**     | $\approx 25 - 40\text{ FPS}$ (Noticeable stutter)           | $\mathbf{60\text{ FPS}}$ _(Rock solid)_               | $\mathbf{60 - 120\text{ FPS}}$                       |
 | **FPS at 25,000 Notes**    | $\mathbf{\approx 5 - 12\text{ FPS}}$ _(Freezes / unusable)_ | $\mathbf{\ge 60\text{ FPS}}$ _(Within 16.6ms budget)_ | $\mathbf{\ge 60\text{ FPS}}$ _(Sub-8ms step budget)_ |
 | **Per-Frame GC Memory**    | High JS object churn in D3                                  | Clones $200\text{KB}$ buffer per tick (`slice()`)     | **Zero-copy Double-Buffering** ($0\text{ MB/s}$ GC)  |
-| **Initial Graph Transfer** | In-memory JS objects                                        | JSON snapshot (`get_graph`)                           | **Binary IPC** (`tauri::ipc::Response` bytes)        |
+| **Initial Graph Transfer** | In-memory JS objects                                        | JSON snapshot (`get_graph`)                           | **Binary IPC** (`crate::host::ipc::Response` bytes)        |
 
 ---
 
@@ -103,7 +103,7 @@ Graph performance is evaluated through native Rust Criterion benchmarks and in-b
 ### 3. Binary IPC for Graph Snapshot Transfer (`get_graph`)
 
 - **Problem**: On a 25,000-node vault with 100,000 link edges, serializing `GraphSnapshot` via JSON generates a **15MB–25MB text payload**, taking ~150ms to parse in JavaScript.
-- **Solution**: Return edge integer pairs directly as raw binary bytes via `tauri::ipc::Response::new(bytes)`. The frontend constructs `new Uint32Array(response)` instantaneously with zero JSON parsing overhead.
+- **Solution**: Return edge integer pairs directly as raw binary bytes via `crate::host::ipc::Response::new(bytes)`. The frontend constructs `new Uint32Array(response)` instantaneously with zero JSON parsing overhead.
 
 ---
 

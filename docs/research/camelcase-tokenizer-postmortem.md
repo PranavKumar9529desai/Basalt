@@ -44,7 +44,7 @@ flowchart TD
     D --> E["IndexWriter worker thread hangs / never advances"]
     E --> F["search_slot.write() lock never released"]
     F --> G["Any file open (open_note) or search query hangs waiting for search lock"]
-    G --> H["CEF frontend freezes completely waiting for IPC"]
+    G --> H["pre-Electron Chromium host frontend freezes completely waiting for IPC"]
 ```
 
 ### Technical Root Causes in `crates/basalt-search/src/tantivy/tokenizer/camel_case.rs`

@@ -7,7 +7,7 @@
 
 ## Context
 
-Basalt is a desktop workspace app, not a web page. Early versions used URL routes for things like the graph view and settings panel, which caused back/forward navigation issues, broke tab restoration on restart, and made the URL bar meaningless in a Tauri window.
+Basalt is a desktop workspace app, not a web page. Early versions used URL routes for things like the graph view and settings panel, which caused back/forward navigation issues, broke tab restoration on restart, and made the URL bar meaningless in an Electron window.
 
 ## Decision
 
