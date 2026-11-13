@@ -4,6 +4,7 @@
 import type { Range } from "@codemirror/state";
 import { Decoration, type DecorationSet } from "@codemirror/view";
 import type { DecorationCollector } from "../types";
+import { rebuildStats } from "../../perf/rebuild-stats";
 
 const lineDecoCache = new Map<string, Decoration>();
 function getLineDeco(className: string): Decoration {
@@ -39,37 +40,47 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
   // still land on them to reveal + edit.
   const replaces: Range<Decoration>[] = [];
 
+  /** Every emitted range is counted: the walk's output volume is the number
+   *  CM then compares against last frame. Widget-bearing ranges are counted
+   *  separately so "walk built widgets" and "DOM was rebuilt" stay distinct. */
+  function emit(range: Range<Decoration>, widget: boolean): void {
+    widgets.push(range);
+    rebuildStats.ranges += 1;
+    if (widget) rebuildStats.widgetRanges += 1;
+  }
+
   const collector: DecorationCollector = {
     addLineClass(pos, className) {
       if (pos >= limit) return;
-      widgets.push(getLineDeco(className).range(pos, pos));
+      emit(getLineDeco(className).range(pos, pos), false);
     },
     addMark(from, to, className, attributes) {
       if (from >= to || to > limit) return;
       if (attributes) {
-        widgets.push(
+        emit(
           Decoration.mark({ class: className, attributes }).range(from, to),
+          false,
         );
       } else {
-        widgets.push(getMarkDeco(className).range(from, to));
+        emit(getMarkDeco(className).range(from, to), false);
       }
     },
     addReplace(from, to, widget, block = false, atomic = false) {
       if (from >= to || to > limit) return;
       const deco = Decoration.replace({ widget, block });
       const range = deco.range(from, to);
-      widgets.push(range);
+      emit(range, true);
       if (atomic) replaces.push(range);
     },
     addReplaceUnclamped(from, to, widget, block = false, atomic = false) {
       if (from >= to) return;
       const deco = Decoration.replace({ widget, block });
       const range = deco.range(from, to);
-      widgets.push(range);
+      emit(range, true);
       if (atomic) replaces.push(range);
     },
     addPoint(pos, widget) {
-      widgets.push(Decoration.widget({ widget, side: 1 }).range(pos, pos));
+      emit(Decoration.widget({ widget, side: 1 }).range(pos, pos), true);
     },
   };
 

@@ -20,14 +20,39 @@ export const rebuildStats = {
   sanitizeCalls: 0,
   /** `sanitizeHtml` DOMPurify runs (cache misses). */
   sanitizeMisses: 0,
+  /** Decoration ranges the collector emitted (all kinds). Growth here without
+   *  a matching change on screen is the walk reconstructing ranges CM then
+   *  discards as equal — the churn metric that per-keystroke timing cannot see. */
+  ranges: 0,
+  /** Widget-bearing ranges emitted (replace + point). Ratio against `toDom`
+   *  separates "walk builds widgets" from "widget DOM actually rebuilt". */
+  widgetRanges: 0,
+  /** `BlockWidget.eq` calls CM resolved by reusing the existing DOM. */
+  eqHits: 0,
+  /** `BlockWidget.eq` calls that forced a redraw (`updateDOM` gets a chance
+   *  to adopt after a miss, so a miss is not automatically a leak). */
+  eqMisses: 0,
 };
 
+/** DOM reuse ratio over a measurement window: `1 − toDom/widgets`.
+ *  1.0 = every constructed widget reused its DOM; 0 = every widget rebuilt.
+ *  Returns null when no widget was constructed (0/0 is not a result). */
+export function widgetDomReuse(): number | null {
+  if (rebuildStats.widgets === 0) return null;
+  return 1 - rebuildStats.toDom / rebuildStats.widgets;
+}
+
+/** Identity hit rate over a measurement window: `hits/(hits+misses)`.
+ *  Null when CM never compared a block widget (e.g. prose-only document). */
+export function widgetEqHitRate(): number | null {
+  const total = rebuildStats.eqHits + rebuildStats.eqMisses;
+  if (total === 0) return null;
+  return rebuildStats.eqHits / total;
+}
+
 export function resetRebuildStats(): void {
-  rebuildStats.builds = 0;
-  rebuildStats.widgets = 0;
-  rebuildStats.toDom = 0;
-  rebuildStats.nodesVisited = 0;
-  rebuildStats.docBytesVisited = 0;
-  rebuildStats.sanitizeCalls = 0;
-  rebuildStats.sanitizeMisses = 0;
+  // Keyed reset: a new counter cannot silently survive a measurement window.
+  for (const key of Object.keys(rebuildStats) as (keyof typeof rebuildStats)[]) {
+    rebuildStats[key] = 0;
+  }
 }

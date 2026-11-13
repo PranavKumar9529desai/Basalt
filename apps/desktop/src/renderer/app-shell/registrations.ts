@@ -33,6 +33,7 @@ const RecentFilesView = lazy(() =>
 import {
   IconBookmark,
   IconClock,
+  IconGauge,
   IconSearch,
 } from "@tabler/icons-react";
 
@@ -47,6 +48,9 @@ const Tags = lazy(() =>
 );
 const CalendarView = lazy(() =>
   import("./views/CalendarView").then((m) => ({ default: m.CalendarView })),
+);
+const EditorLensView = lazy(() =>
+  import("./views/EditorLens").then((m) => ({ default: m.EditorLensView })),
 );
 const AssetsView = lazy(() =>
   import("./views/AssetsView").then((m) => ({ default: m.AssetsView })),
@@ -147,6 +151,20 @@ const CalendarPreview = lazy(() =>
  * First-party views and future plugins use the identical registration
  * path.
  */
+// EditorLens is a dev-build surface over the editor recorder; the guard keeps
+// both the registration and the lazily-imported panel out of production chunks.
+if (import.meta.env.DEV || __VITE_BENCH__) {
+  viewRegistry.register({
+    type: "editor-lens",
+    name: "EditorLens",
+    icon: IconGauge,
+    placement: "both",
+    side: "right",
+    component: EditorLensView,
+    defaultOpen: false,
+  });
+}
+
 viewRegistry.register({
   type: "file-explorer",
   name: "Files",

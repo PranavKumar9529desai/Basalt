@@ -43,6 +43,7 @@
     "agent:doctor": "bun scripts/agent/ctl.ts doctor",
     "agent:list": "bun scripts/agent/ctl.ts list",
     "agent:call": "bun scripts/agent/ctl.ts call",
+    "agent:profile": "bun scripts/agent/profile.ts",
     "check:agent-docs": "bun scripts/agent/check-docs.ts",
     "theme:matrix": "bun scripts/theme-matrix.mjs",
     "compare:tokens": "node scripts/compare/tokens.mjs"

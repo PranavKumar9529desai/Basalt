@@ -7,6 +7,7 @@ import {
   type ViewUpdate,
   type PluginValue,
 } from "@codemirror/view";
+import { noteMeasure } from "../perf/lens/measures";
 import {
   openImageLightboxFacet,
   openLinkFacet,
@@ -371,6 +372,7 @@ export class EmbedMediaWidget extends WidgetType {
           }
           // CM caches widget heights; without a re-measure the layout below the
           // image stays stale after the real size arrives.
+          noteMeasure("embed-media");
           view.requestMeasure();
         };
 

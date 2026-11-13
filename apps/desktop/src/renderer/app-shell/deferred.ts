@@ -36,6 +36,7 @@ export function scheduleDeferredPreloads(): void {
       await import("../features/export/lib/commands");
       if (import.meta.env.DEV || __VITE_BENCH__) {
         await import("../shared/commands/devBenchmarks");
+        await import("../shared/commands/devLens");
       }
     } catch {}
 

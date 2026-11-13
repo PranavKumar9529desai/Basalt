@@ -1,4 +1,5 @@
 import type { ChangeSpec, StateEffect } from "@codemirror/state";
+import { noteMeasure } from "./perf/lens/measures";
 import {
   ViewPlugin,
   type EditorView,
@@ -133,6 +134,7 @@ class CapabilityMeasurePlugin {
 
   private readonly schedule = (): void => {
     if (!trackersByView.get(this.view)?.size) return;
+    noteMeasure("capabilities");
     this.view.requestMeasure({ read: () => measureAll(this.view) });
   };
 
@@ -201,6 +203,7 @@ export function createEditorCapabilities(view: EditorView): EditorCapabilities {
         emitted: false,
       };
       trackers.add(tracker);
+      noteMeasure("capabilities");
       view.requestMeasure({ read: () => measureTracker(view, tracker) });
       return () => {
         trackers.delete(tracker);

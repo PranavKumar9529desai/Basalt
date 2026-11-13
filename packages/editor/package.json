@@ -23,6 +23,7 @@
     "./plugin-runtime": "./src/plugin-runtime.ts",
     "./pure": "./src/pure/index.ts",
     "./layout-probe": "./src/perf/layout-probe.ts",
+    "./lens": "./src/perf/lens/index.ts",
     "./find-commands": "./src/search/find-commands.ts",
     "./wiki-links": "./src/syntax/wiki-links.ts"
   },

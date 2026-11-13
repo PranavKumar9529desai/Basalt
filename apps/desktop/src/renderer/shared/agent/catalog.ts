@@ -126,6 +126,30 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     mutating: false,
   },
   {
+    name: "lens_state",
+    description:
+      "Read recorder totals for the attached editor: dispatch and measure updates, widget build-vs-reuse, measure requests by site, signals. Returns compact JSON with a per-spec summary. Use lens_widgets for lifecycle detail, profile for CPU.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: readOnly(true),
+    runtime: "renderer",
+    mutating: false,
+  },
+  {
+    name: "lens_widgets",
+    description:
+      "Read per-spec widget lifecycle: constructs, toDOM, updateDOM, destroys, eq hits/misses, DOM balance. Returns bounded rows plus recent events with frame, mode, offset. Use when a widget rebuilds or leaks; use profile for CPU.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "number", description: "Max rows per list (default 50, cap 50)." },
+      },
+      additionalProperties: false,
+    },
+    annotations: readOnly(true),
+    runtime: "renderer",
+    mutating: false,
+  },
+  {
     name: "palette_search",
     description:
       "Search registered command ids by name using the command palette's ranking. Returns {id, name, category, available}. Use it to find a command id; it runs nothing and cannot change app state.",

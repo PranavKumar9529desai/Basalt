@@ -246,6 +246,30 @@
     "icon": "IconGauge"
   },
   {
+    "id": "dev:lens",
+    "name": "Toggle EditorLens (editor pipeline recorder)",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:lens-reset",
+    "name": "Reset EditorLens Measurement Window",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:lens-replay",
+    "name": "Write EditorLens Replay Fixture",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
+    "id": "dev:lens-report",
+    "name": "Write EditorLens Report",
+    "category": "App",
+    "icon": "IconGauge"
+  },
+  {
     "id": "dev:render-report",
     "name": "Run React Render Report (3s capture)",
     "category": "App",

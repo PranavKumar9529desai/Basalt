@@ -135,7 +135,32 @@ resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
 | `/editor-benchmark` | `editorBenchmarkState`, `runTypingBenchmark`, `runIsolationBenchmark`, `formatBenchmarkReport` |
 | `/watchdog`         | `startWatchdog`, `stopWatchdog`, `getWatchdogStats`, `formatWatchdogReport`                    |
 | `/note-open-trace`  | `noteOpenTrace` note-open benchmark tracing (type `NoteOpenTraceMark`)                         |
+| `/lens`             | `lens.attach/detach/toggle/reset/flush/snapshot/formatReport` — EditorLens (dev/bench only)     |
 | `/test-utils`       | `makeCollector` (preview-walk test collector)                                                  |
+
+### EditorLens (`/lens`)
+
+Structural introspection for debugging the pipeline itself, not a profiler.
+Attaches through public seams only (`appendConfig` + `EditorView.updateListener`,
+the widget kernel's lifecycle hooks, explicit measure-site calls) — it never
+patches a CM method or a prototype. While attached it records:
+
+- rAF-sampled frames: dispatch updates vs **measure-phase** updates (a
+  `ViewUpdate` with zero transactions is CM re-running the view after layout),
+  transactions, doc/selection/geometry/height changes;
+- a bounded `BlockWidget` ledger keyed by `specId + key`: construct, `eq`
+  hit/miss, `toDOM`, `updateDOM`, `destroy`;
+- `requestMeasure` calls split by site (`block-controller`, `embed-media`,
+  `capabilities`) instead of one global count;
+- signals: same widget identity drawn three frames running, measure loop with
+  no dispatch behind it, update storm with no doc/selection change, and CM's own
+  `"Measure loop restarted more than 5 times"` warning (which production builds
+  drop, because `console` is erased).
+
+Unattached cost is one boolean check per widget event. Driven by the
+`dev:lens`, `dev:lens-reset`, `dev:lens-report` palette commands, which write
+`editor-lens.md` through `write_dev_report` — the report is a file, not a
+panel, so a dump works with devtools closed and in the `VITE_BENCH` build.
 
 The `registerBlockWidget`, `registerSyntaxManifest`, and facet seams
 (`resolveAssetFacet`, …) live in **internal** modules

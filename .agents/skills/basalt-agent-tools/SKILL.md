@@ -1,6 +1,6 @@
 ---
 name: basalt-agent-tools
-description: "Inspect or drive the running Basalt app from a terminal: agent:doctor, agent:list, agent:call. Use instead of writing CDP/WebSocket scripts or reading the DOM."
+description: "Inspect the running Basalt app from a terminal: agent:doctor, agent:list, agent:call, agent:profile. Use for app state, editor structure, and CPU/DOM cost instead of writing CDP scripts or dumping the DOM."
 ---
 
 # Driving the running app with agent tools
@@ -19,12 +19,13 @@ Do **not** use this for a pinned renderer: when both processes are hot, CDP
 replies never arrive. Freeze triage is a separate workflow (main-process
 `unresponsive` events + report files).
 
-## Three commands
+## Commands
 
 ```bash
 bun run agent:doctor   # environment verdict; each red line names its fix
 bun run agent:list     # catalog + schemas (--json for machines)
 bun run agent:call <tool> '<json-args>'
+bun run agent:profile --tool cpu|dom|layout --ms 2000   # CDP cost capture
 ```
 
 `doctor` exit codes: `0` usable, `1` tool/registry failure, `2` environment not
@@ -34,8 +35,14 @@ ready (no app, no CDP, release build with no registry).
 
 `app_state`, `list_tabs`, `editor_state` (workspace/edit state),
 `read_note` (the app's cached copy + `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
-`palette_search` (command ids). `agent:list` is authoritative; the README table is
-checked against the catalog by `bun run check:agent-docs`.
+`palette_search` (command ids), `lens_state` and `lens_widgets` (editor recorder:
+update/measure counts, per-spec widget rebuild-vs-reuse). `agent:list` is
+authoritative; the README table is checked against the catalog by
+`bun run check:agent-docs`.
+
+For editor bugs, structure comes from `lens_*` and cost comes from
+`bun run agent:profile`. Do not reach for raw `Runtime.evaluate` or a DOM dump;
+see the `editor-debugging` skill for the decision tree.
 
 ## Rules that keep this reliable
 

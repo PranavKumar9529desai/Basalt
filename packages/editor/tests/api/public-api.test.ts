@@ -136,6 +136,16 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     expect(watchdog.getWatchdogStats).toBeTypeOf("function");
     expect(watchdog.formatWatchdogReport).toBeTypeOf("function");
 
+    // EditorLens (apps/desktop devLens commands).
+    const lensApi = await import("@workspace/editor/lens");
+    expect(lensApi.lens.attach).toBeTypeOf("function");
+    expect(lensApi.lens.detach).toBeTypeOf("function");
+    expect(lensApi.lens.toggle).toBeTypeOf("function");
+    expect(lensApi.lens.reset).toBeTypeOf("function");
+    expect(lensApi.lens.flush).toBeTypeOf("function");
+    expect(lensApi.lens.snapshot).toBeTypeOf("function");
+    expect(lensApi.lens.formatReport).toBeTypeOf("function");
+
     const benchmark = await import("@workspace/editor/editor-benchmark");
     expect(benchmark.editorBenchmarkState).toBeDefined();
     expect(benchmark.runTypingBenchmark).toBeTypeOf("function");

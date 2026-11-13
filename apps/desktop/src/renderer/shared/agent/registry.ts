@@ -12,6 +12,7 @@ import {
 } from "./catalog";
 import { appState, editorState, listTabs } from "./tools/workspace";
 import { paletteSearch, readNote, search } from "./tools/content";
+import { lensState, lensWidgets } from "./tools/lens";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -54,6 +55,8 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   editor_state: () => editorState(),
   read_note: (args) => readNote(readNoteArgs(args)),
   search: (args) => search({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+  lens_state: () => lensState(),
+  lens_widgets: (args) => lensWidgets({ limit: numberArg(args, "limit") }),
   palette_search: (args) =>
     paletteSearch({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
 };

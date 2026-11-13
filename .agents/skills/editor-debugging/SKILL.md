@@ -1,0 +1,67 @@
+---
+name: editor-debugging
+description: "Debug a Basalt editor bug or slowdown with the app's own tooling: lens_* recorder tools for structure, agent:profile for CPU/DOM cost, the layout probe for measure cost. Use when a note renders wrong, a block widget re-renders, or typing lags."
+---
+
+# Debugging the editor
+
+The editor has its own instruments. Pick the axis first; using the wrong one is
+why these bugs take hours.
+
+| Question | Tool | What it cannot tell you |
+|---|---|---|
+| "Which widget re-renders / leaks DOM?" | `agent:call lens_widgets` | CPU cost |
+| "Did this keystroke rebuild everything?" | `agent:call lens_state` | why the walk ran |
+| "Which spec burns CPU?" | `bun run agent:profile --tool cpu` | which note range |
+| "Did a window add nodes/listeners?" | `--tool dom` | which widget |
+| "Did typing force layout?" | `--tool layout`, `dev:editor-benchmark-layout` | which rule |
+| "Is the parse tree wrong / stale?" | the EditorLens panel's tile table (`lens.docView`) | cost |
+| "Is the note's markdown broken?" | `parseMarkdown` fixture in `packages/editor/tests` | anything runtime |
+| "Bytes of this note in memory?" | Rust side (`VaultDb`, note-open trace) | V8 numbers — CDP cannot see it |
+
+## Order of operations
+
+1. **Reproduce with the recorder armed.** Palette `dev:lens` (or the EditorLens
+   dock), then reproduce, then read:
+   - `lens_state` — dispatch vs measure-phase updates, doc changes, signals
+     (`widget-churn`, `measure-loop`, `update-storm`, `plugin-crash`,
+     `height-samples`, `decoration-churn`), measure requests by site.
+   - `lens_widgets` — per-spec `constructs / toDOM / updateDOM / destroys /
+     eqHits / eqMisses / domBalance`. A `toDOM` count that tracks keystrokes is
+     wasted DOM work; a positive `domBalance` is a leak.
+2. **Only then measure cost.** `bun run agent:profile --tool cpu --ms 2000`
+   while reproducing. A CPU profile is aggregate: V8 reports the shared
+   `BlockWidget` function for every spec, so per-spec cost comes from
+   `lens_widgets` (`toDomMs`, `avgToDomMs`) instead. An `idle 100%` capture means
+   nothing ran — reproduce while it samples.
+3. **Layout questions go to the probe.** `dev:editor-benchmark-layout` reports
+   per-keystroke dispatch/frame, DOM reuse, `eq` hit rate, ranges emitted and
+   requests-by-site across 4 KB → 1 MB documents. Compare shapes, never absolute
+   milliseconds across machines.
+
+## Rules that keep results honest
+
+- **Boot the bench bin for numbers.** Dev builds inflate everything (HMR,
+  unminified React). `bun run build:debug:quick:bench` for anything you will
+  quote; `console` is dropped there, so read reports from disk, not the console.
+- **Never a DOM dump.** `app_state` is ~1.7 KB; a DOM dump of the same question
+  measured 350 KB and answers less. If a tool cannot express the question, add a
+  tool — do not script `Runtime.evaluate`.
+- **Selection is not churn.** Moving the caret legitimately re-reveals syntax, so
+  decoration changes with a new selection are expected; the sentinel excludes
+  them. Do not "fix" that flag.
+- **One measure update is normal.** Image decode and widget settle each cause a
+  single post-transaction measure. A loop is 3+ in one frame.
+- **A profiled run is not a baseline.** Sampling perturbs timing; never compare a
+  profiled window against a non-profiled one.
+- **Per-view, not per-vault.** Lens describes one attached editor. Questions about
+  many notes belong to search/indexing tools and the Rust benchmarks.
+- **`lens_state` totals before attaching are stale**, and the tool says so
+  (`attached: false`). Attach, reset, then reproduce.
+
+## Escalation
+
+If structure and cost are both clean and the bug remains: it is either app
+wiring (tab/pane/save layer) or the Rust core. Use `app_state`/`list_tabs` for
+the first and the note-open trace plus Rust benchmarks for the second. Do not
+keep collecting editor numbers.

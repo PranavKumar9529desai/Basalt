@@ -26,6 +26,8 @@ work; if it names a red line, that line contains its own fix.
 | `read_note` | renderer | no | note bytes as lines, with `sha256` and `untrusted: true` |
 | `search` | renderer | no | find a note path by filename (Rust index) |
 | `palette_search` | renderer | no | find a command id by name, with availability |
+| `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, signals |
+| `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
 
 A tool's own `description` (from `agent:list`) is authoritative — this table is an
 index. `check:agent-docs` fails the build if the two disagree.
@@ -90,6 +92,29 @@ the browser process. Freeze triage is a different workflow (main-process
    command id or IPC endpoint. Tools hold no business logic.
 3. Add a row to the table above with the same `runtime` and `mutating` values.
    `bun run check:agent-docs` fails until the row exists and the columns match.
+
+## Cost capture (CDP domains)
+
+Structure comes from the renderer tools; cost comes from CDP, which only
+`scripts/agent/profile.ts` may speak:
+
+```bash
+bun run agent:profile --tool cpu    --ms 2000   # self time per function (aggregate)
+bun run agent:profile --tool dom    --ms 2000   # DOM node / listener / document deltas
+bun run agent:profile --tool layout --ms 2000   # LayoutCount, style recalc, script/task time
+```
+
+A CPU profile is **aggregate by design**. V8 attributes samples to the shared
+`BlockWidget` function, and rewriting a function's `name` property does not
+change what the profiler reports (verified against the running app). Per-spec
+cost therefore comes from `lens_widgets` — `toDomMs`, `avgToDomMs` — measured in
+the kernel where the work happens. Do not try to fix that with `defineProperty`.
+
+An idle capture prints `idle 100%`: interact with the app while it samples.
+
+Profiling perturbs timing: never compare a profiled window against a
+non-profiled one, and never quote profiler milliseconds as a benchmark number
+(the bench bins are for that).
 
 ## Do not
 
