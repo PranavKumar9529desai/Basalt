@@ -124,15 +124,22 @@ Each rule is its own module with its own fixtures. The order is normative:
 7. **Tables** — a simple table becomes a GFM pipe table; a table with
    `colspan`/`rowspan` or block content stays a raw HTML block and is sanitized
    at the render sink.
-8. **Vendor deltas** — data files, one per vendor (Perplexity `[1]` to
-   footnotes, Gemini unrendered LaTeX, ChatGPT `strong`-in-heading, Claude
-   artifact chrome unwrapping). Adding a vendor is a data file plus fixtures
-   and touches no code.
+8. **Vendor shapes** — measured, not assumed. Four shapes pin the pipeline in
+   `tests/vendor_shapes.rs`: citation markers unwrap to their literal text
+   (`<sup>[1]</sup>` → `[1]`, never `$$1$$` and never a footnote without a
+   definition), Gemini/DeepSeek LaTeX converts, ChatGPT `strong`-in-heading
+   collapses, and Claude's artifact wrapper stays inline HTML. No per-vendor rule
+   table exists: none was justified by a captured defect, and a data file nobody
+   loads is dead weight.
 9. **Final guard** — never emit a leading `---` (a paste at offset 0 could
    synthesize frontmatter), and a pasted `![[...]]` stays text.
 
-Normalization is idempotent: `normalize(normalize(x)) == normalize(x)`. A rule
-may not rewrite prose outside its concern.
+The **rule pipeline** is idempotent (`rules::apply(apply(x)) == apply(x)`, tested
+in `rules/mod.rs`), and every rule stays inside its concern. `normalize` itself is
+not idempotent across formats, and should not pretend to be: feeding its Markdown
+back in would serialize that Markdown *as HTML*, escaping `#` and re-parsing raw
+HTML tables. The earlier version of this ADR claimed otherwise; the test that
+"proved" it was passing without exercising the converter.
 
 ### 5. Provenance is read, not guessed
 
@@ -200,7 +207,7 @@ exactly the drift ADR-104 removed for markdown rendering.
 ## Validation
 
 - `cargo test -p basalt-paste` reproduces the frozen Turndown fixtures, then the
-  rule fixtures; `normalize` is idempotent on every fixture.
+  rule fixtures; the rule pipeline is idempotent on every fixture.
 - Lane fixtures: 15.9 KB vs 16.1 KB static markup, `<svg>` with a `<script>`
   child, a fragment containing one `<script>`, and a full `<html>` document.
 - A pasted `<img src=x onerror=...>` inside a table converts to inert text and

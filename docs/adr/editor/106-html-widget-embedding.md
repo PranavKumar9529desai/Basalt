@@ -85,7 +85,7 @@ media-src asset: data: blob:;
 font-src 'self' data:;
 connect-src 'self' asset:;
 frame-src asset: widget:;
-child-src asset: widget:;
+child-src 'self' blob:;
 worker-src 'self' blob:;
 object-src 'none';
 base-uri 'none';
@@ -103,7 +103,7 @@ frame-ancestors 'none';
 | `font-src 'self' data:`                          | Bundled and KaTeX fonts                                                                                                                                                                                                                     |
 | `connect-src 'self' asset:`                      | No remote egress. `asset:` is required because the renderer `fetch`es vault bytes for clipboard image copy (`clipboardService.ts:79`), drawing export, and the image context menu; that reads existing files, it does not reach the network |
 | `frame-src asset: widget:`                       | Plugin iframe leaves and the PDF asset leaf (`asset:`); sandboxed widgets (`widget:`)                                                                                                                                                       |
-| `child-src asset: widget:`                       | Legacy alias kept in step with `frame-src`                                                                                                                                                                                                  |
+| `child-src 'self' blob:`                         | Legacy alias for `frame-src`/`worker-src`, which are both explicit here; it names the app's own documents and blob workers, not vault media                                                                                                 |
 | `worker-src 'self' blob:`                        | Graph/search workers                                                                                                                                                                                                                        |
 | `object-src`, `base-uri`, `form-action` `'none'` | No plugins, no base-URI rewriting, no form submission                                                                                                                                                                                       |
 | `frame-ancestors 'none'`                         | The app document is never embedded                                                                                                                                                                                                          |
