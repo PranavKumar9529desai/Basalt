@@ -47,10 +47,11 @@ describe("callout rendering", () => {
     const doc =
       "> [!note] Formula\n> Text before the equation:\n> $$x^2$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
-    const math = view.dom.querySelector(".cm-math-block");
-    expect(math).not.toBeNull();
-    expect(math?.classList.contains("cm-callout-widget")).toBe(true);
-    expect(math?.classList.contains("cm-callout-note")).toBe(true);
+    const shell = view.dom.querySelector<HTMLElement>(".cm-block-shell");
+    expect(shell).not.toBeNull();
+    expect(shell?.classList.contains("cm-callout-shell")).toBe(true);
+    expect(shell?.classList.contains("cm-callout-note")).toBe(true);
+    expect(shell?.querySelector(".cm-math-block")).not.toBeNull();
     view.destroy();
   });
 

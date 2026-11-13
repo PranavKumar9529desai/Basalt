@@ -122,13 +122,16 @@ describe("handleCalloutNode", () => {
     expect(inside.handled.collapsed).toBe(false);
   });
 
-  it("leaves a nested callout's lines to the nested handler", () => {
+  it("paints a nested callout's rows with the parent card", () => {
     const doc = "> [!question] Outer\n> body\n> > [!todo] Inner\n> > nested";
     const { lines } = run(doc, 0);
-    const painted = new Set(lines.map((l) => l.pos));
-    // The inner callout's header line is not painted by the outer handler.
-    expect(painted.has(doc.indexOf("> > [!todo]"))).toBe(false);
-    // The outer body line is painted.
-    expect(painted.has(doc.indexOf("> body"))).toBe(true);
+    const at = (pos: number) =>
+      lines.filter((l) => l.pos === pos).map((l) => l.className);
+    // The inner rows keep the outer card (under the inner's own colours) …
+    const innerHeader = at(doc.indexOf("> > [!todo]"));
+    expect(innerHeader).toContain("cm-callout");
+    expect(innerHeader).toContain("cm-callout-under-question");
+    // …and the outer body row is part of the same card.
+    expect(at(doc.indexOf("> body"))).toContain("cm-callout-question");
   });
 });

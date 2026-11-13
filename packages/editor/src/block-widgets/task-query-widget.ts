@@ -13,6 +13,7 @@ import {
 } from "./task-query-interactions";
 import { revealButton, bindLinkClicks } from "./widget-dom";
 import { parseTaskQuery } from "./task-query-parser";
+import { projectText } from "../preview/container-prefix";
 import type { ParsedTaskQuery } from "./task-query-types";
 import type { QueryResult } from "./query-types";
 import { rebuildStats } from "../perf/rebuild-stats";
@@ -111,7 +112,8 @@ function fenceBody(source: BlockSource): FenceBody {
 }
 
 /** The live document seam for `bindTaskQueryInteractions`: body geometry from
- *  the current `BlockSource`, writes through `ui.edit`. */
+ *  the current `BlockSource`, reads projected, writes re-prefixed so a query
+ *  inside a callout keeps its `> ` markers. */
 function bodyTarget(
   get: () => {
     source: BlockSource;
@@ -128,11 +130,23 @@ function bodyTarget(
     },
     sliceString(from, to) {
       const { source } = get();
-      const { start } = fenceBody(source);
-      return source.body.slice(from - start, to - start);
+      const { start, end } = fenceBody(source);
+      const rawFrom = Math.max(0, Math.min(from, end));
+      const rawTo = Math.max(rawFrom, Math.min(to, end));
+      // The toolbar reads the whole body.
+      if (rawFrom <= start && rawTo >= end) return source.body;
+      return projectText(source.prefix, source.text.slice(rawFrom, rawTo));
     },
     edit(change) {
-      return get().ui.edit(change);
+      const { source, ui } = get();
+      const { start, end } = fenceBody(source);
+      if (change.from !== start || change.to !== end) return false;
+      // Whole-line body range: rebuild the raw block and let the source
+      // re-apply the container prefix to every continuation line.
+      const raw = source.write(
+        source.text.slice(0, start) + change.insert + source.text.slice(end),
+      );
+      return ui.edit({ from: 0, to: source.text.length, insert: raw });
     },
   };
 }

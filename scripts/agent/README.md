@@ -28,6 +28,7 @@ work; if it names a red line, that line contains its own fix.
 | `palette_search` | renderer | no | find a command id by name, with availability |
 | `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, signals |
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
+| `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 
 A tool's own `description` (from `agent:list`) is authoritative — this table is an
 index. `check:agent-docs` fails the build if the two disagree.
@@ -77,7 +78,7 @@ bytes you got. `sha256` identifies the bytes returned, nothing more.
 | `This build has no agent tool registry` | release build, or gate did not run | use a dev or `VITE_BENCH=1` build |
 | `unknown tool "x"` | typo | the message lists every valid name |
 | `Registry unreadable: …` | Vite reloaded mid-call | retry once; if it persists, `bun run agent:doctor` |
-| `mutates app state; start the app with VITE_AGENT_MUTATE=1` | a mutating tool exists and the opt-in is off | start with `VITE_AGENT_MUTATE=1 bun run dev` — an accident guard, not a security boundary |
+| `mutates app state; start the app with VITE_AGENT_MUTATE=1` | the app was started with `VITE_AGENT_MUTATE=0` | drop the variable and restart — mutating tools are on by default in dev, an accident guard, not a security boundary |
 
 A renderer that is pinned in a loop cannot answer: CDP replies are forwarded through
 the browser process. Freeze triage is a different workflow (main-process

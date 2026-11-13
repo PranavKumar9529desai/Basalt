@@ -3,6 +3,7 @@
  * handle, the data state, and the teardown hooks. Lifetime is keyed by the
  * element (see the WeakMap rationale in `kernel.ts`).
  */
+import { noteMeasure } from "../perf/lens/measures";
 import type { ChangeDesc } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { DisposableStore } from "@workspace/utils";
@@ -71,6 +72,7 @@ function sameSource(a: BlockSource, b: BlockSource): boolean {
     a.to === b.to &&
     a.mode === b.mode &&
     a.raw === b.raw &&
+    a.revealed === b.revealed &&
     a.text === b.text
   );
 }
@@ -78,6 +80,8 @@ function sameSource(a: BlockSource, b: BlockSource): boolean {
 export class Controller implements BlockUi<unknown> {
   descriptor: Descriptor;
   mounted: Mounted<unknown> | null = null;
+  /** The outer element CM measures: the shell when a container claimed the
+   *  widget, otherwise the widget root itself. */
   element: HTMLElement | null = null;
   dataState: DataState<unknown> = { status: "idle" };
 
@@ -87,6 +91,7 @@ export class Controller implements BlockUi<unknown> {
   private disposed = false;
   private errored = false;
   private remounts = 0;
+  private shellClass: string | null = null;
   private readonly disposers = new DisposableStore();
 
   constructor(
@@ -162,15 +167,18 @@ export class Controller implements BlockUi<unknown> {
     const length = source.to - source.from;
     const at = pos ?? Math.min(1, length);
     if (at < 0 || at > length) return;
+    // Focus first: caret reveal is focus-gated, so a selection dispatched on
+    // an unfocused editor would not reveal anything until the next frame.
+    this.view.focus();
     this.view.dispatch({
       selection: { anchor: source.from + at },
       scrollIntoView: true,
     });
-    this.view.focus();
   }
 
   measure(): void {
     if (this.disposed) return;
+    noteMeasure("block-controller");
     this.view.requestMeasure();
   }
 
@@ -179,7 +187,8 @@ export class Controller implements BlockUi<unknown> {
     this.disposers.add(fn);
   }
 
-  mount(): HTMLElement {
+  mount(shellClass: string | null = null): HTMLElement {
+    this.shellClass = shellClass;
     this.dataState = this.descriptor.request
       ? { status: "loading" }
       : { status: "idle" };
@@ -191,11 +200,61 @@ export class Controller implements BlockUi<unknown> {
     }
     if (!mounted?.el) return errorElement(this.descriptor.source.text);
     this.mounted = mounted;
-    this.element = mounted.el;
-    controllers.set(mounted.el, this);
+    const el = this.wrap(mounted.el);
+    this.bindPreviewClick(el);
     controllersFor(this.view).add(this);
     if (this.descriptor.request) this.load(false);
-    return mounted.el;
+    return el;
+  }
+
+  /** Content range the beside-source preview stands for; `null` when this is
+   *  not the revealed mount or the spec declares no content span. */
+  contentSpan(): { from: number; to: number } | null {
+    const source = this.descriptor.source;
+    const span = this.descriptor.spec.contentSpan;
+    if (!source.revealed || !span) return null;
+    try {
+      return span(source);
+    } catch {
+      return null;
+    }
+  }
+
+  /** A click on a beside-source preview selects the source it renders. The
+   *  preview is not editable text, so the click is mapped to "edit this".
+   *  Read the descriptor at event time: block spans move with every change. */
+  private bindPreviewClick(el: HTMLElement): void {
+    if (!this.descriptor.source.revealed) return;
+    if (!this.descriptor.spec.contentSpan) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button !== 0) return;
+      const span = this.contentSpan();
+      if (!span || span.from >= span.to) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.view.dispatch({
+        selection: { anchor: span.to, head: span.from },
+        scrollIntoView: true,
+      });
+      this.view.focus();
+    };
+    this.disposers.addEventListener(el, "mousedown", onMouseDown);
+  }
+
+  /** Register the element CM will own. A container shell wraps the widget root
+   *  so container background/padding never lands on the widget's own layout. */
+  private wrap(root: HTMLElement): HTMLElement {
+    if (!this.shellClass) {
+      this.element = root;
+      controllers.set(root, this);
+      return root;
+    }
+    const shell = document.createElement("div");
+    shell.className = `cm-block-shell ${this.shellClass}`;
+    shell.appendChild(root);
+    this.element = shell;
+    controllers.set(shell, this);
+    return shell;
   }
 
   /** Adopt a fresh descriptor for the same id+key; re-render only when the
@@ -204,6 +263,16 @@ export class Controller implements BlockUi<unknown> {
     if (this.disposed) return;
     const previous = this.descriptor;
     this.descriptor = descriptor;
+    if (
+      previous.key !== descriptor.key &&
+      descriptor.source.revealed &&
+      descriptor.request
+    ) {
+      // The beside-source preview keeps its DOM across edits, so its data
+      // request must follow the new content instead of staying on the old key.
+      this.releaseLoad();
+      this.load(false);
+    }
     if (sameSource(previous.source, descriptor.source)) return;
     if (!this.mounted?.update) return;
     this.notify();
@@ -342,9 +411,9 @@ export class Controller implements BlockUi<unknown> {
       return;
     }
     this.mounted = mounted;
-    this.element = mounted.el;
-    controllers.set(mounted.el, this);
-    if (old.parentNode) old.replaceWith(mounted.el);
+    const el = this.wrap(mounted.el);
+    this.bindPreviewClick(el);
+    if (old.parentNode) old.replaceWith(el);
     // `controllers` keeps `old → this`: CM destroys the tile through the
     // element it created, and that is the only path back to this controller
     // once the DOM has been swapped.

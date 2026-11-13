@@ -103,6 +103,18 @@ export function enclosingCallout(
   return null;
 }
 
+/** The nearest callout enclosing this node's *parent* (null at top level). */
+function parentCalloutOf(
+  state: EditorState,
+  node: SyntaxNode,
+): CalloutInfo | null {
+  for (let n = node.parent; n; n = n.parent) {
+    const info = calloutInfoAt(state, n);
+    if (info) return info;
+  }
+  return null;
+}
+
 /** The outermost callout enclosing `pos`. Source chrome belongs to the
  *  outermost rendered container: one chip for the whole subtree. */
 export function outermostCallout(
@@ -118,16 +130,47 @@ export function outermostCallout(
   return found;
 }
 
-/** Root class for a block widget inside a callout (math, table, mermaid …):
- * the callout background must continue across block-level widgets. */
-export function calloutWidgetRootClass(
+/** Shell classes for a block widget inside a callout (math, table, mermaid …):
+ *  the kernel wraps the widget root so the callout background, border, and
+ *  inset continue across block-level widgets without touching their layout. */
+export function calloutShellClass(
   state: EditorState,
   from: number,
+  to: number,
 ): string | null {
-  const callout = enclosingCallout(state, from);
-  return callout
-    ? `cm-callout-widget cm-callout-${callout.canonical}`
-    : null;
+  // Nearest callout + its parent, so a widget inside a nested callout paints
+  // the outer card and hosts the nested inset card like a nested line does.
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(from, 1);
+  let inner: CalloutInfo | null = null;
+  let outer: CalloutInfo | null = null;
+  for (; node; node = node.parent) {
+    const info = calloutInfoAt(state, node);
+    if (!info) continue;
+    if (!inner) inner = info;
+    else {
+      outer = info;
+      break;
+    }
+  }
+  if (!inner) return null;
+  // A block widget replaces the lines it covers, so the callout's own
+  // `cm-callout-last` never reaches them. The shell carries the card's bottom
+  // edge instead, or the callout looks like it ends above the widget.
+  const doc = state.doc;
+  const endLine = doc.lineAt(Math.max(from, to - 1)).number;
+  const closesInner =
+    endLine === doc.lineAt(Math.max(inner.from, inner.to - 1)).number;
+  const classes = ["cm-callout-shell", `cm-callout-${inner.canonical}`];
+  if (!outer) {
+    if (closesInner) classes.push("cm-callout-shell-last");
+    return classes.join(" ");
+  }
+  classes.push(`cm-callout-under-${outer.canonical}`, "cm-callout-nested-card");
+  if (closesInner) classes.push("cm-callout-nested-last");
+  if (endLine === doc.lineAt(Math.max(outer.from, outer.to - 1)).number) {
+    classes.push("cm-callout-shell-last");
+  }
+  return classes.join(" ");
 }
 
 export interface CalloutHandleResult {
@@ -157,31 +200,55 @@ export function handleCalloutNode(
   const canonical = CALLOUT_ALIASES[rawType.toLowerCase()] ?? "note";
   const endLine = doc.lineAt(nodeRef.to);
 
-  // A line is painted by exactly one callout: nested callouts own their lines,
-  // so per-type colour never conflicts on a line with two classes.
+  // The container paints every row it spans, nested callouts included: the
+  // card must stay continuous, and a nested callout draws its own inset card
+  // on top (a pseudo element), so no line ever carries two card colours.
+  const parent = parentCalloutOf(ctx.state, nodeRef);
   const nested = nestedCallouts(nodeRef, doc, ctx.window);
   const startLine = doc.lineAt(Math.max(nodeRef.from, ctx.window.from));
   const stopLine = doc.lineAt(Math.min(nodeRef.to, ctx.window.to));
-  const owned: number[] = [];
+  // The container paints every row it spans, nested callouts included: the
+  // card must stay continuous, and a nested callout draws its own inset card
+  // on top (a pseudo element), so no line ever carries two card colours.
+  const owned: { pos: number; insideNested: boolean }[] = [];
   for (let ln = startLine.number; ln <= stopLine.number; ln++) {
     const line = doc.line(ln);
     // Overlap, not containment: a nested Blockquote node starts after its
     // line's `> ` marker, so line.from sits before range.from.
-    const insideNested = nested.some(
-      (range) => line.from <= range.to && line.to >= range.from,
-    );
-    if (!insideNested) owned.push(line.from);
+    owned.push({
+      pos: line.from,
+      insideNested: nested.some(
+        (range) => line.from <= range.to && line.to >= range.from,
+      ),
+    });
   }
 
-  const firstOwned = owned[0];
-  const lastOwned = owned[owned.length - 1];
+  const firstOwned = owned[0].pos;
+  const lastOwned = owned[owned.length - 1].pos;
   // Rounded caps belong to the callout's real bounds, not to a window slice
   // that happens to start mid-callout.
   const windowHasStart = startLine.number === doc.lineAt(nodeRef.from).number;
   const windowHasEnd = stopLine.number === doc.lineAt(nodeRef.to).number;
-  for (const pos of owned) {
+  for (const { pos, insideNested } of owned) {
     collector.addLineClass(pos, "cm-callout");
-    collector.addLineClass(pos, `cm-callout-${canonical}`);
+    // A row inside a child callout shows *this* card; the child supplies its
+    // own colours through `--callout-*` on the inset pseudo.
+    collector.addLineClass(
+      pos,
+      insideNested ? `cm-callout-under-${canonical}` : `cm-callout-${canonical}`,
+    );
+    if (parent) {
+      // Nested: the inset card owns this callout's edges, the parent owns the
+      // outer card's caps.
+      collector.addLineClass(pos, "cm-callout-nested-card");
+      if (windowHasStart && pos === firstOwned) {
+        collector.addLineClass(pos, "cm-callout-nested-first");
+      }
+      if (windowHasEnd && pos === lastOwned) {
+        collector.addLineClass(pos, "cm-callout-nested-last");
+      }
+      continue;
+    }
     if (windowHasStart && pos === firstOwned) {
       collector.addLineClass(pos, "cm-callout-first");
     }
@@ -191,7 +258,7 @@ export function handleCalloutNode(
   }
 
   if (isCalloutRaw(ctx.state, nodeRef.from)) {
-    for (const pos of owned) collector.addLineClass(pos, "cm-callout-raw");
+    for (const { pos } of owned) collector.addLineClass(pos, "cm-callout-raw");
     // Raw source: stop at the blockquote so inline marks and every nested
     // block widget stay undecked and the markdown text shows verbatim.
     return { callout: true, collapsed: true };

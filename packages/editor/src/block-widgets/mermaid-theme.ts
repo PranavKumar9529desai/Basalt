@@ -53,23 +53,6 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
   ".cm-mermaid-container:hover": {
     boxShadow: "0 0 0 1px var(--sat-layout-border)",
   },
-  ".cm-mermaid-container .cm-code-btn-toggle": {
-    opacity: "0",
-    pointerEvents: "none",
-    transition:
-      "opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.1s ease",
-  },
-  ".cm-mermaid-container:hover .cm-code-btn-toggle, .cm-mermaid-container:focus-within .cm-code-btn-toggle": {
-    opacity: "0.85",
-    pointerEvents: "auto",
-  },
-  ".cm-mermaid-container .cm-code-btn-toggle:hover, .cm-mermaid-container .cm-code-btn-toggle:focus-visible": {
-    opacity: "1",
-    pointerEvents: "auto",
-    transform: "scale(1.05)",
-    outline: "2px solid var(--sat-accent-fill)",
-    outlineOffset: "1px",
-  },
   ".cm-mermaid-svg": {
     position: "relative",
     display: "block",

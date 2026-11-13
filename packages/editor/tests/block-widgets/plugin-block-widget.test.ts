@@ -19,12 +19,16 @@ function source(text: string): BlockSource {
   const lastBreak = text.lastIndexOf("\n");
   return {
     text,
+    content: text,
+    prefix: "",
     body: lastBreak > firstBreak ? text.slice(firstBreak + 1, lastBreak) : "",
     info: /^```([^\s]*)/.exec(text)?.[1] ?? "",
     from: 0,
     to: text.length,
     mode: "live",
     raw: false,
+    revealed: false,
+    write: (content: string) => content,
   };
 }
 

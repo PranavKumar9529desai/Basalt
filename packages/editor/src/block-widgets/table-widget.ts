@@ -6,6 +6,7 @@ import { evaluateTableFormulas } from "../tables/formula";
 import { parseMarkdownTable, type TableBlockModel } from "../tables/model";
 import type { TableSource } from "../tables/model";
 import { createBoundedCache } from "../lib/cache";
+import { projectLine } from "../preview/container-prefix";
 import { TABLE_BLOCK_THEME } from "./table-theme";
 import { tableRawModeField } from "./table-state";
 import { buildTableElement, type TableRenderCallbacks } from "../tables/render";
@@ -49,7 +50,7 @@ const tableParseCache = createBoundedCache<ParsedTable>(256, {
 });
 
 function tableModel(source: BlockSource): TableBlockModel | null {
-  const raw = source.text;
+  const raw = source.content;
   let parsed = tableParseCache.get(raw);
   if (!parsed) {
     parsed = parseMarkdownTable(raw);
@@ -112,19 +113,22 @@ export const tableBlockSpec: BlockWidgetSpec = {
     const blockLength = source.to - source.from;
     const commit = (nextTableText: string): void => {
       let to = blockLength;
-      let insert = nextTableText;
-      // One line beyond the span, read through the kernel's capability.
+      let content = nextTableText;
+      // One line beyond the span, read through the kernel's capability. The
+      // TBLFM comment is a continuation line inside a container (`> <!-- …`),
+      // so project it before matching and re-prefix it through `source.write`.
       const nextLine = ui.lineAt(blockLength + 1);
-      if (/^\s*<!--\s*TBLFM:/.test(nextLine.text)) {
+      const nextText = projectLine(source.prefix, nextLine.text);
+      if (/^\s*<!--\s*TBLFM:/.test(nextText)) {
         const evaluated = evaluateTableFormulas(
-          `${nextTableText}\n${nextLine.text}`,
+          `${nextTableText}\n${nextText}`,
         );
         if (evaluated) {
           to = nextLine.to;
-          insert = evaluated.text;
+          content = evaluated.text;
         }
       }
-      ui.edit({ from: 0, to, insert });
+      ui.edit({ from: 0, to, insert: source.write(content) });
     };
 
     const cbs: TableRenderCallbacks = {

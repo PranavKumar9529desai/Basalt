@@ -201,10 +201,16 @@ export function buildPreviewWindow(
       return;
     }
 
-    // 2a. Plain fenced code: plugin widget specs get the first shot at an
-    // unclaimed fence (a spec matching "FencedCode" + a tag check). Only
-    // when nothing claims it does the code-block chrome own it.
-    if (name === "FencedCode") {
+    // 2. Fences and indented code: one block, one owner. The block-widget
+    // claim runs first so a rendered mermaid/dql/tasks/plugin block never
+    // keeps the code chrome (background lines, concealed fences, copy flair)
+    // painted around the widget. Code chrome runs only when the widget
+    // declines (caret reveal / raw mode) or when no spec claims the fence.
+    if (
+      name === "FencedCode" ||
+      name === "CodeBlock" ||
+      isBasaltFencedBlockNode(name)
+    ) {
       const handled = handleBlockWidgetsNode(
         node,
         ctx,
@@ -216,25 +222,8 @@ export function buildPreviewWindow(
       if (handleCodeBlockNode(node, w.from, w.to, ctx, collector)) {
         return false;
       }
-      ctx.codeBlockRanges.push({ from: node.from, to: node.to });
-      return false;
-    }
-
-    // 2b. Typed block nodes (TasksQuery/DqlQuery/Mermaid/plugin nodes) +
-    // indented code blocks: line classes first, then the widget dispatch.
-    if (name === "CodeBlock" || isBasaltFencedBlockNode(name)) {
-      if (handleCodeBlockNode(node, w.from, w.to, ctx, collector)) {
-        return false;
-      }
-      const handled = handleBlockWidgetsNode(
-        node,
-        ctx,
-        collector,
-        specs,
-        host,
-      );
-      if (handled.widgeted) return false;
-      // Block widget in raw edit mode: record range and skip descending into child tokens
+      // Typed node claimed but declined: its raw source is on screen, but it
+      // is still one code block — skip child tokens and record the range.
       ctx.codeBlockRanges.push({ from: node.from, to: node.to });
       return false;
     }

@@ -12,7 +12,7 @@ import {
 } from "./catalog";
 import { appState, editorState, listTabs } from "./tools/workspace";
 import { paletteSearch, readNote, search } from "./tools/content";
-import { lensState, lensWidgets } from "./tools/lens";
+import { lensArm, lensState, lensWidgets } from "./tools/lens";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -32,7 +32,8 @@ export interface AgentRegistry {
 }
 
 export interface InstallOptions {
-  /** From `VITE_AGENT_MUTATE=1`. An accident guard, not an auth boundary. */
+  /** Default true in the dev/bench gate that calls this. `VITE_AGENT_MUTATE=0`
+   *  turns mutating tools off; an accident guard, not an auth boundary. */
   allowMutate?: boolean;
 }
 
@@ -59,6 +60,11 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   lens_widgets: (args) => lensWidgets({ limit: numberArg(args, "limit") }),
   palette_search: (args) =>
     paletteSearch({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+  lens_arm: (args) => {
+    // No default: silently disarming on a missing flag would hide the caller's bug.
+    if (typeof args.on !== "boolean") throw new Error("lens_arm requires a boolean `on`");
+    return lensArm({ on: args.on });
+  },
 };
 
 /** `Object.hasOwn` needs an ES2022 lib; the tsconfig targets older, so spell it out. */

@@ -355,14 +355,68 @@ live-preview walk):
 | DQL results            | `DqlQuery`        | `block-widgets/dql-widget.ts`                                         |
 | Task queries           | `TasksQuery`      | `block-widgets/task-query-widget.ts`                                  |
 
+### Beside-source preview (`previewWhileEditing`)
+
+A spec can keep its rendered output on screen while the caret reveals the raw
+source. The kernel mounts the **same** `BlockWidget` (same `mount`, same data
+plane, same measure path) as a point decoration on the block's last line, with
+`BlockSource.revealed = true`; there is no second widget type and no second
+walk. Math opts in so a `$$…$$` block stays rendered under the line being
+edited.
+
+- Reveal is focus-gated (`DecorationContext.hasFocus`): an unfocused pane
+  keeps the rendered presentation instead of showing half-edited markdown.
+- The point sits at the end of the block's last line. The preview is only
+  emitted when the opening delimiter starts its line and closing delimiter
+  ends it — a block widget is only legal on a line boundary and the math
+  preview is block-level, so a mid-line `$$…$$` keeps raw source while edited
+  (Obsidian renders that case inline; Basalt does not, to keep the height map
+  honest).
+- `mount` drops collapsed-only chrome when `source.revealed` (the reveal chip)
+  and the kernel marks the preview `aria-hidden` in the math spec.
+- `contentSpan(source)` turns a click on the preview into "select the source
+  it renders" — the kernel dispatches the selection (`anchor` at the end), so
+  typing rewrites the equation body while `$$` survive.
+- A revealed preview keeps its DOM across edits (`updateDOM`, data request
+  reloaded on key change); collapsed widgets still rebuild on content change.
+- A predicate form (`(source) => boolean`) declines the preview for sources
+  with nothing to render, e.g. empty `$$ $$`.
+
 Callouts are deliberately **not** a block widget (ADR-104): the handler in
 `preview/callouts.ts` paints line classes, replaces only the header line, and
 leaves the body as real editor lines — so tables, math, mermaid, embeds, and
 nested callouts inside a callout render through the normal walk. Block widgets
-inside a callout claim the card background through `blockRootClassFacet`
-(`cm-callout-widget`); the hover ring and `</>` source chip are one overlay
-(`preview/callout-chrome.ts`), and the chip switches the callout to raw source
-via `calloutRawField`. The header
+inside a callout claim the card through `blockShellClassFacet`
+(`cm-callout-shell`); the shell — not the widget root — is the card for the
+rows a widget replaced, including the closing row's bottom edge
+(`cm-callout-shell-last`), because line classes never reach a replaced line.
+
+Chrome ownership is split (`preview/callout-chrome.ts`): the **ring** follows
+the outermost callout, so nested callouts never draw a ring inside a ring; the
+**chip** follows the edit unit. A nested widget keeps its own `</>` chip,
+because an `events: "own"` widget is atomic and ignores DOM events, so its
+chip is the only door to its source; the callout chip appears only over the
+callout's own lines and switches the container to raw via `calloutRawField`.
+The ring measures the container's **rows**, not document lines: a block widget
+replaces its lines, so a line-only end lookup ends the ring at the header —
+`rowElementAt` resolves `.cm-line` *and* `.cm-block-shell`. Geometry is read
+inside `view.requestMeasure`, never in the pointer handler.
+
+Exactly one chip is visible: widget chips carry `cm-widget-source` and reveal
+on their own row's hover (or keyboard focus), and the chrome sets
+`cm-callout-chip-active` on `.cm-content` while the callout chip is up, which
+suppresses them, so a focused widget cannot light a second control.
+
+One painter per row: the container paints the card across *all* its rows,
+nested callouts included; a nested callout keeps the parent background and
+paints its own inset card 16px in (`cm-callout-nested-card`), so two cards
+never share one line's colour. A construct that draws its own card keeps it
+only as an inset: fenced code paints a nested card (16px in, own padding and
+corners), while the HTML block and nested quote accents drop their box.
+Rows are measured at fractional heights, so each row bleeds 1px of the card
+colour into its successor (`box-shadow`) — the neighbour paints the same
+colour, which kills the hairline seams a per-row background otherwise leaves.
+The header
 line ends its paragraph (`syntax/callouts.ts`), which lets a GFM table start
 directly under `[!type]`.
 

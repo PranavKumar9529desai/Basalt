@@ -79,8 +79,9 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
       emit(range, true);
       if (atomic) replaces.push(range);
     },
-    addPoint(pos, widget) {
-      emit(Decoration.widget({ widget, side: 1 }).range(pos, pos), true);
+    addPoint(pos, widget, block = false) {
+      if (pos > limit) return;
+      emit(Decoration.widget({ widget, side: 1, block }).range(pos, pos), true);
     },
   };
 

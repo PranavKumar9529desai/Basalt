@@ -19,6 +19,25 @@ function attachedView() {
   return lens.view() ?? resolveActiveController()?.getView() ?? null;
 }
 
+/**
+ * Arm or disarm the recorder. The skill's first step is "reproduce with the
+ * recorder armed"; without this the agent can only read a recorder a human
+ * armed. Mirrors the `dev:lens` command body (attach + replay), so the two
+ * paths cannot diverge.
+ */
+export function lensArm(args: { on: boolean }): unknown {
+  if (args.on) {
+    const view = attachedView();
+    if (!view) throw new Error("lens_arm: no editor view; open a note, then retry");
+    lens.attach(view);
+    lens.replay.start();
+  } else {
+    lens.detach();
+    lens.replay.stop();
+  }
+  return { attached: lens.isAttached() };
+}
+
 export function lensState(): unknown {
   const view = attachedView();
   if (!view) {

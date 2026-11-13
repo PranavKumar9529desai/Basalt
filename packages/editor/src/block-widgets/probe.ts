@@ -7,6 +7,11 @@ import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
 import { renderModeFacet } from "../preview/render-mode";
+import {
+  containerPrefixAt,
+  projectText,
+  writeText,
+} from "../preview/container-prefix";
 import { rebuildStats } from "../perf/rebuild-stats";
 import { isTableInRawMode } from "./table-state";
 import { isEmbedInRawMode } from "../input/embed-state";
@@ -99,6 +104,26 @@ function caretTouches(
 }
 
 /**
+ * Placement for a beside-source preview. A block widget is only legal at a
+ * line boundary, and the math preview's DOM is block-level; a block whose
+ * delimiters do not own their lines gets no preview (the raw source is the
+ * presentation). Returns `null` when the preview cannot be placed safely.
+ */
+function previewPlacement(
+  doc: EditorState["doc"],
+  source: BlockSource,
+): { pos: number; block: boolean } | null {
+  const first = doc.lineAt(source.from);
+  const last = doc.lineAt(source.to);
+  const anchored =
+    // `prefix` is the first line's container marker (`"> ".repeat(depth)` plus
+    // indentation); a block that starts after real content projects to "".
+    first.text.slice(0, source.from - first.from) === source.prefix &&
+    last.text.slice(source.to - last.from).trim() === "";
+  return anchored ? { pos: last.to, block: true } : null;
+}
+
+/**
  * Dispatch one syntax node to the registered specs. The first spec whose
  * `claim` returns true consumes the node; remaining specs never see it.
  * Emits at most one replace decoration per node.
@@ -139,15 +164,21 @@ export function handleBlockWidgetsNode(
     if (!claims) continue;
 
     const text = doc.sliceString(node.from, node.to);
+    const prefix = containerPrefixAt(doc, node.from);
+    const content = projectText(prefix.text, text);
     const source: BlockSource = {
       text,
-      body: blockBody(text),
+      content,
+      prefix: prefix.text,
+      body: blockBody(content),
       info: probe.info,
       from: node.from,
       to: node.to,
       mode:
         ctx.state.facet(renderModeFacet) === "reading" ? "reading" : "live",
       raw: probe.raw,
+      revealed: false,
+      write: (next) => writeText(prefix.text, next),
     };
 
     let span: { from: number; to: number } | null;
@@ -169,50 +200,79 @@ export function handleBlockWidgetsNode(
       return { claimed: true, widgeted: false };
     }
 
-    // Kernel-owned caret reveal: in live mode, a caret inside the span shows
-    // the raw source by emitting no replace. Every selection range counts so
-    // a multi-cursor selection reveals the block too.
+    // Kernel-owned caret reveal: in live mode, a focused caret inside the span
+    // shows the raw source by emitting no replace. Every selection range counts
+    // so a multi-cursor selection reveals the block too. Focus is part of the
+    // gate: a background pane keeps its rendered presentation instead of
+    // showing half-edited markdown.
     const reveal = spec.reveal ?? "caret";
-    if (reveal !== "never" && source.mode === "live") {
-      if (caretTouches(ctx.state, span.from, span.to)) {
-        return { claimed: true, widgeted: false };
-      }
-    }
+    const caretInside =
+      ctx.hasFocus && caretTouches(ctx.state, span.from, span.to);
 
-    let request: DataRequest<unknown> | null = null;
-    if (spec.fetch) {
+    const buildWidget = (next: BlockSource): BlockWidget | null => {
+      let request: DataRequest<unknown> | null = null;
+      if (spec.fetch) {
+        try {
+          request = spec.fetch(next, host) as DataRequest<unknown> | null;
+        } catch {
+          disabledSpecs.add(spec);
+          return null;
+        }
+        // `null` means the block has no data source here (e.g. no query engine
+        // injected) — NOT that the widget should not render. Reading mode and
+        // PDF export must still show something, so the widget mounts in `idle`
+        // and the spec decides what idle looks like. `claim` returning false is
+        // the only way to decline a node.
+      }
+      let height = -1;
       try {
-        request = spec.fetch(source, host) as DataRequest<unknown> | null;
+        height = spec.height(next);
       } catch {
-        disabledSpecs.add(spec);
-        return { claimed: true, widgeted: false };
+        height = -1;
       }
-      // `null` means the block has no data source here (e.g. no query engine
-      // injected) — NOT that the widget should not render. Reading mode and
-      // PDF export must still show something, so the widget mounts in `idle`
-      // and the spec decides what idle looks like. `claim` returning false is
-      // the only way to decline a node.
+      return new BlockWidget({
+        spec,
+        specId: spec.id,
+        key: request?.key ?? next.text,
+        mode: next.mode,
+        source: next,
+        height,
+        events: spec.events,
+        reveal,
+        host,
+        request,
+      });
+    };
+
+    if (reveal !== "never" && source.mode === "live" && caretInside) {
+      // A spec that opts in keeps its rendered output on screen while the
+      // source is edited: the same widget, mounted as a point below the block.
+      let wantsPreview = false;
+      if (spec.previewWhileEditing !== undefined) {
+        try {
+          wantsPreview =
+            typeof spec.previewWhileEditing === "function"
+              ? spec.previewWhileEditing(source)
+              : spec.previewWhileEditing;
+        } catch {
+          disabledSpecs.add(spec);
+        }
+      }
+      if (wantsPreview) {
+        const placement = previewPlacement(doc, source);
+        if (placement) {
+          const preview = buildWidget({ ...source, revealed: true });
+          if (preview) {
+            rebuildStats.widgets += 1;
+            collector.addPoint?.(placement.pos, preview, placement.block);
+          }
+        }
+      }
+      return { claimed: true, widgeted: false };
     }
 
-    let height = -1;
-    try {
-      height = spec.height(source);
-    } catch {
-      height = -1;
-    }
-
-    const widget = new BlockWidget({
-      spec,
-      specId: spec.id,
-      key: request?.key ?? source.text,
-      mode: source.mode,
-      source,
-      height,
-      events: spec.events,
-      reveal,
-      host,
-      request,
-    });
+    const widget = buildWidget(source);
+    if (!widget) return { claimed: true, widgeted: false };
     collector.addReplace(span.from, span.to, widget, true, true);
     rebuildStats.widgets += 1;
     return { claimed: true, widgeted: true };

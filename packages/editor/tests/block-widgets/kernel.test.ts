@@ -246,12 +246,16 @@ describe("unavailable data source", () => {
 describe("ported spec heights", () => {
   const source = (text: string): BlockSource => ({
     text,
+    content: text,
+    prefix: "",
     body: text,
     info: "",
     from: 0,
     to: text.length,
     mode: "live",
     raw: false,
+    revealed: false,
+    write: (content) => content,
   });
 
   it("measures table/callout/math above zero and honours -1 elsewhere", () => {

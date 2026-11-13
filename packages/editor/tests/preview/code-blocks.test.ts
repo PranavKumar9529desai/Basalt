@@ -83,6 +83,7 @@ function invoke(
     headPos,
     window: { from: 0, to: state.doc.length },
     state,
+    hasFocus: true,
     codeBlockRanges: ranges,
   };
   const c = makeCollector();

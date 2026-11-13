@@ -9,7 +9,7 @@ import type { BlockUi } from "./registry";
  */
 export function revealButton(ui: BlockUi<unknown>): HTMLButtonElement {
   const btn = document.createElement("button");
-  btn.className = "cm-code-btn-toggle";
+  btn.className = "cm-code-btn-toggle cm-widget-source";
   btn.type = "button";
   const title = "Edit as raw Markdown";
   btn.title = title;

@@ -162,12 +162,16 @@ describe("pre-mount height estimates", () => {
     const text = '```dql\nTABLE FROM "docs"\n```';
     const source: BlockSource = {
       text,
+      content: text,
+      prefix: "",
       body: 'TABLE FROM "docs"',
       info: "dql",
       from: 0,
       to: text.length,
       mode: "live",
       raw: false,
+      revealed: false,
+      write: (content) => content,
     };
     expect(dqlBlockSpec.height(source)).toBeGreaterThan(0);
   });

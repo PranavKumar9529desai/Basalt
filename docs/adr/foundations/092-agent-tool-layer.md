@@ -1,6 +1,6 @@
 # ADR-092: Agent Tool Layer — Dev-Only Tool Registry over CDP
 
-- **Status:** **Partially implemented** — read-only tools (slice 2) shipped; mutating tools, settle/flush, MCP door and main-process freeze detection remain open.
+- **Status:** **Partially implemented** — read-only tools (slice 2) and one scoped mutating tool (`lens_arm`) shipped; settle/flush, MCP door and main-process freeze detection remain open.
 - **Related:** [ADR-091](091-desktop-runtime-migration-electron-napi.md) (Electron runtime that provides CDP), [ADR-089](089-hierarchical-scopes-and-dual-phase-commands.md) (command registry these tools address by id)
 - **Conformance:** §6; checks in `scripts/agent/`
 
@@ -41,9 +41,12 @@ enrollment). Only its *descriptor* contract is reusable.
    hard row ceiling a caller cannot raise; failures return `{ok:false, error}` and never look like
    empty results. `read_note` returns the app's cached copy with `dirty` and `sha256`, not a claim
    about disk.
-6. **Mutating tools are rejected unless the app boots with `VITE_AGENT_MUTATE=1`.** This is an
-   accident guard, explicitly not a security boundary: a same-UID process already owns the app via
-   `window.basalt.invoke`.
+6. **Mutating tools are gated by a boot opt-out.** They are available in the dev/bench gate and
+   off when the app boots with `VITE_AGENT_MUTATE=0`. This is an accident guard, explicitly not a
+   security boundary: a same-UID process already owns the app via `window.basalt.invoke`. The
+   scope stays narrow: no generic `run_command`; a mutating tool delegates to one store action
+   (`lens_arm` → `lens.attach` / `lens.detach`), so it cannot run a benchmark that rewrites the
+   open note.
 
 ## 3. Consequences
 

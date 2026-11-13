@@ -31,7 +31,7 @@ export function createCodeToggleButton(
 ): HTMLButtonElement {
   const btn = document.createElement("button");
   const extraClass = options?.className ? ` ${options.className}` : "";
-  btn.className = `cm-code-btn-toggle${extraClass}`;
+  btn.className = `cm-code-btn-toggle cm-widget-source${extraClass}`;
   btn.type = "button";
   const title = options?.title ?? "Edit as raw Markdown";
   btn.title = title;
@@ -84,10 +84,30 @@ export const CODE_TOGGLE_BUTTON_THEME = EditorView.baseTheme({
       "opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.1s ease",
     zIndex: "50",
   },
+  // One chip per edit unit: a widget's source control belongs to the widget
+  // under the pointer, so it stays invisible until its own row is hovered (or
+  // the chip itself is reachable by keyboard). The callout chip carries no
+  // `cm-widget-source` and is unaffected.
+  ".cm-code-btn-toggle.cm-widget-source": {
+    opacity: "0",
+    pointerEvents: "none",
+  },
+  "*:hover > .cm-code-btn-toggle.cm-widget-source": {
+    opacity: "0.85",
+    pointerEvents: "auto",
+  },
+  ".cm-code-btn-toggle.cm-widget-source:focus-visible": {
+    opacity: "0.85",
+    pointerEvents: "auto",
+  },
   ".cm-code-btn-toggle:hover": {
-    opacity: "1",
     background: "var(--sat-surface-3)",
     color: "var(--sat-accent-fill)",
     transform: "scale(1.05)",
+    outline: "2px solid var(--sat-accent-fill)",
+    outlineOffset: "1px",
+  },
+  ".cm-code-btn-toggle.cm-widget-source:hover": {
+    opacity: "1",
   },
 });

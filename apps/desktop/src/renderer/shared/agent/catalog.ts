@@ -56,6 +56,13 @@ const untrustedRead = (debugging = false): ToolAnnotations => ({
   debugging,
 });
 
+const debugWrite = (): ToolAnnotations => ({
+  readOnlyHint: false,
+  consequentialHint: true,
+  untrustedContentHint: false,
+  debugging: true,
+});
+
 export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "app_state",
@@ -165,5 +172,21 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     annotations: readOnly(),
     runtime: "renderer",
     mutating: false,
+  },
+  {
+    name: "lens_arm",
+    description:
+      "Attach or detach the editor recorder on the focused editor (on:true/false). Returns {attached}. Arm it, reproduce, then read lens_state; detach when done so recording cost stops.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        on: { type: "boolean", description: "true attaches, false detaches." },
+      },
+      required: ["on"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
   },
 ];

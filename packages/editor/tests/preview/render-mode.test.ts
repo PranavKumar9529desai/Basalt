@@ -39,9 +39,11 @@ function stateFor(
   return { state, doc };
 }
 
-/** Collect the spec ids of all block-widget replace decorations. */
+/** Collect the spec ids of all block-widget decorations. */
 function widgetNames(state: EditorState): string[] {
-  const field = buildPreviewState(state, false);
+  // State-only fixtures have no view: `true` simulates the focused editor the
+  // cursor-reveal tests describe (an unfocused one keeps blocks rendered).
+  const field = buildPreviewState(state, true);
   const out: string[] = [];
   field.decorations.between(0, state.doc.length, (_f, _t, value) => {
     const widget = (value.spec as { widget?: { descriptor?: { specId?: string } } })

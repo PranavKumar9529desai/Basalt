@@ -8,18 +8,30 @@ import {
   isBasaltFencedBlockNode,
   isBasaltFenceTag,
 } from "../syntax/fenced-blocks";
+import {
+  containerPrefixAt,
+  projectLine,
+  projectText,
+  strippedLength,
+} from "./container-prefix";
 
 export class CodeFlairWidget extends WidgetType {
   constructor(
     private readonly lang: string,
     private readonly codeFrom: number,
     private readonly codeTo: number,
+    /** Container prefix of the block (`"> "` inside a callout). */
+    private readonly prefix: string,
   ) {
     super();
   }
 
   eq(other: CodeFlairWidget) {
-    return other.lang === this.lang && other.codeTo === this.codeTo;
+    return (
+      other.lang === this.lang &&
+      other.codeTo === this.codeTo &&
+      other.prefix === this.prefix
+    );
   }
 
   toDOM(view: EditorView) {
@@ -66,7 +78,7 @@ export class CodeFlairWidget extends WidgetType {
         fullText = view.state.doc.sliceString(this.codeFrom, this.codeTo);
       }
 
-      const lines = fullText.split("\n");
+      const lines = projectText(this.prefix, fullText).split("\n");
       const body = lines.length >= 2 ? lines.slice(1, -1).join("\n") : fullText;
       const restore = () => {
         flair.classList.remove("is-copied", "is-failed");
@@ -97,7 +109,6 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // here reserves height, so the block is the same size whether the fence text
   // is concealed or shown.
   ".cm-line.cm-live-code": {
-    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
     fontFamily:
       "var(--sat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
     fontSize: "0.875em",
@@ -109,6 +120,12 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     // A fence line whose text is concealed has no content left; without a
     // floor the line collapses and the block loses exactly one line.
     minHeight: "1.5em",
+  },
+  // The card is the fence's own only outside a container: inside a callout the
+  // line keeps the callout background and the card is a nested, inset inset
+  // (see CALLOUTS_THEME).
+  ".cm-line.cm-live-code:not(.cm-callout)": {
+    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
   },
   ".cm-line.cm-live-code-begin": {
     position: "relative",
@@ -175,6 +192,8 @@ function addCodeLineClasses(
   endLineNumber: number,
   doc: EditorState["doc"],
   collector: DecorationCollector,
+  prefix: string,
+  blockFirstLine: number,
 ): void {
   let line = doc.line(startLineNumber);
   while (line.number <= endLineNumber) {
@@ -193,6 +212,16 @@ function addCodeLineClasses(
             ? "cm-live-code cm-live-code-end"
             : "cm-live-code";
     collector.addLineClass(line.from, className);
+    // Inside a blockquote, continuation lines carry `> ` before the code. It
+    // is container structure, not code: conceal it every line but the block's
+    // own first one (whose prefix sits before the node and is handled with the
+    // fence chrome).
+    if (prefix && line.number > blockFirstLine) {
+      const hidden = strippedLength(prefix, line.text);
+      if (hidden > 0) {
+        collector.addMark(line.from, line.from + hidden, "cm-live-hide");
+      }
+    }
     if (line.number >= endLineNumber || line.to >= doc.length) break;
     line = doc.lineAt(line.to + 1);
   }
@@ -221,24 +250,31 @@ export function handleCodeBlockNode(
   const doc = ctx.state.doc;
   const startLine = doc.lineAt(node.from);
   const endLine = doc.lineAt(node.to);
+  const prefix = containerPrefixAt(doc, node.from).text;
 
   const startRenderLine = Math.max(
     startLine.number,
     doc.lineAt(rangeFrom).number,
   );
   const endRenderLine = Math.min(endLine.number, doc.lineAt(rangeTo).number);
+  const blockFirstLine = startLine.number;
 
   // Basalt block languages (```` ```tasks ```` / ```` ```dql ```` / ```` ```mermaid ````) keep
-  // the code-block background line classes, but leave widget dispatch and
-  // child-skipping to the query block widgets (live-preview). The typed nodes
-  // are Basalt blocks by definition; a plain FencedCode claims one when its
-  // info tag is a registered Basalt tag. Return false so
-  // handleBlockWidgetsNode dispatches them.
+  // the code-block background line classes when the widget declines (caret
+  // reveal / raw mode); the live-preview walk tries the widget claim first.
   const lang = isFenced
-    ? (startLine.text.match(/^```([^\s]*)/)?.[1] ?? "").toLowerCase()
+    ? (projectLine(prefix, startLine.text).match(/^```([^\s]*)/)?.[1] ?? "")
+        .toLowerCase()
     : "";
   if (isBasaltNode || isBasaltFenceTag(lang)) {
-    addCodeLineClasses(startRenderLine, endRenderLine, doc, collector);
+    addCodeLineClasses(
+      startRenderLine,
+      endRenderLine,
+      doc,
+      collector,
+      prefix,
+      blockFirstLine,
+    );
     return false;
   }
 
@@ -253,21 +289,32 @@ export function handleCodeBlockNode(
     ctx.headPos <= node.to;
 
   // Add line classes for code block background
-  addCodeLineClasses(startRenderLine, endRenderLine, doc, collector);
+  addCodeLineClasses(
+    startRenderLine,
+    endRenderLine,
+    doc,
+    collector,
+    prefix,
+    blockFirstLine,
+  );
 
   if (name === "FencedCode") {
     // Caret outside the block: conceal the fence text only. The fence lines
     // stay in place, so the block measures the same with the caret inside it as
     // with the caret outside — no reveal jump to maintain.
     if (!hasCursor) {
-      const lang = startLine.text.match(/^```([^\s]*)/)?.[1] ?? "";
       collector.addMark(startLine.from, startLine.to, "cm-live-hide");
       if (endLine.number > startLine.number) {
         collector.addMark(endLine.from, endLine.to, "cm-live-hide");
       }
       collector.addPoint?.(
         startLine.to,
-        new CodeFlairWidget(lang, node.from, node.to),
+        new CodeFlairWidget(
+          projectLine(prefix, startLine.text).match(/^```([^\s]*)/)?.[1] ?? "",
+          node.from,
+          node.to,
+          prefix,
+        ),
       );
     }
   }

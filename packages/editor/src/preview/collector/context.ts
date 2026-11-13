@@ -12,7 +12,7 @@ import type { DecorationContext } from "../types";
  */
 export function makeDecorationContext(
   state: EditorState,
-  _hasFocus: boolean,
+  hasFocus: boolean,
   headPos: number,
   fullyRendered: boolean,
   pointerHold = false,
@@ -21,6 +21,7 @@ export function makeDecorationContext(
   const doc = state.doc;
   return {
     window,
+    hasFocus,
     // ADR-061: Active line requires collapsed selection and no active pointer hold.
     // Selecting a multi-character or multi-line range leaves all lines in rendered
     // preview presentation, eliminating geometry churn during drag selection.

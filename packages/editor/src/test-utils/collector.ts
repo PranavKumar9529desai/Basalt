@@ -26,7 +26,7 @@ export interface RecordingCollector {
     block?: boolean;
     atomic?: boolean;
   }[];
-  points: { pos: number; widget: unknown }[];
+  points: { pos: number; widget: unknown; block?: boolean }[];
   addLineClass(pos: number, className: string): void;
   addMark(
     from: number,
@@ -41,7 +41,7 @@ export interface RecordingCollector {
     block?: boolean,
     atomic?: boolean,
   ): void;
-  addPoint(pos: number, widget: unknown): void;
+  addPoint(pos: number, widget: unknown, block?: boolean): void;
   /** True if any calls were recorded. */
   get empty(): boolean;
   /** Reset all recorded entries (e.g. between phases of one test). */
@@ -77,8 +77,8 @@ export function makeCollector(): RecordingCollector {
     addReplace(from, to, widget, block = false, atomic = false) {
       replaces.push({ from, to, widget, block, atomic });
     },
-    addPoint(pos, widget) {
-      points.push({ pos, widget });
+    addPoint(pos, widget, block = false) {
+      points.push({ pos, widget, block });
     },
     get empty() {
       return (

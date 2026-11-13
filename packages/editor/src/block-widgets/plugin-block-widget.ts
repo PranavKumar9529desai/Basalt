@@ -150,6 +150,11 @@ const PLUGIN_BLOCK_THEME = EditorView.baseTheme({
   ".cm-plugin-block-root": {
     padding: "0.5rem 0",
   },
+  // The margin this replaced collapsed between two stacked widgets; padding
+  // does not, so the follow-on root drops its top padding to keep one 0.5rem gap.
+  ".cm-plugin-block-root + .cm-plugin-block-root": {
+    paddingTop: "0",
+  },
   ".cm-plugin-block": {
     border: "1px solid var(--sat-layout-divider, rgba(255,255,255,0.1))",
     borderRadius: "6px",

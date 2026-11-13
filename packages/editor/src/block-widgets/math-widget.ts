@@ -24,7 +24,7 @@ export const mathBlockSpec: BlockWidgetSpec<string> = {
   claim: (probe) => probe.node === "BlockMath",
   span: (source) => ({ from: source.from, to: source.to }),
   fetch: (source) => {
-    const latex = blockLatex(source.text);
+    const latex = blockLatex(source.content);
     return {
       key: `math-block:${latex}`,
       // Empty `$$ $$` resolves to "" and `paint` shows the raw source.
@@ -32,13 +32,39 @@ export const mathBlockSpec: BlockWidgetSpec<string> = {
     };
   },
   height: () => 64,
+  previewWhileEditing: (source) => blockLatex(source.content).length > 0,
+  /** The LaTeX between the delimiters: a click on the preview selects the
+   *  equation body so typing rewrites it while `$$` survive. */
+  contentSpan: (source) => {
+    // A multi-line block inside a container carries `> `/indent markers on its
+    // continuation lines. A contiguous selection would include them, so typing
+    // over it would rewrite the container syntax; no click-select there.
+    if (source.text !== source.content) return null;
+    const text = source.text;
+    if (!text.startsWith("$$") || !text.endsWith("$$")) return null;
+    let from = source.from + 2;
+    let to = source.to - 2;
+    // `$$\n…\n$$`: the line break adjacent to each delimiter is not content.
+    // The doc may keep a `\r\n` separator on Windows-style files.
+    if (text.startsWith("$$\r\n")) from += 2;
+    else if (text[2] === "\n") from += 1;
+    if (text.endsWith("\r\n$$")) to -= 2;
+    else if (text[text.length - 3] === "\n") to -= 1;
+    return from < to ? { from, to } : null;
+  },
   events: "editor",
   mount: (source, ui) => {
     const container = document.createElement("div");
     container.className = "cm-math-block";
-    // Live-only, like the diagram reveal chip: reading mode has no raw source
-    // to go back to.
-    if (source.mode === "live") container.appendChild(revealButton(ui));
+    if (source.revealed) {
+      // Beside-source copy: the source is right above, so a reveal chip and a
+      // second screen-reader copy of the same content are both redundant.
+      container.setAttribute("aria-hidden", "true");
+    } else if (source.mode === "live") {
+      // Live-only, like the diagram reveal chip: reading mode has no raw
+      // source to go back to.
+      container.appendChild(revealButton(ui));
+    }
 
     // The chip is a sibling: `paint` replaces this child wholesale, and a
     // `textContent` write on the block itself would drop the chip's listener.
@@ -47,24 +73,26 @@ export const mathBlockSpec: BlockWidgetSpec<string> = {
     content.innerHTML = '<span class="cm-math-loading">…</span>';
     container.appendChild(content);
 
-    const paint = (state: typeof ui.state) => {
+    const paint = (next: typeof source, state: typeof ui.state) => {
       if (state.status !== "ready") return;
+      const changed = content.innerHTML !== state.value;
       if (state.value) {
-        if (content.innerHTML !== state.value) {
-          content.innerHTML = state.value;
-        }
+        if (changed) content.innerHTML = state.value;
         void finishRenderMath();
       } else {
-        content.textContent = source.text;
+        content.textContent = next.content;
       }
-      ui.measure();
+      // Same output, same height: only a repaint can move the height map.
+      // `measure()` is the batched read (requestMeasure), safe from an update
+      // or microtask phase.
+      if (changed) ui.measure();
     };
-    paint(ui.state);
+    paint(source, ui.state);
 
     return {
       el: container,
-      update(_source, next) {
-        paint(next.state);
+      update(next, nextUi) {
+        paint(next, nextUi.state);
       },
     };
   },

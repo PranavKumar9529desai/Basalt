@@ -42,13 +42,23 @@ contract is a single parser and a single renderer per surface kind.
    (`syntax/callouts.ts`, `endLeaf`) so a table directly under the header
    parses.
    - **Block widgets inside a callout stay inside the card.** A widget root is
-     a sibling of `.cm-line`, so `blockRootClassFacet` lets the callout claim
-     those roots (`cm-callout-widget cm-callout-<type>`) and the callout theme
-     paints the card background across them, suppressing the widget's own
-     hover box and source chip.
+     a sibling of `.cm-line`, so the kernel wraps it in a shell
+     (`blockShellClassFacet` → `cm-block-shell cm-callout-shell
+     cm-callout-<type>`) and the shell paints the card background, border, and
+     inset across the replaced rows — including the closing row's bottom edge
+     (`cm-callout-shell-last`), since line classes never reach a replaced line.
+     The card paints across every row, nested callouts included; a nested
+     callout keeps the parent background and draws its own card as a 16px
+     inset pseudo-element, so one line never carries two card colours. A
+     nested construct's own card (fenced code) is likewise inset, never
+     full-bleed against the container border.
    - **Hover chrome is an overlay.** A run of lines has no wrapper element, so
      `callout-chrome.ts` draws one absolutely-positioned ring around the
-     measured callout and hosts the single `</>` chip.
+     outermost measured callout and hosts the `</>` chip. Ring and chip have
+     different owners: the ring is the container's, the chip is the edit
+     unit's — a nested widget keeps its own chip (an `events: "own"` widget is
+     atomic and ignores DOM events, so its chip is the only door to its
+     source), and the callout chip is shown only over the callout's own lines.
    - **Raw mode stops the walk.** `callout-raw.ts` stores the raw callout
      ranges; the handler returns `collapsed` for those, so the header widget,
      inline marks, math, tables, and query widgets all stay as source text.

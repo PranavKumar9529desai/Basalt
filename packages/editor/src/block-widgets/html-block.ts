@@ -34,7 +34,7 @@ export const htmlBlockSpec: BlockWidgetSpec = {
     container.className = "cm-live-html-block sat-html";
     // DOMPurify-clean output; insert as-is and never re-process the
     // innerHTML sink afterward.
-    container.innerHTML = sanitizeHtml(source.text);
+    container.innerHTML = sanitizeHtml(source.content);
 
     // Clicking a rendered block should let the user edit its source: the
     // kernel places the caret just inside the block, which reveals raw source

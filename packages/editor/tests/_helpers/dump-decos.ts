@@ -64,7 +64,7 @@ function collect(set: DecorationSet, out: DecorationReport) {
  * itself builds windows.
  */
 export function dumpDecorations(state: EditorState): DecorationReport {
-  const preview = buildPreviewState(state, false);
+  const preview = buildPreviewState(state, true);
   const report: DecorationReport = {
     lineClasses: [],
     marks: [],

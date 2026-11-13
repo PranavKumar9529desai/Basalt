@@ -16,12 +16,16 @@ export function blockSource(
   const text = "```" + fence + "\n" + body + "\n```";
   return {
     text,
+    content: text,
+    prefix: "",
     body,
     info: fence,
     from: 0,
     to: text.length,
     mode: "live",
     raw: false,
+    revealed: false,
+    write: (content: string) => content,
     ...over,
   };
 }

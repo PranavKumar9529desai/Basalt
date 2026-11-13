@@ -13,8 +13,12 @@ export interface DecorationContext {
   /** Cursor head position */
   headPos: number;
   /** The editor state (doc, selection, facets) — never a view: builders must
-   * be callable from StateField updates, where no view is available. */
+   *  be callable from StateField updates, where no view is available. */
   state: EditorState;
+  /** DOM focus at build time. Kernel-owned caret reveal (raw source for a
+   *  block under the caret) applies only to a focused editor, so a background
+   *  pane keeps its rendered presentation. */
+  hasFocus: boolean;
   /** Accumulated code block ranges (populated by code-blocks handler during the walk) */
   codeBlockRanges: { from: number; to: number }[];
 }
@@ -44,7 +48,9 @@ export interface DecorationCollector {
     block?: boolean,
     atomic?: boolean,
   ): void;
-  addPoint?(pos: number, widget: WidgetType): void;
+  /** Add a widget at `pos`. `block` renders it on its own line, so `pos` must
+   *  be a line boundary (the beside-source preview below a revealed block). */
+  addPoint?(pos: number, widget: WidgetType, block?: boolean): void;
 }
 
 /**

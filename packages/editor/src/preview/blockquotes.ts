@@ -4,12 +4,18 @@ import type { DecorationCollector, DecorationContext } from "./types";
 
 export const BLOCKQUOTES_THEME = EditorView.baseTheme({
   ".cm-line.cm-live-blockquote": {
+    color: "var(--sat-editor-blockquote-text, var(--sat-text-muted))",
+  },
+  // A quoted line keeps its own accent bar and indent only outside a
+  // container. Inside a callout the card owns the edge: a 2px bar over the
+  // 4px callout border leaves a stepped notch (the two edges fight).
+  ".cm-line.cm-live-blockquote:not(.cm-callout)": {
     borderLeft:
       "2px solid var(--sat-editor-blockquote-border, var(--sat-text-muted))",
     paddingLeft: "1em",
-    color: "var(--sat-editor-blockquote-text, var(--sat-text-muted))",
   },
 });
+
 
 /**
  * Handles BlockQuote nodes — adds line-level blockquote classes.

@@ -93,15 +93,9 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     border: "1px solid var(--sat-layout-border)",
     color: "var(--sat-text-muted)",
     cursor: "pointer",
-    opacity: "0",
-    transition:
-      "opacity 150ms ease, color 150ms ease, background-color 150ms ease",
+    transition: "color 150ms ease, background-color 150ms ease",
     zIndex: "10",
   },
-  ".cm-table-container:hover .cm-table-btn-code, .cm-table-container:focus-within .cm-table-btn-code":
-    {
-      opacity: "1",
-    },
   ".cm-table-btn-code:hover": {
     color: "var(--sat-accent-fill)",
     background: "var(--sat-surface-3, rgba(255, 255, 255, 0.16))",
@@ -115,6 +109,17 @@ export const TABLE_BLOCK_THEME = EditorView.baseTheme({
     width: "auto",
     maxWidth: "none",
     boxSizing: "border-box",
+  },
+  // Inside a container shell the negative margin would cancel the callout's
+  // inset and the padding box would escape the card. Keep the right/bottom
+  // gutters on the widget (its `overflow-x` scroll box is what clips the
+  // strips, so they cannot live outside it) and drop only the part that
+  // shifts the table: the left gutter and the negative margin.
+  ".cm-block-shell > .cm-table-block.cm-table-interactive": {
+    margin: "0",
+    padding: "8px 22px 22px 0",
+    width: "auto",
+    maxWidth: "100%",
   },
   // Interactive tables keep the table box flush with the container so the
   // edge strips line up with the grid; the widget's padding owns the rhythm.

@@ -13,7 +13,7 @@ import {
   setCalloutRaw,
 } from "../../src/preview/callout-raw";
 import { calloutRingBox } from "../../src/preview/callout-chrome";
-import { enclosingCallout } from "../../src/preview/callouts";
+import { enclosingCallout, outermostCallout } from "../../src/preview/callouts";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { setMermaidVaultTrust } from "../../src/block-widgets/mermaid-widget";
 import type { EditorConfig } from "../../src/types";
@@ -78,49 +78,146 @@ afterEach(() => {
 });
 
 describe("callout source ownership", () => {
-  it("hides nested widget chips behind the callout chip", () => {
+  it("keeps a nested widget's own source chip", () => {
     const doc =
       "> [!note] Nested\n> $$x^2$$\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n>\n> ```mermaid\n> graph TD\n> A-->B\n> ```\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
 
     const mathChip = view.dom.querySelector(
-      ".cm-math-block.cm-callout-widget .cm-code-btn-toggle",
+      ".cm-block-shell .cm-math-block .cm-code-btn-toggle",
     );
     const tableChip = view.dom.querySelector(
-      ".cm-table-block.cm-callout-widget .cm-code-btn-toggle",
+      ".cm-block-shell .cm-table-block .cm-code-btn-toggle",
     );
     const mermaidChip = view.dom.querySelector(
-      ".cm-mermaid-container.cm-callout-widget .cm-code-btn-toggle",
+      ".cm-block-shell .cm-mermaid-container .cm-code-btn-toggle",
     );
     expect(mathChip).not.toBeNull();
     expect(tableChip).not.toBeNull();
     expect(mermaidChip).not.toBeNull();
-    // One source control per rendered container: the callout owns it.
-    expect(getComputedStyle(mathChip!).display).toBe("none");
-    expect(getComputedStyle(tableChip!).display).toBe("none");
-    expect(getComputedStyle(mermaidChip!).display).toBe("none");
+    // Source control follows the edit unit: the caret cannot enter an
+    // `events: "own"` widget, so its chip must stay visible inside a callout.
+    expect(getComputedStyle(mathChip!).display).not.toBe("none");
+    expect(getComputedStyle(tableChip!).display).not.toBe("none");
+    expect(getComputedStyle(mermaidChip!).display).not.toBe("none");
     teardown(view);
   });
 
-  it("shows the callout chip over both native lines and nested widgets", () => {
+  it("marks the container but leaves the chip to the widget under the pointer", () => {
     const doc = "> [!note] Formula\n> body text\n> $$x^2$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
 
-    const math = view.dom.querySelector(".cm-math-block.cm-callout-widget");
-    expect(math).not.toBeNull();
-    hover(math!);
+    const shell = view.dom.querySelector<HTMLElement>(".cm-block-shell");
+    expect(shell).not.toBeNull();
+    hover(shell!);
+    // The ring marks the container whatever is under the pointer…
     expect(view.dom.querySelector(".cm-callout-hover-ring")).not.toBeNull();
-    expect(view.dom.querySelector(".cm-callout-source")).not.toBeNull();
+    // …but the chip belongs to the widget in that area.
+    expect(view.dom.querySelector(".cm-callout-source")).toBeNull();
     expect(
       getComputedStyle(
-        math!.querySelector<HTMLElement>(".cm-code-btn-toggle")!,
+        shell!.querySelector<HTMLElement>(".cm-code-btn-toggle")!,
       ).display,
-    ).toBe("none");
+    ).not.toBe("none");
 
     hover(view.dom.querySelector(".cm-line.cm-callout")!);
     expect(view.dom.querySelector(".cm-callout-hover-ring")).not.toBeNull();
     expect(view.dom.querySelector(".cm-callout-source")).not.toBeNull();
+    // While the callout chip is up, widget chips inside are suppressed so two
+    // source controls never compete.
+    expect(
+      view.contentDOM.classList.contains("cm-callout-chip-active"),
+    ).toBe(true);
+
+    hover(shell!);
+    expect(
+      view.contentDOM.classList.contains("cm-callout-chip-active"),
+    ).toBe(false);
     teardown(view);
+  });
+
+  it("spans the whole card when the callout ends in a widget", () => {
+    const doc = "> [!note] Closing\n> body text\n> $$x^2$$\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    const header = view.dom.querySelector<HTMLElement>(".cm-line.cm-callout")!;
+    const shell = view.dom.querySelector<HTMLElement>(".cm-block-shell")!;
+    expect(header).not.toBeNull();
+    expect(shell).not.toBeNull();
+
+    // jsdom has no layout: give the rows a real vertical stack so the measured
+    // box proves which rows the ring covers.
+    const rect = (top: number, height: number): DOMRect =>
+      ({
+        top,
+        bottom: top + height,
+        left: 0,
+        right: 400,
+        width: 400,
+        height,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    header.getBoundingClientRect = () => rect(0, 40);
+    shell.getBoundingClientRect = () => rect(40, 80);
+    view.dom.getBoundingClientRect = () => rect(0, 400);
+
+    const info = outermostCallout(view.state, doc.indexOf("> [!note]"))!;
+    const box = calloutRingBox(view, info, info.from);
+    expect(box).not.toBeNull();
+    // Header (0-40) plus the closing math shell (40-120): a line-only end
+    // lookup would stop at 40 and paint the split the user sees.
+    expect(box!.top).toBe(0);
+    expect(box!.height).toBe(120);
+    teardown(view);
+  });
+
+  it("paints the nested callout as an inset card inside the outer card", () => {
+    const doc =
+      "> [!question] Outer\n> outer text\n> > [!todo] Inner\n> > inner text\n\nafter";
+    const view = mount(doc, doc.indexOf("after"));
+    const lines = [...view.dom.querySelectorAll<HTMLElement>(".cm-line")];
+    const byText = (text: string) =>
+      lines.find((line) => line.textContent?.includes(text))!;
+
+    // The inner rows keep the outer card's colours and host the inset card.
+    const innerHeader = byText("Inner");
+    expect(innerHeader.classList.contains("cm-callout-under-question")).toBe(
+      true,
+    );
+    expect(innerHeader.classList.contains("cm-callout-nested-card")).toBe(true);
+    expect(innerHeader.classList.contains("cm-callout-nested-first")).toBe(
+      true,
+    );
+    // …and the outer card must not end on its own last text line: the nested
+    // rows are part of the same container.
+    const outerText = byText("outer text");
+    expect(outerText.classList.contains("cm-callout-last")).toBe(false);
+    teardown(view);
+  });
+
+  it("gives the closing widget the card's bottom edge", () => {
+    const closing = mount(
+      "> [!note] Closing\n> body text\n> $$x^2$$\n\nafter",
+      "> [!note] Closing\n> body text\n> $$x^2$$\n\nafter".indexOf("after"),
+    );
+    const closingShell = closing.dom.querySelector<HTMLElement>(
+      ".cm-block-shell.cm-callout-shell-last",
+    );
+    expect(closingShell).not.toBeNull();
+    // The shell replaces the callout's last lines, so it carries the edge the
+    // `cm-callout-last` line class can no longer reach.
+    expect(
+      getComputedStyle(closingShell!).borderBottomLeftRadius,
+    ).not.toBe("0px");
+    teardown(closing);
+
+    const middleDoc = "> [!note] Middle\n> $$x^2$$\n> tail\n\nafter";
+    const middle = mount(middleDoc, middleDoc.indexOf("after"));
+    expect(
+      middle.dom.querySelector(".cm-block-shell.cm-callout-shell-last"),
+    ).toBeNull();
+    teardown(middle);
   });
 
   it("renders the header again when source mode is toggled off", () => {
@@ -206,7 +303,8 @@ describe("callout source ownership", () => {
   it("suppresses a nested widget's own hover box without hiding its chip", () => {
     const doc = "> [!note] T\n> $$x^2$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
-    const math = view.dom.querySelector(".cm-math-block.cm-callout-widget");
+    const shell = view.dom.querySelector<HTMLElement>(".cm-block-shell");
+    const math = shell?.querySelector<HTMLElement>(".cm-math-block");
     expect(math).not.toBeNull();
 
     const rule = [...document.styleSheets]
@@ -220,12 +318,12 @@ describe("callout source ownership", () => {
       .find(
         (candidate): candidate is CSSStyleRule =>
           candidate instanceof CSSStyleRule &&
-          candidate.selectorText.includes("cm-callout-widget:hover") &&
+          candidate.selectorText.includes("cm-block-shell > *:hover") &&
           candidate.style.boxShadow === "none",
       );
     expect(rule).toBeDefined();
     // Strip the hover state: jsdom has no :hover, but the selector must still
-    // match the widget's ancestor chain (the dead `.cm-editor` prefix did not).
+    // match the widget root inside the shell (the dead `.cm-editor` prefix did not).
     expect(math!.matches(rule!.selectorText.replace(/:hover/g, ""))).toBe(true);
     teardown(view);
   });

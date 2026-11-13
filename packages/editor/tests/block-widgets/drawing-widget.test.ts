@@ -96,12 +96,16 @@ describe("drawing embeds through the block-widget kernel", () => {
   it("declares unknown height and never reveals", () => {
     const source = {
       text: "[[sketch.drawing.md]]",
+      content: "[[sketch.drawing.md]]",
+      prefix: "",
       body: "",
       info: "!sketch.drawing.md",
       from: 1,
       to: 19,
       mode: "live" as const,
       raw: false,
+      revealed: false,
+      write: (content: string) => content,
     };
     expect(drawingBlockSpec.height(source)).toBe(-1);
     expect(drawingBlockSpec.reveal).toBe("never");

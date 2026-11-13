@@ -54,7 +54,13 @@ export function makeContext(
         })();
 
   return {
-    ctx: makeCtx(state, headPos, activeLine, opts.codeBlockRanges ?? []),
+    ctx: makeCtx(
+      state,
+      headPos,
+      activeLine,
+      opts.focused !== false,
+      opts.codeBlockRanges ?? [],
+    ),
     state,
     doc,
   };
@@ -64,6 +70,7 @@ function makeCtx(
   state: EditorState,
   headPos: number,
   activeLine: DecorationContext["activeLine"],
+  hasFocus: boolean,
   codeBlockRanges: DecorationContext["codeBlockRanges"],
 ): DecorationContext {
   return {
@@ -71,6 +78,7 @@ function makeCtx(
     headPos,
     window: { from: 0, to: state.doc.length },
     state,
+    hasFocus,
     codeBlockRanges,
   };
 }

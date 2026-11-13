@@ -291,6 +291,7 @@ name = "basalt-paste"
 version = "0.1.0"
 dependencies = [
  "htmd",
+ "markup5ever",
  "markup5ever_rcdom",
 ]
 

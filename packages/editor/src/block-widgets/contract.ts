@@ -29,15 +29,30 @@ export interface BlockProbe {
 
 /** The source slice handed to `span`/`fetch`/`mount`/`height`. */
 export interface BlockSource {
-  /** Full node text, fences included. */
+  /** Full node text, fences included, with container markers intact. */
   readonly text: string;
-  /** Content without the fence lines. */
+  /** `text` with the container prefix removed from continuation lines — what
+   *  every widget parses. Inside a blockquote a continuation line carries
+   *  `> `; a table, fence body, query, or LaTeX source must not. */
+  readonly content: string;
+  /** Continuation prefix (`"> "`, list indentation) re-applied by `write`. */
+  readonly prefix: string;
+  /** Projected content without the fence lines. */
   readonly body: string;
   readonly info: string;
   readonly from: number;
   readonly to: number;
   readonly mode: "live" | "reading";
   readonly raw: boolean;
+  /** This mount is the beside-source preview emitted while the caret reveals
+   *  the raw block (`previewWhileEditing`), not the collapsed render. Specs use
+   *  it to drop chrome that only makes sense when the source is hidden. */
+  readonly revealed: boolean;
+  /** Re-apply `prefix` line by line to `content`, producing the replacement
+   *  for the raw span `from`..`to` (the first line stays bare). Widgets that
+   *  serialize their parsed content must write through this, never insert the
+   *  projected text into the document directly. */
+  write(content: string): string;
 }
 
 export type DataState<T> =
@@ -130,6 +145,22 @@ export interface BlockWidgetSpec<T = unknown> {
   readonly height: (source: BlockSource) => number;
   /** Default `"caret"`. */
   readonly reveal?: "caret" | "never";
+  /** Live mode only: while the caret reveals this block's raw source, mount
+   *  the same widget on its own line directly below the block so the rendered
+   *  output stays visible while the source is edited. The beside-source copy is
+   *  a `BlockWidget` like the collapsed one; `BlockSource.revealed` tells
+   *  `mount` it is the preview. A predicate declines the preview for a source
+   *  that has nothing to render (e.g. an empty `$$ $$`). */
+  readonly previewWhileEditing?:
+    | boolean
+    | ((source: BlockSource) => boolean);
+  /** Content range (delimiters, fences excluded) selected when the
+   *  beside-source preview is clicked — the kernel maps the click to "select
+   *  the source this preview renders". Absent/`null`: the click is not
+   *  intercepted. */
+  readonly contentSpan?: (
+    source: BlockSource,
+  ) => { from: number; to: number } | null;
   /** REQUIRED. `"own"` = the widget handles its DOM events (`ignoreEvent`
    *  true); `"editor"` = the editor does. */
   readonly events: "own" | "editor";
@@ -162,17 +193,21 @@ export const blockWidgetSpecsFacet = Facet.define<
   },
 });
 
-/** A container (e.g. a callout) may claim a block widget's root for styling.
- *  The provider returns extra class names, or null when the widget is outside
- *  any such container. */
-export type BlockRootClassProvider = (
+/** A container (e.g. a callout) may claim a block widget for styling by
+ *  returning shell classes. The kernel wraps the widget root in
+ *  `<div class="cm-block-shell …">`; the shell owns container background,
+ *  border, and padding so the widget's own layout stays untouched. `null`
+ *  means "no container": the widget root is mounted as-is. `to` is the span
+ *  end, so a provider can tell whether the widget closes the container. */
+export type BlockShellClassProvider = (
   state: EditorState,
   from: number,
+  to: number,
 ) => string | null;
 
-export const blockRootClassFacet = Facet.define<
-  BlockRootClassProvider,
-  BlockRootClassProvider | null
+export const blockShellClassFacet = Facet.define<
+  BlockShellClassProvider,
+  BlockShellClassProvider | null
 >({ combine: (values) => values[0] ?? null });
 
 export const blockHostFacet = Facet.define<

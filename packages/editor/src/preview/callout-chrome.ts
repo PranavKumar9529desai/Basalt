@@ -15,29 +15,66 @@ import { renderModeFacet } from "./render-mode";
  * a run of lines has no wrapper element CM can decorate, and per-line borders
  * would draw lines between rows.
  *
- * Ownership is outermost-first: the outermost callout owns the single source
- * chip for its whole subtree. Nested widgets still render and edit normally,
- * but their own chips are hidden inside a callout; hovering any part of the
- * subtree shows the outer callout chip, which reveals the entire container
- * raw. Plain containers (blockquote/list) have no chrome, so a widget there
- * keeps its own chip.
+ * Ownership is split. The ring follows the outermost callout — one boundary
+ * per rendered container, so nested callouts do not draw rings inside rings.
+ * The chip follows the edit unit: a nested widget keeps its own source chip
+ * (the caret cannot enter an `events: "own"` widget, so its chip is the only
+ * door to its source), and the callout chip appears only while the pointer is
+ * on the callout's own lines, where it reveals the container raw. Plain
+ * containers (blockquote/list) have no chrome, so a widget there keeps its
+ * chip too.
  */
 export const CALLOUT_RING_CLASS = "cm-callout-hover-ring";
 export const CALLOUT_SOURCE_CLASS = "cm-callout-source";
+/** Set on `.cm-content` while the callout chip is up; widget chips hide under
+ *  it so two source controls can never be visible at once. */
+export const CALLOUT_CHIP_ACTIVE_CLASS = "cm-callout-chip-active";
 
 const SOURCE_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`;
 
-function lineElementAt(view: EditorView, pos: number): HTMLElement | null {
+/** The rendered row a position lives in: a text line, or the shell wrapping a
+ *  block widget (which replaces its lines, so no `.cm-line` exists there). */
+function rowElementAt(view: EditorView, pos: number): HTMLElement | null {
   try {
     const dom = view.domAtPos(pos);
     const node =
       dom.node.nodeType === Node.TEXT_NODE
         ? dom.node.parentElement
         : (dom.node as HTMLElement);
-    return node?.closest<HTMLElement>(".cm-line") ?? null;
+    const row = node?.closest<HTMLElement>(".cm-line, .cm-block-shell");
+    if (row) return row;
   } catch {
-    return null;
+    // Fall through: a widget's replaced position resolves to the content
+    // element, which has no row ancestor.
   }
+  // Pick the rendered row whose start is the last one at or before `pos`.
+  const content = view.contentDOM as HTMLElement | undefined;
+  if (!content) return null;
+  let best: HTMLElement | null = null;
+  let bestStart = -1;
+  for (const child of content.children) {
+    if (!(child instanceof HTMLElement)) continue;
+    if (!child.matches(".cm-line, .cm-block-shell")) continue;
+    try {
+      const start = view.posAtDOM(child);
+      if (start <= pos && start > bestStart) {
+        best = child;
+        bestStart = start;
+      }
+    } catch {
+      // Detached row: a later one may still cover the position.
+    }
+  }
+  return best;
+}
+
+/** Does the event's own path include an element with this class? Reads the
+ *  spec path, so widget DOM (SVG, shadow roots) and retargeting cannot make
+ *  the hit test miss. */
+function pathHasClass(event: Event, className: string): boolean {
+  return event
+    .composedPath()
+    .some((node) => node instanceof Element && node.classList.contains(className));
 }
 
 /** Document line a rendered `.cm-line` element stands for. */
@@ -75,14 +112,15 @@ export function calloutRingBox(
   const startPos = Math.max(info.from, viewport.from);
   const endPos = Math.min(Math.max(info.from, info.to - 1), viewport.to);
 
-  const startLine =
-    lineElementAt(view, startPos) ?? lineElementAt(view, hoverPos);
-  if (!startLine) return null;
-  // A folded callout's body lines are replaced; fall back to the header row.
-  const endLine = endPos > startPos ? lineElementAt(view, endPos) : null;
+  const startRow =
+    rowElementAt(view, startPos) ?? rowElementAt(view, hoverPos);
+  if (!startRow) return null;
+  // The closing row can be a block widget (math, mermaid, query …), which
+  // replaces its lines: a line-only lookup would end the ring at the header.
+  const endRow = endPos > startPos ? rowElementAt(view, endPos) : null;
 
-  const start = startLine.getBoundingClientRect();
-  const end = endLine?.getBoundingClientRect() ?? start;
+  const start = startRow.getBoundingClientRect();
+  const end = endRow?.getBoundingClientRect() ?? start;
   const editor = view.dom.getBoundingClientRect();
   const top = Math.max(start.top, editor.top);
   const bottom = Math.min(end.bottom, editor.bottom);
@@ -96,6 +134,10 @@ export function calloutRingBox(
 
 class CalloutChrome {
   private ring: HTMLElement | null = null;
+  private chip: HTMLElement | null = null;
+  /** A widget owns the chip for its own area; the callout chip is only for
+   *  the callout's own lines. */
+  private showChip = true;
   private hovered: CalloutInfo | null = null;
   private hoverPos = 0;
   private readonly onScroll = () => this.position();
@@ -145,10 +187,15 @@ class CalloutChrome {
 
     const target = event.target as HTMLElement | null;
     // Keep the ring while the pointer is on the chip itself.
-    if (target?.closest(`.${CALLOUT_RING_CLASS}`)) return;
+    if (pathHasClass(event, CALLOUT_RING_CLASS)) return;
 
-    // Lines and nested widget roots both belong to the outermost callout.
-    const lineHost = target?.closest<HTMLElement>(".cm-line.cm-callout");
+    // Lines and nested widget roots both belong to the outermost callout: the
+    // ring marks the container either way. The chip follows the edit unit, so
+    // a widget area keeps its own and the callout chip is only for its lines.
+    const overWidget = pathHasClass(event, "cm-block-shell");
+    const lineHost = overWidget
+      ? null
+      : target?.closest<HTMLElement>(".cm-line.cm-callout");
     let pos: number;
     let hoverPos: number;
     if (lineHost) {
@@ -156,7 +203,7 @@ class CalloutChrome {
       pos = Math.max(line.from, line.to - 1);
       hoverPos = line.from;
     } else {
-      const widget = target?.closest<HTMLElement>(".cm-callout-widget");
+      const widget = target?.closest<HTMLElement>(".cm-block-shell");
       if (!widget) {
         this.clear();
         return;
@@ -173,13 +220,17 @@ class CalloutChrome {
     if (
       this.hovered &&
       this.hovered.from === info.from &&
-      this.hovered.to === info.to
+      this.hovered.to === info.to &&
+      this.showChip === (lineHost !== null)
     ) {
       this.hoverPos = hoverPos;
+      this.position();
       return;
     }
     this.hovered = info;
     this.hoverPos = hoverPos;
+    this.showChip = lineHost !== null;
+    this.syncChipState();
     this.render();
   }
 
@@ -222,8 +273,19 @@ class CalloutChrome {
 
   private clear(): void {
     this.hovered = null;
+    this.chip = null;
     this.ring?.remove();
     this.ring = null;
+    this.syncChipState();
+  }
+
+  /** One chip per edit unit: while the callout chip is up, the widget chips
+   *  inside it stay hidden, so a focused widget cannot light a second one. */
+  private syncChipState(): void {
+    this.view.contentDOM.classList.toggle(
+      CALLOUT_CHIP_ACTIVE_CLASS,
+      this.showChip && this.hovered !== null,
+    );
   }
 
   private render(): void {
@@ -233,46 +295,55 @@ class CalloutChrome {
     if (!this.ring) {
       this.ring = document.createElement("div");
       this.ring.className = CALLOUT_RING_CLASS;
-
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `cm-code-btn-toggle ${CALLOUT_SOURCE_CLASS}`;
-      const title = "Edit as raw Markdown";
-      button.title = title;
-      button.setAttribute("aria-label", title);
-      button.innerHTML = SOURCE_ICON;
-      button.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const current = this.hovered;
-        if (!current) return;
-        if (isCalloutRaw(this.view.state, current.from)) {
-          // Leaving source mode should render the header again. The caret was
-          // parked at the header end when raw turned on, and a caret on that
-          // line keeps the header raw (title editing reveal); step just past
-          // the callout so the whole card renders.
-          const end = Math.min(current.to + 1, this.view.state.doc.length);
-          this.view.dispatch({
-            effects: clearCalloutRaw.of(current),
-            selection: { anchor: end },
-          });
-        } else {
-          // Enter the callout as part of the toggle: raw mode closes as soon
-          // as the selection sits outside the owner, so a chip click that left
-          // the caret behind would immediately undo itself. The end of the
-          // header line is inside the title, so typing keeps the callout.
-          const headerEnd = this.view.state.doc.lineAt(current.from).to;
-          this.view.dispatch({
-            effects: setCalloutRaw.of(current),
-            selection: { anchor: headerEnd },
-          });
-        }
-        this.view.focus();
-      });
-      this.ring.appendChild(button);
       this.view.dom.appendChild(this.ring);
     }
+    if (this.showChip && !this.chip) {
+      this.chip = this.createChip();
+      this.ring.appendChild(this.chip);
+    } else if (!this.showChip && this.chip) {
+      this.chip.remove();
+      this.chip = null;
+    }
     this.position();
+  }
+
+  private createChip(): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `cm-code-btn-toggle ${CALLOUT_SOURCE_CLASS}`;
+    const title = "Edit as raw Markdown";
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    button.innerHTML = SOURCE_ICON;
+    button.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const current = this.hovered;
+      if (!current) return;
+      if (isCalloutRaw(this.view.state, current.from)) {
+        // Leaving source mode should render the header again. The caret was
+        // parked at the header end when raw turned on, and a caret on that
+        // line keeps the header raw (title editing reveal); step just past
+        // the callout so the whole card renders.
+        const end = Math.min(current.to + 1, this.view.state.doc.length);
+        this.view.dispatch({
+          effects: clearCalloutRaw.of(current),
+          selection: { anchor: end },
+        });
+      } else {
+        // Enter the callout as part of the toggle: raw mode closes as soon
+        // as the selection sits outside the owner, so a chip click that left
+        // the caret behind would immediately undo itself. The end of the
+        // header line is inside the title, so typing keeps the callout.
+        const headerEnd = this.view.state.doc.lineAt(current.from).to;
+        this.view.dispatch({
+          effects: setCalloutRaw.of(current),
+          selection: { anchor: headerEnd },
+        });
+      }
+      this.view.focus();
+    });
+    return button;
   }
 
   private position(): void {

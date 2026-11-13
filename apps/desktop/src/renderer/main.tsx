@@ -75,7 +75,7 @@ console.log(
 if (import.meta.env.DEV || __VITE_BENCH__) {
   void import("./shared/agent")
     .then((agent) =>
-      agent.install({ allowMutate: import.meta.env.VITE_AGENT_MUTATE === "1" }),
+      agent.install({ allowMutate: import.meta.env.VITE_AGENT_MUTATE !== "0" }),
     )
     .catch((error: unknown) => {
       // Silent failure would make `agent:doctor` blame the build instead.

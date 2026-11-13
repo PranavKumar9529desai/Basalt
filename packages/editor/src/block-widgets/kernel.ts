@@ -38,6 +38,7 @@ import {
   type EditorCapabilities,
 } from "../capabilities";
 import { rebuildStats } from "../perf/rebuild-stats";
+import { ledgerEnabled, recordWidget } from "../perf/lens/ledger";
 import {
   blockWidgetSpecsFacet,
   type AnyBlockWidgetSpec,
@@ -51,7 +52,7 @@ import {
   controllersFor,
   type Descriptor,
 } from "./controller";
-import { blockRootClassFacet } from "./contract";
+import { blockShellClassFacet } from "./contract";
 import { warnOnBlockRootVerticalMargin } from "./root-geometry";
 
 export function blockWidgetsFor(
@@ -83,15 +84,44 @@ export function registerBlockWidget<T>(spec: BlockWidgetSpec<T>): Extension {
 export class BlockWidget extends WidgetType {
   constructor(readonly descriptor: Descriptor) {
     super();
+    recordWidget(
+      "construct",
+      descriptor.specId,
+      descriptor.key,
+      descriptor.mode,
+      descriptor.source.from,
+      0,
+    );
   }
 
   eq(other: WidgetType): boolean {
-    return (
+    const same =
       other instanceof BlockWidget &&
       other.descriptor.specId === this.descriptor.specId &&
       other.descriptor.key === this.descriptor.key &&
-      other.descriptor.mode === this.descriptor.mode
+      other.descriptor.mode === this.descriptor.mode &&
+      // The beside-source copy has different chrome (no reveal chip, hidden
+      // from screen readers): never reuse the collapsed widget's DOM for it.
+      other.descriptor.source.revealed === this.descriptor.source.revealed &&
+      // Its click selection is computed from the raw text, and the data key is
+      // the trimmed LaTeX: a whitespace-only edit keeps the key but moves the
+      // content span, so the descriptor must still be adopted.
+      (!this.descriptor.source.revealed ||
+        other.descriptor.source.text === this.descriptor.source.text);
+    // Identity is the reuse contract: a hit means CM kept the existing DOM,
+    // a miss forces a redraw decision (updateDOM may still adopt). Counting
+    // here is what turns `toDom/widgets` into an attributable number.
+    if (same) rebuildStats.eqHits += 1;
+    else rebuildStats.eqMisses += 1;
+    recordWidget(
+      same ? "eqHit" : "eqMiss",
+      this.descriptor.specId,
+      this.descriptor.key,
+      this.descriptor.mode,
+      this.descriptor.source.from,
+      0,
     );
+    return same;
   }
 
   get estimatedHeight(): number {
@@ -99,20 +129,44 @@ export class BlockWidget extends WidgetType {
   }
 
   ignoreEvent(): boolean {
-    return this.descriptor.events === "own";
+    // A beside-source preview is not editable text: its click is handled by
+    // the controller (select the source), so the editor keeps its hands off.
+    return (
+      this.descriptor.source.revealed || this.descriptor.events === "own"
+    );
   }
 
   toDOM(view: EditorView): HTMLElement {
     rebuildStats.toDom += 1;
-    const el = new Controller(view, this.descriptor).mount();
-    const rootClass = view.state.facet(blockRootClassFacet)?.(
-      view.state,
-      this.descriptor.source.from,
-    );
-    if (rootClass) el.classList.add(...rootClass.split(/\s+/));
+    // Wall time of the expensive span only. V8 self-time cannot attribute this
+    // per spec: every widget shares one class, so the profiler reports the
+    // shared function and a per-spec CPU table would be fiction.
+    const startedAt = ledgerEnabled() ? performance.now() : 0;
+    const controller = new Controller(view, this.descriptor);
+    const shellClass =
+      view.state.facet(blockShellClassFacet)?.(
+        view.state,
+        this.descriptor.source.from,
+        this.descriptor.source.to,
+      ) ?? null;
+    const el = controller.mount(shellClass);
     if (import.meta.env.DEV) {
-      warnOnBlockRootVerticalMargin(el, this.descriptor.specId);
+      // The measured element is the shell when a container claims the widget;
+      // the widget root inside it must still carry no vertical margin, or its
+      // margin collapses through the unpadded shell and shifts the height map.
+      warnOnBlockRootVerticalMargin(
+        controller.mounted?.el ?? el,
+        this.descriptor.specId,
+      );
     }
+    recordWidget(
+      "toDom",
+      this.descriptor.specId,
+      this.descriptor.key,
+      this.descriptor.mode,
+      this.descriptor.source.from,
+      startedAt ? performance.now() - startedAt : 0,
+    );
     return el;
   }
 
@@ -121,19 +175,45 @@ export class BlockWidget extends WidgetType {
     if (!controller) return false;
     if (
       controller.descriptor.specId !== this.descriptor.specId ||
-      controller.descriptor.key !== this.descriptor.key ||
-      controller.descriptor.mode !== this.descriptor.mode
+      controller.descriptor.mode !== this.descriptor.mode ||
+      controller.descriptor.source.revealed !==
+        this.descriptor.source.revealed ||
+      // A beside-source preview keeps its DOM across edits so the rendered
+      // equation is patched, not destroyed and rebuilt per keystroke. Other
+      // widgets key DOM identity on the content: a new key means new content.
+      (controller.descriptor.key !== this.descriptor.key &&
+        !this.descriptor.source.revealed)
     ) {
       // Identity is specId + key + mode. A live-only DOM (reveal button, table
       // chrome) must never be adopted by a reading-mode widget.
       return false;
     }
+    const startedAt = ledgerEnabled() ? performance.now() : 0;
     controller.adopt(this.descriptor);
+    recordWidget(
+      "updateDOM",
+      this.descriptor.specId,
+      this.descriptor.key,
+      this.descriptor.mode,
+      this.descriptor.source.from,
+      startedAt ? performance.now() - startedAt : 0,
+    );
     return true;
   }
 
   destroy(dom: HTMLElement): void {
-    controllers.get(dom)?.dispose();
+    const controller = controllers.get(dom);
+    if (!controller) return;
+    const startedAt = ledgerEnabled() ? performance.now() : 0;
+    controller.dispose();
+    recordWidget(
+      "destroy",
+      controller.descriptor.specId,
+      controller.descriptor.key,
+      controller.descriptor.mode,
+      controller.descriptor.source.from,
+      startedAt ? performance.now() - startedAt : 0,
+    );
   }
 }
 
