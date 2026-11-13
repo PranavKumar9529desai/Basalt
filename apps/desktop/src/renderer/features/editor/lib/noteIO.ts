@@ -1,10 +1,11 @@
 import { SingleFlight } from "@workspace/ui";
-import { invoke } from "@workspace/platform";
+import { invoke, materializePasteAssets, type MaterializedPasteAsset } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import { useActiveNoteStore } from "../store";
 import type { LinkSuggestion, SaveStatus } from "../types";
 
 import { parseFrontmatter } from "./frontmatter";
+import { editorControllerRegistry } from "./registry";
 import type { NoteIO } from "./controller/types";
 
 /** One row from the unified `suggest` endpoint
@@ -73,6 +74,62 @@ interface NormalizePasteResult {
   warnings: string[];
 }
 
+/**
+ * A Markdown image target — `![alt](url)`. Group 1 is the URL the asset plan
+ * carries, so it is the join key between the paste and the written file.
+ */
+const IMAGE_TARGET = /!\[[^\]]*\]\(\s*([^)\s]+)\s*\)/g;
+
+/**
+ * Every image target in `doc` whose URL now has a vault path, as CodeMirror
+ * change specs. Pure so the rewrite is testable without an editor: the caller
+ * dispatches the result once materialization finishes.
+ */
+export interface AssetEmbedChange {
+  from: number;
+  to: number;
+  insert: string;
+}
+
+export function assetEmbedChanges(
+  doc: string,
+  urlToPath: ReadonlyMap<string, string>,
+): AssetEmbedChange[] {
+  const changes: AssetEmbedChange[] = [];
+  for (const match of doc.matchAll(IMAGE_TARGET)) {
+    const url = match[1];
+    const path = url ? urlToPath.get(url) : undefined;
+    if (!path || match.index === undefined) continue;
+    changes.push({
+      from: match.index,
+      to: match.index + match[0].length,
+      insert: `![[${path}]]`,
+    });
+  }
+  return changes;
+}
+
+/**
+ * Rewrite the image embeds of the live document(s) after materialization.
+ *
+ * Runs after the Markdown upgrade landed, so the paste itself never waits on a
+ * fetch: only the exact `![alt](url)` targets whose URL produced a file are
+ * replaced, all in one undo step per pane.
+ */
+function applyAssetEmbeds(
+  notePath: string | null,
+  urlToPath: ReadonlyMap<string, string>,
+): void {
+  editorControllerRegistry.forEach((controller) => {
+    const tabPath = controller.activeTab()?.path ?? null;
+    if (notePath && tabPath !== notePath) return;
+    const view = controller.getView();
+    if (!view) return;
+    const changes = assetEmbedChanges(view.state.doc.toString(), urlToPath);
+    if (changes.length > 0) view.dispatch({ changes });
+  });
+}
+
 interface NoteIOUi {
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;
@@ -82,6 +139,39 @@ interface NoteIOUi {
 
 /** Build the full `NoteIO` contract with the UI setters wired in. */
 export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
+  /**
+   * Turn a paste's images into vault files, detached from the paste: the text
+   * is already in the document, so the rewrite lands in a later dispatch.
+   * Failures aggregate into ONE status line — never a toast per image.
+   */
+  async function materializePastedAssets(
+    result: NormalizePasteResult,
+    notePath: string | null,
+  ): Promise<void> {
+    if (result.assets.length === 0) return;
+    try {
+      const materialized: MaterializedPasteAsset[] = await materializePasteAssets(
+        notePath,
+        result.assets,
+      );
+      const urlToPath = new Map<string, string>();
+      let failed = 0;
+      for (const asset of materialized) {
+        if (asset.path) urlToPath.set(asset.url, asset.path);
+        else if (asset.warning) failed += 1;
+      }
+      if (urlToPath.size > 0) applyAssetEmbeds(notePath, urlToPath);
+      if (failed > 0) {
+        setStatus(
+          `${failed} image${failed === 1 ? "" : "s"} could not be saved — they may expire`,
+        );
+      }
+    } catch (err) {
+      // Images are an upgrade; a failed upgrade must not surface as an error.
+      console.error("[noteIO] materialize_paste_assets failed:", err);
+    }
+  }
+
   return {
     setStatus,
     setSaveStatus,
@@ -164,6 +254,12 @@ export function createNoteIO({ setStatus, setSaveStatus }: NoteIOUi): NoteIO {
         });
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
+        // Images are materialized after the Markdown upgrade lands: a slow
+        // fetch must never delay the text the user pasted.
+        void materializePastedAssets(
+          result,
+          useActiveNoteStore.getState().activeNote?.path ?? null,
+        );
         return result.markdown ? result.markdown : null;
       } catch (err) {
         // The plain flavour is already in the document; one warning, no throw.

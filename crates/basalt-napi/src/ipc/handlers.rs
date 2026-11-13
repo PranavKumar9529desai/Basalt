@@ -1389,6 +1389,32 @@ pub fn h_plugin_ui_prompt_result<'a>(
     })
 }
 
+/// Materialize the asset plan a paste produced: inline `data:` images decode
+/// locally, allowlisted `https:` images fetch through the guarded media path,
+/// and everything else keeps its URL. Each row carries the written vault path
+/// or a warning; the renderer aggregates warnings into one status message.
+pub fn h_materialize_paste_assets<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let note_path = payload
+            .get("notePath")
+            .or_else(|| payload.get("note_path"))
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
+        let assets: Vec<MaterializeAsset> = serde_json::from_value(
+            payload
+                .get("assets")
+                .cloned()
+                .unwrap_or_else(|| Value::Array(Vec::new())),
+        )
+        .map_err(|error| napi::Error::from_reason(error.to_string()))?;
+        let res = materialize_paste_assets(note_path, assets).await;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
 /// One paste through the pure Rust normalizer: HTML → Markdown plus the lane,
 /// asset plan, and warnings the renderer needs. The payload is already capped
 /// by the host (8 MiB HTML), so this parse is bounded.

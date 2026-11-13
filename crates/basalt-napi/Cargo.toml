@@ -42,6 +42,9 @@ tempfile = "3"
 font-kit = "0.14.3"
 ureq = "3.4.2"
 ctor = "1.0"
+# Inline `data:` image payloads are base64; the decoder is the only dependency
+# this command needs beyond the guarded media fetcher.
+base64 = "0.22"
 
 # Basalt domain crates
 basalt-types = { path = "../basalt-types" }
@@ -50,6 +53,7 @@ basalt-search = { path = "../basalt-search" }
 basalt-graph = { path = "../basalt-graph" }
 basalt-parser = { path = "../basalt-parser" }
 basalt-paste = { path = "../basalt-paste" }
+basalt-media = { path = "../basalt-media" }
 basalt-tables = { path = "../basalt-tables" }
 basalt-task = { path = "../basalt-task" }
 basalt-canvas = { path = "../basalt-canvas" }

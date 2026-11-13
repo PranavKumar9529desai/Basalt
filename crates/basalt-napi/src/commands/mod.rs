@@ -18,6 +18,7 @@ pub mod kanban;
 pub mod links;
 pub mod notes;
 pub mod onboarding;
+pub mod paste;
 pub mod plugins;
 pub mod query;
 pub mod recovery;
@@ -44,6 +45,7 @@ pub use onboarding::{
     apply_obsidian_import, dismiss_obsidian_import, plan_obsidian_import,
     revert_obsidian_import,
 };
+pub use paste::{materialize_paste_assets, MaterializeAsset, MaterializedAsset};
 pub use plugins::{
     dispatch_plugin_event, list_plugins, plugin_ui_prompt_result, run_plugin_command,
     set_plugin_enabled,

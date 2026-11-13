@@ -7,6 +7,9 @@ mod pipeline;
 
 pub use commands::{copy_attachment_from_path, save_attachment, RgbaSize};
 pub(crate) use dates::file_mtime_date;
+// The one write path for binary assets: paste materialization calls it so
+// placement, naming, extension and content-hash dedupe stay in one place.
+pub(crate) use pipeline::save_attachment_impl;
 
 // Keep the pipeline internals nameable from the shared test module below.
 #[cfg(test)]
@@ -14,7 +17,7 @@ use commands::encode_rgba_png;
 #[cfg(test)]
 use dates::current_date;
 #[cfg(test)]
-use pipeline::{read_external, save_attachment_impl};
+use pipeline::read_external;
 
 #[cfg(test)]
 mod tests {

@@ -101,9 +101,40 @@ export function invoke<T = unknown>(
   return bridge.invoke<T>(cmd, args);
 }
 
+/** One image the paste plan references, before materialization. */
+export interface PasteAsset {
+  url: string;
+  alt?: string | null;
+}
+
+/** One materialized asset: a vault path when the bytes were written, or a
+ *  warning when an eligible asset could not be saved. */
+export interface MaterializedPasteAsset {
+  url: string;
+  path?: string;
+  warning?: string;
+}
+
+/**
+ * Turn a paste's asset plan into vault files.
+ *
+ * Inline `data:image/*` payloads decode locally (never the network);
+ * allowlisted `https:` hosts fetch through the guarded media path; everything
+ * else keeps its URL untouched. Call this AFTER the Markdown landed — a slow
+ * fetch must never hold the paste open.
+ */
+export function materializePasteAssets(
+  notePath: string | null | undefined,
+  assets: PasteAsset[],
+): Promise<MaterializedPasteAsset[]> {
+  return invoke<MaterializedPasteAsset[]>("materialize_paste_assets", {
+    notePath: notePath ?? null,
+    assets,
+  });
+}
+
 /**
  * Fetch a binary snapshot over the core port.
- *
  * Resolves with a view into the received buffer: no copy and no main-process
  * hop. Use this for snapshots (tree, graph); use `invoke` for control calls.
  */

@@ -342,6 +342,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_load_named_workspace,
     },
     EndpointSpec {
+        name: "materialize_paste_assets",
+        id: 1005,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_materialize_paste_assets,
+    },
+    EndpointSpec {
         name: "move_paths",
         id: 48,
         kind: EndpointKind::Query,
