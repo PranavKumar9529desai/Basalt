@@ -182,14 +182,26 @@ fn is_sub_list_of(parent: &str, child: &str) -> bool {
         && indent < content_column(parent) + 4
 }
 
+/// The line's text and its original ending (`\n`, `\r\n`, or none).
+fn split_line_ending(line: &str) -> (&str, &str) {
+    if let Some(text) = line.strip_suffix("\r\n") {
+        (text, "\r\n")
+    } else if let Some(text) = line.strip_suffix('\n') {
+        (text, "\n")
+    } else {
+        (line, "")
+    }
+}
+
 /// `<marker><padding>[ ]` → `<marker> [ ]`, so the task scanner sees one space.
-fn close_task_marker(line: &str) -> std::borrow::Cow<'_, str> {
+/// The line ending is preserved verbatim: an empty task item keeps its newline.
+fn close_task_marker(raw: &str) -> std::borrow::Cow<'_, str> {
     use std::borrow::Cow;
 
-    let bytes = line.as_bytes();
+    let (line, ending) = split_line_ending(raw);
     let indent = indent_of(line);
-    if indent >= bytes.len() {
-        return Cow::Borrowed(line);
+    if indent >= line.len() {
+        return Cow::Borrowed(raw);
     }
     let body = &line[indent..];
     let marker_len = if body.starts_with("- ")
@@ -202,13 +214,13 @@ fn close_task_marker(line: &str) -> std::borrow::Cow<'_, str> {
         if digits == 0
             || !matches!(body.as_bytes().get(digits), Some(b'.') | Some(b')'))
         {
-            return Cow::Borrowed(line);
+            return Cow::Borrowed(raw);
         }
         digits + 1
     };
     let after_marker = &body[marker_len..];
     if !after_marker.starts_with(char::is_whitespace) {
-        return Cow::Borrowed(line);
+        return Cow::Borrowed(raw);
     }
     let rest = after_marker.trim_start();
     let mut chars = rest.chars();
@@ -217,10 +229,10 @@ fn close_task_marker(line: &str) -> std::borrow::Cow<'_, str> {
         (Some('['), Some(' ' | 'x' | 'X'))
     ) && matches!(chars.next(), Some(']'));
     if !task {
-        return Cow::Borrowed(line);
+        return Cow::Borrowed(raw);
     }
     let description = chars.as_str().trim_start();
-    let mut out = String::with_capacity(line.len());
+    let mut out = String::with_capacity(raw.len());
     out.push_str(&line[..indent]);
     out.push_str(&body[..marker_len]);
     out.push(' ');
@@ -229,6 +241,7 @@ fn close_task_marker(line: &str) -> std::borrow::Cow<'_, str> {
         out.push(' ');
         out.push_str(description);
     }
+    out.push_str(ending);
     Cow::Owned(out)
 }
 
@@ -259,6 +272,12 @@ mod tests {
     fn fenced_code_is_untouched() {
         let source = "```\n-   [x] not a task\n\n    -   nested\n```\n";
         assert_eq!(apply(source), source);
+    }
+
+    #[test]
+    fn an_empty_task_keeps_its_newline() {
+        let source = "-   [ ]\n-   [ ] item 2\n";
+        assert_eq!(apply(source), "- [ ]\n- [ ] item 2\n");
     }
 
     #[test]

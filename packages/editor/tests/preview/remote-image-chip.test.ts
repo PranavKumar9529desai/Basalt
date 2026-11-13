@@ -116,6 +116,66 @@ describe("remote markdown images", () => {
     parent.remove();
   });
 
+  it("drops a size-only suffix from the caption", async () => {
+    const save = vi.fn(async () => ({ path: "attachments/shot.png" }));
+    const doc = "![320x200](https://cdn.example.com/shot.png)";
+    const { ctx, state } = makeContext(doc, {
+      extensions: [materializeRemoteImageFacet.of(save)],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    const collector = makeCollector();
+    handleMarkdownImageNode(imageNode(view.state), ctx, collector);
+    const chip = (collector.replaces[0]!.widget as WidgetType).toDOM(
+      view,
+    ) as HTMLElement;
+    parent.appendChild(chip);
+    chip.click();
+
+    await vi.waitFor(() => {
+      expect(view.state.doc.toString()).toBe(
+        "![[attachments/shot.png|320x200]]",
+      );
+    });
+    view.destroy();
+    parent.remove();
+  });
+
+  it("resets the chip when the note changed during the fetch", async () => {
+    let release: ((value: { path: string }) => void) | undefined;
+    const save = vi.fn(
+      () =>
+        new Promise<{ path: string }>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const { ctx, state } = makeContext(REMOTE_DOC, {
+      extensions: [materializeRemoteImageFacet.of(save)],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    const collector = makeCollector();
+    handleMarkdownImageNode(imageNode(view.state), ctx, collector);
+    const chip = (collector.replaces[0]!.widget as WidgetType).toDOM(
+      view,
+    ) as HTMLElement;
+    parent.appendChild(chip);
+    chip.click();
+
+    // Typing above the image shifts its range while the fetch is in flight.
+    view.dispatch({ changes: { from: 0, insert: "typed " } });
+    release?.({ path: "attachments/shot.png" });
+
+    await vi.waitFor(() => {
+      expect(chip.textContent).toContain("Try again");
+    });
+    expect(view.state.doc.toString()).toBe(`typed ${REMOTE_DOC}`);
+    view.destroy();
+    parent.remove();
+  });
+
   it("reports a transient failure differently from a refused host", async () => {
     const save = vi.fn(async () => ({ error: "fetch-failed" as const }));
     const { ctx, state } = makeContext(REMOTE_DOC, {

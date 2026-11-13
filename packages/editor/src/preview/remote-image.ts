@@ -148,7 +148,13 @@ export class RemoteImageChipWidget extends WidgetType {
             } catch {
               return;
             }
-            if (!live.includes(this.url)) return;
+            if (!live.includes(this.url)) {
+              // The chip is still mounted but its text moved: say so instead of
+              // freezing on "Saving…" forever.
+              fail("Try again");
+              el.title = `${this.url} — the note changed while saving`;
+              return;
+            }
 
             view.dispatch({
               changes: {
