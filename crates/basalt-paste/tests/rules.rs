@@ -1,0 +1,142 @@
+//! One fixture per normalization rule, plus the cross-rule invariants:
+//! idempotency, code that must survive untouched, and an inert-HTML paste.
+
+use basalt_paste::{normalize, PasteInput, PasteOptions, Pasting};
+
+fn convert_html(html: &str) -> Pasting {
+    normalize(&PasteInput {
+        html: Some(html.to_string()),
+        plain: String::new(),
+        source_url: None,
+        options: PasteOptions::default(),
+    })
+}
+
+fn convert_markdown(markdown: &str) -> Pasting {
+    normalize(&PasteInput {
+        html: None,
+        plain: markdown.to_string(),
+        source_url: None,
+        options: PasteOptions::default(),
+    })
+}
+
+#[test]
+fn math_delimiters_become_dollar_math() {
+    let pasting = convert_html(
+        "<p>Inline \\(a^2\\) and display \\[b^2\\].</p>\
+         <p>Block:</p><p>\\[</p><p>c = d</p><p>\\]</p>",
+    );
+
+    assert_eq!(
+        pasting.markdown,
+        "Inline $a^2$ and display $$b^2$$.\n\nBlock:\n\n$$\n\nc = d\n\n$$"
+    );
+}
+
+#[test]
+fn heading_emphasis_is_dropped() {
+    let pasting = convert_html(
+        "<h2><strong>Bold heading</strong></h2><h3><em>Bold-ish</em></h3>\
+         <h2>Part <strong>bold</strong></h2>",
+    );
+
+    assert_eq!(
+        pasting.markdown,
+        "## Bold heading\n\n### *Bold-ish*\n\n## Part **bold**"
+    );
+}
+
+#[test]
+fn fence_language_gap_is_closed() {
+    // `class="lang-rust"` and `data-language="rust"` are the gaps: htmd only
+    // reads `language-*`, so before this rule both became a bare fence.
+    let lang_class = convert_html("<pre><code class=\"lang-rust\">fn main() {}\n</code></pre>");
+    let data_language = convert_html("<pre><code data-language=\"rust\">fn main() {}\n</code></pre>");
+    let htmd_native = convert_html("<pre><code class=\"language-rust\">fn main() {}\n</code></pre>");
+
+    assert_eq!(lang_class.markdown, "```rust\nfn main() {}\n```");
+    assert_eq!(data_language.markdown, "```rust\nfn main() {}\n```");
+    assert_eq!(htmd_native.markdown, "```rust\nfn main() {}\n```");
+}
+
+#[test]
+fn nbsp_and_zero_width_characters_are_scrubbed() {
+    let pasting = convert_html("<p>a&nbsp;b&#8203;c&#65279;d</p>");
+
+    assert_eq!(pasting.markdown, "a bcd");
+}
+
+#[test]
+fn simple_tables_stay_gfm_and_complex_tables_become_raw_html() {
+    let simple = convert_html(
+        "<table><tr><th>Name</th><th>Qty</th></tr>\
+         <tr><td>Apple</td><td>3</td></tr></table>",
+    );
+    let complex = convert_html(
+        "<table><tr><th>A</th><th>B</th></tr>\
+         <tr><td colspan=\"2\"><p>spans and blocks</p><p>second line</p></td></tr></table>",
+    );
+
+    assert_eq!(
+        simple.markdown,
+        "| Name  | Qty |\n| ----- | --- |\n| Apple | 3   |"
+    );
+    assert_eq!(
+        complex.markdown,
+        "<table><tbody><tr><th>A</th><th>B</th></tr>\
+         <tr><td colspan=\"2\"><p>spans and blocks</p><p>second line</p></td></tr></tbody></table>"
+    );
+}
+
+#[test]
+fn a_leading_delimiter_cannot_open_frontmatter() {
+    let pasting = convert_markdown("---\ntitle: sneaky\n---");
+
+    assert_eq!(pasting.markdown, "\\---\ntitle: sneaky\n---");
+}
+
+#[test]
+fn math_inside_a_fence_is_untouched() {
+    let markdown = "```rust\nlet m = \\(x\\);\n```\n\nProse \\(x\\)";
+
+    assert_eq!(
+        convert_markdown(markdown).markdown,
+        "```rust\nlet m = \\(x\\);\n```\n\nProse $x$"
+    );
+}
+
+#[test]
+fn normalize_is_idempotent() {
+    let once = convert_html(
+        "<h2><strong>H</strong></h2><p>a&nbsp;b \\(x\\)</p>\
+         <table><tr><td colspan=\"2\">wide</td></tr></table>",
+    );
+    let twice = convert_markdown(&once.markdown);
+
+    assert_eq!(twice.markdown, once.markdown);
+}
+
+#[test]
+fn onerror_in_a_table_never_becomes_markdown_markup() {
+    // GFM path: the attribute is dropped by the img handler, so the paste ends
+    // up as a plain Markdown image reference.
+    let gfm = convert_html(
+        "<table><tr><th>a</th></tr>\
+         <tr><td><img src=\"x\" onerror=\"alert(1)\"></td></tr></table>",
+    );
+    // Raw HTML path: the element is kept verbatim inside an HTML block. This
+    // crate does not sanitize (ADR-019); DOMPurify at the render sink removes
+    // the handler on the way to the preview.
+    let raw = convert_html(
+        "<table><tr><td colspan=\"2\"><img src=\"x\" onerror=\"alert(1)\"></td></tr></table>",
+    );
+
+    // htmd pads GFM columns to the widest cell, same as the parity fixture.
+    assert_eq!(gfm.markdown, "| a      |\n| ------ |\n| ![](x) |");
+    assert!(!gfm.markdown.contains("onerror"));
+    assert!(raw.markdown.starts_with("<table>"));
+    assert!(raw.markdown.contains("onerror=\"alert(1)\""));
+    // Nothing in the output is a live link or code block that could execute.
+    assert!(raw.markdown.contains("<img src=\"x\""), "{}", raw.markdown);
+}

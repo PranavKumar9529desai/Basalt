@@ -1,8 +1,79 @@
-//! Markdown post-processing rules applied after conversion.
+//! Deterministic transforms that turn converted vendor output into Basalt
+//! Markdown.
+//!
+//! # Pipeline order
+//!
+//! The rules run in two stages. The HTML stage runs inside `markdown::converter`
+//! (while the parsed tree still carries attributes), the Markdown stage runs
+//! here over the converter's string output. The order is load-bearing:
+//!
+//! 1. [`code_language`] — HTML, converter handler on `code`. Extends fence
+//!    language detection *before* a fence is emitted, because the class
+//!    attribute is gone once the fence exists.
+//! 2. [`table`] — HTML, converter handler on `table`. Decides GFM vs raw HTML
+//!    block while the table structure is still inspectable.
+//! 3. [`whitespace`] — Markdown. Scrub NBSP / zero-width characters first so
+//!    every later rule matches plain ASCII delimiters.
+//! 4. [`math`] — Markdown. Rewrite `\(` `\)` `\[` `\]` after scrubbing, so a
+//!    zero-width character wedged between a backslash and its bracket cannot
+//!    hide a delimiter.
+//! 5. [`heading_emphasis`] — Markdown. Runs after the scrubbing so an NBSP
+//!    cannot make emphasis look like it does not wrap the heading text.
+//! 6. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
+//!    must not run before anything that could change that line.
+//!
+//! `apply` only performs steps 3–6; steps 1–2 are wired into
+//! [`crate::markdown::converter`]. Every rule is idempotent, so `apply` is too.
+//!
+//! # Boundaries
+//!
+//! - These rules never sanitize. Any HTML they emit is raw; DOMPurify at the
+//!   render sink is the only sanitizer (ADR-019).
+//! - They only touch HTML-derived Markdown. Plain-text clipboard cleaning
+//!   (ANSI, glyph soup, terminal artifacts) belongs to
+//!   `packages/editor/src/input/paste-cleaner.ts` and is not duplicated here.
+
+pub(crate) mod code_language;
+mod code_spans;
+mod frontmatter;
+mod heading_emphasis;
+mod math;
+pub(crate) mod table;
+mod whitespace;
 
 /// Normalize converted Markdown.
-///
-/// Stub: pass-through for parity with the current renderer.
 pub fn apply(markdown: String) -> String {
-    markdown
+    let markdown = whitespace::apply(&markdown);
+    let markdown = math::apply(&markdown);
+    let markdown = heading_emphasis::apply(&markdown);
+    frontmatter::apply(markdown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply;
+
+    /// A paste that exercises every Markdown-stage rule at once.
+    const BUSY: &str = "## **Section**\n\n\
+        Inline math \\(a^2\\) and display \\[b^2\\].\n\n\
+        NBSP\u{a0}and zero\u{200b}width.\n\n\
+        ```rust\nlet m = \\(untouched\\);\n```\n\n\
+        ---\n";
+
+    #[test]
+    fn apply_is_idempotent() {
+        let once = apply(BUSY.to_string());
+        let twice = apply(once.clone());
+
+        assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn apply_is_idempotent_for_a_leading_delimiter() {
+        let once = apply("---\nnot frontmatter".to_string());
+        let twice = apply(once.clone());
+
+        assert_eq!(once, twice);
+        assert_eq!(once, "\\---\nnot frontmatter");
+    }
 }

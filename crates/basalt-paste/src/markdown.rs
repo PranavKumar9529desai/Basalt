@@ -22,5 +22,12 @@ pub(crate) fn converter(options: PasteOptions) -> HtmlToMarkdown {
         },
         ..Options::default()
     };
-    HtmlToMarkdownBuilder::new().options(options).build()
+    // Custom handlers are consulted before htmd's built-in ones. Both fall back
+    // to the built-in handler for the cases they do not own; see `rules` for the
+    // pipeline order.
+    HtmlToMarkdownBuilder::new()
+        .options(options)
+        .add_handler(vec!["code"], crate::rules::code_language::handler)
+        .add_handler(vec!["table"], crate::rules::table::handler)
+        .build()
 }
