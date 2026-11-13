@@ -1,7 +1,7 @@
 # 09 — Media materialization into the attachment policy
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 07, 08
 
 ## Question
@@ -32,3 +32,19 @@ custom scheme), so no vault-relative asset loading inside widgets.
   `data:image/svg+xml` must not become vault assets.
 - Non-materialized remote images are never auto-loaded if ticket 01's `img-src`
   omits `https:`; the note shows a chip with an explicit load action.
+
+## Answer
+
+`materialize_paste_assets` (endpoint 1005) writes through `save_attachment_impl`, so
+placement, naming, extension inference and content-hash dedupe stay in one pipeline.
+`data:` is local-only (png/jpeg/gif/webp/avif, base64 pre-cap, decoded cap, magic must
+match the declared type); `https` goes through `basalt-media`; `HostNotAllowed` is a
+silent passthrough because the host was never eligible.
+
+Blocking work runs on the tokio blocking pool, four in flight, under an 8s watchdog
+cancellation re-checked before every write. The renderer fires materialization
+detached after the Markdown upgrade and rewrites only the exact `![alt](url)` targets
+that produced a file, in one dispatch; failures collapse to one status line.
+
+Verified: 199 napi tests (9 new), 5 noteIO cases, check:ipc current, tsc clean.
+Commit `815f4912`.
