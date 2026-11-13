@@ -174,7 +174,7 @@
   --sat-graph-edge: var(--sat-text-faint);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-fill);
-  --sat-graph-hover-ring: var(--sat-text-inverse);
+  --sat-graph-hover-ring: var(--sat-text-primary);
   --sat-graph-series-1: var(--sat-accent-blue);
   --sat-graph-series-2: var(--sat-accent-cyan);
   --sat-graph-series-3: var(--sat-accent-green);
@@ -383,7 +383,7 @@
   --sat-graph-edge: var(--sat-text-faint);
   --sat-graph-label: var(--sat-text-primary);
   --sat-graph-hover-fill: var(--sat-accent-fill);
-  --sat-graph-hover-ring: var(--sat-text-inverse);
+  --sat-graph-hover-ring: var(--sat-text-primary);
   --sat-graph-series-1: var(--sat-accent-blue);
   --sat-graph-series-2: var(--sat-accent-cyan);
   --sat-graph-series-3: var(--sat-accent-green);

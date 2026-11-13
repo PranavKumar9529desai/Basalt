@@ -68,8 +68,8 @@ cd packages/theme && bun run build.ts --update-baseline
 
 | gate | metric | pairs | floors |
 | --- | --- | --- | --- |
-| Contrast | APCA Lc | 52 role pairs (body, secondary, muted, faint, headings 1–7, accent-as-text, popover, code, syntax, states, blockquote, table, frontmatter, tag, list, highlight, graph node/tag/edge/series 1–6) | hard `minimum` + `preferred` target, calibrated against Obsidian 1.14.4, VS Code Dark+ and GitHub Dark |
-| Depth | CIE \|ΔL*\| | `surface.2→.1`, `surface.3→.2`, `popoverBg→surface.2` | ≥2.5 / 2.0 / 2.0 |
+| Contrast | APCA Lc | 49 role pairs (body, secondary, muted, faint, headings 1–7, accent-as-text, popover, code, syntax, states, blockquote, table, frontmatter, tag, list, highlight, graph node/label/tag/edge/series 1–6) | hard `minimum` + `preferred` target, calibrated against Obsidian 1.14.4, VS Code Dark+ and GitHub Dark |
+| Depth | CIE \|ΔL*\| | `surface.2→.1`, `surface.3→.2`, `popoverBg→surface.2`, `graph.hoverRing→hoverFill` | ≥2.5 / 2.0 / 2.0 / 20 |
 
 APCA is used rather than WCAG 2.x because 2.x overstates contrast for dark
 colours — a "passing" 4.5:1 pair can be unreadable, which is how a dark-authored
@@ -77,9 +77,10 @@ heading token survived on 26 light themes. Depth is measured in L* because APCA
 is a text metric and reports ≈0 between panels that are visibly different.
 
 Graph roles split by kind (ADR-098): node and label ink alias text tiers and keep
-their text floors; tag and hover **fills** use APCA's 35 Lc graphic band; the 1px
-edge is a low-floor regression ratchet; the categorical `series-1…6` fills are
-solved to the same 55 Lc floor as the node ink.
+their text floors; tag **fills** use APCA's 35 Lc graphic band; the hover rim is
+a ΔL* pair against the fill (APCA understates a light rim on a saturated fill);
+the 1px edge is a low-floor regression ratchet; the categorical `series-1…6`
+fills are solved to the same 55 Lc floor as the node ink.
 
 `contrast-baseline.json` is a **shrink-only** ledger of pre-existing sub-floor
 pairs, recorded so the gates could land before the palettes were regenerated.

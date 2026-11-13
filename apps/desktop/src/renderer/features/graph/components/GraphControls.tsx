@@ -23,38 +23,42 @@ const COLOR_MODES: { label: string; value: GraphColorMode }[] = [
 ];
 
 // Type is carried by silhouette, so the monochrome graph states its grammar.
-const LEGEND: { label: string; color: string; glyph: ReactElement }[] = [
+// Geometry mirrors FRAG_POINTS: disc r, square half-extent 0.70r, diamond
+// half-diagonal 0.94r, ring centreline 0.82r with a 0.24r stroke.
+const LEGEND: { label: string; tone: string; glyph: ReactElement }[] = [
   {
     label: "Note",
-    color: "var(--sat-graph-node)",
+    tone: "text-[var(--sat-graph-node)]",
     glyph: <circle cx="5" cy="5" r="4" fill="currentColor" />,
   },
   {
     label: "Tag",
-    color: "var(--sat-graph-tag)",
+    tone: "text-[var(--sat-graph-tag)]",
     glyph: <circle cx="5" cy="5" r="4" fill="currentColor" />,
   },
   {
     label: "Folder",
-    color: "var(--sat-graph-node)",
-    glyph: <rect x="1.5" y="1.5" width="7" height="7" rx="1.2" fill="currentColor" />,
+    tone: "text-[var(--sat-graph-node)]",
+    glyph: (
+      <rect x="2.2" y="2.2" width="5.6" height="5.6" rx="0.5" fill="currentColor" />
+    ),
   },
   {
     label: "Attachment",
-    color: "var(--sat-graph-node)",
-    glyph: <path d="M5 0.6 9.4 5 5 9.4 0.6 5Z" fill="currentColor" />,
+    tone: "text-[var(--sat-graph-node)]",
+    glyph: <path d="M5 1.24 8.76 5 5 8.76 1.24 5Z" fill="currentColor" />,
   },
   {
     label: "Unresolved",
-    color: "var(--sat-graph-node)",
+    tone: "text-[var(--sat-graph-node)]",
     glyph: (
       <circle
         cx="5"
         cy="5"
-        r="3.1"
+        r="3.28"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="0.96"
       />
     ),
   },
@@ -405,8 +409,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                 <span key={item.label} className="flex items-center gap-1.5">
                   <svg
                     viewBox="0 0 10 10"
-                    className="size-2.5 shrink-0"
-                    style={{ color: item.color }}
+                    className={`size-2.5 shrink-0 ${item.tone}`}
                     aria-hidden
                   >
                     {item.glyph}

@@ -76,6 +76,7 @@ Node and arrow VAOs stay simple:
 
 ```
 scene VAO: loc0 aPos vec2 · loc1 aColor vec3 · loc2 aFlag float · loc3 aSize float
+           loc4 aType float  glyph enum: 0 note, 1 folder, 2 tag, 3 attachment, 4 unresolved
 arrow VAO: loc0 aPos vec2
 ```
 

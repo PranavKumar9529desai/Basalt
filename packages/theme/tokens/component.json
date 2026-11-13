@@ -80,7 +80,7 @@
     "edge": "{text.faint}",
     "label": "{text.primary}",
     "hoverFill": "{accent.fill}",
-    "hoverRing": "{text.inverse}",
+    "hoverRing": "{text.primary}",
     "series": {
       "1": "{accent.blue}",
       "2": "{accent.cyan}",

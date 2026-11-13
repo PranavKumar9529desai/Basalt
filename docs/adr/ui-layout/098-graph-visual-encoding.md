@@ -52,6 +52,10 @@ importance.
   role the palette engine reserves for fills (ADR-094). A graph tag is the same
   brand family as a prose tag chip; `tag.color` (the text glyph) is deliberately
   not reused for a large disc.
+- `graph.hoverRing` aliases `text.primary`, not the canvas: a rim in canvas ink
+  merges with the background at the glyph edge, so the hovered node looks
+  shrunken instead of highlighted. The rim is gated by ΔL* against the fill,
+  because APCA understates a light rim on a saturated fill.
 - `graph.node` aliases `text.muted`, so the graph follows the user's contrast
   preference; `graph.label` aliases `text.primary`.
 
@@ -64,11 +68,12 @@ floor on the canvas**. Status roles are never a categorical palette.
 
 ## Consequences
 
-- `gates.ts` now measures `graph.node|tag|edge|series-1…6 / editor.background`
-  and `graph.hoverRing/graph.hoverFill` (52 pairs × 38 themes). Node/label ink
-  keeps the text floors; tag and hover fills use APCA's 35 Lc graphic band
-  (stricter than the 30 state-badge floor); edges use 18/25 because APCA is a
-  text metric and the pair is a regression ratchet, not a design target.
+- `gates.ts` now measures `graph.node|label|tag|edge|series-1…6 /
+  editor.background` (49 contrast pairs) plus `graph.hoverRing → graph.hoverFill`
+  as a ΔL* depth pair — 53 pairs × 38 themes. Node/label ink keeps the text
+  floors; tag fills use APCA's 35 Lc graphic band (stricter than the 30
+  state-badge floor); edges use 18/25 because APCA is a text metric and the pair
+  is a regression ratchet, not a design target.
 - Attachments and unresolved links are told apart by shape, so the Color panel
   carries a five-glyph legend. Without the legend the grammar is learnable only
   by hovering.
@@ -80,7 +85,7 @@ floor on the canvas**. Status roles are never a categorical palette.
 
 ## Verification
 
-- `packages/theme`: `38 themes × 52 pairs — 0 below floor, 0 new, 38 themes fully clean`;
+- `packages/theme`: `38 themes × 53 pairs (49 contrast + 4 depth) — 0 below floor, 0 new, 38 themes fully clean`;
   distinctness gate clean.
 - `packages/graph/tests/shaders-compile.test.ts` compiles `VERT_SCENE`,
   `VERT_SCENE_TEX`, and `FRAG_POINTS` (glslang).

@@ -115,8 +115,10 @@ void main() {
   }
   float a = clamp(0.5 - sdf, 0.0, 1.0);
   if (a <= 0.0) discard;
-  // Hover rim: a ~2 device-px band hugging the glyph boundary.
-  float rim = 1.0 - smoothstep(0.0, 2.0, -sdf);
+  // Hover rim: a ~2 device-px band hugging the glyph boundary. The ring is
+  // exempt: its stroke is thinner than the band, so a rim would paint the
+  // whole ring in the canvas colour and erase it.
+  float rim = vType > 3.5 ? 0.0 : 1.0 - smoothstep(0.0, 2.0, -sdf);
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {

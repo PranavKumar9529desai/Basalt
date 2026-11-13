@@ -62,7 +62,7 @@ flowchart TD
 | **Edge Width** | $\max(1.0, \text{clamp}(0.75 + 0.25 \times \text{weight}, 0.75, 1.8) \times \text{mult} \times \text{dpr})$ — no zoom culling or thinning | `shaders.ts` (Obsidian keeps every link at `lineSizeMult` px) |
 | **Non-hovered Fade Floor** | $a \times 0.20$ | `shaders.ts` `FRAG_POINTS` (Obsidian $e=0.20$) |
 | **Node Glyphs** | disc (note, tag) · rounded square (folder, $h = 0.70r$) · diamond (attachment, $|x|+|y| \le 0.94r$) · ring (unresolved, outer $0.94r$, stroke $0.24r$) | `shaders.ts` `FRAG_POINTS` (ADR-098) |
-| **Hover Rim** | 2 device-px band hugging the glyph SDF, $\text{mix}(\text{uAccent}, \text{uRing}, \text{rim})$ | `shaders.ts` `FRAG_POINTS` |
+| **Hover Rim** | 2 device-px band hugging the glyph SDF, $\text{mix}(\text{uAccent}, \text{uRing}, \text{rim})$; the unresolved ring keeps a solid accent stroke | `shaders.ts` `FRAG_POINTS` |
 | **Label Size** | $\text{fontSize} = (14 + c/4)\sqrt{\text{scale}}$, pinned to screen size while hovered and zoomed out | `labels.ts` (Obsidian `getTextStyle` + `a.scale = 1/√scale`) |
 | **Label Offset** | $y = \text{nodeY} + (c + 5)\sqrt{\text{scale}} + (\text{isHovered} \,?\, 15 : 0)$ | `labels.ts` (Obsidian `(c + 5)·f`) |
 | **Arrow Fade** | $\alpha = \text{clamp}(2(\text{scale} - 0.3), 0, 1)$ — arrows only | `render.ts` (Obsidian ramps `arrow.alpha`, never `line.alpha`) |

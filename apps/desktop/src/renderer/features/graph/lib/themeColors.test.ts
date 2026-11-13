@@ -119,6 +119,52 @@ describe("graph encoding", () => {
     }
   });
 
+  it("keeps unresolved and attachment glyphs on node ink in categorical modes", () => {
+    for (const mode of ["tag", "folder", "cluster"] as const) {
+      for (const flags of [{ isUnresolved: [true] }, { attach: [true] }]) {
+        const color = buildColorArray([0], {
+          ...context(flags),
+          mode,
+          cluster: new Uint32Array([1]),
+          clusterCount: 2,
+          tags: [["work"]],
+        });
+        expect(color[0]).toBeCloseTo(FALLBACK_COLORS.note[0], 5);
+        expect(color[1]).toBeCloseTo(FALLBACK_COLORS.note[1], 5);
+        expect(color[2]).toBeCloseTo(FALLBACK_COLORS.note[2], 5);
+      }
+    }
+  });
+
+  it("keeps folders on node ink outside folder mode", () => {
+    for (const mode of ["tag", "cluster"] as const) {
+      const color = buildColorArray([0], {
+        ...context({ isFolder: [true] }),
+        mode,
+        cluster: new Uint32Array([1]),
+        clusterCount: 2,
+        tags: [["work"]],
+      });
+      expect(color[0]).toBeCloseTo(FALLBACK_COLORS.note[0], 5);
+      expect(color[1]).toBeCloseTo(FALLBACK_COLORS.note[1], 5);
+      expect(color[2]).toBeCloseTo(FALLBACK_COLORS.note[2], 5);
+    }
+  });
+
+  it("buckets a tagged note onto the series in tag mode", () => {
+    const color = buildColorArray([0], {
+      ...context({ tags: [["work"]] }),
+      mode: "tag",
+    });
+    const onSeries = FALLBACK_COLORS.series.some(
+      ([r, g, b]) =>
+        Math.abs(r - color[0]) < 1e-5 &&
+        Math.abs(g - color[1]) < 1e-5 &&
+        Math.abs(b - color[2]) < 1e-5,
+    );
+    expect(onSeries).toBe(true);
+  });
+
   it("uses the tag accent and the categorical series where colour carries identity", () => {
     const tag = buildColorArray([0], context({ isTag: [true] }));
     expect(tag[0]).toBeCloseTo(FALLBACK_COLORS.tag[0], 5);

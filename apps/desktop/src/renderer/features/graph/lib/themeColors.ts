@@ -30,8 +30,6 @@ export interface ThemeColors {
   series: Rgb[];
   edge: Rgb;
   label: string;
-  /** Canvas background as CSS. */
-  background: string;
   /** True when that background is light; the graph spends less ink there. */
   light: boolean;
   hoverFill: Rgb;
@@ -52,10 +50,9 @@ export const FALLBACK_COLORS: ThemeColors = {
   ],
   edge: [0.45, 0.49, 0.58],
   label: "#f2f4f8",
-  background: "#101514",
   light: false,
   hoverFill: [1, 0.42, 0],
-  hoverRing: [0.06, 0.08, 0.08],
+  hoverRing: [0.96, 0.92, 0.9],
 };
 
 /** sRGB relative luminance (WCAG), from a 0..1 triple. */
@@ -74,15 +71,14 @@ export function readThemeColors(): ThemeColors {
 
   /** `rgb()`/`rgba()` → 0..1 triple; `null` for anything the browser did not resolve. */
   const parseRgb = (value: string): Rgb | null => {
-    const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(value);
+    const m =
+      /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?/.exec(
+        value,
+      );
     if (!m) return null;
-    const rgb: Rgb = [
-      Number(m[1]) / 255,
-      Number(m[2]) / 255,
-      Number(m[3]) / 255,
-    ];
-    // An unresolved token computes to transparent/near-black; use the fallback.
-    return rgb[0] + rgb[1] + rgb[2] < 0.12 ? null : rgb;
+    // A missing custom property computes to transparent, never to a colour.
+    if (m[4] !== undefined && Number(m[4]) === 0) return null;
+    return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
   };
   const resolve = (name: string, fallback: string): Rgb => {
     probe.style.color = `var(${name}, ${fallback})`;
@@ -96,7 +92,6 @@ export function readThemeColors(): ThemeColors {
     probe.style.color = `var(${name}, ${fallback})`;
     return getComputedStyle(probe).color || fallback;
   };
-  const background = resolveCss("--sat-graph-background", "#101514");
   const backgroundRgb = resolve("--sat-graph-background", "#101514");
   const colors: ThemeColors = {
     note: resolve("--sat-graph-node", "#8a8f9e"),
@@ -112,10 +107,9 @@ export function readThemeColors(): ThemeColors {
     ],
     edge: resolve("--sat-graph-edge", "#737c94"),
     label: resolveCss("--sat-graph-label", "#f2f4f8"),
-    background,
     light: luminance(backgroundRgb) > 0.5,
     hoverFill: resolve("--sat-graph-hover-fill", "#ff6a00"),
-    hoverRing: resolve("--sat-graph-hover-ring", "#101514"),
+    hoverRing: resolve("--sat-graph-hover-ring", "#f4eae6"),
   };
   probe.parentNode?.removeChild(probe);
   return colors;
@@ -136,10 +130,13 @@ export interface ColorContext {
   colorGroups?: GraphColorGroup[];
 }
 
-/** Stable bucket hash for categorical modes. */
+/** Stable bucket hash for categorical modes. Indexed: a 25k-node rebuild must
+ * not allocate one single-character string per path character. */
 function hashString(value: string): number {
   let hash = 0;
-  for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
   return hash;
 }
 
@@ -180,32 +177,37 @@ function colorFor(full: number, ctx: ColorContext): Rgb {
     );
     if (match) return match;
   }
-  // Type accents apply regardless of the color mode: a tag is the app's tag
-  // accent, everything else shares the node ink and is separated by its glyph.
+  // Type accents apply in every colour mode: a tag is the app's tag accent.
   if (ctx.isTag[full]) return tc.tag;
-  const mode = ctx.mode;
-  if (mode === "single") return tc.note;
+  // A missing link or an attachment is a type, not a bucket. The glyph carries
+  // it, so the ink stays on the node role even in a categorical mode.
+  if (ctx.isUnresolved?.[full] || ctx.attach[full]) return tc.note;
+  // Folders are a bucket only where the mode groups by folder.
+  if (ctx.isFolder[full]) {
+    return ctx.mode === "folder"
+      ? tc.series[hashString(ctx.paths[full] ?? "") % tc.series.length]
+      : tc.note;
+  }
   const series = tc.series;
-  if (mode === "cluster" && ctx.clusterCount > 1) {
-    return series[(ctx.cluster[full] ?? 0) % series.length];
-  }
-  if (mode === "folder" && ctx.isFolder[full]) {
-    return series[hashString(ctx.paths[full] ?? "") % series.length];
-  }
-  if (mode === "tag") {
-    const ts = ctx.tags[full];
-    if (ts && ts.length) {
-      return series[hashString(ts[0]) % series.length];
+  switch (ctx.mode) {
+    case "cluster":
+      return ctx.clusterCount > 1
+        ? series[(ctx.cluster[full] ?? 0) % series.length]
+        : tc.note;
+    case "tag": {
+      const tags = ctx.tags[full];
+      return tags?.length
+        ? series[hashString(tags[0]) % series.length]
+        : tc.note;
     }
-  }
-  if (mode === "folder") {
-    const seg = segmentsOf(ctx.paths[full] ?? "");
-    const folder = seg.length > 1 ? seg[0] : "";
-    if (folder) {
-      return series[hashString(folder) % series.length];
+    case "folder": {
+      const segments = segmentsOf(ctx.paths[full] ?? "");
+      const folder = segments.length > 1 ? segments[0] : "";
+      return folder ? series[hashString(folder) % series.length] : tc.note;
     }
+    default:
+      return tc.note;
   }
-  return tc.note;
 }
 
 /** Drawn RGB triples for every node in a (subset) index map — the shared
