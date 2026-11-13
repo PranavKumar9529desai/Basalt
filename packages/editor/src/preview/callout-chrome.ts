@@ -4,14 +4,22 @@ import { enclosingCallout, type CalloutInfo } from "./callouts";
 import {
   clearCalloutRaw,
   isCalloutRaw,
+  rawCalloutAt,
   setCalloutRaw,
 } from "./callout-raw";
+import { renderModeFacet } from "./render-mode";
 
 /**
  * Hover chrome for a line-decorated callout: one ring around the whole card
  * plus the `</>` source chip. The ring is an overlay, not line decorations —
  * a run of lines has no wrapper element CM can decorate, and per-line borders
  * would draw lines between rows.
+ *
+ * Ownership is nearest-first: the callout that owns the hovered line shows
+ * the ring, but a nested block widget (math, table, mermaid …) owns its own
+ * area and its own source chip, so the callout ring never covers it. Obsidian
+ * instead chips only the outermost callout and renders its body statically;
+ * Basalt keeps every nested construct a real widget with its own control.
  */
 export const CALLOUT_RING_CLASS = "cm-callout-hover-ring";
 export const CALLOUT_SOURCE_CLASS = "cm-callout-source";
@@ -31,16 +39,86 @@ function lineElementAt(view: EditorView, pos: number): HTMLElement | null {
   }
 }
 
+/** Document line a rendered `.cm-line` element stands for. */
+function lineAtElement(
+  view: EditorView,
+  element: HTMLElement,
+): { from: number; to: number } {
+  const doc = view.state.doc;
+  const line = doc.lineAt(view.posAtDOM(element));
+  return { from: line.from, to: line.to };
+}
+
+export interface CalloutRingBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Ring geometry in `view.dom` coordinates, clamped to the rendered viewport:
+ * a tall callout's header can sit above the visible range, so the ring starts
+ * at the first line CM still renders (or at the hovered line when that line
+ * has no DOM) and ends at the last. Without the clamp, hovering a visible
+ * line deep inside a tall callout would measure a header row that is not on
+ * screen and lose the chip.
+ */
+export function calloutRingBox(
+  view: EditorView,
+  info: CalloutInfo,
+  hoverPos: number,
+): CalloutRingBox | null {
+  const viewport = view.viewport;
+  if (info.to < viewport.from || info.from > viewport.to) return null;
+  const startPos = Math.max(info.from, viewport.from);
+  const endPos = Math.min(Math.max(info.from, info.to - 1), viewport.to);
+
+  const startLine =
+    lineElementAt(view, startPos) ?? lineElementAt(view, hoverPos);
+  if (!startLine) return null;
+  // A folded callout's body lines are replaced; fall back to the header row.
+  const endLine = endPos > startPos ? lineElementAt(view, endPos) : null;
+
+  const start = startLine.getBoundingClientRect();
+  const end = endLine?.getBoundingClientRect() ?? start;
+  const editor = view.dom.getBoundingClientRect();
+  const top = Math.max(start.top, editor.top);
+  const bottom = Math.min(end.bottom, editor.bottom);
+  return {
+    left: start.left - editor.left,
+    top: top - editor.top,
+    width: Math.max(end.right - start.left, 0),
+    height: Math.max(bottom - top, 0),
+  };
+}
+
 class CalloutChrome {
   private ring: HTMLElement | null = null;
   private hovered: CalloutInfo | null = null;
+  private hoverPos = 0;
   private readonly onScroll = () => this.position();
 
   constructor(private readonly view: EditorView) {
     view.scrollDOM.addEventListener("scroll", this.onScroll, { passive: true });
   }
 
+  /** Source editing needs a live, editable surface: reading mode and export
+   * have no source to reveal and no chip to offer. */
+  private interactive(): boolean {
+    const state = this.view.state;
+    return (
+      state.facet(renderModeFacet) === "live" &&
+      !state.facet(EditorState.readOnly) &&
+      state.facet(EditorView.editable)
+    );
+  }
+
   update(update: ViewUpdate): void {
+    if (!this.interactive()) {
+      this.clear();
+      return;
+    }
     if (!this.hovered) return;
     if (update.docChanged || update.viewportChanged || update.geometryChanged) {
       const info = enclosingCallout(update.state, this.hovered.from);
@@ -59,11 +137,7 @@ class CalloutChrome {
   }
 
   handleMouseMove(event: MouseEvent): void {
-    // Reading mode / export has no source to edit: no chip, no ring.
-    if (
-      this.view.state.facet(EditorState.readOnly) ||
-      !this.view.state.facet(EditorView.editable)
-    ) {
+    if (!this.interactive()) {
       this.clear();
       return;
     }
@@ -72,20 +146,27 @@ class CalloutChrome {
     // Keep the ring while the pointer is on the chip itself.
     if (target?.closest(`.${CALLOUT_RING_CLASS}`)) return;
 
-    const host = target?.closest<HTMLElement>(
-      ".cm-line.cm-callout, .cm-callout-widget",
-    );
+    // A nested block widget owns its own source control: its chip toggles its
+    // own raw range, so the callout ring must not claim this area.
+    if (target?.closest(".cm-callout-widget")) {
+      this.clear();
+      return;
+    }
+
+    const host = target?.closest<HTMLElement>(".cm-line.cm-callout");
     if (!host) {
       this.clear();
       return;
     }
 
-    const coords = { x: event.clientX, y: event.clientY };
-    const pos =
-      host.classList.contains("cm-callout-widget")
-        ? (this.view.posAtCoords(coords) ?? this.view.posAtDOM(host))
-        : this.view.posAtDOM(host);
-    const info = enclosingCallout(this.view.state, pos);
+    // A line is painted by exactly one callout, so the innermost callout
+    // covering this line is the pointer's owner: nested callouts own their own
+    // lines, and a widget area never matches `.cm-line.cm-callout` above.
+    const line = lineAtElement(this.view, host);
+    const info = enclosingCallout(
+      this.view.state,
+      Math.max(line.from, line.to - 1),
+    );
     if (!info) {
       this.clear();
       return;
@@ -95,14 +176,28 @@ class CalloutChrome {
       this.hovered.from === info.from &&
       this.hovered.to === info.to
     ) {
+      this.hoverPos = line.from;
       return;
     }
     this.hovered = info;
+    this.hoverPos = line.from;
     this.render();
   }
 
   handleMouseLeave(): void {
     this.clear();
+  }
+
+  /** Escape closes raw source, and only when the caret is inside a raw
+   *  callout — every other Escape keeps its normal meaning. */
+  handleEscape(event: KeyboardEvent): boolean {
+    if (event.key !== "Escape") return false;
+    const state = this.view.state;
+    const raw = rawCalloutAt(state, state.selection.main.head);
+    if (!raw) return false;
+    event.preventDefault();
+    this.view.dispatch({ effects: clearCalloutRaw.of(raw) });
+    return true;
   }
 
   private clear(): void {
@@ -131,12 +226,19 @@ class CalloutChrome {
         e.stopPropagation();
         const current = this.hovered;
         if (!current) return;
-        const raw = isCalloutRaw(this.view.state, current.from);
-        this.view.dispatch({
-          effects: raw
-            ? clearCalloutRaw.of(current)
-            : setCalloutRaw.of(current),
-        });
+        if (isCalloutRaw(this.view.state, current.from)) {
+          this.view.dispatch({ effects: clearCalloutRaw.of(current) });
+        } else {
+          // Enter the callout as part of the toggle: raw mode closes as soon
+          // as the selection sits outside the owner, so a chip click that left
+          // the caret behind would immediately undo itself. The end of the
+          // header line is inside the title, so typing keeps the callout.
+          const headerEnd = this.view.state.doc.lineAt(current.from).to;
+          this.view.dispatch({
+            effects: setCalloutRaw.of(current),
+            selection: { anchor: headerEnd },
+          });
+        }
         this.view.focus();
       });
       this.ring.appendChild(button);
@@ -148,20 +250,15 @@ class CalloutChrome {
   private position(): void {
     const info = this.hovered;
     if (!info || !this.ring) return;
-
-    const startLine = lineElementAt(this.view, info.from);
-    if (!startLine) return;
-    // A folded callout's body lines are replaced; fall back to the header row.
-    const endLine = lineElementAt(this.view, Math.max(info.from, info.to - 1));
-
-    const start = startLine.getBoundingClientRect();
-    const end = endLine?.getBoundingClientRect() ?? start;
-    const editor = this.view.dom.getBoundingClientRect();
-
-    this.ring.style.left = `${start.left - editor.left}px`;
-    this.ring.style.top = `${start.top - editor.top}px`;
-    this.ring.style.width = `${end.right - start.left}px`;
-    this.ring.style.height = `${end.bottom - start.top}px`;
+    const box = calloutRingBox(this.view, info, this.hoverPos);
+    if (!box) {
+      this.clear();
+      return;
+    }
+    this.ring.style.left = `${box.left}px`;
+    this.ring.style.top = `${box.top}px`;
+    this.ring.style.width = `${box.width}px`;
+    this.ring.style.height = `${box.height}px`;
   }
 }
 
@@ -174,6 +271,9 @@ export const calloutChromePlugin = ViewPlugin.fromClass(CalloutChrome, {
     mouseleave() {
       this.handleMouseLeave();
       return false;
+    },
+    keydown(event) {
+      return this.handleEscape(event);
     },
   },
 });

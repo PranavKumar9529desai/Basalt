@@ -20,13 +20,12 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     paddingLeft: "16px",
     paddingRight: "16px",
   },
-  // Inside a callout the block widget is part of the card: its own hover box
-  // and source chip would read as a separate block.
+  // Inside a callout the block widget is part of the card: suppress its
+  // standalone hover box, but keep its own source chip — ownership is
+  // nearest-first, so a nested math/table/diagram block still reveals just
+  // its own source, while the callout chip reveals the whole callout.
   ".cm-editor .cm-callout-widget:hover": {
     boxShadow: "none",
-  },
-  ".cm-callout-widget .cm-code-btn-toggle": {
-    display: "none",
   },
   [`.${CALLOUT_RING_CLASS}`]: {
     position: "absolute",
