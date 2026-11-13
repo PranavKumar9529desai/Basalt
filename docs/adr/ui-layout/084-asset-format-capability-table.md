@@ -115,3 +115,25 @@ playback for `avi`/`flv`/`wmv`/`ogv`/`3gp`; no decoder for `tiff`/`heic`/`jxl`.
 | Read the table over IPC at boot          | Violates the `packages/ui` no-host-import rule and adds a boot dependency to a pure lookup                                       |
 | Claim everything Obsidian supports       | Copies another app's engine capabilities onto ours; produces the dead-player bug                                                 |
 | Build a codec-enabled Chromium build now | Electron already ships H.264/AAC; the remaining containers need per-format decoders plus licensing/size — deferred, not rejected |
+
+## Amendment — 2026-11-13
+
+**The codec backstory is historical.** Context item 1 describes why the table
+existed: the pre-Electron Chromium host (the CEF-family embedded browser) shipped
+without H.264/AAC, so `mp4`/`mov`/`m4a` were claimed `in-app` and produced a dead
+player. That runtime was replaced wholesale by Electron + Node-API
+([ADR-091](../foundations/091-desktop-runtime-migration-electron-napi.md)); the
+CEF codec build and its limits are history, not a current rationale. Every live
+`surface` value is measured on Electron 45 / Chromium 156, and the decision above
+is unchanged: one table, `system` first-class, nothing advertises a surface the
+renderer cannot serve.
+
+**New row constraint: `html`.** The table gains an `html` row (pasted or dropped
+HTML that lands as a vault asset, [ADR-105](../editor/105-paste-ingest-and-normalization.md)
+lane 4), and that row is **never served over `asset://`**. `resolveAsset` must
+return `null` for an `html` asset; the only URL ever produced for it is a
+`widget://<minted-id>` URL requested explicitly from the host
+([ADR-106](../editor/106-html-widget-embedding.md) §8). `asset://` serves absolute
+paths and is not a sandbox, so routing an executed document through it would
+extend the file-read primitive to code. Plugin `ui/` bundles are installed code
+outside the vault and are not asset-table entries ([ADR-050](../plugins/050-sandboxed-iframe-leaf-ui.md)).

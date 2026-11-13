@@ -2,8 +2,11 @@
 
 **Decision (TL;DR):** Clipboard service: VS Code model, OS clipboard + rich paste
 
-**Status:** Accepted; Phases 1–6 implemented (2026-09-12)  
-**Date:** 2026-09-12  
+**Status:** Accepted; Phases 1–6 implemented (2026-09-12); amended 2026-11-13
+(clipboard reads are Electron-main)
+**Date:** 2026-09-12
+**Amended by:** [ADR-105](../editor/105-paste-ingest-and-normalization.md) — the
+native-first read path is the Electron main process, not the Rust arboard plugin.
 **Supersedes:** `docs/clipboard-plan.md`, `docs/clipboard-research.md` (removed — distilled here)
 
 ---
@@ -53,6 +56,9 @@ Layer 3: Feature copy/paste handlers                 features/vault, features/ca
    exception is canvas `text/uri-list` (file-manager copies), which has no
    native equivalent and is probed only when the clipboard held neither text
    nor an image.
+   _(Amended 2026-11-13: reads are Electron-main `clipboard.read()` plus raw OS
+   formats; the arboard plugin and the `navigator.clipboard` read fallback are
+   historical. See the Amendment.)_
 2. **Paste pipelines dispatch on MIME type** (editor = CM6
    `domEventHandlers({ paste })`; canvas = `@xyflow/react`):
    `image/*` → `save_attachment` + insert `![[relPath]]` (or image node);
@@ -76,3 +82,32 @@ Layer 3: Feature copy/paste handlers                 features/vault, features/ca
   unified paste pipeline; `save_attachment` supports `flat`/`by_note`/
   `by_type`/`by_date`/`vault_root`/`same_folder`/`subfolder` organization;
   smart paste turns a URL pasted over a selection into `[text](url)`.
+
+---
+
+## Amendment — 2026-11-13
+
+**Reads are Electron-main, not the Tauri-era plugin.** After the Electron port
+([ADR-091](091-desktop-runtime-migration-electron-napi.md)) the read path is the
+main process calling `clipboard.read()`, exposed to the renderer through the
+platform bridge. Measured: it returns `text/plain`, `text/html`, and the raw OS
+formats in one call — on Linux, Chromium writes the copied page's source URL as
+`chromium/x-source-url` (raw UTF-8), which is the provenance signal
+[ADR-105](../editor/105-paste-ingest-and-normalization.md) reads.
+
+What this replaces, precisely:
+
+- **The Rust plugin (arboard) as the text/image reader** is historical. There is
+  no in-renderer plugin read path, and no module-absence fallback to
+  `navigator.clipboard.read*`.
+- **`navigator.clipboard.read*` as the fallback** is historical for the same
+  reason it was never preferred: Chromium gates async reads behind
+  `clipboard-read`, and its permission bubble renders inside the app window.
+- **`text/uri-list`** is now one more format in the same host payload, not a
+  renderer-only probe performed after text and image reads fail.
+
+Unchanged: the three-layer model, the single `ClipboardService` as an
+abstraction, feature-owned in-memory copy state, the MIME-dispatch paste
+pipelines, and "one paste is one undo step" (restated by ADR-105 as plain text
+first, async upgrade, one undo). Writes still go through the OS clipboard so
+user-facing copies survive restart.

@@ -2,8 +2,10 @@
 
 **Decision (TL;DR):** HTML in markdown: sanitization + rendering pipeline
 
-**Status:** Accepted (2026-09-01)
+**Status:** Accepted (2026-09-01); amended 2026-11-13 (HTML file embeds only)
 **Date:** 2026-09-01
+**Amended by:** [ADR-106](106-html-widget-embedding.md) — only the "HTML file
+embeds" scope clause is superseded. The single-DOMPurify decision is unchanged.
 **Extends:** ADR-012 (editor decoration pipeline), ADR-013 (desktop-tier performance), ADR-017 (editor surface typography)
 
 > **Implementation status:** HTML **block** rendering is shipped — the
@@ -50,7 +52,7 @@ the keystroke path.
    i.e. once per document-wide walk.)
 2. **Single-pass integration.** HTML block widgets plug into the existing
    `handleBlockWidgetsNode` dispatch — no new tree walks.
-3. **Lazy by construction.** *(Corrected by ADR-085.)* CM6 materializes
+3. **Lazy by construction.** _(Corrected by ADR-085.)_ CM6 materializes
    widget DOM lazily near the viewport, but it does **not** lazily construct
    decorations or widget models — a StateField building the whole document
    constructs every model up front. The engine is therefore window-scoped
@@ -231,13 +233,15 @@ HTML.
 - ADR-017 owns editor surface typography. HTML block theme tokens use
   `--sat-editor-*` and `--sat-layout-*` families.
 - This ADR owns HTML parsing, sanitization, and rendering in the CM6 surfaces.
-  The HTML file embed story (`![[file.html]]` in sandboxed iframe) is a future
-  ADR (plugin host territory, ADR-011 Phase 5).
+  The HTML file embed story (`![[file.html]]` in a sandboxed iframe) is owned by
+  [ADR-106](106-html-widget-embedding.md) (amended 2026-11-13).
 
 ### Out of scope
 
-- **HTML file embeds (`![[file.html]]`):** Requires sandboxed iframe, CSP
-  headers, custom protocol serving. Separate ADR, Phase 5.
+- **HTML file embeds (`![[file.html]]`):** ~~Requires sandboxed iframe, CSP
+  headers, custom protocol serving. Separate ADR, Phase 5.~~ Superseded
+  2026-11-13 by [ADR-106](106-html-widget-embedding.md): sandboxed iframe,
+  response CSP, and a dedicated `widget://` scheme.
 - **Markdown-inside-HTML:** Obsidian explicitly does not support this. Basalt
   follows the same constraint.
 - **Inline HTML widget rendering:** deferred (Phase 3).
@@ -275,3 +279,21 @@ Deferred (inline) items must not be treated as satisfied: styled inline spans
 render as raw source plus the `cm-live-html-tag` mark; a 50-line HTML block
 incurs no extra page-layout tax beyond what CM6's lazy widget construction
 provides.
+
+## Amendment — 2026-11-13
+
+One clause is superseded, and only that clause: **"Out of scope: HTML file
+embeds (`![[file.html]]`)."** HTML file embedding is now owned by
+[ADR-106](106-html-widget-embedding.md) — `app://` renderer origin, a
+`widget://` scheme with opaque ids, `sandbox="allow-scripts"`, and a response
+CSP. The Boundaries sentence pointing the embed story at a future ADR is
+corrected to point there.
+
+Everything else stands unchanged. In particular the "Why one sanitizer
+(DOMPurify), not two" section and its decision — DOMPurify as the primary and
+sole XSS sanitizer at the render boundary, with no Rust-side sanitizer — is
+**not** amended. A widget is a separate document with its own origin and CSP;
+it is not a new render path for markdown HTML, and no second sanitizer is
+introduced. Lane 2 of [ADR-105](105-paste-ingest-and-normalization.md) (static
+inline HTML pasted into a note) still lands as a raw HTML block sanitized by
+DOMPurify.

@@ -46,7 +46,7 @@ my-plugin/
 
 ### 2.3 The iframe host, scheme, and bridge (`shared/components/PluginIframeLeaf.tsx` + `ui/src/bridge.ts`)
 
-**Scheme.** `convertFileSrc(<ui_dir>/index.html)` from `@workspace/platform` builds an `asset://localhost/<encoded-path>` URL. `apps/desktop/src/main/protocol.ts` registers the `asset` scheme before `app.whenReady()` with `standard`, `secure`, `supportFetchAPI`, `corsEnabled`, `stream`, and `bypassCSP`; the handler serves the URL through `net.fetch(pathToFileURL(...))`. An absolute path is served as given; a relative path is resolved against the active vault root. No dev server, no localhost port, no extra IPC.
+**Scheme.** `convertFileSrc(<ui_dir>/index.html)` from `@workspace/platform` builds an `asset://localhost/<encoded-path>` URL. `apps/desktop/src/main/protocol.ts` registers the `asset` scheme before `app.whenReady()` with `standard`, `secure`, `supportFetchAPI`, `corsEnabled`, `stream`, and `bypassCSP`; the handler serves the URL through `net.fetch(pathToFileURL(...))`. An absolute path is served as given; a relative path is resolved against the active vault root. No dev server, no localhost port, no extra IPC. _(Amended 2026-11-13: `convertFileSrc` is a renderer-side URL builder whose name survives from the pre-Electron port; the host mechanism is `protocol.handle`, and `bypassCSP` is dropped. See the Amendment.)_
 
 **Sandbox.** The frame carries exactly `sandbox="allow-scripts"`. Without `allow-same-origin` the document gets an opaque origin, so it cannot read the host DOM, reach `window.basalt`, submit forms, open popups, or navigate the top frame. The only host-facing channel is `postMessage`; the host validates inbound messages by `event.source === frame.contentWindow` and by message shape. The host posts with `targetOrigin: "*"` because the sandboxed document has no stable origin to name.
 
@@ -70,3 +70,34 @@ The FullCalendar renderer lived briefly in `plugins/examples/calendar/ui/` as th
 - **Positive:** The iframe cannot touch host DOM or `window.basalt`; a malicious renderer's messages are limited to what the bridge accepts, and it can at most lie about its own pixels. It can still use its own network stack (see §2.3), so bundles remain supply-chain code and must be reviewed.
 - **Negative:** One iframe per open leaf (VS Code's own "use webviews sparingly" caveat applies); each bundle carries its own framework weight (~500KB for FullCalendar, inlined). Lazy mount (only when the leaf opens) keeps boot/TTI untouched.
 - **Verification:** host suite (`leaves_of` carries `ui_dir`), `leaf_lab_guest` e2e (register → snapshot → command → tick re-emit → disable-detach), bridge unit contract (ready/emit/event/theme shapes), manual: installed vault copy renders the grid from `ui/index.html` with no app renderer present.
+
+---
+
+## Amendment — 2026-11-13
+
+**The `convertFileSrc` / Tauri `asset://` prose is historical; the pattern is
+not.** Three corrections, no change to the decision:
+
+1. **`convertFileSrc` is a renderer-side string builder.** It lives in
+   `packages/platform/src/index.ts`, percent-encodes each path segment, and
+   returns `asset://localhost/<encoded-path>`. The name survives from the
+   pre-Electron (Tauri) port; it neither reads files nor speaks to the OS.
+2. **The host mechanism is `protocol.handle('asset', …)`.** `apps/desktop/src/main/protocol.ts`
+   registers the scheme as privileged before `app.whenReady()` and serves each
+   request through `protocol.handle` → `net.fetch(pathToFileURL(...))`. Any
+   description of a Tauri `asset://` protocol handler or its scope config is
+   historical and has no code behind it.
+3. **`bypassCSP` is dropped** ([ADR-106](../editor/106-html-widget-embedding.md)
+   §2), so the app CSP now enumerates `asset:` where it is actually used
+   (`img-src`, `media-src`, `frame-src`) instead of exempting the whole scheme.
+   The §2.3 CSP reasoning survives without `bypassCSP`: the host injects no
+   document CSP into a plugin bundle, and the sandbox bounds host access, not
+   egress. `asset:` is now enumerated in the app policy instead.
+
+New constraint (not present when this ADR was written): an **`html` asset** — a
+vault file that arrived by paste or drop and is listed in the
+[ADR-084](../ui-layout/084-asset-format-capability-table.md) table — **never
+resolves to `asset://`**. `asset://` serves absolute paths and is not a sandbox;
+executed documents go through `widget://` with opaque ids and a response CSP
+(ADR-106). Plugin `ui/` bundles are installed code outside the vault, are not
+asset-table entries, and keep this ADR's leaf path unchanged.
