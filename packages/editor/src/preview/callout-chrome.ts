@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { enclosingCallout, type CalloutInfo } from "./callouts";
+import { outermostCallout, type CalloutInfo } from "./callouts";
 import {
   clearCalloutRaw,
   isCalloutRaw,
@@ -15,11 +15,12 @@ import { renderModeFacet } from "./render-mode";
  * a run of lines has no wrapper element CM can decorate, and per-line borders
  * would draw lines between rows.
  *
- * Ownership is nearest-first: the callout that owns the hovered line shows
- * the ring, but a nested block widget (math, table, mermaid …) owns its own
- * area and its own source chip, so the callout ring never covers it. Obsidian
- * instead chips only the outermost callout and renders its body statically;
- * Basalt keeps every nested construct a real widget with its own control.
+ * Ownership is outermost-first: the outermost callout owns the single source
+ * chip for its whole subtree. Nested widgets still render and edit normally,
+ * but their own chips are hidden inside a callout; hovering any part of the
+ * subtree shows the outer callout chip, which reveals the entire container
+ * raw. Plain containers (blockquote/list) have no chrome, so a widget there
+ * keeps its own chip.
  */
 export const CALLOUT_RING_CLASS = "cm-callout-hover-ring";
 export const CALLOUT_SOURCE_CLASS = "cm-callout-source";
@@ -121,7 +122,7 @@ class CalloutChrome {
     }
     if (!this.hovered) return;
     if (update.docChanged || update.viewportChanged || update.geometryChanged) {
-      const info = enclosingCallout(update.state, this.hovered.from);
+      const info = outermostCallout(update.state, this.hovered.from);
       if (!info) {
         this.clear();
         return;
@@ -146,27 +147,25 @@ class CalloutChrome {
     // Keep the ring while the pointer is on the chip itself.
     if (target?.closest(`.${CALLOUT_RING_CLASS}`)) return;
 
-    // A nested block widget owns its own source control: its chip toggles its
-    // own raw range, so the callout ring must not claim this area.
-    if (target?.closest(".cm-callout-widget")) {
-      this.clear();
-      return;
+    // Lines and nested widget roots both belong to the outermost callout.
+    const lineHost = target?.closest<HTMLElement>(".cm-line.cm-callout");
+    let pos: number;
+    let hoverPos: number;
+    if (lineHost) {
+      const line = lineAtElement(this.view, lineHost);
+      pos = Math.max(line.from, line.to - 1);
+      hoverPos = line.from;
+    } else {
+      const widget = target?.closest<HTMLElement>(".cm-callout-widget");
+      if (!widget) {
+        this.clear();
+        return;
+      }
+      pos = this.posForWidget(widget, event);
+      hoverPos = pos;
     }
 
-    const host = target?.closest<HTMLElement>(".cm-line.cm-callout");
-    if (!host) {
-      this.clear();
-      return;
-    }
-
-    // A line is painted by exactly one callout, so the innermost callout
-    // covering this line is the pointer's owner: nested callouts own their own
-    // lines, and a widget area never matches `.cm-line.cm-callout` above.
-    const line = lineAtElement(this.view, host);
-    const info = enclosingCallout(
-      this.view.state,
-      Math.max(line.from, line.to - 1),
-    );
+    const info = outermostCallout(this.view.state, pos);
     if (!info) {
       this.clear();
       return;
@@ -176,12 +175,23 @@ class CalloutChrome {
       this.hovered.from === info.from &&
       this.hovered.to === info.to
     ) {
-      this.hoverPos = line.from;
+      this.hoverPos = hoverPos;
       return;
     }
     this.hovered = info;
-    this.hoverPos = line.from;
+    this.hoverPos = hoverPos;
     this.render();
+  }
+
+  private posForWidget(widget: HTMLElement, event: MouseEvent): number {
+    try {
+      return this.view.posAtDOM(widget);
+    } catch {
+      return (
+        this.view.posAtCoords({ x: event.clientX, y: event.clientY }) ??
+        this.hoverPos
+      );
+    }
   }
 
   handleMouseLeave(): void {

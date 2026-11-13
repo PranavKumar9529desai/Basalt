@@ -73,26 +73,49 @@ export interface CalloutInfo {
   canonical: string;
 }
 
-/** The callout enclosing `pos`, if any. Used by block-widget styling and the
- *  hover chrome; one node walk for both. */
+function calloutInfoAt(
+  state: EditorState,
+  node: SyntaxNode,
+): CalloutInfo | null {
+  if (node.name !== "Blockquote") return null;
+  const line = state.doc.lineAt(node.from);
+  const header = state.doc.sliceString(node.from, line.to);
+  const match = CALLOUT_RE.exec(header);
+  if (!match) return null;
+  return {
+    from: node.from,
+    to: node.to,
+    canonical: CALLOUT_ALIASES[match[1].toLowerCase()] ?? "note",
+  };
+}
+
+/** The nearest (innermost) callout enclosing `pos`. Used for paint: a nested
+ *  callout's lines must carry the nested type's colour. */
 export function enclosingCallout(
   state: EditorState,
   pos: number,
 ): CalloutInfo | null {
   let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
   for (; node; node = node.parent) {
-    if (node.name !== "Blockquote") continue;
-    const line = state.doc.lineAt(node.from);
-    const header = state.doc.sliceString(node.from, line.to);
-    const match = CALLOUT_RE.exec(header);
-    if (!match) continue;
-    return {
-      from: node.from,
-      to: node.to,
-      canonical: CALLOUT_ALIASES[match[1].toLowerCase()] ?? "note",
-    };
+    const info = calloutInfoAt(state, node);
+    if (info) return info;
   }
   return null;
+}
+
+/** The outermost callout enclosing `pos`. Source chrome belongs to the
+ *  outermost rendered container: one chip for the whole subtree. */
+export function outermostCallout(
+  state: EditorState,
+  pos: number,
+): CalloutInfo | null {
+  let found: CalloutInfo | null = null;
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1);
+  for (; node; node = node.parent) {
+    const info = calloutInfoAt(state, node);
+    if (info) found = info;
+  }
+  return found;
 }
 
 /** Root class for a block widget inside a callout (math, table, mermaid …):

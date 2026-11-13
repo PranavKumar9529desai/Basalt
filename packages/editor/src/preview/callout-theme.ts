@@ -31,6 +31,11 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-content .cm-callout-widget:hover": {
     boxShadow: "none",
   },
+  // One source control per rendered container: the outermost callout owns it,
+  // so a nested math/table/diagram chip must not compete with the callout chip.
+  ".cm-callout-widget .cm-code-btn-toggle": {
+    display: "none",
+  },
   [`.${CALLOUT_RING_CLASS}`]: {
     position: "absolute",
     border: "1px solid var(--sat-layout-border)",

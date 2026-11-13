@@ -78,7 +78,7 @@ afterEach(() => {
 });
 
 describe("callout source ownership", () => {
-  it("keeps the nested widget chips inside a rendered callout", () => {
+  it("hides nested widget chips behind the callout chip", () => {
     const doc =
       "> [!note] Nested\n> $$x^2$$\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n>\n> ```mermaid\n> graph TD\n> A-->B\n> ```\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
@@ -95,19 +95,27 @@ describe("callout source ownership", () => {
     expect(mathChip).not.toBeNull();
     expect(tableChip).not.toBeNull();
     expect(mermaidChip).not.toBeNull();
-    // The callout theme must not hide a nested widget's source control.
-    expect(getComputedStyle(mathChip!).display).not.toBe("none");
+    // One source control per rendered container: the callout owns it.
+    expect(getComputedStyle(mathChip!).display).toBe("none");
+    expect(getComputedStyle(tableChip!).display).toBe("none");
+    expect(getComputedStyle(mermaidChip!).display).toBe("none");
     teardown(view);
   });
 
-  it("shows the callout chip on native lines but not over a nested widget", () => {
+  it("shows the callout chip over both native lines and nested widgets", () => {
     const doc = "> [!note] Formula\n> body text\n> $$x^2$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
 
     const math = view.dom.querySelector(".cm-math-block.cm-callout-widget");
     expect(math).not.toBeNull();
     hover(math!);
-    expect(view.dom.querySelector(".cm-callout-hover-ring")).toBeNull();
+    expect(view.dom.querySelector(".cm-callout-hover-ring")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-callout-source")).not.toBeNull();
+    expect(
+      getComputedStyle(
+        math!.querySelector<HTMLElement>(".cm-code-btn-toggle")!,
+      ).display,
+    ).toBe("none");
 
     hover(view.dom.querySelector(".cm-line.cm-callout")!);
     expect(view.dom.querySelector(".cm-callout-hover-ring")).not.toBeNull();
@@ -308,7 +316,7 @@ describe("callout source ownership", () => {
     teardown(view);
   });
 
-  it("owns nested lines by nearest callout and layers raw source", () => {
+  it("gives the outermost callout the only chip for a nested subtree", () => {
     const doc =
       "> [!note] Outer\n> outer-only text\n> > [!tip] Inner\n> > $$x^2$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
@@ -324,55 +332,49 @@ describe("callout source ownership", () => {
     hover(outerOnly);
     expect(view.dom.querySelector(".cm-callout-hover-ring")).not.toBeNull();
 
-    // The inner callout paints its own lines, so a hover there resolves to the
-    // inner callout — not the outer one.
+    // Hovering the inner callout still shows the outer callout's chip.
     const innerLine = lines.find((line) =>
       line.classList.contains(`cm-callout-tip`),
     )!;
     hover(innerLine);
     clickChip(view.dom.querySelector(".cm-callout-source")!);
-    expect(isCalloutRaw(view.state, inner.from)).toBe(true);
-    expect(isCalloutRaw(view.state, outer.from)).toBe(false);
-
-    // Outer raw covers the whole subtree…
-    view.dispatch({
-      effects: setCalloutRaw.of(outer),
-      selection: { anchor: outer.from },
-    });
-    expect(view.dom.textContent).toContain("[!tip] Inner");
-    expect(view.dom.querySelector(".cm-math-block")).toBeNull();
-
-    // …and closing it restores the inner callout's own raw state.
-    view.dispatch({ effects: clearCalloutRaw.of(outer) });
     expect(view.state.field(calloutRawField)).toEqual([
-      { from: inner.from, to: inner.to },
+      { from: outer.from, to: outer.to },
     ]);
+    expect(isCalloutRaw(view.state, inner.from)).toBe(true);
+
+    // The outer raw range covers the whole subtree, including the inner one…
     expect(view.dom.textContent).toContain("[!tip] Inner");
     expect(view.dom.querySelector(".cm-math-block")).toBeNull();
-    // The outer callout decorates its own lines again; only the inner
-    // callout's two lines stay raw source.
-    expect(view.dom.querySelectorAll(".cm-line.cm-callout-raw")).toHaveLength(2);
-    expect(
-      view.dom.querySelector(".cm-line.cm-callout-note:not(.cm-callout-raw)"),
-    ).not.toBeNull();
+
+    // …and closing it leaves no nested raw state behind.
+    view.dispatch({ effects: clearCalloutRaw.of(outer) });
+    expect(view.state.field(calloutRawField)).toEqual([]);
+    expect(view.dom.textContent).toContain("Inner");
+    expect(view.dom.querySelectorAll(".cm-line.cm-callout-raw")).toHaveLength(0);
+    expect(view.dom.querySelector(".cm-math-block")).not.toBeNull();
     teardown(view);
   });
 
-  it("leaves flat blockquotes and top-level widgets unchanged", () => {
+  it("leaves flat blockquotes and top-level widgets with their own chip", () => {
     const quotedDoc = "> quoted math\n> $$x^2$$\n\nafter";
     const quoted = mount(quotedDoc, quotedDoc.indexOf("after"));
-    expect(
-      quoted.dom.querySelector(".cm-math-block .cm-code-btn-toggle"),
-    ).not.toBeNull();
+    const quotedChip = quoted.dom.querySelector<HTMLElement>(
+      ".cm-math-block .cm-code-btn-toggle",
+    );
+    expect(quotedChip).not.toBeNull();
+    expect(getComputedStyle(quotedChip!).display).not.toBe("none");
     hover(quoted.dom.querySelector(".cm-line")!);
     expect(quoted.dom.querySelector(".cm-callout-hover-ring")).toBeNull();
     teardown(quoted);
 
     const topDoc = "$$y^2$$\n\nafter";
     const topLevel = mount(topDoc, topDoc.indexOf("after"));
-    expect(
-      topLevel.dom.querySelector(".cm-math-block .cm-code-btn-toggle"),
-    ).not.toBeNull();
+    const topChip = topLevel.dom.querySelector<HTMLElement>(
+      ".cm-math-block .cm-code-btn-toggle",
+    );
+    expect(topChip).not.toBeNull();
+    expect(getComputedStyle(topChip!).display).not.toBe("none");
     teardown(topLevel);
   });
 });

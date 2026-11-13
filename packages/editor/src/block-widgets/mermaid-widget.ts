@@ -222,7 +222,7 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
 
     const showError = () => {
       container.innerHTML = "";
-      container.className = "cm-mermaid-container mermaid-wrapper";
+      container.classList.add("cm-mermaid-container", "mermaid-wrapper");
       const errDiv = document.createElement("div");
       errDiv.className = "cm-mermaid-error";
       errDiv.textContent = "Diagram could not be rendered.";
@@ -270,7 +270,11 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
 
     if (!trusted) {
       // Untrusted vault: banner blocks rendering (script-injection guard).
-      container.className = "cm-mermaid-container mermaid-wrapper is-guarded";
+      container.classList.add(
+        "cm-mermaid-container",
+        "mermaid-wrapper",
+        "is-guarded",
+      );
 
       const header = document.createElement("div");
       header.className = "mermaid-guard-header";
@@ -318,7 +322,7 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
       return { el: container };
     }
 
-    container.className = "cm-mermaid-container mermaid-wrapper";
+    container.classList.add("cm-mermaid-container", "mermaid-wrapper");
 
     if (source.mode === "live") {
       container.appendChild(revealButton(ui));
