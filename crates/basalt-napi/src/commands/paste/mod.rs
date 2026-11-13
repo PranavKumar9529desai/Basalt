@@ -190,6 +190,11 @@ fn process_asset(
             }
         }
         Source::Remote => match fetch(&asset.url, cancel) {
+            // `fetched.script_untrusted` is deliberately not persisted: an
+            // SVG that reaches the vault is only ever rendered through `<img>`,
+            // where scripts and external refs are inert, and `asset://` now
+            // refuses markup outright. If an iframe surface ever claims `.svg`,
+            // that flag must be carried into the asset record first.
             Ok(fetched) => match write_asset(&fetched.bytes, fetched.ext, note_path, state, cancel)
             {
                 Ok(path) => MaterializedAsset {
