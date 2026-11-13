@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import { sanitizeHtml } from "../preview/html-sanitize";
 
 /**

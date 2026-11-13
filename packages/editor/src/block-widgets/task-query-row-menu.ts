@@ -4,7 +4,7 @@
  * Actions carry `data-tq-menu`; `bindTaskQueryInteractions()` dispatches
  * them. Static surfaces (reading/search/PDF) render no menu at all.
  */
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import type { TaskRowView } from "./task-query-model";
 
 const ITEM = (

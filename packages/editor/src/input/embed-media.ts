@@ -22,7 +22,7 @@ import {
 import { createEditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
 import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
-import { createBoundedCache } from "../block-widgets/cache";
+import { createBoundedCache } from "../lib/cache";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 const EMBED_MEDIA_CLASS = "cm-embed-media";

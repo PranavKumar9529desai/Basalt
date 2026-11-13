@@ -56,6 +56,9 @@
     // arrow-key travel (caret lands one line low, jumps lines). Rhythm goes on
     // the measured root as padding. See packages/editor/README.md.
     "basalt/no-vertical-margin-in-editor-theme": "error",
+    // One markdown→DOM path outside CM: packages/editor/src/markdown. New
+    // innerHTML sinks need an allowlist entry with a reason (rule-local list).
+    "basalt/no-adhoc-markdown-renderer": "error",
     // God-file visibility. warn on purpose: an oxlint JS plugin sees one file
     // per invocation, so the shrink-only ledger is enforced by
     // scripts/check-file-budget.mjs inside `bun run lint` instead.

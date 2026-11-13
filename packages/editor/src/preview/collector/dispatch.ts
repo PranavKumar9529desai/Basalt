@@ -62,6 +62,10 @@ export function dispatchNodeCategory(
       return false;
 
     case "Blockquote": {
+      // A spec may claim the whole quote (plugin block widgets). Callouts are
+      // not a widget: they paint line classes + the header widget and leave the
+      // body as real lines so nested constructs render through the normal
+      // dispatch. A collapsed callout returns true to skip its hidden body.
       const handled = handleBlockWidgetsNode(
         node,
         ctx,
@@ -69,10 +73,10 @@ export function dispatchNodeCategory(
         specs,
         host,
       );
-      // A claimed node belongs to the kernel even when it emitted no replace
-      // (caret reveal) — falling through would re-decorate it.
       if (handled.claimed) return true;
-      if (!handleCalloutNode(node, ctx, collector)) {
+
+      const callout = handleCalloutNode(node, ctx, collector);
+      if (!callout.callout) {
         handleBlockquoteNode(
           node,
           ctx.window.from,
@@ -81,7 +85,7 @@ export function dispatchNodeCategory(
           collector,
         );
       }
-      return false;
+      return callout.collapsed;
     }
     case "ListItem":
       handleListNode(node, ctx, collector);

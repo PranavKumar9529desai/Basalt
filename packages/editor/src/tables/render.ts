@@ -1,11 +1,11 @@
 import type { EditorCapabilities } from "../capabilities";
-import type { TableBlockModel } from "../tables/model";
-import { renderInlineCell, type ResolveAssetFn } from "./table-html";
+import type { TableBlockModel } from "./model";
+import { renderInlineText, type InlineRenderHost } from "../markdown";
 
 // ---------------------------------------------------------------------------
 // Table DOM rendering — builds the <table> element and its cells.
 //
-// Split out of table-widget.ts: the widget owns lifecycle + editing commits,
+// Split out of the table widget: the widget owns lifecycle + editing commits,
 // this file owns pure DOM construction. Cell editing (Tab/Enter/Escape,
 // commit-on-blur) is wired through the `TableRenderCallbacks` interface so the
 // renderer stays framework-agnostic about how changes reach the document.
@@ -33,10 +33,13 @@ export interface TableRenderCallbacks {
 
 /**
  * Build the `<table>` element (thead + tbody) and wire cell editing events.
+ * Cells render through the shared inline markdown renderer — the same Lezer
+ * grammar the editor uses, so math/marks/links/embeds cannot drift from the
+ * body surface.
  */
 export function buildTableElement(
   model: TableBlockModel,
-  resolve: ResolveAssetFn | undefined,
+  host: InlineRenderHost | undefined,
   capabilities: EditorCapabilities | undefined,
   wrapper: HTMLElement,
   cbs: TableRenderCallbacks,
@@ -47,6 +50,10 @@ export function buildTableElement(
   const { headers, body, alignments } = model;
   const totalRows = body.length + 1;
   const totalCols = headers.length;
+
+  const renderCell = (cell: HTMLElement, text: string): void => {
+    cell.replaceChildren(renderInlineText(text, { host }));
+  };
 
   // <thead>
   const thead = document.createElement("thead");
@@ -68,7 +75,7 @@ export function buildTableElement(
         cell.dataset.raw = newText;
         cbs.commitCell(rowIdx, colIdx, newText);
       } else {
-        cell.innerHTML = renderInlineCell(newText, resolve);
+        renderCell(cell, newText);
       }
     });
 
@@ -171,7 +178,7 @@ export function buildTableElement(
     else if (a === "center") th.style.textAlign = "center";
     else if (a === "right") th.style.textAlign = "right";
 
-    th.innerHTML = renderInlineCell(headers[c], resolve);
+    renderCell(th, headers[c]);
 
     if (model.isLive) {
       th.setAttribute("contenteditable", "plaintext-only");
@@ -205,7 +212,7 @@ export function buildTableElement(
       else if (a === "right") td.style.textAlign = "right";
 
       const cellText = body[r]?.[c] ?? "";
-      td.innerHTML = renderInlineCell(cellText, resolve);
+      renderCell(td, cellText);
 
       if (model.isLive) {
         td.setAttribute("contenteditable", "plaintext-only");

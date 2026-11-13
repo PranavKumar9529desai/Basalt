@@ -5,10 +5,10 @@ import { insertColumnRight } from "../tables/columns";
 import { evaluateTableFormulas } from "../tables/formula";
 import { parseMarkdownTable, type TableBlockModel } from "../tables/model";
 import type { TableSource } from "../tables/model";
-import { createBoundedCache } from "./cache";
+import { createBoundedCache } from "../lib/cache";
 import { TABLE_BLOCK_THEME } from "./table-theme";
 import { tableRawModeField } from "./table-state";
-import { buildTableElement, type TableRenderCallbacks } from "./table-render";
+import { buildTableElement, type TableRenderCallbacks } from "../tables/render";
 import { buildInteractiveChrome } from "./table-chrome";
 
 // ---------------------------------------------------------------------------
@@ -191,7 +191,7 @@ export const tableBlockSpec: BlockWidgetSpec = {
 
     const table = buildTableElement(
       model,
-      ui.host.resolveAsset,
+      ui.host,
       capabilities,
       wrapper,
       cbs,

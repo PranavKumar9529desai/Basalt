@@ -128,7 +128,7 @@ describe("live-preview full pipeline — reading mode (never raw)", () => {
       selection: 17,
     });
     expect(report);
-    expect(report).toHaveLineClass(16, "cm-live-callout");
+    expect(report).toHaveLineClass(16, "cm-callout");
     expect(report).toHaveReplace(0, 15, "CalloutHeaderWidget");
   });
 });

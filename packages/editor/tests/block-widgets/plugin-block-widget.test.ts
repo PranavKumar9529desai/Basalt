@@ -120,20 +120,24 @@ describe("pluginBlockWidgetSpec", () => {
 
   describe("mount", () => {
     it("renders the escaped body in a container with no extra class", () => {
-      const el = mountText({ tag: "x-card" }, "```x-card\n<h1>safe</h1>\n```");
-      expect(el.className).toBe("cm-plugin-block");
-      const pre = el.querySelector(".cm-plugin-block-body");
+      const root = mountText({ tag: "x-card" }, "```x-card\n<h1>safe</h1>\n```");
+      expect(root.className).toBe("cm-plugin-block-root");
+      const container = root.querySelector(".cm-plugin-block");
+      expect(container?.className).toBe("cm-plugin-block");
+      const pre = root.querySelector(".cm-plugin-block-body");
       expect(pre).not.toBeNull();
       expect(pre!.innerHTML).toContain("&lt;h1&gt;safe&lt;/h1&gt;");
-      expect(el.querySelector("h1")).toBeNull();
+      expect(root.querySelector("h1")).toBeNull();
     });
 
     it("applies config.className to the container", () => {
-      const el = mountText(
+      const root = mountText(
         { tag: "x-card", className: "my-card" },
         "```x-card\nbody\n```",
       );
-      expect(el.className).toBe("cm-plugin-block my-card");
+      expect(root.querySelector(".cm-plugin-block")?.className).toBe(
+        "cm-plugin-block my-card",
+      );
     });
 
     it("interpolates the escaped body into the sanitized template", () => {

@@ -25,7 +25,6 @@ import { renderModeFacet } from "../../src/preview/render-mode";
 import { createEditorState } from "../_helpers/parse-markdown";
 import { htmlBlockSpec } from "../../src/block-widgets/html-block";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
-import { calloutBlockSpec } from "../../src/block-widgets/callout-widget";
 import { mathBlockSpec } from "../../src/block-widgets/math-widget";
 import { drawingBlockSpec } from "../../src/block-widgets/drawing-widget";
 import { frontmatterBlockWidget } from "../../src/block-widgets/frontmatter-block";
@@ -259,9 +258,6 @@ describe("ported spec heights", () => {
     expect(tableBlockSpec.height(source("| A |\n|---|\n| x |"))).toBeGreaterThan(
       0,
     );
-    expect(
-      calloutBlockSpec.height(source("> [!NOTE] t\n> body")),
-    ).toBeGreaterThan(0);
     expect(mathBlockSpec.height(source("$$x$$"))).toBeGreaterThan(0);
     expect(
       frontmatterBlockWidget.height(source("---\ntitle: x\n---")),
@@ -274,7 +270,6 @@ describe("ported spec heights", () => {
     for (const spec of [
       htmlBlockSpec,
       tableBlockSpec,
-      calloutBlockSpec,
       mathBlockSpec,
       drawingBlockSpec,
     ]) {

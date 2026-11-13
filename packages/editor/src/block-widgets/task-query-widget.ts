@@ -5,7 +5,7 @@ import type {
   BlockWidgetSpec,
   DataState,
 } from "./registry";
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import { renderTaskQueryResult } from "./task-query-html";
 import {
   bindTaskQueryInteractions,

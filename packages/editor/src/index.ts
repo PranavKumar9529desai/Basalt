@@ -55,7 +55,7 @@ export {
   clearMermaidCache,
   MERMAID_APPEARANCE_EVENT,
 } from "./block-widgets/mermaid-widget";
-export { clearMathCache } from "./block-widgets/math-widget";
+export { clearMathCache } from "./math/engine";
 export { clearDrawingSvgCache } from "./block-widgets/drawing-widget";
 export type {
   TaskQuery,

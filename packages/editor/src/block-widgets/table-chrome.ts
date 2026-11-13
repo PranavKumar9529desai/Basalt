@@ -2,7 +2,7 @@ import type { EditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "./code-toggle-button";
 import { setTableRawMode } from "./table-state";
 import type { TableBlockModel } from "../tables/model";
-import type { TableRenderCallbacks } from "./table-render";
+import type { TableRenderCallbacks } from "../tables/render";
 
 // ---------------------------------------------------------------------------
 // Table interactive chrome — code toggle button plus the two "add" strips.

@@ -17,7 +17,7 @@ import {
   type TaskSignifiers,
 } from "./task-signifiers";
 import { TASK_CHECKBOX_STYLE } from "../styling/task-checkbox";
-import { escapeHtml } from "../block-widgets/utils";
+import { escapeHtml } from "../lib/escape";
 
 /** Priority badge colors via --sat-* tokens. */
 const PRIORITY_COLORS: Record<string, string> = {

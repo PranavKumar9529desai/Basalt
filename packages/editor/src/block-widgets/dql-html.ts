@@ -1,4 +1,4 @@
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import type { DurationValue, TypedValue, QueryResult } from "./query-types";
 
 function renderCellHtml(value: TypedValue): string {

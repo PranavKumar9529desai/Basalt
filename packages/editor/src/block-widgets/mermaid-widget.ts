@@ -1,6 +1,6 @@
 import type { Mounted } from "pele";
 import type { BlockProbe, BlockWidgetSpec } from "./registry";
-import { createBoundedCache } from "./cache";
+import { createBoundedCache } from "../lib/cache";
 import { revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";
 

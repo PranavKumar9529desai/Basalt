@@ -95,8 +95,6 @@ import {
 import { tableRawModeField } from "./block-widgets/table-state";
 import { embedRawModeField } from "./input/embed-state";
 import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
-import { calloutBlockSpec } from "./block-widgets/callout-widget";
-import { CALLOUT_WIDGET_THEME } from "./block-widgets/callout-theme";
 import {
   blockHostFacet,
   blockWidgetKernel,
@@ -200,9 +198,6 @@ export function commonBlockWidgetExtensions(
           DRAWING_WIDGET_THEME,
         ]
       : []),
-    // Callout block widget — renders callouts as unified card containers.
-    blockWidgetSpecsFacet.of(calloutBlockSpec),
-    CALLOUT_WIDGET_THEME,
     // Query widgets are registered unconditionally: on a surface that omits
     // the runner, `fetch` returns null, the widget mounts in the idle state
     // and the spec's "engine not available" presentation is shown. Gating on

@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { createBoundedCache } from "../block-widgets/cache";
+import { createBoundedCache } from "../lib/cache";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 // The one XSS boundary: DOMPurify in the browser's own HTML5 parser closes the

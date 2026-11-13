@@ -1,6 +1,6 @@
 import type { BlockProbe, BlockWidgetSpec, DataState } from "./registry";
 import type { QueryResult } from "./query-types";
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import { renderDqlResult } from "./dql-html";
 import { bindLinkClicks, revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";

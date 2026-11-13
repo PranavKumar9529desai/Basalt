@@ -7,7 +7,7 @@
  * `bindTaskQueryInteractions()` (task-query-interactions.ts) rewrites the
  * block body on click.
  */
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import type { QueryResult } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 import { explainParsedTaskQuery } from "./task-query-explain";

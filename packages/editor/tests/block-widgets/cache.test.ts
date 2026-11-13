@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBoundedCache } from "../../src/block-widgets/cache";
+import { createBoundedCache } from "../../src/lib/cache";
 
 describe("createBoundedCache", () => {
   it("evicts the oldest entry and advances its version on clear", () => {

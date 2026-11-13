@@ -1,5 +1,6 @@
 import { Table, type MarkdownConfig } from "@lezer/markdown";
 import { mathMarkdownExtension } from "./math";
+import { calloutHeaderExtension } from "./callouts";
 import { yamlFrontmatterExtension } from "./frontmatter";
 import { highlightExtension } from "./highlight";
 import { setextHeadingGuard } from "./setext-guard";
@@ -62,6 +63,10 @@ export interface SyntaxManifest {
   /** Real document samples; the registry test parses each and asserts every
    *  `nodeNames` entry appears. The mandatory coverage contract. */
   fixtures: string[];
+  /** Claims position 0 of a full document (frontmatter fences). Excluded when
+   *  the grammar is built for a fragment (table cells, callout bodies) so a
+   *  fragment starting with `---` stays a thematic break. */
+  documentOnly?: boolean;
 }
 
 export const basaltSyntaxManifests: SyntaxManifest[] = [
@@ -101,6 +106,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "YAML frontmatter — custom block node because the base parser reads the opening --- as an HR.",
     nodeNames: ["YAMLFrontMatter"],
     grammar: [yamlFrontmatterExtension],
+    documentOnly: true,
     fixtures: ["---\ntitle: Hello\ntags: [a, b]\n---\n\nBody text"],
   },
   {
@@ -116,6 +122,14 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "==not a heading==\n==",
       "==🟡 color\nmulti line text\nmulti line text\n==",
     ],
+  },
+  {
+    id: "callout-header",
+    description:
+      "Callout header paragraph boundary — the body starts a fresh block, so a GFM table directly under `[!type]` parses.",
+    nodeNames: [],
+    grammar: [calloutHeaderExtension],
+    fixtures: ["> [!note] Title\n> | a | b |\n> |---|---|\n> | 1 | 2 |"],
   },
   {
     id: "table",
@@ -220,10 +234,22 @@ function syntaxManifests(): SyntaxManifest[] {
  * declared per parser, so list position does not affect parsing.
  * Called at editor-creation time, so runtime registrations are picked up.
  */
-export function createBasaltGrammar(): MarkdownConfig[] {
+export interface BasaltGrammarOptions {
+  /**
+   * "document" (default): every manifest. "fragment": skip `documentOnly`
+   * manifests — a fragment can start with `---` without becoming frontmatter
+   * (table cells, callout bodies).
+   */
+  scope?: "document" | "fragment";
+}
+
+export function createBasaltGrammar(
+  options: BasaltGrammarOptions = {},
+): MarkdownConfig[] {
   const seen = new Set<MarkdownConfig>();
   const out: MarkdownConfig[] = [];
   for (const manifest of syntaxManifests()) {
+    if (options.scope === "fragment" && manifest.documentOnly) continue;
     for (const grammar of manifest.grammar ?? []) {
       if (seen.has(grammar)) continue;
       seen.add(grammar);

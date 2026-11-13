@@ -36,7 +36,7 @@ import {
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
-import { CALLOUTS_THEME } from "./callouts";
+import { CALLOUTS_THEME } from "./callout-theme";
 import { CODE_BLOCKS_THEME } from "./code-blocks";
 import { FRONTMATTER_THEME } from "./frontmatter";
 import { INLINE_MARKS_THEME } from "./inline-marks";

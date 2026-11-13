@@ -51,19 +51,21 @@ function splitCells(line: string): string[] {
   let current = "";
   let insideWikilink = 0;
   let insideCode = false;
-  let escaped = false;
 
   for (let i = 0; i < trimmed.length; i++) {
     const char = trimmed[i];
 
-    if (escaped) {
-      current += char;
-      escaped = false;
+    // GFM's only cell-level escape is `\|`. Every other backslash belongs to
+    // the cell content (LaTeX commands, markdown escapes) and must survive;
+    // dropping it would turn `\frac` into `frac` before the inline parser sees it.
+    if (char === "\\" && trimmed[i + 1] === "|") {
+      current += "|";
+      i++;
       continue;
     }
 
     if (char === "\\") {
-      escaped = true;
+      current += "\\";
       continue;
     }
 

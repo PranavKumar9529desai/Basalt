@@ -14,7 +14,7 @@
  * All styling comes from the shared `TASK_WIDGET_THEME` in
  * `task-query-theme.ts` — one stylesheet for every surface (ADR-001 tokens).
  */
-import { escapeHtml } from "./utils";
+import { escapeHtml } from "../lib/escape";
 import type { QueryResult } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 import {

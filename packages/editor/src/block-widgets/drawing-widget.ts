@@ -1,7 +1,7 @@
 import { isDrawingPath } from "@workspace/ui";
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
-import { createBoundedCache } from "./cache";
+import { createBoundedCache } from "../lib/cache";
 
 /** Module-level SVG cache. Key = `version:theme:path`. */
 const drawingSvgCache = createBoundedCache<string>(128);

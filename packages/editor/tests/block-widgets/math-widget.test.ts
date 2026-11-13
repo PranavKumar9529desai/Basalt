@@ -6,11 +6,13 @@ import {
   mathBlockSpec,
   MathInlineWidget,
   handleInlineMathNode,
+} from "../../src/block-widgets/math-widget";
+import {
   clearMathCache,
   renderMath,
   finishRenderMath,
   loadMathJax,
-} from "../../src/block-widgets/math-widget";
+} from "../../src/math/engine";
 import { defineBlockWidget } from "../../src/block-widgets/registry";
 import { buildPreviewState } from "../../src/preview/collector";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
