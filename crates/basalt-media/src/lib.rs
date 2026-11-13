@@ -104,11 +104,11 @@ pub enum FetchError {
     #[error("response has no Content-Type")]
     MissingContentType,
     /// Gate 8: `Content-Type` is not one of the enumerated image types.
-    #[error("Content-Type `{0}` is not an allowed image type")]
+    #[error("content-type `{0}` is not an allowed image type")]
     UnsupportedContentType(String),
     /// Gate 8: `Content-Type` disagrees with the magic bytes. `sniffed` is the
     /// extension the bytes actually look like (`None` when nothing matched).
-    #[error("Content-Type `{content_type}` does not match the sniffed bytes ({sniffed:?})")]
+    #[error("content-type `{content_type}` does not match the sniffed bytes ({sniffed:?})")]
     ContentTypeMismatch {
         /// The declared media type.
         content_type: String,

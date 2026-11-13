@@ -159,7 +159,9 @@ pub fn lane_for_tree(root: &markup5ever_rcdom::Node, source: &str) -> Lane {
     if !scan.any_tag || scan.markdown_only {
         return Lane::Markdown;
     }
-    if scan.static_only && scan.any_tag {
+    // Same cap as the string scanner: past this size a static payload becomes a
+    // file instead of a giant HTML block in the note source.
+    if scan.static_only && scan.any_tag && source.len() <= INLINE_HTML_MAX_BYTES {
         return Lane::InlineHtml;
     }
     Lane::WidgetAsset

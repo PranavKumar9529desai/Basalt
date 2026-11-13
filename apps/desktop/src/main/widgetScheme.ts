@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { widgetCsp } from './csp';
 
 /**
- * `widget://` — the embed lane for vault widgets (issue 10).
+ * `widget://` — the embed lane for vault widgets.
  *
  * Two properties make this scheme safe to point an iframe at:
  *

@@ -1,5 +1,10 @@
 import { SingleFlight } from "@workspace/ui";
-import { invoke, materializePasteAssets, type MaterializedPasteAsset } from "@workspace/platform";
+import {
+  invoke,
+  materializePasteArtifact,
+  materializePasteAssets,
+  type MaterializedPasteAsset,
+} from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import type { PastePolicy } from "@workspace/views";
 import { useActiveNoteStore } from "../store";
@@ -71,18 +76,24 @@ export function invalidateNoteCache(path?: string): void {
 }
 
 /** One paste through `basalt-paste::normalize`. */
+interface PasteArtifactPayload {
+  extension: "svg" | "html";
+  content: string;
+}
+
 interface NormalizePasteResult {
   markdown: string;
   lane: "markdown" | "inlineHtml" | "svgAsset" | "widgetAsset";
   assets: { url: string; alt: string | null }[];
   warnings: string[];
+  artifact?: PasteArtifactPayload | null;
 }
 
 /**
  * A Markdown image target — `![alt](url)`. Group 1 is the URL the asset plan
  * carries, so it is the join key between the paste and the written file.
  */
-const IMAGE_TARGET = /!\[[^\]]*\]\(\s*([^)\s]+)\s*\)/g;
+const IMAGE_TARGET = /!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)/g;
 
 /**
  * Every image target in `doc` whose URL now has a vault path, as CodeMirror
@@ -101,13 +112,15 @@ export function assetEmbedChanges(
 ): AssetEmbedChange[] {
   const changes: AssetEmbedChange[] = [];
   for (const match of doc.matchAll(IMAGE_TARGET)) {
-    const url = match[1];
+    const alt = match[1];
+    const url = match[2];
     const path = url ? urlToPath.get(url) : undefined;
     if (!path || match.index === undefined) continue;
     changes.push({
       from: match.index,
       to: match.index + match[0].length,
-      insert: `![[${path}]]`,
+      // `![[path|alt]]` keeps the caption/accessibility text the markdown had.
+      insert: alt ? `![[${path}|${alt}]]` : `![[${path}]]`,
     });
   }
   return changes;
@@ -125,9 +138,12 @@ function applyAssetEmbeds(
   urlToPath: ReadonlyMap<string, string>,
   at: number,
 ): void {
+  // No note path means we cannot tell which pane the paste landed in; rewriting
+  // every mounted editor would touch documents this paste never touched.
+  if (!notePath) return;
   editorControllerRegistry.forEach((controller) => {
     const tabPath = controller.activeTab()?.path ?? null;
-    if (notePath && tabPath !== notePath) return;
+    if (tabPath !== notePath) return;
     const view = controller.getView();
     if (!view) return;
     const changes = assetEmbedChanges(view.state.doc.toString(), urlToPath);
@@ -277,6 +293,22 @@ export function createNoteIO({
         });
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
+
+        // The asset lanes land as files: write the document, then embed it. A
+        // failure keeps the converted Markdown rather than losing the paste.
+        if (result.artifact) {
+          try {
+            const saved = await materializePasteArtifact(
+              useActiveNoteStore.getState().activeNote?.path ?? null,
+              result.artifact,
+            );
+            recordPasteOutcome(token, { lane: result.lane, widgetUnsupported: false });
+            return `![[${saved.path}]]`;
+          } catch (err) {
+            console.error("[noteIO] materialize_paste_artifact failed:", err);
+            setStatus("Could not save the pasted widget — kept as Markdown.");
+          }
+        }
         recordPasteOutcome(token, {
           lane: result.lane,
           // No save path for an interactive paste yet: the Markdown we have is

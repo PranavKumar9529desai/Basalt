@@ -569,7 +569,7 @@ export class EmbedHtmlCardWidget extends WidgetType {
       event.preventDefault();
       event.stopPropagation();
       // Existing open-file path: the asset leaf routes `.html` to the widget
-      // view. TODO(ticket 12): the leaf asks the host for a `widget://` URL
+      // view. The leaf mints its `widget://` URL; this card only opens the path.
       // (`host_widget_mint`) and mounts the sandboxed frame. This card never
       // holds, requests or fabricates a URL — no `asset://`, no `widget://`.
       view.state.facet(openLinkFacet)?.(this.target);

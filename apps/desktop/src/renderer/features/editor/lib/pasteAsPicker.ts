@@ -99,7 +99,7 @@ export function subscribePasteAsPicker(listener: () => void): () => void {
   return () => sub.dispose();
 }
 
-// ── Provenance ──────────────────────────────────────────────────────────────
+// // ── Provenance.
 //
 // The source URL is clipboard metadata any app can write, so it is advisory:
 // it never selects a lane, never widens an allow-list, and is rendered as
@@ -139,7 +139,7 @@ export function pasteProvenanceLabel(
   return vendor ? `Pasted from ${vendor}` : "Pasted from a web page";
 }
 
-// ── Chooser ─────────────────────────────────────────────────────────────────
+// // ── Chooser.
 
 /** How the rich flavour is named once the lane is known. */
 const RICH_LABEL: Record<PasteLane, string> = {
@@ -175,7 +175,7 @@ export function pasteChooserOptions(
   return options;
 }
 
-// ── Outcome + warnings ──────────────────────────────────────────────────────
+// // ── Outcome + warnings.
 
 /** Start a paste: forget the previous provenance and warnings, and return the
  *  token every later result of THIS paste must carry. */

@@ -2,8 +2,8 @@ import type { Session } from 'electron';
 
 /**
  * Production renderer policy, delivered as a response header by the `app://`
- * handler (see `protocol.ts`). A `file://` page cannot carry response headers,
- * which is why the renderer is served from `app://app` (issue 16 decision).
+ * handler (see `protocol.ts`). A `file://` page cannot carry response headers, which is
+ * why the renderer is served from `app://app`.
  *
  * Directive rationale:
  * - `default-src 'none'` — deny by default; every allowed source is enumerated.

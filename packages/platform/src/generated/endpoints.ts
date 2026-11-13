@@ -51,6 +51,7 @@ export type QueryEndpoint =
   | "load_bookmarks"
   | "load_named_workspace"
   | "materialize_paste_assets"
+  | "materialize_paste_artifact"
   | "move_paths"
   | "normalize_paste"
   | "open_canvas"
@@ -175,6 +176,7 @@ export const ENDPOINT_IDS = {
   load_bookmarks: 46,
   load_named_workspace: 47,
   materialize_paste_assets: 1005,
+  materialize_paste_artifact: 1006,
   move_paths: 48,
   normalize_paste: 1004,
   open_canvas: 49,

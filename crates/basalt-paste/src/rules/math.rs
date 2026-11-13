@@ -16,10 +16,14 @@ use markup5ever_rcdom::{Node, NodeData};
 
 /// Rewrite every `\(` `\)` `\[` `\]` in text nodes outside code.
 pub(crate) fn rewrite_tree(node: &Rc<Node>) {
-    walk(node, false);
+    // `in_math` travels across siblings: an equation may wrap an inline element
+    // (`\(x = <b>y</b> + \alpha\)`), and state reset per text node would leave
+    // the second half's backslashes double-escaped.
+    let mut in_math = false;
+    walk(node, false, &mut in_math);
 }
 
-fn walk(node: &Rc<Node>, in_code: bool) {
+fn walk(node: &Rc<Node>, in_code: bool, in_math: &mut bool) {
     let in_code = in_code
         || matches!(&node.data, NodeData::Element { name, .. }
             if matches!(name.local.as_ref(), "code" | "pre" | "kbd" | "samp"));
@@ -35,14 +39,14 @@ fn walk(node: &Rc<Node>, in_code: bool) {
                 return;
             }
             let current = contents.borrow().to_string();
-            let rewritten = rewrite_delimiters(&current);
+            let rewritten = rewrite_delimiters(&current, in_math);
             if rewritten != current {
                 contents.replace(rewritten.into());
             }
         }
         _ => {
             for child in node.children.borrow().iter() {
-                walk(child, in_code);
+                walk(child, in_code, in_math);
             }
         }
     }
@@ -57,11 +61,10 @@ fn walk(node: &Rc<Node>, in_code: bool) {
 pub(crate) const BACKSLASH_SENTINEL: char = '\u{e000}';
 
 /// Convert LaTeX delimiters in one text run.
-pub(crate) fn rewrite_delimiters(text: &str) -> String {
+pub(crate) fn rewrite_delimiters(text: &str, in_math: &mut bool) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
-    let mut in_math = false;
 
     while i < bytes.len() {
         if bytes[i] == b'\\' {
@@ -71,14 +74,14 @@ pub(crate) fn rewrite_delimiters(text: &str) -> String {
             {
                 let closing = matches!(bytes.get(i + 1), Some(b')') | Some(b']'));
                 out.push_str(replacement);
-                in_math = !closing;
+                *in_math = !closing;
                 i += 2;
                 continue;
             }
         }
 
         let len = utf8_len(bytes[i]);
-        if in_math && bytes[i] == b'\\' {
+        if *in_math && bytes[i] == b'\\' {
             out.push(BACKSLASH_SENTINEL);
         } else {
             out.push_str(&text[i..i + len]);
@@ -112,7 +115,8 @@ mod tests {
 
     /// The pair as the pipeline runs it: rewrite, then restore backslashes.
     fn rewrite(text: &str) -> String {
-        super::super::math_unescape::apply(&rewrite_delimiters(text))
+        let mut in_math = false;
+        super::super::math_unescape::apply(&rewrite_delimiters(text, &mut in_math))
     }
 
     #[test]

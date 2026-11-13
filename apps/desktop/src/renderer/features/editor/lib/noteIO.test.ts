@@ -17,14 +17,14 @@ describe("assetEmbedChanges", () => {
   it("rewrites a mapped image target into a vault embed", () => {
     const doc = "Intro\n\n![chart](https://cdn.claudeusercontent.com/chart.png)\n";
     expect(apply(doc, assetEmbedChanges(doc, path))).toBe(
-      "Intro\n\n![[_attachments/chart.png]]\n",
+      "Intro\n\n![[_attachments/chart.png|chart]]\n",
     );
   });
 
   it("rewrites an inline data URI target", () => {
     const data = new Map([["data:image/png;base64,AAAA", "_attachments/pasted-image.png"]]);
     const doc = "![shot](data:image/png;base64,AAAA)";
-    expect(apply(doc, assetEmbedChanges(doc, data))).toBe("![[_attachments/pasted-image.png]]");
+    expect(apply(doc, assetEmbedChanges(doc, data))).toBe("![[_attachments/pasted-image.png|shot]]");
   });
 
   it("leaves URLs without a written file untouched", () => {
@@ -36,7 +36,7 @@ describe("assetEmbedChanges", () => {
     const doc =
       "A ![chart](https://cdn.claudeusercontent.com/chart.png)\nB ![chart](https://cdn.claudeusercontent.com/chart.png)";
     expect(apply(doc, assetEmbedChanges(doc, path))).toBe(
-      "A ![[_attachments/chart.png]]\nB ![[_attachments/chart.png]]",
+      "A ![[_attachments/chart.png|chart]]\nB ![[_attachments/chart.png|chart]]",
     );
   });
 

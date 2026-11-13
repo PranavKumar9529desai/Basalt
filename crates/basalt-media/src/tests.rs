@@ -19,9 +19,9 @@ const HOST: &str = "cdn.claudeusercontent.com";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89";
 const SVG: &[u8] = br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"#;
 
-// ---------------------------------------------------------------------------
+
 // Mock HTTP server
-// ---------------------------------------------------------------------------
+
 
 struct MockServer {
     port: u16,
@@ -171,9 +171,9 @@ fn gzip_bomb() -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-// ---------------------------------------------------------------------------
+
 // Fetcher helpers
-// ---------------------------------------------------------------------------
+
 
 /// A test seam: pinned DNS answers, plain HTTP and loopback allowed.
 fn loopback_seam(dns: Vec<(&str, Vec<IpAddr>)>) -> TestConfig {
@@ -210,9 +210,9 @@ fn assert_err(server: &MockServer, route: &str, check: impl Fn(&FetchError) -> b
     }
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 1 — scheme
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn non_https_schemes_are_rejected_before_any_socket() {
@@ -239,9 +239,9 @@ fn non_https_schemes_are_rejected_before_any_socket() {
     }
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 2 — allowlist
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn host_outside_the_allowlist_never_reaches_the_server() {
@@ -259,9 +259,9 @@ fn host_outside_the_allowlist_never_reaches_the_server() {
     assert_eq!(server.hits(), 0);
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 3 — resolved addresses
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn private_dns_answer_rejects_the_request() {
@@ -314,9 +314,9 @@ fn ipv4_mapped_ipv6_private_answer_is_rejected() {
     assert!(matches!(err, FetchError::ForbiddenAddress(_)), "{err:?}");
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 5 — redirects
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn redirect_to_a_private_dns_host_is_rejected() {
@@ -359,9 +359,9 @@ fn redirect_chain_stops_at_two_hops() {
     assert_eq!(server.hits(), 3);
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 7 — body cap
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn oversized_decompressed_body_is_rejected() {
@@ -379,9 +379,9 @@ fn unknown_content_encoding_is_rejected() {
     });
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 8 — content type
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn html_masquerading_as_png_is_rejected() {
@@ -407,9 +407,9 @@ fn missing_content_type_is_rejected() {
     });
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 9 — timeouts
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn slow_body_times_out_on_the_wall_clock() {
@@ -423,9 +423,9 @@ fn slow_body_times_out_on_the_wall_clock() {
     assert!(started.elapsed() < Duration::from_secs(2));
 }
 
-// ---------------------------------------------------------------------------
+
 // Gate 10 — cancellation
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn cancelled_before_the_call_returns_cancelled() {
@@ -456,9 +456,9 @@ fn cancel_token_aborts_an_in_flight_fetch() {
     assert!(matches!(result, Err(FetchError::Cancelled)), "{result:?}");
 }
 
-// ---------------------------------------------------------------------------
+
 // Happy paths (gates 1-8 together) and gate 6 headers
-// ---------------------------------------------------------------------------
+
 
 #[test]
 fn png_is_fetched_byte_for_byte() {

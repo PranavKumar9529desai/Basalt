@@ -123,6 +123,26 @@ export interface MaterializedPasteAsset {
  * else keeps its URL untouched. Call this AFTER the Markdown landed — a slow
  * fetch must never hold the paste open.
  */
+export interface PasteArtifact {
+  extension: "svg" | "html";
+  content: string;
+}
+
+/**
+ * Write a pasted SVG/widget document into the vault through the host's save
+ * pipeline and return the embed target.
+ */
+export function materializePasteArtifact(
+  notePath: string | null,
+  artifact: PasteArtifact,
+): Promise<{ path: string; name: string }> {
+  return bridge.invoke("materialize_paste_artifact", {
+    notePath,
+    extension: artifact.extension,
+    content: artifact.content,
+  });
+}
+
 export function materializePasteAssets(
   notePath: string | null | undefined,
   assets: PasteAsset[],

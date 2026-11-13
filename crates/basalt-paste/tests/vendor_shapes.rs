@@ -94,3 +94,34 @@ fn an_svg_root_is_an_svg_asset() {
 
     assert_eq!(pasting.lane, Lane::SvgAsset);
 }
+
+#[test]
+fn a_large_static_payload_becomes_a_file_not_an_inline_block() {
+    // The tree classifier must apply the same 16 KiB cap as the string scanner.
+    let body = "x".repeat(20 * 1024);
+    let pasting = normalize_html(&format!("<details><summary>Big</summary>{body}</details>"));
+
+    assert_eq!(pasting.lane, Lane::WidgetAsset);
+    assert_eq!(pasting.artifact.as_ref().map(|a| a.extension), Some("html"));
+}
+
+#[test]
+fn math_state_survives_an_inline_element() {
+    // `in_math` must travel across siblings: `\alpha` sits in the text node after
+    // the <b>, and a reset there would double-escape it.
+    let pasting = normalize_html("<p>\\(x = <b>y</b> + \\alpha\\)</p>");
+
+    assert!(pasting.markdown.contains("$x = **y** + \\alpha$"), "{}", pasting.markdown);
+    assert!(!pasting.markdown.contains("\\\\alpha"), "{}", pasting.markdown);
+}
+
+#[test]
+fn the_asset_lanes_hand_back_the_document_to_write() {
+    let svg = normalize_html("<svg xmlns=\"http://www.w3.org/2000/svg\"><circle r=\"1\"/></svg>");
+    assert_eq!(svg.artifact.as_ref().map(|a| a.extension), Some("svg"));
+    assert!(svg.artifact.unwrap().content.contains("<svg"));
+
+    let widget = normalize_html("<div id=\"root\"></div><script>render()</script>");
+    assert_eq!(widget.artifact.as_ref().map(|a| a.extension), Some("html"));
+    assert!(widget.artifact.unwrap().content.contains("<script>"));
+}

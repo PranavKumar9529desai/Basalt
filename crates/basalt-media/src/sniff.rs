@@ -61,19 +61,11 @@ pub(crate) fn validate(content_type: &str, bytes: &[u8]) -> Result<&'static str,
 /// `infer_ext_from_data` covers PNG/JPEG/GIF/WebP/AVIF (and other formats);
 /// BMP is not in that table, so its signature is checked here.
 fn sniff(bytes: &[u8]) -> Option<&'static str> {
-    infer_ext_from_data(bytes).or_else(|| is_bmp(bytes).then_some("bmp"))
+    infer_ext_from_data(bytes)
 }
 
 /// `BM` plus a known DIB header size at offset 14. A bare `BM` prefix is too
 /// weak to accept on its own.
-fn is_bmp(bytes: &[u8]) -> bool {
-    const DIB_HEADER_SIZES: [u32; 7] = [12, 40, 52, 56, 64, 108, 124];
-    if bytes.len() < 18 || &bytes[..2] != b"BM" {
-        return false;
-    }
-    let dib = u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
-    DIB_HEADER_SIZES.contains(&dib)
-}
 
 /// A strict textual check: valid UTF-8, no NUL, and `<svg` as the root element
 /// after the optional BOM, XML declaration, comments and doctype.

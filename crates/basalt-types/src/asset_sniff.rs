@@ -24,6 +24,15 @@ pub fn infer_ext_from_data(data: &[u8]) -> Option<&'static str> {
     if data.len() < 8 {
         return None;
     }
+    // BMP: "BM" plus a DIB header size the format actually defines. A bare "BM"
+    // would also match plain text, so the header size is the check.
+    if data.len() >= 18 && &data[..2] == b"BM" {
+        const DIB_HEADER_SIZES: [u32; 7] = [12, 40, 52, 56, 64, 108, 124];
+        let dib = u32::from_le_bytes([data[14], data[15], data[16], data[17]]);
+        if DIB_HEADER_SIZES.contains(&dib) {
+            return Some("bmp");
+        }
+    }
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Some("png");
     }
@@ -80,6 +89,20 @@ fn ftyp_extension(data: &[u8]) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bmp_needs_a_known_dib_header() {
+        let mut bmp = Vec::from(*b"BM");
+        bmp.extend_from_slice(&[0u8; 12]);
+        bmp.extend_from_slice(&40u32.to_le_bytes());
+        assert_eq!(infer_ext_from_data(&bmp), Some("bmp"));
+
+        // "BM" followed by a size the format does not define is not a bitmap.
+        let mut bogus = Vec::from(*b"BM");
+        bogus.extend_from_slice(&[0u8; 12]);
+        bogus.extend_from_slice(&7u32.to_le_bytes());
+        assert_eq!(infer_ext_from_data(&bogus), None);
+    }
 
     #[test]
     fn name_keeps_known_extensions() {

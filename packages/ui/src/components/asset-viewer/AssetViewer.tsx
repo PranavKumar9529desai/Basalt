@@ -59,7 +59,7 @@ export function AssetViewer({
     // and no `postMessage` bridge — v1 is render-only (ADR-106).
     return (
       <iframe
-        className="h-full w-full border-0 bg-white"
+        className="h-full w-full border-0 bg-[var(--sat-surface-1)]"
         src={widgetUrl}
         title={name}
         sandbox="allow-scripts"
@@ -101,7 +101,7 @@ export function AssetViewer({
         // frame would never load it. The viewport fragment (`#page=N`) is how
         // search results will open at a page (Phase 3).
         <iframe
-          className="h-full w-full border-0 bg-white"
+          className="h-full w-full border-0 bg-[var(--sat-surface-1)]"
           src={url}
           title={name}
         />

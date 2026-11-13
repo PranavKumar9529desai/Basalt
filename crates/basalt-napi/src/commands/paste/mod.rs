@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::app_state::AppState;
 use crate::commands::assets::save::save_attachment_impl;
-use crate::commands::assets::Settings;
+use crate::commands::assets::{SaveAttachmentResult, Settings};
 
 /// Cap on decoded asset bytes — identical to the media crate's body cap.
 const MAX_ASSET_BYTES: usize = 10 * 1024 * 1024;
@@ -158,6 +158,20 @@ fn write_asset(
     let name = format!("pasted-image.{ext}");
     save_attachment_impl(&name, bytes, note_path, &settings, &session.path, state)
         .map(|result| result.path)
+        .map_err(|error| error.to_string())
+}
+
+/// Write a lane-3/lane-4 paste (SVG or widget document) through the shared save
+/// pipeline, so placement, naming and dedupe are the same as any other asset.
+pub(crate) fn materialize_artifact(
+    name: &str,
+    bytes: &[u8],
+    note_path: Option<&str>,
+    state: &AppState,
+) -> Result<SaveAttachmentResult, String> {
+    let session = state.session().map_err(|e| e.to_string())?;
+    let settings = Settings::from_map(&state.effective_settings());
+    save_attachment_impl(name, bytes, note_path, &settings, &session.path, state)
         .map_err(|error| error.to_string())
 }
 

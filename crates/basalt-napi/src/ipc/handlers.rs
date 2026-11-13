@@ -1418,6 +1418,37 @@ pub fn h_materialize_paste_assets<'a>(
 /// One paste through the pure Rust normalizer: HTML → Markdown plus the lane,
 /// asset plan, and warnings the renderer needs. The payload is already capped
 /// by the host (8 MiB HTML), so this parse is bounded.
+pub fn h_materialize_paste_artifact<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let text = |key: &str| {
+            payload
+                .get(key)
+                .and_then(|value| value.as_str())
+                .map(str::to_string)
+        };
+        let note_path = text("notePath");
+        let extension = text("extension").unwrap_or_else(|| "html".to_string());
+        let content = text("content").unwrap_or_default();
+        if !matches!(extension.as_str(), "svg" | "html") {
+            return Err(napi::Error::from_reason(
+                "paste artifact must be svg or html".to_string(),
+            ));
+        }
+        let name = format!("pasted-{}.{extension}", if extension == "svg" { "chart" } else { "widget" });
+        let result = crate::commands::paste::materialize_artifact(
+            &name,
+            content.as_bytes(),
+            note_path.as_deref(),
+            &st,
+        )
+        .map_err(napi::Error::from_reason)?;
+        Ok(serde_json::json!({ "path": result.path, "name": result.name }))
+    })
+}
+
 pub fn h_normalize_paste<'a>(
     _st: State<'a, crate::AppState>,
     payload: Value,
@@ -1445,6 +1476,10 @@ pub fn h_normalize_paste<'a>(
         Ok(serde_json::json!({
             "markdown": pasting.markdown,
             "lane": lane,
+            "artifact": pasting.artifact.as_ref().map(|artifact| serde_json::json!({
+                "extension": artifact.extension,
+                "content": artifact.content,
+            })),
             "assets": pasting
                 .assets
                 .iter()

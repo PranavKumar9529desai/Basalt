@@ -84,7 +84,19 @@ pub struct Pasting {
     pub markdown: String,
     pub lane: Lane,
     pub assets: Vec<AssetRequest>,
+    /// Raw payload for the asset lanes: the SVG document or the widget document
+    /// the caller must write to the vault before the embed can point at it.
+    pub artifact: Option<Artifact>,
     pub warnings: Vec<Warning>,
+}
+
+/// The file a lane-3/lane-4 paste becomes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Artifact {
+    /// `svg` or `html` — also the file extension.
+    pub extension: &'static str,
+    /// Verbatim document bytes (text).
+    pub content: String,
 }
 
 /// A paste the caller should tell the user about (degraded conversion, dropped
@@ -100,7 +112,11 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     let converter = markdown::converter(input.options);
     let mut assets = Vec::new();
     let mut warnings = Vec::new();
-    let mut lane = classify::lane(input.html.as_deref(), &input.plain);
+    // The parsed tree decides the lane; the string scan is only the fallback for
+    // input that never parsed.
+    let mut lane = Lane::Markdown;
+
+    let mut artifact: Option<Artifact> = None;
 
     let markdown = match input
         .html
@@ -116,9 +132,23 @@ pub fn normalize(input: &PasteInput) -> Pasting {
                 // the raw HTML: a rule may have made the payload Markdown.
                 lane = classify::lane_for_tree(&tree, input.html.as_deref().unwrap_or_default());
                 assets = asset_plan::collect(&tree);
+                // The asset lanes land as files, not as inline markup: hand the
+                // caller the document to write.
+                artifact = match lane {
+                    Lane::SvgAsset => Some(Artifact {
+                        extension: "svg",
+                        content: html.to_string(),
+                    }),
+                    Lane::WidgetAsset => Some(Artifact {
+                        extension: "html",
+                        content: html.to_string(),
+                    }),
+                    _ => None,
+                };
                 converter.tree_to_markdown(&tree)
             }
             Err(error) => {
+                lane = classify::lane(input.html.as_deref(), &input.plain);
                 warnings.push(Warning {
                     message: format!("html parse failed: {error}"),
                 });
@@ -132,6 +162,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
         markdown: rules::apply(markdown.trim().to_string()),
         lane,
         assets,
+        artifact,
         warnings,
     }
 }

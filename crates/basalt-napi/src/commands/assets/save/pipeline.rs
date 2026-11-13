@@ -142,10 +142,13 @@ pub(crate) fn save_attachment_impl(
 
     register_self_writes(state, &[final_path.clone()]);
 
-    std::fs::write(&final_path, data).map_err(|e| {
+    if let Err(e) = std::fs::write(&final_path, data) {
+        // The name was reserved by creating the file; a failed write would leave
+        // an empty attachment in the vault.
+        let _ = std::fs::remove_file(&final_path);
         crate::commands::common::rollback_self_write(state, &final_path);
-        AppError::Io(format!("failed to write attachment: {e}"))
-    })?;
+        return Err(AppError::Io(format!("failed to write attachment: {e}")));
+    }
 
     // Canonical slash-separated path relative to the vault root.
     let path = basalt_types::VaultPath::from_fs_path(vault_root, &final_path)
