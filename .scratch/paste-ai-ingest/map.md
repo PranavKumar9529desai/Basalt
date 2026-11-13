@@ -124,9 +124,9 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   (unconfined `file://` read, unconfined `asset://`, packaged `file://` fallback,
   widget serve-time escape) plus a dev-CSP origin compare. The SVG trust flag is now
   documented as intentionally unpersisted instead of silently unused (`13b6d841`).
-- Open nits from that review: the `![alt](url)` rewrite scans the whole document
-  (content integrity only), and the widget navigation guard is proven against a
-  mocked Electron event, not a live frame.
+- The two nits from that review are closed later in this map: the embed rewrite is
+  scoped to the pasted span, and the widget navigation guard was measured in a
+  live frame (and the claim corrected where the measurement disagreed).
 - Repo incident: `.git` objects for the ticket-13 commit plus the branch ref were
   truncated to zero bytes mid-write. Ref restored to `2acc8ec9`, commit re-created;
   the worktree content was intact throughout.
@@ -157,9 +157,15 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
     scheme + CSP + `sandbox="allow-scripts"`): the widget frame runs in its own
     renderer process. Widget CPU cannot block the editor there; Windows/macOS and
     the packaged build remain unmeasured, so the claim is scoped to what was run.
-  - The two review nits stand as recorded: the `![alt](url)` rewrite still scans the
-    whole note (only mapped URLs are touched), and the navigation guard's live-frame
-    proof is still a gap.
+  - **Embed rewrite scoped**: a rich paste reports the text it actually landed
+    (`OnPasteLandedFn`), and the detached image upgrade rewrites only that span;
+    an identical URL elsewhere in the note is left alone. Whole-note remains the
+    fallback when the landing moved.
+  - **Navigation guard measured in a live frame**: an unknown `widget://` id is
+    cancelled by the host guard and the frame stays put; `http(s)` never reaches
+    the guard because the renderer CSP blocks it (`ERR_BLOCKED_BY_CSP`, no
+    request), leaving the frame on the blocked URL. A widget can blank its own
+    leaf only. Guard claim and ADR-106 corrected.
 
 ## Not yet specified
 

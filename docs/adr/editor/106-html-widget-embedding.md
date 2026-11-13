@@ -188,8 +188,11 @@ frame-ancestors app:
 
 - `webContents.on('will-frame-navigate')` and `will-redirect`: allow only
   `widget://<minted-id>/…`; send `http(s)` to `shell.openExternal`; cancel
-  everything else. A frame may always navigate itself, so without this guard the
-  "no network egress" claim is false.
+  everything else. Measured in a live frame: this guard is what stops a widget
+  navigating itself to an unknown `widget://` id; an `http(s)` self-navigation is
+  already blocked by the renderer CSP (`frame-src`) with `ERR_BLOCKED_BY_CSP`
+  before the browser process is consulted, so the guard's `openExternal` branch
+  is defence in depth. Either way no request leaves the app.
 - The app window's `will-navigate`: deny every origin except the app's own; route
   `http(s)` to `shell.openExternal`. A pasted `<a href>` must not navigate the
   editor away.
@@ -250,8 +253,14 @@ proves demand.
   packaged build.
 - Traversal (`%2e%2e`, absolute `/etc/passwd`), symlinked asset, unknown id, and
   an oversized file all 404.
-- A widget that sets `location = 'https://example.com'` is cancelled and the frame
-  stays on `widget://`.
+- Navigation measured in a live `sandbox="allow-scripts"` frame (Electron 45.2.1,
+  Linux X11), not a mocked event:
+  - `location = 'widget://<unknown-id>/index.html'` fires `will-frame-navigate`,
+    the guard cancels it, and the frame stays on its minted URL.
+  - `location = 'https://example.com'` never reaches the guard: the renderer CSP
+    blocks the load (`ERR_BLOCKED_BY_CSP`) and no request leaves, but the frame
+    lands on the blocked URL instead of staying on the widget. A widget can
+    therefore blank its own leaf; it cannot reach the network or the editor.
 - The frame's `src` starts with `widget://` and the attribute is exactly
   `sandbox="allow-scripts"`; a negative test asserts no `asset://` src is ever
   produced for an `html` asset.

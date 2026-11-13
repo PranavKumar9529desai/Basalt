@@ -125,6 +125,14 @@ export type OnPasteHtmlFn = (
   at: number,
 ) => Promise<string | null>;
 
+/** The text a rich paste actually inserted, and where. A late upgrade (image
+ *  materialization) uses it to rewrite only the pasted span instead of every
+ *  identical URL in the note. */
+export type OnPasteLandedFn = (
+  span: { from: number; to: number },
+  text: string,
+) => void;
+
 /** The two insertion flavors a rich paste offers (VS Code PostEditWidget). */
 export type PasteRichChoice = "keep-formatting" | "plain-text";
 
@@ -213,6 +221,9 @@ export interface EditorConfig {
   onPasteImage?: OnPasteImageFn;
   /** Convert pasted HTML to Markdown insert text (rich paste pipeline). */
   onPasteHtml?: OnPasteHtmlFn;
+  /** Fires when the rich paste's text has landed (`text` at `span`), so a
+   *  detached upgrade can scope its rewrite to the pasted block. */
+  onPasteLanded?: OnPasteLandedFn;
   /** Save an external file pasted from the OS into the vault; returns insert text. */
   onPasteFile?: OnPasteFileFn;
   /**

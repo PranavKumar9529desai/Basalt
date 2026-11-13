@@ -11,6 +11,7 @@ import type {
   OnPasteFileFn,
   OnPasteHtmlFn,
   OnPasteImageFn,
+  OnPasteLandedFn,
   PasteRichChoice,
   UrlLinkFormatterFn,
 } from "../types";
@@ -48,6 +49,9 @@ export { cleanPaste, type CleanPasteOptions } from "./paste-cleaner";
 export interface PasteCallbacks {
   /** Save pasted image bytes into the vault; returns `![[rel]]` target. */
   onPasteImage?: OnPasteImageFn;
+  /** The text the rich paste actually landed, and where (see
+   *  `OnPasteLandedFn`). */
+  onPasteLanded?: OnPasteLandedFn;
   /** Convert pasted HTML to Markdown insert text. Never policy-gated: the
    *  extension applies the active paste mode (`getPasteMode`) at insert
    *  time so the Paste-As picker can offer BOTH flavors afterwards. The
@@ -216,6 +220,10 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
               changes: { from: selection.from, to: selection.to, insert: md },
               annotations: Transaction.time.of(time),
             });
+            callbacks.onPasteLanded?.(
+              { from: selection.from, to: selection.from + md.length },
+              md,
+            );
             return;
           }
           // Never clobber text the user typed through the placeholder.
@@ -229,6 +237,12 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
               changes: { from, to: from + plain.length, insert: leadText },
               annotations: Transaction.time.of(time),
             });
+          }
+          if (leadText) {
+            callbacks.onPasteLanded?.(
+              { from, to: from + leadText.length },
+              leadText,
+            );
           }
           if (!leadText || !choices.ambiguous || !callbacks.onAmbiguousPaste) {
             return;
@@ -252,7 +266,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
               defaultId: choices.lead,
               anchor: pasteAnchor(view, from),
             },
-            (id) => applyPasteAsChoice(pending, id),
+            (id) => applyPasteAsChoice(pending, id, callbacks.onPasteLanded),
           );
         });
         return true;
@@ -310,6 +324,7 @@ function dispatchPlainFallback(view: EditorView, text: string) {
 function applyPasteAsChoice(
   pending: PendingPasteAs,
   id: PasteRichChoice | null,
+  onLanded?: OnPasteLandedFn,
 ) {
   if (pendingPasteAs !== pending) return;
   pendingPasteAs = null;
@@ -324,6 +339,10 @@ function applyPasteAsChoice(
         insert: pending.alternative,
       },
     });
+    onLanded?.(
+      { from: pending.from, to: pending.from + pending.alternative.length },
+      pending.alternative,
+    );
   } catch {
     // View closed — nothing to swap.
   }
@@ -331,7 +350,13 @@ function applyPasteAsChoice(
 
 /** Page coordinates just below the paste point, for the floating chooser. */
 function pasteAnchor(view: EditorView, pos: number): { x: number; y: number } {
-  const rect = view.coordsAtPos(pos);
+  let rect: { left: number; bottom: number } | null = null;
+  try {
+    rect = view.coordsAtPos(pos);
+  } catch {
+    // No layout yet (view just mounted, or a detached host): the chooser still
+    // needs an anchor, so fall back to the editor's box.
+  }
   if (rect) return { x: rect.left, y: rect.bottom };
   const dom = view.dom.getBoundingClientRect();
   return { x: dom.left, y: dom.top };

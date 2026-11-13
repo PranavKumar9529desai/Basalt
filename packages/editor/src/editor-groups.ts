@@ -321,6 +321,7 @@ export function createEditorExtensionGroups(
       pasteExtension({
         onPasteImage: config.onPasteImage,
         onPasteHtml: config.onPasteHtml,
+        onPasteLanded: config.onPasteLanded,
         onPasteFile: config.onPasteFile,
         urlLinkFormatter: config.urlLinkFormatter,
         getPasteMode: config.getPasteMode,

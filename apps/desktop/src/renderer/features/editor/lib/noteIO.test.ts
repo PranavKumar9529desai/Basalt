@@ -40,6 +40,19 @@ describe("assetEmbedChanges", () => {
     );
   });
 
+  it("rewrites only the pasted span when a scope is given", () => {
+    // The same URL already existed earlier in the note: a detached upgrade
+    // must not rewrite text the paste never inserted.
+    const existing = "![chart](https://cdn.claudeusercontent.com/chart.png)\n";
+    const pasted = "pasted ![chart](https://cdn.claudeusercontent.com/chart.png)";
+    const doc = existing + pasted;
+    const scope = { from: existing.length, to: doc.length };
+
+    expect(apply(doc, assetEmbedChanges(doc, path, scope))).toBe(
+      existing + "pasted ![[_attachments/chart.png|chart]]",
+    );
+  });
+
   it("ignores image-like text inside a link target without a matching URL", () => {
     const doc = "![a](image.png) and [x](https://cdn.claudeusercontent.com/chart.png)";
     expect(assetEmbedChanges(doc, path)).toEqual([]);

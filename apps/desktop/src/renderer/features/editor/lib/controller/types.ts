@@ -1,4 +1,7 @@
-import type { FrontmatterModel } from "@workspace/editor/types";
+import type {
+  FrontmatterModel,
+  OnPasteLandedFn,
+} from "@workspace/editor/types";
 import {
   type ContextMenuState,
   type QueryResult,
@@ -29,6 +32,8 @@ export interface NoteIO {
   parseFrontmatter: (text: string) => FrontmatterModel | null;
   onPasteImage?: (data: Uint8Array, filename: string) => Promise<string | null>;
   onPasteHtml?: (html: string, sourceUrl: string | null, plain: string) => Promise<string | null>;
+  /** The rich paste's inserted text and span — scopes a detached upgrade. */
+  onPasteLanded?: OnPasteLandedFn;
   onPasteFile?: (uri: string, filename: string) => Promise<string | null>;
   urlLinkFormatter?: (url: string, selectionText: string) => string | null;
 }

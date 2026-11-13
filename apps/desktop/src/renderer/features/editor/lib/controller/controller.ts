@@ -328,6 +328,7 @@ export class EditorController {
       // extension owns the mode decision so an ambiguous paste can offer
       // BOTH flavors through the Paste-As chooser.
       onPasteHtml: this.io.onPasteHtml,
+      onPasteLanded: this.io.onPasteLanded,
       getPasteMode: () =>
         this.services.getPastePolicy?.().defaultPasteMode ?? "smart",
       onAmbiguousPaste: (request, resolve) =>

@@ -109,6 +109,10 @@ export interface AssetEmbedChange {
 export function assetEmbedChanges(
   doc: string,
   urlToPath: ReadonlyMap<string, string>,
+  /** Only matches inside this span are rewritten. A detached upgrade (image
+   *  materialization) must not touch an identical URL that was already in the
+   *  note before the paste. Omitted = whole document. */
+  scope?: { from: number; to: number },
 ): AssetEmbedChange[] {
   const changes: AssetEmbedChange[] = [];
   for (const match of doc.matchAll(IMAGE_TARGET)) {
@@ -116,6 +120,7 @@ export function assetEmbedChanges(
     const url = match[2];
     const path = url ? urlToPath.get(url) : undefined;
     if (!path || match.index === undefined) continue;
+    if (scope && (match.index < scope.from || match.index >= scope.to)) continue;
     changes.push({
       from: match.index,
       to: match.index + match[0].length,
@@ -124,6 +129,18 @@ export function assetEmbedChanges(
     });
   }
   return changes;
+}
+
+/** Text the last rich paste actually landed, when it carried image markup.
+ *  Reset by the next rich paste; absent = fall back to the whole note. */
+let lastLanded: { text: string } | null = null;
+
+/** Where the last landing sits in `doc` now, or undefined when it moved. */
+function landedScope(doc: string): { from: number; to: number } | undefined {
+  if (!lastLanded) return undefined;
+  const at = doc.indexOf(lastLanded.text);
+  if (at === -1) return undefined;
+  return { from: at, to: at + lastLanded.text.length };
 }
 
 /**
@@ -146,7 +163,8 @@ function applyAssetEmbeds(
     if (tabPath !== notePath) return;
     const view = controller.getView();
     if (!view) return;
-    const changes = assetEmbedChanges(view.state.doc.toString(), urlToPath);
+    const doc = view.state.doc.toString();
+    const changes = assetEmbedChanges(doc, urlToPath, landedScope(doc));
     if (changes.length === 0) return;
     // Same `time` as the provisional insert: history merges adjacent changes
     // stamped together, so the embed rewrite undoes with the paste rather than
@@ -276,6 +294,13 @@ export function createNoteIO({
       }
     },
 
+    /** Scopes the detached image upgrade to the text this paste landed. A
+     *  plain-text landing is no scope: its Markdown upgrade carries the image
+     *  syntax, so the whole-note fallback stays in charge until then. */
+    onPasteLanded: (_span, text) => {
+      lastLanded = text.includes("![") ? { text } : null;
+    },
+
     async onPasteHtml(
       html: string,
       sourceUrl?: string | null,
@@ -285,6 +310,7 @@ export function createNoteIO({
       // Every paste owns the provenance/warning surface; a late result from the
       // previous paste carries a stale token and is dropped.
       const token = beginPaste(sourceUrl ?? null);
+      lastLanded = null;
       try {
         const result = await invoke<NormalizePasteResult>("normalize_paste", {
           html,

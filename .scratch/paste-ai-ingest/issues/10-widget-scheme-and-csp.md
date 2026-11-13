@@ -47,8 +47,7 @@ model to copy.
 
 - `apps/desktop/src/main/widgetScheme.ts` implements 1-5, with tests for:
   traversal (`%2e%2e`, absolute `/etc/passwd`), symlinked asset, unknown id,
-  oversized file, and a widget that sets `location='https://example.com'`
-  (navigation cancelled, frame stays on `widget://`).
+  and oversized file.
 - Parent `frame-src` naming is verified in the packaged build, not a harness.
 - The OOPIF question is answered by measurement (does `widget://` get its own
   renderer process) and the result is recorded; if not isolated, the accepted
@@ -69,6 +68,16 @@ longer the active one, so a widget minted in vault A cannot render after switchi
 vault B.
 
 15 vitest cases, tsc clean, oxlint clean. Commit `33e53418`.
+
+**Navigation measured in a live frame (Electron 45.2.1, Linux X11), not a mocked
+event:** `location='widget://<unknown-id>/index.html'` fires `will-frame-navigate`,
+the guard cancels it, and the frame stays on its minted URL. `location =
+'https://example.com'` never reaches the guard: the renderer CSP (`frame-src`)
+blocks it with `ERR_BLOCKED_BY_CSP` before the browser process is consulted, so no
+request leaves, but the frame lands on the blocked URL rather than staying on the
+widget. A widget can blank its own leaf; it cannot egress or touch the editor. The
+mock-based claim "navigation cancelled, frame stays on `widget://`" was only true
+for the widget-scheme half.
 
 **OOPIF measured (Electron 45.2.1, Linux X11):** with the shipped scheme
 privileges, the widget CSP and `sandbox="allow-scripts"`, the frame gets its own
