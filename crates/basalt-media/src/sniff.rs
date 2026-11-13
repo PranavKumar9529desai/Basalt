@@ -64,9 +64,6 @@ fn sniff(bytes: &[u8]) -> Option<&'static str> {
     infer_ext_from_data(bytes)
 }
 
-/// `BM` plus a known DIB header size at offset 14. A bare `BM` prefix is too
-/// weak to accept on its own.
-
 /// A strict textual check: valid UTF-8, no NUL, and `<svg` as the root element
 /// after the optional BOM, XML declaration, comments and doctype.
 fn is_svg_document(bytes: &[u8]) -> bool {

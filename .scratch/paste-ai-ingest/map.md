@@ -59,8 +59,11 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
 - Widget placement: card in the note for v1, sandboxed view opens in the existing
   asset leaf (`app-shell/views/AssetView.tsx`). Inline iframe embed stays fog.
 - Media policy: no network at paste except an allowlisted download
-  (`claudeusercontent.com`, `oaiusercontent.com`, `googleusercontent.com`, `ggpht.com`),
-  content-addressed into the existing attachment placement rules.
+  (`claudeusercontent.com`, `images.openai.com`, `oaiusercontent.com`,
+  `googleusercontent.com`, `ggpht.com`), content-addressed into the existing
+  attachment placement rules. `images.openai.com` was added after the plain-text
+  corpus showed ChatGPT images pointing at it; it is listed as a host, never as
+  the whole `openai.com` domain.
 - Paste conversion moves to Rust (`htmd`, the Turndown port) behind the host
   clipboard read; the JS Turndown path is deleted at cutover.
 - Provenance is read, not guessed: host reads `chromium/x-source-url`

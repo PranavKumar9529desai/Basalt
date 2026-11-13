@@ -11,8 +11,13 @@ use crate::FetchError;
 /// Hardcoded suffix allowlist. A host matches only when it *is* the domain or
 /// ends with `.<domain>`, so `evil-claudeusercontent.com` and
 /// `claudeusercontent.com.evil.test` both fail.
-const ALLOWED_HOST_SUFFIXES: [&str; 4] = [
+///
+/// `images.openai.com` is OpenAI's inline-image CDN (the host ChatGPT puts in
+/// `<img src>` and in copied `text/plain` links); it is listed as a host, not
+/// as `openai.com`, so nothing else on that domain becomes fetchable.
+const ALLOWED_HOST_SUFFIXES: [&str; 5] = [
     "claudeusercontent.com",
+    "images.openai.com",
     "oaiusercontent.com",
     "googleusercontent.com",
     "ggpht.com",
@@ -87,6 +92,7 @@ mod tests {
         for host in [
             "claudeusercontent.com",
             "a.claudeusercontent.com",
+            "images.openai.com",
             "cdn.oaiusercontent.com",
             "lh3.googleusercontent.com",
             "images.ggpht.com",
@@ -107,6 +113,8 @@ mod tests {
             "notclaudeusercontent.com",
             "ggpht.com.evil.test",
             "evilggpht.com",
+            "images.openai.com.evil.test",
+            "evilimages.openai.com",
         ] {
             let url = format!("https://{host}/img.png");
             assert!(
