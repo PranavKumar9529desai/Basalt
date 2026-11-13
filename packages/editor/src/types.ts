@@ -107,9 +107,17 @@ export type OnPasteImageFn = (
 /**
  * Convert pasted HTML into Markdown insert text. The feature layer owns the
  * conversion (and any "paste mode" setting); this package stays pure.
- * Returns `null` to defer to plain-text pasting.
+ * Returns `null` to keep the plain text already inserted.
+ *
+ * `sourceUrl` is the page a browser copy came from (the host reads the raw OS
+ * flavour) and `plain` is the flavour already inserted, so the converter can
+ * fall back to it instead of returning an empty insert.
  */
-export type OnPasteHtmlFn = (html: string) => Promise<string | null>;
+export type OnPasteHtmlFn = (
+  html: string,
+  sourceUrl: string | null,
+  plain: string,
+) => Promise<string | null>;
 
 /** The two insertion flavors a rich paste offers (VS Code PostEditWidget). */
 export type PasteRichChoice = "keep-formatting" | "plain-text";

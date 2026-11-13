@@ -8,7 +8,7 @@ import {
   type ExtensionSpec,
 } from "../../features/editor";
 import { commandService } from "@workspace/commands";
-import { isInAppAsset } from "@workspace/ui";
+import { extensionOf, isInAppAsset } from "@workspace/ui";
 
 import { usePluginsStore, pluginEventBus } from "../../features/plugins";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
@@ -226,6 +226,12 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
             const resolved = resolveLink(target)?.path;
             const path = resolved ?? vaultRelativeTarget(target);
             if (!path) return null;
+            // `asset://` is a privileged, unsandboxed origin (`corsEnabled`):
+            // framing an html asset there would execute pasted code as a
+            // normal document. An html asset is only ever served over
+            // `widget://<minted-id>` (ADR-106), so never mint an asset URL for
+            // it — the card and the leaf ask the host explicitly instead.
+            if (extensionOf(path) === "html") return null;
             // Only in-app formats get a URL. Everything else (mp4, mkv, tiff,
             // heic, office docs) has no in-app renderer, so the caller falls
             // back to its chip/OS affordance instead of a dead player.

@@ -186,6 +186,16 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
         mime: "image/heif",
         surface: Surface::System,
     },
+    // An `.html` asset is a sandboxed widget, never an `asset://` document:
+    // the renderer's `resolveAsset` refuses it and the only URL produced is
+    // `widget://<minted-id>` (ADR-106). It is `InApp` because the asset leaf
+    // does render it — through the widget scheme, not the asset scheme.
+    AssetFormat {
+        ext: "html",
+        kind: AssetKind::Document,
+        mime: "text/html",
+        surface: Surface::InApp,
+    },
     AssetFormat {
         ext: "ico",
         kind: AssetKind::Image,

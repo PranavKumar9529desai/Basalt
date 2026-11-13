@@ -62,6 +62,18 @@ describe("useViewServices - resolveAsset", () => {
       ],
     },
     {
+      path: "_attachments/widget.html",
+      name: "widget.html",
+      kind: "file",
+      depth: 1,
+      childCount: 0,
+      linkKeys: [
+        key("_attachments/widget.html", 0),
+        key("widget.html", 2),
+        key("widget", 3),
+      ],
+    },
+    {
       path: "_attachments/diagram.svg",
       name: "diagram.svg",
       kind: "file",
@@ -144,6 +156,21 @@ describe("useViewServices - resolveAsset", () => {
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("notes/photo.png.md")).toBeNull();
     expect(result.current.resolveAsset?.("document.txt")).toBeNull();
+  });
+
+  it("never mints an asset URL for an html widget", () => {
+    // `.html` is a sandboxed widget (`widget://`), never an `asset://`
+    // document: that origin is privileged and unsandboxed, so an asset URL
+    // would execute pasted code as a normal document (ADR-106).
+    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const { result } = renderHook(() => useViewServices(ws));
+    expect(result.current.resolveAsset?.("_attachments/widget.html")).toBeNull();
+    expect(result.current.resolveAsset?.("widget")).toBeNull();
+    expect(result.current.resolveAsset?.("unindexed/x.html")).toBeNull();
+    // Other in-app kinds are untouched.
+    expect(result.current.resolveAsset?.("_attachments/photo.png")).toBe(
+      "asset://localhost//home/user/vault/_attachments/photo.png",
+    );
   });
 
   it("resolves an ambiguous bare name deterministically", () => {

@@ -9,7 +9,11 @@ import {
   extensionOf,
   parseEmbedDimensions,
 } from "../input/embed-utils";
-import { buildEmbedWidget } from "../input/embed-media";
+import {
+  buildEmbedWidget,
+  EmbedHtmlCardWidget,
+  isHtmlWidgetTarget,
+} from "../input/embed-media";
 import { isEmbedInRawMode } from "../input/embed-state";
 import { resolveAssetFacet } from "../facets";
 import { rebuildStats } from "../perf/rebuild-stats";
@@ -128,6 +132,26 @@ export function handleEmbedNode(
 
   const inRawMode = isEmbedInRawMode(ctx.state, embed.from, embed.to);
   if (inRawMode) return true;
+
+  if (isHtmlWidgetTarget(embed.target)) {
+    // Cursor-aware reveal: raw source while the caret is on the embed's line,
+    // the card off it (html-block widget behaviour). `resolveAsset` is never
+    // consulted — it refuses `.html` by design.
+    const onActiveLine = ctx.activeLine
+      ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
+      : false;
+    if (onActiveLine) return true;
+    collector.addReplace(
+      embed.from,
+      embed.to,
+      new EmbedHtmlCardWidget(embed.target, embed.from, embed.to, true, {
+        width: embed.width,
+        height: embed.height,
+        alt: embed.alt,
+      }),
+    );
+    return true;
+  }
 
   const resolveAsset = ctx.state.facet(resolveAssetFacet);
   const url = resolveAsset?.(embed.target);
