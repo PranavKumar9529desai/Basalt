@@ -1,15 +1,21 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, session } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createApplicationWindow } from './window';
 import { wireWindowLifecycle } from './lifecycle';
 import { setupRpcRouter } from './rpc';
 import { coreHost } from './coreHost';
-import { registerAssetSchemes, setupAssetProtocol } from './protocol';
+import {
+  registerPrivilegedSchemes,
+  setupAppProtocol,
+  setupAssetProtocol,
+  APP_INDEX_URL,
+} from './protocol';
+import { applyDevCsp, devServerUrl } from './csp';
 import { applyGpuPreference, armGpuFallback, reportGpuState } from './gpuPreference';
 
 // Register custom schemes as privileged before app.whenReady()
-registerAssetSchemes();
+registerPrivilegedSchemes();
 // 1. Functional switches only. Chromium's own defaults already cover the GPU
 // path on every platform we ship (ANGLE is the default GL implementation on
 // Linux, GPU rasterization is on wherever compositing is); hardcoding
@@ -60,6 +66,20 @@ function getActiveVaultRoot(): string | null {
   return coreHost.activeVaultPath;
 }
 
+/**
+ * Load the bundled renderer from its own origin. `app://` is what makes the CSP
+ * a response header rather than a decoration; `file://` stays only as a logged
+ * last resort for machines where the scheme fails to resolve.
+ */
+async function loadRendererBundle(win: BrowserWindow, indexPath: string): Promise<void> {
+  try {
+    await win.loadURL(APP_INDEX_URL);
+  } catch (err) {
+    console.error('[Renderer] app:// load failed, falling back to file://', err);
+    await win.loadFile(indexPath);
+  }
+}
+
 async function bootApplication() {
   void reportGpuState(gpuPreference.mode);
   coreHost.start();
@@ -105,6 +125,12 @@ async function bootApplication() {
   // Wire universal RPC router and streaming asset protocol
   setupRpcRouter(() => mainWindow);
   setupAssetProtocol(getActiveVaultRoot);
+  // NOT `__dirname`: bun's bundler keeps `__dirname` pointing at the original
+  // `src/main` directory, which does not exist on an installed machine.
+  // `app.getAppPath()` is the asar root in a packaged build, and the Vite
+  // build's output root in dev — the same base `loadFile` used before.
+  const rendererRoot = path.join(app.getAppPath(), 'dist/renderer');
+  setupAppProtocol(rendererRoot);
 
   // The preload registers its relay before page scripts run; the channel is
   // created per navigation because the renderer's port dies with the document.
@@ -136,24 +162,22 @@ async function bootApplication() {
   // Development keeps the dev-server-first behaviour (HMR) with a
   // built-bundle fallback, and never probes the network in a packaged app.
   if (app.isPackaged) {
-    // NOT `__dirname`: bun's bundler keeps `__dirname` pointing at the original
-    // `src/main` directory, which does not exist on an installed machine.
-    // `app.getAppPath()` is the asar root in a packaged build.
-    const packagedIndex = path.join(app.getAppPath(), 'dist/renderer/index.html');
+    const packagedIndex = path.join(rendererRoot, 'index.html');
     console.log(`[Renderer] packaged index: ${packagedIndex} (exists=${fs.existsSync(packagedIndex)})`);
-    await mainWindow.loadFile(packagedIndex);
+    await loadRendererBundle(mainWindow, packagedIndex);
   } else {
-    const devUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:1425';
+    const devUrl = devServerUrl();
+    // Dev-only relaxed policy for the Vite origin (HMR needs `ws:`/inline).
+    // `app://` responses keep the strict production header.
+    applyDevCsp(session.defaultSession, devUrl);
     try {
       await mainWindow.loadURL(devUrl);
     } catch {
-      // `app.getAppPath()` is `apps/desktop`, where `bun run build:renderer`
-      // emits `dist/renderer` — the same relative path the packaged app uses.
-      const indexPath = path.join(app.getAppPath(), 'dist/renderer/index.html');
+      const indexPath = path.join(rendererRoot, 'index.html');
       const indexExists = fs.existsSync(indexPath);
       console.log(`[Renderer] dev fallback: ${indexPath} (exists=${indexExists}), devUrl=${devUrl}`);
       if (indexExists) {
-        await mainWindow.loadFile(indexPath);
+        await loadRendererBundle(mainWindow, indexPath);
         // A stale bundle looks exactly like a broken UI: no HMR, old CSS, old
         // components. Say it on screen — the main-process log is invisible.
         await mainWindow.webContents.executeJavaScript(`

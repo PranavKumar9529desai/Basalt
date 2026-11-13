@@ -1,6 +1,8 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
+import { APP_ORIGIN } from './protocol';
+import { devServerUrl } from './csp';
 
 export function createApplicationWindow(): BrowserWindow {
   const isMac = process.platform === 'darwin';
@@ -49,13 +51,33 @@ export function createApplicationWindow(): BrowserWindow {
 
   win.setMenuBarVisibility(false);
 
-  // Route external links to system browser
+  // External links open in the system browser; nothing else gets a window.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http:') || url.startsWith('https:')) {
-      const { shell } = require('electron');
       void shell.openExternal(url);
     }
     return { action: 'deny' };
+  });
+
+  // A pasted `<a href>` inside a note must never navigate the app away from its
+  // own document. Only the app origin (and the dev server in dev) may be the
+  // top-level document; `http(s)` goes to the system browser; the rest is
+  // dropped. Mirrors the `setWindowOpenHandler` policy above.
+  const devOrigin = app.isPackaged ? null : new URL(devServerUrl()).origin;
+  win.webContents.on('will-navigate', (event, url) => {
+    let origin: string;
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      event.preventDefault();
+      return;
+    }
+    if (origin === APP_ORIGIN || origin === devOrigin) return;
+
+    event.preventDefault();
+    if (origin.startsWith('http:') || origin.startsWith('https:')) {
+      void shell.openExternal(url);
+    }
   });
 
   // Toggle DevTools with Ctrl+Shift+I (or Cmd+Shift+I on macOS)
