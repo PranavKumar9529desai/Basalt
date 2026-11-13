@@ -1098,15 +1098,18 @@ const INNER_MARGIN_ALLOWLIST = new Map([
 /** Selectors that only ever appear inside a measured box, matched by prefix
  *  (rendered markdown bodies whose rhythm is not editor geometry). */
 const INNER_MARGIN_SELECTOR_PATTERNS = [
-  [/^\.callout-content\b/, "rendered callout body inside .cm-callout-root"],
+  // `(?:\s|$)` and not `\b`: a hyphen is a word boundary, so `\b` would also
+  // exempt a `.callout-content-*` widget root.
+  [/^\.callout-content(?:\s|$)/, "rendered callout body inside .cm-callout-root"],
 ];
 
 const isZeroLength = (token) =>
   ZERO_LENGTH.test(String(token).replace(/!important/i, "").trim());
 
 /** True when every selector group in one rule is allowlisted. A comma group
- *  may not exempt its neighbours (`".callout-content, .cm-root"`). */
-function isInnerMarginSelector(selector) {
+ *  may not exempt its neighbours (`".callout-content, .cm-root"`).
+ *  Exported for the rule's unit test. */
+export function isInnerMarginSelector(selector) {
   if (INNER_MARGIN_ALLOWLIST.has(selector)) return true;
   const groups = selector.split(",").map((group) => group.trim());
   return (
@@ -1118,9 +1121,10 @@ function isInnerMarginSelector(selector) {
 }
 
 /** Vertical tokens of a `margin`/`marginBlock*` value, or null when dynamic.
- *  `var()`/`calc()` values are not evaluated here; the dev probes in
- *  `block-widgets/root-geometry.ts` cover them at runtime. */
-function verticalMarginTokens(key, value) {
+ *  `var()`/`calc()` values are not evaluated here; the dev probe in
+ *  `block-widgets/root-geometry.ts` covers them at runtime.
+ *  Exported for the rule's unit test. */
+export function verticalMarginTokens(key, value) {
   if (typeof value === "number") return [value];
   if (typeof value !== "string") return null;
   if (value.includes("(")) return null;

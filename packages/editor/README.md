@@ -448,18 +448,17 @@ Rules:
    i.e. only lines much taller than their text are affected. Prefer
    `line-height` over large vertical padding for line rhythm.
 
-Enforced by `basalt/no-vertical-margin-in-editor-theme` (fails `bun run lint`)
-and, at runtime, by `assertBlockRootHasNoVerticalMargin` in
-`block-widgets/root-geometry.ts` (dev-only: catches inline styles and
-third-party plugin specs the static rule cannot see). Both probes are
-dev-only, and the line sweep runs once per editor view on the lines rendered at
-mount, so they are tripwires, not proofs.
+Enforced by `basalt/no-vertical-margin-in-editor-theme` (fails `bun run lint`;
+its margin parser and allowlist have unit tests in
+`tests/guard/theme-margin-rule.test.ts`) and, at runtime, by
+`warnOnBlockRootVerticalMargin` in `block-widgets/root-geometry.ts` (dev-only:
+catches inline styles and third-party plugin specs the static rule cannot see).
 
 Known blind spots, covered by review: plain CSS
 (`packages/ui/src/styles/editor.css`) is outside the lint rule; theme objects
 built by object spread are not statically visible; a `WidgetType` used directly
 (not through the block-widget kernel) never reaches the runtime probe; and
-production builds drop both probes.
+production builds drop the runtime probe.
 
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
