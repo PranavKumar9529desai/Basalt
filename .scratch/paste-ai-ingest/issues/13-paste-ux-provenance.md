@@ -1,7 +1,7 @@
 # 13 — Paste UX: provenance, warnings, chooser
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 07, 09
 
 ## Question
@@ -34,3 +34,19 @@ on/off, math normalization always on.
 - There is no global toast manager; the non-blocking warnings (failed media fetch,
   unsupported widget) attach to the Paste-As widget anchor so they are dismissible and
   never a second notification system.
+
+## Answer
+
+Provenance from an exact-host map (lookalikes → unknown), rendered as text only; lane
+labels on the keep-formatting option; options omitted when they cannot apply; Escape
+resolves null. Warnings collapse to one line per paste, attach to the picker anchor or
+the caret, dismiss per paste, and are invalidated by a monotonic paste token.
+
+Settings reach the editor through the sanctioned `PastePolicy` seam (extended in
+`packages/views`) rather than a cross-feature import: `pasteMediaFetch` (off skips
+materialization only) and `pasteShowProvenance`. Math normalization stays always-on.
+
+Commit `9dc1b756`. That commit was created twice: the first object was truncated to
+zero bytes by a filesystem-level write failure (along with the branch ref and two other
+objects). The ref was restored to `2acc8ec9` and the commit re-created from the intact
+worktree; the re-created sha is the one above.

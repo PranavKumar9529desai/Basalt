@@ -118,6 +118,19 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   bundle from before this work fails identically, so it is environmental), live
   vendor clipboard bytes, real CDN fetches, packaged asar, Windows/macOS.
 
+- Paste UX shipped (ticket 13): provenance, lane labels, one-line warnings, two
+  settings via the `PastePolicy` seam. Commit `9dc1b756`.
+- Implementation review ran and found four issues; all fixed in `b14378dc`
+  (unconfined `file://` read, unconfined `asset://`, packaged `file://` fallback,
+  widget serve-time escape) plus a dev-CSP origin compare. The SVG trust flag is now
+  documented as intentionally unpersisted instead of silently unused (`13b6d841`).
+- Open nits from that review: the `![alt](url)` rewrite scans the whole document
+  (content integrity only), and the widget navigation guard is proven against a
+  mocked Electron event, not a live frame.
+- Repo incident: `.git` objects for the ticket-13 commit plus the branch ref were
+  truncated to zero bytes mid-write. Ref restored to `2acc8ec9`, commit re-created;
+  the worktree content was intact throughout.
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).
