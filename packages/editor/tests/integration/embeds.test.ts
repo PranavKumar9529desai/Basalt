@@ -123,13 +123,16 @@ describe("live-preview real media (ADR-027 part C)", () => {
     expect(report).toHaveReplace(11, 53, "EmbedMediaWidget");
   });
 
-  it("renders standard web url images as EmbedMediaWidget", () => {
+  it("renders web url images as a save chip, never an <img>", () => {
+    // Production `img-src` has no `https:`, so a remote image is blocked. The
+    // chip carries the host and one explicit Save action; loading in place
+    // would be a silent egress the policy forbids.
     const doc = "![web image|300](https://example.com/photo.png)";
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
       extensions: [resolvable],
     });
-    expect(report).toHaveReplace(0, 47, "EmbedMediaWidget");
+    expect(report).toHaveReplace(0, 47, "RemoteImageChipWidget");
   });
 
   it("renders wikilinks with dimensions as EmbedMediaWidget", () => {
