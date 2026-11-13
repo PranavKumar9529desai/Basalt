@@ -1,7 +1,7 @@
 # 12 — Widget view in the asset leaf
 
 **Type:** task
-**Status:** claimed
+**Status:** resolved
 **Blocked by:** 10, 11, 16
 
 ## Question
@@ -61,3 +61,18 @@ files (`corsEnabled: true`, `bypassCSP: true`).
   not on a new `AssetKind`, so the generated union does not grow for one row.
 - Tests: frame `src` starts with `widget://` and carries `sandbox="allow-scripts"`; a
   negative test asserts no `asset://` URL is ever produced for an `html` path.
+
+## Answer
+
+`AssetView` branches on `extensionOf(tab.path) === "html"` before calling
+`resolveAsset` and renders a new `HtmlWidgetView` leaf, which mints through
+`platform.mintWidget` (loading | ready | unavailable) and passes the URL down.
+`AssetViewer` gained an optional `widgetUrl` and an `html` branch that renders
+`<iframe sandbox="allow-scripts" src={widgetUrl}>`, ignoring its `url` prop entirely —
+so no `asset://` URL can reach the frame even if one were produced.
+
+Chrome (kind, sandboxed, no-network, Source/Preview toggle rendering the raw file in
+a `<pre>`, Reload by remount key) lives in the leaf because it holds state. Escape
+releases host focus out of the frame; keys typed inside the frame cannot cross the
+sandbox without a bridge, which v1 does not have. 15 vitest cases, tsc and oxlint
+clean. Commit `09a744fc`.
