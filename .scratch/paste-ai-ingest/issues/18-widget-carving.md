@@ -32,7 +32,11 @@ before the asset lanes when classification would pick `WidgetAsset`:
 - **Position:** each owner is replaced by a `U+E001<index>U+E001` text sentinel;
   `U+E000` was already the math backslash sentinel, so the two cannot collide.
 - **Document:** `<!doctype html>` + every document-level `<style>` block + the
-  owner subtree, so the island keeps the vendor's generated CSS.
+  owner subtree, so the island keeps the vendor's generated CSS. A rendered
+  diagram (an `<svg>` with text, `role="img"`, or an `aria-label`) is carved as
+  an **SVG island** instead: the element is written as its own `.svg` with the
+  namespace, and the embed is `![[diagram.svg]]`. Calls to carve also run for
+  `InlineHtml`, so a diagram that is the only content still lands as SVG.
 - **Assets:** planning moves after carving, so images inside islands are not
   downloaded as orphans (a widget cannot fetch them anyway).
 

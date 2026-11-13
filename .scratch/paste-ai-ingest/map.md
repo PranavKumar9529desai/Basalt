@@ -182,6 +182,14 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   island; assets are planned after carving so island images are not downloaded.
   Probe at the N-API boundary: a Claude-shaped fixture (heading/table/details +
   two cards) → `lane: markdown`, 2 islands, text preserved, no whole artifact.
+- **Diagrams and plain-lane images** (same round): a rendered `<svg>` with text
+  or image semantics becomes an SVG island (`![[diagram.svg]]`); SVG tags joined
+  the static routing list so a textless icon no longer forces the widget lane.
+  In the plain lane, image links on `images.openai.com` become images, assets are
+  planned from the converted Markdown, and generated SVG stylesheets are dropped
+  (`css_noise`): the 43.8 KB ChatGPT plain sample shrank to 17.1 KB of real text
+  with six image assets planned. The dev app must be restarted to load a rebuilt
+  addon — the running instance predated every one of these changes.
 
 ## Not yet specified
 

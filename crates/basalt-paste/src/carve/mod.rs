@@ -27,11 +27,18 @@ use std::rc::{Rc, Weak};
 
 use markup5ever_rcdom::{Handle, Node, NodeData};
 
+/// One carved island: a standalone document plus the extension it is written as.
+#[derive(Debug)]
+pub(crate) struct Island {
+    pub extension: &'static str,
+    pub content: String,
+}
+
 /// Result of a carve pass. Empty when nothing qualified.
 #[derive(Debug, Default)]
 pub(crate) struct Carved {
-    /// Standalone HTML documents, in document order.
-    pub islands: Vec<String>,
+    /// Islands in document order; the sentinel index is the position here.
+    pub islands: Vec<Island>,
 }
 
 /// Minimum text that must survive outside the islands. Below this the paste is
@@ -43,32 +50,77 @@ pub(crate) fn carve(root: &Handle) -> Carved {
     let mut seeds = Vec::new();
     collect_seeds(root, &mut seeds);
 
-    let mut owners: Vec<Handle> = Vec::new();
+    // A rendered diagram keeps its own SVG document; anything else becomes an
+    // HTML widget document around its owner.
+    let mut chosen: Vec<(Handle, &'static str)> = Vec::new();
     for seed in seeds {
-        let owner = detect::owner_of(&seed);
-        if !detect::is_carveable(&owner) {
+        let (owner, extension) = if detect::is_diagram_svg(&seed) {
+            (seed, "svg")
+        } else {
+            (detect::owner_of(&seed), "html")
+        };
+        let carveable = if extension == "svg" {
+            svg_is_carveable(&owner)
+        } else {
+            detect::is_carveable(&owner)
+        };
+        if !carveable {
             continue;
         }
-        if owners.iter().any(|chosen| is_ancestor(chosen, &owner)) {
+        if chosen.iter().any(|(chosen, _)| is_ancestor(chosen, &owner)) {
             continue;
         }
-        owners.push(owner);
+        chosen.push((owner, extension));
     }
 
-    if owners.is_empty() {
+    if chosen.is_empty() {
         return Carved::default();
     }
-    if text_outside(root, &owners) < MIN_RESIDUE_CHARS {
+    let owners: Vec<Handle> = chosen.iter().map(|(owner, _)| Rc::clone(owner)).collect();
+    // A diagram is self-sufficient content: a paste that is only a rendered
+    // chart still lands as its SVG, not as a widget of the whole response.
+    let has_svg = chosen.iter().any(|(_, extension)| *extension == "svg");
+    if !has_svg && text_outside(root, &owners) < MIN_RESIDUE_CHARS {
         return Carved::default();
     }
 
     let styles = collect_styles(root, &owners);
-    let mut islands = Vec::with_capacity(owners.len());
-    for (index, owner) in owners.iter().enumerate() {
-        islands.push(island_document(&styles, &serialize::serialize(owner)));
+    let mut islands = Vec::with_capacity(chosen.len());
+    for (index, (owner, extension)) in chosen.iter().enumerate() {
+        let content = if *extension == "svg" {
+            svg_document(owner)
+        } else {
+            island_document(&styles, &serialize::serialize(owner))
+        };
+        islands.push(Island {
+            extension,
+            content,
+        });
         detach(owner, index);
     }
     Carved { islands }
+}
+
+/// A self-contained diagram: no external `<image href>` and no script.
+fn svg_is_carveable(svg: &Handle) -> bool {
+    let html = serialize::serialize(svg);
+    if html.contains("<script") || html.contains("href=\"http") || html.contains("xlink:href=\"http") {
+        return false;
+    }
+    detect::text_chars(svg) <= 4_000
+}
+
+fn svg_document(svg: &Handle) -> String {
+    let mut doc = serialize::serialize(svg);
+    // A standalone file needs its namespace; html5ever tracks it on the
+    // element but does not always materialise the attribute.
+    if !doc.starts_with("<svg") {
+        return doc;
+    }
+    if !doc.contains("xmlns=") {
+        doc.insert_str(4, " xmlns=\"http://www.w3.org/2000/svg\"");
+    }
+    doc
 }
 
 fn collect_seeds(node: &Handle, out: &mut Vec<Handle>) {
@@ -251,6 +303,35 @@ mod tests {
 
         assert!(pasting.islands.is_empty());
         assert!(pasting.markdown.contains("- [x] done"));
+    }
+
+    #[test]
+    fn a_rendered_diagram_becomes_an_svg_island() {
+        let pasting = convert(
+            "<p>Before the diagram, real prose that must survive.</p>\
+             <div class=\"chart\"><svg role=\"img\" aria-label=\"flow\">\
+             <text>Parser</text></svg></div>\
+             <p>After the diagram, more prose that must survive.</p>",
+        );
+
+        assert_eq!(pasting.islands.len(), 1);
+        assert_eq!(pasting.islands[0].extension, "svg");
+        assert!(pasting.islands[0].content.starts_with("<svg"));
+        assert!(pasting.islands[0].content.contains("xmlns=\"http://www.w3.org/2000/svg\""));
+        assert!(pasting.markdown.contains("Before the diagram"));
+        assert!(pasting.markdown.contains('\u{E001}'));
+    }
+
+    #[test]
+    fn a_textless_icon_svg_does_not_force_the_widget_lane() {
+        let pasting = convert(
+            "<p>Prose with an inline icon.</p>\
+             <svg viewBox=\"0 0 1 1\"><path d=\"M0 0\"/></svg>",
+        );
+
+        assert!(pasting.islands.is_empty());
+        assert_eq!(pasting.lane, crate::Lane::InlineHtml);
+        assert!(pasting.artifact.is_none());
     }
 
     #[test]

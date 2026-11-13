@@ -210,3 +210,29 @@ fn a_task_checkbox_paste_stays_markdown() {
     assert!(pasting.artifact.is_none());
     assert!(pasting.markdown.contains("- [x] done"));
 }
+
+#[test]
+fn a_plain_image_link_becomes_an_image_and_is_planned() {
+    let pasting = convert_markdown(
+        "Text\n\n[Abstract 3D](https://images.openai.com/x.png?purpose=inline)\n",
+    );
+
+    assert!(pasting
+        .markdown
+        .contains("![Abstract 3D](https://images.openai.com/x.png?purpose=inline)"));
+    assert_eq!(pasting.assets.len(), 1);
+    assert_eq!(pasting.assets[0].url, "https://images.openai.com/x.png?purpose=inline");
+}
+
+#[test]
+fn generated_svg_css_in_a_plain_paste_is_dropped() {
+    let css = format!(
+        "\\#chatgpt-mermaid-x_{{{}}}",
+        "font-family:sans-serif;fill:red;".repeat(20)
+    );
+    let pasting = convert_markdown(&format!("Before\n\n{css}\n\nAfter"));
+
+    assert!(!pasting.markdown.contains("font-family:sans-serif"));
+    assert!(pasting.markdown.contains("Before"));
+    assert!(pasting.markdown.contains("After"));
+}

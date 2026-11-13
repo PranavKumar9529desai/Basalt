@@ -299,9 +299,10 @@ when the response is only a card (whole-document widget stays) or when an island
 loads anything external. _Avoid_: HTML splitting, fragment extraction, widget
 chopping.
 
-**widget island**: One carved, self-contained HTML document written through the
-normal attachment policy and embedded as `![[file.html]]`; rendered by the HTML
-card. Distinct from a **widget asset**, which is the whole-paste fallback.
+**widget island**: One carved, self-contained document written through the normal
+attachment policy and embedded as `![[file.html]]` (card) or `![[file.svg]]`
+(rendered diagram). Distinct from a **widget asset**, which is the whole-paste
+fallback.
 
 ## Agent tooling (dev-only)
 

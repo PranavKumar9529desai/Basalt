@@ -55,11 +55,45 @@ pub(crate) fn tag_of(node: &Node) -> Option<String> {
     Some(name.local.as_ref().to_string())
 }
 
+/// A rendered diagram: an `<svg>` that carries text (a chart's labels or a
+/// Mermaid node name). Icon SVGs are paths only and stay Markdown.
+pub(crate) fn is_diagram_svg(node: &Node) -> bool {
+    if !tag_of(node).is_some_and(|tag| tag.eq_ignore_ascii_case("svg")) {
+        return false;
+    }
+    has_text(node) || has_image_semantics(node)
+}
+
+/// `role="img"`/non-empty `aria-label`: an icon grid can be textless yet is
+/// still a picture, not chrome.
+fn has_image_semantics(node: &Node) -> bool {
+    let NodeData::Element { attrs, .. } = &node.data else {
+        return false;
+    };
+    attrs.borrow().iter().any(|attr| {
+        match attr.name.local.as_ref() {
+            "role" => attr.value.eq_ignore_ascii_case("img"),
+            "aria-label" | "aria-roledescription" => !attr.value.trim().is_empty(),
+            _ => false,
+        }
+    })
+}
+
+fn has_text(node: &Node) -> bool {
+    match &node.data {
+        NodeData::Text { contents } => !contents.borrow().trim().is_empty(),
+        _ => node.children.borrow().iter().any(|child| has_text(child)),
+    }
+}
+
 /// A control/canvas/frame/custom element that Markdown cannot express.
 pub(crate) fn is_seed(node: &Node) -> bool {
     let Some(tag) = tag_of(node) else {
         return false;
     };
+    if tag.eq_ignore_ascii_case("svg") {
+        return is_diagram_svg(node);
+    }
     let tag = tag.to_ascii_lowercase();
     // A checkbox inside a list item is a task, not a widget.
     if tag == "input" {

@@ -34,9 +34,11 @@ const MARKDOWN_TAGS: &[&str] = &[
 /// widget lane (conservative); a tag present here is still stripped at render
 /// time if the renderer disagrees.
 const STATIC_TAGS: &[&str] = &[
-    "abbr", "audio", "caption", "del", "details", "div", "figcaption", "figure", "ins", "mark",
-    "p", "s", "source", "span", "sub", "summary", "sup", "table", "tbody", "td", "tfoot", "th",
-    "thead", "track", "tr", "u", "video",
+    "abbr", "audio", "caption", "circle", "clippath", "defs", "del", "desc", "details", "div",
+    "ellipse", "figcaption", "figure", "g", "ins", "line", "lineargradient", "mark", "marker",
+    "p", "path", "polygon", "polyline", "radialgradient", "rect", "s", "source", "span", "stop",
+    "sub", "summary", "sup", "svg", "table", "tbody", "td", "text", "tfoot", "th", "thead",
+    "title", "track", "tr", "tspan", "u", "use", "video",
 ];
 
 /// Tags that make a payload scripted or interactive rather than static markup.

@@ -49,6 +49,15 @@ that produced a file, in one dispatch; failures collapse to one status line.
 Verified: 199 napi tests (9 new), 5 noteIO cases, check:ipc current, tsc clean.
 Commit `815f4912`.
 
+**Plain-lane images:** the HTML tree is not the only source. ChatGPT's
+`text/plain` serialises inline images as Markdown *links*
+(`[alt](https://images.openai.com/…)`); `rules/link_images` turns links on the
+image-CDN allowlist into images, and the plain lane now plans assets from the
+converted Markdown (`asset_plan::collect_from_markdown`), so those images are
+downloaded and rewritten like HTML ones. Generated SVG stylesheets leaked by the
+plain copy are dropped by `rules/css_noise` (43.8 KB sample → 17.1 KB of text,
+six image assets).
+
 **Non-materialized images (the chip the ticket required):** a remote
 `![](https://…)` renders as an inline chip in live preview — host + one `Save`
 action — because production `img-src` has no `https:`. The action calls the same

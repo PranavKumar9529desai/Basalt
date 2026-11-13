@@ -37,6 +37,8 @@
 
 pub(crate) mod code_language;
 mod code_spans;
+mod css_noise;
+mod link_images;
 mod frontmatter;
 mod heading_emphasis;
 pub(crate) mod citations;
@@ -53,10 +55,12 @@ mod whitespace;
 /// plain-text paste would rewrite loose lists the user wrote on purpose.
 pub fn apply(markdown: String, html_derived: bool) -> String {
     let markdown = whitespace::apply(&markdown);
+    // Plain text carries generated CSS from rendered diagrams and serialises
+    // images as links; both are plain-lane-only concerns.
     let markdown = if html_derived {
         list_repair::apply(&markdown)
     } else {
-        markdown
+        link_images::apply(&css_noise::apply(&markdown))
     };
     let markdown = math_unescape::apply(&markdown);
     let markdown = heading_emphasis::apply(&markdown);

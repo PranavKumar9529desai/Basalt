@@ -142,15 +142,15 @@ pub fn normalize(input: &PasteInput) -> Pasting {
                 // A payload that would become one widget is first carved into
                 // Markdown plus smaller islands. Carving only succeeds when
                 // real text survives outside the islands (see `carve`).
-                if lane == Lane::WidgetAsset {
+                if matches!(lane, Lane::WidgetAsset | Lane::InlineHtml) {
                     let carved = carve::carve(&tree);
                     if !carved.islands.is_empty() {
                         islands = carved
                             .islands
                             .into_iter()
-                            .map(|content| Artifact {
-                                extension: "html",
-                                content,
+                            .map(|island| Artifact {
+                                extension: island.extension,
+                                content: island.content,
                             })
                             .collect();
                         // Insertion is Markdown; the islands ride as attachments.
@@ -189,8 +189,14 @@ pub fn normalize(input: &PasteInput) -> Pasting {
         None => input.plain.clone(),
     };
 
+    let final_markdown = rules::apply(markdown.trim().to_string(), html_derived);
+    if !html_derived {
+        // The plain lane has no `<img>`; images that survived as Markdown (or
+        // were converted from allowlisted image links) are the plan.
+        assets = asset_plan::collect_from_markdown(&final_markdown);
+    }
     Pasting {
-        markdown: rules::apply(markdown.trim().to_string(), html_derived),
+        markdown: final_markdown,
         lane,
         assets,
         artifact,
