@@ -83,3 +83,20 @@ budget, gen-ipc, tokens) and `apps/desktop tsc --noEmit` clean.
   gates are covered only by `basalt-media`'s own loopback suite.
 - **Packaged asar run**, and **Windows/macOS** (`chromium/x-source-url` equivalent
   names, codecs, paths).
+
+## Follow-up: the app-level claim is now proven
+
+The earlier "app does not boot" was the **single-instance lock**: another session's
+dev app holds it (`index.ts:37`), so every launch exited cleanly. With an isolated
+profile (`--user-data-dir=/tmp/...`) the app boots, and with the dev server pointed at
+a dead port it takes the production path:
+
+- window URL `app://app/index.html` (not `file://`)
+- `[Core] addon …/target/debug/libbasalt.node` loaded
+- `[boot] status=cold_boot rust:boot_total=1.1ms`
+- **zero** CSP violations, zero "Refused to", zero wasm failures in the console
+- the only error is the intentional `ERR_UNSAFE_PORT` from the dead dev URL, after
+  which the `app://` fallback served `dist/renderer/index.html` as designed
+
+Still open: the widget iframe was not driven through CDP (needs a vault with an html
+asset), live vendor clipboard bytes, real CDN fetches, packaged asar, Windows/macOS.

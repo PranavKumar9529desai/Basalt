@@ -1,7 +1,7 @@
 # 13 — Paste UX: provenance, warnings, chooser
 
 **Type:** task
-**Status:** open
+**Status:** claimed
 **Blocked by:** 07, 09
 
 ## Question
