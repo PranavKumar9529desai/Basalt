@@ -117,6 +117,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     let mut lane = Lane::Markdown;
 
     let mut artifact: Option<Artifact> = None;
+    let mut html_derived = false;
 
     let markdown = match input
         .html
@@ -126,6 +127,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     {
         Some(html) => match converter.html_to_tree(html) {
             Ok(tree) => {
+                html_derived = true;
                 rules::citations::rewrite_tree(&tree);
                 rules::math::rewrite_tree(&tree);
                 // Classify the tree the converter will actually serialize, not
@@ -159,7 +161,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     };
 
     Pasting {
-        markdown: rules::apply(markdown.trim().to_string()),
+        markdown: rules::apply(markdown.trim().to_string(), html_derived),
         lane,
         assets,
         artifact,

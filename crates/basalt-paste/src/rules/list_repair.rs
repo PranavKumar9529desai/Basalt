@@ -1,4 +1,4 @@
-//! Rule 3 — list repair.
+//! Rule 4 — list repair.
 //!
 //! Two vendor shapes lose information on the way to Basalt Markdown:
 //!
@@ -84,8 +84,13 @@ fn parent_of(node: &Node) -> Option<std::rc::Rc<Node>> {
 
 /// Markdown stage: tighten nested lists and close task markers.
 pub(crate) fn apply(markdown: &str) -> String {
-    let lines: Vec<&str> = markdown.split('\n').collect();
-    let fenced = fenced_lines(&lines);
+    let lines: Vec<&str> = markdown.split_inclusive('\n').collect();
+    // The canonical fence rules live in `code_spans`; a line-by-line rule shares
+    // them rather than re-deriving "is this code" (a shorter fence inside a
+    // longer one must not end the block).
+    let fenced = super::code_spans::fenced_line_flags(markdown);
+    debug_assert_eq!(lines.len(), fenced.len());
+
     let mut out = String::with_capacity(markdown.len());
     let mut index = 0;
     while index < lines.len() {
@@ -102,56 +107,22 @@ pub(crate) fn apply(markdown: &str) -> String {
                 && next < lines.len()
                 && !fenced[next]
                 && is_list_item(lines[next])
-                && indent_of(lines[next]) > indent_of(line);
+                && is_sub_list_of(line, lines[next]);
             index = if nested { next } else { index + 1 };
         } else {
-            if fenced[index] {
-                out.push_str(line);
-            } else {
-                out.push_str(&close_task_marker(line));
-            }
+            // Only a list item can carry a task marker, so prose is copied
+            // untouched — no per-line allocation on the paste hot path.
+            out.push_str(line);
             index += 1;
-        }
-        if index < lines.len() {
-            out.push('\n');
         }
     }
     out
 }
 
-/// Which lines are inside a fence (including the fence lines themselves), so
-/// the rule never rewrites code.
-fn fenced_lines(lines: &[&str]) -> Vec<bool> {
-    let mut flags = Vec::with_capacity(lines.len());
-    let mut fence: Option<&str> = None;
-    for line in lines {
-        let trimmed = line.trim_start();
-        let marker = if trimmed.starts_with("```") {
-            Some("```")
-        } else if trimmed.starts_with("~~~") {
-            Some("~~~")
-        } else {
-            None
-        };
-        match (fence, marker) {
-            (None, Some(start)) => {
-                fence = Some(start);
-                flags.push(true);
-            }
-            (Some(open), Some(close)) if open == close => {
-                fence = None;
-                flags.push(true);
-            }
-            (Some(_), _) => flags.push(true),
-            (None, None) => flags.push(false),
-        }
-    }
-    flags
-}
-
-/// `-`, `*`, `+`, or `1.`/`1)` followed by whitespace.
+/// `-`, `*`, `+`, or `1.`/`1)` followed by whitespace. A prefix of `. `/`) `
+/// with no digits is prose, never an ordered-list marker.
 fn is_list_item(line: &str) -> bool {
-    let mut rest = line.trim_start();
+    let rest = line.trim_start();
     if let Some(after) = rest
         .strip_prefix("- ")
         .or_else(|| rest.strip_prefix("* "))
@@ -159,23 +130,66 @@ fn is_list_item(line: &str) -> bool {
     {
         return !after.trim().is_empty();
     }
-    rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
-    if let Some(after) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")) {
-        return !after.trim().is_empty();
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return false;
     }
-    false
+    let after = &rest[digits..];
+    after
+        .strip_prefix(". ")
+        .or_else(|| after.strip_prefix(") "))
+        .is_some_and(|content| !content.trim().is_empty())
 }
 
 fn indent_of(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
 
+/// Marker token width (`-`/`*`/`+` = 1; `1.` = digits + 1). `0` when the line
+/// is not a list item.
+fn marker_width(line: &str) -> usize {
+    let body = line.trim_start();
+    if body.starts_with(['-', '*', '+']) {
+        return 1;
+    }
+    let digits = body.bytes().take_while(u8::is_ascii_digit).count();
+    if digits > 0 && matches!(body.as_bytes().get(digits), Some(b'.') | Some(b')')) {
+        return digits + 1;
+    }
+    0
+}
+
+/// Column where the item's content starts (marker + its padding, capped at 4).
+fn content_column(line: &str) -> usize {
+    let indent = indent_of(line);
+    let body = &line[indent..];
+    let width = marker_width(line);
+    let padding = body[width..]
+        .bytes()
+        .take_while(|b| *b == b' ')
+        .count()
+        .min(4);
+    indent + width + padding
+}
+
+/// A deeper line is a sub-list only inside the item's content range. Beyond it
+/// (content column + 4) CommonMark reads an indented code block, which this
+/// rule must not join to the item.
+fn is_sub_list_of(parent: &str, child: &str) -> bool {
+    let indent = indent_of(child);
+    indent > indent_of(parent)
+        && indent >= content_column(parent)
+        && indent < content_column(parent) + 4
+}
+
 /// `<marker><padding>[ ]` → `<marker> [ ]`, so the task scanner sees one space.
-fn close_task_marker(line: &str) -> String {
+fn close_task_marker(line: &str) -> std::borrow::Cow<'_, str> {
+    use std::borrow::Cow;
+
     let bytes = line.as_bytes();
     let indent = indent_of(line);
     if indent >= bytes.len() {
-        return line.to_string();
+        return Cow::Borrowed(line);
     }
     let body = &line[indent..];
     let marker_len = if body.starts_with("- ")
@@ -184,20 +198,17 @@ fn close_task_marker(line: &str) -> String {
     {
         1
     } else {
-        let digits = body
-            .bytes()
-            .take_while(u8::is_ascii_digit)
-            .count();
+        let digits = body.bytes().take_while(u8::is_ascii_digit).count();
         if digits == 0
             || !matches!(body.as_bytes().get(digits), Some(b'.') | Some(b')'))
         {
-            return line.to_string();
+            return Cow::Borrowed(line);
         }
         digits + 1
     };
     let after_marker = &body[marker_len..];
     if !after_marker.starts_with(char::is_whitespace) {
-        return line.to_string();
+        return Cow::Borrowed(line);
     }
     let rest = after_marker.trim_start();
     let mut chars = rest.chars();
@@ -206,7 +217,7 @@ fn close_task_marker(line: &str) -> String {
         (Some('['), Some(' ' | 'x' | 'X'))
     ) && matches!(chars.next(), Some(']'));
     if !task {
-        return line.to_string();
+        return Cow::Borrowed(line);
     }
     let description = chars.as_str().trim_start();
     let mut out = String::with_capacity(line.len());
@@ -218,7 +229,7 @@ fn close_task_marker(line: &str) -> String {
         out.push(' ');
         out.push_str(description);
     }
-    out
+    Cow::Owned(out)
 }
 
 #[cfg(test)]
@@ -247,6 +258,26 @@ mod tests {
     #[test]
     fn fenced_code_is_untouched() {
         let source = "```\n-   [x] not a task\n\n    -   nested\n```\n";
+        assert_eq!(apply(source), source);
+    }
+
+    #[test]
+    fn dot_prefixed_prose_is_not_a_sub_list() {
+        let source = "-   item\n\n    . not a list\n";
+        assert_eq!(apply(source), source);
+        let paren = "-   item\n\n    ) not a list\n";
+        assert_eq!(apply(paren), paren);
+    }
+
+    #[test]
+    fn indented_code_inside_an_item_is_not_joined() {
+        let source = "-   item\n\n        -   code line\n";
+        assert_eq!(apply(source), source);
+    }
+
+    #[test]
+    fn a_longer_fence_is_not_closed_by_a_shorter_one() {
+        let source = "````\n```\n-   [x] code\n````\n";
         assert_eq!(apply(source), source);
     }
 

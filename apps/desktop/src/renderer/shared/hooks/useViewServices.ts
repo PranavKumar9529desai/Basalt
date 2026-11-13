@@ -9,7 +9,6 @@ import { useCallback, useMemo } from "react";
 import {
   editorControllerRegistry,
   pluginRuntime,
-  useActiveNoteStore,
   type ExtensionSpec,
 } from "../../features/editor";
 import { commandService } from "@workspace/commands";
@@ -253,16 +252,23 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
           }
         : undefined,
       openInSystem: (path: string) => void openInSystem(path),
-      materializeRemoteImage: async (url: string, alt: string) => {
+      materializeRemoteImage: async (
+        url: string,
+        alt: string,
+        notePath: string | null,
+      ) => {
         // The one egress path for a remote image: the host's allowlisted
         // fetch, triggered by a user gesture, never by decoration. A host off
         // the list returns no path and the chip says so.
-        const notePath =
-          useActiveNoteStore.getState().activeNote?.path ?? null;
         const [asset] = await materializePasteAssets(notePath, [
           { url, alt: alt || null },
         ]);
-        return asset?.path ?? null;
+        if (asset?.path) return { path: asset.path };
+        // The endpoint reports a `warning` only for an eligible asset that
+        // failed; no warning means the host was never on the allowlist.
+        return {
+          error: asset?.warning ? "fetch-failed" : "host-not-allowed",
+        };
       },
       getDrawingSvg: async (target: string): Promise<string | null> => {
         // Embeds hand us raw wikilink text (`![[sketch.excalidraw]]`); the tree

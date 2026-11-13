@@ -144,16 +144,19 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
   fallback).
 
 - Second action round (the reviewer's open spec items, not rejected ones):
-  - **List repair landed** (`rules/list_repair.rs`): task-list checkboxes keep their
-    state (`- [x]`), marker gap closed to one space so the vault task scanner sees it,
-    and a vendor `<li><p>` parent/sub-list pair stays tight while a genuine
-    multi-paragraph item keeps its blank line. Fenced code untouched.
+  - **List repair landed** (`rules/list_repair.rs`), HTML-derived pastes only:
+    task-list checkboxes keep their state (`- [x]`), the marker gap closes to one
+    space so the vault task scanner sees it, and a vendor `<li><p>` parent/sub-list
+    pair stays tight while a genuine multi-paragraph item keeps its blank line.
+    Fences come from the canonical `code_spans` splitter, and an indent that
+    CommonMark reads as an indented code block is never joined.
   - **Remote-image chip landed**: a non-materialized `![](https://…)` is a chip with
     one explicit `Save` action (host allowlist, same endpoint); it never loads in
     place, and a refused host leaves the document unchanged.
-  - **OOPIF answered by measurement** (Electron 45.2.1, shipped scheme + CSP +
-    `sandbox="allow-scripts"`): the widget frame runs in its own renderer process.
-    Widget CPU cannot block the editor; no `WebContentsView` fallback needed.
+  - **OOPIF answered by measurement** (Electron 45.2.1 on Linux X11, shipped
+    scheme + CSP + `sandbox="allow-scripts"`): the widget frame runs in its own
+    renderer process. Widget CPU cannot block the editor there; Windows/macOS and
+    the packaged build remain unmeasured, so the claim is scoped to what was run.
   - The two review nits stand as recorded: the `![alt](url)` rewrite still scans the
     whole note (only mapped URLs are touched), and the navigation guard's live-frame
     proof is still a gap.

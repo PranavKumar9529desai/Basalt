@@ -4,7 +4,7 @@
  * `packages/editor` stays decoupled from any app state.
  */
 import { Facet } from "@codemirror/state";
-import type { OpenExternalLinkFn } from "./types";
+import type { MaterializeRemoteImageFn, OpenExternalLinkFn } from "./types";
 
 /** Resolve an embed target (`![[file]]`) to a loadable asset URL.
  * Injected by the feature layer so `packages/editor` stays pure. */
@@ -68,11 +68,6 @@ export const openImageLightboxFacet = Facet.define<
  *  non-materialized image can become local. Resolves with the vault-relative
  *  path, or `null` when the host is not on the fetch allowlist or the fetch
  *  failed. Injected by the feature layer so `packages/editor` does no I/O. */
-export type MaterializeRemoteImageFn = (
-  url: string,
-  alt: string,
-) => Promise<string | null>;
-
 export const materializeRemoteImageFacet = Facet.define<
   MaterializeRemoteImageFn | undefined,
   MaterializeRemoteImageFn | undefined

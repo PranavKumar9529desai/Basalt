@@ -172,6 +172,22 @@ export type UrlLinkFormatterFn = (
  * (no default browser routing, loses `noreferrer` guarantees per platform). */
 export type OpenExternalLinkFn = (url: string) => void;
 
+/** Result of the explicit "save this remote image" gesture.
+ *
+ *  `host-not-allowed` is the guarded fetch refusing a host off the allowlist;
+ *  `fetch-failed` is an allowlisted host whose download did not produce bytes
+ *  (timeout, 404, oversized body). The chip says which, because "not allowed"
+ *  and "try again" are different answers to the user.
+ */
+export type RemoteImageSaveOutcome =
+  | { path: string }
+  | { error: "host-not-allowed" | "fetch-failed" };
+
+export type MaterializeRemoteImageFn = (
+  url: string,
+  alt: string,
+) => Promise<RemoteImageSaveOutcome>;
+
 export interface EditorConfig {
   onFetchLinks?: FetchLinksFn;
   onFetchTags?: FetchTagsFn;
@@ -272,10 +288,7 @@ export interface EditorConfig {
    * for it from the embed chip. Injected so `packages/editor` stays pure and
    * synchronous rendering never reaches the network.
    */
-  materializeRemoteImage?: (
-    url: string,
-    alt: string,
-  ) => Promise<string | null>;
+  materializeRemoteImage?: MaterializeRemoteImageFn;
   /**
    * Classify a wikilink target as a note, a folder, or unknown. Folder links
    * (`[[docs/]]`) get their own styling; injected by the feature layer from

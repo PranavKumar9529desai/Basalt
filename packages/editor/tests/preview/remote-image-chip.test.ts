@@ -62,7 +62,7 @@ describe("remote markdown images", () => {
   });
 
   it("materializes on click and rewrites the embed", async () => {
-    const save = vi.fn(async () => "attachments/shot.png");
+    const save = vi.fn(async () => ({ path: "attachments/shot.png" }));
     const { ctx, state } = makeContext(REMOTE_DOC, {
       extensions: [materializeRemoteImageFacet.of(save)],
     });
@@ -73,6 +73,7 @@ describe("remote markdown images", () => {
     handleMarkdownImageNode(imageNode(view.state), ctx, collector);
     const widget = collector.replaces[0]!.widget as WidgetType;
     const chip = widget.toDOM(view) as HTMLElement;
+    parent.appendChild(chip);
 
     expect(chip.querySelector("img")).toBeNull();
     chip.click();
@@ -90,8 +91,57 @@ describe("remote markdown images", () => {
     parent.remove();
   });
 
+  it("keeps the declared size when it rewrites the embed", async () => {
+    const save = vi.fn(async () => ({ path: "attachments/shot.png" }));
+    const doc = "![shot|320x200](https://cdn.example.com/shot.png)";
+    const { ctx, state } = makeContext(doc, {
+      extensions: [materializeRemoteImageFacet.of(save)],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    const collector = makeCollector();
+    handleMarkdownImageNode(imageNode(view.state), ctx, collector);
+    const widget = collector.replaces[0]!.widget as WidgetType;
+    const chip = widget.toDOM(view) as HTMLElement;
+    parent.appendChild(chip);
+    chip.click();
+
+    await vi.waitFor(() => {
+      expect(view.state.doc.toString()).toBe(
+        "![[attachments/shot.png|shot|320x200]]",
+      );
+    });
+    view.destroy();
+    parent.remove();
+  });
+
+  it("reports a transient failure differently from a refused host", async () => {
+    const save = vi.fn(async () => ({ error: "fetch-failed" as const }));
+    const { ctx, state } = makeContext(REMOTE_DOC, {
+      extensions: [materializeRemoteImageFacet.of(save)],
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    const collector = makeCollector();
+    handleMarkdownImageNode(imageNode(view.state), ctx, collector);
+    const chip = (collector.replaces[0]!.widget as WidgetType).toDOM(
+      view,
+    ) as HTMLElement;
+    parent.appendChild(chip);
+    chip.click();
+
+    await vi.waitFor(() => {
+      expect(chip.textContent).toContain("Save failed");
+    });
+    expect(view.state.doc.toString()).toBe(REMOTE_DOC);
+    view.destroy();
+    parent.remove();
+  });
+
   it("reports a host the host refuses without rewriting", async () => {
-    const save = vi.fn(async () => null);
+    const save = vi.fn(async () => ({ error: "host-not-allowed" as const }));
     const { ctx, state } = makeContext(REMOTE_DOC, {
       extensions: [materializeRemoteImageFacet.of(save)],
     });
@@ -102,6 +152,7 @@ describe("remote markdown images", () => {
     handleMarkdownImageNode(imageNode(view.state), ctx, collector);
     const widget = collector.replaces[0]!.widget as WidgetType;
     const chip = widget.toDOM(view) as HTMLElement;
+    parent.appendChild(chip);
     chip.click();
 
     await vi.waitFor(() => {

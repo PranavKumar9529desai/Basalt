@@ -352,8 +352,7 @@ export class EditorController {
       runTasksQuery: this.io.runTasksQuery,
       onToggleTask: this.toggleTask,
       onEditTask: this.services.onEditTask,
-      ...linkSurfaceConfig(this.services),
-      materializeRemoteImage: this.services.materializeRemoteImage,
+      ...linkSurfaceConfig(this.services, () => this.currentTab?.path ?? null),
       onTableCursorChange,
       openImageLightbox: (items, initialIndex, sourceRect) => {
         useLightboxStore.getState().openLightbox(
@@ -432,7 +431,7 @@ export class EditorController {
               onOpenLink: this.handleOpenLink,
               onOpenTag: this.handleOpenTag,
               openExternalLink: this.openExternalLink,
-              ...linkSurfaceConfig(this.services),
+              ...linkSurfaceConfig(this.services, () => this.currentTab?.path ?? null),
               parseFrontmatter: this.io.parseFrontmatter,
               openImageLightbox: (items, initialIndex, sourceRect) => {
                 useLightboxStore.getState().openLightbox(

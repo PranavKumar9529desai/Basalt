@@ -37,16 +37,17 @@ import { EditorView, ViewPlugin } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callout-theme";
-import { calloutWidgetRootClass } from "./callouts";
+import { calloutShellClass } from "./callouts";
 import { calloutRawField } from "./callout-raw";
 import { calloutChromePlugin } from "./callout-chrome";
-import { blockRootClassFacet } from "../block-widgets/registry";
+import { blockShellClassFacet } from "../block-widgets/registry";
 import { CODE_BLOCKS_THEME } from "./code-blocks";
 import { FRONTMATTER_THEME } from "./frontmatter";
 import { INLINE_MARKS_THEME } from "./inline-marks";
 import { LISTS_THEME } from "./lists";
 import { MARK_HIDING_THEME } from "./mark-hiding";
 import { EMBED_PREVIEW_THEME } from "./embeds";
+import { REMOTE_IMAGE_THEME } from "./remote-image";
 import { TABLES_THEME } from "./tables";
 import { buildPreviewWindow, HR_THEME } from "./collector";
 import type { PreviewBuild } from "./collector";
@@ -64,6 +65,7 @@ export const LIVE_PREVIEW_THEME = [
   TABLES_THEME,
   FRONTMATTER_THEME,
   EMBED_PREVIEW_THEME,
+  REMOTE_IMAGE_THEME,
   HR_THEME,
 ];
 
@@ -415,7 +417,7 @@ export const livePreviewPlugin = [
   focusTracking,
   ...pointerHoldExtension,
   ...compositionExtension,
-  blockRootClassFacet.of(calloutWidgetRootClass),
+  blockShellClassFacet.of(calloutShellClass),
   calloutRawField,
   calloutChromePlugin,
 ];

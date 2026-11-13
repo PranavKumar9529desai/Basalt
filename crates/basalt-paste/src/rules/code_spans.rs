@@ -32,6 +32,29 @@ pub(super) fn split(markdown: &str) -> Vec<(bool, &str)> {
     chunks
 }
 
+/// `true` for every line that is inside a fenced block (or is one of its
+/// delimiters), one flag per `split_inclusive('\n')` chunk. The canonical fence
+/// rules live here so a rule that works line-by-line shares them instead of
+/// re-deriving "is this code".
+pub(super) fn fenced_line_flags(markdown: &str) -> Vec<bool> {
+    let mut flags = Vec::new();
+    let mut fence: Option<(u8, usize)> = None;
+    for line in markdown.split_inclusive('\n') {
+        if let Some((marker, min_len)) = fence {
+            if is_closing_fence(line, marker, min_len) {
+                fence = None;
+            }
+            flags.push(true);
+        } else if let Some(open) = opening_fence(line) {
+            fence = Some(open);
+            flags.push(true);
+        } else {
+            flags.push(false);
+        }
+    }
+    flags
+}
+
 /// `(marker byte, run length)` when this line opens a fenced block.
 fn opening_fence(line: &str) -> Option<(u8, usize)> {
     let (marker, len) = fence_start(line)?;

@@ -185,3 +185,15 @@ fn a_checkbox_outside_a_list_is_not_a_task() {
 
     assert_eq!(pasting.markdown, "before after");
 }
+
+#[test]
+fn a_plain_text_paste_keeps_its_loose_list() {
+    // List repair exists to undo vendor HTML shapes; plain text is the user's
+    // own Markdown, so an intentional loose list survives the paste unchanged.
+    let pasting = convert_markdown("-   item\n\n    -   sub\n-   [x] keep gap");
+
+    assert_eq!(
+        pasting.markdown,
+        "-   item\n\n    -   sub\n-   [x] keep gap"
+    );
+}

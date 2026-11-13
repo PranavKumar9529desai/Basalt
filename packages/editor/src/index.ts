@@ -23,7 +23,11 @@ export {
   reconcileSelection,
 } from "./input/context-menu";
 
-export type { EditorConfig } from "./types";
+export type {
+  EditorConfig,
+  MaterializeRemoteImageFn,
+  RemoteImageSaveOutcome,
+} from "./types";
 export type { LinkTargetKind } from "./facets";
 
 export type { EditorExtensionGroups } from "./editor-groups";

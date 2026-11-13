@@ -53,7 +53,8 @@ Commit `815f4912`.
 `![](https://…)` renders as an inline chip in live preview — host + one `Save`
 action — because production `img-src` has no `https:`. The action calls the same
 `materialize_paste_assets` endpoint through `ViewServices.materializeRemoteImage`
-and rewrites the Markdown to `![[path|alt]]`; a non-allowlisted host reports
-`Host not allowed` and the document is untouched. No render-time egress, no CSP
+and rewrites the Markdown to `![[path|alt|size]]` (declared dimensions survive);
+a non-allowlisted host reports `Host not allowed`, a failed download reports
+`Save failed`, and the document is untouched in both cases. No render-time egress, no CSP
 change. `packages/editor/src/preview/embeds.ts` (chip),
 `packages/editor/tests/preview/remote-image-chip.test.ts` (4 cases).

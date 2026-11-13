@@ -1,4 +1,8 @@
-import type { EditorSettings, TaskRowActionFn } from "@workspace/editor";
+import type {
+  EditorSettings,
+  RemoteImageSaveOutcome,
+  TaskRowActionFn,
+} from "@workspace/editor";
 import type { PastedImageData, RenameResult } from "./view-props";
 export interface FileChangeItem {
   path: string;
@@ -104,7 +108,10 @@ export interface ViewServices {
   materializeRemoteImage?: (
     url: string,
     alt: string,
-  ) => Promise<string | null>;
+    /** The note the chip belongs to (its pane's tab), so attachment
+     *  placement follows that note, never whichever tab is active. */
+    notePath: string | null,
+  ) => Promise<RemoteImageSaveOutcome>;
   /** Hand a vault path to the OS default handler (used by the asset leaf). */
   openInSystem?: (path: string) => void;
   /** Render a saved drawing file to an SVG string for ![[drawing]] embeds. */

@@ -84,7 +84,7 @@ img-src 'self' asset: data: blob:;
 media-src asset: data: blob:;
 font-src 'self' data:;
 connect-src 'self' asset:;
-frame-src asset: widget:;
+frame-src 'self' asset: widget:;
 child-src 'self' blob:;
 worker-src 'self' blob:;
 object-src 'none';
@@ -102,7 +102,7 @@ frame-ancestors 'none';
 | `media-src asset: data: blob:`                   | Vault audio/video; no remote media                                                                                                                                                                                                          |
 | `font-src 'self' data:`                          | Bundled and KaTeX fonts                                                                                                                                                                                                                     |
 | `connect-src 'self' asset:`                      | No remote egress. `asset:` is required because the renderer `fetch`es vault bytes for clipboard image copy (`clipboardService.ts:79`), drawing export, and the image context menu; that reads existing files, it does not reach the network |
-| `frame-src asset: widget:`                       | Plugin iframe leaves and the PDF asset leaf (`asset:`); sandboxed widgets (`widget:`)                                                                                                                                                       |
+| `frame-src 'self' asset: widget:`                | App-origin leaf documents, plugin iframe leaves and the PDF asset leaf (`asset:`); sandboxed widgets (`widget:`)                                                                                                                                                       |
 | `child-src 'self' blob:`                         | Legacy alias for `frame-src`/`worker-src`, which are both explicit here; it names the app's own documents and blob workers, not vault media                                                                                                 |
 | `worker-src 'self' blob:`                        | Graph/search workers                                                                                                                                                                                                                        |
 | `object-src`, `base-uri`, `form-action` `'none'` | No plugins, no base-URI rewriting, no form submission                                                                                                                                                                                       |
@@ -223,11 +223,13 @@ proves demand.
   CSP bypass; `html` never reaches it.
 - Cost: the origin change touches every load path (deep links, relative assets,
   `loadFile` fallbacks) and must be tested in the packaged build, not a harness.
-- **OOPIF, measured on Electron 45.2.1** with the shipped scheme privileges,
-  `frame-ancestors app:` and `sandbox="allow-scripts"`: the widget frame runs in its
-  own renderer process (top frame process 4 / OS pid A vs widget frame process 5 /
-  OS pid B, read from `WebFrameMain`). Widget CPU cannot block the editor process,
-  so the `WebContentsView` fallback is not needed for availability.
+- **OOPIF, measured on Electron 45.2.1 / Linux X11** with the shipped scheme
+  privileges, `frame-ancestors app:` and `sandbox="allow-scripts"`: the widget frame
+  runs in its own renderer process (top frame process 4 / OS pid A vs widget frame
+  process 5 / OS pid B, read from `WebFrameMain`). Widget CPU therefore cannot block
+  the editor process in that configuration, so the `WebContentsView` fallback is not
+  needed for availability. Windows, macOS and the packaged asar build were not
+  measured; the claim is scoped to the configuration above.
 
 ## Alternatives rejected
 

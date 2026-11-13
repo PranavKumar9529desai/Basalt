@@ -47,9 +47,17 @@ pub(crate) mod table;
 mod whitespace;
 
 /// Normalize converted Markdown.
-pub fn apply(markdown: String) -> String {
+///
+/// `html_derived` gates the list repair: that rule exists to undo vendor HTML
+/// shapes (`<li><p>` wrappers, `<input type=checkbox>`), and applying it to a
+/// plain-text paste would rewrite loose lists the user wrote on purpose.
+pub fn apply(markdown: String, html_derived: bool) -> String {
     let markdown = whitespace::apply(&markdown);
-    let markdown = list_repair::apply(&markdown);
+    let markdown = if html_derived {
+        list_repair::apply(&markdown)
+    } else {
+        markdown
+    };
     let markdown = math_unescape::apply(&markdown);
     let markdown = heading_emphasis::apply(&markdown);
     frontmatter::apply(markdown)
@@ -68,16 +76,16 @@ mod tests {
 
     #[test]
     fn apply_is_idempotent() {
-        let once = apply(BUSY.to_string());
-        let twice = apply(once.clone());
+        let once = apply(BUSY.to_string(), true);
+        let twice = apply(once.clone(), true);
 
         assert_eq!(once, twice);
     }
 
     #[test]
     fn apply_is_idempotent_for_a_leading_delimiter() {
-        let once = apply("---\nnot frontmatter".to_string());
-        let twice = apply(once.clone());
+        let once = apply("---\nnot frontmatter".to_string(), true);
+        let twice = apply(once.clone(), true);
 
         assert_eq!(once, twice);
         assert_eq!(once, "\\---\nnot frontmatter");

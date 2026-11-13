@@ -70,8 +70,9 @@ vault B.
 
 15 vitest cases, tsc clean, oxlint clean. Commit `33e53418`.
 
-**OOPIF measured (Electron 45.2.1):** with the shipped scheme privileges, the
-widget CSP and `sandbox="allow-scripts"`, the frame gets its own renderer process —
-`WebFrameMain.processId` 5 / distinct OS pid vs the top frame's 4. A widget cannot
-block the editor process, so the `WebContentsView` fallback is not needed for
-availability.
+**OOPIF measured (Electron 45.2.1, Linux X11):** with the shipped scheme
+privileges, the widget CSP and `sandbox="allow-scripts"`, the frame gets its own
+renderer process — `WebFrameMain.processId` 5 / distinct OS pid vs the top frame's
+4. A widget cannot block the editor process in that configuration, so the
+`WebContentsView` fallback is not needed for availability. Windows, macOS and the
+packaged asar build remain unmeasured.
