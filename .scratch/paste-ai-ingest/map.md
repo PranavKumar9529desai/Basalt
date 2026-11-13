@@ -110,6 +110,14 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
 - Remaining code paths: media materialization (09), the leaf (12), then the end-to-end
   proof (15).
 
+- End-to-end proof at the N-API boundary: vendor-shaped HTML through the shipped
+  addon yields the expected Markdown, math, fences, table and asset plan; all four
+  lanes classify correctly. Full gates green (304 test files / 2529 tests, oxlint,
+  gen-ipc, tokens, tsc, `build:debug:quick`). See `issues/15-integration-verification.md`.
+- Open, explicitly not claimed: live app boot in this headless session (the prebuilt
+  bundle from before this work fails identically, so it is environmental), live
+  vendor clipboard bytes, real CDN fetches, packaged asar, Windows/macOS.
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).
