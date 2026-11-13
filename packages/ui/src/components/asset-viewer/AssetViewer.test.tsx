@@ -28,6 +28,42 @@ describe("AssetViewer", () => {
     expect(frame?.hasAttribute("sandbox")).toBe(false);
   });
 
+  it("mounts an html widget in a scripts-only sandbox, never from url", () => {
+    const { container } = render(
+      <AssetViewer
+        url={`${URL}.html`}
+        kind="html"
+        widgetUrl="widget://opaque-id/index.html"
+        name="card.html"
+      />,
+    );
+    const frame = container.querySelector("iframe");
+    expect(frame?.getAttribute("src")).toBe("widget://opaque-id/index.html");
+    // `allow-same-origin` is deliberately absent: the frame gets an opaque
+    // origin, so it cannot reach the host or `asset://`.
+    expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame?.getAttribute("title")).toBe("card.html");
+    expect(container.innerHTML).not.toContain("asset://");
+  });
+
+  it("offers the OS handoff when the host could not mint a widget URL", () => {
+    const onOpenSystem = vi.fn();
+    const { container } = render(
+      <AssetViewer
+        url={`${URL}.html`}
+        kind="html"
+        widgetUrl={null}
+        name="card.html"
+        onOpenSystem={onOpenSystem}
+      />,
+    );
+
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(screen.queryByText(/no in-app preview/i)).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /open in system/i }));
+    expect(onOpenSystem).toHaveBeenCalledTimes(1);
+  });
+
   it("renders images, audio and video with their own elements", () => {
     const image = render(
       <AssetViewer url={`${URL}.png`} kind="image" name="p.png" />,
