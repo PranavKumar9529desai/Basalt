@@ -197,3 +197,16 @@ fn a_plain_text_paste_keeps_its_loose_list() {
         "-   item\n\n    -   sub\n-   [x] keep gap"
     );
 }
+
+#[test]
+fn a_task_checkbox_paste_stays_markdown() {
+    // The checkbox is Markdown (`- [x]`), not an interactive widget; treating
+    // it as executable made every pasted checklist a whole-document widget.
+    let pasting = convert_html(
+        "<ul><li><input type=\"checkbox\" checked> done</li></ul><p>prose</p>",
+    );
+
+    assert_eq!(pasting.lane, basalt_paste::Lane::Markdown);
+    assert!(pasting.artifact.is_none());
+    assert!(pasting.markdown.contains("- [x] done"));
+}

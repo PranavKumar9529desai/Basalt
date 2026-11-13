@@ -170,6 +170,19 @@ CSP and iframe contracts, and with the Tauri-era paste/HTML ADRs reconciled.
     request), leaving the frame on the blocked URL. A widget can blank its own
     leaf only. Guard claim and ADR-106 corrected.
 
+- **Widget carving landed** (`crates/basalt-paste/src/carve/`): a paste whose
+  lane would be `widgetAsset` is first split into Markdown plus small widget
+  islands. Detection is structural (control/canvas/frame/custom element → its
+  prose-free wrapper), not vendor-specific; task checkboxes stay Markdown. Each
+  island is a standalone HTML document (`<!doctype html>` + document `<style>`
+  blocks + owner subtree), written through the existing attachment policy, and
+  the Markdown carries a `U+E001<index>U+E001` sentinel that the renderer swaps
+  for `![[path]]` after the write. Fallbacks: a paste that is only a card stays
+  a whole widget; external `<script src>`/`<link>`/`<iframe>` disqualifies an
+  island; assets are planned after carving so island images are not downloaded.
+  Probe at the N-API boundary: a Claude-shaped fixture (heading/table/details +
+  two cards) → `lane: markdown`, 2 islands, text preserved, no whole artifact.
+
 ## Not yet specified
 
 - Inline widget embeds inside the note body (deferred until the card proves demand).

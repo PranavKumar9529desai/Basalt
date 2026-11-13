@@ -9,6 +9,7 @@
 //! resolved in the renderer, next to the label it produces; see `pasteAsPicker.ts`.
 
 mod asset_plan;
+mod carve;
 mod classify;
 mod markdown;
 mod rules;
@@ -87,6 +88,10 @@ pub struct Pasting {
     /// Raw payload for the asset lanes: the SVG document or the widget document
     /// the caller must write to the vault before the embed can point at it.
     pub artifact: Option<Artifact>,
+    /// Carved widget islands, in document order. The Markdown carries one
+    /// `U+E000<index>U+E000` sentinel per island at the island's position; the
+    /// caller writes each document and swaps the sentinel for its embed.
+    pub islands: Vec<Artifact>,
     pub warnings: Vec<Warning>,
 }
 
@@ -117,6 +122,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     let mut lane = Lane::Markdown;
 
     let mut artifact: Option<Artifact> = None;
+    let mut islands: Vec<Artifact> = Vec::new();
     let mut html_derived = false;
 
     let markdown = match input
@@ -133,20 +139,43 @@ pub fn normalize(input: &PasteInput) -> Pasting {
                 // Classify the tree the converter will actually serialize, not
                 // the raw HTML: a rule may have made the payload Markdown.
                 lane = classify::lane_for_tree(&tree, input.html.as_deref().unwrap_or_default());
+                // A payload that would become one widget is first carved into
+                // Markdown plus smaller islands. Carving only succeeds when
+                // real text survives outside the islands (see `carve`).
+                if lane == Lane::WidgetAsset {
+                    let carved = carve::carve(&tree);
+                    if !carved.islands.is_empty() {
+                        islands = carved
+                            .islands
+                            .into_iter()
+                            .map(|content| Artifact {
+                                extension: "html",
+                                content,
+                            })
+                            .collect();
+                        // Insertion is Markdown; the islands ride as attachments.
+                        lane = Lane::Markdown;
+                    }
+                }
+                // Plan images after carving: an image inside a widget island
+                // cannot be fetched by the widget (self-contained, no network),
+                // so downloading it would only leave an orphan file.
                 assets = asset_plan::collect(&tree);
                 // The asset lanes land as files, not as inline markup: hand the
                 // caller the document to write.
-                artifact = match lane {
-                    Lane::SvgAsset => Some(Artifact {
-                        extension: "svg",
-                        content: html.to_string(),
-                    }),
-                    Lane::WidgetAsset => Some(Artifact {
-                        extension: "html",
-                        content: html.to_string(),
-                    }),
-                    _ => None,
-                };
+                if islands.is_empty() {
+                    artifact = match lane {
+                        Lane::SvgAsset => Some(Artifact {
+                            extension: "svg",
+                            content: html.to_string(),
+                        }),
+                        Lane::WidgetAsset => Some(Artifact {
+                            extension: "html",
+                            content: html.to_string(),
+                        }),
+                        _ => None,
+                    };
+                }
                 converter.tree_to_markdown(&tree)
             }
             Err(error) => {
@@ -165,6 +194,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
         lane,
         assets,
         artifact,
+        islands,
         warnings,
     }
 }

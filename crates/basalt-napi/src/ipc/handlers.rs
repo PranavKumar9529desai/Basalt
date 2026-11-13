@@ -1485,6 +1485,14 @@ pub fn h_normalize_paste<'a>(
                 .iter()
                 .map(|asset| serde_json::json!({ "url": asset.url, "alt": asset.alt }))
                 .collect::<Vec<_>>(),
+            "islands": pasting
+                .islands
+                .iter()
+                .map(|island| serde_json::json!({
+                    "extension": island.extension,
+                    "content": island.content,
+                }))
+                .collect::<Vec<_>>(),
             "warnings": pasting
                 .warnings
                 .iter()

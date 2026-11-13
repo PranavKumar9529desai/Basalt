@@ -9,3 +9,7 @@ htmd = "0.5"
 # Same DOM crate htmd parses into: asset planning walks that one tree instead of
 # re-parsing the HTML with a second parser.
 markup5ever_rcdom = "0.38"
+
+[dev-dependencies]
+# Test-only: construct tree nodes for the island serializer fixtures.
+markup5ever = "0.38"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AssetEmbedChange } from "./noteIO";
-import { assetEmbedChanges } from "./noteIO";
+import { assetEmbedChanges, replaceIslandSentinels } from "./noteIO";
 
 /** Left-to-right application, so assertions compare document text, not offsets. */
 function apply(doc: string, changes: AssetEmbedChange[]): string {
@@ -10,6 +10,29 @@ function apply(doc: string, changes: AssetEmbedChange[]): string {
     .sort((a, b) => b.from - a.from)
     .reduce((text, change) => text.slice(0, change.from) + change.insert + text.slice(change.to), doc);
 }
+
+describe("replaceIslandSentinels", () => {
+  it("swaps sentinels for embeds in document order", () => {
+    const markdown = "Intro\n\n\u{E001}0\u{E001}\n\nMid\n\n\u{E001}1\u{E001}";
+    expect(
+      replaceIslandSentinels(markdown, ["a.html", "b.html"]).text,
+    ).toBe("Intro\n\n![[a.html]]\n\nMid\n\n![[b.html]]");
+  });
+
+  it("drops a failed island and keeps the prose", () => {
+    const markdown = "Before\n\n\u{E001}0\u{E001}\n\nAfter";
+    const result = replaceIslandSentinels(markdown, [null]);
+
+    expect(result.text).toBe("Before\n\n\n\nAfter");
+    expect(result.failed).toBe(1);
+  });
+
+  it("leaves text without a sentinel untouched", () => {
+    const plain = "No islands here.";
+    const result = replaceIslandSentinels(plain, []);
+    expect(result).toEqual({ text: plain, failed: 0 });
+  });
+});
 
 describe("assetEmbedChanges", () => {
   const path = new Map([["https://cdn.claudeusercontent.com/chart.png", "_attachments/chart.png"]]);

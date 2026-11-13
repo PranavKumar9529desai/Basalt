@@ -108,6 +108,51 @@ fn tag_end(bytes: &[u8], start: usize) -> usize {
 /// Classification runs *after* the tree-level rules (citations, math), because
 /// those rules can make a payload Markdown-expressible: `<sup>[1]</sup>` is
 /// inline HTML, but the `[1]` it becomes is not.
+fn is_task_checkbox(node: &markup5ever_rcdom::Node) -> bool {
+    use markup5ever_rcdom::NodeData;
+
+    let NodeData::Element { name, attrs, .. } = &node.data else {
+        return false;
+    };
+    if !name.local.as_ref().eq_ignore_ascii_case("input") {
+        return false;
+    }
+    let kind = attrs
+        .borrow()
+        .iter()
+        .find(|attr| attr.name.local.as_ref() == "type")
+        .map(|attr| attr.value.to_ascii_lowercase());
+    if kind.as_deref() != Some("checkbox") {
+        return false;
+    }
+    // Nearest element ancestor must be the list item's content chain; a
+    // checkbox elsewhere is an interactive control.
+    let mut current = node.parent.take();
+    loop {
+        let Some(weak) = current else {
+            node.parent.set(None);
+            return false;
+        };
+        let Some(parent) = weak.upgrade() else {
+            node.parent.set(Some(weak));
+            return false;
+        };
+        if let NodeData::Element { name, .. } = &parent.data {
+            let tag = name.local.as_ref();
+            if tag.eq_ignore_ascii_case("li") {
+                node.parent.set(Some(std::rc::Rc::downgrade(&parent)));
+                return true;
+            }
+            if matches!(tag, "body" | "html") {
+                node.parent.set(Some(std::rc::Rc::downgrade(&parent)));
+                return false;
+            }
+        }
+        current = parent.parent.take();
+        parent.parent.set(current.clone());
+    }
+}
+
 pub fn lane_for_tree(root: &markup5ever_rcdom::Node, source: &str) -> Lane {
     use markup5ever_rcdom::NodeData;
 
@@ -127,7 +172,10 @@ pub fn lane_for_tree(root: &markup5ever_rcdom::Node, source: &str) -> Lane {
         if let NodeData::Element { name, .. } = &node.data {
             let local = name.local.as_ref();
             let synthetic = matches!(local, "html" | "head" | "body");
-            if authored_wrapper || !synthetic {
+            // A task checkbox is Markdown (`- [x]`, handled by `list_repair`),
+            // not an interactive widget. Counting it as executable made every
+            // pasted checklist a whole-document widget.
+            if !is_task_checkbox(node) && (authored_wrapper || !synthetic) {
                 if first.is_none() {
                     *first = Some(local.to_string());
                 }

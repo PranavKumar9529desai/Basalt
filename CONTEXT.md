@@ -290,6 +290,19 @@ terminal-flattened markdown on top of safe cleaning — quote bars → `> `,
 line-numbered runs → fenced code, cycled list markers → numbered, prose
 reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
 
+**widget carving**: Splitting a paste that would become one HTML widget into
+Markdown residue plus smaller **widget islands**. Runs in
+`basalt_paste::carve` only when the lane is `widgetAsset`; each island is a
+block container that holds a control/canvas/frame/custom element and no prose,
+replaced in the Markdown by a `U+E001<index>U+E001` sentinel. Nothing is carved
+when the response is only a card (whole-document widget stays) or when an island
+loads anything external. _Avoid_: HTML splitting, fragment extraction, widget
+chopping.
+
+**widget island**: One carved, self-contained HTML document written through the
+normal attachment policy and embedded as `![[file.html]]`; rendered by the HTML
+card. Distinct from a **widget asset**, which is the whole-paste fallback.
+
 ## Agent tooling (dev-only)
 
 **agent tool**: A named, schema-described capability the running app exposes to a

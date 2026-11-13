@@ -87,6 +87,9 @@ interface NormalizePasteResult {
   assets: { url: string; alt: string | null }[];
   warnings: string[];
   artifact?: PasteArtifactPayload | null;
+  /** Carved widget islands; the Markdown carries `U+E001<index>U+E001` at
+   *  each island's position (Rust `basalt_paste::carve`). */
+  islands?: PasteArtifactPayload[];
 }
 
 /**
@@ -94,6 +97,31 @@ interface NormalizePasteResult {
  * carries, so it is the join key between the paste and the written file.
  */
 const IMAGE_TARGET = /!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)/g;
+
+/** Rust's island sentinel — `U+E001 index U+E001` (the math rule already owns
+ *  `U+E000`, so the two cannot collide). */
+const ISLAND_SENTINEL = /\u{E001}(\d+)\u{E001}/gu;
+
+/**
+ * Swap each island sentinel for the embed of the file that was written for it.
+ * A failed write drops its sentinel: the island is gone, the text around it is
+ * not. Exported because the mapping is pure and worth a direct test.
+ */
+export function replaceIslandSentinels(
+  markdown: string,
+  paths: ReadonlyArray<string | null>,
+): { text: string; failed: number } {
+  let failed = 0;
+  const text = markdown.replace(ISLAND_SENTINEL, (_whole, digits: string) => {
+    const path = paths[Number(digits)];
+    if (!path) {
+      failed += 1;
+      return "";
+    }
+    return `![[${path}]]`;
+  });
+  return { text, failed };
+}
 
 /**
  * Every image target in `doc` whose URL now has a vault path, as CodeMirror
@@ -319,6 +347,46 @@ export function createNoteIO({
         });
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
+
+        // Carved islands land before the Markdown: the extension inserts the
+        // returned text in one dispatch, so each embed must already name the
+        // file that was written (unlike images, there is no later rewrite).
+        if (result.islands && result.islands.length > 0) {
+          const notePath =
+            useActiveNoteStore.getState().activeNote?.path ?? null;
+          const paths: (string | null)[] = [];
+          for (const island of result.islands) {
+            try {
+              const saved = await materializePasteArtifact(notePath, island);
+              paths.push(saved.path);
+            } catch (err) {
+              console.error("[noteIO] materialize_paste_artifact failed:", err);
+              paths.push(null);
+            }
+          }
+          const { text, failed } = replaceIslandSentinels(
+            result.markdown,
+            paths,
+          );
+          if (failed > 0) {
+            setStatus(
+              "Some widget islands could not be saved — the text around them was kept.",
+            );
+          }
+          recordPasteOutcome(token, {
+            lane: "markdown",
+            widgetUnsupported: false,
+          });
+          if (getPastePolicy?.()?.pasteMediaFetch !== false) {
+            void materializePastedAssets(
+              token,
+              result,
+              notePath,
+              at ?? Date.now(),
+            );
+          }
+          return text || null;
+        }
 
         // The asset lanes land as files: write the document, then embed it. A
         // failure keeps the converted Markdown rather than losing the paste.
