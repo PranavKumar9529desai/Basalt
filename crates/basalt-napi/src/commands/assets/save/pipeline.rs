@@ -8,13 +8,51 @@ use crate::commands::assets::{
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
 
+/// Largest external file a paste may import. A `file://` URI is chosen by
+/// whoever wrote the clipboard, so the read must be bounded: a char device such
+/// as `/dev/zero` never reaches EOF and would otherwise grow the allocation
+/// until the core dies.
+const MAX_EXTERNAL_BYTES: u64 = 256 * 1024 * 1024;
+
 /// Read an OS-delivered external file (`file://` URI or plain path) into a
 /// `(name, bytes)` pair for the shared save pipeline.
 pub(crate) fn read_external(source_path: &str) -> AppResult<(String, Vec<u8>)> {
+    use std::io::Read as _;
+
     let source = source_path.strip_prefix("file://").unwrap_or(source_path);
     let path = Path::new(source);
-    let data = std::fs::read(path)
+
+    // `is_file()` rejects directories, FIFOs and device nodes, which a plain
+    // `read` would happily follow.
+    let metadata = std::fs::metadata(path)
+        .map_err(|e| AppError::Io(format!("failed to inspect external file '{source}': {e}")))?;
+    if !metadata.is_file() {
+        return Err(AppError::Validation(format!(
+            "external paste is not a regular file: '{source}'"
+        )));
+    }
+    if metadata.len() > MAX_EXTERNAL_BYTES {
+        return Err(AppError::Validation(format!(
+            "external paste is larger than {} MiB: '{source}'",
+            MAX_EXTERNAL_BYTES / (1024 * 1024)
+        )));
+    }
+
+    // Read through a cap as well: `metadata().len()` is advisory for files that
+    // grow while being read.
+    let file = std::fs::File::open(path)
+        .map_err(|e| AppError::Io(format!("failed to open external file '{source}': {e}")))?;
+    let mut data = Vec::with_capacity(metadata.len().min(MAX_EXTERNAL_BYTES) as usize);
+    file.take(MAX_EXTERNAL_BYTES + 1)
+        .read_to_end(&mut data)
         .map_err(|e| AppError::Io(format!("failed to read external file '{source}': {e}")))?;
+    if data.len() as u64 > MAX_EXTERNAL_BYTES {
+        return Err(AppError::Validation(format!(
+            "external paste grew past {} MiB while reading: '{source}'",
+            MAX_EXTERNAL_BYTES / (1024 * 1024)
+        )));
+    }
+
     let name = path
         .file_name()
         .and_then(|s| s.to_str())
@@ -131,4 +169,38 @@ pub(crate) fn save_attachment_impl(
         path,
         name: final_name,
     })
+}
+
+#[cfg(test)]
+mod read_external_tests {
+    use super::read_external;
+
+    #[test]
+    fn reads_a_regular_file() {
+        let dir = std::env::temp_dir().join("basalt-read-external");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("note.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let (name, bytes) = read_external(file.to_str().unwrap()).unwrap();
+        assert_eq!(name, "note.txt");
+        assert_eq!(bytes, b"hello");
+    }
+
+    #[test]
+    fn rejects_a_directory() {
+        let dir = std::env::temp_dir().join("basalt-read-external-dir");
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert!(read_external(dir.to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn rejects_a_character_device() {
+        // The clipboard can name any path; a device node never reaches EOF, so
+        // this must fail before a read starts.
+        if std::path::Path::new("/dev/zero").exists() {
+            assert!(read_external("/dev/zero").is_err());
+        }
+    }
 }

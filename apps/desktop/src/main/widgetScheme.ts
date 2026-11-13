@@ -141,9 +141,16 @@ export function setupWidgetProtocol(
       if (!stats.isFile()) return notFound(request.url, 'widget is no longer a regular file');
       if (stats.size > MAX_WIDGET_BYTES) return notFound(request.url, 'widget grew past the cap');
 
+      // Re-confine at serve time: a parent directory inside the vault can be
+      // replaced by a symlink after minting, and `lstat` only sees the leaf.
+      const canonical = await fs.promises.realpath(target).catch(() => null);
+      if (!canonical || !canonical.startsWith(entry.vaultRoot + path.sep)) {
+        return notFound(request.url, 'widget escaped the vault');
+      }
+
       // Stream rather than buffer: `net.fetch` is the same path the `asset://`
       // handler uses for file URLs, and a widget is up to 5 MiB of user bytes.
-      const upstream = await net.fetch(pathToFileURL(target).toString());
+      const upstream = await net.fetch(pathToFileURL(canonical).toString());
       if (!upstream.ok || !upstream.body) return notFound(request.url, 'widget read failed');
 
       return new Response(upstream.body, {

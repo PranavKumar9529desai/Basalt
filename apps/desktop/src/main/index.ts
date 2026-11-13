@@ -76,7 +76,28 @@ async function loadRendererBundle(win: BrowserWindow, indexPath: string): Promis
   try {
     await win.loadURL(APP_INDEX_URL);
   } catch (err) {
-    console.error('[Renderer] app:// load failed, falling back to file://', err);
+    console.error('[Renderer] app:// load failed', err);
+    // A packaged build must never fall back to `file://`: that page cannot
+    // carry response headers, so every CSP directive becomes inert while the
+    // preload bridge stays live. Fail visibly instead, and keep the relaxed
+    // fallback for dev only, where the policy is already permissive.
+    if (app.isPackaged) {
+      const detail = [
+        'Basalt could not load its UI.',
+        `URL: ${APP_INDEX_URL}`,
+        `Error: ${String(err)}`,
+        `app.getAppPath(): ${app.getAppPath()}`,
+      ].join('\n');
+      await win.loadURL(
+        'data:text/html;charset=utf-8,' +
+          encodeURIComponent(
+            '<body style="font:14px monospace;background:#111;color:#eee;padding:24px;white-space:pre-wrap">' +
+              detail +
+              '</body>',
+          ),
+      );
+      return;
+    }
     await win.loadFile(indexPath);
   }
 }

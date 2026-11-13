@@ -126,7 +126,13 @@ export function devServerUrl(): string {
 export function applyDevCsp(target: Session, devUrl: string): void {
   const devOrigin = new URL(devUrl).origin;
   target.webRequest.onHeadersReceived((details, callback) => {
-    if (!details.url.startsWith(devOrigin)) {
+    let requestOrigin: string | null = null;
+    try {
+      requestOrigin = new URL(details.url).origin;
+    } catch {
+      requestOrigin = null;
+    }
+    if (requestOrigin !== devOrigin) {
       callback({});
       return;
     }

@@ -156,7 +156,19 @@ export function setupAppProtocol(rendererRoot: string): void {
 }
 
 export function setupAssetProtocol(getVaultRoot: () => string | null): void {
-  protocol.handle('asset', (request) => {
+  // Markup is never served from this origin: an html asset is a widget, and a
+  // widget is only ever served over `widget://` with its own response CSP.
+  const MARKUP_EXTENSIONS = new Set(['.html', '.htm', '.xhtml']);
+  // An SVG is fine as an image (`<img>` ignores its script), but it is also a
+  // document if something frames it. Serve it with a policy that cannot run.
+  const SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'";
+
+  const deny = (requestUrl: string, reason: string, status = 404): Response => {
+    console.error(`[Protocol:asset] ${reason}: ${requestUrl}`);
+    return new Response(status === 403 ? 'Forbidden' : 'Asset not found', { status });
+  };
+
+  protocol.handle('asset', async (request) => {
     try {
       // `asset://localhost/<path>` — `localhost` is the required authority
       // sentinel for a standard scheme, not a host; the path is the file.
@@ -168,18 +180,41 @@ export function setupAssetProtocol(getVaultRoot: () => string | null): void {
         filePath = filePath.slice(1);
       }
 
+      const root = getVaultRoot();
+      if (!root) return deny(request.url, 'no active vault');
+
       // If relative, resolve against vault root
       if (!path.isAbsolute(filePath)) {
-        const root = getVaultRoot();
-        if (root) {
-          filePath = path.join(root, filePath);
-        }
+        filePath = path.join(root, filePath);
       }
 
-      const absoluteNormalized = path.resolve(filePath);
+      // Any script on the app origin can call this scheme, so it may only serve
+      // files inside the active vault — the containment check is the handler's
+      // job, not the caller's.
+      const canonicalRoot = await fs.promises.realpath(root).catch(() => null);
+      const canonicalFile = await fs.promises
+        .realpath(path.resolve(filePath))
+        .catch(() => null);
+      if (!canonicalRoot || !canonicalFile) return deny(request.url, 'unresolvable path');
+      if (
+        canonicalFile !== canonicalRoot &&
+        !canonicalFile.startsWith(canonicalRoot + path.sep)
+      ) {
+        return deny(request.url, 'path escapes the vault', 403);
+      }
+
+      const ext = path.extname(canonicalFile).toLowerCase();
+      if (MARKUP_EXTENSIONS.has(ext)) {
+        return deny(request.url, 'markup is served over widget://, not asset://', 403);
+      }
+
       // pathToFileURL encodes spaces/`#`/`?`; interpolating into `file://`
       // leaves them raw and net.fetch rejects or truncates the path.
-      return net.fetch(pathToFileURL(absoluteNormalized).toString());
+      const upstream = await net.fetch(pathToFileURL(canonicalFile).toString());
+      const headers = new Headers(upstream.headers);
+      headers.set('X-Content-Type-Options', 'nosniff');
+      if (ext === '.svg') headers.set('Content-Security-Policy', SVG_CSP);
+      return new Response(upstream.body, { status: upstream.status, headers });
     } catch (err) {
       console.error('[Protocol:asset] Failed to serve asset:', request.url, err);
       return new Response('Asset not found', { status: 404 });
