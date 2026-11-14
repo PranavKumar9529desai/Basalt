@@ -193,6 +193,39 @@ describe("embed selection", () => {
     expect(widget?.to).toBe(12);
     expect(findEmbedWidget(view.state, 6)).toBeNull();
   });
+
+  it("keeps the same <img> element when the selection changes", () => {
+    const view = mount("![[pic.png]]");
+    const node = view.dom.querySelector(".cm-embed-media");
+    expect(node).not.toBeNull();
+
+    press(view, "ArrowRight");
+    expect(selection(view)).not.toBeNull();
+
+    // Same element: rebuilding it would reload the image bytes. `selected`
+    // lives in `eq` and the class in `updateDOM` for exactly this.
+    expect(view.dom.querySelector(".cm-embed-media")).toBe(node);
+    expect(node!.classList.contains("is-embed-selected")).toBe(true);
+  });
+
+  it("selects the embed the caret is leaving when two abut", () => {
+    const view = mount("![[pic.png]]![[clip.mp4]]", 0);
+    press(view, "ArrowRight");
+    expect(selection(view)).toEqual({ from: 0, to: 12 });
+    press(view, "ArrowRight"); // exit to the shared boundary
+    expect(view.state.selection.main.head).toBe(12);
+    expect(selection(view)).toBeNull();
+
+    // ArrowLeft at the boundary selects the embed that ends there…
+    press(view, "ArrowLeft");
+    expect(selection(view)).toEqual({ from: 0, to: 12 });
+    press(view, "ArrowRight");
+    expect(selection(view)).toBeNull();
+
+    // …and ArrowRight selects the one that starts there.
+    press(view, "ArrowRight");
+    expect(selection(view)).toEqual({ from: 12, to: 25 });
+  });
 });
 
 describe("embed field editing", () => {

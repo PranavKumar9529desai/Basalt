@@ -212,8 +212,8 @@ function mediaKind(target: string): "image" | "audio" | "video" | "pdf" {
 }
 
 export class EmbedMediaWidget extends WidgetType {
-  /** Root element CM mounted for this widget, adopted across DOM reuse so
-   *  `resize()` can start from the width the user actually sees. */
+  /** Root element CM mounted for this widget, set in `toDOM` and `updateDOM`,
+   *  so `resize()` can start from the width the user actually sees. */
   private dom?: HTMLElement;
 
   constructor(
@@ -245,7 +245,6 @@ export class EmbedMediaWidget extends WidgetType {
     }
     this.from = other.from;
     this.to = other.to;
-    this.dom = other.dom;
     return true;
   }
 
@@ -276,11 +275,26 @@ export class EmbedMediaWidget extends WidgetType {
     if (mediaKind(this.target) !== "image") return;
     const openLightbox = view.state.facet(openImageLightboxFacet);
     if (!openLightbox) return;
+    const target = this.lightboxTarget(view);
+    // Not listed by the collector: open nothing rather than the first image in
+    // the note, which would show an unrelated picture.
+    if (target.index < 0) return;
+    openLightbox(target.images, target.index);
+  }
+
+  /** This embed's place in the note's image list, shared by the click and
+   *  keyboard open paths so they cannot disagree (`index: -1` = not listed). */
+  private lightboxTarget(view: EditorView): {
+    images: LightboxImageItem[];
+    index: number;
+  } {
     const images = collectDocumentImages(view);
-    const index = images.findIndex(
-      (item) => item.target === this.target || item.url === this.url,
-    );
-    openLightbox(images, Math.max(0, index));
+    return {
+      images,
+      index: images.findIndex(
+        (item) => item.target === this.target || item.url === this.url,
+      ),
+    };
   }
 
   /** `+`/`-`: rewrite the size suffix by `steps` × 25px. */
@@ -486,13 +500,11 @@ export class EmbedMediaWidget extends WidgetType {
           if (openLightbox) {
             e.preventDefault();
             e.stopPropagation();
-            const images = collectDocumentImages(view);
-            const initialIdx = images.findIndex(
-              (item) => item.target === this.target || item.url === this.url,
-            );
+            const target = this.lightboxTarget(view);
+            if (target.index < 0) return;
             openLightbox(
-              images,
-              Math.max(0, initialIdx),
+              target.images,
+              target.index,
               el.getBoundingClientRect(),
             );
           }

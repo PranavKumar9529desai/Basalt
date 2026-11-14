@@ -61,7 +61,7 @@ function enterOrExit(view: EditorView, forward: boolean): boolean {
     return true;
   }
 
-  const widget = findEmbedWidget(state, main.head);
+  const widget = findEmbedWidget(state, main.head, forward ? "from" : "to");
   if (!widget) return false;
   if ((forward ? widget.from : widget.to) !== main.head) return false;
   view.dispatch({

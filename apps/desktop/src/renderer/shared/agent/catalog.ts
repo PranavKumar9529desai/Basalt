@@ -252,7 +252,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "editor_move",
     description:
-      "Send one real keydown (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace, Delete) through the editor's keymap; returns the caret before and after, in text and pixels. An atomic run is crossed in one press. Never types text.",
+      "Send one real keydown (arrows, Home/End, Enter, Tab, Escape, Space, +/-/0, Backspace/Delete) through the editor keymap; returns the caret before and after. Command keys can rewrite the note. Use editor_select for a direct caret.",
     inputSchema: {
       type: "object",
       properties: {

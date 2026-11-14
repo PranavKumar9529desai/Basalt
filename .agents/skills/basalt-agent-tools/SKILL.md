@@ -128,7 +128,9 @@ Reading the payload:
   not there. Read the runtime fields (`widget`, `isReplace`) instead.
 - `editor_select`, `editor_move`, `preview_reflow`, `note_open` and
   `tab_activate` are mutating: `doctor` must report `mutate enabled`, and they
-  change the user's selection, focus, or open tabs.
+  change the user's selection, focus, or open tabs. `editor_move` can also
+  rewrite the note: Enter, Backspace/Delete and `+`/`=`/`-`/`0` run their
+  editor bindings, so point it at a note you may modify.
 
 ## This layer grows with the app
 
