@@ -1,5 +1,6 @@
 /**
- * Workspace-shape tools: `app_state`, `list_tabs`, `editor_state`.
+ * Workspace-shape tools: `app_state`, `list_tabs`, `tab_activate`, `note_open`,
+ * `editor_state`.
  *
  * They read the same stores the UI renders from, through the feature barrels —
  * no DOM, no reimplemented layout logic.
@@ -71,6 +72,41 @@ export function listTabs(args: { limit?: number }): unknown {
     for (const row of tabsOf(state, leaf)) rows.push({ leafId: leaf.id, ...row });
   }
   return clampList(rows, args.limit);
+}
+
+/**
+ * Open (or focus) the note at `path` through the same action the quick
+ * switcher uses, so `line` reveals and the tab bookkeeping are the app's own.
+ * Editor tools can only read a mounted view; this is how any vault note enters
+ * that state.
+ */
+export function noteOpen(args: { path: string; line?: number }): unknown {
+  const target = args.path.trim();
+  if (!target) throw new Error("note_open: `path` is required (vault-relative)");
+  const tabId = useTabsStore
+    .getState()
+    .openPinned({ path: target, line: args.line }, { activate: true });
+  return { path: target, tabId, line: args.line ?? null };
+}
+
+/**
+ * Activate the open tab for `path`, mounting a deferred editor on the way.
+ * Editor tools can only read a mounted view, so this is the first step of any
+ * live editor check that needs a note other than the one already active.
+ */
+export function tabActivate(args: { path: string }): unknown {
+  const target = args.path.trim();
+  if (!target) throw new Error("tab_activate: `path` is required (vault-relative)");
+  const state = useTabsStore.getState();
+  for (const leaf of collectLeaves(state.root)) {
+    const row = tabsOf(state, leaf).find((tab) => tab.path === target);
+    if (!row) continue;
+    state.activateTab(row.id);
+    return { path: row.path, tabId: row.id, paneId: leaf.id, deferred: row.deferred };
+  }
+  throw new Error(
+    `tab_activate: no open tab for ${target}. Use list_tabs (or search) to pick a path, then open it.`,
+  );
 }
 
 export function editorState(): unknown {

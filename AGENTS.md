@@ -278,6 +278,12 @@ Tailwind is allowed for layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-
   `agent:call <tool> '<json>'`. It reads the same stores the UI renders from and
   answers most state questions in one call, without DOM dumps or hand-written
   CDP scripts. Tools are dev/`VITE_BENCH=1` only.
+- **The layer grows with the app.** A verification that can only be answered by
+  eye, or by a throwaway CDP script, is a missing probe: add or extend the tool
+  in the same change, and update `scripts/agent/README.md` plus the
+  `basalt-agent-tools` skill — catalog, docs and skill are one contract. New
+  surfaces (leaf, render mode, editor behavior) should arrive with the probe
+  that proves them.
 
 ---
 

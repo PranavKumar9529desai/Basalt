@@ -33,12 +33,17 @@ ready (no app, no CDP, release build with no registry).
 
 ## Current tools
 
-`app_state`, `list_tabs`, `editor_state` (workspace/edit state),
-`read_note` (the app's cached copy + `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
-`palette_search` (command ids), `lens_state` and `lens_widgets` (editor recorder:
-update/measure counts, per-spec widget rebuild-vs-reuse). `agent:list` is
-authoritative; the README table is checked against the catalog by
-`bun run check:agent-docs`.
+`app_state`, `list_tabs`, `note_open`, `tab_activate`, `editor_state`
+(workspace shape and the active editor), `read_note` (the app's cached copy +
+`sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
+`palette_search` (command ids), `lens_state` and `lens_widgets` (editor
+recorder: update/measure counts, per-spec widget rebuild-vs-reuse),
+`preview_state` (the live-preview build: focus, counts, concealed ranges with
+text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
+layout geometry), `editor_select` (caret by line/column, focus/blur),
+`editor_move` (one real keypress, caret before/after in pixels).
+`agent:list` is authoritative; the README table is checked against the catalog
+by `bun run check:agent-docs`.
 
 For editor bugs, structure comes from `lens_*` and cost comes from
 `bun run agent:profile`. Do not reach for raw `Runtime.evaluate` or a DOM dump;
@@ -59,6 +64,79 @@ see the `editor-debugging` skill for the decision tree.
 - Tools hold no business logic: they call existing stores, commands and IPC.
   If a tool needs behaviour, put it in the feature and have the tool call it.
 
+## Verifying an editor change
+
+The loop, in order — each step names the fact it establishes:
+
+1. `tab_activate` the note under test. A deferred tab has no mounted editor, so
+   `preview_state` fails on it with "no editor view"; activating mounts it. If
+   the note is not open at all, `note_open` (with an optional `line`) opens it
+   through the quick switcher's action.
+2. `preview_state` — the baseline build. Read `overlaps` (must be `[]`) and the
+   `atomic` flag on every concealed row.
+3. `editor_select {"line": N, "column": C, "focus": true}` — place the caret on
+   the construct under test, in a focused editor.
+4. `preview_state` — the reveal: `cursor.marks` carries the reveal class
+   (`cm-live-block-mark`, `cm-live-inline-mark`), the concealed row for that
+   line is gone, `counts.concealed` drops by one.
+5. `editor_select` the same position with `"focus": false` — a blurred pane:
+   the same line is concealed again with the caret still on it.
+6. `preview_reflow` — the same caret, blurred vs focused, measured through
+   CodeMirror's own measure cycle. `reflowed: false` is the pass; `true` (or a
+   non-zero `contentHeightDelta` / `caretHeightDelta`) means the reveal changed
+   a height, which the user sees as the page jumping when focus moves.
+7. `editor_move` — the visual skip, with a real keydown through the keymap.
+   Park the caret next to a run that is concealed *at press time* (a blurred
+   pane, or a prefix that stays concealed with focus such as a callout code
+   line's `> `), then press toward it. One press must cross the whole run:
+   `|movedBy|` equals the hidden character count, and `sameRow` stays true. A
+   `movedBy` of 1 means the caret stopped inside invisible text.
+8. `editor_select` the caret back where you found it.
+
+Reading the payload:
+
+- `focus.built` is the focus the field built with; `focus.dom` is the DOM right
+  now. They differ for about one frame after a focus change — re-call instead of
+  concluding anything, and `focusNote` says so.
+- A concealed row's `text` is the document slice it hides, so `"# "`, `"**"`,
+  `"```js"` are self-explanatory.
+- `atomic: false` on a concealed row means cursor motion can land inside text
+  that has no geometry.
+- Non-empty `overlaps` means two replace decorations cover one range; CodeMirror
+  renders that as a broken line. It is always a bug — never ship around it.
+- `preview_reflow` compares `contentHeight` (CM's total content height, computed
+  from real layout) and the caret box in both states. It restores the focus
+  state it found, and refuses to report when the window itself cannot take
+  focus rather than inventing a "no reflow" verdict.
+- `editor_move` reports `handled: false` when the keymap did not consume the
+  event (no editor, or a key it does not bind). It dispatches on the content DOM
+  with `bubbles: false`, so app-wide shortcuts never run — this measures caret
+  motion, not commands. Steps 6 and 7 are the two checks that need the real
+  renderer: jsdom has no layout engine and no keymap-driven caret motion.
+
+### Gotchas this loop already paid for
+
+- Concealment is a widget-less `Decoration.replace`: **the DOM cannot show it**.
+  Do not verify it with `.cm-*` selectors, a `display: none` rule, or a DOM
+  dump — there is no class to query. Ask `preview_state`.
+- **Never classify CodeMirror decorations by `constructor.name`.** Vite's dep
+  pre-bundle renames `MarkDecoration` → `_MarkDecoration`, so a name-based check
+  silently reports every decoration as a replace and invents overlaps that are
+  not there. Read the runtime fields (`widget`, `isReplace`) instead.
+- `editor_select`, `editor_move`, `preview_reflow`, `note_open` and
+  `tab_activate` are mutating: `doctor` must report `mutate enabled`, and they
+  change the user's selection, focus, or open tabs.
+
+## This layer grows with the app
+
+The tools are the app's test instrument, and they age with it. A verification
+you can only answer by hand, or with a DOM dump, is a missing probe: add or
+extend the tool in the same change, then update the catalog,
+`scripts/agent/README.md`, and the loop above — they are one contract enforced
+by `bun run check:agent-docs`. New surfaces should arrive with the probe that
+proves them, so agent coverage keeps pace with the product instead of lagging
+behind it.
+
 ## Adding a tool
 
 1. Spec in `apps/desktop/src/renderer/shared/agent/catalog.ts` (≤240-char
@@ -67,3 +145,6 @@ see the `editor-debugging` skill for the decision tree.
 3. Row in `scripts/agent/README.md` with matching `runtime` and `mutating`;
    `check:agent-docs` (wired into `bun run lint`) fails until they agree.
    Mutating tools stay rejected until the app starts with `VITE_AGENT_MUTATE=1`.
+4. Vite reloads the renderer when the catalog changes, so `agent:list` should
+   show the new tool immediately. If the count is stale, reload the app window —
+   `install()` deliberately keeps the first registry handle.

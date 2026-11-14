@@ -22,10 +22,16 @@ work; if it names a red line, that line contains its own fix.
 |---|---|---|---|
 | `app_state` | renderer | no | workspace shape: panes, tabs, active note |
 | `list_tabs` | renderer | no | tab paths, view types, dirty and deferred flags |
+| `note_open` | renderer | yes | open a note by path (quick-switcher action), optional line |
+| `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |
 | `editor_state` | renderer | no | active editor: cursor, doc size, selection, dirty |
 | `read_note` | renderer | no | note bytes as lines, with `sha256` and `untrusted: true` |
 | `search` | renderer | no | find a note path by filename (Rust index) |
 | `palette_search` | renderer | no | find a command id by name, with availability |
+| `preview_state` | renderer | no | live-preview build: focus built vs dom, counts, concealed ranges, atomicity, overlaps |
+| `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |
+| `editor_move` | renderer | yes | one real arrow/Home/End keypress; caret before/after in text and pixels |
+| `editor_select` | renderer | yes | place the caret by line, focus/blur the editor (debug) |
 | `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, signals |
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
@@ -116,6 +122,17 @@ An idle capture prints `idle 100%`: interact with the app while it samples.
 Profiling perturbs timing: never compare a profiled window against a
 non-profiled one, and never quote profiler milliseconds as a benchmark number
 (the bench bins are for that).
+
+## This layer grows with the app
+
+The tools are Basalt's own test instrument, not a fixed API. A verification that
+can only be answered by eye — or by a throwaway CDP script — is a missing probe:
+add or extend the tool in the same change, then update this file and
+`.agents/skills/basalt-agent-tools/SKILL.md` (the `agent:list` catalog, this
+table, `check:agent-docs` and the skill's verification loop are one contract).
+Coverage is meant to track the product: a new leaf, render mode, or editor
+behavior should arrive with the probe that proves it, which is how the layer
+stays able to test anything in Basalt as Basalt grows.
 
 ## Do not
 

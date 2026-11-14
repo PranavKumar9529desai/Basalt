@@ -11,6 +11,8 @@ why these bugs take hours.
 | Question | Tool | What it cannot tell you |
 |---|---|---|
 | "Which widget re-renders / leaks DOM?" | `agent:call lens_widgets` | CPU cost |
+| "What did the preview emit for this line?" | `agent:call preview_state` | painted pixels |
+| "Is a marker concealed / atomic?" | `agent:call preview_state`, then `agent:call editor_select` to move the caret | DOM geometry |
 | "Did this keystroke rebuild everything?" | `agent:call lens_state` | why the walk ran |
 | "Which spec burns CPU?" | `bun run agent:profile --tool cpu` | which note range |
 | "Did a window add nodes/listeners?" | `--tool dom` | which widget |
@@ -20,6 +22,16 @@ why these bugs take hours.
 | "Bytes of this note in memory?" | Rust side (`VaultDb`, note-open trace) | V8 numbers — CDP cannot see it |
 
 ## Order of operations
+
+0. **Start from the decoration build when the question is "what renders".**
+   `agent:call preview_state` returns the live-preview build for the active (or
+   named) editor: focus built vs dom, decoration counts, every concealed range
+   with its document text and atomic flag, and any overlapping replaces.
+   `agent:call editor_select '{"line":N,"focus":true}'` moves the caret the way
+   a user would; `tab_activate` mounts a deferred tab first. A concealed range
+   is a widget-less replace, so the DOM has nothing to query — this is the only
+   honest source. The loop and its payload contract are in the
+   `basalt-agent-tools` skill.
 
 1. **Reproduce with the recorder armed.** Palette `dev:lens` (or the EditorLens
    dock), then reproduce, then read:

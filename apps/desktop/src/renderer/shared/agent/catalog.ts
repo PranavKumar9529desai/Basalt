@@ -65,6 +65,45 @@ const debugWrite = (): ToolAnnotations => ({
 
 export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
+    name: "note_open",
+    description:
+      "Open or focus the note at a vault-relative path, optionally revealing a 1-based line, through the quick switcher's own action. Returns the tab id. Use it when the note is not open at all; tab_activate only works on open tabs.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (from search).",
+        },
+        line: { type: "number", description: "1-based line to reveal on open." },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
+    name: "tab_activate",
+    description:
+      "Activate the open tab for a vault-relative path, mounting its editor if the tab was deferred. Returns the tab and pane ids. Use it before preview_state when the note you need is not the active tab.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (from list_tabs or search).",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
     name: "app_state",
     description:
       "Read the workspace shape: leaves, their tabs, active pane, active note, vault-wide tab count. Returns compact JSON, not DOM. Use before clicking anything; use list_tabs when you only need tabs.",
@@ -172,6 +211,92 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     annotations: readOnly(),
     runtime: "renderer",
     mutating: false,
+  },
+  {
+    name: "preview_state",
+    description:
+      "Read the active (or named) editor's live-preview build: focus built vs dom, render mode, counts, concealed ranges with text and atomicity, overlapping replaces. Read it before blaming the DOM. Use lens_state for per-frame cost, not this.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (default: active note).",
+        },
+        limit: { type: "number", description: "Max concealed rows (default 20)." },
+      },
+      additionalProperties: false,
+    },
+    annotations: readOnly(true),
+    runtime: "renderer",
+    mutating: false,
+  },
+  {
+    name: "preview_reflow",
+    description:
+      "Toggle blurred then focused with the caret where it is, and return content/scroll/caret geometry for both states. A height change means the reveal reflows. Restores the focus state it found.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (default: active note).",
+        },
+      },
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
+    name: "editor_move",
+    description:
+      "Send one real arrow/Home/End keydown through the editor's keymap; returns the caret before and after, in text and pixels. An atomic run is crossed in one press, so movedBy equals the hidden length. Moves the caret only; it cannot type.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (default: active note).",
+        },
+        key: {
+          type: "string",
+          description: "ArrowLeft | ArrowRight | ArrowUp | ArrowDown | Home | End.",
+        },
+        shift: { type: "boolean", description: "Hold shift (extend selection)." },
+      },
+      required: ["key"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
+    name: "editor_select",
+    description:
+      "Move the caret to a line/column in a note and optionally focus or blur its editor, then read preview_state to check the reveal. Debug action: it changes the user's selection. Focus reaches the preview field one frame later.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (default: active note).",
+        },
+        line: { type: "number", description: "1-based line number." },
+        column: { type: "number", description: "1-based column (default 1)." },
+        focus: {
+          type: "boolean",
+          description: "true focuses the editor, false blurs it; omit to leave focus alone.",
+        },
+      },
+      required: ["line"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
   },
   {
     name: "lens_arm",

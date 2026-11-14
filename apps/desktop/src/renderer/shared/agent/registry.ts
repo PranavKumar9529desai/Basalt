@@ -10,9 +10,15 @@ import {
   AGENT_TOOL_SENTINEL,
   type AgentToolSpec,
 } from "./catalog";
-import { appState, editorState, listTabs } from "./tools/workspace";
+import { appState, editorState, listTabs, noteOpen, tabActivate } from "./tools/workspace";
 import { paletteSearch, readNote, search } from "./tools/content";
 import { lensArm, lensState, lensWidgets } from "./tools/lens";
+import {
+  editorMove,
+  editorSelect,
+  previewReflow,
+  previewState,
+} from "./tools/preview";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -54,10 +60,45 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   app_state: () => appState(),
   list_tabs: (args) => listTabs({ limit: numberArg(args, "limit") }),
   editor_state: () => editorState(),
+  note_open: (args) => {
+    if (!stringArg(args, "path")) throw new Error("note_open requires a `path`");
+    return noteOpen({
+      path: stringArg(args, "path"),
+      line: numberArg(args, "line"),
+    });
+  },
+  tab_activate: (args) => {
+    // A missing path would match "" against every tab; reject instead.
+    if (!stringArg(args, "path")) throw new Error("tab_activate requires a `path`");
+    return tabActivate({ path: stringArg(args, "path") });
+  },
   read_note: (args) => readNote(readNoteArgs(args)),
   search: (args) => search({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
   lens_state: () => lensState(),
   lens_widgets: (args) => lensWidgets({ limit: numberArg(args, "limit") }),
+  preview_state: (args) =>
+    previewState({
+      path: stringArg(args, "path") || undefined,
+      limit: numberArg(args, "limit"),
+    }),
+  preview_reflow: (args) =>
+    previewReflow({ path: stringArg(args, "path") || undefined }),
+  editor_move: (args) =>
+    editorMove({
+      path: stringArg(args, "path") || undefined,
+      key: stringArg(args, "key"),
+      shift: typeof args.shift === "boolean" ? args.shift : undefined,
+    }),
+  editor_select: (args) => {
+    // No default line: a silent line 1 would move the caret somewhere unrelated.
+    if (typeof args.line !== "number") throw new Error("editor_select requires a numeric `line`");
+    return editorSelect({
+      path: stringArg(args, "path") || undefined,
+      line: args.line,
+      column: numberArg(args, "column"),
+      focus: typeof args.focus === "boolean" ? args.focus : undefined,
+    });
+  },
   palette_search: (args) =>
     paletteSearch({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
   lens_arm: (args) => {
