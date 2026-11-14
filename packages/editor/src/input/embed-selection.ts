@@ -1,7 +1,7 @@
 /**
  * Keyboard interaction for rendered embeds — Obsidian's image-selection model
- * (`entry.js:185885-185967`, manager `entry.js:107110-107520`), rebuilt on
- * Basalt's single live-preview decoration source.
+ * (app 1.14.4, `entry.js:185885-185967`; manager `entry.js:107110-107520`),
+ * rebuilt on Basalt's single live-preview decoration source.
  *
  * A rendered embed is an atomic replace, so the caret can only sit on its
  * edges. From an edge the user selects the embed; while selected, the bound
@@ -16,15 +16,11 @@
 import {
   EditorSelection,
   Prec,
-  type EditorState,
   type Extension,
 } from "@codemirror/state";
-import { EditorView, ViewPlugin, keymap } from "@codemirror/view";
-import { livePreviewField } from "../preview/live-preview";
+import { EditorView, keymap } from "@codemirror/view";
 import {
   EMBED_SELECTED_CLASS,
-  EMBED_SELECTED_EDITOR_CLASS,
-  isEmbedInteraction,
   type EmbedFieldId,
   type EmbedWidget,
 } from "./embed-contract";
@@ -37,46 +33,11 @@ import {
   type EmbedRawRange,
 } from "./embed-state";
 import { measureEmbedReserve, EMBED_RAW_SPACER_THEME } from "./embed-raw-spacer";
-
-/**
- * The embed replace widget at `pos`, or one whose span starts/ends there.
- * Scans the live-preview decoration set only — the same set the editor
- * renders from, so a found widget is always the one on screen.
- */
-export function findEmbedWidget(
-  state: EditorState,
-  pos: number,
-): EmbedWidget | null {
-  const build = state.field(livePreviewField, false);
-  if (!build) return null;
-  const length = state.doc.length;
-  if (pos < 0 || pos > length) return null;
-
-  let found: EmbedWidget | null = null;
-  build.decorations.between(
-    Math.max(0, pos - 1),
-    Math.min(length, pos + 1),
-    (from, to, decoration) => {
-      if (from !== pos && to !== pos) return;
-      const widget = decoration.spec?.widget;
-      if (isEmbedInteraction(widget)) found = widget;
-    },
-  );
-  return found;
-}
-
-/** The selected embed, resolved against the current decorations so a stale
- *  range (or a rebuilt widget) can never act on the wrong span. */
-function selectedEmbed(state: EditorState): EmbedWidget | null {
-  const selection = state.field(embedSelectionField, false);
-  if (!selection) return null;
-  const widget = findEmbedWidget(state, selection.from);
-  if (!widget) return null;
-  if (widget.from !== selection.from && widget.to !== selection.from) {
-    return null;
-  }
-  return widget;
-}
+import { findEmbedWidget, selectedEmbed } from "./embed-lookup";
+import {
+  embedSelectionHighlight,
+  EMBED_SELECTION_THEME,
+} from "./embed-selection-highlight";
 
 /** ArrowRight selects the embed at the caret's start edge and exits a
  *  selected one to its end edge; ArrowLeft mirrors. Never moves the caret
@@ -304,46 +265,6 @@ const embedKeymap = Prec.highest(
     { key: "0", run: resetSelectedSize },
   ]),
 );
-
-/** Selection ring + caret suppression. Widget-level class comes from the
- *  widget's own `toDOM`/`updateDOM`; this only marks the editor root. */
-const EMBED_SELECTION_THEME = EditorView.baseTheme({
-  [`.${EMBED_SELECTED_CLASS}`]: {
-    outline: "2px solid var(--sat-accent-primary)",
-    outlineOffset: "2px",
-  },
-  [`.${EMBED_SELECTED_EDITOR_CLASS} .cm-cursorLayer`]: {
-    display: "none",
-  },
-  [`.${EMBED_SELECTED_EDITOR_CLASS} .cm-content`]: {
-    caretColor: "transparent",
-  },
-});
-
-class EmbedSelectionHighlight {
-  private on = false;
-
-  constructor(private readonly view: EditorView) {
-    this.sync();
-  }
-
-  update(): void {
-    this.sync();
-  }
-
-  destroy(): void {
-    this.view.dom.classList.remove(EMBED_SELECTED_EDITOR_CLASS);
-  }
-
-  private sync(): void {
-    const on = !!selectedEmbed(this.view.state);
-    if (on === this.on) return;
-    this.on = on;
-    this.view.dom.classList.toggle(EMBED_SELECTED_EDITOR_CLASS, on);
-  }
-}
-
-const embedSelectionHighlight = ViewPlugin.fromClass(EmbedSelectionHighlight);
 
 /** The editor-root class only changes on selection transitions; the per-widget
  *  class is painted by the widget itself. */

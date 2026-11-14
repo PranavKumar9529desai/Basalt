@@ -176,15 +176,10 @@ export function handleEmbedNode(
     collector.addReplace(
       embed.from,
       embed.to,
-      buildEmbedWidget(
-        url,
-        embed.target,
-        embed.from,
-        embed.to,
-        true,
-        { width: embed.width, height: embed.height, alt: embed.alt },
-        isEmbedSelected(ctx.state, embed.from, embed.to),
-      ),
+      buildEmbedWidget(url, embed.target, embed.from, embed.to, {
+        dimensions: { width: embed.width, height: embed.height, alt: embed.alt },
+        selected: isEmbedSelected(ctx.state, embed.from, embed.to),
+      }),
       false,
       // A rendered embed is an atom for cursor motion; the keyboard layer
       // selects it from the boundary, and raw reveal removes the range.
@@ -265,15 +260,10 @@ export function handleMarkdownImageNode(
     collector.addReplace(
       node.from,
       node.to,
-      buildEmbedWidget(
-        url,
-        target,
-        node.from,
-        node.to,
-        true,
+      buildEmbedWidget(url, target, node.from, node.to, {
         dimensions,
-        isEmbedSelected(ctx.state, node.from, node.to),
-      ),
+        selected: isEmbedSelected(ctx.state, node.from, node.to),
+      }),
       false,
       true,
     );

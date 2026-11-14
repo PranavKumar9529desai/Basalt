@@ -101,6 +101,19 @@ export function embedFieldRanges(text: string, base: number): EmbedField[] {
 }
 
 /**
+ * The source segments of the embed a widget stands for. Shared by every
+ * widget's `fields()`, so the span-anchored slice happens in one place.
+ */
+export function embedFieldsFor(
+  state: EditorState,
+  from?: number,
+  to?: number,
+): EmbedField[] {
+  if (from === undefined || to === undefined || from >= to) return [];
+  return embedFieldRanges(state.doc.sliceString(from, to), from);
+}
+
+/**
  * Where a field that the syntax does not carry yet would start: typing there
  * appends the segment (`|alias`, `|300`, or the alt text) without a rewrite.
  * Used when Enter/Tab asks for a missing field.

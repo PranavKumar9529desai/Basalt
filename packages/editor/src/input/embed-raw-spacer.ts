@@ -1,7 +1,7 @@
 /**
  * Raw-reveal height reservation — the box a rendered embed occupied, held
  * open while its source is on screen so revealing it does not shift the page
- * (Obsidian's `reservedHeight` / `textRowHeight`, `entry.js:107443-107462`,
+ * (Obsidian 1.14.4 `reservedHeight`/`textRowHeight`, `entry.js:107443-107462`;
  * spacer rendering `entry.js:185018-185032`).
  *
  * Two shapes: a whole-line embed gets a block gap at the line end (the raw

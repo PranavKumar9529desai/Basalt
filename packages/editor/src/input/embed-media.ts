@@ -18,7 +18,7 @@ import {
 import { basename } from "@workspace/utils";
 import {
   classifyMediaExtension,
-  embedFieldRanges,
+  embedFieldsFor,
   extensionOf,
   MARKDOWN_IMAGE_RE,
   parseEmbedDimensions,
@@ -188,16 +188,6 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
   },
 });
 
-/** `fields()` for any embed widget: parse the span the widget stands for. */
-function embedFieldsFor(
-  state: EditorState,
-  from?: number,
-  to?: number,
-): EmbedField[] {
-  if (from === undefined || to === undefined || from >= to) return [];
-  return embedFieldRanges(state.doc.sliceString(from, to), from);
-}
-
 /**
  * True for a widget asset. `.html` is the one format the note renders as a
  * card and the leaf renders only through `widget://`: `resolveAsset` refuses
@@ -295,30 +285,33 @@ export class EmbedMediaWidget extends WidgetType {
 
   /** `+`/`-`: rewrite the size suffix by `steps` × 25px. */
   resize(view: EditorView, steps: number): boolean {
-    const span = this.span();
-    if (!span) return false;
-    const currentText = view.state.doc.sliceString(span.from, span.to);
-    const nextWidth = Math.max(
-      EMBED_MIN_WIDTH,
-      Math.round(this.currentWidth() + EMBED_RESIZE_STEP * steps),
+    return this.rewriteSource(view, (text) =>
+      updateEmbedSyntaxWithWidth(
+        text,
+        Math.max(
+          EMBED_MIN_WIDTH,
+          Math.round(this.currentWidth() + EMBED_RESIZE_STEP * steps),
+        ),
+      ),
     );
-    const updated = updateEmbedSyntaxWithWidth(currentText, nextWidth);
-    if (updated === currentText) return false;
-    view.dispatch({
-      changes: { from: span.from, to: span.to, insert: updated },
-      userEvent: "resize.media",
-      effects: EditorView.scrollIntoView(span.from, { y: "nearest" }),
-    });
-    return true;
   }
 
   /** `0`: drop the size suffix, restoring the natural size. */
   resetSize(view: EditorView): boolean {
+    return this.rewriteSource(view, resetEmbedSyntaxWidth);
+  }
+
+  /** Replace the embed's whole source span with its rewritten form. The write
+   *  path is shared by every size verb, so they cannot drift apart. */
+  private rewriteSource(
+    view: EditorView,
+    rewrite: (text: string) => string,
+  ): boolean {
     const span = this.span();
     if (!span) return false;
-    const currentText = view.state.doc.sliceString(span.from, span.to);
-    const updated = resetEmbedSyntaxWidth(currentText);
-    if (updated === currentText) return false;
+    const current = view.state.doc.sliceString(span.from, span.to);
+    const updated = rewrite(current);
+    if (updated === current) return false;
     view.dispatch({
       changes: { from: span.from, to: span.to, insert: updated },
       userEvent: "resize.media",
@@ -544,7 +537,10 @@ export class EmbedMediaWidget extends WidgetType {
 
             const onPointerMove = (moveEv: PointerEvent) => {
               const delta = moveEv.clientX - startX;
-              currentWidth = Math.max(48, Math.round(startWidth + delta));
+              currentWidth = Math.max(
+                EMBED_MIN_WIDTH,
+                Math.round(startWidth + delta),
+              );
               wrapper.style.width = `${currentWidth}px`;
               el.setAttribute("width", String(currentWidth));
               wrapper.style.aspectRatio = String(aspectRatio);
@@ -713,6 +709,16 @@ export class EmbedHtmlCardWidget extends WidgetType {
   }
 }
 
+/** Surface options for `buildEmbedWidget`: the three flags a caller varies,
+ *  named so a bare `true` at a call site cannot land in the wrong slot. */
+export interface EmbedWidgetInit {
+  /** Live preview (true, default) vs the reading-mode plugin (false): the
+   *  live surface adds the raw-source toggle and the drag handle. */
+  isLive?: boolean;
+  dimensions?: EmbedDimensions;
+  selected?: boolean;
+}
+
 /**
  * Build the real-media widget for a resolved embed. Shared by the reading-mode
  * plugin (below) and the live-preview walk (`preview/embeds.ts`) so both
@@ -723,11 +729,17 @@ export function buildEmbedWidget(
   target: string,
   from?: number,
   to?: number,
-  isLive: boolean = true,
-  dimensions?: EmbedDimensions,
-  selected: boolean = false,
+  init: EmbedWidgetInit = {},
 ): WidgetType {
-  return new EmbedMediaWidget(url, target, from, to, isLive, dimensions, selected);
+  return new EmbedMediaWidget(
+    url,
+    target,
+    from,
+    to,
+    init.isLive ?? true,
+    init.dimensions,
+    init.selected ?? false,
+  );
 }
 
 /** Update markdown embed syntax (`![[img|...]]` or `![alt](url)`) with a new width. */

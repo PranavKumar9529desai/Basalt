@@ -12,7 +12,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import type { EditorState } from "@codemirror/state";
 import {
-  embedFieldRanges,
+  embedFieldsFor,
   type EmbedDimensions,
 } from "../input/embed-utils";
 import {
@@ -120,8 +120,7 @@ export class RemoteImageChipWidget extends WidgetType {
   /** The markdown image's alt (alias/size) and URL segments; the chip exposes
    *  them so Enter/Tab can edit the source before the image is materialized. */
   fields(state: EditorState): EmbedField[] {
-    if (this.from >= this.to) return [];
-    return embedFieldRanges(state.doc.sliceString(this.from, this.to), this.from);
+    return embedFieldsFor(state, this.from, this.to);
   }
 
   toDOM(view: EditorView): HTMLElement {

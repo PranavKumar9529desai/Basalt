@@ -290,7 +290,10 @@ export async function editorMove(args: {
   const { path, view } = requireView("editor_move", args.path);
   const before = await caretSnapshot(view);
   const event = new KeyboardEvent("keydown", {
-    key: args.key,
+    // `keymap` normalizes the binding name "Space" to the DOM's `" "`; the
+    // probe must carry the same value a real keydown does, or it matches
+    // nothing.
+    key: args.key === "Space" ? " " : args.key,
     shiftKey: args.shift === true,
     bubbles: false,
     cancelable: true,

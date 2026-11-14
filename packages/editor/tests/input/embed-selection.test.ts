@@ -17,7 +17,7 @@ import {
   embedRawModeField,
   embedSelectionField,
 } from "../../src/input/embed-state";
-import { findEmbedWidget } from "../../src/input/embed-selection";
+import { findEmbedWidget } from "../../src/input/embed-lookup";
 import { embedRawSpacer } from "../../src/input/embed-raw-spacer";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import { dumpDecorations } from "../_helpers/dump-decos";
@@ -404,6 +404,22 @@ describe("raw reveal height reservation", () => {
     expect(spacer!.block).toBe(false);
     expect(spacer!.at).toBe(2);
     expect(spacer!.widget.estimatedHeight).toBeGreaterThan(0);
+  });
+
+  it("keeps the reserved height across edits inside the revealed span", () => {
+    const view = mount("![[pic.png]]", 0);
+    selectAt(view, 0);
+    press(view, "Enter");
+    const before = view.state.field(embedRawModeField)!;
+
+    // The reservation is a property of the reveal, not of the text: typing in
+    // the URL must not drop the spacer and collapse the page mid-edit.
+    view.dispatch({ changes: { from: before.from + 3, insert: "x" } });
+
+    const after = view.state.field(embedRawModeField)!;
+    expect(after.reservedHeight).toBe(before.reservedHeight);
+    expect(after.textRowHeight).toBe(before.textRowHeight);
+    expect(embedRawSpacer(view.state)).not.toBeNull();
   });
 });
 

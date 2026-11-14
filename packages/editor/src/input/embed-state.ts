@@ -32,12 +32,14 @@ export const embedRawModeField = StateField.define<EmbedRawRange | null>({
 
     if (!current) return null;
 
-    // Map positions across document changes
+    // Map positions across document changes. The reserved height is a property
+    // of the reveal, not the text: keep it, or the spacer vanishes on the
+    // first keystroke and the page collapses mid-edit.
     if (tr.docChanged) {
       const from = tr.changes.mapPos(current.from, -1);
       const to = tr.changes.mapPos(current.to, 1);
       if (from >= to) return null;
-      current = { from, to };
+      current = { ...current, from, to };
     }
 
     // Auto-clear when cursor/selection moves completely outside the embed span

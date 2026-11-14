@@ -110,8 +110,11 @@ Reading the payload:
   focus rather than inventing a "no reflow" verdict.
 - `editor_move` reports `handled: false` when the keymap did not consume the
   event (no editor, or a key it does not bind). It dispatches on the content DOM
-  with `bubbles: false`, so app-wide shortcuts never run — this measures caret
-  motion, not commands. Steps 6 and 7 are the two checks that need the real
+  with `bubbles: false`, so app-wide shortcuts never run — only the editor's own
+  keymap does. Command keys (Enter, Tab, Escape, Space, `+`/`=`/`-`/`0`,
+  Backspace, Delete) therefore run their editor bindings: the tool can rewrite
+  the note (resize, delete) as well as move the caret, which is why it is
+  mutating. Steps 6 and 7 are the two checks that need the real
   renderer: jsdom has no layout engine and no keymap-driven caret motion.
 
 ### Gotchas this loop already paid for
