@@ -30,7 +30,7 @@ work; if it names a red line, that line contains its own fix.
 | `palette_search` | renderer | no | find a command id by name, with availability |
 | `preview_state` | renderer | no | live-preview build: focus built vs dom, counts, concealed ranges, atomicity, overlaps |
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |
-| `editor_move` | renderer | yes | one real arrow/Home/End keypress; caret before/after in text and pixels |
+| `editor_move` | renderer | yes | one real keypress (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace/Delete); caret before/after in text and pixels |
 | `editor_select` | renderer | yes | place the caret by line, focus/blur the editor (debug) |
 | `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, signals |
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |

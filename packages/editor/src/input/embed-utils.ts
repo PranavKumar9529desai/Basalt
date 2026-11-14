@@ -2,6 +2,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { EditorView } from "@codemirror/view";
+import type { EmbedField } from "./embed-contract";
 
 // Media classification is shared primitives — the authoritative copies live
 // in @workspace/ui (beside extensionOf, which they are always paired with).
@@ -19,6 +20,95 @@ export interface EmbedScanResult extends EmbedDimensions {
   from: number;
   to: number;
   target: string;
+}
+
+/** The ONE markdown-image grammar: `![alt](url "title")`, with an optional
+ *  size suffix inside the alt (`![alt|300](url)`). Every caller that needs to
+ *  dissect an image span matches this instead of restating the pattern. */
+export const MARKDOWN_IMAGE_RE =
+  /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/;
+
+/** The whole `![[…]]` embed span (greedy so a `]]`-bearing suffix cannot
+ *  shorten the match). */
+const WIKILINK_EMBED_SPAN_RE = /^!\[\[([\s\S]*)\]\]$/;
+
+const WIKILINK_PREFIX_LEN = 3;
+const MARKDOWN_PREFIX_LEN = 2;
+
+/** The fields a `<suffix>` carries: an alias and/or a trailing size segment,
+ *  split by the same dimension rule the renderer uses. */
+function suffixFields(suffix: string, suffixStart: number): EmbedField[] {
+  if (!suffix) return [];
+  const dimensions = parseEmbedDimensions(suffix);
+  if (dimensions.width === undefined) {
+    return [{ id: "alias", from: suffixStart, to: suffixStart + suffix.length }];
+  }
+  const lastPipe = suffix.lastIndexOf("|");
+  const fields: EmbedField[] = [];
+  if (lastPipe > 0) {
+    fields.push({ id: "alias", from: suffixStart, to: suffixStart + lastPipe });
+  }
+  fields.push({
+    id: "width",
+    from: suffixStart + lastPipe + 1,
+    to: suffixStart + suffix.length,
+  });
+  return fields;
+}
+
+/**
+ * Source segments of one embed span, in document order. Single source of truth
+ * for "which characters does Enter/Tab select", shared by every widget's
+ * `fields()` and by the raw-mode field cycler.
+ *
+ * `![[target#sub|alias|300x200]]` → url `target#sub`, alias `alias`, width
+ * `300x200`. `![alt|300](url "title")` → alias `alt`, width `300`, url `url`
+ * (the title stays outside the url range so pasting a URL cannot destroy it).
+ */
+export function embedFieldRanges(text: string, base: number): EmbedField[] {
+  const wiki = text.match(WIKILINK_EMBED_SPAN_RE);
+  if (wiki) {
+    const inner = wiki[1];
+    const firstPipe = inner.indexOf("|");
+    const targetEnd = firstPipe === -1 ? inner.length : firstPipe;
+    const fields: EmbedField[] = [];
+    if (targetEnd > 0) {
+      fields.push({
+        id: "url",
+        from: base + WIKILINK_PREFIX_LEN,
+        to: base + WIKILINK_PREFIX_LEN + targetEnd,
+      });
+    }
+    if (firstPipe !== -1) {
+      const suffixStart = base + WIKILINK_PREFIX_LEN + firstPipe + 1;
+      fields.push(...suffixFields(inner.slice(firstPipe + 1), suffixStart));
+    }
+    return fields;
+  }
+
+  const markdown = text.match(MARKDOWN_IMAGE_RE);
+  if (markdown) {
+    const alt = markdown[1];
+    const url = markdown[2];
+    const altStart = base + MARKDOWN_PREFIX_LEN;
+    const fields = suffixFields(alt, altStart);
+    const urlFrom = altStart + alt.length + 2; // after `](`
+    fields.push({ id: "url", from: urlFrom, to: urlFrom + url.length });
+    return fields;
+  }
+
+  return [];
+}
+
+/**
+ * Where a field that the syntax does not carry yet would start: typing there
+ * appends the segment (`|alias`, `|300`, or the alt text) without a rewrite.
+ * Used when Enter/Tab asks for a missing field.
+ */
+export function embedFieldInsertPos(text: string, base: number): number {
+  if (WIKILINK_EMBED_SPAN_RE.test(text)) return base + text.length - 2;
+  const alias = embedFieldRanges(text, base).find((field) => field.id === "alias");
+  return alias ? alias.to : base + MARKDOWN_PREFIX_LEN;
 }
 
 /**

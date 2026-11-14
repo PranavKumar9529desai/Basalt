@@ -224,15 +224,26 @@ export interface EditorSelectPayload {
   focusNote?: string;
 }
 
-/** Keys this probe dispatches: caret motion only, never text input. */
-const MOVE_KEYS = new Set([
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "ArrowDown",
-  "Home",
-  "End",
-]);
+/** Keys this probe dispatches. Every one is a command key: it moves the caret,
+ *  changes the selection, or runs a bound edit — none inserts text. */
+const MOVE_KEYS: Record<string, true> = {
+  ArrowLeft: true,
+  ArrowRight: true,
+  ArrowUp: true,
+  ArrowDown: true,
+  Home: true,
+  End: true,
+  Enter: true,
+  Tab: true,
+  Escape: true,
+  Space: true,
+  Backspace: true,
+  Delete: true,
+  "+": true,
+  "=": true,
+  "-": true,
+  "0": true,
+};
 
 function caretSnapshot(view: EditorView): Promise<CaretSnapshot> {
   const { promise, resolve } = Promise.withResolvers<CaretSnapshot>();
@@ -259,7 +270,9 @@ function caretSnapshot(view: EditorView): Promise<CaretSnapshot> {
  * Dispatch one real keydown through the editor's keymap and report where the
  * caret was and went, in text and pixels. This is the only way to observe
  * atomic-range skipping: the keymap moves the caret, and a concealed run must
- * be crossed in one press (`|movedBy|` equals the run length).
+ * be crossed in one press (`|movedBy|` equals the run length). Command keys
+ * (Enter, Tab, Escape, Space, + = - 0, Backspace, Delete) run their bindings,
+ * so an embed's select → edit → resize path is observable too.
  *
  * The event is dispatched on the content DOM with `bubbles: false`, so app-wide
  * shortcuts never see it; only the editor's own keymap runs.
@@ -269,9 +282,9 @@ export async function editorMove(args: {
   key: string;
   shift?: boolean;
 }): Promise<EditorMovePayload> {
-  if (!MOVE_KEYS.has(args.key)) {
+  if (MOVE_KEYS[args.key] !== true) {
     throw new Error(
-      `editor_move: unsupported key "${args.key}"; use ${[...MOVE_KEYS].join(", ")}`,
+      `editor_move: unsupported key "${args.key}"; use ${Object.keys(MOVE_KEYS).join(", ")}`,
     );
   }
   const { path, view } = requireView("editor_move", args.path);

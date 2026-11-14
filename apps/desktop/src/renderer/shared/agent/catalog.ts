@@ -252,7 +252,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "editor_move",
     description:
-      "Send one real arrow/Home/End keydown through the editor's keymap; returns the caret before and after, in text and pixels. An atomic run is crossed in one press, so movedBy equals the hidden length. Moves the caret only; it cannot type.",
+      "Send one real keydown (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace, Delete) through the editor's keymap; returns the caret before and after, in text and pixels. An atomic run is crossed in one press. Never types text.",
     inputSchema: {
       type: "object",
       properties: {
@@ -262,7 +262,8 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
         },
         key: {
           type: "string",
-          description: "ArrowLeft | ArrowRight | ArrowUp | ArrowDown | Home | End.",
+          description:
+            "ArrowLeft | ArrowRight | ArrowUp | ArrowDown | Home | End | Enter | Tab | Escape | Space | Backspace | Delete | + | = | - | 0.",
         },
         shift: { type: "boolean", description: "Hold shift (extend selection)." },
       },

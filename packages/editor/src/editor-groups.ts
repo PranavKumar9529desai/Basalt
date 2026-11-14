@@ -45,6 +45,7 @@ import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
 import { EMBED_MEDIA_THEME } from "./input/embed-media";
+import { embedSelectionExtension } from "./input/embed-selection";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
 import { editorCapabilitiesExtension } from "./capabilities";
@@ -338,6 +339,11 @@ export function createEditorExtensionGroups(
         onComposerStep: config.onComposerStep,
         onComposerClose: config.onComposerClose,
       }),
+      // Embed keyboard interaction: selection, field editing, resize, delete.
+      // Edit mode only — reading mode has no source to edit. Its keymap is
+      // Prec.highest and declines unless an embed is selected, so it sits
+      // beside the typing keymaps without changing them.
+      embedSelectionExtension,
     ],
     livePreview: [
       LIVE_PREVIEW_THEME,

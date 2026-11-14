@@ -8,6 +8,7 @@ import {
   type PluginValue,
 } from "@codemirror/view";
 import { noteMeasure } from "../perf/lens/measures";
+import type { EditorState } from "@codemirror/state";
 import {
   openImageLightboxFacet,
   openLinkFacet,
@@ -17,14 +18,21 @@ import {
 import { basename } from "@workspace/utils";
 import {
   classifyMediaExtension,
+  embedFieldRanges,
   extensionOf,
+  MARKDOWN_IMAGE_RE,
   parseEmbedDimensions,
   scanEmbedWikiLinks,
   type EmbedDimensions,
 } from "./embed-utils";
 import { createEditorCapabilities } from "../capabilities";
 import { createCodeToggleButton } from "../block-widgets/code-toggle-button";
-import { isEmbedInRawMode, setEmbedRawMode } from "./embed-state";
+import {
+  isEmbedInRawMode,
+  setEmbedRawMode,
+} from "./embed-state";
+import { measureEmbedReserve } from "./embed-raw-spacer";
+import { EMBED_SELECTED_CLASS, type EmbedField } from "./embed-contract";
 import { createBoundedCache } from "../lib/cache";
 import { rebuildStats } from "../perf/rebuild-stats";
 
@@ -35,6 +43,15 @@ const HTML_CARD_CLASS = "cm-embed-html-card";
 
 /** Box for an image whose natural size has never been seen. */
 const EMBED_DEFAULT_IMAGE_HEIGHT = 200;
+
+/** Width a keyboard resize starts from when the source declares none. */
+const EMBED_DEFAULT_WIDTH = 300;
+
+/** Keyboard resize step, matching the drag path's pixel granularity. */
+const EMBED_RESIZE_STEP = 25;
+
+/** The drag path never writes below 48px; the keyboard path shares the floor. */
+const EMBED_MIN_WIDTH = 48;
 
 /** Natural pixel size per resolved URL, learned on first load. Basalt has no
  *  renderer-side image-metadata cache, so this is the only way to reserve an
@@ -171,6 +188,16 @@ const EMBED_MEDIA_THEME = EditorView.baseTheme({
   },
 });
 
+/** `fields()` for any embed widget: parse the span the widget stands for. */
+function embedFieldsFor(
+  state: EditorState,
+  from?: number,
+  to?: number,
+): EmbedField[] {
+  if (from === undefined || to === undefined || from >= to) return [];
+  return embedFieldRanges(state.doc.sliceString(from, to), from);
+}
+
 /**
  * True for a widget asset. `.html` is the one format the note renders as a
  * card and the leaf renders only through `widget://`: `resolveAsset` refuses
@@ -195,6 +222,10 @@ function mediaKind(target: string): "image" | "audio" | "video" | "pdf" {
 }
 
 export class EmbedMediaWidget extends WidgetType {
+  /** Root element CM mounted for this widget, adopted across DOM reuse so
+   *  `resize()` can start from the width the user actually sees. */
+  private dom?: HTMLElement;
+
   constructor(
     private readonly url: string,
     private readonly target: string,
@@ -202,6 +233,10 @@ export class EmbedMediaWidget extends WidgetType {
     public to?: number,
     private readonly isLive: boolean = true,
     public readonly dimensions?: EmbedDimensions,
+    /** Keyboard-selected state. Part of `eq` on purpose: a selection change
+     *  then reaches `updateDOM`, which toggles the class on the reused DOM
+     *  instead of rebuilding the `<img>` (a rebuild reloads the bytes). */
+    private readonly selected: boolean = false,
   ) {
     super();
   }
@@ -211,6 +246,7 @@ export class EmbedMediaWidget extends WidgetType {
       this.url !== other.url ||
       this.target !== other.target ||
       this.isLive !== other.isLive ||
+      this.selected !== other.selected ||
       this.dimensions?.width !== other.dimensions?.width ||
       this.dimensions?.height !== other.dimensions?.height ||
       this.dimensions?.alt !== other.dimensions?.alt
@@ -219,21 +255,90 @@ export class EmbedMediaWidget extends WidgetType {
     }
     this.from = other.from;
     this.to = other.to;
+    this.dom = other.dom;
     return true;
   }
 
   updateDOM(dom: HTMLElement, _view: EditorView): boolean {
+    // Identity first: the reuse pass may hand us another embed's DOM.
     if (
       dom.dataset.embedUrl !== this.url ||
       dom.dataset.embedTarget !== this.target
     ) {
       return false;
     }
+    this.dom = dom;
+    dom.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
     const img = dom.querySelector("img");
     if (img) {
       this.applyDimensions(dom, img);
     }
     return true;
+  }
+
+  /** Source segments Enter/Tab select (`url`, `alias`, `width`). */
+  fields(state: EditorState): EmbedField[] {
+    return embedFieldsFor(state, this.from, this.to);
+  }
+
+  /** Space on a selected image opens the same lightbox the click path does. */
+  open(view: EditorView): void {
+    if (mediaKind(this.target) !== "image") return;
+    const openLightbox = view.state.facet(openImageLightboxFacet);
+    if (!openLightbox) return;
+    const images = collectDocumentImages(view);
+    const index = images.findIndex(
+      (item) => item.target === this.target || item.url === this.url,
+    );
+    openLightbox(images, Math.max(0, index));
+  }
+
+  /** `+`/`-`: rewrite the size suffix by `steps` × 25px. */
+  resize(view: EditorView, steps: number): boolean {
+    const span = this.span();
+    if (!span) return false;
+    const currentText = view.state.doc.sliceString(span.from, span.to);
+    const nextWidth = Math.max(
+      EMBED_MIN_WIDTH,
+      Math.round(this.currentWidth() + EMBED_RESIZE_STEP * steps),
+    );
+    const updated = updateEmbedSyntaxWithWidth(currentText, nextWidth);
+    if (updated === currentText) return false;
+    view.dispatch({
+      changes: { from: span.from, to: span.to, insert: updated },
+      userEvent: "resize.media",
+      effects: EditorView.scrollIntoView(span.from, { y: "nearest" }),
+    });
+    return true;
+  }
+
+  /** `0`: drop the size suffix, restoring the natural size. */
+  resetSize(view: EditorView): boolean {
+    const span = this.span();
+    if (!span) return false;
+    const currentText = view.state.doc.sliceString(span.from, span.to);
+    const updated = resetEmbedSyntaxWidth(currentText);
+    if (updated === currentText) return false;
+    view.dispatch({
+      changes: { from: span.from, to: span.to, insert: updated },
+      userEvent: "resize.media",
+      effects: EditorView.scrollIntoView(span.from, { y: "nearest" }),
+    });
+    return true;
+  }
+
+  private span(): { from: number; to: number } | null {
+    const { from, to } = this;
+    if (from === undefined || to === undefined || from >= to) return null;
+    return { from, to };
+  }
+
+  /** Declared width wins; otherwise the rendered width (what the user sees is
+   *  what the next `+` grows from), then the drag path's 300px default. */
+  private currentWidth(): number {
+    if (this.dimensions?.width) return this.dimensions.width;
+    const img = this.dom?.querySelector("img");
+    return img?.offsetWidth || EMBED_DEFAULT_WIDTH;
   }
 
   private applyDimensions(wrapper: HTMLElement, img: HTMLImageElement): void {
@@ -314,6 +419,8 @@ export class EmbedMediaWidget extends WidgetType {
     wrapper.className = EMBED_MEDIA_CLASS;
     wrapper.dataset.embedUrl = this.url;
     wrapper.dataset.embedTarget = this.target;
+    wrapper.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
+    this.dom = wrapper;
 
     if (this.isLive && this.from !== undefined && this.to !== undefined) {
       const codeBtn = createCodeToggleButton(
@@ -322,7 +429,11 @@ export class EmbedMediaWidget extends WidgetType {
           const from = this.from ?? 0;
           const to = this.to ?? from;
           capabilities.dispatch({
-            effects: setEmbedRawMode.of({ from, to }),
+            effects: setEmbedRawMode.of({
+              from,
+              to,
+              ...measureEmbedReserve(view, from, to, this.estimatedHeight),
+            }),
             selection: { anchor: from },
           });
         },
@@ -614,8 +725,9 @@ export function buildEmbedWidget(
   to?: number,
   isLive: boolean = true,
   dimensions?: EmbedDimensions,
+  selected: boolean = false,
 ): WidgetType {
-  return new EmbedMediaWidget(url, target, from, to, isLive, dimensions);
+  return new EmbedMediaWidget(url, target, from, to, isLive, dimensions, selected);
 }
 
 /** Update markdown embed syntax (`![[img|...]]` or `![alt](url)`) with a new width. */
@@ -635,9 +747,7 @@ export function updateEmbedSyntaxWithWidth(
     return `![[${target}|${newWidth}]]`;
   }
 
-  const mdMatch = currentText.match(
-    /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/,
-  );
+  const mdMatch = currentText.match(MARKDOWN_IMAGE_RE);
   if (mdMatch) {
     const rawAlt = mdMatch[1];
     const target = mdMatch[2];
@@ -667,9 +777,7 @@ export function resetEmbedSyntaxWidth(currentText: string): string {
     return `![[${target}]]`;
   }
 
-  const mdMatch = currentText.match(
-    /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/,
-  );
+  const mdMatch = currentText.match(MARKDOWN_IMAGE_RE);
   if (mdMatch) {
     const rawAlt = mdMatch[1];
     const target = mdMatch[2];

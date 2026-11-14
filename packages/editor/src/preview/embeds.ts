@@ -7,6 +7,7 @@ import {
   classifyMediaExtension,
   embedTargetFromWikiLink,
   extensionOf,
+  MARKDOWN_IMAGE_RE,
   parseEmbedDimensions,
 } from "../input/embed-utils";
 import {
@@ -14,7 +15,8 @@ import {
   EmbedHtmlCardWidget,
   isHtmlWidgetTarget,
 } from "../input/embed-media";
-import { isEmbedInRawMode } from "../input/embed-state";
+import { embedRawSpacer } from "../input/embed-raw-spacer";
+import { isEmbedInRawMode, isEmbedSelected } from "../input/embed-state";
 import { resolveAssetFacet } from "../facets";
 import { RemoteImageChipWidget } from "./remote-image";
 import { rebuildStats } from "../perf/rebuild-stats";
@@ -107,6 +109,17 @@ class EmbedChipWidget extends WidgetType {
   }
 }
 
+/** Reserve the box a raw-revealed embed occupied, so the reveal does not
+ *  shift the page. Emitted from the raw branch of both embed handlers (the
+ *  widget that would normally hold the box is gone by then). */
+function emitRawSpacer(
+  ctx: DecorationContext,
+  collector: DecorationCollector,
+): void {
+  const spacer = embedRawSpacer(ctx.state);
+  if (spacer) collector.addPoint?.(spacer.at, spacer.widget, spacer.block);
+}
+
 /**
  * Handles a `WikiLink` node that is an embed (`![[target]]`): replaces the
  * whole span with real media in every caret state (ADR-027 part C — live
@@ -132,7 +145,10 @@ export function handleEmbedNode(
   if (ctx.state.facet(renderModeFacet) === "reading") return true;
 
   const inRawMode = isEmbedInRawMode(ctx.state, embed.from, embed.to);
-  if (inRawMode) return true;
+  if (inRawMode) {
+    emitRawSpacer(ctx, collector);
+    return true;
+  }
 
   if (isHtmlWidgetTarget(embed.target)) {
     // Cursor-aware reveal: raw source while the caret is on the embed's line,
@@ -160,11 +176,19 @@ export function handleEmbedNode(
     collector.addReplace(
       embed.from,
       embed.to,
-      buildEmbedWidget(url, embed.target, embed.from, embed.to, true, {
-        width: embed.width,
-        height: embed.height,
-        alt: embed.alt,
-      }),
+      buildEmbedWidget(
+        url,
+        embed.target,
+        embed.from,
+        embed.to,
+        true,
+        { width: embed.width, height: embed.height, alt: embed.alt },
+        isEmbedSelected(ctx.state, embed.from, embed.to),
+      ),
+      false,
+      // A rendered embed is an atom for cursor motion; the keyboard layer
+      // selects it from the boundary, and raw reveal removes the range.
+      true,
     );
     return true;
   }
@@ -193,15 +217,16 @@ export function handleMarkdownImageNode(
   if (node.type.name !== "Image") return false;
 
   const fullText = ctx.state.doc.sliceString(node.from, node.to);
-  const match = fullText.match(
-    /^!\[([\s\S]*?)\]\((\S+?)(?:\s+["']([\s\S]*?)["'])?\)$/,
-  );
+  const match = fullText.match(MARKDOWN_IMAGE_RE);
   if (!match) return false;
 
   if (ctx.state.facet(renderModeFacet) === "reading") return true;
 
   const inRawMode = isEmbedInRawMode(ctx.state, node.from, node.to);
-  if (inRawMode) return true;
+  if (inRawMode) {
+    emitRawSpacer(ctx, collector);
+    return true;
+  }
 
   const rawAlt = match[1];
   const target = match[2];
@@ -222,7 +247,12 @@ export function handleMarkdownImageNode(
         dimensions,
         node.from,
         node.to,
+        isEmbedSelected(ctx.state, node.from, node.to),
       ),
+      false,
+      // Selectable even before the bytes are local; the chip's Save action
+      // stays a pointer gesture.
+      true,
     );
     return true;
   }
@@ -235,7 +265,17 @@ export function handleMarkdownImageNode(
     collector.addReplace(
       node.from,
       node.to,
-      buildEmbedWidget(url, target, node.from, node.to, true, dimensions),
+      buildEmbedWidget(
+        url,
+        target,
+        node.from,
+        node.to,
+        true,
+        dimensions,
+        isEmbedSelected(ctx.state, node.from, node.to),
+      ),
+      false,
+      true,
     );
     return true;
   }

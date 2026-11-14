@@ -10,7 +10,15 @@
  * pure and the feature layer owns the fetch.
  */
 import { EditorView, WidgetType } from "@codemirror/view";
-import type { EmbedDimensions } from "../input/embed-utils";
+import type { EditorState } from "@codemirror/state";
+import {
+  embedFieldRanges,
+  type EmbedDimensions,
+} from "../input/embed-utils";
+import {
+  EMBED_SELECTED_CLASS,
+  type EmbedField,
+} from "../input/embed-contract";
 import { materializeRemoteImageFacet } from "../facets";
 
 /** Class applied to the remote-image chip. */
@@ -83,8 +91,9 @@ export class RemoteImageChipWidget extends WidgetType {
     private readonly url: string,
     private readonly alt: string,
     private readonly dimensions: EmbedDimensions,
-    private readonly from: number,
-    private readonly to: number,
+    public readonly from: number,
+    public readonly to: number,
+    private readonly selected: boolean = false,
   ) {
     super();
   }
@@ -94,15 +103,33 @@ export class RemoteImageChipWidget extends WidgetType {
     return (
       this.url === other.url &&
       this.alt === other.alt &&
+      this.selected === other.selected &&
       this.dimensions.width === other.dimensions.width &&
       this.dimensions.height === other.dimensions.height
     );
+  }
+
+  /** Keep selection styling on the reused DOM (the chip's Save action holds
+   *  in-flight state that a rebuild would drop). */
+  updateDOM(dom: HTMLElement): boolean {
+    if (dom.dataset.remoteUrl !== this.url) return false;
+    dom.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
+    return true;
+  }
+
+  /** The markdown image's alt (alias/size) and URL segments; the chip exposes
+   *  them so Enter/Tab can edit the source before the image is materialized. */
+  fields(state: EditorState): EmbedField[] {
+    if (this.from >= this.to) return [];
+    return embedFieldRanges(state.doc.sliceString(this.from, this.to), this.from);
   }
 
   toDOM(view: EditorView): HTMLElement {
     const host = remoteHost(this.url);
     const el = document.createElement("span");
     el.className = REMOTE_IMAGE_CLASS;
+    el.dataset.remoteUrl = this.url;
+    el.classList.toggle(EMBED_SELECTED_CLASS, this.selected);
     el.setAttribute("role", "button");
     el.tabIndex = 0;
     el.title = `${this.url} — remote images are not loaded in place`;
