@@ -6,6 +6,7 @@ import type { DecorationCollector, DecorationContext } from "./types";
 import { CALLOUT_ALIASES, CALLOUT_RE } from "./callout-data";
 import { CalloutHeaderWidget } from "./callout-header";
 import { isCalloutRaw } from "./callout-raw";
+import { foldOwnedFacet } from "./folds";
 
 /**
  * Callouts are line-decorated live-preview blocks, not a monolithic widget:
@@ -102,6 +103,30 @@ export function enclosingCallout(
   }
   return null;
 }
+
+/**
+ * A callout's header line owns its fold: the rendered `±` control is the
+ * callout's only fold affordance, so generic fold chrome (chevron, fold-all)
+ * skips this line. Body lines are not owned — their folds stay normal.
+ */
+export function calloutHeaderFoldOwned(
+  state: EditorState,
+  lineStart: number,
+  _lineEnd: number,
+): boolean {
+  const line = state.doc.lineAt(lineStart);
+  // Cheap reject: only a header carries the `[!type]` marker. A body line that
+  // happens to contain it resolves to a callout whose header is another line,
+  // so the tree lookup below runs for headers only.
+  if (!line.text.includes("[!")) return false;
+  // Resolve from the end of the line: a nested callout's blockquote starts
+  // after the outer `> ` marker, so the innermost node is the nested callout.
+  const info = enclosingCallout(state, Math.max(line.from, line.to - 1));
+  return info !== null && state.doc.lineAt(info.from).from === line.from;
+}
+
+/** Fold-chrome ownership for callout headers; see `calloutHeaderFoldOwned`. */
+export const calloutFoldOwnership = foldOwnedFacet.of(calloutHeaderFoldOwned);
 
 /** The nearest callout enclosing this node's *parent* (null at top level). */
 function parentCalloutOf(

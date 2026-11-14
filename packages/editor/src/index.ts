@@ -78,6 +78,7 @@ export { collectNoteOutline } from "./preview/outline";
 export type { NoteOutline } from "./preview/outline";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
 export type { FoldInfo } from "./preview/fold-state";
+export { foldAllTargets } from "./preview/folds";
 
 
 export { findActiveMarkdownEditor, activeNoteTitle } from "./lib/active-editor";

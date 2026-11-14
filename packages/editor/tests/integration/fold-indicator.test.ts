@@ -11,6 +11,7 @@ import {
 } from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
 import { foldIndicatorExtension } from "../../src/preview/fold-indicator";
+import { calloutFoldOwnership } from "../../src/preview/callouts";
 
 function makeView(doc: string) {
   const parent = document.createElement("div");
@@ -19,7 +20,12 @@ function makeView(doc: string) {
     parent,
     state: EditorState.create({
       doc,
-      extensions: [markdown(), codeFolding(), foldIndicatorExtension],
+      extensions: [
+        markdown(),
+        codeFolding(),
+        foldIndicatorExtension,
+        calloutFoldOwnership,
+      ],
     }),
   });
   return { view, parent };
@@ -77,5 +83,24 @@ describe("fold indicator", () => {
 
     view.destroy();
     parent.remove();
+  });
+
+  it("leaves callout header chrome to the callout but keeps body chevrons", () => {
+    const callout = makeView("> [!note] Title\n> - a\n>   - b\n>   - c");
+    const indicators = [
+      ...callout.view.dom.querySelectorAll<HTMLElement>(".cm-fold-indicator"),
+    ];
+    expect(indicators).toHaveLength(1);
+    const line = callout.view.state.doc.lineAt(
+      callout.view.posAtDOM(indicators[0]),
+    );
+    expect(line.number).toBe(2);
+    callout.view.destroy();
+    callout.parent.remove();
+
+    const quote = makeView("> quote\n> more");
+    expect(quote.view.dom.querySelector(".cm-fold-indicator")).not.toBeNull();
+    quote.view.destroy();
+    quote.parent.remove();
   });
 });

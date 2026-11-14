@@ -30,14 +30,10 @@ import {
 } from "@codemirror/search";
 import type { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
-import {
-  ensureSyntaxTree,
-  foldAll,
-  syntaxTree,
-  unfoldAll,
-} from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree, unfoldAll } from "@codemirror/language";
 import { openFind } from "@workspace/editor/find-commands";
 import {
+  foldAllTargets,
   HIGHLIGHT_COLORS,
   openComposerSession,
   TASK_INSERT_FLOW_ID,
@@ -638,7 +634,7 @@ const editorCommands: EditorCommandDef[] = [
     allowPreview: true,
     callback: () => {
       const view = getActiveView();
-      if (view) foldAll(view);
+      if (view) foldAllTargets(view);
     },
   },
   {

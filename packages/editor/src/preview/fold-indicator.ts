@@ -18,6 +18,13 @@ import {
   language,
   unfoldEffect,
 } from "@codemirror/language";
+import {
+  collectFoldTargets,
+  foldOwnedFacet,
+  foldProviderFacet,
+  foldsExtension,
+  isFoldOwned,
+} from "./folds";
 
 /**
  * Obsidian-style inline fold indicator.
@@ -93,14 +100,28 @@ function buildIndicators(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const state = view.state;
   const seen = new Set<number>();
+  const targets = collectFoldTargets(
+    state,
+    view.viewport.from,
+    view.viewport.to,
+  );
+  const targetByLine = new Map<number, { from: number; to: number }>();
+  for (const target of targets) {
+    const lineFrom = state.doc.lineAt(target.from).from;
+    if (!targetByLine.has(lineFrom)) targetByLine.set(lineFrom, target);
+  }
 
   for (const block of view.viewportLineBlocks) {
     const line = state.doc.lineAt(block.from);
     if (seen.has(line.from)) continue;
     seen.add(line.from);
 
+    // An owned line's fold control belongs to its widget (the callout `±`),
+    // even when the line is already folded by another path.
+    if (isFoldOwned(state, line.from, line.to)) continue;
+
     const foldedRange = firstFoldedRange(state, line.from, line.to);
-    const range = foldedRange ?? foldable(state, line.from, line.to);
+    const range = foldedRange ?? targetByLine.get(line.from) ?? null;
     if (!range) continue;
 
     const indent = /^\s*/.exec(line.text)?.[0].length ?? 0;
@@ -131,6 +152,10 @@ const foldIndicatorPlugin = ViewPlugin.fromClass(
         update.docChanged ||
         update.viewportChanged ||
         update.startState.facet(language) !== update.state.facet(language) ||
+        update.startState.facet(foldProviderFacet) !==
+          update.state.facet(foldProviderFacet) ||
+        update.startState.facet(foldOwnedFacet) !==
+          update.state.facet(foldOwnedFacet) ||
         foldedRanges(update.startState) !== foldedRanges(update.state)
       ) {
         this.decorations = buildIndicators(update.view);
@@ -166,6 +191,7 @@ const unfoldEditedRanges = EditorState.transactionFilter.of((tr) => {
 /** Fold chrome + safety. Add next to `codeFolding()` in shared extensions so
  *  both edit and reading modes get the same fold affordances. */
 export const foldIndicatorExtension = [
+  foldsExtension,
   foldIndicatorPlugin,
   EditorView.atomicRanges.of((view) => foldedRanges(view.state)),
   unfoldEditedRanges,

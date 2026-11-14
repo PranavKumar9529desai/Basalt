@@ -47,30 +47,31 @@ export class CalloutHeaderWidget extends WidgetType {
       this.title || canonical.charAt(0).toUpperCase() + canonical.slice(1);
     header.appendChild(titleSpan);
 
-    if (this.fold !== "") {
-      const foldBtn = document.createElement("span");
-      foldBtn.className = "cm-callout-fold";
-      foldBtn.textContent = this.fold === "+" ? "▾" : "▸";
-      foldBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!view) return;
-        const line = view.state.doc.lineAt(this.from);
-        const headerText = view.state.doc.sliceString(this.from, line.to);
-        const match = CALLOUT_RE.exec(headerText);
-        if (!match) return;
-        const nextFold = this.fold === "+" ? "-" : "+";
-        const nextHeader = headerText.replace(
-          CALLOUT_RE,
-          (_m: string, type: string, _fold: string, title?: string) =>
-            `> [!${type}]${nextFold}${title ? ` ${title}` : ""}`,
-        );
-        view.dispatch({
-          changes: { from: this.from, to: line.to, insert: nextHeader },
-        });
+    // A callout without a marker behaves as expanded (`+`). The control is the
+    // callout's only fold affordance, so it always exists.
+    const expanded = this.fold !== "-";
+    const foldBtn = document.createElement("span");
+    foldBtn.className = "cm-callout-fold";
+    foldBtn.textContent = expanded ? "▾" : "▸";
+    foldBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!view) return;
+      const line = view.state.doc.lineAt(this.from);
+      const headerText = view.state.doc.sliceString(this.from, line.to);
+      const match = CALLOUT_RE.exec(headerText);
+      if (!match) return;
+      const nextFold = expanded ? "-" : "+";
+      const nextHeader = headerText.replace(
+        CALLOUT_RE,
+        (_m: string, type: string, _fold: string, title?: string) =>
+          `> [!${type}]${nextFold}${title ? ` ${title}` : ""}`,
+      );
+      view.dispatch({
+        changes: { from: this.from, to: line.to, insert: nextHeader },
       });
-      header.appendChild(foldBtn);
-    }
+    });
+    header.appendChild(foldBtn);
 
     // Clicks outside the fold button drop the caret into the callout: the
     // header is a replaced line, so the browser cannot place it itself.

@@ -52,6 +52,7 @@ import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { foldIndicatorExtension } from "./preview/fold-indicator";
+import { calloutFoldOwnership } from "./preview/callouts";
 import {
   DEFAULT_EDITOR_SETTINGS,
   editorSettingsCompartment,
@@ -256,6 +257,9 @@ export function createEditorExtensionGroups(
       // edit-only group, so reading mode gets the same fold affordances.
       codeFolding(),
       ...foldIndicatorExtension,
+      // A callout header's fold belongs to its rendered `±`, not to generic
+      // chrome (chevron / fold-all). Body lines keep normal fold behaviour.
+      calloutFoldOwnership,
       keymap.of(foldKeymap),
       // Find & Replace (Cmd+F / Cmd+H): panel lives outside the mode
       // compartment so it works in edit AND reading mode. The engine is

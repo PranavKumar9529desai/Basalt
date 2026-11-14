@@ -6,7 +6,7 @@
  * same in memory: folds belong to the open tab, not to the markdown file.
  */
 import type { EditorState, StateEffect } from "@codemirror/state";
-import { foldEffect, foldedRanges } from "@codemirror/language";
+import { foldEffect, foldable, foldedRanges } from "@codemirror/language";
 
 export interface FoldInfo {
   /** Total document lines when captured — the validity check on restore. */
@@ -27,7 +27,14 @@ export function captureFoldInfo(state: EditorState): FoldInfo {
 }
 
 /** Fold effects for `info` on a document with the same line count; empty when
- *  the document changed shape since capture (Obsidian's rule). */
+ *  the document changed shape since capture (Obsidian's rule).
+ *
+ *  Saved line numbers are not trusted: each fold is re-validated through the
+ *  provider-aware `foldable`, so a range whose start line stopped being
+ *  foldable (a heading that lost its `#`, a collapsed callout that became
+ *  plain text) is dropped instead of restoring a phantom fold. A still-valid
+ *  fold keeps the current provider's `from`/`to` and is extended to the saved
+ *  end, because the saved end may cover content the provider no longer sees. */
 export function foldEffectsFor(
   state: EditorState,
   info: FoldInfo,
@@ -36,11 +43,12 @@ export function foldEffectsFor(
   const effects: StateEffect<unknown>[] = [];
   for (const fold of info.folds) {
     if (fold.from < 1 || fold.to > info.lines) continue;
+    const line = state.doc.line(fold.from);
+    const current = foldable(state, line.from, line.to);
+    if (!current) continue;
+    const end = state.doc.line(fold.to).to;
     effects.push(
-      foldEffect.of({
-        from: state.doc.line(fold.from).from,
-        to: state.doc.line(fold.to).to,
-      }),
+      foldEffect.of({ from: current.from, to: Math.max(current.to, end) }),
     );
   }
   return effects;

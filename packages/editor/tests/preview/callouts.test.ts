@@ -15,7 +15,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { markdown } from "@codemirror/lang-markdown";
 import type { SyntaxNode } from "@lezer/common";
 import { CalloutHeaderWidget } from "../../src/preview/callout-header";
 import { handleCalloutNode } from "../../src/preview/callouts";
@@ -133,5 +135,32 @@ describe("handleCalloutNode", () => {
     expect(innerHeader).toContain("cm-callout-under-question");
     // …and the outer body row is part of the same card.
     expect(at(doc.indexOf("> body"))).toContain("cm-callout-question");
+  });
+
+  it("always renders the fold control, defaulting to expanded", () => {
+    const bare = new CalloutHeaderWidget("note", "Title", "", 0).toDOM();
+    expect(bare.querySelector(".cm-callout-fold")?.textContent).toBe("▾");
+
+    const collapsed = new CalloutHeaderWidget("note", "Title", "-", 0).toDOM();
+    expect(collapsed.querySelector(".cm-callout-fold")?.textContent).toBe("▸");
+  });
+
+  it("collapses a marker-less callout when the fold control is clicked", () => {
+    const state = EditorState.create({
+      doc: "> [!note] Title\n> body",
+      extensions: [markdown()],
+    });
+    const view = new EditorView({ state });
+    document.body.appendChild(view.dom);
+
+    const widget = new CalloutHeaderWidget("note", "Title", "", 0);
+    const el = widget.toDOM(view);
+    el.querySelector<HTMLElement>(".cm-callout-fold")!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+
+    expect(view.state.doc.line(1).text).toBe("> [!note]- Title");
+    view.destroy();
+    view.dom.remove();
   });
 });

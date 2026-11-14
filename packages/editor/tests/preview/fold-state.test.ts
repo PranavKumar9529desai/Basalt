@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { codeFolding, foldEffect, foldedRanges } from "@codemirror/language";
+import { markdown } from "@codemirror/lang-markdown";
 import { captureFoldInfo, foldEffectsFor } from "../../src/preview/fold-state";
+import { foldsExtension } from "../../src/preview/folds";
 
 function stateFor(doc: string) {
-  return EditorState.create({ doc, extensions: [codeFolding()] });
+  return EditorState.create({
+    doc,
+    extensions: [markdown(), codeFolding(), foldsExtension],
+  });
 }
 
 describe("fold state", () => {

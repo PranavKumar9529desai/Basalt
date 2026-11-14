@@ -39,6 +39,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "extractContextMenuState",
   "findActiveMarkdownEditor",
   "findSubpathOffset",
+  "foldAllTargets",
   "foldEffectsFor",
   "handleTagsInLine",
   "invalidateBlockWidgets",
