@@ -1,7 +1,7 @@
 import type { Mounted } from "pele";
 import type { BlockProbe, BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "../lib/cache";
-import { revealButton } from "./widget-dom";
+import { bindLinkClicks, revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 // ---------------------------------------------------------------------------
@@ -115,19 +115,6 @@ function diagramKey(text: string): string {
   return `${diagramCacheVersion}:${currentMermaidTheme()}:${isMermaidVaultTrusted()}:${text}`;
 }
 
-// ---------------------------------------------------------------------------
-// Stable ID helper
-// ---------------------------------------------------------------------------
-
-/** Short, CSS-safe, stable ID derived from diagram source text.
- *  mermaid.render() needs a unique element id per invocation — using a stable
- *  hash avoids accumulating orphaned #d{n} elements in the document. */
-function stableId(text: string): string {
-  return btoa(encodeURIComponent(text))
-    .slice(0, 12)
-    .replace(/[^a-zA-Z0-9]/g, "x");
-}
-
 /** Concrete font family stacks for Canvas 2D text measurement. */
 export interface DiagramFontFamily {
   sans: string;
@@ -220,12 +207,16 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
       });
     };
 
-    const showError = () => {
+    const showError = (error?: unknown) => {
       container.innerHTML = "";
       container.classList.add("cm-mermaid-container", "mermaid-wrapper");
       const errDiv = document.createElement("div");
       errDiv.className = "cm-mermaid-error";
-      errDiv.textContent = "Diagram could not be rendered.";
+      const detail =
+        error instanceof Error && error.message.trim()
+          ? `\n\n${error.message.trim()}`
+          : "";
+      errDiv.textContent = `Diagram could not be rendered.${detail}`;
       container.appendChild(errDiv);
       ui.measure();
       learnHeight();
@@ -236,14 +227,12 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
         const mod = await loadPele();
         const pele = (mod as { default?: PeleModule }).default ?? mod;
         if (ui.signal.aborted || !container.isConnected) return;
-        if (!pele.supports(text)) throw new Error("unsupported diagram");
-        const id = `cm-pele-${stableId(text)}`;
+        if (!pele.supports(text)) throw new Error("Unsupported diagram type");
         const { sans, mono } = resolveDiagramFontFamily();
         const availableWidth =
           container.clientWidth ||
           (typeof window !== "undefined" ? window.innerWidth : 700);
         const next = pele.mount(wrapper, text, {
-          idPrefix: id,
           fontFamily: sans,
           fontFamilyMono: mono,
           maxWidth: availableWidth,
@@ -261,10 +250,10 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
         mounted = next;
         ui.measure();
         learnHeight();
-      } catch {
+      } catch (error) {
         if (ui.signal.aborted || !container.isConnected) return;
         placeholder.remove();
-        showError();
+        showError(error);
       }
     };
 
@@ -323,6 +312,9 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
     }
 
     container.classList.add("cm-mermaid-container", "mermaid-wrapper");
+
+    const unbindLinks = bindLinkClicks(container, ui.host.openLink);
+    ui.onDispose(unbindLinks);
 
     if (source.mode === "live") {
       container.appendChild(revealButton(ui));

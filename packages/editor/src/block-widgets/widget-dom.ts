@@ -27,6 +27,10 @@ export function revealButton(ui: BlockUi<unknown>): HTMLButtonElement {
  * Delegated `a.internal-link` navigation for a widget's result HTML. Bound
  * once on the shell element, so innerHTML swaps keep working; returns the
  * disposer the caller passes to `ui.onDispose`.
+ *
+ * `data-name` is the note name query rows emit; `data-href` is the target a
+ * diagram renderer reports on a classed `internal-link` label; the anchor text
+ * is the last resort.
  */
 export function bindLinkClicks(
   el: HTMLElement,
@@ -34,13 +38,18 @@ export function bindLinkClicks(
 ): () => void {
   if (!openLink) return () => {};
   const onClick = (event: MouseEvent) => {
-    const anchor = (event.target as HTMLElement | null)?.closest?.(
-      "a.internal-link",
-    );
+    const target = event.target;
+    const anchor =
+      target instanceof Element ? target.closest("a.internal-link") : null;
     if (!anchor) return;
     event.preventDefault();
-    const name = anchor.getAttribute("data-name") ?? anchor.textContent ?? "";
-    if (name) openLink(name.trim());
+    const name = (
+      anchor.getAttribute("data-name") ??
+      anchor.getAttribute("data-href") ??
+      anchor.textContent ??
+      ""
+    ).trim();
+    if (name) openLink(name);
   };
   el.addEventListener("click", onClick);
   return () => el.removeEventListener("click", onClick);

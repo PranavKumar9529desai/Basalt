@@ -14,7 +14,7 @@ import {
   blockHostFacet,
   blockWidgetSpecsFacet,
 } from "../../src/block-widgets/registry";
-import type { BlockSource, DataState } from "../../src/block-widgets/registry";
+import type { BlockHost, BlockSource, DataState } from "../../src/block-widgets/registry";
 import { blockSource, blockUi } from "../_helpers/block-widget";
 import { buildPreviewState } from "../../src/preview/collector";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
@@ -22,11 +22,13 @@ import { basaltMarkdownExtensions } from "../_helpers";
 
 const makeSource = (body = "graph TD\n  A-->B", over = {}) =>
   blockSource("mermaid", body, over);
-const makeUi = (state: DataState<void> = { status: "ready", value: undefined }) =>
-  blockUi(state, {});
+const makeUi = (
+  state: DataState<void> = { status: "ready", value: undefined },
+  host: BlockHost = {},
+) => blockUi(state, host);
 
-function mount(over: Partial<BlockSource> = {}) {
-  const args = makeUi();
+function mount(over: Partial<BlockSource> = {}, host: BlockHost = {}) {
+  const args = makeUi(undefined, host);
   const mounted = mermaidBlockSpec.mount(makeSource(undefined, over), args.ui);
   document.body.appendChild(mounted.el);
   return { ...args, mounted };
@@ -106,12 +108,47 @@ describe("mermaidBlockSpec", () => {
     const { mounted } = mount({ body: "unknownDiagramType\n  foo" });
 
     await vi.waitFor(() => {
-      expect(mounted.el.querySelector(".cm-mermaid-error")?.textContent).toBe(
-        "Diagram could not be rendered.",
-      );
+      const text =
+        mounted.el.querySelector(".cm-mermaid-error")?.textContent ?? "";
+      expect(text).toContain("Diagram could not be rendered.");
+      expect(text).toContain("Unsupported diagram type");
     });
     expect(mounted.el.querySelector(".cm-mermaid-loading")).toBeNull();
     expect(mounted.el.querySelector(".cm-mermaid-svg")).toBeNull();
+    mounted.el.remove();
+  });
+
+  it("surfaces the renderer's parse error text", async () => {
+    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
+    const { mounted } = mount({ body: "flowchart LR\n  A-->" });
+
+    await vi.waitFor(() => {
+      expect(
+        mounted.el.querySelector(".cm-mermaid-error")?.textContent ?? "",
+      ).toContain("Parse error");
+    });
+    mounted.el.remove();
+  });
+
+  it("opens internal note links from diagram labels", async () => {
+    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
+    const openLink = vi.fn();
+    const { mounted } = mount(
+      {
+        body: "flowchart LR\n  A[Target Note]:::internal-link --> B[Other]",
+      },
+      { openLink },
+    );
+
+    await vi.waitFor(() => {
+      expect(mounted.el.querySelector("a.internal-link")).not.toBeNull();
+    });
+    const anchor = mounted.el.querySelector("a.internal-link");
+    expect(anchor).not.toBeNull();
+    anchor!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(openLink).toHaveBeenCalledWith("Target Note");
     mounted.el.remove();
   });
 

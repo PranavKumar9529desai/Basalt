@@ -4,8 +4,10 @@ import { EditorView } from "@codemirror/view";
  * Theme for Mermaid / Pele diagram block widgets (ADR-032).
  *
  * Key decisions:
- * - Container is transparent by default matching Obsidian, eliminating artificial
- *   card borders around diagrams.
+ * - Container is transparent, eliminating artificial card borders around diagrams.
+ *   `--pele-bg` is not: Pele fills the edge-label mask rects, the casing strokes
+ *   between overlapping edges, and background-dependent shape fills with it, so a
+ *   transparent value lets edge lines show through label text.
  * - Maps --sat-* theme tokens directly to --pele-* variables for seamless dark/light
  *   theming and 1:1 Obsidian layout parity.
  * - `.cm-mermaid-svg svg` forces max-width: 100% and auto height.
@@ -23,7 +25,7 @@ export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
     boxSizing: "border-box",
     overflow: "hidden",
     transition: "box-shadow 0.15s ease",
-    "--pele-bg": "transparent",
+    "--pele-bg": "var(--sat-editor-background)",
     "--pele-fg": "var(--sat-text-primary, #e2e8f0)",
     "--pele-muted": "var(--sat-text-muted, #94a3b8)",
     "--pele-line": "var(--sat-text-primary, #e2e8f0)",
