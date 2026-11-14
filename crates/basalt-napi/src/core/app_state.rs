@@ -320,6 +320,16 @@ impl AppState {
         }
     }
 
+    /// Drop the pre-encoded vault tree so the next read rebuilds it.
+    ///
+    /// App-initiated writes emit no watcher event and the tree cache only
+    /// compares graph revisions at read time; an attachment write therefore
+    /// needs to invalidate explicitly, or `findLinkTarget` keeps serving the
+    /// tree from before the file existed.
+    pub fn invalidate_tree_cache(&self) {
+        *self.cached_tree.lock() = None;
+    }
+
     /// The generation a boot pipeline is currently running for, if any.
     pub fn booting_generation(&self) -> Option<u64> {
         let stage = self.boot_stage.read();

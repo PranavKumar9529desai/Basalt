@@ -143,7 +143,7 @@ pub(crate) fn owner_of(seed: &Handle) -> Handle {
 fn is_layout_wrapper(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
-        "div" | "span" | "section" | "figure" | "article" | "header" | "footer" | "aside" | "form"
+        "div" | "span" | "section" | "figure" | "article" | "header" | "footer" | "aside"
     )
 }
 

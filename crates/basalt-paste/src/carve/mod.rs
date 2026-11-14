@@ -82,6 +82,12 @@ pub(crate) fn carve(root: &Handle) -> Carved {
         if chosen.iter().any(|(chosen, _)| is_ancestor(chosen, &owner)) {
             continue;
         }
+        if extension == "html" {
+            // The clipboard serialises a form row as
+            // `<label>Username</label><div><input></div>`: the label is a
+            // sibling, not a parent, so the bare control would lose it.
+            adopt_previous_label(&owner);
+        }
         chosen.push((owner, extension));
     }
 
@@ -232,6 +238,40 @@ fn island_document(styles: &[String], body: &str) -> String {
     doc.push_str(body);
     doc.push_str("</body></html>");
     doc
+}
+
+/// Move a preceding `<label>` sibling into the control's island.
+fn adopt_previous_label(owner: &Handle) {
+    let Some(parent) = parent_of(owner) else {
+        return;
+    };
+    let (label_index, label) = {
+        let children = parent.children.borrow();
+        let Some(owner_index) = children.iter().position(|node| Rc::ptr_eq(node, owner)) else {
+            return;
+        };
+        let mut found = None;
+        for (index, node) in children[..owner_index].iter().enumerate().rev() {
+            match &node.data {
+                NodeData::Text { contents } if contents.borrow().trim().is_empty() => continue,
+                NodeData::Element { .. } => {
+                    if detect::tag_of(node).as_deref() == Some("label") {
+                        found = Some((index, Rc::clone(node)));
+                    }
+                    break;
+                }
+                NodeData::Text { .. } => break,
+                _ => continue,
+            }
+        }
+        let Some(found) = found else {
+            return;
+        };
+        found
+    };
+    parent.children.borrow_mut().remove(label_index);
+    label.parent.set(Some(Rc::downgrade(owner)));
+    owner.children.borrow_mut().insert(0, label);
 }
 
 /// Replace the owner with its sentinel, keeping the parent link valid.
@@ -394,6 +434,21 @@ mod tests {
         assert!(pasting.islands.is_empty());
         assert_eq!(pasting.lane, crate::Lane::InlineHtml);
         assert!(pasting.artifact.is_none());
+    }
+
+    #[test]
+    fn a_sibling_label_joins_its_control() {
+        let pasting = convert(
+            "<p>Prose before the form, long enough to stay.</p>\
+             <form><label>Username</label><div><input></div>\
+             <label>Email address</label><div><input></div></form>\
+             <p>Prose after the form, long enough to stay.</p>",
+        );
+
+        assert_eq!(pasting.islands.len(), 2);
+        assert!(pasting.islands[0].content.contains("Username"));
+        assert!(pasting.islands[1].content.contains("Email address"));
+        assert!(!pasting.markdown.contains("Username"));
     }
 
     #[test]

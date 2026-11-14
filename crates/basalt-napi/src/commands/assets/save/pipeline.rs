@@ -179,6 +179,9 @@ pub(crate) fn save_attachment_impl(
                 .register_embeds(note, std::slice::from_ref(&embed));
         }
     }
+    // The tree payload is generation-cached; this write emitted no watcher
+    // event, so its node must invalidate the cache itself.
+    state.invalidate_tree_cache();
 
     Ok(SaveAttachmentResult {
         path,

@@ -222,6 +222,20 @@ fn boot_stage_enum_starts_empty() {
 }
 
 #[test]
+fn invalidating_the_tree_cache_forces_a_rebuild() {
+    let state = AppState::default();
+    let token = state.generation_token();
+    state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3], (0, 0));
+    assert!(state.cached_tree_bytes("/vault").is_some());
+
+    state.invalidate_tree_cache();
+    assert!(
+        state.cached_tree_bytes("/vault").is_none(),
+        "an app-initiated write must not leave the previous tree servable"
+    );
+}
+
+#[test]
 fn session_generation_remains_current_across_indexing_jobs() {
     let state = AppState::default();
     let session_token = state.generation_token();
