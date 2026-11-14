@@ -44,6 +44,7 @@ mod css_noise;
 mod heading_escape;
 pub(crate) mod inline_html;
 mod link_images;
+mod nested_fence;
 mod frontmatter;
 mod heading_emphasis;
 pub(crate) mod citations;
@@ -73,6 +74,7 @@ pub fn apply(markdown: String, html_derived: bool) -> String {
     let markdown = math_unescape::apply(&markdown);
     let markdown = heading_emphasis::apply(&markdown);
     let markdown = heading_escape::apply(&markdown);
+    let markdown = nested_fence::apply(&markdown);
     frontmatter::apply(markdown)
 }
 

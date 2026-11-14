@@ -265,3 +265,18 @@ fn inline_semantic_tags_stay_markdown() {
     assert!(pasting.artifact.is_none());
     assert_eq!(pasting.markdown, "~~x~~ ==y== `z` u");
 }
+
+#[test]
+fn a_code_sample_that_is_a_mermaid_fence_renders_as_mermaid() {
+    // ChatGPT wrapped the diagram in a code block to show it literally: the
+    // clipboard HTML carries the fence as code text. Once converted, the outer
+    // fence only quotes the inner one, so it is unwrapped and Basalt renders it.
+    let pasting = convert_html(
+        "<pre><code>```mermaid\nflowchart TD\n    A --> B\n```</code></pre>",
+    );
+
+    assert_eq!(
+        pasting.markdown,
+        "```mermaid\nflowchart TD\n    A --> B\n```\n"
+    );
+}

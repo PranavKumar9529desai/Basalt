@@ -155,7 +155,10 @@ fn holds_prose(parent: &Node, owner: &Handle) -> bool {
             continue;
         }
         match &child.data {
-            NodeData::Text { contents } if !contents.borrow().trim().is_empty() => {
+            // A short text run beside a control ("Username", "Accept") is its
+            // label and travels with the island; a paragraph-length run is
+            // prose and stops the climb.
+            NodeData::Text { contents } if contents.borrow().trim().chars().count() > 80 => {
                 return true;
             }
             NodeData::Element { .. } if subtree_has_prose(child) => return true,

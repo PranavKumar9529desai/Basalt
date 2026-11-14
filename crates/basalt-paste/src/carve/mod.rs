@@ -390,6 +390,19 @@ mod tests {
     }
 
     #[test]
+    fn a_short_label_travels_with_its_control() {
+        let pasting = convert(
+            "<p>Prose before the form, long enough to stay.</p>\
+             <div>Username <input type=\"text\"></div>\
+             <p>Prose after the form, long enough to stay.</p>",
+        );
+
+        assert_eq!(pasting.islands.len(), 1);
+        assert!(pasting.islands[0].content.contains("Username"));
+        assert!(pasting.islands[0].content.contains("<input"));
+    }
+
+    #[test]
     fn a_mermaid_fence_wins_over_its_rendered_svg() {
         let pasting = convert(
             "<p>Intro prose, comfortably long enough to survive.</p>\
