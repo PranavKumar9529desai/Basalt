@@ -40,6 +40,7 @@ import {
   tableNavigationKeymap,
 } from "./tables/navigation";
 import { outlinerKeymap } from "./input/outliner-keymap";
+import { documentStartKeymap } from "./input/document-start";
 import { delimiterEngineExtension } from "./input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
@@ -310,8 +311,10 @@ export function createEditorExtensionGroups(
       // 5. Paired bracket deletion (closeBracketsKeymap)
       // 6. Undo/redo history (historyKeymap)
       // 7. Markdown list continuation and deletion (markdownKeymap)
-      // 8. Synchronous in-memory deletion & movement (defaultKeymap: prevents native contenteditable hold-backspace backlog, ADR-033 §5)
-      // 9. Tab/Shift-Tab indentation outside tables (indentWithTab)
+      // 8. Document start (Ctrl/Cmd-Home) stops at the note body, not inside
+      //    the hidden frontmatter block.
+      // 9. Synchronous in-memory deletion & movement (defaultKeymap: prevents native contenteditable hold-backspace backlog, ADR-033 §5)
+      // 10. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
         ...tableNavigationKeymap,
@@ -320,6 +323,7 @@ export function createEditorExtensionGroups(
         ...closeBracketsKeymap,
         ...historyKeymap,
         ...markdownKeymap,
+        ...documentStartKeymap,
         ...defaultKeymap,
         indentWithTab,
       ]),

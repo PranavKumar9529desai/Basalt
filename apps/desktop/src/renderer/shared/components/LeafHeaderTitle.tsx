@@ -170,6 +170,7 @@ export function LeafHeaderTitle({
             disabled={pending}
             spellCheck={false}
             aria-label="Note title"
+            data-basalt-leaf-title="true"
             className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-center sat-type-body font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
           />
           {error && (

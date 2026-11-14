@@ -68,4 +68,17 @@ describe("focusBodyAt", () => {
     expect(dispatch).not.toHaveBeenCalled();
     expect(focus).not.toHaveBeenCalled();
   });
+
+  it("does not steal focus from the leaf title editor", () => {
+    const input = document.createElement("input");
+    input.setAttribute("data-basalt-leaf-title", "true");
+    document.body.appendChild(input);
+    input.focus();
+
+    const { view, dispatch, focus } = viewFor(doc());
+    focusBodyAt(view, 5);
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(focus).not.toHaveBeenCalled();
+  });
 });

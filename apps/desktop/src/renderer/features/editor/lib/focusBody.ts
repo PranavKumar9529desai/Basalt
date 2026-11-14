@@ -22,7 +22,7 @@ export function focusBodyAt(view: EditorView | null, anchor?: number): void {
         : (document.activeElement as HTMLElement | null);
     if (
       active?.tagName === "INPUT" &&
-      active.closest("[data-basalt-inline-title]")
+      active.closest("[data-basalt-inline-title], [data-basalt-leaf-title]")
     ) {
       return;
     }
