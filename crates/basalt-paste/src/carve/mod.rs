@@ -253,6 +253,13 @@ fn text_outside(node: &Handle, owners: &[Handle]) -> usize {
     if owners.iter().any(|owner| Rc::ptr_eq(owner, node)) {
         return 0;
     }
+    // Generated stylesheets are not visible text (see `detect::text_chars`).
+    if matches!(
+        detect::tag_of(node).as_deref().map(str::to_ascii_lowercase).as_deref(),
+        Some("style") | Some("script")
+    ) {
+        return 0;
+    }
     match &node.data {
         NodeData::Text { contents } => contents.borrow().trim().chars().count(),
         _ => node
@@ -387,6 +394,25 @@ mod tests {
         assert!(pasting.islands.is_empty());
         assert_eq!(pasting.lane, crate::Lane::InlineHtml);
         assert!(pasting.artifact.is_none());
+    }
+
+    #[test]
+    fn a_diagram_with_a_huge_stylesheet_still_carves() {
+        // The real Mermaid SVG embeds ~10 KB of generated CSS in `<style>`.
+        // Counting it as text rejected the island and leaked the CSS into the
+        // note; only visible labels may count.
+        let css = format!(".x{{{}}}", "fill:red;".repeat(1_500));
+        let pasting = convert(&format!(
+            "<p>Prose before the diagram, long enough to stay.</p>\
+             <div><svg><style>{css}</style><text>Parser</text><text>Editor</text></svg></div>\
+             <p>Prose after the diagram, long enough to stay.</p>"
+        ));
+
+        assert_eq!(pasting.islands.len(), 1);
+        assert_eq!(pasting.islands[0].extension, "svg");
+        assert!(pasting.islands[0].content.contains("fill:red"));
+        assert!(!pasting.markdown.contains("fill:red"));
+        assert!(pasting.markdown.contains("Prose before"));
     }
 
     #[test]

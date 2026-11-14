@@ -280,3 +280,18 @@ fn a_code_sample_that_is_a_mermaid_fence_renders_as_mermaid() {
         "```mermaid\nflowchart TD\n    A --> B\n```\n"
     );
 }
+
+#[test]
+fn a_generated_mermaid_stylesheet_in_an_html_paste_is_dropped() {
+    // The HTML flavour can carry the rendered SVG's stylesheet as text; on the
+    // Markdown lane it must not reach the note even when no island claims it.
+    let css = format!(
+        "#chatgpt-mermaid-x_{{{}}}",
+        "font-family:-apple-system-body;fill:red;".repeat(80)
+    );
+    let pasting = convert_html(&format!("<p>Before</p><p>{css}</p><p>After</p>"));
+
+    assert!(!pasting.markdown.contains("font-family"));
+    assert!(pasting.markdown.contains("Before"));
+    assert!(pasting.markdown.contains("After"));
+}

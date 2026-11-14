@@ -78,7 +78,6 @@ import {
   RGBA_PASTE_DIMS_TYPE,
   SOURCE_URL_PASTE_MARKER,
 } from "@workspace/editor/paste-extension";
-import { clipboard } from "@workspace/platform";
 import { useRenameSignalStore } from "../../features/editor";
 import { getSetting, setSetting } from "../../features/settings";
 import { resolveActiveController, resolveActiveTab } from "../actions/activeEditor";
@@ -152,7 +151,7 @@ async function routePaste(format: boolean): Promise<void> {
   // screenshot) has no text, and either read may fail — one failure must never
   // abort the other or surface as an unhandled rejection.
   const [payloadRes, imageRes] = await Promise.allSettled([
-    clipboard.readPayload(),
+    clipboardService.readPayload(),
     clipboardService.readImage(),
   ]);
   const payload = payloadRes.status === "fulfilled" ? payloadRes.value : null;

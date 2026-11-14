@@ -204,6 +204,10 @@ function applyAssetEmbeds(
 interface NoteIOUi {
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;
+  /** Re-scan the vault tree after an app-initiated attachment write: those
+   *  writes emit no watcher event, so the link index would stay stale and the
+   *  pasted widget's card would not resolve until a restart. */
+  refreshTree?: () => Promise<void>;
   /** Active tab's save state (saved | saving | unsaved | conflict). */
   setSaveStatus: (status: SaveStatus) => void;
   /** Paste policy read at paste time (shell-injected; the feature never
@@ -216,6 +220,7 @@ export function createNoteIO({
   setStatus,
   setSaveStatus,
   getPastePolicy,
+  refreshTree,
 }: NoteIOUi): NoteIO {
   /**
    * Turn a paste's images into vault files, detached from the paste: the text
@@ -242,7 +247,10 @@ export function createNoteIO({
       }
       // A later paste owns the surface now; its document is not ours to rewrite.
       if (!isPasteCurrent(token)) return;
-      if (urlToPath.size > 0) applyAssetEmbeds(notePath, urlToPath, at);
+      if (urlToPath.size > 0) {
+        applyAssetEmbeds(notePath, urlToPath, at);
+        void refreshTree?.();
+      }
       if (failed > 0) recordPasteOutcome(token, { failedMedia: failed });
     } catch (err) {
       // Images are an upgrade; a failed upgrade must not surface as an error.
@@ -315,6 +323,7 @@ export function createNoteIO({
           notePath,
           rgba,
         });
+        void refreshTree?.();
         return result.path;
       } catch (err) {
         console.error("[noteIO] save_attachment failed:", err);
@@ -364,6 +373,7 @@ export function createNoteIO({
               paths.push(null);
             }
           }
+          void refreshTree?.();
           const { text, failed } = replaceIslandSentinels(
             result.markdown,
             paths,
@@ -396,6 +406,7 @@ export function createNoteIO({
               useActiveNoteStore.getState().activeNote?.path ?? null,
               result.artifact,
             );
+            void refreshTree?.();
             recordPasteOutcome(token, { lane: result.lane, widgetUnsupported: false });
             return `![[${saved.path}]]`;
           } catch (err) {
@@ -439,6 +450,7 @@ export function createNoteIO({
           sourcePath: uri,
           notePath,
         });
+        void refreshTree?.();
         // The paste pipeline inserts this string verbatim — emit the embed.
         return `![[${result.path}]]`;
       } catch (err) {

@@ -61,12 +61,14 @@ mod whitespace;
 /// plain-text paste would rewrite loose lists the user wrote on purpose.
 pub fn apply(markdown: String, html_derived: bool) -> String {
     let markdown = whitespace::apply(&markdown);
-    // Plain text carries generated CSS from rendered diagrams; that is a
-    // plain-lane-only concern.
+    // Generated diagram CSS can arrive as element text in either flavour (the
+    // HTML copy serialises it), so the net runs on both lanes. The island's
+    // own CSS is already inside the island document, never here.
+    let markdown = css_noise::apply(&markdown);
     let markdown = if html_derived {
         list_repair::apply(&markdown)
     } else {
-        css_noise::apply(&markdown)
+        markdown
     };
     // Image links are a host question, not a lane question: both flavours
     // serialise an inline image as a link in some cases.

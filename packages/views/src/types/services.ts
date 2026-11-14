@@ -130,6 +130,10 @@ export interface ViewServices {
   onToggleTask?: TaskRowActionFn;
   /** Open the task-edit modal for a ```tasks``` row at (path, line). */
   onEditTask?: TaskRowActionFn;
+  /** Re-scan the vault tree. App-initiated writes (paste attachments) do not
+   *  emit `vault://file-changed`, so the surface that wrote them must refresh
+   *  the tree itself or `findLinkTarget` stays behind the disk. */
+  refreshVaultTree?: () => Promise<void>;
   /** Read an image from the OS clipboard. */
   readPasteImage?: () => Promise<PastedImageData | null>;
   /** Reconstruct current active plugin CM6 extensions. */

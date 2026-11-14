@@ -7,7 +7,7 @@
  * the shape the save boundary expects (ADR-041).
  */
 
-import { clipboard } from "@workspace/platform";
+import { clipboard, type ClipboardPayload } from "@workspace/platform";
 
 /** Clipboard image contents. The host yields raw RGBA pixels plus dimensions,
  *  which must be re-encoded to PNG before saving (ADR-041). The `encoded`
@@ -15,6 +15,17 @@ import { clipboard } from "@workspace/platform";
 type ReadImageResult =
   | { kind: "encoded"; mime: string; data: Uint8Array }
   | { kind: "rgba"; data: Uint8Array; width: number; height: number };
+
+/** The paste flavours the host read, captured for the dev agent tooling. */
+async function osReadPayload(): Promise<ClipboardPayload> {
+  const payload = await clipboard.readPayload();
+  if (import.meta.env.DEV) {
+    (
+      window as unknown as { __basaltLastPaste?: ClipboardPayload }
+    ).__basaltLastPaste = payload;
+  }
+  return payload;
+}
 
 async function osReadText(): Promise<string> {
   // Never rejects: an image-only clipboard has no text, and a rejection would
@@ -46,6 +57,7 @@ export interface ClipboardService {
   readText(): Promise<string>;
   writeText(text: string): Promise<void>;
   writeHtml(html: string, fallbackText: string): Promise<void>;
+  readPayload(): Promise<ClipboardPayload>;
   readImage(): Promise<ReadImageResult | null>;
   writeImage(data: Uint8Array | ArrayBuffer): Promise<void>;
   copyImageFromUrl(url: string): Promise<boolean>;
@@ -64,6 +76,10 @@ class ClipboardServiceImpl implements ClipboardService {
 
   async writeHtml(html: string, fallbackText: string): Promise<void> {
     await osWriteHtml(html, fallbackText);
+  }
+
+  async readPayload(): Promise<ClipboardPayload> {
+    return osReadPayload();
   }
 
   async readImage(): Promise<ReadImageResult | null> {

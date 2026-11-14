@@ -19,7 +19,11 @@ import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { getSetting, useSettingsStore } from "../../features/settings";
 import { editTaskRow, toggleTaskRow } from "../../features/tasks";
-import { useIndexingStore, useVaultTreeStore } from "../../features/vault";
+import {
+  refreshVaultTree,
+  useIndexingStore,
+  useVaultTreeStore,
+} from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
 import {
@@ -182,6 +186,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       activeNote: ws.activeNote,
       vaultPath: ws.vaultPath,
       isIndexing: () => useIndexingStore.getState().isIndexing,
+      refreshVaultTree: () => refreshVaultTree(),
       onIndexingSettled,
       getOpenTabIds,
       getOpenTabPaths,

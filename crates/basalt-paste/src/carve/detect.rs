@@ -204,7 +204,18 @@ pub(crate) fn is_carveable(owner: &Handle) -> bool {
 }
 
 /// Visible text length of a subtree (for the residue/island budget).
+///
+/// `<style>`/`<script>` text is not visible content: a rendered Mermaid SVG
+/// carries a multi-kilobyte generated stylesheet, and counting it made every
+/// diagram "too large to carve", so its CSS and labels were flattened into the
+/// note instead of becoming an SVG island.
 pub(crate) fn text_chars(node: &Node) -> usize {
+    if matches!(
+        tag_of(node).as_deref().map(str::to_ascii_lowercase).as_deref(),
+        Some("style") | Some("script")
+    ) {
+        return 0;
+    }
     match &node.data {
         NodeData::Text { contents } => contents.borrow().trim().chars().count(),
         NodeData::Element { .. } | NodeData::Document => node
