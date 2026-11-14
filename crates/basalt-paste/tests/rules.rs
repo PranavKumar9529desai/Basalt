@@ -236,3 +236,32 @@ fn generated_svg_css_in_a_plain_paste_is_dropped() {
     assert!(pasting.markdown.contains("Before"));
     assert!(pasting.markdown.contains("After"));
 }
+
+#[test]
+fn an_anchor_to_an_image_cdn_becomes_an_image() {
+    // Image-search cards are `<a href=cdn>` with a lazy `<img>`; the HTML lane
+    // must still produce an image so the asset can be downloaded and rewritten.
+    let pasting = convert_html(
+        "<p>Intro prose.</p>\
+         <p><a href=\"https://images.openai.com/x.png\">shot</a></p>",
+    );
+
+    assert!(pasting
+        .markdown
+        .contains("![shot](https://images.openai.com/x.png)"));
+    assert!(pasting
+        .assets
+        .iter()
+        .any(|asset| asset.url == "https://images.openai.com/x.png"));
+}
+
+#[test]
+fn inline_semantic_tags_stay_markdown() {
+    // With the inline rules restored, these tags are Markdown-expressible; a
+    // payload made only of them must not become a whole-document widget.
+    let pasting = convert_html("<p><s>x</s> <mark>y</mark> <kbd>z</kbd> <u>u</u></p>");
+
+    assert_eq!(pasting.lane, basalt_paste::Lane::Markdown);
+    assert!(pasting.artifact.is_none());
+    assert_eq!(pasting.markdown, "~~x~~ ==y== `z` u");
+}

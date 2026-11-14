@@ -144,7 +144,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
                 // real text survives outside the islands (see `carve`).
                 if matches!(lane, Lane::WidgetAsset | Lane::InlineHtml) {
                     let carved = carve::carve(&tree);
-                    if !carved.islands.is_empty() {
+                    if !carved.islands.is_empty() || carved.dropped > 0 {
                         islands = carved
                             .islands
                             .into_iter()
@@ -190,10 +190,13 @@ pub fn normalize(input: &PasteInput) -> Pasting {
     };
 
     let final_markdown = rules::apply(markdown.trim().to_string(), html_derived);
-    if !html_derived {
-        // The plain lane has no `<img>`; images that survived as Markdown (or
-        // were converted from allowlisted image links) are the plan.
-        assets = asset_plan::collect_from_markdown(&final_markdown);
+    // The tree is not the only source: an image may arrive as a link (plain
+    // flavour) or as `<a href=image-cdn>` around a lazy `<img>` (HTML). Add
+    // every image the converted Markdown names, deduped by URL.
+    for asset in asset_plan::collect_from_markdown(&final_markdown) {
+        if !assets.iter().any(|existing| existing.url == asset.url) {
+            assets.push(asset);
+        }
     }
     Pasting {
         markdown: final_markdown,

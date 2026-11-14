@@ -51,6 +51,17 @@ pub(crate) fn collect(tree: &Rc<Node>) -> Vec<AssetRequest> {
     assets
 }
 
+/// First candidate of a `srcset` value (`url 1x, url2 2x`).
+fn first_srcset(srcset: &str) -> Option<String> {
+    srcset
+        .split(',')
+        .next()
+        .map(|candidate| candidate.trim())
+        .and_then(|candidate| candidate.split_whitespace().next())
+        .filter(|url| !url.is_empty())
+        .map(str::to_string)
+}
+
 fn visit(node: &Rc<Node>, assets: &mut Vec<AssetRequest>) {
     if let NodeData::Element { name, attrs, .. } = &node.data {
         if name.local.as_ref() == "img" {
@@ -62,7 +73,12 @@ fn visit(node: &Rc<Node>, assets: &mut Vec<AssetRequest>) {
                     .map(|attr| attr.value.to_string())
                     .filter(|value| !value.is_empty())
             };
-            if let Some(url) = attr("src") {
+            // Vendor cards lazy-load: the real URL may be in `data-src` or the
+            // first `srcset` candidate, not `src`.
+            let url = attr("src")
+                .or_else(|| attr("data-src"))
+                .or_else(|| attr("srcset").and_then(|set| first_srcset(&set)));
+            if let Some(url) = url {
                 assets.push(AssetRequest {
                     url,
                     alt: attr("alt"),

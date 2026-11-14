@@ -22,8 +22,8 @@ pub const INLINE_HTML_MAX_BYTES: usize = 16 * 1024;
 /// through to the inline check, which is the safe direction.
 const MARKDOWN_TAGS: &[&str] = &[
     "a", "b", "blockquote", "br", "code", "del", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
-    "i", "img", "li", "ol", "p", "pre", "s", "strong", "table", "tbody", "td", "tfoot", "th",
-    "thead", "tr", "ul",
+    "i", "img", "kbd", "li", "mark", "ol", "p", "pre", "s", "strong", "table", "tbody", "td",
+    "tfoot", "th", "thead", "tr", "u", "ul",
 ];
 
 /// Tags a sanitized inline HTML block may contain, mirroring the DOMPurify

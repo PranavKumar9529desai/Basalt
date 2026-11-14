@@ -30,5 +30,15 @@ pub(crate) fn converter(options: PasteOptions) -> HtmlToMarkdown {
         .add_handler(vec!["code"], crate::rules::code_language::handler)
         .add_handler(vec!["input"], crate::rules::list_repair::checkbox_handler)
         .add_handler(vec!["table"], crate::rules::table::handler)
+        .add_handler(
+            vec![
+                "script", "style", "title", "meta", "link", "template", "noscript", "base",
+            ],
+            crate::rules::chrome::handler,
+        )
+        .add_handler(
+            vec!["del", "s", "strike", "mark", "kbd", "img"],
+            crate::rules::inline_html::handler,
+        )
         .build()
 }

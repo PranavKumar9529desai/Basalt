@@ -21,10 +21,12 @@
 //!    hide a delimiter.
 //! 6. [`heading_emphasis`] — Markdown. Runs after the scrubbing so an NBSP
 //!    cannot make emphasis look like it does not wrap the heading text.
-//! 7. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
+//! 7. [`heading_escape`] — Markdown. Removes htmd's ordered-list escape from
+//!    heading text (`## 1\. Typography`), where no list can start.
+//! 8. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
 //!    must not run before anything that could change that line.
 //!
-//! `apply` only performs steps 3–7; steps 1–2 are wired into
+//! `apply` only performs steps 3–8; steps 1–2 are wired into
 //! [`crate::markdown::converter`]. Every rule is idempotent, so `apply` is too.
 //!
 //! # Boundaries
@@ -37,7 +39,10 @@
 
 pub(crate) mod code_language;
 mod code_spans;
+pub(crate) mod chrome;
 mod css_noise;
+mod heading_escape;
+pub(crate) mod inline_html;
 mod link_images;
 mod frontmatter;
 mod heading_emphasis;
@@ -55,15 +60,19 @@ mod whitespace;
 /// plain-text paste would rewrite loose lists the user wrote on purpose.
 pub fn apply(markdown: String, html_derived: bool) -> String {
     let markdown = whitespace::apply(&markdown);
-    // Plain text carries generated CSS from rendered diagrams and serialises
-    // images as links; both are plain-lane-only concerns.
+    // Plain text carries generated CSS from rendered diagrams; that is a
+    // plain-lane-only concern.
     let markdown = if html_derived {
         list_repair::apply(&markdown)
     } else {
-        link_images::apply(&css_noise::apply(&markdown))
+        css_noise::apply(&markdown)
     };
+    // Image links are a host question, not a lane question: both flavours
+    // serialise an inline image as a link in some cases.
+    let markdown = link_images::apply(&markdown);
     let markdown = math_unescape::apply(&markdown);
     let markdown = heading_emphasis::apply(&markdown);
+    let markdown = heading_escape::apply(&markdown);
     frontmatter::apply(markdown)
 }
 

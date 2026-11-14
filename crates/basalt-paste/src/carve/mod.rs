@@ -39,6 +39,8 @@ pub(crate) struct Island {
 pub(crate) struct Carved {
     /// Islands in document order; the sentinel index is the position here.
     pub islands: Vec<Island>,
+    /// Rendered SVGs removed because their Mermaid source is present.
+    pub dropped: usize,
 }
 
 /// Minimum text that must survive outside the islands. Below this the paste is
@@ -52,13 +54,23 @@ pub(crate) fn carve(root: &Handle) -> Carved {
 
     // A rendered diagram keeps its own SVG document; anything else becomes an
     // HTML widget document around its owner.
+    // Source-first: when the payload still carries the Mermaid fence, the
+    // rendered SVG is duplicate output. Drop it and let the fence render.
+    let has_mermaid_source = has_mermaid_fence(root);
+
     let mut chosen: Vec<(Handle, &'static str)> = Vec::new();
+    let mut dropped = 0usize;
     for seed in seeds {
         let (owner, extension) = if detect::is_diagram_svg(&seed) {
             (seed, "svg")
         } else {
             (detect::owner_of(&seed), "html")
         };
+        if extension == "svg" && has_mermaid_source {
+            detach_empty(&owner);
+            dropped += 1;
+            continue;
+        }
         let carveable = if extension == "svg" {
             svg_is_carveable(&owner)
         } else {
@@ -74,7 +86,10 @@ pub(crate) fn carve(root: &Handle) -> Carved {
     }
 
     if chosen.is_empty() {
-        return Carved::default();
+        return Carved {
+            islands: Vec::new(),
+            dropped,
+        };
     }
     let owners: Vec<Handle> = chosen.iter().map(|(owner, _)| Rc::clone(owner)).collect();
     // A diagram is self-sufficient content: a paste that is only a rendered
@@ -98,7 +113,47 @@ pub(crate) fn carve(root: &Handle) -> Carved {
         });
         detach(owner, index);
     }
-    Carved { islands }
+    Carved { islands, dropped }
+}
+
+/// True when the tree still carries a `mermaid` source fence.
+fn has_mermaid_fence(node: &Node) -> bool {
+    if detect::tag_of(node).as_deref() == Some("code") {
+        if let NodeData::Element { attrs, .. } = &node.data {
+            for attr in attrs.borrow().iter() {
+                match attr.name.local.as_ref() {
+                    "class"
+                        if attr
+                            .value
+                            .split_whitespace()
+                            .any(|class| class.eq_ignore_ascii_case("language-mermaid")) =>
+                    {
+                        return true;
+                    }
+                    "data-language" if attr.value.eq_ignore_ascii_case("mermaid") => {
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    node.children.borrow().iter().any(|child| has_mermaid_fence(child))
+}
+
+/// Remove an element from its parent without leaving a sentinel.
+fn detach_empty(node: &Handle) {
+    let Some(parent) = parent_of(node) else {
+        return;
+    };
+    let empty = Node::new(NodeData::Text {
+        contents: RefCell::new("".into()),
+    });
+    empty.parent.set(Some(Rc::downgrade(&parent)));
+    let mut children = parent.children.borrow_mut();
+    if let Some(slot) = children.iter().position(|child| Rc::ptr_eq(child, node)) {
+        children[slot] = empty;
+    }
 }
 
 /// A self-contained diagram: no external `<image href>` and no script.
@@ -335,6 +390,22 @@ mod tests {
     }
 
     #[test]
+    fn a_mermaid_fence_wins_over_its_rendered_svg() {
+        let pasting = convert(
+            "<p>Intro prose, comfortably long enough to survive.</p>\
+             <pre><code class=\"language-mermaid\">graph TD; A-->B;</code></pre>\
+             <div><svg><text>RenderedLabel</text></svg></div>\
+             <p>Outro prose, comfortably long enough to survive.</p>",
+        );
+
+        assert!(pasting.islands.is_empty());
+        assert_eq!(pasting.lane, crate::Lane::Markdown);
+        assert!(pasting.markdown.contains("```mermaid"));
+        assert!(pasting.markdown.contains("graph TD"));
+        assert!(!pasting.markdown.contains("RenderedLabel"));
+    }
+
+    #[test]
     fn global_styles_travel_into_each_island() {
         let pasting = convert(
             "<style>.card{color:red}</style>\
@@ -345,5 +416,7 @@ mod tests {
 
         assert_eq!(pasting.islands.len(), 1);
         assert!(pasting.islands[0].content.contains(".card{color:red}"));
+        // ...and the same CSS never becomes note text.
+        assert!(!pasting.markdown.contains("color:red"));
     }
 }
