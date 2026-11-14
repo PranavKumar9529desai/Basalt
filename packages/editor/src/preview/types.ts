@@ -15,9 +15,9 @@ export interface DecorationContext {
   /** The editor state (doc, selection, facets) — never a view: builders must
    *  be callable from StateField updates, where no view is available. */
   state: EditorState;
-  /** DOM focus at build time. Kernel-owned caret reveal (raw source for a
-   *  block under the caret) applies only to a focused editor, so a background
-   *  pane keeps its rendered presentation. */
+  /** DOM focus at build time. Every caret reveal — block source, inline
+   *  delimiters, list marks, fence chrome — applies only to a focused editor,
+   *  so a background pane keeps its rendered presentation. */
   hasFocus: boolean;
   /** Accumulated code block ranges (populated by code-blocks handler during the walk) */
   codeBlockRanges: { from: number; to: number }[];
@@ -41,6 +41,11 @@ export interface DecorationCollector {
     className: string,
     attributes?: Record<string, string>,
   ): void;
+  /** Conceal `[from, to)` with a widget-less replace: the text leaves the DOM
+   *  and CodeMirror treats the positions as gone (a mark + `display: none`
+   *  leaves them unmeasurable). Hide ranges are atomic, so cursor motion skips
+   *  concealed syntax in one step. */
+  addHide(from: number, to: number): void;
   addReplace(
     from: number,
     to: number,

@@ -64,9 +64,6 @@ export const HIDE_MARKS = new Set([
 ]);
 
 export const MARK_HIDING_THEME = EditorView.baseTheme({
-  ".cm-live-hide": {
-    display: "none",
-  },
   // Zero-size widget replacing the collapsed closer line. The rule keeps it
   // out of layout entirely; the class stays as the stable probe/test handle.
   ".cm-live-highlight-collapse": {
@@ -144,7 +141,7 @@ export function handleEscapeNode(
 ): boolean {
   if (!isNodeOnActiveLine(node, ctx)) {
     const end = Math.min(node.from + 1, node.to);
-    if (end > node.from) collector.addMark(node.from, end, "cm-live-hide");
+    if (end > node.from) collector.addHide(node.from, end);
   }
   return true;
 }
@@ -173,7 +170,7 @@ export function handleMarkHidingNode(
       return true;
     }
     const hideTo = skipTrailingSpaces(node.to, ctx.state);
-    collector.addMark(node.from, hideTo, "cm-live-hide");
+    collector.addHide(node.from, hideTo);
     return true;
   }
 
@@ -217,12 +214,14 @@ export function handleMarkHidingNode(
   }
 
   // Inline mark: token-level scoping.
-  // Delimiters only reveal when cursor/selection intersects the formatted span.
+  // Delimiters only reveal when cursor/selection intersects the formatted span
+  // in a focused editor — a background pane keeps the rendered presentation
+  // (same gate as the block-widget caret reveal, block-widgets/probe.ts).
   const spanFrom = parent ? parent.from : node.from;
   const spanTo = parent ? parent.to : node.to;
   const isTouching = isMultilineMark
     ? onActiveLine
-    : isSelectionTouchingSpan(spanFrom, spanTo, ctx);
+    : ctx.hasFocus && isSelectionTouchingSpan(spanFrom, spanTo, ctx);
 
   if (isTouching) {
     collector.addMark(node.from, node.to, "cm-live-inline-mark");
@@ -238,7 +237,7 @@ export function handleMarkHidingNode(
         }
       }
     }
-    collector.addMark(node.from, hideTo, "cm-live-hide");
+    collector.addHide(node.from, hideTo);
   }
 
   return true;

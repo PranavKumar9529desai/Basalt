@@ -75,10 +75,9 @@ describe("handleInlineNode", () => {
       state,
     );
     const pipePos = doc.indexOf("|");
-    expect(collector.marks).toContainEqual({
+    expect(collector.hides).toContainEqual({
       from: node!.from + 2,
       to: pipePos + 1,
-      className: "cm-live-hide",
     });
   });
 
@@ -93,10 +92,27 @@ describe("handleInlineNode", () => {
       collector,
       state,
     );
-    const hidden = collector.marks.filter(
-      (m) => m.className === "cm-live-hide",
+    expect(collector.hides).toHaveLength(0);
+  });
+
+  it("keeps the alias concealed in a blurred pane (selection inside the link)", () => {
+    // Focus gates the reveal: a background pane keeps the rendered alias even
+    // though a collapsed selection sits inside the link.
+    const doc = "see [[note|Alias]] pls";
+    const { tree, state } = parseMarkdown(doc, { pipes: false, selection: 6 });
+    const node = firstNode(tree, "WikiLink");
+    expect(node).not.toBeNull();
+    const collector = makeCollector();
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "WikiLink"),
+      collector,
+      state,
+      false,
     );
-    expect(hidden).toHaveLength(0);
+    expect(collector.hides).toContainEqual({
+      from: node!.from + 2,
+      to: doc.indexOf("|") + 1,
+    });
   });
 
   it("keeps the target concealed during a range selection (no line reflow)", () => {
@@ -113,9 +129,7 @@ describe("handleInlineNode", () => {
       collector,
       state,
     );
-    expect(
-      collector.marks.filter((m) => m.className === "cm-live-hide"),
-    ).not.toHaveLength(0);
+    expect(collector.hides).not.toHaveLength(0);
   });
 
   it("keeps the source visible for an empty alias", () => {
@@ -129,9 +143,7 @@ describe("handleInlineNode", () => {
       collector,
       state,
     );
-    const hidden = collector.marks.filter(
-      (m) => m.className === "cm-live-hide",
-    );
+    const hidden = collector.hides;
     expect(hidden).toHaveLength(0);
   });
 
@@ -146,9 +158,7 @@ describe("handleInlineNode", () => {
       collector,
       state,
     );
-    const hidden = collector.marks.filter(
-      (m) => m.className === "cm-live-hide",
-    );
+    const hidden = collector.hides;
     expect(hidden).toHaveLength(0);
   });
 
@@ -163,9 +173,7 @@ describe("handleInlineNode", () => {
       collector,
       state,
     );
-    const hidden = collector.marks.filter(
-      (m) => m.className === "cm-live-hide",
-    );
+    const hidden = collector.hides;
     expect(hidden).toHaveLength(1);
     expect(hidden[0].to).toBe(doc.indexOf("|") + 1);
   });

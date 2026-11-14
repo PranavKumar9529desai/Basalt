@@ -26,6 +26,10 @@ export interface MarkdownFixtureOptions {
   renderMode?: "live" | "reading";
   /** Cursor head position (default 0). */
   selection?: number;
+  /** Editor focus for the decoration build (default true). Reveal is
+   *  focus-gated, so a test describing a background split passes
+   *  `focused: false`. */
+  focused?: boolean;
 }
 
 export interface MarkdownFixture {
@@ -53,6 +57,6 @@ export function testMarkdownFixture(
 
   const tree =
     ensureSyntaxTree(state, state.doc.length, 10_000) ?? syntaxTree(state);
-  const report = dumpDecorations(state);
+  const report = dumpDecorations(state, opts.focused ?? true);
   return { state, tree, doc, report };
 }

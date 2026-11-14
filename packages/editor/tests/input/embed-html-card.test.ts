@@ -3,6 +3,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions, readingExtensions } from "../../src";
 import { isHtmlWidgetTarget } from "../../src/input/embed-media";
+import { focusPreview } from "../_helpers/keymap-harness";
 
 /** Mount a reading-mode view: the media plugin plus the two facets it reads. */
 function mountReading(
@@ -148,7 +149,10 @@ describe("html widget card — live preview", () => {
     expect(resolveAsset).not.toHaveBeenCalled();
 
     // Cursor-aware reveal: parking the caret on the embed's line drops the
-    // card and paints the raw source.
+    // card and paints the raw source. The reveal is focus-gated, and a jsdom
+    // view never receives a real focus event — dispatch the same effect
+    // `EditorView.focusChangeEffect` would.
+    focusPreview(view);
     view.dispatch({ selection: { anchor: 5 } });
     expect(view.dom.querySelector(".cm-embed-html-card")).toBeNull();
     expect(view.state.doc.sliceString(0, 21)).toBe("![[widget.html|Demo]]");

@@ -8,51 +8,87 @@
  *   {
  *     lineClasses: [{ pos, class }],
  *     marks:       [{ from, to, class }],
- *     replaces:    [{ from, to, widget }],   // widget = constructor name
- *     atomicRanges:[{ from, to, widget }],
+ *     replaces:    [{ from, to, widget, hidden, atomic }],
  *     codeBlockRanges: [{ from, to }],
  *     complete: boolean,
  *   }
  *
- * It also distinguishes decoration kind (line vs mark vs replace). `widget`
- * is the WidgetType subclass name, so you can see e.g. "FrontmatterWidget".
+ * It also distinguishes decoration kind (line vs mark vs replace). `widget` is
+ * the WidgetType subclass name, or `null` for a widget-less concealment
+ * (`hidden: true`, the range leaves the DOM); `atomic` says whether the range
+ * is also exposed through `EditorView.atomicRanges`, so cursor motion skips it.
  */
 
 import type { EditorState } from "@codemirror/state";
 import type { Decoration, DecorationSet } from "@codemirror/view";
 import { buildPreviewState } from "../../src/preview/collector";
 
+export interface ReplaceEntry {
+  from: number;
+  to: number;
+  /** Widget class name, or null for a widget-less concealment. */
+  widget: string | null;
+  /** True when the range is a widget-less replace: no DOM, text is gone. */
+  hidden: boolean;
+  /** True when the range is an atomic range (cursor motion skips it). */
+  atomic: boolean;
+}
+
 export interface DecorationReport {
   lineClasses: { pos: number; class: string }[];
   marks: { from: number; to: number; class: string }[];
-  replaces: { from: number; to: number; widget: string }[];
-  atomicRanges: { from: number; to: number; widget: string }[];
+  replaces: ReplaceEntry[];
   codeBlockRanges: { from: number; to: number }[];
   complete: boolean;
 }
 
+/** `from:to` keys of the atomic set, to flag replace entries without reading
+ *  the private RangeSet values twice. */
+function atomicKeys(set: DecorationSet): Set<string> {
+  const keys = new Set<string>();
+  set.between(0, 1e9, (from, to) => {
+    keys.add(`${from}:${to}`);
+  });
+  return keys;
+}
 
+/** Concrete class name of a decoration (`LineDecoration` / `MarkDecoration` /
+ *  the point-decoration subclasses) — CM keeps the constructors internal, but
+ *  the prototype name is stable and is how the report tells kinds apart. */
+function decorationKind(deco: Decoration): string {
+  const ctor = Object.getPrototypeOf(deco)?.constructor;
+  return typeof ctor?.name === "string" ? ctor.name : "";
+}
 
 /** Collect `[from, to, value]` triples from a DecorationSet into a report,
- * classifying each decoration by its actual kind via the constructor name
- * (LineDecoration / MarkDecoration / Widget+PointDecoration). */
-function collect(set: DecorationSet, out: DecorationReport) {
+ * classifying each decoration by its actual kind (line / mark / replace). */
+function collect(
+  set: DecorationSet,
+  out: DecorationReport,
+  atomic: Set<string>,
+): void {
   set.between(0, 1e9, (from, to, deco: Decoration) => {
-    const spec = deco.spec as { class?: string };
-    const kind = (deco as { constructor: { name: string } }).constructor.name;
-    const cls = spec.class ?? "";
+    // `Decoration.spec` is untyped in CM; only `class` and `widget` are read.
+    const spec = deco.spec;
+    const kind = decorationKind(deco);
+    const cls = typeof spec.class === "string" ? spec.class : "";
     if (kind === "LineDecoration") {
       out.lineClasses.push({ pos: from, class: cls });
     } else if (kind === "MarkDecoration") {
       out.marks.push({ from, to, class: cls });
     } else {
-      // WidgetDecoration / PointDecoration — the replaced block/inline widgets
+      // WidgetDecoration / PointDecoration — replaced blocks, and concealment
+      // (a replace with no widget at all).
+      const widget =
+        spec.widget && typeof spec.widget.constructor?.name === "string"
+          ? spec.widget.constructor.name
+          : null;
       out.replaces.push({
         from,
         to,
-        widget:
-          (deco as { widget?: { constructor: { name: string } } }).widget
-            ?.constructor?.name ?? "unknown",
+        widget,
+        hidden: widget === null,
+        atomic: atomic.has(`${from}:${to}`),
       });
     }
   });
@@ -61,21 +97,23 @@ function collect(set: DecorationSet, out: DecorationReport) {
 /**
  * Build the preview for the whole document and flatten it into a
  * serializable report. Tests assert document-level output; the live editor
- * itself builds windows.
+ * itself builds windows. `hasFocus` defaults to true: a state-only fixture has
+ * no view to blur, and the reveal tests describe a focused editor.
  */
-export function dumpDecorations(state: EditorState): DecorationReport {
-  const preview = buildPreviewState(state, true);
+export function dumpDecorations(
+  state: EditorState,
+  hasFocus = true,
+): DecorationReport {
+  const preview = buildPreviewState(state, hasFocus);
   const report: DecorationReport = {
     lineClasses: [],
     marks: [],
     replaces: [],
-    atomicRanges: [],
     codeBlockRanges: preview.codeBlockRanges,
     complete: preview.complete,
   };
 
-  collect(preview.decorations, report);
-  collect(preview.atomicRanges, report);
+  collect(preview.decorations, report, atomicKeys(preview.atomicRanges));
 
   return report;
 }
@@ -99,7 +137,10 @@ export function formatDecorationReport(r: DecorationReport): string {
   if (r.replaces.length)
     parts.push(
       `replaces: ${r.replaces
-        .map((x) => `[${x.from}..${x.to}]${x.widget}`)
+        .map(
+          (x) =>
+            `[${x.from}..${x.to}]${x.widget ?? "hide"}${x.atomic ? "*" : ""}`,
+        )
         .join(", ")}`,
     );
   if (r.codeBlockRanges.length)

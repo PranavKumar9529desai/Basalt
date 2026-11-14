@@ -3,7 +3,8 @@
  * on a `DecorationReport` (see `dump-decos.ts`) natively:
  *
  *   expect(report).toHaveLineClass(0, "cm-live-heading-1");
- *   expect(report).toHaveMark(0, 2, "cm-live-hide");
+ *   expect(report).toHaveHide(0, 2);
+ *   expect(report).toHaveAtomic(0, 2);
  *   expect(report).toHaveReplace(0, 13, "EmbedChipWidget");
  *
  * Failure output prints the full formatted report next to the offending
@@ -20,6 +21,10 @@ declare module "vitest" {
     toHaveMark(from: number, to: number, cls: string): void;
     toHaveMarks(entries: Array<[number, number, string]>): void;
     toHaveNoMark(from: number, to: number, cls: string): void;
+    /** A widget-less replace covering exactly `[from, to]`. */
+    toHaveHide(from: number, to: number): void;
+    /** `[from, to]` is an atomic range (cursor motion skips it). */
+    toHaveAtomic(from: number, to: number): void;
     toHaveReplace(from: number, to: number, widgetName: string): void;
     toHaveNoDecorations(): void;
   }
@@ -96,18 +101,41 @@ expect.extend({
     };
   },
 
+  toHaveHide(report: DecorationReport, from: number, to: number) {
+    const found = report.replaces.some(
+      (r) => r.hidden && r.from === from && r.to === to,
+    );
+    return {
+      pass: found,
+      message: () =>
+        `expected hide ${this.utils.printExpected({ from, to })}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
+    };
+  },
+
+  toHaveAtomic(report: DecorationReport, from: number, to: number) {
+    const found = report.replaces.some(
+      (r) => r.atomic && r.from === from && r.to === to,
+    );
+    return {
+      pass: found,
+      message: () =>
+        `expected atomic range ${this.utils.printExpected({ from, to })}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
+    };
+  },
+
   toHaveReplace(
     report: DecorationReport,
     from: number,
     to: number,
     widgetName: string,
   ) {
-    const expected = { from, to, widget: widgetName };
-    const found = report.replaces.some((r) => this.equals(r, expected));
+    const found = report.replaces.some(
+      (r) => r.from === from && r.to === to && r.widget === widgetName,
+    );
     return {
       pass: found,
       message: () =>
-        `expected replace ${this.utils.printExpected(expected)}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
+        `expected replace ${this.utils.printExpected({ from, to, widget: widgetName })}${found ? " NOT" : ""} found ${reportSuffix(report)}`,
     };
   },
 

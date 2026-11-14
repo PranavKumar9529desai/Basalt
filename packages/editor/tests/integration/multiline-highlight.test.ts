@@ -21,6 +21,7 @@ import {
   buildKeymapEditor,
   destroyKeymapEditor,
   dispatchKeyEvent,
+  focusPreview,
 } from "../_helpers/keymap-harness";
 import { simulateInput } from "../_helpers/input-handler";
 
@@ -42,13 +43,14 @@ describe("multi-line highlight — rendered DOM", () => {
     expect(mark?.textContent).toContain("color");
     expect(mark?.classList.contains("cm-live-highlight-multiline")).toBe(true);
     // One fragment per visual line of the highlight (the closer line is merged
-    // into the third), and exactly one concealed opening `==🟡`.
+    // into the third). The opening `==🟡` is a widget-less replace, so its
+    // source text is gone from the DOM rather than hidden by CSS.
     expect(
       view.contentDOM.querySelectorAll(
         ".cm-live-highlight.cm-live-highlight-yellow",
       ),
     ).toHaveLength(3);
-    expect(view.contentDOM.querySelectorAll(".cm-live-hide")).toHaveLength(1);
+    expect(view.contentDOM.textContent ?? "").not.toContain("==");
 
     // The closer line is not a setext H1 underline.
     expect(
@@ -58,6 +60,7 @@ describe("multi-line highlight — rendered DOM", () => {
 
   it("reveals the closer and its line when the caret lands on it", () => {
     const { view } = buildKeymapEditor(doc, doc.length);
+    focusPreview(view);
     expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(5);
 
     const closerFrom = view.state.doc.line(4).from;
@@ -86,6 +89,7 @@ describe("multi-line highlight — rendered DOM", () => {
 
   it("End lands at the hidden closer and reveals its line", () => {
     const { view } = buildKeymapEditor(doc, doc.length);
+    focusPreview(view);
     const bodyLine = view.state.doc.line(3);
     view.dispatch({ selection: { anchor: bodyLine.from } });
     expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(5);
@@ -148,6 +152,7 @@ describe("multi-line highlight — rendered DOM", () => {
 
   it("reveals the closer when the caret steps into it", () => {
     const { view } = buildKeymapEditor(doc, doc.length);
+    focusPreview(view);
     const line3End = view.state.doc.line(3).to;
     view.dispatch({ selection: { anchor: line3End } });
     expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(5);

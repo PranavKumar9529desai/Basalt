@@ -7,6 +7,7 @@ import { EditorSelection, type SelectionRange } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
+import { setPreviewFocus } from "../../src/preview/live-preview";
 import {
   DEFAULT_EDITOR_SETTINGS,
   type EditorSettings,
@@ -70,6 +71,16 @@ export function buildKeymapEditor(
 
   activeView = view;
   return { view, parent, groups };
+}
+
+/**
+ * Mark the surface focused for the live-preview field. A jsdom view never gets
+ * a DOM focus event, and CM dispatches its focus effect from a timer; this is
+ * the same effect `EditorView.focusChangeEffect` would send, so caret-reveal
+ * tests stay deterministic.
+ */
+export function focusPreview(view: EditorView): void {
+  view.dispatch({ effects: setPreviewFocus.of(true) });
 }
 
 export function dispatchKeyEvent(

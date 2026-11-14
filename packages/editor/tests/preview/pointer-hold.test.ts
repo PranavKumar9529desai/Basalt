@@ -18,6 +18,23 @@ function marksIn(state: EditorState, from: number, to: number): string[] {
   return out;
 }
 
+/** Concealed ranges (widget-less replaces) overlapping `[from, to]`. */
+function hidesIn(
+  state: EditorState,
+  from: number,
+  to: number,
+): { from: number; to: number }[] {
+  const field = buildPreviewState(state, true);
+  const out: { from: number; to: number }[] = [];
+  field.decorations.between(from, to, (f, t, value) => {
+    const spec = value.spec;
+    if (spec.class === undefined && spec.widget === undefined) {
+      out.push({ from: f, to: t });
+    }
+  });
+  return out;
+}
+
 function stateFor(
   doc: string,
   selection?: { anchor: number; head?: number } | number,
@@ -43,15 +60,16 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     const state = stateFor("# Heading\n", 0);
     const classes = marksIn(state, 0, 1);
     expect(classes).toContain("cm-live-block-mark");
-    expect(classes).not.toContain("cm-live-hide");
+    expect(hidesIn(state, 0, 1)).toHaveLength(0);
   });
 
   it("defers heading marker reveal and keeps preview rendered when selection is a range (Invariant 1)", () => {
     // Range selection across "# He" (indices 0..4)
     const state = stateFor("# Heading\n", { anchor: 0, head: 4 });
     const classes = marksIn(state, 0, 1);
-    // When range-selected, syntax stays in rendered preview (hidden) to prevent text shifts
-    expect(classes).toContain("cm-live-hide");
+    // When range-selected, syntax stays in rendered preview (concealed) to
+    // prevent text shifts.
+    expect(hidesIn(state, 0, 1)).toEqual([{ from: 0, to: 2 }]);
     expect(classes).not.toContain("cm-live-block-mark");
   });
 
@@ -64,14 +82,14 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     expect(state.field(pointerHoldField)).toBe(true);
 
     const classesDuringHold = marksIn(state, 0, 1);
-    expect(classesDuringHold).toContain("cm-live-hide");
+    expect(hidesIn(state, 0, 1)).toEqual([{ from: 0, to: 2 }]);
     expect(classesDuringHold).not.toContain("cm-live-block-mark");
   });
 
   it("reveals heading marker when pointerHold is released on mouseup (Invariant 1)", () => {
     let state = stateFor("# Heading\n", 0);
     state = state.update({ effects: setPointerHold.of(true) }).state;
-    expect(marksIn(state, 0, 1)).toContain("cm-live-hide");
+    expect(hidesIn(state, 0, 1)).toEqual([{ from: 0, to: 2 }]);
 
     // Pointer up occurs with collapsed caret:
     state = state.update({ effects: setPointerHold.of(false) }).state;
@@ -79,7 +97,7 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
 
     const classesAfterRelease = marksIn(state, 0, 1);
     expect(classesAfterRelease).toContain("cm-live-block-mark");
-    expect(classesAfterRelease).not.toContain("cm-live-hide");
+    expect(hidesIn(state, 0, 1)).toHaveLength(0);
   });
 
   it("blocks wikilink navigation when selection is non-empty (Invariant 4)", () => {

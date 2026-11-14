@@ -282,10 +282,10 @@ export const livePreviewField = StateField.define<PreviewBuild>({
 
   provide: (field) => [
     EditorView.decorations.from(field, (value) => value.decorations),
-    // Replaced multi-line block-widget spans are atoms for cursor motion:
-    // ArrowUp/Down skip the HTML/frontmatter widget in one step rather than
-    // sneaking through hidden positions. Empty while a block is raw (cursor on
-    // it), so the caret can still enter to edit.
+    // Replaced spans are atoms for cursor motion: ArrowUp/Down skip a block
+    // widget in one step rather than sneaking through hidden positions, and a
+    // concealed syntax run has no geometry to land in. Empty while a block is
+    // raw (cursor on it), so the caret can still enter to edit.
     EditorView.atomicRanges.of((view) => view.state.field(field).atomicRanges),
   ],
 });

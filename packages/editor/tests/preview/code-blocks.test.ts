@@ -13,9 +13,10 @@
  *    `cm-live-code-begin`, the last `cm-live-code-end`, and a single-line block
  *    gets `cm-live-code-begin` + `cm-live-code-end`. Returns `true`.
  *  - With no cursor inside the block, the fence text on both fence lines is
- *    concealed with `cm-live-hide` marks and one `CodeFlairWidget` is placed at
- *    the end of the opening line. The fence LINES stay, which is what keeps the
- *    block's height identical between caret states.
+ *    concealed with widget-less replaces (`collector.hides`) and one
+ *    `CodeFlairWidget` is placed at the end of the opening line. The fence LINES
+ *    stay, which is what keeps the block's height identical between caret
+ *    states.
  *    `hasCursor` requires renderModeFacet === "live" AND the head inside
  *    [node.from..node.to]; in reading mode the chrome always renders.
  */
@@ -104,6 +105,7 @@ function invoke(
     ranges,
     lines: c.lines,
     marks: c.marks,
+    hides: c.hides,
     replaces: c.replaces,
     points: c.points,
   };
@@ -124,30 +126,45 @@ describe("handleCodeBlockNode — FencedCode (js)", () => {
 
   it("adds no chrome when the cursor is inside (live mode)", () => {
     const doc = "```js\ncode\n```";
-    const { marks, points } = invoke(doc, 5, "FencedCode");
-    expect(marks).toHaveLength(0);
+    const { hides, points } = invoke(doc, 5, "FencedCode");
+    expect(hides).toHaveLength(0);
     expect(points).toHaveLength(0);
   });
 
   it("conceals both fence lines and floats one flair when the cursor is outside", () => {
     const doc = "before\n```js\ncode\n```\nafter";
-    const { marks, points } = invoke(doc, doc.length - 1, "FencedCode");
+    const { hides, points } = invoke(doc, doc.length - 1, "FencedCode");
     // opening fence line (7..12) and closing fence line (18..21)
-    expect(marks).toEqual([
-      { from: 7, to: 12, className: "cm-live-hide" },
-      { from: 18, to: 21, className: "cm-live-hide" },
+    expect(hides).toEqual([
+      { from: 7, to: 12 },
+      { from: 18, to: 21 },
     ]);
     expect(points).toHaveLength(1);
     expect(points[0].pos).toBe(12);
     expect(points[0].widget).toBeInstanceOf(CodeFlairWidget);
   });
 
+  it("leaves the container prefix to its own owner inside a blockquote", () => {
+    // `> ```js` — the QuoteMark conceals `> ` on the opening line and the code
+    // chrome conceals it on the closing one, so the fence replaces start after
+    // the prefix and two replace ranges never overlap.
+    const doc = "> ```js\n> code\n> ```\nafter";
+    const { hides } = invoke(doc, doc.length - 1, "FencedCode");
+    // Body/closing prefixes own `> `; the fence replaces cover only the fence.
+    expect([...hides].sort((a, b) => a.from - b.from)).toEqual([
+      { from: 2, to: 7 },
+      { from: 8, to: 10 },
+      { from: 15, to: 17 },
+      { from: 17, to: 20 },
+    ]);
+  });
+
   it("adds chrome in reading mode even with the cursor inside", () => {
     const doc = "```js\ncode\n```";
-    const { marks, points } = invoke(doc, 5, "FencedCode", [
+    const { hides, points } = invoke(doc, 5, "FencedCode", [
       renderModeFacet.of("reading"),
     ]);
-    expect(marks).toHaveLength(2);
+    expect(hides).toHaveLength(2);
     expect(points).toHaveLength(1);
     expect(points[0].widget).toBeInstanceOf(CodeFlairWidget);
   });
@@ -189,6 +206,7 @@ describe("handleCodeBlockNode — non-code node", () => {
     const ranges: { from: number; to: number }[] = [];
     const ctx = {
       activeLine: null as never,
+      hasFocus: true,
       headPos: 0,
       window: { from: 0, to: state.doc.length },
       state,

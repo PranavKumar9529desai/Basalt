@@ -63,14 +63,29 @@ function marksIn(state: EditorState, from: number, to: number): string[] {
   return out;
 }
 
+/** Concealed ranges (widget-less replaces) overlapping `[from, to]`. */
+function hidesIn(
+  state: EditorState,
+  from: number,
+  to: number,
+): { from: number; to: number }[] {
+  const field = buildPreviewState(state, true);
+  const out: { from: number; to: number }[] = [];
+  field.decorations.between(from, to, (f, t, value) => {
+    const spec = value.spec;
+    if (spec.class === undefined && spec.widget === undefined) {
+      out.push({ from: f, to: t });
+    }
+  });
+  return out;
+}
+
 describe("reading mode fully renders (renderMode facet)", () => {
-  it("hides the heading marker even with the caret on the heading", () => {
+  it("conceals the heading marker even with the caret on the heading", () => {
     // Caret at index 0 = right on "# Heading"
     const { state } = stateFor("# Heading\n", renderModeReading);
-    // "#" occupies doc positions 0..1
-    const classes = marksIn(state, 0, 1);
-    // cm-live-hide means the raw marker is hidden (fully rendered).
-    expect(classes).toContain("cm-live-hide");
+    // A widget-less replace over "# " means the raw marker is gone (rendered).
+    expect(hidesIn(state, 0, 1)).toEqual([{ from: 0, to: 2 }]);
   });
 
   it("renders a table widget with the caret inside the table (reading mode)", () => {
@@ -93,7 +108,7 @@ describe("live preview keeps cursor-reveal (renderMode 'live')", () => {
     const { state } = stateFor("# Heading\n");
     const classes = marksIn(state, 0, 1);
     expect(classes).toContain("cm-live-block-mark");
-    expect(classes).not.toContain("cm-live-hide");
+    expect(hidesIn(state, 0, 1)).toHaveLength(0);
   });
 
   it("keeps the table rendered with the caret inside it until raw mode is toggled (live preview)", () => {
@@ -119,7 +134,6 @@ describe("live preview keeps cursor-reveal (renderMode 'live')", () => {
     const dql = '```dql\nTABLE FROM "docs"\n```';
     // Caret at index 0 (line 1). Closing fence is at index 26..29.
     const { state } = stateFor(dql);
-    const closingMarks = marksIn(state, 26, 29);
-    expect(closingMarks).not.toContain("cm-live-hide");
+    expect(hidesIn(state, 26, 29)).toHaveLength(0);
   });
 });

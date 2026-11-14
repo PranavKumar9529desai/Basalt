@@ -19,6 +19,8 @@ export interface RecordingCollector {
     className: string;
     attributes?: Record<string, string>;
   }[];
+  /** Concealment ranges emitted through `addHide` (widget-less replaces). */
+  hides: { from: number; to: number }[];
   replaces: {
     from: number;
     to: number;
@@ -34,6 +36,7 @@ export interface RecordingCollector {
     className: string,
     attributes?: Record<string, string>,
   ): void;
+  addHide(from: number, to: number): void;
   addReplace(
     from: number,
     to: number,
@@ -56,12 +59,14 @@ export interface RecordingCollector {
 export function makeCollector(): RecordingCollector {
   const lines: RecordingCollector["lines"] = [];
   const marks: RecordingCollector["marks"] = [];
+  const hides: RecordingCollector["hides"] = [];
   const replaces: RecordingCollector["replaces"] = [];
   const points: RecordingCollector["points"] = [];
 
   return {
     lines,
     marks,
+    hides,
     replaces,
     points,
     addLineClass(pos, className) {
@@ -74,6 +79,9 @@ export function makeCollector(): RecordingCollector {
         attributes ? { from, to, className, attributes } : { from, to, className },
       );
     },
+    addHide(from, to) {
+      hides.push({ from, to });
+    },
     addReplace(from, to, widget, block = false, atomic = false) {
       replaces.push({ from, to, widget, block, atomic });
     },
@@ -84,6 +92,7 @@ export function makeCollector(): RecordingCollector {
       return (
         lines.length === 0 &&
         marks.length === 0 &&
+        hides.length === 0 &&
         replaces.length === 0 &&
         points.length === 0
       );
@@ -91,6 +100,7 @@ export function makeCollector(): RecordingCollector {
     reset() {
       lines.length = 0;
       marks.length = 0;
+      hides.length = 0;
       replaces.length = 0;
       points.length = 0;
     },

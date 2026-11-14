@@ -10,8 +10,10 @@
  *  - On the ACTIVE (focused) line: mark the marker as muted
  *    (cm-live-block-mark for HeaderMark/QuoteMark incl. trailing space;
  *    cm-live-inline-mark for the rest).
- *  - On any NON-active line: hide the marker (cm-live-hide); HeaderMark and
- *    QuoteMark also absorb the trailing space.
+ *  - On any NON-active line — and everywhere in a blurred pane, whose
+ *    selection never reveals: conceal the marker with a widget-less replace
+ *    (`collector.hides`); HeaderMark and QuoteMark also absorb the trailing
+ *    space.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -125,9 +127,7 @@ describe("handleMarkHidingNode on the active line", () => {
       name: "StrongEmphasis",
     });
     handleMarkHidingNode(markNode, ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 2, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 2 }]);
   });
 
   it("reveals inline markers when cursor enters the formatting span", () => {
@@ -163,43 +163,49 @@ describe("handleMarkHidingNode on the active line", () => {
 });
 
 describe("handleMarkHidingNode on a non-active line", () => {
-  it("hides the HeaderMark and trailing space (cm-live-hide)", () => {
+  it("conceals the HeaderMark and trailing space", () => {
     // cursor on line 2 (offset 10) -> line 1 is not active
     const { ctx } = makeContext("# Headers\nbody", { headPos: 10 });
     const collector = makeCollector();
     handleMarkHidingNode(nodeRef(0, 1, "HeaderMark"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 2, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 2 }]);
   });
 
   it("hides a QuoteMark and its trailing space", () => {
     const { ctx } = makeContext("> quote\nbody", { headPos: 10 });
     const collector = makeCollector();
     handleMarkHidingNode(nodeRef(0, 1, "QuoteMark"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 2, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 2 }]);
   });
 
   it("hides an inline marker without trailing space", () => {
     const { ctx } = makeContext("**bold**\nbody", { headPos: 10 });
     const collector = makeCollector();
     handleMarkHidingNode(nodeRef(0, 2, "EmphasisMark"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 2, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 2 }]);
   });
 });
 
 describe("handleMarkHidingNode unfocused", () => {
-  it("hides markers when the editor is unfocused (activeLine null)", () => {
+  it("conceals markers when the editor is unfocused (activeLine null)", () => {
     const { ctx } = makeUnfocusedContext("# heading");
     const collector = makeCollector();
     handleMarkHidingNode(nodeRef(0, 1, "HeaderMark"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 2, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 2 }]);
+  });
+
+  it("never reveals an inline delimiter for a blurred selection inside the span", () => {
+    // "**bold**": the caret sits inside the span, but the pane is blurred — a
+    // background split keeps the rendered presentation.
+    const { ctx } = makeUnfocusedContext("**bold** plain", { headPos: 4 });
+    const collector = makeCollector();
+    handleMarkHidingNode(
+      nodeRef(0, 2, "EmphasisMark", { from: 0, to: 8, name: "StrongEmphasis" }),
+      ctx,
+      collector,
+    );
+    expect(collector.hides).toEqual([{ from: 0, to: 2 }]);
+    expect(collector.marks).toEqual([]);
   });
 });
 
@@ -249,9 +255,7 @@ describe("handleMarkHidingNode multi-line highlight closer", () => {
       ctx,
       collector,
     );
-    expect(collector.marks).toEqual([
-      { from: 3, to: 5, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 3, to: 5 }]);
     expect(collector.replaces).toHaveLength(0);
   });
 
@@ -308,9 +312,7 @@ describe("handleMarkHidingNode multi-line highlight closer", () => {
       ctx,
       collector,
     );
-    expect(collector.marks).toEqual([
-      { from: 5, to: 7, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 5, to: 7 }]);
   });
 
   it("hides a multi-line opener while the caret is on another line", () => {
@@ -324,9 +326,7 @@ describe("handleMarkHidingNode multi-line highlight closer", () => {
       collector,
     );
     // The color emoji is absorbed with the opening pair.
-    expect(collector.marks).toEqual([
-      { from: 0, to: 4, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 4 }]);
   });
 });
 
@@ -363,9 +363,7 @@ describe("handleMarkHidingNode marker-only heading line", () => {
     const { ctx } = makeContext("### text\nbody", { headPos: 9 });
     const collector = makeCollector();
     handleMarkHidingNode(nodeRef(0, 3, "HeaderMark"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 4, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 4 }]);
   });
 
   it("does not apply the marker-only rule to QuoteMark", () => {
@@ -373,9 +371,7 @@ describe("handleMarkHidingNode marker-only heading line", () => {
     const { ctx } = makeContext(">\nbody", { headPos: 2 });
     const collector = makeCollector();
     handleMarkHidingNode(nodeRef(0, 1, "QuoteMark"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 1, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 1 }]);
   });
 });
 
@@ -387,9 +383,7 @@ describe("handleEscapeNode", () => {
     const collector = makeCollector();
     const handled = handleEscapeNode(nodeRef(2, 4, "Escape"), ctx, collector);
     expect(handled).toBe(true);
-    expect(collector.marks).toEqual([
-      { from: 2, to: 3, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 2, to: 3 }]);
   });
 
   it("leaves the backslash visible on the active line", () => {
@@ -403,9 +397,7 @@ describe("handleEscapeNode", () => {
     const { ctx } = makeUnfocusedContext("a \\*b");
     const collector = makeCollector();
     handleEscapeNode(nodeRef(2, 4, "Escape"), ctx, collector);
-    expect(collector.marks).toEqual([
-      { from: 2, to: 3, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 2, to: 3 }]);
   });
 });
 

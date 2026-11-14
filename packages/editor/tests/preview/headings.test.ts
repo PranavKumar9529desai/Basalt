@@ -10,8 +10,8 @@
  * `handleHeading7Lines`:
  *   - Scans visible lines for the 7-hash heading (not supported by Lezer).
  *   - Skips lines inside code-block ranges.
- *   - Hides the `####### ` marker (cm-live-hide) UNLESS the line is the active
- *     line (the one the cursor is on).
+ *   - Conceals the `####### ` marker (widget-less replace) UNLESS the line is
+ *     the active line (the one the cursor is on).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -74,7 +74,7 @@ describe("handleHeadingNode", () => {
 });
 
 describe("handleHeading7Lines", () => {
-  it("marks a 7-hash heading line and hides its marker when not active", () => {
+  it("marks a 7-hash heading line and conceals its marker when not active", () => {
     const { ctx } = makeContext("####### deep\nbody", { headPos: 14 }); // cursor in body (line 2)
     const collector = makeCollector();
     handleHeading7Lines(0, ctx.state.doc.length, ctx, collector);
@@ -82,20 +82,18 @@ describe("handleHeading7Lines", () => {
       { pos: 0, className: "cm-live-heading-7" },
     ]);
     // marker "####### " is 8 chars: from 0 to 8
-    expect(collector.marks).toEqual([
-      { from: 0, to: 8, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 8 }]);
   });
 
-  it("does NOT hide the marker on the active heading line", () => {
+  it("does NOT conceal the marker on the active heading line", () => {
     const { ctx } = makeContext("####### deep\nbody", { headPos: 3 }); // cursor inside heading
     const collector = makeCollector();
     handleHeading7Lines(0, ctx.state.doc.length, ctx, collector);
     expect(collector.lines).toEqual([
       { pos: 0, className: "cm-live-heading-7" },
     ]);
-    // no hide mark because it's the active line
-    expect(collector.marks).toHaveLength(0);
+    // no concealment because it's the active line
+    expect(collector.hides).toHaveLength(0);
   });
 
   it("skips 7-hash lines inside code blocks", () => {
@@ -114,20 +112,18 @@ describe("handleHeading7Lines", () => {
     const collector = makeCollector();
     handleHeading7Lines(0, ctx.state.doc.length, ctx, collector);
     expect(collector.lines).toHaveLength(0);
-    expect(collector.marks).toHaveLength(0);
+    expect(collector.hides).toHaveLength(0);
   });
 });
 
 describe("handleHeading7Lines unfocused", () => {
-  it("hides the marker even when the heading is not focused (activeLine null)", () => {
+  it("conceals the marker even when the heading is not focused (activeLine null)", () => {
     const { ctx } = makeUnfocusedContext("####### deep");
     const collector = makeCollector();
     handleHeading7Lines(0, ctx.state.doc.length, ctx, collector);
     expect(collector.lines).toEqual([
       { pos: 0, className: "cm-live-heading-7" },
     ]);
-    expect(collector.marks).toEqual([
-      { from: 0, to: 8, className: "cm-live-hide" },
-    ]);
+    expect(collector.hides).toEqual([{ from: 0, to: 8 }]);
   });
 });

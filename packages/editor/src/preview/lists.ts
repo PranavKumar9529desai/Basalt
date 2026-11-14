@@ -126,13 +126,16 @@ export function handleListNode(
         ? node.to + 1
         : node.to;
 
-    const isTouching = isSelectionTouchingSpan(node.from, node.to, ctx);
+    // A list marker is raw source only for a focused caret/selection: a
+    // background pane keeps the rendered bullet or checkbox.
+    const isTouching =
+      ctx.hasFocus && isSelectionTouchingSpan(node.from, node.to, ctx);
     if (isTouching) return true;
 
     if (isTask) {
       // In task lists, the checkbox widget replaces the bullet entirely.
       // Hide the "- " mark when the cursor/selection is not directly touching it.
-      collector.addMark(node.from, markEnd, "cm-live-hide");
+      collector.addHide(node.from, markEnd);
       return true;
     }
 

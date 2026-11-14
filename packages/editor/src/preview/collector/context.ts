@@ -9,6 +9,12 @@ import type { DecorationContext } from "../types";
  * line is derived from the current selection; `fullyRendered` (reading mode)
  * forces it to null so mark-hiding, heading-7, and other reveal logic always
  * render the rich presentation (see render-mode.ts).
+ *
+ * Focus is part of the gate: a blurred pane keeps the rendered presentation
+ * (Obsidian reads `hasFocus ? selection.ranges : []`), which is the same
+ * contract the block-widget caret reveal already enforces in
+ * `block-widgets/probe.ts`. Without it, a background split would reveal raw
+ * markdown whenever a selection happens to sit under it.
  */
 export function makeDecorationContext(
   state: EditorState,
@@ -22,11 +28,12 @@ export function makeDecorationContext(
   return {
     window,
     hasFocus,
-    // ADR-061: Active line requires collapsed selection and no active pointer hold.
-    // Selecting a multi-character or multi-line range leaves all lines in rendered
-    // preview presentation, eliminating geometry churn during drag selection.
+    // ADR-061: Active line requires focus, a collapsed selection, and no
+    // active pointer hold. Selecting a multi-character or multi-line range
+    // leaves all lines in rendered preview presentation, eliminating geometry
+    // churn during drag selection.
     activeLine:
-      !fullyRendered && state.selection.main.empty && !pointerHold
+      hasFocus && !fullyRendered && state.selection.main.empty && !pointerHold
         ? (() => {
             const l = doc.lineAt(headPos);
             return { from: l.from, to: l.to, number: l.number };

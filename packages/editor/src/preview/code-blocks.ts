@@ -213,13 +213,14 @@ function addCodeLineClasses(
             : "cm-live-code";
     collector.addLineClass(line.from, className);
     // Inside a blockquote, continuation lines carry `> ` before the code. It
-    // is container structure, not code: conceal it every line but the block's
-    // own first one (whose prefix sits before the node and is handled with the
-    // fence chrome).
+    // is container structure, not code: conceal it here on every line but the
+    // block's own first one, whose prefix sits before the node and belongs to
+    // its marker node (the QuoteMark conceals a quoted line's `> `). Two
+    // owners, so the two replace ranges never overlap.
     if (prefix && line.number > blockFirstLine) {
       const hidden = strippedLength(prefix, line.text);
       if (hidden > 0) {
-        collector.addMark(line.from, line.from + hidden, "cm-live-hide");
+        collector.addHide(line.from, line.from + hidden);
       }
     }
     if (line.number >= endLineNumber || line.to >= doc.length) break;
@@ -282,8 +283,10 @@ export function handleCodeBlockNode(
   ctx.codeBlockRanges.push({ from: node.from, to: node.to });
 
   // Reading mode always renders the header/footer chrome — the caret must not
-  // collapse the block to raw source (see render-mode.ts).
+  // collapse the block to raw source (see render-mode.ts). A background pane
+  // keeps the same presentation: focus is part of the reveal gate.
   const hasCursor =
+    ctx.hasFocus &&
     ctx.state.facet(renderModeFacet) === "live" &&
     ctx.headPos >= node.from &&
     ctx.headPos <= node.to;
@@ -301,11 +304,21 @@ export function handleCodeBlockNode(
   if (name === "FencedCode") {
     // Caret outside the block: conceal the fence text only. The fence lines
     // stay in place, so the block measures the same with the caret inside it as
-    // with the caret outside — no reveal jump to maintain.
+    // with the caret outside — no reveal jump to maintain. The container prefix
+    // (`> `) is not fence text: its marker node owns it on the opening line and
+    // `addCodeLineClasses` on the closing one, so concealment starts after it
+    // and no two hide ranges overlap (an indentation-only prefix has no marker
+    // node and stays as blank leading space).
     if (!hasCursor) {
-      collector.addMark(startLine.from, startLine.to, "cm-live-hide");
+      collector.addHide(
+        startLine.from + strippedLength(prefix, startLine.text),
+        startLine.to,
+      );
       if (endLine.number > startLine.number) {
-        collector.addMark(endLine.from, endLine.to, "cm-live-hide");
+        collector.addHide(
+          endLine.from + strippedLength(prefix, endLine.text),
+          endLine.to,
+        );
       }
       collector.addPoint?.(
         startLine.to,

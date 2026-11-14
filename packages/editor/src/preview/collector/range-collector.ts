@@ -26,6 +26,11 @@ function getMarkDeco(className: string): Decoration {
   return deco;
 }
 
+/** Concealment is a widget-less replace — one stateless instance serves every
+ *  range (a widget would have to render nothing, and a mark leaves the text in
+ *  the DOM with no geometry CodeMirror can trust). */
+const hideDeco = Decoration.replace({});
+
 /**
  * @param limit When the parse tree is partial, ranges at or past this offset
  *   may belong to a truncated construct (an unclosed fence, half a table) —
@@ -33,20 +38,52 @@ function getMarkDeco(className: string): Decoration {
  *   idle scheduler re-walks as the tree grows, so coverage converges.
  */
 export function makeCollector(limit = Number.POSITIVE_INFINITY) {
-  const widgets: Range<Decoration>[] = [];
-  // Multi-line block-widget replaces (HTML, frontmatter) are re-exposed as
-  // atomic ranges so arrow motion skips a collapsed span in one step. Single-
-  // line widgets (HR, callout/code headers) stay non-atomic so the caret can
-  // still land on them to reveal + edit.
+  const decorations: Range<Decoration>[] = [];
+  // Ranges that are atoms for cursor motion: multi-line block-widget replaces
+  // (HTML, frontmatter) and every concealed run. Single-line widgets (HR,
+  // callout/code headers) stay non-atomic so the caret can still land on them
+  // to reveal + edit.
   const replaces: Range<Decoration>[] = [];
+  // Concealments wait here until `finish()`: a hide that lands inside a
+  // widget's replace span (the `!` of `![[asset]]`, where the widget owns the
+  // whole embed) must be dropped, because two replace decorations over one
+  // range render as a broken line. The widget is emitted after the marker that
+  // covers it, so this can only be settled once the whole walk has run.
+  const hides: Range<Decoration>[] = [];
+  const replaceSpans: { from: number; to: number }[] = [];
 
   /** Every emitted range is counted: the walk's output volume is the number
    *  CM then compares against last frame. Widget-bearing ranges are counted
    *  separately so "walk built widgets" and "DOM was rebuilt" stay distinct. */
   function emit(range: Range<Decoration>, widget: boolean): void {
-    widgets.push(range);
+    decorations.push(range);
     rebuildStats.ranges += 1;
     if (widget) rebuildStats.widgetRanges += 1;
+  }
+
+  /** Concealments that survive the replace spans — disjoint by construction:
+   *  a hide never intersects a widget's span, and hide ranges are emitted from
+   *  disjoint syntax runs. */
+  function resolvedHides(): Range<Decoration>[] {
+    if (replaceSpans.length === 0) return hides;
+    return hides.filter(
+      (hide) =>
+        !replaceSpans.some(
+          (span) => hide.from < span.to && hide.to > span.from,
+        ),
+    );
+  }
+
+  /** Settle the concealments into the decoration set and (being atomic) into
+   *  the atomic set. Idempotent: whichever `finish*` runs first flushes, the
+   *  other sees `hides` empty. */
+  function flushHides(): void {
+    if (hides.length === 0) return;
+    for (const hide of resolvedHides()) {
+      decorations.push(hide);
+      replaces.push(hide);
+    }
+    hides.length = 0;
   }
 
   const collector: DecorationCollector = {
@@ -65,11 +102,20 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
         emit(getMarkDeco(className).range(from, to), false);
       }
     },
+    addHide(from, to) {
+      if (from >= to || to > limit) return;
+      // No widget: the range is replaced by nothing. Hide ranges are atomic,
+      // so arrow keys and clicks step over the concealed run instead of
+      // landing inside text that has no geometry.
+      rebuildStats.ranges += 1;
+      hides.push(hideDeco.range(from, to));
+    },
     addReplace(from, to, widget, block = false, atomic = false) {
       if (from >= to || to > limit) return;
       const deco = Decoration.replace({ widget, block });
       const range = deco.range(from, to);
       emit(range, true);
+      replaceSpans.push({ from, to });
       if (atomic) replaces.push(range);
     },
     addReplaceUnclamped(from, to, widget, block = false, atomic = false) {
@@ -77,6 +123,7 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
       const deco = Decoration.replace({ widget, block });
       const range = deco.range(from, to);
       emit(range, true);
+      replaceSpans.push({ from, to });
       if (atomic) replaces.push(range);
     },
     addPoint(pos, widget, block = false) {
@@ -86,11 +133,13 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
   };
 
   function finish(): DecorationSet {
-    if (widgets.length === 0) return Decoration.none;
-    return Decoration.set(widgets, true);
+    flushHides();
+    if (decorations.length === 0) return Decoration.none;
+    return Decoration.set(decorations, true);
   }
 
   function finishAtomic(): DecorationSet {
+    flushHides();
     if (replaces.length === 0) return Decoration.none;
     return Decoration.set(replaces, true);
   }

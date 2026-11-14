@@ -58,7 +58,13 @@ function handle(
     ctx,
     c,
   );
-  return { handled, lines: c.lines, marks: c.marks, replaces: c.replaces };
+  return {
+    handled,
+    lines: c.lines,
+    marks: c.marks,
+    hides: c.hides,
+    replaces: c.replaces,
+  };
 }
 
 describe("handleListNode — ListItem", () => {
@@ -116,22 +122,36 @@ describe("handleListNode — ListMark bullets", () => {
     ]);
   });
 
-  it("suppresses bullet widget on task list items and hides mark when cursor is not touching it", () => {
+  it("suppresses bullet widget on task list items and conceals the mark when the cursor is not touching it", () => {
     const { ctx, state } = makeContext("- [ ] task 1\n- b", { headPos: 15 }); // cursor on task text
     const mark = listNodes(state, ["ListMark"])[0]; // "- [ ] task 1" mark
-    const { handled, replaces, marks } = handle(mark, ctx);
+    const { handled, replaces, hides, marks } = handle(mark, ctx);
     expect(handled).toBe(true);
     expect(replaces).toHaveLength(0); // NO ListBulletWidget
-    expect(marks).toEqual([{ from: 0, to: 2, className: "cm-live-hide" }]);
+    expect(marks).toHaveLength(0);
+    expect(hides).toEqual([{ from: 0, to: 2 }]);
   });
 
-  it("does not hide mark when cursor is touching the list mark", () => {
+  it("does not conceal the mark when the cursor is touching it", () => {
     const { ctx, state } = makeContext("- [ ] task 1\n- b", { headPos: 0 }); // cursor at position 0
     const mark = listNodes(state, ["ListMark"])[0];
-    const { handled, replaces, marks } = handle(mark, ctx);
+    const { handled, replaces, hides, marks } = handle(mark, ctx);
     expect(handled).toBe(true);
     expect(replaces).toHaveLength(0);
     expect(marks).toHaveLength(0);
+    expect(hides).toHaveLength(0);
+  });
+
+  it("keeps a task bullet rendered in a blurred pane (caret on the mark)", () => {
+    // The caret touches the mark, but an unfocused pane never reveals source:
+    // the checkbox presentation stays.
+    const { ctx, state } = makeContext("- [ ] task 1\n- b", {
+      headPos: 0,
+      focused: false,
+    });
+    const mark = listNodes(state, ["ListMark"])[0];
+    const { hides } = handle(mark, ctx);
+    expect(hides).toEqual([{ from: 0, to: 2 }]);
   });
 });
 

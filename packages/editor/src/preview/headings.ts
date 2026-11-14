@@ -65,7 +65,7 @@ export function handleHeading7Lines(
           if (!activeLine || line.number !== activeLine.number) {
             const markerStart = line.from;
             const markerEnd = markerStart + match[1].length;
-            collector.addMark(markerStart, markerEnd, "cm-live-hide");
+            collector.addHide(markerStart, markerEnd);
           }
         }
       }
@@ -88,7 +88,7 @@ export function handleHeading7Lines(
         if (!activeLine || line.number !== activeLine.number) {
           const markerStart = line.from;
           const markerEnd = markerStart + match[1].length;
-          collector.addMark(markerStart, markerEnd, "cm-live-hide");
+          collector.addHide(markerStart, markerEnd);
         }
       }
     }

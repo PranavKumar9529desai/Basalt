@@ -45,7 +45,7 @@ The `--sat-editor-h1..h7-letter-spacing` tokens are referenced (with hardcoded f
 
 ### Syntax Marker Muting (`mark-hiding.ts`)
 
-`##`, `**`, and `_` syntax markers are handled by the decoration pipeline's mark-hiding pass: on **non-active lines** the markers are **hidden** (`.cm-live-hide { display: none }`); on the **active line** they are **muted to `--sat-text-muted`** via `.cm-live-block-mark`/`.cm-live-inline-mark`. This reduces visual noise while the user is typing without hiding structure on other lines, and (per ADR-012) the pass is a single fused walk.
+`##`, `**`, and `_` syntax markers are handled by the decoration pipeline's mark-hiding pass: on **non-active lines** the markers are **concealed** with a widget-less `Decoration.replace` (also an atomic range, so cursor motion steps over them), and a blurred editor conceals them everywhere; on the **active line** they are **muted to `--sat-text-muted`** via `.cm-live-block-mark`/`.cm-live-inline-mark`. This reduces visual noise while the user is typing without hiding structure on other lines, and (per ADR-012) the pass is a single fused walk.
 
 ## Consequences
 

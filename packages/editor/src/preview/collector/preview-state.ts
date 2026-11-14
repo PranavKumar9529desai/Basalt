@@ -10,10 +10,10 @@ import type { DecorationSet } from "@codemirror/view";
 export interface PreviewBuild {
   /** Decorations for nodes intersecting `window` only. */
   decorations: DecorationSet;
-  /** Replace decorations (HTML, frontmatter widgets) re-exposed as atomic
-   * ranges so arrow motion skips a replaced span in one step. Empty while the
-   * caret is on a block (no replace emitted), so it never blocks entering to
-   * edit raw source. */
+  /** Ranges that are atoms for cursor motion: block-widget replaces (HTML,
+   *  frontmatter) and every concealed run. Emitted only while the caret is not
+   *  on the revealed source — a concealed range has no widget or raw text to
+   *  enter, so atomicity never blocks editing. */
   atomicRanges: DecorationSet;
   /** Code-block ranges discovered in this window (for tag skipping). */
   codeBlockRanges: { from: number; to: number }[];

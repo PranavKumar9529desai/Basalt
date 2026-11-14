@@ -360,11 +360,9 @@ after`;
       expect(view.dom.querySelector(".cm-math-content .katex")).not.toBeNull();
     });
     expect(view.dom.textContent ?? "").not.toContain("$$y = mx + b$$");
-    // Markers are concealed with `display: none`, so `textContent` still
-    // carries them; drop the hidden spans before asserting what is on screen.
-    const visible = view.dom.cloneNode(true) as HTMLElement;
-    visible.querySelectorAll(".cm-live-hide").forEach((node) => node.remove());
-    expect(visible.textContent ?? "").not.toContain("> >");
+    // Markers are widget-less replaces, so the container prefix is gone from
+    // the DOM; `textContent` is already what is on screen.
+    expect(view.dom.textContent ?? "").not.toContain("> >");
     teardown(view);
   });
 });
@@ -391,13 +389,9 @@ after`;
     ).find((line) => line.textContent?.includes("const answer"));
     expect(codeLine).toBeDefined();
 
-    const hidden = codeLine!.querySelector<HTMLElement>(".cm-live-hide");
-    expect(hidden?.textContent).toBe("> ");
-    expect(getComputedStyle(hidden!).display).toBe("none");
-
-    const visible = codeLine!.cloneNode(true) as HTMLElement;
-    visible.querySelectorAll(".cm-live-hide").forEach((node) => node.remove());
-    expect(visible.textContent).toBe("const answer = 42;");
+    // The container prefix `> ` is a widget-less replace: it is not in the DOM
+    // at all, so the line text is just the code.
+    expect(codeLine!.textContent).toBe("const answer = 42;");
 
     // One painter: the callout draws the card, so the fence keeps no box of
     // its own (no background, no corners) and takes the card's right inset.

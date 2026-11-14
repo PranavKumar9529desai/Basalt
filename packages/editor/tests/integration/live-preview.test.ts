@@ -83,17 +83,17 @@ describe("live-preview full pipeline — default (live) state", () => {
     expect(report).toHaveMark(4, 5, "cm-live-list-bullet");
   });
 
-  it("hides the fence text and floats the flair only when the caret is outside (live)", () => {
+  it("conceals the fence text and floats the flair only when the caret is outside (live)", () => {
     const doc = "before\n```js\ncode\n```";
     const { report } = testMarkdownFixture(doc, { selection: 0 }); // caret in "before"
-    expect(report).toHaveMark(7, 12, "cm-live-hide");
+    expect(report).toHaveHide(7, 12);
     expect(report).toHaveReplace(12, 12, "CodeFlairWidget");
   });
 
   it("keeps a fenced block raw when the caret is inside it (live reveal)", () => {
     const doc = "```js\ncode\n```";
     const { report } = testMarkdownFixture(doc, { selection: 5 }); // caret inside
-    expect(report.marks.some((m) => m.class === "cm-live-hide")).toBe(false);
+    expect(report.replaces.some((r) => r.hidden)).toBe(false);
     expect(report.replaces.some((r) => r.widget === "CodeFlairWidget")).toBe(
       false,
     );
@@ -101,14 +101,14 @@ describe("live-preview full pipeline — default (live) state", () => {
 });
 
 describe("live-preview full pipeline — reading mode (never raw)", () => {
-  it("hides the heading marker even with the caret on the heading", () => {
+  it("conceals the heading marker even with the caret on the heading", () => {
     const { report } = testMarkdownFixture("# Heading", {
       renderMode: "reading",
       selection: 0,
     });
     expect(report);
     expect(report).toHaveLineClass(0, "cm-live-heading-1");
-    expect(report).toHaveMark(0, 2, "cm-live-hide");
+    expect(report).toHaveHide(0, 2);
   });
 
   it("renders a code header widget even with the caret inside the block", () => {

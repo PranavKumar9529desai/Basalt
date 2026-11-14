@@ -155,11 +155,16 @@ export const INLINE_MARKS_THEME = EditorView.baseTheme({
 /**
  * Handles InlineCode and WikiLink nodes — adds mark decorations for styling.
  * Returns true if the node was handled.
+ *
+ * `hasFocus` (default true) gates the caret reveal: a background pane keeps
+ * the rendered presentation, so the concealed alias target of a wikilink does
+ * not reappear just because a selection happens to sit inside it.
  */
 export function handleInlineNode(
   node: SyntaxNodeRef,
   collector: DecorationCollector,
   state?: EditorState,
+  hasFocus = true,
 ): boolean {
   const doc = state?.doc;
   const name = node.type.name;
@@ -217,13 +222,11 @@ export function handleInlineNode(
     const alias = pipe > 0 ? raw.slice(pipe + 1) : "";
     const collapsed = state?.selection.main.empty ?? false;
     const editing =
-      collapsed && selectionTouchesSpan(state, node.from, node.to);
+      hasFocus &&
+      collapsed &&
+      selectionTouchesSpan(state, node.from, node.to);
     if (alias.trim().length > 0 && !editing) {
-      collector.addMark(
-        node.from + 2,
-        node.from + 2 + pipe + 1,
-        "cm-live-hide",
-      );
+      collector.addHide(node.from + 2, node.from + 2 + pipe + 1);
     }
     return true;
   }
