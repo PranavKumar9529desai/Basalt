@@ -47,4 +47,19 @@ describe("bodyStart", () => {
   it("does not treat a fence after leading content as frontmatter", () => {
     expect(bodyStart(doc("", "---", "title: x", "---", "# Heading"))).toBe(0);
   });
+
+  it("requires the opening fence exactly at the line start", () => {
+    expect(bodyStart(doc(" ---", "title: x", "---", "# Heading"))).toBe(0);
+  });
+
+  it("finds a closing fence beyond 200 lines", () => {
+    const text = Text.of([
+      "---",
+      ...Array.from({ length: 205 }, (_, i) => `key${i}: value`),
+      "---",
+      "",
+      "# Heading",
+    ]);
+    expect(bodyStart(text)).toBe(text.line(209).from);
+  });
 });

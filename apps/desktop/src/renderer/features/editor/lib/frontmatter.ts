@@ -66,19 +66,18 @@ function surgicalEdit(
 function readFrontmatterModel(
   capabilities: EditorCapabilities,
 ): FrontmatterModel | null {
-  if (capabilities.lineAt(0).text.trim() !== "---") return null;
+  // Fence rules mirror the parser (`syntax/frontmatter.ts`): exact `---` at
+  // byte 0, closed by an exact `---` or `...` line, no line cap.
+  if (capabilities.lineAt(0).text !== "---") return null;
   let line = capabilities.lineAt(0);
-  // The closing fence is within the first 200 lines; scanning further is YAML
-  // we would not render as properties anyway.
-  for (let scanned = 1; scanned < 200; scanned++) {
+  for (;;) {
     const nextFrom = line.to + 1;
     if (nextFrom > capabilities.length) return null;
     line = capabilities.lineAt(nextFrom);
-    if (line.text.trim() === "---") {
+    if (line.text === "---" || line.text === "...") {
       return parseFrontmatter(capabilities.sliceString(0, line.to + 1));
     }
   }
-  return null;
 }
 
 function surgicalEditWithModel(

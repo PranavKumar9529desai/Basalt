@@ -3,11 +3,15 @@ import { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { focusBodyAt } from "./focusBody";
 
-function viewFor(doc: Text) {
+function viewFor(doc: Text, mode: "live" | "reading" | "source" = "live") {
   const dispatch = vi.fn();
   const focus = vi.fn();
   return {
-    view: { state: { doc }, dispatch, focus } as unknown as EditorView,
+    view: {
+      state: { doc, facet: () => mode },
+      dispatch,
+      focus,
+    } as unknown as EditorView,
     dispatch,
     focus,
   };
@@ -43,6 +47,13 @@ describe("focusBodyAt", () => {
     expect(dispatch).toHaveBeenCalledWith({
       selection: { anchor: body + 2 },
     });
+  });
+
+  it("keeps offset 0 in source mode, where the YAML is visible", () => {
+    const { view, dispatch } = viewFor(doc(), "source");
+    focusBodyAt(view, 0);
+
+    expect(dispatch).toHaveBeenCalledWith({ selection: { anchor: 0 } });
   });
 
   it("does not steal focus from the inline title editor", () => {

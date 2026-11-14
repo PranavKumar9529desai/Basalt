@@ -1,24 +1,24 @@
 import type { Text } from "@codemirror/state";
 
-/** End offset of a closed frontmatter block at byte 0, else 0. Bounded scan. */
-function frontmatterEnd(doc: Text): number {
-  if (doc.lines < 2 || doc.line(1).text.trim() !== "---") return 0;
-  const last = Math.min(doc.lines, 200);
-  for (let lineNumber = 2; lineNumber <= last; lineNumber += 1) {
-    const text = doc.line(lineNumber).text.trim();
-    if (text === "---" || text === "...") return doc.line(lineNumber).to;
-  }
-  return 0;
-}
-
 /**
  * First position a note's content owns: after a closed frontmatter block and
  * the blank lines that follow it, else 0. The frontmatter widget replaces the
  * block (`reveal: "never"`), so any caret inside it is invisible — typing
  * there inserts into the YAML and breaks the block.
+ *
+ * Fence matching mirrors `syntax/frontmatter.ts`: exact `---` at byte 0,
+ * closed by an exact `---` or `...` line, with no line cap.
  */
 export function bodyStart(doc: Text): number {
-  const end = frontmatterEnd(doc);
+  if (doc.lines < 2 || doc.line(1).text !== "---") return 0;
+  let end = 0;
+  for (let lineNumber = 2; lineNumber <= doc.lines; lineNumber += 1) {
+    const line = doc.line(lineNumber);
+    if (line.text === "---" || line.text === "...") {
+      end = line.to;
+      break;
+    }
+  }
   if (end === 0) return 0;
   let pos = Math.min(end + 1, doc.length);
   while (pos < doc.length) {
