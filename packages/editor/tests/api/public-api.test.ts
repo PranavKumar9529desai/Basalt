@@ -25,6 +25,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "MERMAID_APPEARANCE_EVENT",
   "activeNoteTitle",
   "attachScrollHeader",
+  "bodyStart",
   "buildPluginExtensions",
   "captureFoldInfo",
   "clearDrawingSvgCache",

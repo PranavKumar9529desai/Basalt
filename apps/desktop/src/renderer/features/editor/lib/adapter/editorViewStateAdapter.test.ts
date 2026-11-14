@@ -30,6 +30,51 @@ describe("EditorViewStateAdapter", () => {
       expect(sanitized.scroll.anchorOffset).toBe(0);
     });
 
+    it("defaults the caret to the body start for a note with frontmatter", () => {
+      const doc = Text.of(["---", "title: x", "---", "", "# Heading"]);
+      const sanitized = EditorViewStateAdapter.sanitize(doc, undefined);
+
+      expect(sanitized.selection).toEqual({
+        anchor: doc.line(5).from,
+        head: doc.line(5).from,
+      });
+    });
+
+    it("moves a saved caret inside the frontmatter to the body start", () => {
+      const doc = Text.of(["---", "title: x", "---", "", "# Heading"]);
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        selection: { anchor: 0, head: 0 },
+      });
+
+      expect(sanitized.selection).toEqual({
+        anchor: doc.line(5).from,
+        head: doc.line(5).from,
+      });
+    });
+
+    it("keeps a source-mode caret on the frontmatter", () => {
+      const doc = Text.of(["---", "title: x", "---", "", "# Heading"]);
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        selection: { anchor: 0, head: 0 },
+        sourceMode: true,
+      });
+
+      expect(sanitized.selection).toEqual({ anchor: 0, head: 0 });
+    });
+
+    it("keeps a saved caret that is already in the body", () => {
+      const doc = Text.of(["---", "title: x", "---", "", "# Heading"]);
+      const body = doc.line(5).from;
+      const sanitized = EditorViewStateAdapter.sanitize(doc, {
+        selection: { anchor: body + 2, head: body + 4 },
+      });
+
+      expect(sanitized.selection).toEqual({
+        anchor: body + 2,
+        head: body + 4,
+      });
+    });
+
     it("discards folds if document line count changed externally", () => {
       const doc = Text.of(["line 1", "line 2", "line 3"]); // lines: 3
       const sanitized = EditorViewStateAdapter.sanitize(doc, {

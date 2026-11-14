@@ -1,6 +1,7 @@
 import { EditorState, type Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
+  bodyStart,
   captureFoldInfo,
   foldEffectsFor,
   type FoldInfo,
@@ -83,10 +84,18 @@ export class EditorViewStateAdapter {
 
     const r = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<MarkdownTabViewState>;
     const rawScroll = r.scroll ?? { top: 0, anchorLine: 1, anchorOffset: 0 };
-    const rawSel = r.selection ?? { anchor: 0, head: 0 };
+    // Live preview replaces the frontmatter block with the Properties panel,
+    // so offset 0 is invisible there. Source mode shows the YAML and keeps its
+    // own saved position.
+    const start = bodyStart(doc);
+    const rawSel = r.selection ?? { anchor: start, head: start };
 
-    const anchor = Math.max(0, Math.min(typeof rawSel.anchor === "number" ? rawSel.anchor : 0, docLen));
-    const head = Math.max(0, Math.min(typeof rawSel.head === "number" ? rawSel.head : anchor, docLen));
+    let anchor = Math.max(0, Math.min(typeof rawSel.anchor === "number" ? rawSel.anchor : start, docLen));
+    let head = Math.max(0, Math.min(typeof rawSel.head === "number" ? rawSel.head : anchor, docLen));
+    if (!r.sourceMode && start > 0 && (anchor < start || head < start)) {
+      anchor = start;
+      head = start;
+    }
     const top = Math.max(0, typeof rawScroll.top === "number" ? rawScroll.top : 0);
     const anchorLine = Math.max(1, Math.min(typeof rawScroll.anchorLine === "number" ? rawScroll.anchorLine : 1, numLines));
     const anchorOffset = Math.max(0, typeof rawScroll.anchorOffset === "number" ? rawScroll.anchorOffset : 0);

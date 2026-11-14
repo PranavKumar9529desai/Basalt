@@ -77,6 +77,7 @@ export { findSubpathOffset } from "./preview/subpath";
 export { collectNoteOutline } from "./preview/outline";
 export type { NoteOutline } from "./preview/outline";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
+export { bodyStart } from "./frontmatter/body-start";
 export type { FoldInfo } from "./preview/fold-state";
 export { foldAllTargets } from "./preview/folds";
 

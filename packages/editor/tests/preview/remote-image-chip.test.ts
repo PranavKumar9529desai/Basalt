@@ -32,7 +32,11 @@ function imageNode(state: EditorState): SyntaxNode {
 describe("remote markdown images", () => {
   it("renders a save chip instead of an image element", () => {
     const { ctx, state } = makeContext(REMOTE_DOC, {
-      extensions: [materializeRemoteImageFacet.of(async () => null)],
+      extensions: [
+        materializeRemoteImageFacet.of(async () => ({
+          error: "fetch-failed" as const,
+        })),
+      ],
     });
     const collector = makeCollector();
 

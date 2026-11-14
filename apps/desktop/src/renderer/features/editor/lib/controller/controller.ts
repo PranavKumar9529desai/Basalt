@@ -35,6 +35,7 @@ import { evictLruDocs } from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 import { openExternalUrl, openLinkedNote } from "./linkFetch";
+import { focusBodyAt } from "../focusBody";
 import { linkSurfaceConfig } from "./linkSurface";
 import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../pasteAsPicker";
@@ -627,14 +628,7 @@ export class EditorController {
   }
 
   /** Return focus to the note body after the title submits. */
-  focusBody = (anchor = 0) => {
-    const view = this.view;
-    if (!view) return;
-    requestAnimationFrame(() => {
-      view.dispatch({ selection: { anchor } });
-      view.focus();
-    });
-  };
+  focusBody = (anchor?: number) => focusBodyAt(this.view, anchor);
 
   /** Current active tab (normally passed by the component on changes). */
   setCurrentTab(tab: ViewTabInfo | null) {

@@ -108,6 +108,17 @@ describe("InlineTitle", () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it("notifies the leaf when Enter accepts the unchanged name", () => {
+    const onSubmit = vi.fn();
+    render(
+      <InlineTitle tab={tab} services={makeServices()} onSubmit={onSubmit} />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it("shows the backend error inline, stays in edit mode, and accepts a fix", async () => {
     const renameNote = vi
       .fn()
