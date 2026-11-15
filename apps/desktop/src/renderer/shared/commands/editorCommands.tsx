@@ -41,10 +41,10 @@ import {
 import { targetFromWikiLinkNode } from "@workspace/editor/wiki-links";
 import {
   IconBold,
-  IconClearFormatting,
   IconClipboard,
   IconCode,
   IconCopy,
+  IconEraser,
   IconExternalLink,
   IconH1,
   IconH2,
@@ -55,7 +55,7 @@ import {
   IconReplace,
   IconScissors,
   IconSearch,
-  IconSelect,
+  IconSelectAll,
   IconStrikethrough,
 } from "@tabler/icons-react";
 import {
@@ -470,7 +470,7 @@ const editorCommands: EditorCommandDef[] = [
     id: "editor:clear-formatting",
     name: "Clear formatting",
     category: "Format",
-    icon: <IconClearFormatting size={16} />,
+    icon: <IconEraser size={16} />,
     contextMenu: { group: "format" },
     callback: () => {
       const view = getActiveView();
@@ -655,17 +655,6 @@ const editorCommands: EditorCommandDef[] = [
     },
   },
   {
-    id: "editor:select-all",
-    allowPreview: true,
-    name: "Select All",
-    category: "Editor",
-    icon: <IconSelect size={16} />,
-    callback: () => {
-      const view = getActiveView();
-      if (view) selectAll(view);
-    },
-  },
-  {
     id: "editor:cut",
     name: "Cut",
     category: "Editor",
@@ -727,7 +716,7 @@ const editorCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Select All",
     category: "Editor",
-    icon: <IconSelect size={16} />,
+    icon: <IconSelectAll size={16} />,
     callback: () => {
       const view = getActiveView();
       if (view) selectAll(view);
