@@ -251,3 +251,71 @@ export function debugChunkEdges(): Plugin {
     },
   };
 }
+
+/**
+ * The commit tap React needs before it evaluates.
+ *
+ * React reads `__REACT_DEVTOOLS_GLOBAL_HOOK__` once, at `react-dom` module
+ * init, and the vendor chunk holding `react-dom` evaluates before any module
+ * in the app chunk — so neither `main.tsx` nor a second HTML entry can install
+ * the hook in time. A classic inline script in `<head>` can: it runs during
+ * parse, before any module is fetched.
+ *
+ * The tap stays minimal (one counter + a forwarded root) and the fibre walk
+ * lives in `shared/perf/reactCommitProbe.ts`, attached later by the agent
+ * layer. Injected for dev and `VITE_BENCH=1` only, so a release build has no
+ * hook and no counter.
+ */
+const REACT_COMMIT_TAP = `(function () {
+  if (window.__REACT_DEVTOOLS_GLOBAL_HOOK__) return;
+  var renderers = new Map();
+  var nextId = 0;
+  window.__basaltCommitCount = 0;
+  var hook = {
+    renderers: renderers,
+    supportsFiber: true,
+    inject: function (renderer) {
+      renderers.set(++nextId, renderer);
+      return nextId;
+    },
+    onCommitFiberRoot: function (_id, root) {
+      window.__basaltCommitCount++;
+      var tap = window.__basaltHookTap;
+      if (!tap) return;
+      try {
+        tap(root);
+      } catch (error) {
+        /* a probe cannot break the app it measures */
+      }
+    },
+    onCommitFiberUnmount: function () {},
+    onPostCommitFiberRoot: function () {},
+    onScheduleFiberRoot: function () {},
+    checkDCE: function () {},
+  };
+  Object.defineProperty(window, "__REACT_DEVTOOLS_GLOBAL_HOOK__", {
+    value: hook,
+    configurable: true,
+  });
+})();`;
+
+export function injectReactProbeEntry(): Plugin {
+  const enabled =
+    process.env.VITE_BENCH === "1" || process.env.NODE_ENV !== "production";
+  return {
+    name: "inject-react-probe-entry",
+    transformIndexHtml(html) {
+      if (!enabled) return html;
+      return {
+        html,
+        tags: [
+          {
+            tag: "script",
+            children: REACT_COMMIT_TAP,
+            injectTo: "head-prepend",
+          },
+        ],
+      };
+    },
+  };
+}

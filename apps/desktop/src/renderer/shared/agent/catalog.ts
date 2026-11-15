@@ -5,8 +5,8 @@
  * the docs check all read one table (see `scripts/agent/README.md`).
  */
 
-/** Where a tool executes. Only `renderer` has a runner today; widen when one exists. */
-export type ToolRuntime = "renderer";
+/** Where a tool executes: in the renderer, or in the CLI over CDP (metrics/tracing). */
+export type ToolRuntime = "renderer" | "cdp";
 
 export interface ToolAnnotations {
   /** Reads only; safe to call without side effects. */
@@ -361,5 +361,75 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     annotations: debugWrite(),
     runtime: "renderer",
     mutating: true,
+  },
+  {
+    name: "frame_probe",
+    description:
+      "Drive one action on a typing surface: frame gaps, p50/p95/max, long frames, layout/style/script ms, IPC calls, per-step row tops, list width and input identity. Use it for typing flashes. Paint: paint_probe; commits: react_probe.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        surface: {
+          type: "string",
+          description: "palette | switcher | search | search-view | settings.",
+        },
+        action: {
+          type: "string",
+          description:
+            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | escape | close | idle (default type).",
+        },
+        ms: { type: "number", description: "Window budget in ms (default 1500)." },
+      },
+      required: ["surface"],
+      additionalProperties: false,
+    },
+    annotations: readOnly(true),
+    runtime: "cdp",
+    mutating: false,
+  },
+  {
+    name: "paint_probe",
+    description:
+      "Trace one action on a typing surface and report paint ms, paint slices over 16ms, layer count, layout and style-recalc ms. Use it when frames drop but React looks cheap. Keystroke rows: frame_probe.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        surface: {
+          type: "string",
+          description: "palette | switcher | search | search-view | settings.",
+        },
+        action: {
+          type: "string",
+          description:
+            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | escape | close | idle (default type).",
+        },
+        ms: { type: "number", description: "Window budget in ms (default 1500)." },
+      },
+      required: ["surface"],
+      additionalProperties: false,
+    },
+    annotations: readOnly(true),
+    runtime: "cdp",
+    mutating: false,
+  },
+  {
+    name: "react_probe",
+    description:
+      "Drive keystrokes on a typing surface and report commits per named React subtree, component mounts and input-element identity changes. Separates a re-render from a remount or an input swap. Dev and bench builds only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        surface: {
+          type: "string",
+          description: "palette | switcher | search | search-view | settings.",
+        },
+        ms: { type: "number", description: "Window budget in ms (default 1200)." },
+      },
+      required: ["surface"],
+      additionalProperties: false,
+    },
+    annotations: readOnly(true),
+    runtime: "cdp",
+    mutating: false,
   },
 ];

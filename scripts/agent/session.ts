@@ -6,6 +6,7 @@
  * is two contracts, and the second one drifts.
  */
 import { connect, resolvePort, type Cdp } from "./cdp";
+import { runCdpTool } from "./probes";
 import {
   AGENT_REGISTRY_KEY,
   type AgentToolSpec,
@@ -166,6 +167,23 @@ export async function openSession(options: OpenSessionOptions = {}): Promise<Ses
     name: string,
     args: Record<string, unknown> = {},
   ): Promise<AgentToolResult> => {
+    const started = performance.now();
+    // A cdp-runtime tool needs the protocol (Performance, Tracing), so it runs
+    // here instead of inside the page. Its page half still goes through the
+    // renderer's probe handle, one window, one call.
+    if (registry.info.tools.find((tool) => tool.name === name)?.runtime === "cdp") {
+      try {
+        const data = await runCdpTool(name, cdp, args);
+        return { ok: true, tool: name, ms: Math.round(performance.now() - started), data };
+      } catch (error) {
+        return {
+          ok: false,
+          tool: name,
+          ms: Math.round(performance.now() - started),
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
     // The name and args are the only caller-controlled parts; both are JSON so
     // neither can terminate the expression.
     const expression = `window[${JSON.stringify(AGENT_REGISTRY_KEY)}].call(${JSON.stringify(

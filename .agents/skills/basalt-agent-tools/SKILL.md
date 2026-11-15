@@ -69,7 +69,11 @@ text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
 layout geometry), `editor_select` (caret by line/column, focus/blur),
 `editor_move` (one real keypress, caret before/after in pixels),
 `context_menu_open` (open the editor context menu through the editor's own
-handler — no pointer, no synthesized click).
+handler — no pointer, no synthesized click), `frame_probe` (one typing-surface
+action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/
+input-identity shifts), `paint_probe` (paint ms, long paint slices, layer
+count) and `react_probe` (commits per named React subtree, mounts, input
+identity).
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
 
@@ -91,6 +95,22 @@ it with a protocol Escape. Copy its shape for any other menu, popover or panel.
 For editor bugs, structure comes from `lens_*` and cost comes from
 `bun run agent:profile`. Do not reach for raw `Runtime.evaluate` or a DOM dump;
 see the `editor-debugging` skill for the decision tree.
+
+### Typing jank, in order
+
+1. `frame_probe` the surface — `palette`, `switcher`, `search`, `search-view`,
+   `settings` — with `{"action":"open"}` for open latency, then `"type"`.
+2. Read the signatures, not the totals: `rowTops` moving (row/height shift),
+   `listClientWidth` changing (scrollbar appears), `inputIds` length > 1 (the
+   input was replaced), `commits` > 1 for one `valueLength` step (double
+   commit per keystroke).
+3. `react_probe` names the components committing; `paint_probe` says whether
+   the cost is paint or layout.
+4. Editor typing is not a probe surface: use `lens_*` plus
+   `dev:editor-benchmark-layout`.
+
+Bench builds only for quotable numbers: `bun run build:debug:quick:bench`
+(`VITE_BENCH=1`); dev-server numbers are inflated.
 
 ## Rules that keep this reliable
 

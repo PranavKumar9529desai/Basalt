@@ -91,6 +91,9 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
+| `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity |
+| `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
+| `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |
 
 A tool's own `description` (from `agent:list`) is authoritative — this table is an
 index. `check:agent-docs` fails the build if the two disagree.
@@ -151,10 +154,30 @@ the browser process. Freeze triage is a different workflow (main-process
 1. Add a spec to `apps/desktop/src/renderer/shared/agent/catalog.ts` — name,
    description (what / returns / when not, ≤240 chars), JSON Schema, annotations,
    runtime.
-2. Add an implementation to `registry.ts` that delegates to an existing store,
-   command id or IPC endpoint. Tools hold no business logic.
+2. Add an implementation that delegates to an existing store, command id or
+   IPC endpoint. Tools hold no business logic.
+   - `runtime: "renderer"` → an entry in `registry.ts`.
+   - `runtime: "cdp"` → a runner in `scripts/agent/probes.ts` (metrics, tracing),
+     with any DOM-side work exposed by `shared/agent/tools/probe.ts` through
+     `window.__basaltProbe`. `session.tryCall` routes by the catalog's runtime,
+     so one `agent:call` handles both.
 3. Add a row to the table above with the same `runtime` and `mutating` values.
    `bun run check:agent-docs` fails until the row exists and the columns match.
+
+### Typing-surface probes
+
+`frame_probe`, `paint_probe` and `react_probe` share one surface vocabulary:
+`palette`, `switcher`, `search`, `search-view`, `settings`. Each takes an
+`action` — `type`, `type:<text>`, `backspace[:n]`, `arrow[:up]`, `enter`,
+`open`, `escape`, `close`, `idle` — replays it with two frames of settling per step, and reports
+one window. The probes bring the window to the front first: rAF is throttled on
+a hidden window and every wait then times out.
+
+Read the four typing-flash signatures off `frame_probe` steps: `rowTops` moving
+(a row/height shift), `listClientWidth` changing (scrollbar appear), more than
+one `inputIds` entry (input replaced), and `commits` > 1 with one `valueLength`
+step (a second commit per keystroke). `react_probe` names the components that
+committed; `paint_probe` separates paint from layout.
 
 ## Cost capture (CDP domains)
 

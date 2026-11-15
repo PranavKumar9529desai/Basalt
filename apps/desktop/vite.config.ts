@@ -9,6 +9,7 @@ import {
   assertCleanEntryPreload,
   bundleExcalidrawFonts,
   debugChunkEdges,
+  injectReactProbeEntry,
   resolveTailwindSources,
   severEntryPreloadEdges,
 } from "./vite/plugins";
@@ -31,6 +32,7 @@ export default defineConfig(async () => ({
   // the filesystem root. `./` keeps every emitted URL document-relative.
   base: "./",
   plugins: [
+    injectReactProbeEntry(),
     bundleExcalidrawFonts(),
     severEntryPreloadEdges(),
     assertCleanEntryPreload(),

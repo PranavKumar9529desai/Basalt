@@ -120,12 +120,17 @@ function checkBundle(): string[] {
 }
 
 const withBundle = process.argv.includes("--bundle");
-const problems = [...checkParity(), ...(withBundle ? checkBundle() : [])];
+// A VITE_BENCH=1 build ships the tools on purpose: the bench binary is where
+// they are measured. Only a release build has to prove they are absent.
+const benchBuild = process.env.VITE_BENCH === "1";
+const problems = [...checkParity(), ...(withBundle && !benchBuild ? checkBundle() : [])];
 
 if (problems.length > 0) {
   console.error([`check:agent-docs: ${problems.length} problem(s)`, ...problems].join("\n"));
   process.exit(1);
 }
 console.log(
-  `check:agent-docs: OK (${AGENT_TOOLS.length} tools documented${withBundle ? ", release bundle clean" : ""})`,
+  `check:agent-docs: OK (${AGENT_TOOLS.length} tools documented${
+    withBundle && !benchBuild ? ", release bundle clean" : ""
+  })`,
 );

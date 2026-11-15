@@ -27,6 +27,7 @@ import {
   previewState,
 } from "./tools/preview";
 import { contextMenuOpen } from "./tools/ui";
+import { install as installProbe } from "./tools/probe";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -158,7 +159,10 @@ export function install(options: InstallOptions = {}): void {
 
   // A tool advertised in the catalog but missing here would be listed and then
   // rejected as unknown — fail loudly at install instead of one call later.
-  const unimplemented = AGENT_TOOLS.filter((tool) => !hasOwn(IMPLEMENTATIONS, tool.name));
+  // CDP-runtime tools execute in the CLI and have no renderer implementation.
+  const unimplemented = AGENT_TOOLS.filter(
+    (tool) => tool.runtime === "renderer" && !hasOwn(IMPLEMENTATIONS, tool.name),
+  );
   if (unimplemented.length > 0) {
     throw new Error(
       `agent tools missing implementations: ${unimplemented.map((tool) => tool.name).join(", ")}`,
@@ -178,6 +182,15 @@ export function install(options: InstallOptions = {}): void {
       const elapsed = () => Math.round(performance.now() - started);
       // `name in IMPLEMENTATIONS` would resolve prototype keys ("constructor").
       const impl = hasOwn(IMPLEMENTATIONS, name) ? IMPLEMENTATIONS[name] : undefined;
+      const spec = AGENT_TOOLS.find((tool) => tool.name === name);
+      if (spec?.runtime === "cdp") {
+        return {
+          ok: false,
+          tool: name,
+          ms: elapsed(),
+          error: `"${name}" runs over CDP; call it through scripts/agent (bun run agent:call ${name} …)`,
+        };
+      }
       if (!impl) {
         return {
           ok: false,
@@ -186,7 +199,6 @@ export function install(options: InstallOptions = {}): void {
           error: `unknown tool "${name}"; tools: ${Object.keys(IMPLEMENTATIONS).join(", ")}`,
         };
       }
-      const spec = AGENT_TOOLS.find((tool) => tool.name === name);
       if (spec?.mutating && !mutate) {
         return {
           ok: false,
@@ -211,6 +223,9 @@ export function install(options: InstallOptions = {}): void {
   };
 
   window[AGENT_REGISTRY_KEY] = registry;
+  // The probe tools run their page half through this handle. Installed in the
+  // same gated module, so it disappears from a release graph with the registry.
+  installProbe();
 
   // Without this an edited tool keeps its previous closure alive: the guard
   // above then refuses to replace it and `agent:list` describes dead code.
