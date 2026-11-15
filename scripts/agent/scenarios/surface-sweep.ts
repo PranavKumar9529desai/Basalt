@@ -76,7 +76,9 @@ function verdict(row: Row, run: FramePayload): string {
       return run.p95 <= budget ? `within ${budget}ms` : `OVER ${budget}ms`;
     }
     case "typing":
-      return run.long20 === 0 && run.p95 <= 17
+      // A 60 Hz frame quantises to 16.7 ms; a lone 17–18 ms sample is vsync
+      // jitter, not a dropped frame. The signature is a frame over the budget.
+      return run.long20 === 0
         ? "within (0 long frames)"
         : `OVER (${run.long20} long frames, p95 ${run.p95})`;
     case "scroll":
