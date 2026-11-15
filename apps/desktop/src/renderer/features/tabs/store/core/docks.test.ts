@@ -160,11 +160,11 @@ describe("docks slice", () => {
       ]);
     });
 
-    it("is a no-op once the side exists (no extra persistVersion bump)", () => {
+    it("is a no-op once the side exists (no extra dock persist bump)", () => {
       store.getState().dockBuildDefaults("right");
-      const version = store.getState().persistVersion;
+      const version = store.getState().dockPersistVersion;
       store.getState().dockBuildDefaults("right");
-      expect(store.getState().persistVersion).toBe(version);
+      expect(store.getState().dockPersistVersion).toBe(version);
     });
   });
 
@@ -200,14 +200,17 @@ describe("docks slice", () => {
 
     it("dedupes: activating an already-open view adds no tab", () => {
       store.getState().dockBuildDefaults("right");
-      const version = store.getState().persistVersion;
+      const version = store.getState().dockPersistVersion;
+      const tabVersion = store.getState().persistVersion;
       const id = store.getState().dockOpenView("right", "backlinks");
       expect(id).toBe("dock-right:backlinks");
       expect(groupTabs(store, "dock-right")).toHaveLength(2);
       expect(rightDock(store)!.groups[0].activeTabId).toBe(
         "dock-right:backlinks",
       );
-      expect(store.getState().persistVersion).toBe(version + 1);
+      // Dock chrome persists through its own counter; tab structure is untouched.
+      expect(store.getState().dockPersistVersion).toBe(version + 1);
+      expect(store.getState().persistVersion).toBe(tabVersion);
     });
 
     it("opens into the group given by groupId", () => {
@@ -276,10 +279,10 @@ describe("docks slice", () => {
 
     it("ignores out-of-range indices", () => {
       store.getState().dockBuildDefaults("right");
-      const version = store.getState().persistVersion;
+      const version = store.getState().dockPersistVersion;
       store.getState().dockReorderTabs("right", "dock-right", 0, 5);
       store.getState().dockReorderTabs("right", "dock-right", -1, 1);
-      expect(store.getState().persistVersion).toBe(version);
+      expect(store.getState().dockPersistVersion).toBe(version);
     });
   });
 
@@ -329,22 +332,24 @@ describe("docks slice", () => {
   });
 
   describe("dockSetPinned / dockSetCollapsed / dockSetWidth", () => {
-    it("updates values and bumps persistVersion", () => {
+    it("updates values and bumps the dock persist counter", () => {
       store.getState().dockBuildDefaults("right");
+      const version = store.getState().dockPersistVersion;
       store.getState().dockSetPinned("right", "dock-right:tags", true);
       expect(rightDock(store)!.tabs["dock-right:tags"].pinned).toBe(true);
       store.getState().dockSetCollapsed("right", false);
       expect(rightDock(store)!.collapsed).toBe(false);
       store.getState().dockSetWidth("right", 320);
       expect(rightDock(store)!.width).toBe(320);
+      expect(store.getState().dockPersistVersion).toBe(version + 3);
     });
 
-    it("does not bump persistVersion for no-op values", () => {
+    it("does not bump the dock persist counter for no-op values", () => {
       store.getState().dockBuildDefaults("right");
-      const version = store.getState().persistVersion;
+      const version = store.getState().dockPersistVersion;
       store.getState().dockSetCollapsed("right", true);
       store.getState().dockSetWidth("right", 240);
-      expect(store.getState().persistVersion).toBe(version);
+      expect(store.getState().dockPersistVersion).toBe(version);
     });
   });
 

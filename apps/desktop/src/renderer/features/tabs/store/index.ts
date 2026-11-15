@@ -9,12 +9,18 @@ const initialLeaf = createLeaf();
 
 const initial: Pick<
   TabsState,
-  "tabs" | "root" | "activePaneId" | "persistVersion" | "docks"
+  | "tabs"
+  | "root"
+  | "activePaneId"
+  | "persistVersion"
+  | "dockPersistVersion"
+  | "docks"
 > = {
   tabs: {} as Record<TabId, TabModel>,
   root: initialLeaf as LayoutNode,
   activePaneId: initialLeaf.id,
   persistVersion: 0,
+  dockPersistVersion: 0,
   docks: {},
 };
 

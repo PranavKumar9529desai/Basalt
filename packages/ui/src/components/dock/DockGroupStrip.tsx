@@ -199,30 +199,42 @@ export const DockGroupStrip = memo(function DockGroupStrip({
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const measure = () => {
+    let padding: number | null = null;
+    let frame = 0;
+    const apply = () => {
+      frame = 0;
       // No layout information (tests/jsdom, or before the first paint):
       // fall back to the declared maxVisible instead of collapsing to one tab.
       if (el.clientWidth === 0) {
-        setFitCount(maxVisible);
+        setFitCount((current) => (current === maxVisible ? current : maxVisible));
         return;
       }
-      const style = getComputedStyle(el);
+      if (padding === null) {
+        const style = getComputedStyle(el);
+        padding =
+          parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      }
       const available =
-        el.clientWidth -
-        parseFloat(style.paddingLeft) -
-        parseFloat(style.paddingRight) -
-        (actionsRef.current?.offsetWidth ?? 0);
+        el.clientWidth - padding - (actionsRef.current?.offsetWidth ?? 0);
       // 28px box + 2px inter-tab gap; counting the box alone under-reports the
       // row width and lets the last icon slide under the caption gutter.
       const perTab = 30;
       const fits = Math.max(1, Math.floor(available / perTab));
-      setFitCount(Math.min(maxVisible, Math.max(1, fits)));
+      const next = Math.min(maxVisible, Math.max(1, fits));
+      setFitCount((current) => (current === next ? current : next));
     };
-    measure();
+    const schedule = () => {
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(apply);
+    };
+    apply();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(schedule);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
   }, [maxVisible, tabs.length]);
 
   // When width (not maxVisible) is the constraint, leave one slot for the

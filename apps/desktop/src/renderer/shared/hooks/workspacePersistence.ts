@@ -138,6 +138,7 @@ export function useWorkspacePersistence({
   enabled = true,
 }: WorkspacePersistenceOptions = {}): void {
   const persistVersion = useTabsStore((state) => state.persistVersion);
+  const dockPersistVersion = useTabsStore((state) => state.dockPersistVersion);
   const isFirstMount = useRef(true);
 
   useEffect(() => {
@@ -147,7 +148,7 @@ export function useWorkspacePersistence({
       return;
     }
     triggerWorkspaceSave(debounceMs);
-  }, [debounceMs, enabled, persistVersion]);
+  }, [debounceMs, enabled, persistVersion, dockPersistVersion]);
 
   useEffect(() => {
     return () => {

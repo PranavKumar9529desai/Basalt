@@ -6,9 +6,9 @@ import type {
 } from "../../../types";
 import { DEFAULT_WIDTH } from "./baseState";
 
-/** Increment persistVersion on a state slice. */
-export function bump<T extends { persistVersion: number }>(addendum: T): T {
-  return { ...addendum, persistVersion: addendum.persistVersion + 1 };
+/** Increment the dock-scoped persist counter on a state slice. */
+export function bump<T extends { dockPersistVersion: number }>(addendum: T): T {
+  return { ...addendum, dockPersistVersion: addendum.dockPersistVersion + 1 };
 }
 
 /** Rebuild a persisted dock against the live view registry: drop tabs whose

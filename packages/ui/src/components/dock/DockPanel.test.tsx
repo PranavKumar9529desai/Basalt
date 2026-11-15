@@ -1,8 +1,8 @@
 /**
- * DockPanel collapse contract (ADR-043) — collapsing animates (stays
- * mounted, width → 0, hidden, non-interactive) instead of unmounting, so
- * the grid column can slide shut and re-expand without remount cost.
- * This package has no RTL setup file, so cleanup is explicit.
+ * DockPanel sizing and collapse contract (ADR-043) — the width follows the
+ * store (presets, session restore) and collapsing keeps the panel mounted at
+ * width 0, hidden and non-interactive, so the column can slide shut without a
+ * remount. This package has no RTL setup file, so cleanup is explicit.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
@@ -15,7 +15,7 @@ describe("DockPanel", () => {
 
   it("collapses in place: stays mounted at width 0, hidden, non-interactive", () => {
     const { rerender, container } = render(
-      <DockPanel defaultWidth={240} side="left">
+      <DockPanel width={240} side="left">
         <span>content</span>
       </DockPanel>,
     );
@@ -23,7 +23,7 @@ describe("DockPanel", () => {
     expect(panel.style.width).toBe("240px");
 
     rerender(
-      <DockPanel defaultWidth={240} side="left" collapsed>
+      <DockPanel width={240} side="left" collapsed>
         <span>content</span>
       </DockPanel>,
     );
@@ -34,16 +34,33 @@ describe("DockPanel", () => {
     expect(panel.style.pointerEvents).toBe("none");
   });
 
+  it("follows a width change while mounted (presets, session restore)", () => {
+    const { rerender, container } = render(
+      <DockPanel width={240} side="left">
+        <span>content</span>
+      </DockPanel>,
+    );
+    const panel = container.firstChild as HTMLElement;
+    expect(panel.style.width).toBe("240px");
+
+    rerender(
+      <DockPanel width={320} side="left">
+        <span>content</span>
+      </DockPanel>,
+    );
+    expect(panel.style.width).toBe("320px");
+  });
+
   it("expands back to the stored width and becomes visible", () => {
     const { rerender, container } = render(
-      <DockPanel defaultWidth={240} side="left" collapsed>
+      <DockPanel width={240} side="left" collapsed>
         <span>content</span>
       </DockPanel>,
     );
     const panel = container.firstChild as HTMLElement;
     expect(panel.style.width).toBe("0px");
     rerender(
-      <DockPanel defaultWidth={240} side="left">
+      <DockPanel width={240} side="left">
         <span>content</span>
       </DockPanel>,
     );

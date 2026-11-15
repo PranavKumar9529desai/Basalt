@@ -4,131 +4,176 @@ import { ResizeHandle } from "./ResizeHandle";
 
 export interface DockPanelProps {
   children: React.ReactNode;
-  defaultWidth?: number;
+  /** Committed width in px — the panel follows the store, presets included. */
+  width: number;
   minWidth?: number;
   maxWidth?: number;
   collapsed?: boolean;
   /** Which edge the panel sits on. Controls resize-handle placement and border. */
   side?: "left" | "right";
   onWidthChange?: (width: number) => void;
+  /** Drag or keyboard shrink past the collapse threshold. */
+  onCollapseRequest?: () => void;
   className?: string;
 }
 
+/** Below this drag width the dock collapses instead of shrinking further. */
+const COLLAPSE_THRESHOLD_PX = 50;
+/** Matches --sat-motion-fast; the settle window for the content pin. */
+const SETTLE_MS = 140;
+const FRAME_MAX_RATIO = 0.8;
+
 export const DockPanel: React.FC<DockPanelProps> = ({
   children,
-  defaultWidth = 240,
-  minWidth = 160,
+  width,
+  minWidth = 200,
   maxWidth,
   collapsed = false,
   side = "left",
   onWidthChange,
+  onCollapseRequest,
   className,
 }) => {
-  const [width, setWidth] = useState(defaultWidth);
-  const [isResizing, setIsResizing] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  const lastClampedRef = useRef(defaultWidth);
+  const [isResizing, setIsResizing] = useState(false);
+  const dragRef = useRef<{ startX: number; startWidth: number; width: number } | null>(
+    null,
+  );
+  // Open animation: keep the content at its committed width for one settle
+  // window, so the file tree and strip re-flow once instead of per frame.
+  const [settling, setSettling] = useState(false);
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!isResizing) return;
+    if (collapsed) return;
+    setSettling(true);
+    const timer = setTimeout(() => setSettling(false), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [collapsed]);
 
-      if (panelRef.current) {
-        const panelRect = panelRef.current.getBoundingClientRect();
-        const newWidth =
-          side === "right"
-            ? panelRect.right - e.clientX
-            : e.clientX - panelRect.left;
+  const clamped = (next: number) => {
+    const frameMax = maxWidth ?? window.innerWidth * FRAME_MAX_RATIO;
+    return Math.max(minWidth, Math.min(next, frameMax));
+  };
 
-        // Use provided maxWidth or dynamically calculate minimum 300px space for the editor
-        const computedMaxWidth =
-          maxWidth ?? Math.max(minWidth, window.innerWidth - 300);
-        const clamped = Math.max(
-          minWidth,
-          Math.min(newWidth, computedMaxWidth),
-        );
-        lastClampedRef.current = clamped;
-        panelRef.current.style.width = `${clamped}px`;
-      }
+  const beginResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      startX: event.clientX,
+      startWidth: width,
+      width,
     };
+    setIsResizing(true);
+  };
 
-    const handleMouseUp = () => {
-      if (isResizing) {
-        setIsResizing(false);
-        setWidth(lastClampedRef.current);
-        onWidthChange?.(lastClampedRef.current);
-      }
-    };
-    if (isResizing) {
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-      document.body.style.cursor = "col-resize";
+  const moveResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    const panel = panelRef.current;
+    if (!drag || !panel) return;
+    const delta =
+      side === "right" ? drag.startX - event.clientX : event.clientX - drag.startX;
+    const raw = drag.startWidth + delta;
+    if (raw < COLLAPSE_THRESHOLD_PX) {
+      endResize();
+      onCollapseRequest?.();
+      return;
     }
+    const next = clamped(raw);
+    drag.width = next;
+    panel.style.width = `${next}px`;
+  };
 
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-      document.body.style.cursor = "";
+  const endResize = () => {
+    if (!dragRef.current) {
+      setIsResizing(false);
+      return;
+    }
+    dragRef.current = null;
+    setIsResizing(false);
+  };
+
+  const commitResize = () => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const next = drag.width;
+    dragRef.current = null;
+    setIsResizing(false);
+    onWidthChange?.(Math.round(next));
+  };
+
+  const stepWidth = (delta: number) => {
+    const next = width + delta;
+    if (next < COLLAPSE_THRESHOLD_PX) {
+      onCollapseRequest?.();
+      return;
+    }
+    onWidthChange?.(Math.round(clamped(next)));
+  };
+
+  useEffect(() => {
+    if (!isResizing) return;
+    const previousCursor = document.body.style.cursor;
+    document.body.style.cursor = "col-resize";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const drag = dragRef.current;
+      if (!drag) return;
+      dragRef.current = null;
+      setIsResizing(false);
+      if (panelRef.current) panelRef.current.style.width = `${drag.startWidth}px`;
     };
-  }, [isResizing, minWidth, maxWidth, onWidthChange, side]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.cursor = previousCursor;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isResizing]);
 
-  // Collapse slides width → 0 and fades instead of unmounting (ADR-043
-  // parity: Obsidian keeps the sidebar mounted, so re-expand is instant).
-  // The grid's auto column follows the animating width, so the pane grows
-  // and shrinks with it. visibility flips hidden only after the slide
-  // finishes (a11y/tab order) and back instantly on expand.
-  const collapseStyle: React.CSSProperties = collapsed
-    ? {
-        width: 0,
-        opacity: 0,
-        visibility: "hidden",
-        pointerEvents: "none",
-        transitionProperty: "width, opacity, visibility",
-        transitionDuration:
-          "var(--sat-motion-moderate), var(--sat-motion-moderate), 0ms",
-        transitionDelay: "0ms, 0ms, 200ms",
-        transitionTimingFunction: "var(--sat-motion-ease-smooth)",
-      }
-    : {
-        // While dragging, render the live clamp instead of the committed state:
-        // a parent re-render would otherwise re-apply a stale width and snap the
-        // panel back under the cursor.
-        width: `${isResizing ? lastClampedRef.current : width}px`,
-        visibility: "visible",
-        // No transition while the user drags the handle — live tracking.
-        ...(isResizing
-          ? { transition: "none" }
-          : {
-              transitionProperty: "width, opacity",
-              transitionDuration: "var(--sat-motion-moderate)",
-              transitionTimingFunction: "var(--sat-motion-ease-smooth)",
-            }),
-      };
+  // The content keeps its committed width while the panel is collapsed or
+  // settling open; the panel clips it, so only the container animates.
+  const pinContent = collapsed || settling;
+  const renderedWidth = isResizing ? (dragRef.current?.width ?? width) : width;
 
   return (
     <div
       ref={panelRef}
-      style={collapseStyle}
+      style={{
+        width: collapsed ? 0 : `${renderedWidth}px`,
+        opacity: collapsed ? 0 : 1,
+        visibility: collapsed ? "hidden" : "visible",
+        pointerEvents: collapsed ? "none" : "auto",
+        contain: "layout paint",
+        overflow: "hidden",
+        transitionProperty: "width, opacity, visibility",
+        transitionDuration: "var(--sat-motion-fast), var(--sat-motion-fast), 0ms",
+        transitionDelay: collapsed ? "0ms, 0ms, 140ms" : "0ms, 0ms, 0ms",
+        transitionTimingFunction: "var(--sat-motion-swing)",
+        ...(isResizing ? { transition: "none" } : null),
+      }}
       className={cn(
-        // No `group` here: it would leak into every descendant hover rule. The
-        // resize handle owns its own group so only its 4px hit area lights the
-        // divider — an ambient group lit it from anywhere in the panel.
-        "relative flex flex-col shrink-0 h-full min-h-0 overflow-hidden bg-[var(--sat-surface-2)]",
+        "relative flex shrink-0 flex-col h-full min-h-0 bg-[var(--sat-surface-2)]",
         side === "right"
           ? "border-l border-[var(--sat-layout-divider,var(--sat-layout-border))]"
           : "border-r border-[var(--sat-layout-divider,var(--sat-layout-border))]",
         className,
       )}
     >
-      {children}
+      <div
+        className="flex min-h-0 flex-1 flex-col"
+        style={pinContent ? { minWidth: `${width}px` } : undefined}
+      >
+        {children}
+      </div>
       {!collapsed && (
         <ResizeHandle
           side={side}
           isResizing={isResizing}
-          onMouseDown={(e: React.MouseEvent) => {
-            e.preventDefault();
-            setIsResizing(true);
-          }}
+          onPointerDown={beginResize}
+          onPointerMove={moveResize}
+          onPointerUp={commitResize}
+          onPointerCancel={commitResize}
+          onResizeStep={stepWidth}
         />
       )}
     </div>

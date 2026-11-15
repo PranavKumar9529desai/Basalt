@@ -17,7 +17,7 @@ export function createDockActions(
             ...state.docks,
             [side]: { ...dock, collapsed },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
@@ -31,7 +31,7 @@ export function createDockActions(
             ...state.docks,
             [side]: { ...dock, width },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },

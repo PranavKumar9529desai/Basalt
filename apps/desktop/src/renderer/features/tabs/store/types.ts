@@ -35,6 +35,12 @@ export interface TabsState {
    * document cache is not part of the workspace snapshot.
    */
   persistVersion: number;
+  /**
+   * Dock chrome (width, collapse, groups, tabs) persists through the same
+   * workspace snapshot but changes no tab structure, so it gets its own
+   * counter: editors prune and flush on `persistVersion` only.
+   */
+  dockPersistVersion: number;
 
   // Split Pane Layout Tree (ADR-025) — the single source of truth. There is
   // no derived flat pane; consumers resolve a leaf's tab group via
@@ -92,6 +98,13 @@ export interface TabsState {
    * only path/title change, so leaf caches keyed by id survive the move
    * and dirty state is preserved. */
   updateTabPaths: (moves: Array<{ from: string; to: string }>) => void;
+  /** Close note tabs whose file is absent from the vault's file list. Called
+   * once per boot with the tree seed: a persisted layout can name a note that
+   * was deleted while the app was closed, and opening it fails at the RPC
+   * layer (`open_note` cannot resolve the path), leaving a ghost tab that
+   * errors on every later boot. `existingPaths` must be the vault's real file
+   * list — an empty list is treated as "tree unavailable" and prunes nothing. */
+  pruneMissingTabs: (existingPaths: readonly string[]) => void;
 
   // Navigation History Actions (Obsidian Parity)
   navigateBack: (tabId?: TabId) => void;

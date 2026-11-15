@@ -17,6 +17,7 @@ export function createTestStore(): TestStore {
         root: initialLeaf as LayoutNode,
         activePaneId: initialLeaf.id,
         persistVersion: 0,
+        dockPersistVersion: 0,
         docks: {},
         ...createCoreSlice(set, get, api),
         ...createPersistenceSlice(set, get, api),

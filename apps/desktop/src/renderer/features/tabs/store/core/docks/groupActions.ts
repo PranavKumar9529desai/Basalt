@@ -22,7 +22,7 @@ export function createGroupActions(
         if (state.docks[side]) return state;
         return bump({
           docks: { ...state.docks, [side]: baseDockState(side) },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
@@ -62,7 +62,7 @@ export function createGroupActions(
                 ),
               },
             },
-            persistVersion: state.persistVersion,
+            dockPersistVersion: state.dockPersistVersion,
           });
         }
         let id = `${target.id}:${viewType}` as DockTabId;
@@ -87,7 +87,7 @@ export function createGroupActions(
               },
             },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
       return result;
@@ -122,7 +122,7 @@ export function createGroupActions(
             ...state.docks,
             [side]: { ...dock, groups: nextGroups, tabs: nextTabs },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
@@ -155,7 +155,7 @@ export function createGroupActions(
             ...state.docks,
             [side]: { ...dock, groups: nextGroups },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
@@ -198,7 +198,7 @@ export function createGroupActions(
             ...state.docks,
             [side]: { ...dock, groups: nextGroups },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },

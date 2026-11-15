@@ -23,13 +23,13 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
   const dock = useTabsStore((s) => s.docks[side]);
   const dockBuildDefaults = useTabsStore((s) => s.dockBuildDefaults);
   const dockSetWidth = useTabsStore((s) => s.dockSetWidth);
+  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
 
   const dockRef = useRef<HTMLDivElement>(null);
-  const { caretByGroup, edgeZone, draggingTabId, state } = useDockDnd(
+  const { caretByGroup, edgeZone, draggingTabId, state, overlayRef } = useDockDnd(
     side,
     dockRef,
   );
-  const dockPosition = state.active ? state.position : null;
 
   // Overlay shows the dragged tab's registry label.
   const draggedLabel = useMemo(() => {
@@ -67,11 +67,12 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
       ) : null}
       <DockPanel
         side={side}
-        defaultWidth={dock.width}
-        minWidth={160}
+        width={dock.width}
+        minWidth={200}
         maxWidth={440}
         collapsed={dock.collapsed}
         onWidthChange={(width) => dockSetWidth(side, width)}
+        onCollapseRequest={() => dockSetCollapsed(side, true)}
       >
         {dock.groups.map((group) => (
           <DockGroup
@@ -85,11 +86,15 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
           />
         ))}
       </DockPanel>
-      {dockPosition && state.origin
+      {state.active && state.origin
         ? createPortal(
             <div
-              className="pointer-events-none fixed z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 sat-type-compact text-[var(--sat-text-primary)] shadow-lg"
-              style={{ left: dockPosition.x + 10, top: dockPosition.y + 12 }}
+              ref={overlayRef}
+              className="pointer-events-none fixed left-0 top-0 z-50 flex max-w-48 items-center gap-1.5 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2 py-1 sat-type-compact text-[var(--sat-text-primary)] shadow-lg"
+              style={{
+                transform: "translate3d(-9999px, -9999px, 0)",
+                willChange: "transform",
+              }}
             >
               {viewRegistry.get(
                 dock.tabs[state.origin.tabId]?.viewType ?? "",

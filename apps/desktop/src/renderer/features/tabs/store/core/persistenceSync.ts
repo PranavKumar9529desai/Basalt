@@ -11,25 +11,27 @@ function buildInitialState() {
     root: leaf as LayoutNode,
     activePaneId: leaf.id,
     persistVersion: 0,
+    dockPersistVersion: 0,
     docks: {},
   };
 }
 
 export interface PersistenceSyncSlice {
   updateTabPaths: TabsState["updateTabPaths"];
+  pruneMissingTabs: TabsState["pruneMissingTabs"];
   setTabViewState: TabsState["setTabViewState"];
   reset: TabsState["reset"];
 }
 
 /** Sync tab state against an external snapshot of the workspace: repoint
- * open tabs after files/folders moved on disk, or reset to the initial
- * empty snapshot. */
+ * open tabs after files/folders moved on disk, drop tabs for files that are
+ * gone, or reset to the initial empty snapshot. */
 export const createPersistenceSyncSlice: StateCreator<
   TabsState,
   [],
   [],
   PersistenceSyncSlice
-> = (set) => ({
+> = (set, get) => ({
   updateTabPaths: (moves) => {
     set((state) => {
       const byFrom = new Map(moves.map((m) => [m.from, m.to]));
@@ -66,6 +68,21 @@ export const createPersistenceSyncSlice: StateCreator<
         persistVersion: state.persistVersion + 1,
       };
     });
+  },
+  pruneMissingTabs: (existingPaths) => {
+    // An empty list is "the tree did not load", not "the vault is empty":
+    // pruning on it would close every restored tab and destroy the layout.
+    if (existingPaths.length === 0) return;
+    const existing = new Set(existingPaths);
+    for (const tab of Object.values(get().tabs)) {
+      if (tab.path.startsWith("view://")) continue;
+      // Dirty bytes live only in the buffer, and a stale tree cannot tell a
+      // deleted file from a transient read miss. The editor's own delete
+      // reconciliation owns that buffer; only clean, never-written tabs go.
+      if (tab.isDirty) continue;
+      if (existing.has(tab.path)) continue;
+      get().closeTab(tab.id);
+    }
   },
   setTabViewState: (tabId, viewState) => {
     set((state) => {

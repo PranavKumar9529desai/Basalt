@@ -6,9 +6,10 @@
  * hit-testing across panes, which the browser's HTML5 drag API cannot give:
  * pointer down on a strip tab starts a candidate drag, crossing a small
  * threshold activates it, the live pointer position resolves to a drop
- * target from measured DOM rects, and one reducer call commits at
- * pointerup. Pure geometry lives in lib/dnd/dockDrag; the portal
- * overlay is rendered by the caller (it owns the registry labels).
+ * target, and one reducer call commits at pointerup. Pure geometry lives in
+ * lib/dnd/dockDrag; the portal overlay is rendered by the caller (it owns the
+ * registry labels) and positioned through `overlayRef` without a React render
+ * per move.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
@@ -30,20 +31,36 @@ function swallowClickAfterDrag(ev: MouseEvent): void {
   ev.stopPropagation();
 }
 
+function sameTarget(a: DockDropTarget | null, b: DockDropTarget | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === "split") return a.position === (b as typeof a).position;
+  const other = b as Extract<DockDropTarget, { groupId: string }>;
+  return a.groupId === other.groupId && a.index === other.index;
+}
+
 interface DockDndState {
   /** Drag past the threshold — non-null while actively dragging. */
   active: boolean;
   origin: { tabId: DockTabId; groupId: DockGroupId } | null;
-  position: { x: number; y: number } | null;
   target: DockDropTarget | null;
 }
 
 const IDLE: DockDndState = {
   active: false,
   origin: null,
-  position: null,
   target: null,
 };
+
+interface DockRects {
+  dockRect: DOMRect;
+  spans: Array<{
+    groupId: DockGroupId;
+    top: number;
+    bottom: number;
+    tabs: Array<{ id: DockTabId; left: number; right: number }>;
+  }>;
+}
 
 export interface DockDndApi {
   state: DockDndState;
@@ -53,6 +70,8 @@ export interface DockDndApi {
   edgeZone: "before" | "after" | null;
   /** Tab id currently being dragged (to dim its origin button). */
   draggingTabId: DockTabId | null;
+  /** Attach to the drag ghost; the hook writes its transform directly. */
+  overlayRef: RefObject<HTMLDivElement | null>;
 }
 
 export function useDockDnd(
@@ -62,6 +81,7 @@ export function useDockDnd(
   const [state, setState] = useState<DockDndState>(IDLE);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const overlayRef = useRef<HTMLDivElement | null>(null);
 
   // Store access through getState so listeners never close over stale
   // slices; the reducer actions are stable across renders.
@@ -96,7 +116,19 @@ export function useDockDnd(
     const el = containerRef.current;
     if (!el) return;
 
-    const measure = () => {
+    let pending: {
+      tabId: DockTabId;
+      groupId: DockGroupId;
+      x: number;
+      y: number;
+    } | null = null;
+    // Measured once per drag: the caret marker itself shifts button rects, so
+    // re-measuring per move makes the hit-test chase its own render.
+    let rects: DockRects | null = null;
+    let frame = 0;
+    let latest: { x: number; y: number } | null = null;
+
+    const measure = (): DockRects => {
       const dockRect = el.getBoundingClientRect();
       const strips = el.querySelectorAll<HTMLElement>("[data-dock-group-id]");
       const spans = Array.from(strips).map((strip) => {
@@ -120,28 +152,34 @@ export function useDockDnd(
       return { dockRect, spans };
     };
 
-    const boundsOf = (dockRect: DOMRect) => ({
-      top: dockRect.top,
-      bottom: dockRect.bottom,
-    });
     const resolve = (x: number, y: number) => {
-      const { dockRect, spans } = measure();
+      const measured = rects ?? (rects = measure());
       return resolveDropTarget(
-        boundsOf(dockRect),
+        { top: measured.dockRect.top, bottom: measured.dockRect.bottom },
         DOCK_EDGE_SIZE_PX,
-        spans,
+        measured.spans,
         stateRef.current.origin?.groupId ?? "",
         x,
         y,
       );
     };
 
-    let pending: {
-      tabId: DockTabId;
-      groupId: DockGroupId;
-      x: number;
-      y: number;
-    } | null = null;
+    const moveOverlay = (x: number, y: number) => {
+      const overlay = overlayRef.current;
+      if (overlay) {
+        overlay.style.transform = `translate3d(${x + 10}px, ${y + 12}px, 0)`;
+      }
+    };
+
+    const flush = () => {
+      frame = 0;
+      const point = latest;
+      if (!point) return;
+      latest = null;
+      moveOverlay(point.x, point.y);
+      const target = resolve(point.x, point.y);
+      setState((s) => (sameTarget(s.target, target) ? s : { ...s, target }));
+    };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
@@ -155,6 +193,7 @@ export function useDockDnd(
         null) as DockGroupId | null;
       if (!groupId) return;
       pending = { tabId, groupId, x: e.clientX, y: e.clientY };
+      rects = null;
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -163,24 +202,27 @@ export function useDockDnd(
         const dx = e.clientX - pending.x;
         const dy = e.clientY - pending.y;
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-        setState((s) => ({
-          ...s,
+        rects = measure();
+        setState({
           active: true,
-          origin: { tabId: pending!.tabId, groupId: pending!.groupId },
-        }));
+          origin: { tabId: pending.tabId, groupId: pending.groupId },
+          target: null,
+        });
+        moveOverlay(pending.x, pending.y);
       }
-      setState((s) => ({
-        ...s,
-        position: { x: e.clientX, y: e.clientY },
-        target: resolve(e.clientX, e.clientY),
-      }));
+      latest = { x: e.clientX, y: e.clientY };
+      if (frame === 0) frame = requestAnimationFrame(flush);
     };
 
     const onPointerUp = (e: PointerEvent) => {
       if (!pending) return;
+      if (frame !== 0) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      latest = null;
       const target = resolve(e.clientX, e.clientY);
       if (stateRef.current.active) {
-        setState((s) => ({ ...s, target }));
         commit(target);
         // The pointerup that ends a drag also produces a click on the
         // origin button — swallow it so drags never activate tabs.
@@ -188,20 +230,31 @@ export function useDockDnd(
           capture: true,
           once: true,
         });
+        // A drop over a different subtree can end without a click; drop the
+        // armed listener on the next task so a later click stays untouched.
+        setTimeout(() => {
+          window.removeEventListener("click", swallowClickAfterDrag, true);
+        }, 0);
       }
       pending = null;
+      rects = null;
       setState(IDLE);
     };
 
     const onPointerCancel = () => {
+      if (frame !== 0) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      latest = null;
       pending = null;
+      rects = null;
       setState(IDLE);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        pending = null;
-        setState(IDLE);
+        onPointerCancel();
       }
     };
 
@@ -211,6 +264,7 @@ export function useDockDnd(
     window.addEventListener("pointercancel", onPointerCancel);
     window.addEventListener("keydown", onKeyDown);
     return () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
       el.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
@@ -241,5 +295,6 @@ export function useDockDnd(
     caretByGroup,
     edgeZone,
     draggingTabId: state.active ? (state.origin?.tabId ?? null) : null,
+    overlayRef,
   };
 }

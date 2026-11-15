@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SerializedTab, TabsWorkspaceSnapshotV2 } from "../../types";
-import { collectLeaves } from "../../lib/layoutTree";
+import { collectLeaves, findLeaf } from "../../lib/layoutTree";
 import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
@@ -13,6 +13,7 @@ vi.mock("@workspace/views", () => ({
     register: vi.fn(),
     unregister: vi.fn(),
   },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 describe("persistenceSync slice", () => {
@@ -20,6 +21,11 @@ describe("persistenceSync slice", () => {
   beforeEach(() => {
     store = createTestStore();
   });
+
+  const activeGroup = () => {
+    const { root, activePaneId } = store.getState();
+    return findLeaf(root, activePaneId)?.tabGroup ?? null;
+  };
 
   it("hydration prunes tabs not referenced by any pane (graph-open regression)", () => {
     // A V2 snapshot whose `tabs` map has MORE tabs than the tree references —
@@ -130,5 +136,42 @@ describe("persistenceSync slice", () => {
       "notes/a.md",
       "docs/b.md",
     ]);
+  });
+
+  describe("pruneMissingTabs", () => {
+    it("closes tabs whose note is gone from the tree and keeps the rest", () => {
+      const kept = store.getState().openPinned({ path: "docs/keep.md" });
+      const view = store.getState().openPinned({ path: "view://graph" });
+      const gone = store.getState().openPinned({ path: "smoke-paste.md" });
+      // `openPinned` focuses the newest tab, so the ghost is the active one.
+      expect(activeGroup()?.activeTabId).toBe(gone);
+
+      store.getState().pruneMissingTabs(["docs/keep.md", "view://graph"]);
+
+      expect(store.getState().tabs[gone]).toBeUndefined();
+      expect(store.getState().tabs[kept]).toBeDefined();
+      expect(store.getState().tabs[view]).toBeDefined();
+      // Focus falls back to the neighbouring tab instead of an id that no
+      // longer exists, and the healed layout is persisted.
+      expect(activeGroup()?.activeTabId).toBe(view);
+      expect(store.getState().persistVersion).toBeGreaterThan(0);
+    });
+
+    it("prunes nothing when the tree did not load", () => {
+      store.getState().openPinned({ path: "docs/keep.md" });
+
+      store.getState().pruneMissingTabs([]);
+
+      expect(Object.keys(store.getState().tabs)).toHaveLength(1);
+    });
+
+    it("keeps a dirty tab: its bytes exist only in the buffer", () => {
+      const dirty = store.getState().openPinned({ path: "unsaved.md" });
+      store.getState().markTabDirty(dirty, true);
+
+      store.getState().pruneMissingTabs(["docs/keep.md"]);
+
+      expect(store.getState().tabs[dirty]).toBeDefined();
+    });
   });
 });

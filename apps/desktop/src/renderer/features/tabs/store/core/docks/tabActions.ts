@@ -20,7 +20,7 @@ export function createTabActions(
               ),
             },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
@@ -53,7 +53,7 @@ export function createTabActions(
               ),
             },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
@@ -71,7 +71,7 @@ export function createTabActions(
               tabs: { ...dock.tabs, [tabId]: { ...tab, pinned } },
             },
           },
-          persistVersion: state.persistVersion,
+          dockPersistVersion: state.dockPersistVersion,
         });
       });
     },
