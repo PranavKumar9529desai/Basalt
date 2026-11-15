@@ -6,6 +6,8 @@
 //! A fence whose first non-empty line is a Mermaid diagram header is Mermaid,
 //! regardless of what the source page called it.
 
+use super::code_spans;
+
 /// Opening keywords that unambiguously start a Mermaid diagram.
 const MERMAID_STARTS: &[&str] = &[
     "flowchart",
@@ -45,8 +47,6 @@ fn mermaid_header(line: &str) -> bool {
         .iter()
         .any(|start| line.trim().eq_ignore_ascii_case(start))
 }
-
-use super::code_spans;
 
 pub(crate) fn apply(markdown: &str) -> String {
     let lines: Vec<&str> = markdown.split_inclusive('\n').collect();
@@ -116,6 +116,13 @@ mod tests {
     fn a_plain_snippet_is_untouched() {
         let source = "```\nhello world\n```\n";
         assert_eq!(apply(source), source);
+    }
+
+    #[test]
+    fn tagging_is_idempotent() {
+        let source = "```\nflowchart LR\n    A --> B\n```\n";
+        let once = apply(source);
+        assert_eq!(apply(&once), once);
     }
 
     #[test]
