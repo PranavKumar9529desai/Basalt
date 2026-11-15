@@ -240,6 +240,7 @@ const packagesNoHostImports = {
  * This prevents styling drift (CONVENTIONS §5.3 / ADR-002).
  */
 const SRC_APPS = "/apps/desktop/src/renderer/";
+const SRC_PACKAGES = "/packages/";
 const BASE_UI_IMPORT = /^@base-ui\/react/;
 
 const noBaseUiImportsInApps = {
@@ -454,20 +455,55 @@ const noHeavyVendorInShell = {
 /**
  * Rule: no-adhoc-path-parsing
  *
- * Catches ad-hoc path parsing in apps/desktop/src/renderer/ such as:
+ * Catches ad-hoc path parsing across the renderer *and* `packages/`, where the
+ * same drift went unnoticed because the rule used to scan only the app tree:
  *  - `.split("/").pop()` or `.split("\\").pop()`
  *  - `.lastIndexOf("/")` or `.lastIndexOf("\\")`
+ *  - `.endsWith(".md")` / `.endsWith(".excalidraw.md")` — leaf-kind spelling
+ *  - `.replace(/\.md$/, "")` — suffix stripping by hand
  *
- * Developers and agents must import canonical utilities from @workspace/ui
- * (`basename`, `dirname`, `stemOf`, `normalizePath`) instead (CONVENTIONS §3).
+ * The canonical spelling lives in one place: `@workspace/utils` (`basename`,
+ * `dirname`, `stemOf`, `basenameWithoutMd`, `pathWithoutExt`, `normalizePath`,
+ * `is<Kind>Path`), re-exported by `@workspace/ui`. `packages/utils/src/paths.ts`
+ * is the implementation and is therefore exempt.
  */
+const ADHOC_PATH_ALLOWLIST = new Set(["/packages/utils/src/paths.ts"]);
+
+/** Leaf extension → the predicate that answers the same question. */
+const LEAF_SUFFIX_NAMES = {
+  ".md": "isMarkdownPath",
+  ".markdown": "isMarkdownPath",
+  ".canvas": "isCanvasPath",
+  ".excalidraw": "isDrawingPath",
+  ".drawing.md": "isDrawingPath",
+  ".excalidraw.md": "isDrawingPath",
+  ".kanban": "isKanbanPath",
+  ".kanban.md": "isKanbanPath",
+  ".calendar.md": "isCalendarPath",
+};
+
+function leafSuffixPredicate(suffix) {
+  return LEAF_SUFFIX_NAMES[suffix.toLowerCase()];
+}
+
+/** `/\.md$/i` → `.md`; returns null when the regex is not a leaf suffix. */
+function suffixOfRegex(regexNode) {
+  const pattern = regexNode?.regex?.pattern;
+  if (typeof pattern !== "string") return null;
+  const match = /^\\(\.[a-z.]+)\$$/i.exec(pattern);
+  return match ? match[1].toLowerCase() : null;
+}
+
 const noAdhocPathParsing = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
+    if (!file.includes(SRC_APPS) && !file.includes(SRC_PACKAGES)) return {};
     if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
     if (file.includes("/benchmarks/")) return {};
+    for (const allowed of ADHOC_PATH_ALLOWLIST) {
+      if (file.endsWith(allowed)) return {};
+    }
 
     return {
       CallExpression(node) {
@@ -495,7 +531,7 @@ const noAdhocPathParsing = {
                 node,
                 message:
                   `Ad-hoc path parsing detected (.split("${firstArg.value}").pop()). ` +
-                  `Import basename() from @workspace/ui instead (CONVENTIONS §3).`,
+                  `Import basename() from @workspace/utils instead (CONVENTIONS §3).`,
               });
               return;
             }
@@ -514,9 +550,40 @@ const noAdhocPathParsing = {
               node,
               message:
                 `Ad-hoc path parsing detected (.lastIndexOf("${firstArg.value}")). ` +
-                `Import basename() or dirname() from @workspace/ui instead (CONVENTIONS §3).`,
+                `Import basename() or dirname() from @workspace/utils instead (CONVENTIONS §3).`,
             });
           }
+        }
+
+        // Case 3: .endsWith(".md") and friends — the leaf-kind contract lives
+        // in one table (`LEAF_EXTENSIONS`), so a hand-written suffix check
+        // silently answers differently from `is<Kind>Path`.
+        if (propertyName === "endsWith" || propertyName === "startsWith") {
+          const firstArg = node.arguments?.[0];
+          if (firstArg?.type !== "Literal" || typeof firstArg.value !== "string") {
+            return;
+          }
+          const predicate = leafSuffixPredicate(firstArg.value);
+          if (!predicate) return;
+          context.report({
+            node,
+            message:
+              `Ad-hoc leaf-extension check (.${propertyName}("${firstArg.value}")). ` +
+              `Import ${predicate}() from @workspace/utils instead (CONVENTIONS §3).`,
+          });
+          return;
+        }
+
+        // Case 4: .replace(/\.md$/, "") — suffix stripping by hand.
+        if (propertyName === "replace") {
+          const suffix = suffixOfRegex(node.arguments?.[0]);
+          if (!suffix) return;
+          context.report({
+            node,
+            message:
+              `Ad-hoc extension stripping (.replace(/\\.${suffix.slice(1)}$/)). ` +
+              `Import basenameWithoutMd() or pathWithoutExt() from @workspace/utils instead (CONVENTIONS §3).`,
+          });
         }
       },
     };

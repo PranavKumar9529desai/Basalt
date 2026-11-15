@@ -35,3 +35,6 @@ omp-session-*.html
 
 # Generated per-pair contrast report (packages/theme/build.ts --report)
 packages/theme/contrast-report.md
+
+# Bombadil traces, screenshots and per-run output
+runs/

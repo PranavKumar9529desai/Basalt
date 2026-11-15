@@ -123,7 +123,6 @@ const PROBE = String.raw`(() => {
       statusBarHeight: token('--sat-chrome-status-bar-height'),
       focusWidth: token('--sat-focus-width'),
       motionFast: token('--sat-motion-fast'),
-      motionModerate: token('--sat-motion-moderate'),
     },
     band: bandRect ? { height: px(bandRect.height), bottom: px(bandRect.bottom) } : null,
     ribbon: ribbonRect

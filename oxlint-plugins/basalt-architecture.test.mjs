@@ -55,6 +55,101 @@ describe("basalt/no-adhoc-path-parsing", () => {
     expect(reported[0].message).toContain("basename() or dirname()");
   });
 
+  it("reports .endsWith('.md') in a package file", () => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/packages/editor/src/input/note.ts",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+
+    const listeners = rule.create(context);
+
+    listeners.CallExpression({
+      callee: {
+        type: "MemberExpression",
+        property: { name: "endsWith" },
+      },
+      arguments: [{ type: "Literal", value: ".md" }],
+    });
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("isMarkdownPath()");
+  });
+
+  it("reports .endsWith('.excalidraw.md') as a drawing check", () => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/drawing/note.ts",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+
+    const listeners = rule.create(context);
+
+    listeners.CallExpression({
+      callee: {
+        type: "MemberExpression",
+        property: { name: "endsWith" },
+      },
+      arguments: [{ type: "Literal", value: ".excalidraw.md" }],
+    });
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("isDrawingPath()");
+  });
+
+  it("reports .replace(/\\.md$/i, '') as ad-hoc suffix stripping", () => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+
+    const listeners = rule.create(context);
+
+    listeners.CallExpression({
+      callee: {
+        type: "MemberExpression",
+        property: { name: "replace" },
+      },
+      arguments: [
+        { type: "Literal", regex: { pattern: "\\.md$", flags: "i" } },
+        { type: "Literal", value: "" },
+      ],
+    });
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("basenameWithoutMd()");
+  });
+
+  it("ignores a non-leaf suffix such as .json", () => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/packages/theme/build.ts",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+
+    const listeners = rule.create(context);
+    listeners.CallExpression({
+      callee: {
+        type: "MemberExpression",
+        property: { name: "endsWith" },
+      },
+      arguments: [{ type: "Literal", value: ".json" }],
+    });
+
+    expect(reported).toHaveLength(0);
+  });
+
+  it("exempts the canonical path implementation", () => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/packages/utils/src/paths.ts",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+
+    expect(rule.create(context)).toEqual({});
+  });
+
   it("ignores test files", () => {
     const reported = [];
     const context = {

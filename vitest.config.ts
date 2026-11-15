@@ -30,6 +30,14 @@ export default defineConfig({
       "packages/platform",
       "packages/views",
       "packages/utils",
+      {
+        // The architecture plugin's own tests were never picked up by any
+        // project, so rule changes shipped unverified.
+        test: {
+          name: "@workspace/lint-rules",
+          include: ["oxlint-plugins/**/*.test.mjs"],
+        },
+      },
     ],
   },
 });
