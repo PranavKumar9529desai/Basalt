@@ -23,6 +23,8 @@ interface ProbeStep {
   listClientWidth: number | null;
   listClientHeight: number | null;
   listScrollHeight: number | null;
+  listTop: number | null;
+  listScrollTop: number | null;
   rowTops: number[];
   rowKeys: string[];
   rowCount: number | null;
