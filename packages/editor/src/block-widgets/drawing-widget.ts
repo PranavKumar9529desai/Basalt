@@ -105,7 +105,6 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
 
 /** Theme for drawing embeds. */
 export const DRAWING_WIDGET_THEME = EditorView.baseTheme({
-  // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-embed-drawing": {
     position: "relative",
     margin: "0",

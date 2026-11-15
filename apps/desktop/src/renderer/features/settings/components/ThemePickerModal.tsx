@@ -101,7 +101,7 @@ export const ThemePickerModal: React.FC = () => {
       className="fixed inset-0 z-[100] flex items-center justify-center select-none p-6 animate-in fade-in duration-200"
     >
       {/* ── Modal Backdrop (Exempt modal backdrop button) ── */}
-      {/* oxlint-disable-next-line basalt/no-raw-button-in-apps */}
+      {/* oxlint-disable-next-line basalt/no-raw-button-in-apps -- full-bleed click-away backdrop; Button adds padding, radius and focus ring */}
       <button
         type="button"
         tabIndex={-1}

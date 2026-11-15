@@ -110,7 +110,7 @@ export const MatchRow = memo(function MatchRow({
       id={optionId}
       // Virtualized rows cannot be native <option> elements, and the input owns
       // focus — the option role lets the listbox expose the active row.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows cannot be native <option>; focus stays in the input
       role="option"
       aria-selected={selected}
       tabIndex={-1}

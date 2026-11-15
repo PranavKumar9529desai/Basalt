@@ -74,7 +74,7 @@ export function PreviewView({
     // Create the EditorView once; subsequent updates are done via transactions
     // in the effect below so livePreviewPlugin updates incrementally instead of
     // re-instantiating extensions.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one EditorView per preview; rebuilding would drop the incremental transaction path
   }, []);
 
   useEffect(() => {

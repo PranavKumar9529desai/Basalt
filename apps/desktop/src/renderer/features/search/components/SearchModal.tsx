@@ -305,7 +305,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             id="search-result-list"
             tabIndex={0}
             // Virtualized result rows require an ARIA listbox container rather than native select.
-            // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+            // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows need a listbox container; no native equivalent scales
             role="listbox"
             aria-label="Search results"
             onKeyDown={(e) => handleSearchKeys(e, 1)}
@@ -416,7 +416,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             <div
               ref={previewRef}
               // Preview is a Tab stop so the keyboard cycle covers all three panes.
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the preview pane is part of the three-pane Tab cycle by design
               tabIndex={0}
               aria-live="polite"
               aria-label="Search preview"

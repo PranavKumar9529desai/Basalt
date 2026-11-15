@@ -67,6 +67,6 @@ export function useThemeObserver(ctx: EngineContext): void {
     });
     return () => ro.disconnect();
     // ctx is composed solely of stable refs/setters — never identity-changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ctx identity is stable; resubscribing would disconnect/reconnect the theme observer
   }, []);
 }

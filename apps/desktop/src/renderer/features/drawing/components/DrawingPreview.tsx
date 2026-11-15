@@ -84,7 +84,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
       )}
       <div
         className="flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto"
-        // eslint-disable-next-line react/no-danger
+        // eslint-disable-next-line react/no-danger -- SVG comes from the native drawing exporter, never from note HTML
         dangerouslySetInnerHTML={{ __html: svgHtml }}
       />
     </div>

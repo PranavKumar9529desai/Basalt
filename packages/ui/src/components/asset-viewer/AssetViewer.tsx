@@ -107,10 +107,10 @@ export function AssetViewer({
         />
       ) : kind === "audio" ? (
         // Vault media has no sidecar caption files; captions are not available.
-        // oxlint-disable-next-line jsx-a11y/media-has-caption
+        // oxlint-disable-next-line jsx-a11y/media-has-caption -- vault files carry no caption track to attach
         <audio controls src={url} onError={onError} />
       ) : (
-        // oxlint-disable-next-line jsx-a11y/media-has-caption
+        // oxlint-disable-next-line jsx-a11y/media-has-caption -- vault files carry no caption track to attach
         <video
           controls
           src={url}

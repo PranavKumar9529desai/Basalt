@@ -14,7 +14,6 @@ import { EditorView } from "@codemirror/view";
  * - Error state uses --sat-state-danger.
  */
 export const MERMAID_WIDGET_THEME = EditorView.baseTheme({
-  // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-mermaid-container": {
     position: "relative",
     background: "transparent",

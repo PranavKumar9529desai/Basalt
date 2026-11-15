@@ -31,7 +31,7 @@ export function CommandItemRow({
   return (
     <div
       id={optionId}
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized command row; the palette input owns focus
       role="option"
       tabIndex={-1}
       aria-selected={isSelected}

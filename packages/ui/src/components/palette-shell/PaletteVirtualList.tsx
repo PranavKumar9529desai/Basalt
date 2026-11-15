@@ -48,7 +48,7 @@ export function PaletteVirtualList<T>({
     return (
       <div
         id={id}
-        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized list container; no native element accepts arbitrary rows
         role="listbox"
         aria-label={ariaLabel}
         className="px-4 py-8 text-center sat-type-body text-[var(--sat-text-muted)]"
@@ -63,7 +63,7 @@ export function PaletteVirtualList<T>({
       ref={parentRef}
       tabIndex={-1}
       id={id}
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized list container; no native element accepts arbitrary rows
       role="listbox"
       aria-label={ariaLabel}
       aria-activedescendant={

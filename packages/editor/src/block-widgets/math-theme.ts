@@ -11,7 +11,6 @@ import { EditorView } from "@codemirror/view";
  * - KaTeX color overrides via `--sat-text-primary` and `--sat-state-danger`
  */
 export const MATH_WIDGET_THEME = EditorView.baseTheme({
-  // Invariant: no vertical margin on block widgets — use padding so CM6 HeightMap tracks geometry.
   ".cm-math-block": {
     position: "relative",
     display: "block",

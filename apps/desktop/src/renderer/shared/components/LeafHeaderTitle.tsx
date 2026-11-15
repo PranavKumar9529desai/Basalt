@@ -60,7 +60,7 @@ export function LeafHeaderTitle({
       lastAutoEditId.current = tab.id;
       startEdit(nameStem);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tab id by design; startEdit is a stable local setter
   }, [tab.id, canEdit]);
 
   // External rename intent (F2 / ⋮ menu) — a fresh signal has a higher seq
@@ -80,7 +80,7 @@ export function LeafHeaderTitle({
       mountedEpochRef.current = renameEpoch;
       startEdit(nameStem);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer rename epoch may re-enter edit mode
   }, [renameEpoch, canEdit, tab.path]);
 
   // Select-all whenever the input enters edit mode.

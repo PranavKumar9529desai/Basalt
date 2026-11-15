@@ -1,4 +1,4 @@
-/* eslint-disable jsx-a11y/prefer-tag-over-role */
+/* eslint-disable jsx-a11y/prefer-tag-over-role -- fixtures render ARIA roles directly to exercise the virtual list */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaletteVirtualList } from "./PaletteVirtualList";

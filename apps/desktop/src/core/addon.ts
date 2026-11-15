@@ -37,6 +37,6 @@ export function loadAddon(): CoreAddon {
     throw new Error(`[Core] libbasalt.node not found in:\n${candidates.join('\n')}`);
   }
   console.log(`[Core] addon ${resolved}`);
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- a .node addon is loaded by path; ESM import cannot resolve it
   return require(resolved) as CoreAddon;
 }

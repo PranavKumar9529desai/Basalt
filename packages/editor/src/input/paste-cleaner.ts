@@ -24,13 +24,13 @@ export interface CleanPasteOptions {
 // ---------- Safe transforms — regexes (no nested quantifiers → ReDoS-safe) ----------
 
 /** Stray C0 controls a terminal can emit (never \n or \t). */
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- matching control characters is the job here; they are the bytes being stripped
 const C0_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 /** CSI: `ESC [ <params> <final>` (colors, cursor, erase). */
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- matching control characters is the job here; they are the bytes being stripped
 const CSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 /** OSC run: `ESC ] <text> BEL|ESC \` (incl. OSC-8 hyperlink wrappers). */
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- matching control characters is the job here; they are the bytes being stripped
 const OSC = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)/g;
 /** SGR codes whose leading ESC byte the terminal dropped, e.g. "[0;32m". */
 const ORPHANED_SGR = /\[\d+(?:;\d+)*m/g;
@@ -281,7 +281,7 @@ export function cleanPaste(text: string, opts: CleanPasteOptions = {}): string {
     .replace(C0_CONTROL, "")
     .replace(CSI, "")
     .replace(OSC, "")
-    // eslint-disable-next-line no-control-regex
+    // eslint-disable-next-line no-control-regex -- stripping the leftover ESC byte is the job
     .replace(/\u001b/g, "")
     .replace(ORPHANED_SGR, "")
     .replace(LINE_SEP, "\n")

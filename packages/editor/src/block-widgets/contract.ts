@@ -172,7 +172,7 @@ export interface BlockWidgetSpec<T = unknown> {
  *  (`T` appears contravariantly in `mount` and covariantly in `fetch`, so the
  *  interface is invariant and no concrete instantiation is a supertype of
  *  all specs). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- T is existential at registration; no single instantiation is a supertype of all specs
 export type AnyBlockWidgetSpec = BlockWidgetSpec<any>;
 
 /** Registered specs, arbitrated: precedence descending, then registration
