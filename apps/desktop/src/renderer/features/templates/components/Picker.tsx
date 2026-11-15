@@ -5,6 +5,7 @@ import {
   PaletteShellHeader,
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
+import { basenameWithoutMd } from "@workspace/ui";
 import { useCallback, useEffect, useRef } from "react";
 
 import { insertTemplate } from "../lib/commands";
@@ -22,11 +23,10 @@ function TemplateRow({
   isSelected: boolean;
   onClick: () => void;
 }) {
-  const displayName = name.replace(/\.md$/i, "");
+  const displayName = basenameWithoutMd(name);
   return (
     <Button
-      // Custom role on a Button — not a native <option>.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- row is a Button for styling; the listbox owns focus
       role="option"
       aria-selected={isSelected}
       variant="ghost"
@@ -145,7 +145,7 @@ export function TemplatePicker() {
         ref={resultsRef}
         id="template-picker-results"
         // Virtualized rows require an ARIA listbox container rather than native select.
-        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows need a listbox container; no native equivalent scales
         role="listbox"
         aria-label="Templates"
         className="max-h-[320px] overflow-y-auto px-2"

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DisposableStore, toDisposable } from "./disposable";
+import { DisposableStore } from "./disposable";
 
 describe("DisposableStore", () => {
   it("executes synchronous cleanup functions in LIFO order", () => {
@@ -8,7 +8,7 @@ describe("DisposableStore", () => {
 
     store.add(() => order.push(1));
     store.add({ dispose: () => order.push(2) });
-    store.add(toDisposable(() => order.push(3)));
+    store.add({ dispose: () => order.push(3) });
 
     expect(store.size).toBe(3);
     expect(order).toEqual([]);

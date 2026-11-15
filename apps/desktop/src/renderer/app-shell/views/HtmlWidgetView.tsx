@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { mintWidget } from "@workspace/platform";
 import { basename } from "@workspace/ui";
 import { AssetViewer } from "@workspace/ui/components/asset-viewer";
+import { useEventListener } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ViewHeader } from "@workspace/ui/components/view-header";
 import { prefetchNote } from "../../features/editor";
@@ -75,17 +76,13 @@ export function HtmlWidgetView({ path, onOpenSystem }: HtmlWidgetViewProps) {
   // *inside* the frame's document cannot cross the sandbox boundary without a
   // bridge (v1 has none), so this handler only covers focus the host document
   // itself gave to the frame.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      const frame = shellRef.current?.querySelector("iframe");
-      if (frame && document.activeElement === frame) {
-        sourceButtonRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  useEventListener<KeyboardEvent>(window, "keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const frame = shellRef.current?.querySelector("iframe");
+    if (frame && document.activeElement === frame) {
+      sourceButtonRef.current?.focus();
+    }
+  });
 
   const sourceBody =
     source.status === "ready" ? (

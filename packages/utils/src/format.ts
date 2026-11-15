@@ -58,22 +58,3 @@ export function formatRelativeTimestamp(
 
   return `${dateStr} • ${timeStr}`;
 }
-
-/**
- * Format a unix timestamp into a standard date string ("Sep 7, 2026").
- */
-export function formatDateDisplay(
-  timestamp: number | Date | null | undefined,
-  fallback = "Never",
-): string {
-  if (!timestamp) return fallback;
-  const rawMs = typeof timestamp === "number"
-    ? (timestamp < 1e11 ? timestamp * 1000 : timestamp)
-    : timestamp.getTime();
-  const d = new Date(rawMs);
-  return d.toLocaleDateString([], {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}

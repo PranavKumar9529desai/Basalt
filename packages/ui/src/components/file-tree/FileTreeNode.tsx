@@ -7,7 +7,7 @@ import {
   isKanbanPath,
   isMarkdownPath,
   stemOf,
-} from "../../lib/paths";
+} from "@workspace/utils";
 import {
   CalendarIcon,
   CanvasIcon,

@@ -1,5 +1,6 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import { useCallback, useEffect, useRef } from "react";
+import { useEventListener } from "@workspace/utils";
+import { useCallback, useRef } from "react";
 
 export interface UseThemePickerNavigationOptions {
   /** Full list of themes in the carousel. */
@@ -167,11 +168,8 @@ export function useThemePickerNavigation({
       }
     }
   }, []);
-  useEffect(() => {
-    if (!enabled) return;
-    window.addEventListener("keydown", onKeyDown, { capture: true });
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
-    };
-  }, [enabled, onKeyDown]);
+  useEventListener<KeyboardEvent>(window, "keydown", onKeyDown, {
+    capture: true,
+    enabled,
+  });
 }

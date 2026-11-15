@@ -101,7 +101,7 @@ cn(...inputs); // clsx + tailwind-merge
 (basename,
   extensionOf,
   segmentsOf,
-  stemOf, // path utils (lib/paths.ts)
+  stemOf, // path utils (@workspace/utils)
   isMarkdownPath,
   isCanvasPath,
   isDrawingPath,
@@ -109,10 +109,10 @@ cn(...inputs); // clsx + tailwind-merge
   pathWithoutExt);
 classifyMediaExtension(ext); // lib/media.ts
 assetSurface(ext); // lib/media.ts
-formatSize(bytes); // lib/format.ts
+formatSize(bytes); // @workspace/utils
 ```
 
-Path utils (`lib/paths.ts`) — frontend parity with `basalt-types::path_utils`:
+Path utils (`packages/utils/src/paths.ts`, re-exported here) — frontend parity with `basalt-types::path_utils`:
 
 - `basename(path)` — final path component (filename or leaf directory)
 - `stemOf(path)` — filename without trailing extension

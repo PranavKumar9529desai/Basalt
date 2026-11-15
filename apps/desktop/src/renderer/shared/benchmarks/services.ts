@@ -8,6 +8,7 @@
  * this interface.
  */
 import { invoke } from "@workspace/platform";
+import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import type { BenchServices } from "@workspace/benchmarks";
 import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
 import { routeEntry } from "../actions/openEntry";
@@ -114,7 +115,7 @@ export function disposeBenchPane(): void {
  *  existing names, so a stale `bench-*` would block the next run. */
 async function removeStaleFixture(name: string): Promise<void> {
   const candidates = [name];
-  if (!name.endsWith(".md")) {
+  if (!isMarkdownPath(name)) {
     candidates.push(`${name}.md`);
   }
   for (const onDisk of candidates) {
@@ -133,7 +134,7 @@ export const benchServices: BenchServices = {
     // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
     // an untitled `.canvas` (returns the absolute path) and save_canvas writes
     // the fixture payload (validated as JSON Canvas).
-    if (name.endsWith(".canvas")) {
+    if (isCanvasPath(name)) {
       const created = await invoke<{ path: string; name: string }>(
         "create_untitled_canvas",
         { parent: null },

@@ -9,6 +9,7 @@ import {
   IconZoomOut,
   IconZoomReset,
 } from "@tabler/icons-react";
+import { useEventListener } from "@workspace/utils";
 import { Button } from "../ui/button";
 import type { ImageLightboxProps } from "./types";
 
@@ -68,10 +69,10 @@ export function ImageLightbox({
   }, []);
 
   // Keyboard navigation
-  useEffect(() => {
-    if (!open) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
+  useEventListener<KeyboardEvent>(
+    window,
+    "keydown",
+    (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -91,11 +92,9 @@ export function ImageLightbox({
         e.preventDefault();
         handleZoomReset();
       }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose, handlePrev, handleNext, handleZoomIn, handleZoomOut, handleZoomReset]);
+    },
+    { enabled: open },
+  );
 
   // Focus trap / focus restoration
   useEffect(() => {

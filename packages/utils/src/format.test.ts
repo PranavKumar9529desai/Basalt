@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSize, formatRelativeTimestamp, formatDateDisplay } from "./format";
+import { formatRelativeTimestamp, formatSize } from "./format";
 
 describe("formatSize", () => {
   it("formats bytes, kilobytes, and megabytes", () => {
@@ -40,20 +40,5 @@ describe("formatRelativeTimestamp", () => {
     const seconds = Math.floor(ref.getTime() / 1000);
     const result = formatRelativeTimestamp(seconds, { referenceDate: ref });
     expect(result).toMatch(/^Today at /);
-  });
-});
-
-describe("formatDateDisplay", () => {
-  it("formats standard date", () => {
-    const d = new Date(2026, 8, 7);
-    expect(formatDateDisplay(d)).toBe(d.toLocaleDateString([], {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    }));
-  });
-
-  it("returns fallback on empty", () => {
-    expect(formatDateDisplay(0, "Never opened")).toBe("Never opened");
   });
 });

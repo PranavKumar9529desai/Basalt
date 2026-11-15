@@ -1,4 +1,4 @@
-import { basename } from "@workspace/ui/lib/paths";
+import { basename } from "@workspace/utils";
 import { createCanvasBezier } from "./bezier";
 import { resolveCanvasColor } from "./colors";
 import type { CanvasDocument, CanvasNode, Side } from "../types";

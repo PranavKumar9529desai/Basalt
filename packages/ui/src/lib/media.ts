@@ -15,7 +15,7 @@
  *   callers must not infer one from the other.
  */
 
-import { extensionOf } from "./paths";
+import { extensionOf } from "@workspace/utils";
 import {
   ASSET_FORMATS,
   IN_APP_ASSET_EXTENSIONS,

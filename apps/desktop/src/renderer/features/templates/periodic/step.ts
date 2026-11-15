@@ -1,4 +1,4 @@
-import { basename, normalizePath } from "@workspace/ui";
+import { basename, isMarkdownPath, normalizePath, pathWithoutExt } from "@workspace/ui";
 import type { Periodicity } from "./types";
 
 /**
@@ -137,8 +137,8 @@ export function parsePeriodicFilename(
   format: string,
 ): Date | null {
   const normalized = normalizePath(filename);
-  const clean = normalized.endsWith(".md")
-    ? normalized.slice(0, -3)
+  const clean = isMarkdownPath(normalized)
+    ? pathWithoutExt(normalized)
     : normalized;
   const target = format.includes("/") ? clean : basename(clean);
   const regex = buildFormatRegex(format);

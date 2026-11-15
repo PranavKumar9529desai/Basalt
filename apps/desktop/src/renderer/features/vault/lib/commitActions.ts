@@ -1,4 +1,5 @@
 import type { FileNode } from "@workspace/ui/components/file-tree";
+import { basenameWithoutMd } from "@workspace/ui";
 import type { FlatTreeNode } from "../types";
 import type { UseVaultMutationsReturn } from "../hooks/useVaultMutations";
 import type { RenameTarget, VaultNoteController } from "./types";
@@ -103,7 +104,7 @@ export function createCommitActions(deps: CommitActionsDeps): CommitActions {
     const isFolder = node.isFolder ?? target.kind === "folder";
     if (trimmed === target.name) return;
     const newNameResolved = resolveRenameName(trimmed, target.name, isFolder);
-    if (newNameResolved === target.name.replace(/\.md$/i, "")) return;
+    if (newNameResolved === basenameWithoutMd(target.name)) return;
     void onRenameNode?.(
       { path: target.path, name: target.name, isFolder },
       newNameResolved,

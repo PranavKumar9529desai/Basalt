@@ -19,6 +19,7 @@ import {
   isFormatActive,
   type HighlightColorId,
 } from "./formatting";
+import { DisposableStore } from "@workspace/utils";
 
 interface ToolbarSubAction {
   id: string;
@@ -247,6 +248,7 @@ class FloatingToolbarPlugin implements PluginValue {
   private onWindowContextMenu: (e: MouseEvent) => void;
   private onWindowKeyDown: (e: KeyboardEvent) => void;
   private activePopover: HTMLDivElement | null = null;
+  private readonly disposables = new DisposableStore();
   constructor(view: EditorView) {
     this.view = view;
     this.dom = document.createElement("div");
@@ -299,10 +301,30 @@ class FloatingToolbarPlugin implements PluginValue {
     };
 
     if (typeof window !== "undefined") {
-      window.addEventListener("mousedown", this.onWindowMouseDown, true);
-      window.addEventListener("mouseup", this.onWindowMouseUp, true);
-      window.addEventListener("contextmenu", this.onWindowContextMenu, true);
-      window.addEventListener("keydown", this.onWindowKeyDown, true);
+      this.disposables.addEventListener(
+        window,
+        "mousedown",
+        this.onWindowMouseDown,
+        true,
+      );
+      this.disposables.addEventListener(
+        window,
+        "mouseup",
+        this.onWindowMouseUp,
+        true,
+      );
+      this.disposables.addEventListener(
+        window,
+        "contextmenu",
+        this.onWindowContextMenu,
+        true,
+      );
+      this.disposables.addEventListener(
+        window,
+        "keydown",
+        this.onWindowKeyDown,
+        true,
+      );
     }
     view.dom.appendChild(this.dom);
     this.updatePosition();
@@ -544,12 +566,7 @@ class FloatingToolbarPlugin implements PluginValue {
   }
 
   destroy(): void {
-    if (typeof window !== "undefined") {
-      window.removeEventListener("mousedown", this.onWindowMouseDown, true);
-      window.removeEventListener("mouseup", this.onWindowMouseUp, true);
-      window.removeEventListener("contextmenu", this.onWindowContextMenu, true);
-      window.removeEventListener("keydown", this.onWindowKeyDown, true);
-    }
+    this.disposables.dispose();
     this.closePopover();
     this.dom.remove();
   }

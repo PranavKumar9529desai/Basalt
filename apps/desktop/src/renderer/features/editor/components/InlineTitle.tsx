@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import { basenameWithoutMd } from "@workspace/ui";
 
 /**
  * Inline note title rendered inside the scroller slot (ADR-016): the note's
@@ -51,14 +52,14 @@ export function InlineTitle({
   const valueRef = useRef("");
   // The stem the current edit session started from — blur only commits when
   // the value actually changed.
-  const sourceStemRef = useRef(tab.title.replace(/\.md$/i, ""));
+  const sourceStemRef = useRef(basenameWithoutMd(tab.title));
   const servicesRef = useRef(services);
   servicesRef.current = services;
 
   // Live title: the tabs store repoints path/title on rename before the leaf
   // re-renders, so read through getTabInfo first.
   const liveTitle = services.getTabInfo(tab.id)?.title ?? tab.title;
-  const liveStem = liveTitle.replace(/\.md$/i, "");
+  const liveStem = basenameWithoutMd(liveTitle);
 
   const startEdit = (stem: string) => {
     sourceStemRef.current = stem;
@@ -91,9 +92,9 @@ export function InlineTitle({
   // On mount: honor the creation-time rename intent (select-all title edit).
   useEffect(() => {
     if (autoEdit) startEdit(liveStem);
-    // Deliberately mount-only — mirroring renameOnOpen's once-per-tab
-    // semantics (the leaf tracks which tab ids already auto-edited).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Mount-only by design: `renameOnOpen` fires once per tab, and the leaf
+    // tracks which tab ids already auto-edited.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once-per-tab auto-edit; re-running would reopen a renamed note
   }, []);
 
   // External rename intent (F2 / ⋮ menu). The mount-time epoch is the
@@ -107,7 +108,7 @@ export function InlineTitle({
       mountedEpochRef.current = epoch;
       startEdit(liveStem);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a newer rename epoch may re-enter edit mode; startEdit is a stable local setter
   }, [renameEpoch, liveStem]);
 
   // Select-all whenever the input mounts/enters edit mode. `focus()` first:

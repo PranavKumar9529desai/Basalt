@@ -155,14 +155,10 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
 
   // Window blur: flush the active tab's edits so focus loss never strands
   // work the autosave timer hadn't reached yet.
-  useEffect(() => {
-    const onBlur = () => {
-      const t = tabRef.current;
-      if (t) controller.flushIfDirty(t.id);
-    };
-    window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
-  }, [controller, tabRef]);
+  useEventListener(window, "blur", () => {
+    const t = tabRef.current;
+    if (t) controller.flushIfDirty(t.id);
+  });
 
   // Unmount: stop timers and flush any remaining unsaved edits — a forced
   // close must never lose the user's work.

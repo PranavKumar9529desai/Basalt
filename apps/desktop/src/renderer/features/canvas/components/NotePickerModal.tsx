@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
 import type { Suggestion } from "@workspace/platform";
 import { IconSearch, IconFileText, IconX } from "@tabler/icons-react";
-import { segmentsOf } from "@workspace/ui";
+import { basenameWithoutMd, segmentsOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -141,7 +141,7 @@ export function NotePickerModal({
                     className="text-[var(--sat-accent-primary)] shrink-0"
                   />
                   <span className="truncate flex-1">
-                    {note.name.replace(/\.md$/, "")}
+                    {basenameWithoutMd(note.name)}
                   </span>
                   <span className="sat-type-compact text-[var(--sat-text-muted)] truncate max-w-[140px]">
                     {segmentsOf(note.path).slice(-2).join("/")}

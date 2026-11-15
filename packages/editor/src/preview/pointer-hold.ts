@@ -1,5 +1,6 @@
 import { StateEffect, StateField } from "@codemirror/state";
 import { EditorView, ViewPlugin, type PluginValue } from "@codemirror/view";
+import { DisposableStore } from "@workspace/utils";
 
 /**
  * StateEffect to set pointer hold state.
@@ -23,6 +24,7 @@ export const pointerHoldField = StateField.define<boolean>({
 
 class PointerHoldTracker implements PluginValue {
   private view: EditorView;
+  private readonly disposables = new DisposableStore();
   private onWindowMouseUp: (event: MouseEvent) => void;
   private onWindowBlur: () => void;
 
@@ -51,13 +53,17 @@ class PointerHoldTracker implements PluginValue {
       }
     };
 
-    window.addEventListener("mouseup", this.onWindowMouseUp, true);
-    window.addEventListener("blur", this.onWindowBlur);
+    this.disposables.addEventListener(
+      window,
+      "mouseup",
+      this.onWindowMouseUp,
+      true,
+    );
+    this.disposables.addEventListener(window, "blur", this.onWindowBlur);
   }
 
   destroy(): void {
-    window.removeEventListener("mouseup", this.onWindowMouseUp, true);
-    window.removeEventListener("blur", this.onWindowBlur);
+    this.disposables.dispose();
   }
 }
 

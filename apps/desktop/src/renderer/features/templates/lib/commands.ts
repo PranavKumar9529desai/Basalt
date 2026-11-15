@@ -1,5 +1,6 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { invoke } from "@workspace/platform";
+import { basenameWithoutMd } from "@workspace/ui";
 import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
 import { listTemplateNames } from "./templateNames";
 import { expandTemplate } from "./expand-template";
@@ -72,7 +73,7 @@ export function createTemplatePaletteStep(): CommandPaletteStep {
 
       return sorted.map((name): CommandPaletteOption => ({
         id: name,
-        name: name.replace(/\.md$/i, ""),
+        name: basenameWithoutMd(name),
         category: recentSet.has(name) ? "Recent" : undefined,
         isRecent: recentSet.has(name),
         onSelect: () => insertTemplate(name),

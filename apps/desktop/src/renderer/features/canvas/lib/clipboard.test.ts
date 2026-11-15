@@ -7,7 +7,6 @@ import {
   buildCanvasSnapshot,
   classifyFileType,
   fileUriToPath,
-  isEditableTarget,
   plainTextOfDocument,
   readPastePayload,
   remapSnapshotForPaste,
@@ -240,18 +239,5 @@ describe("readPastePayload", () => {
     } as unknown as ClipboardEvent;
     const payload = await readPastePayload(event, os);
     expect(payload.uris).toEqual(["some.doc"]);
-  });
-});
-
-describe("isEditableTarget", () => {
-  it("flags inputs, textareas, and contenteditable elements", () => {
-    const input = document.createElement("input");
-    expect(isEditableTarget(input)).toBe(true);
-    const div = document.createElement("div");
-    expect(isEditableTarget(div)).toBe(false);
-    const editable = document.createElement("div");
-    editable.setAttribute("contenteditable", "true");
-    expect(isEditableTarget(editable)).toBe(true);
-    expect(isEditableTarget(null)).toBe(false);
   });
 });

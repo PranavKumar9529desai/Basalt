@@ -6,6 +6,7 @@ import {
   type EditorConfig,
 } from "@workspace/editor";
 import type { KeybindingService, Scope } from "@workspace/keybindings";
+import { DisposableStore } from "@workspace/utils";
 import { createFolderLabel } from "./folderLabel";
 
 export interface HoverPopoverDeps {
@@ -43,6 +44,7 @@ export class HoverPopoverManager {
   private onTarget = false;
   private onPopover = false;
   private scope: Scope | null = null;
+  private readonly windowListeners = new DisposableStore();
 
   constructor(private readonly deps: HoverPopoverDeps) {}
 
@@ -130,8 +132,7 @@ export class HoverPopoverManager {
   dismiss(): void {
     this.clearGraceTimer();
     this.currentEpoch++;
-    window.removeEventListener("blur", this.handleWindowBlur);
-    window.removeEventListener("pointerdown", this.handlePointerDown);
+    this.windowListeners.clear();
 
     if (this.scope) {
       this.deps.keybindingService?.popScope(this.scope);
@@ -347,8 +348,12 @@ export class HoverPopoverManager {
       this.scope = scope;
     }
 
-    window.addEventListener("blur", this.handleWindowBlur);
-    window.addEventListener("pointerdown", this.handlePointerDown);
+    this.windowListeners.addEventListener(window, "blur", this.handleWindowBlur);
+    this.windowListeners.addEventListener(
+      window,
+      "pointerdown",
+      this.handlePointerDown as EventListener,
+    );
 
     this.positionPopover(popoverEl, anchorEl, measureSize);
     this.popoverEl = popoverEl;

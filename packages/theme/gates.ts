@@ -17,6 +17,7 @@
  * add a theme that is worse than what shipped.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 import { contrast, lstar, parseHex } from "./color";
 import { KEEP_PRIORITY } from "./palette/ladder";
 import { hexToLch } from "./palette/oklch";
@@ -328,7 +329,7 @@ export function runGates(options: GateOptions): GateSummary {
       console.error(`  ${pair}: ${offenders.length} themes — ${offenders.slice(0, 4).join(", ")}`);
     }
     throw new Error(
-      `${regressions.length} contrast gate failure(s) not covered by ${baselinePath.split("/").pop()}. ` +
+      `${regressions.length} contrast gate failure(s) not covered by ${basename(baselinePath)}. ` +
         `Fix the offending token or, if the pair is a deliberate pre-existing debt, run with --update-baseline.`,
     );
   }

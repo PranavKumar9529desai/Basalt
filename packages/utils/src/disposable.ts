@@ -13,13 +13,6 @@ export type DisposableItem =
   | undefined;
 
 /**
- * Turns a cleanup function into an IDisposable object.
- */
-export function toDisposable(fn: () => void): IDisposable {
-  return { dispose: fn };
-}
-
-/**
  * Production-grade DisposableStore inspired by VS Code and HeadlessUI.
  *
  * Solves the desktop React / host lifecycle problem:

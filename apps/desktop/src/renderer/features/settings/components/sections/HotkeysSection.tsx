@@ -3,7 +3,8 @@ import { commandService } from "@workspace/commands";
 import { formatHotkey, useKeybindingService } from "@workspace/keybindings";
 import { IconAlertCircle, IconRotate, IconUnlink } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useEventListener } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
@@ -74,9 +75,11 @@ export function HotkeysSection() {
   }, [query, service, version]);
 
   /** One-shot key recorder — while armed, the next keydown is the binding. */
-  useEffect(() => {
-    if (!recording) return;
-    const onKeyDown = (e: KeyboardEvent) => {
+  useEventListener<KeyboardEvent>(
+    window,
+    "keydown",
+    (e) => {
+      if (!recording) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
@@ -111,10 +114,9 @@ export function HotkeysSection() {
         setNotice(result.error);
       }
       setVersion((v) => v + 1);
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [recording, service, commandNameById]);
+    },
+    { capture: true, enabled: recording !== null },
+  );
 
   const virtualizer = useVirtualizer({
     count: rows.length,

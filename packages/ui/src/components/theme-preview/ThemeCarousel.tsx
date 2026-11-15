@@ -1,5 +1,6 @@
 import type { ThemeMeta } from "@workspace/theme/manifest";
-import React, { useEffect, useMemo, useState } from "react";
+import { useEventListener } from "@workspace/utils";
+import React, { useMemo, useState } from "react";
 import { ThemePreviewCard } from "./ThemePreviewCard";
 
 export interface ThemeCarouselProps {
@@ -42,11 +43,7 @@ export const ThemeCarousel: React.FC<ThemeCarouselProps> = ({
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === "undefined" ? 1440 : window.innerWidth,
   );
-  useEffect(() => {
-    const onResize = () => setViewportWidth(window.innerWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
+  useEventListener(window, "resize", () => setViewportWidth(window.innerWidth));
   const cardWidth = Math.round(
     Math.min(720, Math.max(360, Math.min(viewportWidth * 0.56, viewportWidth - 240))),
   );

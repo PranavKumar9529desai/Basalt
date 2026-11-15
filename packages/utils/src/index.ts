@@ -32,13 +32,11 @@ export {
 export {
   formatSize,
   formatRelativeTimestamp,
-  formatDateDisplay,
   type FormatTimestampOptions,
 } from "./format";
 
 export {
   DisposableStore,
-  toDisposable,
   useDisposables,
   type IDisposable,
   type DisposableLike,

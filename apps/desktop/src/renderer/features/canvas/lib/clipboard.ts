@@ -96,7 +96,6 @@ export function remapSnapshotForPaste(
 }
 
 // OS clipboard payload.
-export { isEditableTarget } from "@workspace/utils";
 
 export interface PastePayload {
   /** First image on the clipboard. `size` is set only when the bytes are raw

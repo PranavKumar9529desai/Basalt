@@ -2,9 +2,9 @@
 
 > Extracted from CONVENTIONS.md §13 (2026-09-14).
 
-Pure, framework-agnostic helper functions that are required across multiple features or packages belong in `@workspace/ui` (`packages/ui/src/lib/`).
+Pure, framework-agnostic helper functions that are required across multiple features or packages belong in `@workspace/utils` (`packages/utils/src/`), re-exported by `@workspace/ui` so both names resolve to one definition.
 
-### 13.1 Canonical Path Utilities (`packages/ui/src/lib/paths.ts`)
+### 13.1 Canonical Path Utilities (`packages/utils/src/paths.ts`)
 
 Never re-implement string manipulation for note paths, extensions, or filenames across features. Always import the canonical helpers:
 

@@ -14,5 +14,6 @@ export {
 } from "./lib/media";
 export type { AssetKind, AssetSurface } from "./lib/media";
 
-// Re-export all pure utilities from @workspace/utils for backwards compatibility
+// Single utility surface: `@workspace/ui` and `@workspace/utils` resolve to
+// the same symbols, so feature code imports whichever reads best.
 export * from "@workspace/utils";
