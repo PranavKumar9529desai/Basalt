@@ -33,6 +33,8 @@ export interface ProbeStep {
   listClientWidth: number | null;
   listClientHeight: number | null;
   listScrollHeight: number | null;
+  listTop: number | null;
+  listScrollTop: number | null;
   /** Top edge of the first rows; a height/row shift moves these. */
   rowTops: number[];
   /** Row identity keys, so a reorder is distinguishable from a repaint. */
@@ -207,6 +209,8 @@ interface Snapshot {
   listClientWidth: number | null;
   listClientHeight: number | null;
   listScrollHeight: number | null;
+  listTop: number | null;
+  listScrollTop: number | null;
   rowTops: number[];
   rowKeys: string[];
   rowCount: number | null;
@@ -228,6 +232,8 @@ function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
     listClientWidth: list ? list.clientWidth : null,
     listClientHeight: list ? list.clientHeight : null,
     listScrollHeight: list ? list.scrollHeight : null,
+    listTop: list ? Math.round(list.getBoundingClientRect().top * 10) / 10 : null,
+    listScrollTop: list ? Math.round(list.scrollTop * 10) / 10 : null,
     rowTops: rows.map((row) => Math.round(row.getBoundingClientRect().top)),
     rowKeys: rows.map(
       (row) =>
@@ -261,6 +267,8 @@ function toStep(
     listClientWidth: second.listClientWidth,
     listClientHeight: second.listClientHeight,
     listScrollHeight: second.listScrollHeight,
+    listTop: second.listTop,
+    listScrollTop: second.listScrollTop,
     rowTops: second.rowTops,
     rowKeys: second.rowKeys,
     rowCount: second.rowCount,
