@@ -219,9 +219,9 @@ Full standards (naming, file budgets, state rules, anti-patterns) live in [`CONV
 - **🚫 No cross-feature or upward imports** — features never import each other; features NEVER import `shared/` or `app-shell/`; wiring goes through `shared/` (types-only exception via `types.ts`)
 - **Every feature folder has `index.ts`** — the only legal import surface for other layers
 - **Standard layout**: `lib/commands.ts` for commands; `lib/` for non-component context/helpers; named exports only (no `export default`)
-- **Shared path utilities**: always use `{ basename, dirname, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` (`src/lib/paths.ts`) rather than ad-hoc path parsing (machine-enforced by `basalt/no-adhoc-path-parsing`)
+- **Shared path utilities**: always use `{ basename, dirname, stemOf, isMarkdownPath, isCanvasPath, isDrawingPath, isKanbanPath, isCalendarPath, normalizePath }` from `@workspace/ui` / `@workspace/utils` (`packages/utils/src/paths.ts`) rather than ad-hoc path parsing (machine-enforced by `basalt/no-adhoc-path-parsing`)
 - **Link identity**: which spellings name a file (`[[Note]]`, `[[Note.md]]`, `[[sketch.excalidraw]]` → `sketch.excalidraw.md`) is defined ONCE, in `basalt_types::link_key`. Rust resolvers use `link_keys`/`normalize_link_target`; the renderer gets the same keys with the tree (BTRE v4 `node.linkKeys`) and only does `VaultTreeIndex.findLinkTarget` lookups. 🚫 Never append or strip `.md`/`.excalidraw` in TypeScript to resolve a link (machine-enforced by `basalt/no-adhoc-link-resolution`)
-- **Shared formatting utilities**: use `{ formatSize, formatRelativeTimestamp, formatDateDisplay }` from `@workspace/ui` (`src/lib/format.ts`) rather than hand-rolling timestamp / relative time formats or calling impure `new Date()` directly during render
+- **Shared formatting utilities**: use `{ formatSize, formatRelativeTimestamp }` from `@workspace/ui` / `@workspace/utils` (`packages/utils/src/format.ts`) rather than hand-rolling timestamp / relative time formats or calling impure `new Date()` directly during render
 - **Lifecycle subscriptions & disposables**: use `DisposableStore` from `@workspace/utils` (`src/disposable.ts`) for imperative teardown, and `useEventListener` (same package) for DOM listeners in React — `basalt/no-unregistered-listeners` fails the build on an unpaired `window`/`document` listener. Shortcuts and Escape-for-a-layer go through `useKeybindingScope` from `@workspace/keybindings`, never a raw window listener.
 
 ---
@@ -305,6 +305,15 @@ bun run build:wasm   # Regenerate graph_sim.wasm + frontmatter WASM
 
 Always run `bun run lint && bunx tsc --noEmit` after completing any implementation step.
 
+`bun run lint` also enforces two comment contracts: every
+`eslint-disable`/`oxlint-disable` carries a `-- <reason>`
+(`scripts/check-suppressions.mjs`), and **normative comments cannot grow** —
+`must` / `never` / `always` / `should` / `prefer` / `avoid` / `invariant` in a
+comment is a rule no machine checks, so it lives behind a shrink-only per-file
+ledger (`scripts/check-comment-norms.mjs`, `scripts/comment-norms.baseline.json`).
+Move the norm into a lint rule or CONVENTIONS, delete the comment, then run
+`node scripts/check-comment-norms.mjs --update` to tighten the ledger.
+
 Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under
 `scripts/with-limits.sh` — systemd CPU/RAM caps so parallel agents can't
 swap-thrash the laptop. `BASALT_LIMITS=0` disables; cargo itself is capped at
@@ -339,8 +348,8 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 | ------------------------------------- | --------------------------------------------------------------------------- |
 | Create a visual component             | `packages/ui/src/components/`                                               |
 | Add a shadcn primitive                | `packages/ui/src/components/ui/`                                            |
-| Shared path operations (`basename`, `dirname`, `stemOf`) | `@workspace/ui` (`src/lib/paths.ts`) |
-| Shared formatting (`formatSize`, `formatRelativeTimestamp`) | `@workspace/ui` (`src/lib/format.ts`) |
+| Shared path operations (`basename`, `dirname`, `stemOf`) | `@workspace/utils` (`src/paths.ts`) |
+| Shared formatting (`formatSize`, `formatRelativeTimestamp`) | `@workspace/utils` (`src/format.ts`) |
 | Lifecycle cleanup (`DisposableStore`, `useDisposables`, `useEventListener`) | `@workspace/utils` (`src/disposable.ts`, `src/eventListener.ts`) |
 | Scoped shortcuts / Escape-in-a-layer (`useKeybindingScope`) | `@workspace/keybindings` (`src/useKeybindingScope.ts`) |
 | Add Electron host logic (window/RPC)  | `apps/desktop/src/main/`                                                               |
@@ -396,6 +405,10 @@ Five canonical roles with default label strings: `needs-triage`, `needs-info`, `
 ### Running app tools
 
 `basalt-agent-tools` (`.agents/skills/basalt-agent-tools/SKILL.md`) — inspect or drive the running app over the agent tool layer instead of writing CDP scripts. Start with `bun run agent:doctor`.
+
+### Review loop
+
+`dual-review` (`.agents/skills/dual-review/SKILL.md`) — "run the code review" means **two separate Beam Free subagents** (code-review's Standards + Spec axes, and the ponytail review), then the parent adjudicates every finding against the code and acts only on the ones it can confirm.
 
 ### Domain docs
 Single-context layout: the root `CONTEXT.md` is the full domain glossary; `CONVENTIONS.md` holds system-wide decisions and standards.
