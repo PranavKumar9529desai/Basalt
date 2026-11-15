@@ -107,8 +107,8 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
     // poll below keys on the cache refilling for THIS document, which only a
     // cold open (read → create → setState) does.
     const controller = resolveActiveController();
-    // Drop the fixture DOCUMENT's cache entry: tab ids are path snapshots and
-    // the cache is keyed by document, so eviction must name the document.
+    // Drop the fixture DOCUMENT's cache entry: the editor cache is keyed by
+    // document, and tab ids are opaque handles that never name one.
     if (fixture.path) controller?.discardDocument(fixture.path);
     // Bracket the timed open with a render-commit window: every <Profiler>
     // record that lands between dispatch and ready is attributed per region

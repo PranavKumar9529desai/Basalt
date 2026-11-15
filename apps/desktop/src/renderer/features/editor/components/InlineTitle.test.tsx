@@ -26,7 +26,7 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
 }
 
 const tab: ViewTabInfo = {
-  id: "tab:Note.md",
+  id: "tab:note",
   path: "Note.md",
   title: "Note",
 };

@@ -1,5 +1,5 @@
 import type { StateCreator } from "zustand";
-import type { TabId, TabModel } from "../../types";
+import type { TabId } from "../../types";
 import type { TabsState } from "../types";
 import {
   collectLeaves,
@@ -11,17 +11,10 @@ import {
   removeLeaf,
   splitLeaf,
 } from "../../lib/layoutTree";
-import { genId, newTabId } from "../../lib/ids";
+import { newTabId } from "../../lib/ids";
 
 function nowMs() {
   return Date.now();
-}
-
-/** A split duplicates the active tab into the new pane. The clone gets a
- * DISTINCT id (same path) so each pane has an independent editor/controller;
- * sharing a tab id across panes would mount two controllers over one doc. */
-function makeCloneTabId(source: TabModel): TabId {
-  return newTabId(`${source.id}#clone-${genId()}`);
 }
 
 export interface PanesSlice {
@@ -215,8 +208,9 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
       if (sourceTab) {
         // Duplicate the active tab into the new pane (Obsidian behavior,
-        // ADR-025 validation): same note, fresh id, clean state.
-        const cloneId = makeCloneTabId(sourceTab);
+        // ADR-025 validation): same path, fresh id, clean state. The clone
+        // needs its own id or two controllers would mount over one document.
+        const cloneId = newTabId();
         tabs = {
           ...state.tabs,
           [cloneId]: {

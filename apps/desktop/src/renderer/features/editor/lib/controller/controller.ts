@@ -71,7 +71,7 @@ installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
  *   intact. That state is deliberately kept OUT of React — the document lives
  *   in CM and typing must never re-render the leaf (the 16ms latency budget).
  * - The `EditorState` cache is a Map keyed by DOCUMENT (its path), because a
- *   tab id is only a path snapshot: history navigation repoints it to another
+ *   tab id is an opaque handle: history navigation repoints it to another
  *   document while the id stays put. Keyed by document, "is this cache entry
  *   still the one I want?" is a lookup, never a diff of remembered fields.
  *   Tab-scoped state (mode, source, scroll, subpath) stays keyed by tab id.
@@ -1138,9 +1138,9 @@ export class EditorController {
   }
 
   /**
-   * Persist the document a tab names. Path resolution is by DOCUMENT: a tab id
-   * is a path snapshot and can name a different file than the one its cache
-   * slot was filled from.
+   * Persist the document a tab names. Path resolution is by DOCUMENT: history
+   * navigation repoints the tab at another document, so only the document
+   * cache knows which bytes this view holds.
    */
   async saveTab(tabId: string) {
     const docKey = this.docKeyForTab(tabId);

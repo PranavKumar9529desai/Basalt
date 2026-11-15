@@ -43,9 +43,8 @@ describe("tabs core slice", () => {
   });
 
   describe("openInPreview", () => {
-    it("creates a preview tab with the path-derived id and correct shape", () => {
+    it("creates a preview tab with the correct shape", () => {
       const id = store.getState().openInPreview({ path: "docs/intro.md" });
-      expect(id).toBe("tab:docs/intro.md");
       const tab = store.getState().tabs[id];
       expect(tab).toMatchObject({
         id,
@@ -90,13 +89,14 @@ describe("tabs core slice", () => {
 
     it("replaces a preview tab in-place preserving its position in tabIds", () => {
       const p1 = store.getState().openPinned({ path: "pin1.md" });
-      store.getState().openInPreview({ path: "prev1.md" });
+      const v1 = store.getState().openInPreview({ path: "prev1.md" });
       const p2 = store.getState().openPinned({ path: "pin2.md" });
-      expect(activeGroup(store)?.tabIds).toEqual([p1, "tab:prev1.md", p2]);
+      expect(activeGroup(store)?.tabIds).toEqual([p1, v1, p2]);
 
-      store.getState().openInPreview({ path: "prev2.md" });
-      expect(activeGroup(store)?.tabIds).toEqual([p1, "tab:prev2.md", p2]);
-      expect(activeGroup(store)?.previewTabId).toBe("tab:prev2.md");
+      const v2 = store.getState().openInPreview({ path: "prev2.md" });
+      expect(activeGroup(store)?.tabIds).toEqual([p1, v2, p2]);
+      expect(activeGroup(store)?.previewTabId).toBe(v2);
+      expect(store.getState().tabs[v1]).toBeUndefined();
     });
 
     it("promotes a dirty preview tab to pinned rather than discarding it", () => {
@@ -388,27 +388,27 @@ describe("tabs core slice", () => {
 
   describe("applyLayoutPreset", () => {
     it("applies split layout and reorganizes the tree into 2 panes", () => {
-      store.getState().openPinned({ path: "a.md" });
-      store.getState().openPinned({ path: "b.md" });
+      const a = store.getState().openPinned({ path: "a.md" });
+      const b = store.getState().openPinned({ path: "b.md" });
       expect(store.getState().root.type).toBe("leaf");
 
       store.getState().applyLayoutPreset("split");
 
       expect(store.getState().root.type).toBe("split");
-      expect(store.getState().tabs["tab:a.md"]).toBeDefined();
-      expect(store.getState().tabs["tab:b.md"]).toBeDefined();
+      expect(store.getState().tabs[a]).toBeDefined();
+      expect(store.getState().tabs[b]).toBeDefined();
     });
 
     it("applies writing layout, collapsing docks and keeping 1 central pane", () => {
-      store.getState().openPinned({ path: "a.md" });
-      store.getState().openPinned({ path: "b.md" });
+      const a = store.getState().openPinned({ path: "a.md" });
+      const b = store.getState().openPinned({ path: "b.md" });
       store.getState().splitActivePane("vertical");
 
       store.getState().applyLayoutPreset("writing");
 
       expect(store.getState().root.type).toBe("leaf");
-      expect(store.getState().tabs["tab:a.md"]).toBeDefined();
-      expect(store.getState().tabs["tab:b.md"]).toBeDefined();
+      expect(store.getState().tabs[a]).toBeDefined();
+      expect(store.getState().tabs[b]).toBeDefined();
     });
   });
 });

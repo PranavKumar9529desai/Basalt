@@ -18,7 +18,6 @@ describe("workspaceService", () => {
 
   it("opens a leaf and reports it via getLeaves and getActiveLeaf", () => {
     const id = workspaceService.openLeaf("notes/test.md", { activate: true, viewType: "markdown" });
-    expect(id).toBe("tab:notes/test.md");
 
     const active = workspaceService.getActiveLeaf();
     expect(active?.path).toBe("notes/test.md");

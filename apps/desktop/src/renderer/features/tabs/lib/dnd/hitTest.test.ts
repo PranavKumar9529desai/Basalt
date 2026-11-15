@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useTabsStore } from "../../store";
 import { collectLeaves } from "../layoutTree";
+import type { TabId } from "../../types";
 import { useTabDnD, resetTabDnDStateForTests } from "../../hooks/useTabDnD";
 import {
   seedPane,
@@ -83,19 +84,20 @@ describe("hitTest", () => {
     });
 
     it("dropping on a pane body appends the tab to that pane", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
         s.openPinned({ path: "b.md" });
         s.splitActivePane("vertical"); // right pane = clone of active "b"
       });
       const leaves = collectLeaves(useTabsStore.getState().root);
-      const left = leaves.find((l) => l.tabGroup.tabIds.includes("tab:a.md"))!;
+      const left = leaves.find((l) => l.tabGroup.tabIds.includes(a))!;
       const right = leaves.find((l) => l.id !== left.id)!;
 
       const { result } = renderHook(() => useTabDnD());
       hookHandlePointerDown(result);
-      pointerDown("tab:a.md", 50, 50);
+      pointerDown(a, 50, 50);
       pointerMove(60, 60);
 
       setHit(makeEl({ basaltPaneBody: "", paneId: right.id }), {
@@ -114,21 +116,22 @@ describe("hitTest", () => {
       const afterRight = collectLeaves(useTabsStore.getState().root).find(
         (l) => l.id === right.id,
       )!;
-      expect(afterRight.tabGroup.tabIds).toContain("tab:a.md");
+      expect(afterRight.tabGroup.tabIds).toContain(a);
       expect(useTabsStore.getState().activePaneId).toBe(right.id);
       expect(result.current.isDraggingTab).toBe(false);
     });
 
     it("dropping on a pane's left edge wedge splits it into columns", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
       const { result } = renderHook(() => useTabDnD());
       hookHandlePointerDown(result);
-      pointerDown("tab:a.md", 50, 50);
+      pointerDown(a, 50, 50);
       pointerMove(60, 60);
 
       setHit(makeEl({ basaltPaneBody: "", paneId }), {
@@ -148,21 +151,22 @@ describe("hitTest", () => {
       const root = useTabsStore.getState().root;
       expect(root.type).toBe("split");
       const leaves = collectLeaves(root);
-      expect(leaves[0].tabGroup.tabIds).toEqual(["tab:a.md"]);
+      expect(leaves[0].tabGroup.tabIds).toEqual([a]);
       expect(useTabsStore.getState().activePaneId).toBe(leaves[0].id);
     });
 
     it("hit-testing penetrates the global iframe drag shield to resolve edge drop targets", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
         s.openPinned({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
       const { result } = renderHook(() => useTabDnD());
       hookHandlePointerDown(result);
-      pointerDown("tab:a.md", 50, 50);
+      pointerDown(a, 50, 50);
       pointerMove(60, 60);
 
       const shield = makeEl({ dragShield: "" });
@@ -184,7 +188,7 @@ describe("hitTest", () => {
       expect(root.type).toBe("split");
       const leaves = collectLeaves(root);
       expect(leaves).toHaveLength(2);
-      expect(leaves[1].tabGroup.tabIds).toEqual(["tab:a.md"]);
+      expect(leaves[1].tabGroup.tabIds).toEqual([a]);
     });
 
     it("a drag over its own pill produces no hover target (self-drop no-op)", () => {

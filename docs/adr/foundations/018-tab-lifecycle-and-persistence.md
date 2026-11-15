@@ -35,12 +35,19 @@ ordering and active state survive splits.
 
 ### Tab identity and ordering
 
-- A tab has a stable `id` for the lifetime of the open item. File moves and
-  renames update `path` and title without rekeying the tab.
+- A tab has a stable `id` for the lifetime of the open item. Ids minted by
+  the store are opaque session-unique handles (`crypto.randomUUID`), never
+  derived from or parsed as a path: file moves and renames update `path` and
+  title without rekeying the tab, so a path inside the id would let a later
+  note created at the recycled path resolve to the moved tab. A hydrated
+  snapshot's ids are used as-is and treated as opaque, so an id minted by an
+  older scheme is inert rather than a join key. The tab's `path` is the only
+  join key for an open request; the id only keys the `tabs` record and
+  per-tab UI caches.
 - `pane.tabIds` is the source of truth for visual order. The `tabs` map is an
   indexed record store, not an ordering source.
 - Opening an already-open path activates the existing tab and never creates a
-  duplicate.
+  duplicate. "Already open" is decided by `path` alone.
 - A preview tab is replaceable only while clean. A dirty preview is promoted
   before another preview replaces it.
 - Pinning makes a tab non-preview. Unpinning does not discard the tab or its
@@ -118,6 +125,7 @@ snapshots leave the store untouched.
 
 ## Validation
 
-The tab suite must cover duplicate prevention, preview promotion, stable ids
-across moves, adjacent-tab close selection, active-tab persistence, legacy
-snapshot hydration, overflow range selection, and keyboard navigation.
+The tab suite must cover duplicate prevention (including a renamed tab whose
+old name is created again), preview promotion, opaque ids stable across moves,
+adjacent-tab close selection, active-tab persistence, legacy snapshot
+hydration, overflow range selection, and keyboard navigation.

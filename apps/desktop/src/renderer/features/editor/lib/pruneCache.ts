@@ -3,11 +3,11 @@ import type { EditorState } from "@codemirror/state";
 /**
  * Cache bookkeeping for the editor's per-pane document store.
  *
- * Keyed by DOCUMENT (its path), never by tab id. A tab id is a path snapshot
- * taken at creation and history navigation repoints it to a different
- * document, so anything keyed by id has to reconstruct "which document is
- * this?" from remembered fields — the exact inference that let a stale
- * document render under a new title. Keyed by document, the answer IS the key.
+ * Keyed by DOCUMENT (its path), never by tab id. A tab id is an opaque handle
+ * and history navigation repoints it to a different document, so anything
+ * keyed by id has to reconstruct "which document is this?" from remembered
+ * fields — the exact inference that let a stale document render under a new
+ * title. Keyed by document, the answer IS the key.
  */
 export interface DocCaches<T = EditorState> {
   docs: Map<string, T>;

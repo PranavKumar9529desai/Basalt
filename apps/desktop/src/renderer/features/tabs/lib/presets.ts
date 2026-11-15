@@ -7,6 +7,7 @@ import type {
   TabModel,
 } from "../types";
 import { collectLeaves, createLeaf, createSplit, findLeaf } from "./layoutTree";
+import { newTabId } from "./ids";
 
 export type LayoutPresetId = "default" | "writing" | "review" | "split";
 
@@ -46,7 +47,7 @@ function activateViewInDock(dock: DockState, viewType: string): DockState {
 }
 
 function cloneTabForSplit(sourceTab: TabModel): TabModel {
-  const cloneId = `tab:${sourceTab.path}#clone-${Date.now()}` as TabId;
+  const cloneId = newTabId();
   return {
     ...sourceTab,
     id: cloneId,

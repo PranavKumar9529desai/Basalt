@@ -155,9 +155,18 @@ describe("computeLayoutPreset", () => {
     });
 
     expect(res.root.type).toBe("split");
-    expect(res.newTabs).toBeDefined();
-    const clonedTabId = Object.keys(res.newTabs ?? {})[0];
-    expect(clonedTabId).toContain("note1.md#clone");
+    const sourceId = "tab:1";
+    const cloned = Object.values(res.newTabs ?? {})[0];
+    expect(cloned).toBeDefined();
+    expect(cloned.path).toBe("note1.md");
+    expect(cloned.id).not.toBe(sourceId);
+    expect(Object.keys(res.newTabs ?? {})).toEqual([cloned.id]);
+    if (res.root.type === "split") {
+      const second = res.root.children[1];
+      if (second.type === "leaf") {
+        expect(second.tabGroup.tabIds).toContain(cloned.id);
+      }
+    }
   });
 
   it("split layout: 2 side-by-side panes, expands left dock, collapses right dock", () => {

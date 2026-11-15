@@ -48,9 +48,8 @@ describe("openClose slice", () => {
     store.getState().openPinned({ path: "a.md" });
     const graphId = store.getState().openView("graph", { title: "Graph" });
 
-    expect(graphId).toBe("tab:view://graph");
-    expect(store.getState().tabs["tab:view://graph"]).toMatchObject({
-      id: "tab:view://graph",
+    expect(store.getState().tabs[graphId]).toMatchObject({
+      id: graphId,
       path: "view://graph",
       title: "Graph",
       viewType: "graph",
@@ -58,16 +57,16 @@ describe("openClose slice", () => {
     });
 
     const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toContain("tab:view://graph");
-    expect(leaf?.tabGroup.activeTabId).toBe("tab:view://graph");
+    expect(leaf?.tabGroup.tabIds).toContain(graphId);
+    expect(leaf?.tabGroup.activeTabId).toBe(graphId);
   });
 
   it("openView is idempotent: reopening activates the existing tab, no duplicate", () => {
-    store.getState().openPinned({ path: "a.md" });
-    store.getState().openView("graph", { title: "Graph" });
+    const noteId = store.getState().openPinned({ path: "a.md" });
+    const graphId = store.getState().openView("graph", { title: "Graph" });
 
     const count = (ids: TabId[]) =>
-      ids.filter((id) => id === "tab:view://graph").length;
+      ids.filter((id) => id === graphId).length;
 
     const first = findLeaf(
       store.getState().root,
@@ -76,15 +75,17 @@ describe("openClose slice", () => {
     expect(count(first?.tabGroup.tabIds ?? [])).toBe(1);
 
     // Switch back to the note, then reopen the graph — must not duplicate.
-    store.getState().activateTab("tab:a.md");
-    store.getState().openView("graph", { title: "Graph" });
+    store.getState().activateTab(noteId);
+    expect(store.getState().openView("graph", { title: "Graph" })).toBe(
+      graphId,
+    );
 
     const second = findLeaf(
       store.getState().root,
       store.getState().activePaneId,
     );
     expect(count(second?.tabGroup.tabIds ?? [])).toBe(1);
-    expect(second?.tabGroup.activeTabId).toBe("tab:view://graph");
+    expect(second?.tabGroup.activeTabId).toBe(graphId);
   });
 
   it("openView lands in the ACTIVE pane after a split (deep leaf)", () => {
@@ -92,14 +93,14 @@ describe("openClose slice", () => {
     store.getState().splitActivePane("vertical");
     collectLeaves(store.getState().root); // [clone pane] is active now
 
-    store.getState().openView("graph", { title: "Graph" });
+    const graphId = store.getState().openView("graph", { title: "Graph" });
 
     const target = findLeaf(
       store.getState().root,
       store.getState().activePaneId,
     );
-    expect(target?.tabGroup.tabIds).toContain("tab:view://graph");
-    expect(target?.tabGroup.activeTabId).toBe("tab:view://graph");
+    expect(target?.tabGroup.tabIds).toContain(graphId);
+    expect(target?.tabGroup.activeTabId).toBe(graphId);
   });
 
   it("openView self-heals a mid-session orphaned graph tab (in tabs, no pane)", () => {
@@ -126,11 +127,12 @@ describe("openClose slice", () => {
     }));
     expect(findLeafByTab(store.getState().root, "tab:view://graph")).toBeNull();
 
-    store.getState().openView("graph", { title: "Graph" });
+    const openedId = store.getState().openView("graph", { title: "Graph" });
 
+    expect(store.getState().tabs["tab:view://graph"]).toBeUndefined();
     const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toContain("tab:view://graph");
-    expect(leaf?.tabGroup.activeTabId).toBe("tab:view://graph");
+    expect(leaf?.tabGroup.tabIds).toContain(openedId);
+    expect(leaf?.tabGroup.activeTabId).toBe(openedId);
   });
 
   it("openInPreview self-heals a mid-session orphaned tab (in tabs, no pane)", () => {
@@ -154,11 +156,13 @@ describe("openClose slice", () => {
     }));
     expect(findLeafByTab(store.getState().root, "tab:orphan.md")).toBeNull();
 
-    store.getState().openInPreview({ path: "orphan.md" });
+    const openedId = store.getState().openInPreview({ path: "orphan.md" });
 
+    // The orphan is dropped and a fresh tab takes its place.
+    expect(store.getState().tabs["tab:orphan.md"]).toBeUndefined();
     const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toContain("tab:orphan.md");
-    expect(leaf?.tabGroup.activeTabId).toBe("tab:orphan.md");
+    expect(leaf?.tabGroup.tabIds).toContain(openedId);
+    expect(leaf?.tabGroup.activeTabId).toBe(openedId);
   });
 
   it("openPinned self-heals a mid-session orphaned tab (in tabs, no pane)", () => {
@@ -182,11 +186,12 @@ describe("openClose slice", () => {
     }));
     expect(findLeafByTab(store.getState().root, "tab:orphan.md")).toBeNull();
 
-    store.getState().openPinned({ path: "orphan.md" });
+    const openedId = store.getState().openPinned({ path: "orphan.md" });
 
+    expect(store.getState().tabs["tab:orphan.md"]).toBeUndefined();
     const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toContain("tab:orphan.md");
-    expect(leaf?.tabGroup.activeTabId).toBe("tab:orphan.md");
+    expect(leaf?.tabGroup.tabIds).toContain(openedId);
+    expect(leaf?.tabGroup.activeTabId).toBe(openedId);
   });
 
   it("open actions fall back to the first leaf and repair a stale activePaneId", () => {

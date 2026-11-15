@@ -269,8 +269,8 @@ export function useWorkspace({
     const deletedPaths = [...mutations.pendingDeletePaths];
     await handleConfirmDelete();
 
-    // Close by path match, not id derivation: tab ids can be stale after a
-    // move repointed paths in place (updateTabPaths keeps original ids).
+    // Close by path match: a moved tab keeps its id while updateTabPaths
+    // repoints its path, so an id never names a path.
     const state = useTabsStore.getState();
     for (const tab of Object.values(state.tabs)) {
       if (deletedPaths.includes(tab.path)) {

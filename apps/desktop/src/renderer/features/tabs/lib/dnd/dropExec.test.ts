@@ -71,9 +71,10 @@ describe("dropExec", () => {
   });
 
   it("cross-pane drop moves the tab into the target pane and focuses it (ADR-025)", () => {
+    let a = "" as TabId;
     act(() => {
       const s = useTabsStore.getState();
-      s.openPinned({ path: "a.md" }); // active leaf gets [a]
+      a = s.openPinned({ path: "a.md" }); // active leaf gets [a]
       s.splitActivePane("vertical"); // clones a into the new (right) pane
     });
 
@@ -84,7 +85,7 @@ describe("dropExec", () => {
     const { result } = renderHook(() => useTabDnD());
     act(() => result.current.handleTabDragStart(cloneId, dragEvent()));
     act(() =>
-      result.current.handleTabDropOnTab("tab:a.md", dragEvent(), "left"),
+      result.current.handleTabDropOnTab(a, dragEvent(), "left"),
     );
 
     const after = collectLeaves(useTabsStore.getState().root);
@@ -97,9 +98,10 @@ describe("dropExec", () => {
   });
 
   it("drop on a pane body appends the tab to that pane (ADR-025)", () => {
+    let a = "" as TabId;
     act(() => {
       const s = useTabsStore.getState();
-      s.openPinned({ path: "a.md" });
+      a = s.openPinned({ path: "a.md" });
       s.splitActivePane("vertical"); // right pane active, holds clone of a
     });
 
@@ -109,15 +111,15 @@ describe("dropExec", () => {
 
     const { result } = renderHook(() => useTabDnD());
     // Drag the original `a` (in the LEFT pane) onto the RIGHT pane's body.
-    act(() => result.current.handleTabDragStart("tab:a.md", dragEvent()));
+    act(() => result.current.handleTabDragStart(a, dragEvent()));
     act(() => result.current.handlePaneBodyDrop(right.id, dragEvent()));
 
     const after = collectLeaves(useTabsStore.getState().root);
     const afterRight = after.find((l) => l.id === right.id)!;
-    expect(afterRight.tabGroup.tabIds).toEqual([cloneId, "tab:a.md"]);
-    expect(afterRight.tabGroup.activeTabId).toBe("tab:a.md");
+    expect(afterRight.tabGroup.tabIds).toEqual([cloneId, a]);
+    expect(afterRight.tabGroup.activeTabId).toBe(a);
     expect(useTabsStore.getState().activePaneId).toBe(right.id);
-    expect(useTabsStore.getState().tabs["tab:a.md"]).toMatchObject({
+    expect(useTabsStore.getState().tabs[a]).toMatchObject({
       isPinned: true,
       isPreview: false,
     });
@@ -125,14 +127,15 @@ describe("dropExec", () => {
 
   describe("edge-drop split zones (ADR-025 Phase 7)", () => {
     it("right edge splits into columns with the tab on the right", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
       const { result } = renderHook(() => useTabDnD());
-      act(() => result.current.handleTabDragStart("tab:a.md", dragEvent()));
+      act(() => result.current.handleTabDragStart(a, dragEvent()));
       act(() => result.current.handleEdgeDrop("right", paneId, dragEvent()));
 
       const root = useTabsStore.getState().root;
@@ -142,20 +145,21 @@ describe("dropExec", () => {
         expect(collectLeaves(root).length).toBe(2);
       }
       const leaves = collectLeaves(root);
-      expect(leaves[1].tabGroup.tabIds).toEqual(["tab:a.md"]);
-      expect(leaves[1].tabGroup.activeTabId).toBe("tab:a.md");
+      expect(leaves[1].tabGroup.tabIds).toEqual([a]);
+      expect(leaves[1].tabGroup.activeTabId).toBe(a);
       expect(useTabsStore.getState().activePaneId).toBe(leaves[1].id);
     });
 
     it("left edge splits into columns with the tab on the left", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
       const { result } = renderHook(() => useTabDnD());
-      act(() => result.current.handleTabDragStart("tab:a.md", dragEvent()));
+      act(() => result.current.handleTabDragStart(a, dragEvent()));
       act(() => result.current.handleEdgeDrop("left", paneId, dragEvent()));
 
       const root = useTabsStore.getState().root;
@@ -163,45 +167,47 @@ describe("dropExec", () => {
       expect(root.type).toBe("split");
       if (root.type === "split") expect(root.orientation).toBe("horizontal");
       expect(leaves.length).toBe(2);
-      expect(leaves[0].tabGroup.tabIds).toEqual(["tab:a.md"]);
+      expect(leaves[0].tabGroup.tabIds).toEqual([a]);
       expect(useTabsStore.getState().activePaneId).toBe(leaves[0].id);
     });
 
     it("top edge splits into rows with the tab above", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
       const { result } = renderHook(() => useTabDnD());
-      act(() => result.current.handleTabDragStart("tab:a.md", dragEvent()));
+      act(() => result.current.handleTabDragStart(a, dragEvent()));
       act(() => result.current.handleEdgeDrop("top", paneId, dragEvent()));
 
       const root = useTabsStore.getState().root;
       const leaves = collectLeaves(root);
       expect(root.type).toBe("split");
       if (root.type === "split") expect(root.orientation).toBe("vertical");
-      expect(leaves[0].tabGroup.tabIds).toEqual(["tab:a.md"]);
+      expect(leaves[0].tabGroup.tabIds).toEqual([a]);
       expect(useTabsStore.getState().activePaneId).toBe(leaves[0].id);
     });
 
     it("bottom edge splits into rows with the tab below", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
       const { result } = renderHook(() => useTabDnD());
-      act(() => result.current.handleTabDragStart("tab:a.md", dragEvent()));
+      act(() => result.current.handleTabDragStart(a, dragEvent()));
       act(() => result.current.handleEdgeDrop("bottom", paneId, dragEvent()));
 
       const root = useTabsStore.getState().root;
       const leaves = collectLeaves(root);
       expect(root.type).toBe("split");
       if (root.type === "split") expect(root.orientation).toBe("vertical");
-      expect(leaves[1].tabGroup.tabIds).toEqual(["tab:a.md"]);
+      expect(leaves[1].tabGroup.tabIds).toEqual([a]);
       expect(useTabsStore.getState().activePaneId).toBe(leaves[1].id);
     });
 
@@ -243,20 +249,21 @@ describe("dropExec", () => {
     });
 
     it("cross-pane drop onto a pill moves the tab into the target pane", () => {
+      let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        a = s.openPinned({ path: "a.md" });
         s.openPinned({ path: "b.md" });
         s.splitActivePane("vertical"); // right pane = clone of active "b"
       });
       const leaves = collectLeaves(useTabsStore.getState().root);
-      const left = leaves.find((l) => l.tabGroup.tabIds.includes("tab:a.md"))!;
+      const left = leaves.find((l) => l.tabGroup.tabIds.includes(a))!;
       const right = leaves.find((l) => l.id !== left.id)!;
       const rightCloneId = right.tabGroup.activeTabId as TabId;
 
       const { result } = renderHook(() => useTabDnD());
       hookHandlePointerDown(result);
-      pointerDown("tab:a.md", 50, 50);
+      pointerDown(a, 50, 50);
       pointerMove(60, 60);
 
       setHit(makeEl({ tabId: rightCloneId, tabPaneId: right.id }), {
@@ -275,7 +282,7 @@ describe("dropExec", () => {
       const afterRight = collectLeaves(useTabsStore.getState().root).find(
         (l) => l.id === right.id,
       )!;
-      expect(afterRight.tabGroup.tabIds).toEqual(["tab:a.md", rightCloneId]);
+      expect(afterRight.tabGroup.tabIds).toEqual([a, rightCloneId]);
       expect(useTabsStore.getState().activePaneId).toBe(right.id);
     });
   });

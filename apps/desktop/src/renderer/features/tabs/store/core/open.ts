@@ -43,17 +43,10 @@ function resolveInsertPaneId(
   return leaves[0]?.id ?? null;
 }
 
-/**
- * Resolve an existing tab for an incoming note: prefer `targetId`, then
- * fall back to path lookup. Moved notes keep their original (path-derived)
- * ids, so the path fallback keeps `activateTab` from no-op'ing on a tab that
- * is already open in a different pane. Returns null when genuinely closed.
- */
-function findExistingTab(tabs: Record<string, TabModel>, targetId: TabId, notePath: string): TabModel | null {
-  const existing = tabs[targetId];
-  if (existing) return existing;
-  const byPath = Object.values(tabs).find((tab) => tab.path === notePath);
-  return byPath ?? null;
+/** Resolve an open tab by `path`, the only join key: ids are opaque handles
+ *  that survive renames (ADR-018). Null when the path is not open. */
+function findExistingTab(tabs: Record<string, TabModel>, notePath: string): TabModel | null {
+  return Object.values(tabs).find((tab) => tab.path === notePath) ?? null;
 }
 
 /**
@@ -137,9 +130,8 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
 ) => ({
   openInPreview: (note, options) => {
     const activate = options?.activate ?? true;
-    const incomingTabId = newTabId(note.path);
 
-    let existingTab = findExistingTab(get().tabs, incomingTabId, note.path);
+    let existingTab = findExistingTab(get().tabs, note.path);
     if (existingTab) {
       if (dropOrphanTab(get, set, existingTab, "openInPreview")) {
         // Orphan dropped; fall through to create and attach fresh tab
@@ -150,6 +142,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       }
     }
 
+    const incomingTabId = newTabId();
     set((state) => {
       const tabs = { ...state.tabs };
       const timestamp = nowMs();
@@ -260,9 +253,8 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
 
   openPinned: (note, options) => {
     const activate = options?.activate ?? true;
-    const incomingTabId = newTabId(note.path);
 
-    let existingTab = findExistingTab(get().tabs, incomingTabId, note.path);
+    let existingTab = findExistingTab(get().tabs, note.path);
     if (existingTab) {
       if (dropOrphanTab(get, set, existingTab, "openPinned")) {
         // Orphan dropped; fall through to create and attach fresh tab
@@ -274,6 +266,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       }
     }
 
+    const incomingTabId = newTabId();
     set((state) => {
       const tabs = { ...state.tabs };
       const timestamp = nowMs();
@@ -335,8 +328,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
   openView: (viewType, options) => {
     const activate = options?.activate ?? true;
     const path = options?.path ?? `view://${viewType}`;
-    const incomingTabId = newTabId(path);
-    const existing = findExistingTab(get().tabs, incomingTabId, path);
+    const existing = findExistingTab(get().tabs, path);
     if (existing) {
       if (dropOrphanTab(get, set, existing, `openView:${viewType}`)) {
         // Orphan dropped; fall through to create fresh tab
@@ -348,6 +340,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       }
     }
 
+    const incomingTabId = newTabId();
     set((state) => {
       const tabs = { ...state.tabs };
       const timestamp = nowMs();

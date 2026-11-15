@@ -646,7 +646,7 @@ describe("EditorController", () => {
 
   it("two tabs on one document share the cached document, so neither goes stale", async () => {
     // A split + moveTabToPane clone gives one pane two tabs naming one file
-    // (`tab:x.md#clone-1`). Per-tab caches kept two divergent states: editing
+    // under different ids. Per-tab caches kept two divergent states: editing
     // in one left the other showing the pre-edit text on activation.
     const { controller, io } = makeController(tabA);
     const parent = document.createElement("div");
@@ -657,7 +657,7 @@ describe("EditorController", () => {
 
     view.dispatch({ changes: { from: 0, insert: "EDIT " } });
 
-    const clone = { ...tabA, id: "tab:a.md#clone-1" };
+    const clone = { ...tabA, id: "tab:clone-1" };
     io.readFile = vi.fn().mockResolvedValue("disk content");
     controller.setCurrentTab(clone);
     await controller.showTab(clone);

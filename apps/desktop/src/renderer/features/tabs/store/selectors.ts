@@ -5,9 +5,7 @@ import type { TabId, TabModel } from "../types";
  * pane's tab group).
  * Returns null if no tab is open for that path.
  *
- * Matches on the tab's `path` field, NOT on `tabIdFromPath(path)`: a
- * moved note keeps its original (path-derived) id after updateTabPaths
- * repoints its path in place, so id derivation misses it.
+ * Matches on the tab's `path` field: ids are opaque handles, never paths.
  */
 export function getTabByPath(
   tabIds: readonly TabId[],

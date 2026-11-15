@@ -9,7 +9,7 @@
 ## Context and Problem Statement
 
 Basalt supports splitting the workspace into multiple editor panes (`splitActivePane("vertical" | "horizontal")` in `tabs/store/core/panes.ts`). When a note is split, the following sequence occurs:
-1. `splitLeaf` generates a cloned tab ID (`sourceTab.id#clone-<uuid>`) pointing to the identical file `path`.
+1. `splitActivePane` mints a fresh opaque tab ID (`newTabId()`) for the clone and `splitLeaf` attaches it to the new pane; it points at the identical file `path`.
 2. Each pane mounts an `<EditorView>` and executes `useEditor(tab, paneId)`, creating an independent `EditorController` instance.
 3. Each `EditorController` maintains private, isolated state: `statesRef: Map<string, EditorState>`, `dirtyRef: Set<string>`, and `saveTimer: ReturnType<typeof setTimeout> | null`.
 4. On mount, Pane 2 executes a cold disk read (`this.io.readFile(t.path)`). If Pane 1 has uncommitted in-memory edits awaiting its debounced autosave, Pane 2 immediately mounts with **stale text from disk**.

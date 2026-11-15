@@ -161,8 +161,9 @@ Frontend orchestration (`renameNote` in `shared/useWorkspace.ts`): invoke →
 `refreshTree()` → `updateTabPaths([{ from, to }])`, which repoints the tab's
 path/title **in place (id stable)**, preserving leaf editor caches, undo
 history, and dirty state — the same mechanism moves us (tab ids are stable
-by design). Watcher self-write suppression (already in Rust) guarantees the
-rename's own disk writes never surface as conflicts.
+by design, and opaque: never derived from the path, so the id never names the
+old file after the rename, ADR-018). Watcher self-write suppression (already
+in Rust) guarantees the rename's own disk writes never surface as conflicts.
 
 ## Consequences
 
