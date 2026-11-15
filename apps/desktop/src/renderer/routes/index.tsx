@@ -1,6 +1,7 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
 import { coreBulk, invoke } from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
+import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
 import { WorkspaceShell } from "../app-shell";
 import { decodeBinaryTree, useVaultTreeStore } from "../features/vault";
@@ -30,6 +31,7 @@ async function loadTreeSeed(
     if (!raw) return [];
     const tree = decodeBinaryTree(raw);
     useVaultTreeStore.getState().setTreeNodes(tree);
+    reconcileRestoredTabs(tree);
     return tree;
   } catch {
     return [];
