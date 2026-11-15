@@ -429,7 +429,7 @@
     "id": "editor:clear-formatting",
     "name": "Clear formatting",
     "category": "Format",
-    "icon": "IconClearFormatting"
+    "icon": "IconEraser"
   },
   {
     "id": "editor:link",
@@ -502,7 +502,7 @@
     "id": "editor:select-all",
     "name": "Select All",
     "category": "Editor",
-    "icon": "IconSelect"
+    "icon": "IconSelectAll"
   },
   {
     "id": "editor:cut",

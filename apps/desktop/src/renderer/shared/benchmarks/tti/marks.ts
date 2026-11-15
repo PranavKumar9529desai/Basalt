@@ -70,8 +70,10 @@ if (typeof PerformanceObserver !== "undefined") {
     }
   };
   try {
+    // `buffered` is only valid with `type`; pairing it with `entryTypes` makes
+    // the observer reject the options (Chromium warns and ignores the flag).
     new PerformanceObserver(record).observe({
-      entryTypes: ["longtask"],
+      type: "longtask",
       buffered: true,
     });
   } catch {

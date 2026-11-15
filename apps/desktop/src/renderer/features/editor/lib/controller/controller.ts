@@ -1021,7 +1021,7 @@ export class EditorController {
       const pending = this.pendingMentionLinks.get(t.path);
       this.pendingMentionLinks.delete(t.path);
       pending?.forEach((edit) => edit.resolve(false));
-      console.error("[EditorView] open_file failed:", err);
+      console.error(`[EditorView] open_file failed for ${t.path}:`, err);
       this.io.setStatus(`Open error: ${String(err)}`);
     }
   }

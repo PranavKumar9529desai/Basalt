@@ -46,8 +46,8 @@ const ResultRow = memo(function ResultRow({
   return (
     <Button
       id={optionId}
-      // Virtualized rows cannot use native <option> elements.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // Virtualized rows cannot be native <option> elements.
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows cannot be native <option>; the listbox owns focus
       role="option"
       aria-selected={isSelected}
       variant="ghost"
@@ -119,8 +119,7 @@ const CreateNoteRow = memo(function CreateNoteRow({
   return (
     <Button
       id={optionId}
-      // Custom role on a Button — not a native <option>.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- row is a Button for styling; the listbox owns focus
       role="option"
       aria-selected={isSelected}
       variant="ghost"
@@ -381,7 +380,7 @@ export function QuickSwitcher({
         ref={parentRef}
         id="quick-switcher-results"
         // Virtualized result rows require an ARIA listbox container rather than native select.
-        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role
+        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows need a listbox container; no native equivalent scales
         role="listbox"
         aria-label="Files"
         className="max-h-[320px] overflow-y-auto px-2 basalt-slim-scroll"

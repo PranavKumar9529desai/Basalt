@@ -110,8 +110,8 @@ async function bootApplication() {
   wireWindowLifecycle(mainWindow);
 
   // Forward renderer console logs to stdout for full terminal observability
-  mainWindow.webContents.on('console-message', (_event, _level, message, line, sourceId) => {
-    console.log(`[Renderer Console] ${message} (${sourceId}:${line})`);
+  mainWindow.webContents.on('console-message', (details) => {
+    console.log(`[Renderer Console] ${details.message} (${details.sourceId}:${details.lineNumber})`);
   });
 
   // A failed top-level load renders Chromium's bare "Not Found" page, which is
