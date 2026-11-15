@@ -147,6 +147,25 @@ the `excalidrawAPI` prop to `onExcalidrawAPI`, so `DrawingView.tsx`,
 Known limitation: dark-mode **export** (PNG via `exportToBlob`) still mixes raw
 images with the theme filter (#8365) — out of scope for this module.
 
+## Fonts
+
+Excalidraw 0.18 does not ship its drawing fonts inside the JS chunk:
+`ExcalidrawFontFace` builds `./fonts/<family>/<file>` URLs at runtime and
+appends `https://esm.sh/...` as a fallback. The renderer CSP is
+`font-src 'self' data:`, so that fallback is blocked and text silently renders
+in the system serif.
+
+`vite/plugins.ts` → `bundleExcalidrawFonts()` copies
+`@excalidraw/excalidraw/dist/prod/fonts` to
+`dist/renderer/excalidraw-assets/fonts/` at build time and serves
+`/excalidraw-assets/fonts/*` from the package in dev. `src/renderer/index.html`
+seeds `window.EXCALIDRAW_ASSET_PATH` with
+`new URL("./excalidraw-assets/", document.baseURI).href` before any module
+evaluates, so the local URL is first in every face's source list. The ESM
+export is resolved to `dist/prod`, and its font file names match `dist/dev`, so
+one copy serves both bundles. The copy is 13 MB / 234 files; `Xiaolai` (the CJK
+companion for Excalifont) is 209 of them.
+
 ## Known boundaries
 
 - Grid dots are Excalidraw's hardcoded per-theme colours (not token-derived);

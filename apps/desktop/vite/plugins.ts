@@ -1,5 +1,64 @@
+import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import type { Plugin } from "vite";
+
+/**
+ * Excalidraw fetches its drawing fonts at runtime (`ExcalidrawFontFace`) and
+ * falls back to the esm.sh CDN. The renderer CSP allows `font-src 'self'`, so
+ * the fonts ship with the app: this plugin serves them in dev and emits them
+ * next to the renderer bundle. `index.html` points
+ * `window.EXCALIDRAW_ASSET_PATH` at this copy.
+ */
+export function bundleExcalidrawFonts(): Plugin {
+  const entry = createRequire(import.meta.url).resolve("@excalidraw/excalidraw");
+  // dist/prod and dist/dev carry the same hashed font names in 0.18.x, so one
+  // copy covers the dev bundle and the production bundle.
+  const fontsDir = path.join(path.dirname(entry), "fonts");
+  // Excalidraw builds `./fonts/<family>/<file>` against this base, so the
+  // mount and the emitted tree both sit one level above the font files.
+  const mount = "/excalidraw-assets/fonts";
+
+  return {
+    name: "bundle-excalidraw-fonts",
+    configureServer(server) {
+      server.middlewares.use(mount, (req, res, next) => {
+        let requestPath: string;
+        try {
+          requestPath = decodeURIComponent(
+            new URL(req.url ?? "/", "http://localhost").pathname,
+          );
+        } catch {
+          next();
+          return;
+        }
+        const file = path.resolve(fontsDir, requestPath.replace(/^\/+/, ""));
+        if (
+          path.extname(file) !== ".woff2" ||
+          !file.startsWith(fontsDir + path.sep)
+        ) {
+          next();
+          return;
+        }
+        fs.readFile(file, (error, body) => {
+          if (error) {
+            next();
+            return;
+          }
+          res.setHeader("Content-Type", "font/woff2");
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          res.end(body);
+        });
+      });
+    },
+    writeBundle(output) {
+      if (!output.dir) return;
+      fs.cpSync(fontsDir, path.join(output.dir, "excalidraw-assets", "fonts"), {
+        recursive: true,
+      });
+    },
+  };
+}
 
 // https://vite.dev/config/
 // Tailwind v4: `@source` paths in App.css are relative to the vite root.

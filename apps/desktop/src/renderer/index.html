@@ -9,6 +9,14 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Basalt</title>
     <script>
+      // Excalidraw loads drawing fonts at runtime and appends an esm.sh
+      // fallback; the CSP allows same-origin fonts, so point it at the bundle
+      // copy served/emitted by vite/plugins.ts (`bundleExcalidrawFonts`).
+      window.EXCALIDRAW_ASSET_PATH = new URL(
+        "./excalidraw-assets/",
+        document.baseURI,
+      ).href;
+
       // Earliest webview-side timestamp: evaluates before ANY module fetch/eval.
       // tti.ts compares it against ttiMark("js_entry") — which runs after the
       // module graph imports hoist/evaluate — to get the true bundle fetch+eval

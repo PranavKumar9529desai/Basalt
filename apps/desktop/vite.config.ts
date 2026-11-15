@@ -7,6 +7,7 @@ import wasm from "vite-plugin-wasm";
 import { manualChunks } from "./vite/manualChunks";
 import {
   assertCleanEntryPreload,
+  bundleExcalidrawFonts,
   debugChunkEdges,
   resolveTailwindSources,
   severEntryPreloadEdges,
@@ -25,11 +26,12 @@ export default defineConfig(async () => ({
   // (Node bundles) are never swept into the browser build.
   root: rendererRoot,
   publicDir: fileURLToPath(new URL("./src/renderer/public", import.meta.url)),
-  // Relative asset URLs: the packaged Electron app loads `index.html` over
-  // `file://`, where an absolute `/assets/...` would resolve to the filesystem
-  // root. `./` keeps every emitted URL relative to the document.
+  // Relative asset URLs: the unreachable-dev-server fallback loads
+  // `index.html` over `file://`, where an absolute `/assets/...` resolves to
+  // the filesystem root. `./` keeps every emitted URL document-relative.
   base: "./",
   plugins: [
+    bundleExcalidrawFonts(),
     severEntryPreloadEdges(),
     assertCleanEntryPreload(),
     process.env.BUILD_DEBUG_CHUNKS && debugChunkEdges(),
