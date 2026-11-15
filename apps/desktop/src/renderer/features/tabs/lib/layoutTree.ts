@@ -13,7 +13,7 @@ import type {
  * an id the snapshot already has (a fresh session starts at 0, the snapshot has
  * `pane-1`), and two leaves with one id mount two editors over one tab — the
  * split path then allocates without bound. A random suffix is unique across
- * sessions, so restore can never collide.
+ * sessions, so a restored tree and a fresh split cannot share an id.
  */
 function makePaneId(): PaneId {
   return `pane-${crypto.randomUUID()}` as PaneId;

@@ -132,3 +132,18 @@ WindowControls and dock toggles are moved out of floating `absolute` overlays in
 
 ### Negative / Tradeoffs
 - Flat relational layout models require an explicit tree-walker or indexer to serialize to the hierarchical `workspace.json` schema on persistence (handled cleanly in `toWorkspaceSnapshot`).
+
+---
+
+## Amendment (2026-11-16): persisted node identity
+
+**Invariant 6 — Restored-session identity is reserved.** Pane and tab-group ids are
+persisted in the workspace snapshot, so a restored tree owns ids minted by an earlier
+session. New ids therefore carry a random suffix (`pane-<uuid>`, `group-<uuid>`, like
+`tab:<uuid>`); a per-process counter is not a valid source for them.
+
+**Provenance.** Measured in the performance programme: a restored `pane-1` plus a fresh
+split minted `pane-1` again. Two leaves sharing one id mounted two editors over one tab,
+and the split path allocated without bound until V8 hit OOM (4 GB, `RenderProcessGone
+exitCode 133`) on the 25k fixture. Regression test:
+`features/tabs/lib/layoutTree.test.ts` — "pane ids survive a restored workspace".
