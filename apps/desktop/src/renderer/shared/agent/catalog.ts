@@ -104,6 +104,29 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     mutating: true,
   },
   {
+    name: "tab_close",
+    description:
+      "Close the tab for a vault-relative path. Returns {path, closed, reason}: a dirty tab is refused unless force is true, which discards the editor buffer. Use it to undo a note_open a scenario opened.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (from list_tabs or search).",
+        },
+        force: {
+          type: "boolean",
+          description: "Close even when the tab is dirty, discarding the buffer.",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
     name: "app_state",
     description:
       "Read the workspace shape: leaves, their tabs, active pane, active note, vault-wide tab count. Returns compact JSON, not DOM. Use before clicking anything; use list_tabs when you only need tabs.",
@@ -309,6 +332,30 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
         on: { type: "boolean", description: "true attaches, false detaches." },
       },
       required: ["on"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
+    name: "context_menu_open",
+    description:
+      "Open the editor context menu the way a right-click does, through the editor's own handler; returns the selection it opened with and {handled}. Changes the user's caret/selection. Use it to inspect the menu's rows.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Vault-relative note path (default: active note).",
+        },
+        line: { type: "number", description: "1-based line to place the caret on." },
+        column: { type: "number", description: "1-based column (default 1)." },
+        selectWord: {
+          type: "boolean",
+          description: "Select the word under the caret, like a double-click.",
+        },
+      },
       additionalProperties: false,
     },
     annotations: debugWrite(),

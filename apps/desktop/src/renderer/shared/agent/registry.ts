@@ -10,7 +10,14 @@ import {
   AGENT_TOOL_SENTINEL,
   type AgentToolSpec,
 } from "./catalog";
-import { appState, editorState, listTabs, noteOpen, tabActivate } from "./tools/workspace";
+import {
+  appState,
+  editorState,
+  listTabs,
+  noteOpen,
+  tabActivate,
+  tabClose,
+} from "./tools/workspace";
 import { paletteSearch, readNote, search } from "./tools/content";
 import { lensArm, lensState, lensWidgets } from "./tools/lens";
 import {
@@ -19,6 +26,7 @@ import {
   previewReflow,
   previewState,
 } from "./tools/preview";
+import { contextMenuOpen } from "./tools/ui";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -59,6 +67,13 @@ type ToolImpl = (args: Record<string, unknown>) => unknown | Promise<unknown>;
 const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   app_state: () => appState(),
   list_tabs: (args) => listTabs({ limit: numberArg(args, "limit") }),
+  tab_close: (args) => {
+    if (!stringArg(args, "path")) throw new Error("tab_close requires a `path`");
+    return tabClose({
+      path: stringArg(args, "path"),
+      force: typeof args.force === "boolean" ? args.force : undefined,
+    });
+  },
   editor_state: () => editorState(),
   note_open: (args) => {
     if (!stringArg(args, "path")) throw new Error("note_open requires a `path`");
@@ -106,6 +121,13 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
     if (typeof args.on !== "boolean") throw new Error("lens_arm requires a boolean `on`");
     return lensArm({ on: args.on });
   },
+  context_menu_open: (args) =>
+    contextMenuOpen({
+      path: stringArg(args, "path") || undefined,
+      line: numberArg(args, "line"),
+      column: numberArg(args, "column"),
+      selectWord: typeof args.selectWord === "boolean" ? args.selectWord : undefined,
+    }),
 };
 
 /** `Object.hasOwn` needs an ES2022 lib; the tsconfig targets older, so spell it out. */

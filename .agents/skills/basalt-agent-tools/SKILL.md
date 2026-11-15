@@ -25,15 +25,41 @@ replies never arrive. Freeze triage is a separate workflow (main-process
 bun run agent:doctor   # environment verdict; each red line names its fix
 bun run agent:list     # catalog + schemas (--json for machines)
 bun run agent:call <tool> '<json-args>'
+bun run agent:run <script.ts>   # several probes, one connection, one verdict
 bun run agent:profile --tool cpu|dom|layout --ms 2000   # CDP cost capture
 ```
 
 `doctor` exit codes: `0` usable, `1` tool/registry failure, `2` environment not
 ready (no app, no CDP, release build with no registry).
 
+## Prefer script mode for a verification
+
+One `agent:call` is one question and one payload in your context. A verification is
+several questions, so a loop of `agent:call` grows the context by a full turn per step.
+Write a script instead: `agent:run` connects once, runs your file, and prints only what
+your checks report.
+
+```ts
+import { check, report, waitFor } from "../checks";
+import { session } from "../session";
+
+const started = Date.now();
+const api = await session();
+const preview = await api.call("preview_state");
+check("no overlaps", preview.overlaps.length === 0, JSON.stringify(preview.overlaps));
+process.exitCode = report("my.check", Date.now() - started);
+```
+
+Success prints `PASS <title> — N checks, Mms`; failure prints only the failed checks
+with expected/actual. Set `process.exitCode`, never `process.exit()`.
+
+`scripts/agent/scenarios/editor-reveal.ts` is the revealed-marker loop below as one
+command — run it before hand-rolling that loop again.
+
+
 ## Current tools
 
-`app_state`, `list_tabs`, `note_open`, `tab_activate`, `editor_state`
+`app_state`, `list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`
 (workspace shape and the active editor), `read_note` (the app's cached copy +
 `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
 `palette_search` (command ids), `lens_state` and `lens_widgets` (editor
@@ -41,9 +67,26 @@ recorder: update/measure counts, per-spec widget rebuild-vs-reuse),
 `preview_state` (the live-preview build: focus, counts, concealed ranges with
 text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
 layout geometry), `editor_select` (caret by line/column, focus/blur),
-`editor_move` (one real keypress, caret before/after in pixels).
+`editor_move` (one real keypress, caret before/after in pixels),
+`context_menu_open` (open the editor context menu through the editor's own
+handler — no pointer, no synthesized click).
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
+
+### Seeing a surface, not just its state
+
+When the question is "what does this look like", open the surface with a tool and
+shoot it: `scripts/agent/screenshot.ts` owns `Page.captureScreenshot`, so a
+scenario is a few lines instead of a hand-written protocol script.
+
+```bash
+bun run agent:call context_menu_open '{"selectWord":true}'
+bun run agent:run scripts/agent/scenarios/context-menu-shot.ts --out /tmp/menu.png
+```
+
+The scenario is `context-menu-shot.ts` itself — it opens the menu through the
+tool, asserts the rows it must show, captures `[role="menu"]` at 2x, and closes
+it with a protocol Escape. Copy its shape for any other menu, popover or panel.
 
 For editor bugs, structure comes from `lens_*` and cost comes from
 `bun run agent:profile`. Do not reach for raw `Runtime.evaluate` or a DOM dump;

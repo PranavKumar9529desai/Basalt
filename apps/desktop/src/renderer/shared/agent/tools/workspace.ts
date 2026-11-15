@@ -1,6 +1,6 @@
 /**
  * Workspace-shape tools: `app_state`, `list_tabs`, `tab_activate`, `note_open`,
- * `editor_state`.
+ * `tab_close`, `editor_state`.
  *
  * They read the same stores the UI renders from, through the feature barrels —
  * no DOM, no reimplemented layout logic.
@@ -106,6 +106,36 @@ export function tabActivate(args: { path: string }): unknown {
   }
   throw new Error(
     `tab_activate: no open tab for ${target}. Use list_tabs (or search) to pick a path, then open it.`,
+  );
+}
+
+/**
+ * Close the tab for `path`. Opening without closing leaves the user's workspace
+ * littered with tabs a scenario needed for one assertion, so this pairs with
+ * `note_open`. A dirty tab is refused unless `force` is set: the buffer is the
+ * only copy of unsaved text.
+ */
+export function tabClose(args: { path: string; force?: boolean }): unknown {
+  const target = args.path.trim();
+  if (!target) throw new Error("tab_close: `path` is required (vault-relative)");
+  const state = useTabsStore.getState();
+  for (const leaf of collectLeaves(state.root)) {
+    const row = tabsOf(state, leaf).find((tab) => tab.path === target);
+    if (!row) continue;
+    const force = args.force === true;
+    if (row.dirty && !force) {
+      return {
+        path: row.path,
+        tabId: row.id,
+        closed: false,
+        reason: "tab is dirty; pass force:true to discard the buffer",
+      };
+    }
+    state.closeTab(row.id, { force });
+    return { path: row.path, tabId: row.id, closed: true };
+  }
+  throw new Error(
+    `tab_close: no open tab for ${target}. Use list_tabs (or search) to pick a path.`,
   );
 }
 

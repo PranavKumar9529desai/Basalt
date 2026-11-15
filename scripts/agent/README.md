@@ -11,10 +11,64 @@ catalog and runs as part of `bun run lint`.
 bun run agent:doctor      # can I use the tools? exits 2 with the fix when it cannot
 bun run agent:list        # what can I call, with schemas (`--json` for machines)
 bun run agent:call app_state '{}'
+bun run agent:run scripts/agent/scenarios/editor-reveal.ts   # many probes, one verdict
 ```
 
 `doctor` is the source of truth for environment state. If it says `usable`, the tools
 work; if it names a red line, that line contains its own fix.
+
+## Script mode — one round trip, one verdict
+
+`agent:call` is for a single question. A verification is several questions, and asking
+them one process at a time is what makes it expensive: every payload enters the caller's
+context and stays there, and each step costs a model turn. `agent:run` inverts that.
+
+```bash
+bun run agent:run <script.ts> [--port N] [--note path.md]
+```
+
+The runner connects once, imports the script, and closes the connection afterwards —
+so a script cannot open a second socket. Exit codes: `0` all checks passed, `1` a check
+or the script failed, `2` the app or its registry is unusable.
+
+A script imports `session()` from `./session` and `check`/`report` from `./checks`:
+
+```ts
+import { check, report } from "../checks";
+import { session } from "../session";
+
+const started = Date.now();
+const api = await session();
+const state = await api.call("app_state");
+check("has an active note", state.activeNote !== null, JSON.stringify(state.activeNote));
+process.exitCode = report("my.check", Date.now() - started);
+```
+
+Output is one line on success (`PASS my.check — 3 checks, 41ms`) and only the failing
+checks, with expected/actual, on failure. The intermediate state the checks consumed
+never reaches the caller. Use `process.exitCode`, never `process.exit()`: the runner
+closes the connection after the script returns.
+
+`waitFor(label, probe, until)` (in `./checks`) re-reads the app until a condition holds.
+Prefer it to a sleep — the preview field's focus, for example, settles a frame after the
+DOM reports it.
+
+`scenarios/editor-reveal.ts` is the worked example: the editor verification loop from
+the `basalt-agent-tools` skill, as one command.
+
+### Screenshots
+
+A picture is script-side protocol work — tools run inside the renderer and cannot
+capture their own frame. `./screenshot.ts` owns the one `Page.captureScreenshot` call:
+
+```ts
+import { captureElement } from "../screenshot";
+const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { scale: 2 });
+```
+
+`scenarios/context-menu-shot.ts` is the shape to copy: open the surface with a tool
+(`context_menu_open`), assert the rows, capture, then close it again.
+
 
 ## Tools
 
@@ -24,6 +78,7 @@ work; if it names a red line, that line contains its own fix.
 | `list_tabs` | renderer | no | tab paths, view types, dirty and deferred flags |
 | `note_open` | renderer | yes | open a note by path (quick-switcher action), optional line |
 | `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |
+| `tab_close` | renderer | yes | close a tab by path; refuses a dirty tab unless `force` |
 | `editor_state` | renderer | no | active editor: cursor, doc size, selection, dirty |
 | `read_note` | renderer | no | note bytes as lines, with `sha256` and `untrusted: true` |
 | `search` | renderer | no | find a note path by filename (Rust index) |
@@ -35,6 +90,7 @@ work; if it names a red line, that line contains its own fix.
 | `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, signals |
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
+| `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 
 A tool's own `description` (from `agent:list`) is authoritative — this table is an
 index. `check:agent-docs` fails the build if the two disagree.

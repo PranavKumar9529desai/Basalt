@@ -32,7 +32,7 @@ function resolveView(path: string | undefined): {
   };
 }
 
-function requireView(
+export function requireView(
   tool: string,
   path: string | undefined,
 ): { path: string; view: EditorView } {
