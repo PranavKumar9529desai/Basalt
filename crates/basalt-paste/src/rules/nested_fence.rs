@@ -7,46 +7,20 @@
 //! fence adds no information — it only quotes the inner one — so replacing it
 //! with its body restores the diagram and keeps the exact source.
 
-
-/// A line that is a fence delimiter: up to 3 spaces, then 3+ of ` or ~.
-struct Fence {
-    ch: u8,
-    len: usize,
-}
-
-fn fence(line: &str) -> Option<Fence> {
-    let bytes = line.as_bytes();
-    let mut i = 0;
-    while i < 3 && bytes.get(i) == Some(&b' ') {
-        i += 1;
-    }
-    let ch = *bytes.get(i)?;
-    if ch != b'`' && ch != b'~' {
-        return None;
-    }
-    let len = bytes[i..].iter().take_while(|b| **b == ch).count();
-    (len >= 3).then_some(Fence { ch, len })
-}
-
-fn closes(line: &str, open: &Fence) -> bool {
-    let Some(close) = fence(line) else {
-        return false;
-    };
-    close.ch == open.ch && close.len >= open.len && line.trim_start_matches(['`', '~', ' ']).trim().is_empty()
-}
+use super::code_spans;
 
 pub(crate) fn apply(markdown: &str) -> String {
     let lines: Vec<&str> = markdown.split_inclusive('\n').collect();
     let mut out = String::with_capacity(markdown.len());
     let mut index = 0;
     while index < lines.len() {
-        let Some(open) = fence(lines[index]) else {
+        let Some((marker, _indent, len)) = code_spans::fence_open(lines[index]) else {
             out.push_str(lines[index]);
             index += 1;
             continue;
         };
         let mut close = index + 1;
-        while close < lines.len() && !closes(lines[close], &open) {
+        while close < lines.len() && !code_spans::fence_closes(lines[close], marker, len) {
             close += 1;
         }
         if close >= lines.len() {

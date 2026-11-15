@@ -13,14 +13,32 @@ use markup5ever_rcdom::{Handle, Node};
 /// Serialize an element subtree. Document/doctype wrappers are skipped; the
 /// caller decides the surrounding `<html><head><body>` shell.
 pub(super) fn serialize(node: &Handle) -> String {
+    serialize_with(node, false)
+}
+
+/// Serialize an HTML island: the same writer, minus `style` attributes.
+///
+/// A vendor copies the element's computed state into `style="…"` — measured as
+/// a 50–374 KB declaration dump per card. Those declarations reference the
+/// vendor's own stylesheet, which never arrives with the clipboard, so inside
+/// the island they resolve nothing and only add weight. The stylesheet that
+/// *does* arrive travels separately, as document `<style>` blocks.
+///
+/// SVG islands keep their attributes: a rendered diagram's geometry is carried
+/// by `style`/`transform` on its own nodes.
+pub(super) fn serialize_island(node: &Handle) -> String {
+    serialize_with(node, true)
+}
+
+fn serialize_with(node: &Handle, strip_styles: bool) -> String {
     let mut out = String::new();
-    write_node(node, &mut out);
+    write_node(node, &mut out, strip_styles);
     out
 }
 
-fn write_node(node: &Node, out: &mut String) {
+fn write_node(node: &Node, out: &mut String, strip_styles: bool) {
     match &node.data {
-        NodeData::Document => write_children(node, out, false),
+        NodeData::Document => write_children(node, out, false, strip_styles),
         NodeData::Doctype { .. } => {}
         NodeData::Comment { contents } => {
             out.push_str("<!--");
@@ -34,8 +52,16 @@ fn write_node(node: &Node, out: &mut String) {
             out.push('<');
             out.push_str(tag);
             for attr in attrs.borrow().iter() {
+                let name = attr.name.local.as_ref();
+                // Angular's scoping markers are serialization artefacts.
+                if name.starts_with("_ng") || name == "ng-version" {
+                    continue;
+                }
+                if strip_styles && name.eq_ignore_ascii_case("style") {
+                    continue;
+                }
                 out.push(' ');
-                out.push_str(attr.name.local.as_ref());
+                out.push_str(name);
                 out.push_str("=\"");
                 out.push_str(&escape_attr(&attr.value));
                 out.push('"');
@@ -44,7 +70,7 @@ fn write_node(node: &Node, out: &mut String) {
             if is_void(tag) {
                 return;
             }
-            write_children(node, out, is_raw_text(tag));
+            write_children(node, out, is_raw_text(tag), strip_styles);
             out.push_str("</");
             out.push_str(tag);
             out.push('>');
@@ -52,7 +78,7 @@ fn write_node(node: &Node, out: &mut String) {
     }
 }
 
-fn write_children(node: &Node, out: &mut String, raw_text: bool) {
+fn write_children(node: &Node, out: &mut String, raw_text: bool, strip_styles: bool) {
     for child in node.children.borrow().iter() {
         if raw_text {
             if let NodeData::Text { contents } = &child.data {
@@ -60,7 +86,7 @@ fn write_children(node: &Node, out: &mut String, raw_text: bool) {
                 continue;
             }
         }
-        write_node(child, out);
+        write_node(child, out, strip_styles);
     }
 }
 
@@ -158,6 +184,23 @@ mod tests {
     fn void_elements_have_no_close_tag() {
         let node = element("div", vec![element("br", vec![])]);
         assert_eq!(serialize(&node), "<div><br></div>");
+    }
+
+    #[test]
+    fn an_island_drops_styles_but_the_base_serializer_keeps_them() {
+        let node = element("div", vec![text("x")]);
+        if let NodeData::Element { attrs, .. } = &node.data {
+            attrs.borrow_mut().push(markup5ever::Attribute {
+                name: markup5ever::QualName::new(
+                    None,
+                    markup5ever::ns!(),
+                    markup5ever::LocalName::from("style"),
+                ),
+                value: "animation:auto;appearance:none;".into(),
+            });
+        }
+        assert!(serialize(&node).contains("style=\"animation:auto"));
+        assert!(!serialize_island(&node).contains("style="));
     }
 
     #[test]

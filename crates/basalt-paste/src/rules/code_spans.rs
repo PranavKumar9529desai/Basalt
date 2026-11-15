@@ -17,7 +17,7 @@ pub(super) fn split(markdown: &str) -> Vec<(bool, &str)> {
         let chunk = &markdown[start..offset];
 
         if let Some((marker, min_len)) = fence {
-            if is_closing_fence(chunk, marker, min_len) {
+            if fence_closes(chunk, marker, min_len) {
                 fence = None;
             }
             chunks.push((true, chunk));
@@ -41,7 +41,7 @@ pub(super) fn fenced_line_flags(markdown: &str) -> Vec<bool> {
     let mut fence: Option<(u8, usize)> = None;
     for line in markdown.split_inclusive('\n') {
         if let Some((marker, min_len)) = fence {
-            if is_closing_fence(line, marker, min_len) {
+            if fence_closes(line, marker, min_len) {
                 fence = None;
             }
             flags.push(true);
@@ -55,18 +55,24 @@ pub(super) fn fenced_line_flags(markdown: &str) -> Vec<bool> {
     flags
 }
 
-/// `(marker byte, run length)` when this line opens a fenced block.
+/// `(marker, indentation, run length)` when this line opens a fenced block.
+pub(super) fn fence_open(line: &str) -> Option<(u8, usize, usize)> {
+    fence_start(line)
+}
+
 fn opening_fence(line: &str) -> Option<(u8, usize)> {
-    let (marker, len) = fence_start(line)?;
+    let (marker, indent, len) = fence_start(line)?;
     // An info string on a backtick fence may not contain a backtick; such a
     // line is a code span, not a fence.
-    if marker == b'`' && line.as_bytes()[len..].contains(&b'`') {
+    if marker == b'`' && line.as_bytes()[indent + len..].contains(&b'`') {
         return None;
     }
     Some((marker, len))
 }
 
-fn fence_start(line: &str) -> Option<(u8, usize)> {
+/// `(marker, indentation, run length)` for a line that starts a fence, where
+/// the marker run begins at `indentation`.
+fn fence_start(line: &str) -> Option<(u8, usize, usize)> {
     let bytes = line.as_bytes();
     let mut i = 0;
     while i < 3 && bytes.get(i) == Some(&b' ') {
@@ -80,10 +86,10 @@ fn fence_start(line: &str) -> Option<(u8, usize)> {
     while bytes.get(i + len) == Some(&marker) {
         len += 1;
     }
-    (len >= 3).then_some((marker, len))
+    (len >= 3).then_some((marker, i, len))
 }
 
-fn is_closing_fence(line: &str, marker: u8, min_len: usize) -> bool {
+pub(super) fn fence_closes(line: &str, marker: u8, min_len: usize) -> bool {
     let bytes = line.as_bytes();
     let mut i = 0;
     while i < 3 && bytes.get(i) == Some(&b' ') {

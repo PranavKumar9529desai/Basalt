@@ -23,10 +23,13 @@
 //!    cannot make emphasis look like it does not wrap the heading text.
 //! 7. [`heading_escape`] — Markdown. Removes htmd's ordered-list escape from
 //!    heading text (`## 1\. Typography`), where no list can start.
-//! 8. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
+//! 8. [`nested_fence`] — Markdown. Unwraps a Mermaid fence that is quoted
+//!    inside another fence, then [`mermaid_fence`] labels a fence whose content
+//!    is a diagram but whose language was lost.
+//! 9. [`frontmatter`] — Markdown, last. It inspects the final first line, so it
 //!    must not run before anything that could change that line.
 //!
-//! `apply` only performs steps 3–8; steps 1–2 are wired into
+//! `apply` only performs steps 3–9; steps 1–2 are wired into
 //! [`crate::markdown::converter`]. Every rule is idempotent, so `apply` is too.
 //!
 //! # Boundaries
@@ -37,20 +40,21 @@
 //!   (ANSI, glyph soup, terminal artifacts) belongs to
 //!   `packages/editor/src/input/paste-cleaner.ts` and is not duplicated here.
 
+pub(crate) mod chrome;
+pub(crate) mod citations;
 pub(crate) mod code_language;
 mod code_spans;
-pub(crate) mod chrome;
 mod css_noise;
+mod frontmatter;
+mod heading_emphasis;
 mod heading_escape;
 pub(crate) mod inline_html;
 mod link_images;
-mod nested_fence;
-mod frontmatter;
-mod heading_emphasis;
-pub(crate) mod citations;
 pub(crate) mod list_repair;
 pub(crate) mod math;
 mod math_unescape;
+mod mermaid_fence;
+mod nested_fence;
 pub(crate) mod table;
 mod whitespace;
 
@@ -77,6 +81,7 @@ pub fn apply(markdown: String, html_derived: bool) -> String {
     let markdown = heading_emphasis::apply(&markdown);
     let markdown = heading_escape::apply(&markdown);
     let markdown = nested_fence::apply(&markdown);
+    let markdown = mermaid_fence::apply(&markdown);
     frontmatter::apply(markdown)
 }
 

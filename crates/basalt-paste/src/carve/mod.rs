@@ -111,7 +111,7 @@ pub(crate) fn carve(root: &Handle) -> Carved {
         let content = if *extension == "svg" {
             svg_document(owner)
         } else {
-            island_document(&styles, &serialize::serialize(owner))
+            island_document(&styles, &serialize::serialize_island(owner))
         };
         islands.push(Island {
             extension,
@@ -226,9 +226,22 @@ fn collect_styles_into(node: &Node, owners: &[Handle], out: &mut Vec<String>) {
     }
 }
 
+/// Minimal readable chrome for an island. A widget has no access to Basalt's
+/// theme tokens (separate document, sandboxed), so it follows the OS scheme.
+const ISLAND_BASE_CSS: &str = "\
+:root{color-scheme:light dark}\
+body{margin:0;padding:16px;font-family:system-ui,sans-serif;line-height:1.5;color:#1f1f1f;background:#fff}\
+@media (prefers-color-scheme:dark){body{color:#e6e6e6;background:#17181a}}\
+img{max-width:100%;height:auto}\
+button,input,select,textarea{font:inherit}\
+table{border-collapse:collapse}td,th{border:1px solid currentColor;padding:4px 8px}\
+";
+
 fn island_document(styles: &[String], body: &str) -> String {
-    let mut doc = String::with_capacity(body.len() + 96);
-    doc.push_str("<!doctype html><html><head><meta charset=\"utf-8\">");
+    let mut doc = String::with_capacity(body.len() + 512);
+    doc.push_str("<!doctype html><html><head><meta charset=\"utf-8\"><style>");
+    doc.push_str(ISLAND_BASE_CSS);
+    doc.push_str("</style>");
     for css in styles {
         doc.push_str("<style>");
         doc.push_str(css);
