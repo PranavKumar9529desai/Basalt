@@ -39,9 +39,13 @@ export function PaletteVirtualList<T>({
   });
 
   useEffect(() => {
-    if (items.length > 0 && selectedIndex >= 0 && selectedIndex < items.length) {
-      virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
-    }
+    if (items.length === 0 || selectedIndex < 0 || selectedIndex >= items.length) return;
+    // Scrolling a row that is already visible costs a measure + a scroll write
+    // on every keystroke; the common case is the selection sitting at the top.
+    const range = virtualizer.range;
+    const inView =
+      range !== null && selectedIndex >= range.startIndex && selectedIndex <= range.endIndex;
+    if (!inView) virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
   }, [selectedIndex, items.length, virtualizer]);
 
   if (items.length === 0) {
@@ -51,7 +55,7 @@ export function PaletteVirtualList<T>({
         // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized list container; no native element accepts arbitrary rows
         role="listbox"
         aria-label={ariaLabel}
-        className="px-4 py-8 text-center sat-type-body text-[var(--sat-text-muted)]"
+        className="overflow-y-auto px-4 py-8 text-center sat-type-body text-[var(--sat-text-muted)] [scrollbar-gutter:stable]"
       >
         <p>{emptyText}</p>
       </div>
@@ -71,7 +75,9 @@ export function PaletteVirtualList<T>({
           ? `${id}-item-${selectedIndex}`
           : undefined
       }
-      className="overflow-y-auto px-2 basalt-slim-scroll"
+      // A reserved gutter keeps the list (and its rows) from shifting 10px
+      // horizontally every time the result count crosses the scroll threshold.
+      className="overflow-y-auto px-2 basalt-slim-scroll [scrollbar-gutter:stable]"
       style={{ maxHeight }}
     >
       <div

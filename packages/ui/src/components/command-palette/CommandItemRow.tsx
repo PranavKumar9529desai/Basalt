@@ -1,5 +1,5 @@
 import { IconPin, IconPinFilled } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { HighlightedText } from "../palette-shell/HighlightedText";
@@ -13,7 +13,37 @@ export interface CommandItemRowProps {
   onTogglePin?: () => void;
 }
 
-export function CommandItemRow({
+/** Highlight indices are re-created per filter pass; compare them by value. */
+function sameIndices(a: readonly number[] | undefined, b: readonly number[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Handlers are fresh closures every pass (`() => onSelect(item)`), so identity
+ * cannot gate the memo; the rendered fields can. A row whose command id is the
+ * same resolves the same action even from an older closure.
+ */
+function sameRow(prev: CommandItemRowProps, next: CommandItemRowProps): boolean {
+  return (
+    prev.isSelected === next.isSelected &&
+    prev.optionId === next.optionId &&
+    prev.command.id === next.command.id &&
+    prev.command.name === next.command.name &&
+    prev.command.badge === next.command.badge &&
+    prev.command.category === next.command.category &&
+    prev.command.shortcut === next.command.shortcut &&
+    prev.command.isPinned === next.command.isPinned &&
+    Boolean(prev.onTogglePin) === Boolean(next.onTogglePin) &&
+    sameIndices(prev.command.indices, next.command.indices)
+  );
+}
+
+export const CommandItemRow = memo(function CommandItemRow({
   command,
   isSelected,
   optionId,
@@ -115,4 +145,4 @@ export function CommandItemRow({
       </span>
     </div>
   );
-}
+}, sameRow);
