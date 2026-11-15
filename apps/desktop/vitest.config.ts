@@ -12,6 +12,7 @@ export default defineConfig({
       "src/renderer/**/*.test.ts",
       "src/renderer/**/*.test.tsx",
       "src/main/**/*.test.ts",
+      "vite/**/*.test.ts",
     ],
     // Full-stack editor/Modal tests build the entire CM6 extension stack
     // synchronously; the 5s default trips under I/O or CPU contention on CI
