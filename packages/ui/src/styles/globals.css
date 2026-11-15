@@ -3089,6 +3089,15 @@
   animation: palette-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
 }
 
+/* The search modal renders its own DialogContent instead of PaletteShell;
+   pin its entrance to opacity for the same reason as the palette — a zooming
+   dialog moves every result row while the first keystrokes land. */
+[data-search-dialog][data-open],
+[data-search-dialog][data-closed] {
+  --tw-enter-scale: 1;
+  --tw-exit-scale: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-palette][data-open],
   [data-palette][data-closed] {
