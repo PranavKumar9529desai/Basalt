@@ -23,6 +23,14 @@ interface ProbeStep {
   syncCommits: number | null;
   syncInputId: number | null;
   valueLength: number | null;
+  listTop: number | null;
+  listScrollTop: number | null;
+}
+
+/** Sub-pixel rect jitter is not a row shift; a whole pixel is. */
+function shifted(before: number[], after: number[]): boolean {
+  if (before.length !== after.length) return true;
+  return before.some((top, index) => Math.abs(top - after[index]!) >= 1);
 }
 
 interface FramePayload {
@@ -66,19 +74,36 @@ function shifts(run: FramePayload): {
   rows: string;
   input: string;
   doubleCommit: string;
+  listMove: string;
 } {
   const widths = new Set(
     run.steps.map((step) => step.syncListClientWidth).filter((w) => w !== null),
   );
-  const rowSets = new Set(run.steps.map((step) => step.syncRowTops.join(",")));
+  let rowsMoved = false;
+  let previous: number[] | null = null;
+  let listMove = 0;
+  let previousTop: number | null = null;
+  for (const step of run.steps) {
+    if (shifted(step.syncRowTops, step.rowTops)) rowsMoved = true;
+    if (previous && shifted(previous, step.syncRowTops)) rowsMoved = true;
+    previous = step.syncRowTops;
+    if (previousTop !== null && step.listTop !== null) {
+      listMove = Math.max(listMove, Math.abs(step.listTop - previousTop));
+    }
+    if (step.listTop !== null) previousTop = step.listTop;
+  }
   // A second commit inside the same frame is React re-rendering twice for one
   // input event; a commit that lands a frame later is async data.
   const doubleCommit = run.steps.some((step) => (step.syncCommits ?? 0) > 1);
   return {
-    width: widths.size > 1 ? `${Math.min(...[...widths] as number[])}→${Math.max(...[...widths] as number[])}` : "no",
-    rows: rowSets.size > 1 ? "moved" : "stable",
+    width:
+      widths.size > 1
+        ? `${Math.min(...[...widths] as number[])}→${Math.max(...[...widths] as number[])}`
+        : "no",
+    rows: rowsMoved ? "moved" : "stable",
     input: run.inputIds.length > 1 ? `swapped×${run.inputIds.length}` : "stable",
     doubleCommit: doubleCommit ? "yes" : "no",
+    listMove: listMove > 0 ? `${listMove.toFixed(1)}px` : "0",
   };
 }
 
@@ -92,15 +117,15 @@ function row(run: FramePayload): string {
   return [
     `| ${run.surface} | ${run.action} | ${run.frames} | ${run.p50} | ${run.p95} | ${run.max}`,
     `${run.long20} | ${run.LayoutCount} | ${run.RecalcStyleCount} | ${run.ScriptDurationMs}`,
-    `${run.invokeCount} | ${signature.rows} | ${signature.width} | ${signature.input} | ${signature.doubleCommit} | ${commitSteps} |`,
+    `${run.invokeCount} | ${signature.rows} | ${signature.listMove} | ${signature.width} | ${signature.input} | ${signature.doubleCommit} | ${commitSteps} |`,
   ].join(" ");
 }
 
 console.log(
-  "| surface | action | frames | p50 | p95 | max | >20ms | layouts | style | script ms | invokes | rowshift | listwidth | input | 2×commit/step | commit steps |",
+  "| surface | action | frames | p50 | p95 | max | >20ms | layouts | style | script ms | invokes | rowshift | listtop | listwidth | input | 2×commit/step | commit steps |",
 );
 console.log(
-  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 );
 
 for (const entry of PLAN) {
