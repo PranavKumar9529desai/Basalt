@@ -7,14 +7,20 @@ import type {
   TabGroupId,
 } from "../types";
 
-let nextPaneId = 0;
-
+/**
+ * Pane and group ids are persisted in the workspace snapshot, and a restored
+ * tree owns ids from an earlier session. A per-process counter therefore mints
+ * an id the snapshot already has (a fresh session starts at 0, the snapshot has
+ * `pane-1`), and two leaves with one id mount two editors over one tab — the
+ * split path then allocates without bound. A random suffix is unique across
+ * sessions, so restore can never collide.
+ */
 function makePaneId(): PaneId {
-  return `pane-${++nextPaneId}` as PaneId;
+  return `pane-${crypto.randomUUID()}` as PaneId;
 }
 
 function makeTabGroupId(): TabGroupId {
-  return `group-${++nextPaneId}` as TabGroupId;
+  return `group-${crypto.randomUUID()}` as TabGroupId;
 }
 
 /** Create a leaf node containing a single tab group. */

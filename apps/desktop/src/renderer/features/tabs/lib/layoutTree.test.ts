@@ -1,14 +1,16 @@
 import { describe, it, expect } from "vitest";
 import {
   bandEdgePaneIds,
+  collectLeaves,
   createLeaf,
   createSplit,
   healLayoutTree,
   normalizeSplitSizes,
+  splitLeaf,
   topEdgeLeaves,
   MIN_PANE_FRACTION,
 } from "./layoutTree";
-import type { TabId } from "../types";
+import type { LeafNode, PaneId, TabId } from "../types";
 
 describe("layoutTree: normalizeSplitSizes", () => {
   it("normalizes a single item to [1.0]", () => {
@@ -157,5 +159,40 @@ describe("layoutTree: band edges", () => {
 
     expect(topEdgeLeaves(root).map((l) => l.id)).toEqual([a.id, c.id]);
     expect(bandEdgePaneIds(root)).toEqual({ left: a.id, right: c.id });
+  });
+});
+
+describe("layoutTree: pane ids survive a restored workspace", () => {
+  /** A leaf as the snapshot restores it: ids minted by an earlier session. */
+  const restoredLeaf = (id: string): LeafNode => ({
+    id: id as PaneId,
+    type: "leaf",
+    tabGroup: {
+      id: `group-${id}` as LeafNode["tabGroup"]["id"],
+      tabIds: [],
+      activeTabId: null,
+      previewTabId: null,
+    },
+  });
+
+  it("never mints an id a restored snapshot can already own", () => {
+    for (let index = 0; index < 50; index += 1) {
+      expect(createLeaf().id).not.toMatch(/^(pane|group)-\d+$/);
+    }
+  });
+
+  it("splits a restored pane without reusing any leaf id", () => {
+    const root = {
+      id: "split-restored" as PaneId,
+      type: "split" as const,
+      orientation: "horizontal" as const,
+      children: [restoredLeaf("pane-1"), restoredLeaf("pane-2")],
+    };
+    const result = splitLeaf(root, "pane-1" as PaneId, "horizontal", ["t1" as TabId]);
+    const ids = collectLeaves(result.root).map((leaf) => leaf.id);
+
+    expect(result.newLeafId).not.toBe("pane-1");
+    expect(ids.filter((id) => id === result.newLeafId)).toHaveLength(1);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
