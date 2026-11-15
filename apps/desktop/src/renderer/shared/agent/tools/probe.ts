@@ -11,10 +11,12 @@
  * Installed by the registry, so dev/bench builds only — a release build has no
  * `window.__basaltProbe`.
  */
-import { getPlatform } from "@workspace/platform";
 import { commandService } from "@workspace/commands";
-import { useTabsStore } from "../../../features/tabs";
+import type { ThemeId } from "@workspace/theme/manifest";
+import { setSetting } from "../../../features/settings";
 import { installReactCommitProbe } from "../../perf/reactCommitProbe";
+import { beginInvokeCount, endInvokeCount, invokeTimeline } from "./probe-ipc";
+import { ROW_SELECTOR, SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
 
 /** One keystroke/step of an action, with the signatures a flash shows up in. */
 export interface ProbeStep {
@@ -57,6 +59,8 @@ export interface ProbeRun {
   gaps: number[];
   /** `window.basalt` IPC calls during the window. */
   invokeCount: number;
+  /** Per-call timeline: command name and wall ms. Bounded to the slowest 40. */
+  invokes: { name: string; ms: number }[];
   steps: ProbeStep[];
   react: {
     commits: number;
@@ -67,13 +71,6 @@ export interface ProbeRun {
   } | null;
   /** Distinct input nodes observed; more than one means the input was replaced. */
   inputIds: number[];
-}
-
-interface SurfaceDescriptor {
-  /** Open the surface if it is not already showing. */
-  open: () => void;
-  /** The text input a keystroke lands in. */
-  input: () => HTMLInputElement | null;
 }
 
 interface ProbeHandle {
@@ -91,50 +88,6 @@ declare global {
   }
 }
 
-/**
- * Surface → input map. Anchors are ARIA contracts the components already
- * publish (`aria-controls` names the listbox, the dialog role names the
- * modal), not styling hooks, so a restyle cannot silently break a probe.
- */
-const SURFACES: Record<string, SurfaceDescriptor> = {
-  palette: {
-    open: () => void commandService.execute("command-palette:open"),
-    input: () =>
-      document.querySelector<HTMLInputElement>('input[aria-controls="command-palette-results"]'),
-  },
-  switcher: {
-    open: () => void commandService.execute("switcher:open"),
-    input: () =>
-      document.querySelector<HTMLInputElement>('input[aria-controls="quick-switcher-results"]'),
-  },
-  search: {
-    open: () => void commandService.execute("search:open"),
-    input: () =>
-      document.querySelector<HTMLInputElement>(
-        '[role="dialog"] input[aria-controls="search-result-list"]',
-      ),
-  },
-  "search-view": {
-    open: () => void useTabsStore.getState().dockOpenView("left", "search", { expand: true }),
-    input: () => {
-      // The dock view shares its placeholder with the modal, so pick the field
-      // that is NOT inside a dialog.
-      const fields = document.querySelectorAll<HTMLInputElement>(
-        'input[placeholder="Search in vault…"]',
-      );
-      for (const field of fields) {
-        if (!field.closest('[role="dialog"]')) return field;
-      }
-      return null;
-    },
-  },
-  settings: {
-    open: () => void commandService.execute("app:open-settings"),
-    input: () =>
-      document.querySelector<HTMLInputElement>('input[placeholder="Search settings..."]'),
-  },
-};
-
 /** Bounds; a probe that runs forever would hold the CDP call open. */
 const MAX_STEPS = 60;
 const MAX_MS = 20_000;
@@ -145,9 +98,6 @@ let rafId = 0;
 let lastFrame = 0;
 let surfaceId = "";
 let steps: ProbeStep[] = [];
-let invokeCount = 0;
-let originalInvoke: ((...args: unknown[]) => unknown) | null = null;
-let platform: { invoke: (...args: unknown[]) => unknown } | null = null;
 const inputIds = new Map<HTMLInputElement, number>();
 let nextInputId = 1;
 let lastCommits = 0;
@@ -159,33 +109,6 @@ function identity(element: HTMLInputElement): number {
   const id = nextInputId++;
   inputIds.set(element, id);
   return id;
-}
-
-function inputFor(surface: string): HTMLInputElement | null {
-  return SURFACES[surface]?.input() ?? null;
-}
-
-function listFor(input: HTMLInputElement | null): HTMLElement | null {
-  const controls = input?.getAttribute("aria-controls");
-  if (!controls) return null;
-  return document.getElementById(controls);
-}
-
-/** `window.basalt` is a frozen contextBridge object; the app's bridge instance is not. */
-function beginInvokeCount(): void {
-  platform = getPlatform() as unknown as { invoke: (...args: unknown[]) => unknown };
-  originalInvoke = platform.invoke;
-  invokeCount = 0;
-  platform.invoke = function counted(this: unknown, ...args: unknown[]) {
-    invokeCount += 1;
-    return originalInvoke?.apply(this, args);
-  };
-}
-
-function endInvokeCount(): void {
-  if (platform && originalInvoke) platform.invoke = originalInvoke;
-  platform = null;
-  originalInvoke = null;
 }
 
 function nextFrame(): Promise<void> {
@@ -218,10 +141,10 @@ interface Snapshot {
 
 /** One frame's evidence. The two-frame step below compares this twice. */
 function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
-  const list = listFor(surfaceInput);
-  // `[role="option"]` is the virtualized list's row contract; `list.children`
-  // is the sizing spacer, which would hide every row shift.
-  const options = list ? Array.from(list.querySelectorAll<HTMLElement>('[role="option"]')) : [];
+  const list = listFor(surfaceId, surfaceInput);
+  // Listbox options and treeitems are the row contracts; `list.children` is the
+  // sizing spacer, which would hide every row shift.
+  const options = list ? Array.from(list.querySelectorAll<HTMLElement>(ROW_SELECTOR)) : [];
   const rows = options.slice(0, 3);
   const react = nowReact();
   return {
@@ -294,14 +217,13 @@ function key(target: Element, name: string): void {
   );
 }
 
-async function waitForInput(surface: string, timeoutMs = 3_000): Promise<HTMLInputElement> {
+async function waitForReady(surface: string, timeoutMs = 3_000): Promise<void> {
   const deadline = performance.now() + timeoutMs;
   for (;;) {
-    const input = inputFor(surface);
-    if (input) return input;
+    if (readyFor(surface)) return;
     if (performance.now() > deadline) {
       throw new Error(
-        `surface "${surface}" did not show its input within ${timeoutMs}ms; ` +
+        `surface "${surface}" was not ready within ${timeoutMs}ms; ` +
           `known surfaces: ${Object.keys(SURFACES).join(", ")}`,
       );
     }
@@ -310,13 +232,12 @@ async function waitForInput(surface: string, timeoutMs = 3_000): Promise<HTMLInp
 }
 
 export async function ensureOpen(surface: string): Promise<void> {
-  const descriptor = SURFACES[surface];
-  if (!descriptor) {
+  if (!SURFACES[surface]) {
     throw new Error(`unknown surface "${surface}"; known: ${Object.keys(SURFACES).join(", ")}`);
   }
-  if (descriptor.input()) return;
-  descriptor.open();
-  await waitForInput(surface);
+  if (readyFor(surface)) return;
+  SURFACES[surface].open?.();
+  await waitForReady(surface);
 }
 
 export function begin(surface: string): void {
@@ -341,7 +262,7 @@ export function begin(surface: string): void {
   rafId = requestAnimationFrame(tick);
 }
 
-/** `type:<text>` | `backspace` | `arrow` | `open` | `escape` | `idle`. */
+/** `type:<text>` | `backspace` | `arrow` | `open` | `press` | `theme` | `scroll` | `drag` | `escape` | `idle`. */
 export async function action(spec: string, budgetMs: number): Promise<{ steps: number }> {
   const deadline = performance.now() + Math.min(Math.max(budgetMs, 100), MAX_MS);
   const descriptor = SURFACES[surfaceId];
@@ -349,19 +270,107 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
   const [name, ...rest] = spec.split(":");
   const text = rest.join(":");
 
+  /** Sample one frame around a mutation that is not a keystroke. */
+  const frameStep = async (label: string, mutate: () => void): Promise<void> => {
+    const started = performance.now();
+    mutate();
+    await nextFrame();
+    const first = snapshot(inputFor(surfaceId));
+    const firstFrameMs = performance.now();
+    for (let i = 1; i < STEP_FRAMES; i += 1) await nextFrame();
+    steps.push(toStep(label, first, snapshot(inputFor(surfaceId)), started, firstFrameMs));
+  };
+
   if (name === "open") {
     const opened = performance.now();
-    descriptor.open();
-    const shown = await waitForInput(surfaceId);
+    descriptor.open?.();
+    await waitForReady(surfaceId);
     await nextFrame();
-    const first = snapshot(shown);
+    const first = snapshot(inputFor(surfaceId));
     const firstFrameMs = performance.now();
     await nextFrame();
     steps.push(toStep("open", first, snapshot(inputFor(surfaceId)), opened, firstFrameMs));
     return { steps: steps.length };
   }
 
-  const input = await waitForInput(surfaceId);
+  // `press:<commandId>` runs an app action that has no input of its own (leaf
+  // mount, theme picker, file command). The frame window around it is the probe.
+  if (name === "press") {
+    if (!commandService.execute(text)) {
+      throw new Error(`command "${text}" is not registered`);
+    }
+    await frameStep(`press:${text}`, () => undefined);
+    return { steps: steps.length };
+  }
+
+  // `theme:<id>` writes the same setting the theme picker writes, so the
+  // cascade, the editor reconfigure and the widget rebuild are the real path.
+  if (name === "theme") {
+    await frameStep(`theme:${text}`, () => setSetting("theme", text as ThemeId));
+    return { steps: steps.length };
+  }
+
+  // `drag:<moves>:<dx>` presses a surface anchor and moves it `moves` times,
+  // one frame apart — the sash signature (layouts per pointer move).
+  if (name === "drag") {
+    const anchor = descriptor.anchor?.();
+    if (!anchor) throw new Error(`surface "${surfaceId}" has no drag anchor`);
+    const moveCount = Math.max(1, Math.min(MAX_STEPS, Math.trunc(Number(rest[0] ?? 20)) || 20));
+    const delta = Math.trunc(Number(rest[1] ?? 4)) || 4;
+    const rect = anchor.getBoundingClientRect();
+    const startX = rect.left + rect.width / 2;
+    const startY = rect.top + rect.height / 2;
+    anchor.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        clientX: startX,
+        clientY: startY,
+        buttons: 1,
+      }),
+    );
+    for (let i = 0; i < moveCount; i += 1) {
+      await frameStep("drag", () => {
+        window.dispatchEvent(
+          new MouseEvent("mousemove", {
+            bubbles: true,
+            clientX: startX + delta * (i + 1),
+            clientY: startY,
+          }),
+        );
+      });
+    }
+    window.dispatchEvent(
+      new MouseEvent("mouseup", {
+        bubbles: true,
+        clientX: startX + delta * moveCount,
+        clientY: startY,
+      }),
+    );
+    return { steps: steps.length };
+  }
+
+  // `scroll:<px>` moves the surface's list one viewport-ish step per frame so
+  // every frame's layout cost is attributable, then samples row identity.
+  if (name === "scroll") {
+    const total = Math.trunc(Number(rest[0] ?? 600)) || 600;
+    const direction = total < 0 ? -1 : 1;
+    let moved = 0;
+    while (Math.abs(moved) < Math.abs(total) && steps.length < MAX_STEPS) {
+      if (performance.now() > deadline) break;
+      const list = listFor(surfaceId, inputFor(surfaceId));
+      if (!list) throw new Error(`surface "${surfaceId}" has no scroll list`);
+      await frameStep("scroll", () => {
+        list.scrollTop += direction * 40;
+      });
+      moved += direction * 40;
+    }
+    return { steps: steps.length };
+  }
+
+  await ensureOpen(surfaceId);
+  const input = inputFor(surfaceId);
+  if (!input) throw new Error(`surface "${surfaceId}" has no input to type into`);
 
   const step = async (label: string, mutate: (target: HTMLInputElement) => void): Promise<void> => {
     if (steps.length >= MAX_STEPS || performance.now() > deadline) return;
@@ -443,13 +452,15 @@ export function finish(): ProbeRun {
   cancelAnimationFrame(rafId);
   rafId = 0;
   endInvokeCount();
+  const ipc = invokeTimeline();
   window.__basaltReactProbe?.setEnabled(false);
   const stats = window.__basaltReactProbe?.stats() ?? null;
   const ids = [...new Set(steps.map((step) => step.inputId).filter((id): id is number => id !== null))];
   return {
     surface: surfaceId,
     gaps,
-    invokeCount,
+    invokeCount: ipc.count,
+    invokes: ipc.calls,
     steps,
     react: stats
       ? {

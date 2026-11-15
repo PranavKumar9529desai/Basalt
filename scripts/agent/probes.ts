@@ -39,6 +39,7 @@ interface ProbeRun {
   surface: string;
   gaps: number[];
   invokeCount: number;
+  invokes: { name: string; ms: number }[];
   steps: ProbeStep[];
   react: {
     commits: number;
@@ -207,6 +208,7 @@ export async function frameProbe(cdp: Cdp, args: Args): Promise<unknown> {
     action,
     ...summarize(window),
     invokeCount: window.run.invokeCount,
+    invokes: window.run.invokes,
     ...stepsFor(window.run),
   };
 }

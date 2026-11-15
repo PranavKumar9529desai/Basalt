@@ -28,6 +28,7 @@ import {
 } from "./tools/preview";
 import { contextMenuOpen } from "./tools/ui";
 import { install as installProbe } from "./tools/probe";
+import { switchVaultOrchestrated } from "../session/vaultSwitch";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -129,6 +130,12 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       column: numberArg(args, "column"),
       selectWord: typeof args.selectWord === "boolean" ? args.selectWord : undefined,
     }),
+  vault_switch: async (args) => {
+    if (!stringArg(args, "path")) throw new Error("vault_switch requires a `path`");
+    const path = stringArg(args, "path");
+    const switched = await switchVaultOrchestrated(path);
+    return { path, switched };
+  },
 };
 
 /** `Object.hasOwn` needs an ES2022 lib; the tsconfig targets older, so spell it out. */

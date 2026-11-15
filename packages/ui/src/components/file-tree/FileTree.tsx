@@ -83,6 +83,7 @@ export function FileTree<T extends FileNode = FileNode>({
     <TooltipProvider delay={400}>
       <div
         ref={scrollRef}
+        data-scroll-host="file-tree"
         className={cn(
           "flex-1 h-full overflow-y-auto overflow-x-hidden",
           className,

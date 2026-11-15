@@ -143,6 +143,7 @@ class FrontmatterPanel {
 
     const keyInput = document.createElement("input");
     keyInput.className = "cm-fm-key";
+    keyInput.setAttribute("aria-label", "Property key");
     keyInput.value = entry.key;
     const commitKey = () => {
       const nk = keyInput.value.trim();
@@ -190,6 +191,7 @@ class FrontmatterPanel {
     const dateTime = hasType(v, "datetime");
     input.type = date ? "date" : dateTime ? "datetime-local" : "text";
     input.className = "cm-fm-value";
+    input.setAttribute("aria-label", "Property value");
     input.value = dateTime ? displayValue(v).slice(0, 16) : displayValue(v);
     if (isNullValue(v)) {
       input.classList.add("cm-fm-empty");
@@ -228,6 +230,7 @@ class FrontmatterPanel {
     add.type = "text";
     add.className = "cm-fm-value cm-fm-list-add";
     add.placeholder = "add…";
+    add.setAttribute("aria-label", "Add value");
 
     // Vault autocomplete for Obsidian's tag/alias fields.
     if (key === "tags" || key === "aliases") {
@@ -319,10 +322,12 @@ class FrontmatterPanel {
     const keyInput = document.createElement("input");
     keyInput.className = "cm-fm-key";
     keyInput.placeholder = "property";
+    keyInput.setAttribute("aria-label", "New property key");
 
     const valInput = document.createElement("input");
     valInput.className = "cm-fm-value";
     valInput.placeholder = "value";
+    valInput.setAttribute("aria-label", "New property value");
 
     const editor = document.createElement("div");
     editor.className = "cm-fm-add-editor";

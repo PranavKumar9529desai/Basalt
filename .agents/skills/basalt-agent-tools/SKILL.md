@@ -69,11 +69,12 @@ text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
 layout geometry), `editor_select` (caret by line/column, focus/blur),
 `editor_move` (one real keypress, caret before/after in pixels),
 `context_menu_open` (open the editor context menu through the editor's own
-handler — no pointer, no synthesized click), `frame_probe` (one typing-surface
-action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/
-input-identity shifts), `paint_probe` (paint ms, long paint slices, layer
-count) and `react_probe` (commits per named React subtree, mounts, input
-identity).
+handler — no pointer, no synthesized click), `vault_switch` (the orchestrated
+vault switch: flush, set_vault, rehydrate), `frame_probe` (one surface action:
+frame gaps, layout/style/script deltas, IPC count plus a per-call name/ms
+timeline, per-step row/width/input-identity shifts), `paint_probe` (paint ms,
+long paint slices, layer count) and `react_probe` (commits per named React
+subtree, mounts, input identity).
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
 
@@ -99,7 +100,10 @@ see the `editor-debugging` skill for the decision tree.
 ### Typing jank, in order
 
 1. `frame_probe` the surface — `palette`, `switcher`, `search`, `search-view`,
-   `settings` — with `{"action":"open"}` for open latency, then `"type"`.
+   `settings`, `inline-title`, `properties`, `file-tree` — with `{"action":"open"}` for open
+   latency, then `"type"`. Non-typing actions use the same window:
+   `press:<commandId>` (leaf mount, file command), `theme:<id>` (appearance
+   switch), `scroll:<px>` (a list), `drag:<moves>:<dx>` (a split sash).
 2. Read the signatures, not the totals: `rowTops` moving (row/height shift),
    `listClientWidth` changing (scrollbar appears), `inputIds` length > 1 (the
    input was replaced), `commits` > 1 for one `valueLength` step (double

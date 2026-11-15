@@ -127,6 +127,25 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     mutating: true,
   },
   {
+    name: "vault_switch",
+    description:
+      "Switch the active vault through the orchestrated path: flush, set_vault, rehydrate. Returns {path, switched}. Mutating: it replaces the open workspace with the target vault's.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Absolute path to the vault directory.",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: debugWrite(),
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
     name: "app_state",
     description:
       "Read the workspace shape: leaves, their tabs, active pane, active note, vault-wide tab count. Returns compact JSON, not DOM. Use before clicking anything; use list_tabs when you only need tabs.",
@@ -371,12 +390,13 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
       properties: {
         surface: {
           type: "string",
-          description: "palette | switcher | search | search-view | settings.",
+          description:
+            "palette | switcher | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         action: {
           type: "string",
           description:
-            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | escape | close | idle (default type).",
+            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | press:<commandId> | theme:<id> | scroll:<px> | drag:<moves>:<dx> | escape | close | idle (default type).",
         },
         ms: { type: "number", description: "Window budget in ms (default 1500)." },
       },
@@ -396,12 +416,13 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
       properties: {
         surface: {
           type: "string",
-          description: "palette | switcher | search | search-view | settings.",
+          description:
+            "palette | switcher | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         action: {
           type: "string",
           description:
-            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | escape | close | idle (default type).",
+            "type | type:<text> | backspace[:n] | arrow[:up] | enter | open | press:<commandId> | theme:<id> | scroll:<px> | drag:<moves>:<dx> | escape | close | idle (default type).",
         },
         ms: { type: "number", description: "Window budget in ms (default 1500)." },
       },
@@ -421,7 +442,8 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
       properties: {
         surface: {
           type: "string",
-          description: "palette | switcher | search | search-view | settings.",
+          description:
+            "palette | switcher | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         ms: { type: "number", description: "Window budget in ms (default 1200)." },
       },

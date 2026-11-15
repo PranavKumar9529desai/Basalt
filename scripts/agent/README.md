@@ -91,6 +91,7 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
+| `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |
 | `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity |
 | `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
 | `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |
