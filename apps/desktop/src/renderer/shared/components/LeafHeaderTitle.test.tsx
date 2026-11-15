@@ -69,6 +69,8 @@ describe("LeafHeaderTitle", () => {
     const focusBody = vi.fn();
     vi.mocked(activeEditor.resolveActiveController).mockReturnValue({
       focusBody,
+      // The commit path reads the caret it is transferring to.
+      getView: () => ({ state: { selection: { main: { head: 0 } } } }),
     } as never);
 
     const renameNote = vi.fn().mockResolvedValue({ ok: true, path: "Work/Final.md" });
