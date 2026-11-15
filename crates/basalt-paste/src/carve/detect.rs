@@ -1,8 +1,12 @@
 //! Which subtrees are widget islands.
 //!
-//! A seed is something only a browser can render: a control, a canvas, a frame,
-//! or a vendor custom element. A seed is *not* a task checkbox — that converts
-//! to `- [x]` and belongs to Markdown.
+//! A seed is something only a running document can use: a `<script>`
+//! (behavior), or a rendered SVG diagram (content Markdown cannot express). A
+//! seed is *not* a button, an input, a form, a `<canvas>`, or a vendor custom
+//! element — inside the widget sandbox those are inert (its CSP blocks frames,
+//! forms and media) or blank (a canvas with nothing to paint it), so detaching
+//! them produced blank, unthemeable cards. A vendor card holding only text and
+//! images stays Markdown.
 //!
 //! The owner is the seed's nearest self-contained wrapper: climb while the
 //! parent has exactly one element child (the node itself) and nothing but
@@ -14,39 +18,31 @@ use markup5ever_rcdom::{Handle, Node, NodeData};
 
 use super::serialize;
 
-/// Tags that only a browser renders.
-const SEED_TAGS: &[&str] = &[
-    "button",
-    "canvas",
-    "iframe",
-    "select",
-    "textarea",
-    "video",
-    "audio",
-];
-
-/// Roles that make a `div`/`span` interactive.
-const SEED_ROLES: &[&str] = &["button", "slider", "switch", "tab", "checkbox", "dialog"];
+/// Tags that make a subtree a widget: it runs code. A `<canvas>` alone is a
+/// bitmap with nothing to paint it, so it is not a seed either.
+const SEED_TAGS: &[&str] = &["script"];
 
 const BLOCK_TAGS: &[&str] = &[
-    "article", "aside", "blockquote", "details", "div", "figure", "footer", "form", "header",
-    "main", "nav", "ol", "section", "table", "ul",
+    "article",
+    "aside",
+    "blockquote",
+    "details",
+    "div",
+    "figure",
+    "footer",
+    "form",
+    "header",
+    "main",
+    "nav",
+    "ol",
+    "section",
+    "table",
+    "ul",
 ];
 
 /// Largest island worth writing as a widget. Above this the owner swallowed
 /// content that should have stayed Markdown.
 const MAX_ISLAND_TEXT: usize = 4_000;
-
-pub(crate) fn role_of(node: &Node) -> Option<String> {
-    let NodeData::Element { attrs, .. } = &node.data else {
-        return None;
-    };
-    attrs
-        .borrow()
-        .iter()
-        .find(|attr| attr.name.local.as_ref() == "role")
-        .map(|attr| attr.value.to_string())
-}
 
 pub(crate) fn tag_of(node: &Node) -> Option<String> {
     let NodeData::Element { name, .. } = &node.data else {
@@ -70,13 +66,14 @@ fn has_image_semantics(node: &Node) -> bool {
     let NodeData::Element { attrs, .. } = &node.data else {
         return false;
     };
-    attrs.borrow().iter().any(|attr| {
-        match attr.name.local.as_ref() {
+    attrs
+        .borrow()
+        .iter()
+        .any(|attr| match attr.name.local.as_ref() {
             "role" => attr.value.eq_ignore_ascii_case("img"),
             "aria-label" | "aria-roledescription" => !attr.value.trim().is_empty(),
             _ => false,
-        }
-    })
+        })
 }
 
 fn has_text(node: &Node) -> bool {
@@ -86,7 +83,8 @@ fn has_text(node: &Node) -> bool {
     }
 }
 
-/// A control/canvas/frame/custom element that Markdown cannot express.
+/// A subtree Markdown cannot express because it runs or paints. Task
+/// checkboxes, form controls and vendor wrappers are deliberately not seeds.
 pub(crate) fn is_seed(node: &Node) -> bool {
     let Some(tag) = tag_of(node) else {
         return false;
@@ -94,31 +92,7 @@ pub(crate) fn is_seed(node: &Node) -> bool {
     if tag.eq_ignore_ascii_case("svg") {
         return is_diagram_svg(node);
     }
-    let tag = tag.to_ascii_lowercase();
-    // A checkbox inside a list item is a task, not a widget.
-    if tag == "input" {
-        return input_is_interactive(node);
-    }
-    if SEED_TAGS.contains(&tag.as_str()) {
-        return true;
-    }
-    if tag.contains('-') {
-        return true;
-    }
-    role_of(node)
-        .is_some_and(|role| SEED_ROLES.contains(&role.to_ascii_lowercase().as_str()))
-}
-
-fn input_is_interactive(node: &Node) -> bool {
-    let NodeData::Element { attrs, .. } = &node.data else {
-        return false;
-    };
-    let attrs = attrs.borrow();
-    let kind = attrs
-        .iter()
-        .find(|attr| attr.name.local.as_ref() == "type")
-        .map(|attr| attr.value.to_ascii_lowercase());
-    !matches!(kind.as_deref(), Some("checkbox") | Some("hidden"))
+    SEED_TAGS.contains(&tag.to_ascii_lowercase().as_str())
 }
 
 /// Climb to the card wrapper: allowed through layout wrappers that hold no
@@ -172,7 +146,16 @@ fn subtree_has_prose(node: &Node) -> bool {
     if let Some(tag) = tag_of(node) {
         if matches!(
             tag.to_ascii_lowercase().as_str(),
-            "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "table" | "ul" | "ol" | "blockquote"
+            "p" | "h1"
+                | "h2"
+                | "h3"
+                | "h4"
+                | "h5"
+                | "h6"
+                | "table"
+                | "ul"
+                | "ol"
+                | "blockquote"
                 | "pre"
         ) {
             return true;
@@ -211,7 +194,10 @@ pub(crate) fn is_carveable(owner: &Handle) -> bool {
 /// note instead of becoming an SVG island.
 pub(crate) fn text_chars(node: &Node) -> usize {
     if matches!(
-        tag_of(node).as_deref().map(str::to_ascii_lowercase).as_deref(),
+        tag_of(node)
+            .as_deref()
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
         Some("style") | Some("script")
     ) {
         return 0;

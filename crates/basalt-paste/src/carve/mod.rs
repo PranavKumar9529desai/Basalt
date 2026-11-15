@@ -7,13 +7,14 @@
 //! response as Markdown and detaches only the browser-only subtrees, each as its
 //! own HTML document.
 //!
-//! Rules (v1, deliberately narrow):
-//! - a seed is a control/canvas/frame/custom element (task checkboxes excluded);
+//! Rules (deliberately narrow):
+//! - a seed is a subtree that runs code — a `<script>` — or a rendered SVG
+//!   diagram;
 //! - its owner is the wrapper chain that contains only it;
 //! - the owner must be a block container, self-contained (no external loads),
 //!   and under the island text budget;
 //! - if the remaining text is trivial, nothing is carved — a response that is
-//!   only a card stays the whole-document widget it is today.
+//!   only a card stays one whole-document widget.
 //!
 //! Each detached owner is replaced by a private sentinel text node
 //! (`U+E001 index U+E001`) so the Markdown keeps the island's exact position.
@@ -82,12 +83,6 @@ pub(crate) fn carve(root: &Handle) -> Carved {
         if chosen.iter().any(|(chosen, _)| is_ancestor(chosen, &owner)) {
             continue;
         }
-        if extension == "html" {
-            // The clipboard serialises a form row as
-            // `<label>Username</label><div><input></div>`: the label is a
-            // sibling, not a parent, so the bare control would lose it.
-            adopt_previous_label(&owner);
-        }
         chosen.push((owner, extension));
     }
 
@@ -113,10 +108,7 @@ pub(crate) fn carve(root: &Handle) -> Carved {
         } else {
             island_document(&styles, &serialize::serialize_island(owner))
         };
-        islands.push(Island {
-            extension,
-            content,
-        });
+        islands.push(Island { extension, content });
         detach(owner, index);
     }
     Carved { islands, dropped }
@@ -144,7 +136,10 @@ fn has_mermaid_fence(node: &Node) -> bool {
             }
         }
     }
-    node.children.borrow().iter().any(|child| has_mermaid_fence(child))
+    node.children
+        .borrow()
+        .iter()
+        .any(|child| has_mermaid_fence(child))
 }
 
 /// Remove an element from its parent without leaving a sentinel.
@@ -165,7 +160,10 @@ fn detach_empty(node: &Handle) {
 /// A self-contained diagram: no external `<image href>` and no script.
 fn svg_is_carveable(svg: &Handle) -> bool {
     let html = serialize::serialize(svg);
-    if html.contains("<script") || html.contains("href=\"http") || html.contains("xlink:href=\"http") {
+    if html.contains("<script")
+        || html.contains("href=\"http")
+        || html.contains("xlink:href=\"http")
+    {
         return false;
     }
     detect::text_chars(svg) <= 4_000
@@ -238,7 +236,7 @@ table{border-collapse:collapse}td,th{border:1px solid currentColor;padding:4px 8
 ";
 
 fn island_document(styles: &[String], body: &str) -> String {
-    let mut doc = String::with_capacity(body.len() + 512);
+    let mut doc = String::with_capacity(body.len() + 512 + styles.iter().map(|s| s.len()).sum::<usize>());
     doc.push_str("<!doctype html><html><head><meta charset=\"utf-8\"><style>");
     doc.push_str(ISLAND_BASE_CSS);
     doc.push_str("</style>");
@@ -251,40 +249,6 @@ fn island_document(styles: &[String], body: &str) -> String {
     doc.push_str(body);
     doc.push_str("</body></html>");
     doc
-}
-
-/// Move a preceding `<label>` sibling into the control's island.
-fn adopt_previous_label(owner: &Handle) {
-    let Some(parent) = parent_of(owner) else {
-        return;
-    };
-    let (label_index, label) = {
-        let children = parent.children.borrow();
-        let Some(owner_index) = children.iter().position(|node| Rc::ptr_eq(node, owner)) else {
-            return;
-        };
-        let mut found = None;
-        for (index, node) in children[..owner_index].iter().enumerate().rev() {
-            match &node.data {
-                NodeData::Text { contents } if contents.borrow().trim().is_empty() => continue,
-                NodeData::Element { .. } => {
-                    if detect::tag_of(node).as_deref() == Some("label") {
-                        found = Some((index, Rc::clone(node)));
-                    }
-                    break;
-                }
-                NodeData::Text { .. } => break,
-                _ => continue,
-            }
-        }
-        let Some(found) = found else {
-            return;
-        };
-        found
-    };
-    parent.children.borrow_mut().remove(label_index);
-    label.parent.set(Some(Rc::downgrade(owner)));
-    owner.children.borrow_mut().insert(0, label);
 }
 
 /// Replace the owner with its sentinel, keeping the parent link valid.
@@ -308,7 +272,10 @@ fn text_outside(node: &Handle, owners: &[Handle]) -> usize {
     }
     // Generated stylesheets are not visible text (see `detect::text_chars`).
     if matches!(
-        detect::tag_of(node).as_deref().map(str::to_ascii_lowercase).as_deref(),
+        detect::tag_of(node)
+            .as_deref()
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
         Some("style") | Some("script")
     ) {
         return 0;
@@ -361,7 +328,7 @@ mod tests {
     fn a_card_between_paragraphs_is_carved() {
         let pasting = convert(
             "<p>Before the chart, a real paragraph of prose.</p>\
-             <div class=\"card\"><div class=\"title\">Line chart</div><canvas></canvas></div>\
+             <div class=\"card\"><div class=\"title\">Line chart</div><canvas></canvas><script>draw()</script></div>\
              <p>After the chart, more prose that must stay.</p>",
         );
 
@@ -376,7 +343,7 @@ mod tests {
 
     #[test]
     fn a_response_that_is_only_a_card_stays_a_whole_widget() {
-        let pasting = convert("<div class=\"card\"><canvas></canvas></div>");
+        let pasting = convert("<div class=\"card\"><script>draw()</script></div>");
 
         assert!(pasting.islands.is_empty());
         assert_eq!(pasting.lane, crate::Lane::WidgetAsset);
@@ -398,9 +365,9 @@ mod tests {
     fn two_cards_keep_document_order() {
         let pasting = convert(
             "<p>Intro paragraph that is comfortably long enough.</p>\
-             <div><canvas id=\"one\"></canvas></div>\
+             <div><canvas id=\"one\"></canvas><script>one()</script></div>\
              <p>Middle prose between the two cards.</p>\
-             <div><canvas id=\"two\"></canvas></div>\
+             <div><canvas id=\"two\"></canvas><script>two()</script></div>\
              <p>Outro paragraph that is also long enough.</p>",
         );
 
@@ -432,7 +399,9 @@ mod tests {
         assert_eq!(pasting.islands.len(), 1);
         assert_eq!(pasting.islands[0].extension, "svg");
         assert!(pasting.islands[0].content.starts_with("<svg"));
-        assert!(pasting.islands[0].content.contains("xmlns=\"http://www.w3.org/2000/svg\""));
+        assert!(pasting.islands[0]
+            .content
+            .contains("xmlns=\"http://www.w3.org/2000/svg\""));
         assert!(pasting.markdown.contains("Before the diagram"));
         assert!(pasting.markdown.contains('\u{E001}'));
     }
@@ -450,7 +419,10 @@ mod tests {
     }
 
     #[test]
-    fn a_sibling_label_joins_its_control() {
+    fn a_form_is_text_not_an_island() {
+        // A control with no script is inert inside the widget sandbox
+        // (`form-action 'none'`), so detaching it would produce a card that
+        // looks broken. Its label is the content the note can keep.
         let pasting = convert(
             "<p>Prose before the form, long enough to stay.</p>\
              <form><label>Username</label><div><input></div>\
@@ -458,10 +430,11 @@ mod tests {
              <p>Prose after the form, long enough to stay.</p>",
         );
 
-        assert_eq!(pasting.islands.len(), 2);
-        assert!(pasting.islands[0].content.contains("Username"));
-        assert!(pasting.islands[1].content.contains("Email address"));
-        assert!(!pasting.markdown.contains("Username"));
+        assert!(pasting.islands.is_empty());
+        assert!(pasting.artifact.is_none());
+        assert_eq!(pasting.lane, crate::Lane::Markdown);
+        assert!(pasting.markdown.contains("Username"));
+        assert!(pasting.markdown.contains("Email address"));
     }
 
     #[test]
@@ -484,16 +457,55 @@ mod tests {
     }
 
     #[test]
-    fn a_short_label_travels_with_its_control() {
+    fn a_dead_card_beside_a_widget_stays_text() {
         let pasting = convert(
-            "<p>Prose before the form, long enough to stay.</p>\
-             <div>Username <input type=\"text\"></div>\
-             <p>Prose after the form, long enough to stay.</p>",
+            "<p>Prose before the cards, long enough to stay.</p>\
+             <div class=\"card\"><canvas></canvas><script>draw()</script></div>\
+             <div class=\"card\"><single-image></single-image><span>Caption</span></div>\
+             <p>Prose after the cards, long enough to stay.</p>",
         );
 
         assert_eq!(pasting.islands.len(), 1);
-        assert!(pasting.islands[0].content.contains("Username"));
-        assert!(pasting.islands[0].content.contains("<input"));
+        assert!(pasting.islands[0].content.contains("<canvas>"));
+        assert!(pasting.markdown.contains("Caption"));
+        assert!(!pasting.islands[0].content.contains("Caption"));
+    }
+
+    #[test]
+    fn an_empty_vendor_card_writes_nothing() {
+        // Measured Gemini shape: a `<response-element>` shell with no text and
+        // no image. It used to become a 3 KB widget that rendered nothing.
+        let pasting = convert(
+            "<response-element><div class=\"attachment-container\">\
+             <single-image></single-image></div></response-element>\
+             <p>Real prose that must survive the empty card.</p>",
+        );
+
+        assert!(pasting.islands.is_empty());
+        assert!(pasting.artifact.is_none());
+        assert_eq!(pasting.lane, crate::Lane::Markdown);
+        assert!(pasting.markdown.contains("Real prose"));
+    }
+
+    #[test]
+    fn a_card_style_dump_never_reaches_the_island() {
+        // Gemini copies the rendered element's state as an inline declaration
+        // block (measured: 50–374 KB per card). Those declarations reference a
+        // stylesheet that never arrives, so they can only add weight.
+        let pasting = convert(
+            "<p>Prose before the card, long enough to stay.</p>\
+             <div class=\"card\" style=\"display:block;color:rgb(31,31,31)\">\
+             <canvas></canvas><script>draw()</script></div>\
+             <p>Prose after the card, long enough to stay.</p>",
+        );
+
+        assert_eq!(pasting.islands.len(), 1);
+        assert!(
+            !pasting.islands[0].content.contains("style="),
+            "{}",
+            pasting.islands[0].content
+        );
+        assert!(pasting.islands[0].content.contains("<canvas>"));
     }
 
     #[test]
@@ -517,7 +529,7 @@ mod tests {
         let pasting = convert(
             "<style>.card{color:red}</style>\
              <p>Some prose before the card, long enough to stay.</p>\
-             <div class=\"card\"><canvas></canvas></div>\
+             <div class=\"card\"><canvas></canvas><script>draw()</script></div>\
              <p>Trailing prose after the card, also long enough.</p>",
         );
 

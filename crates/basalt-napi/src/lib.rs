@@ -1,6 +1,5 @@
 #![deny(clippy::all)]
 #![allow(clippy::needless_borrow)]
-#![allow(dependency_on_unit_never_type_fallback)]
 
 #[macro_use]
 extern crate napi_derive;

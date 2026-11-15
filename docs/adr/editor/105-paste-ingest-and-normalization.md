@@ -87,17 +87,31 @@ plain-text lane; its "TypeScript, not Rust" reasoning is untouched.
 
 ### 3. Four lanes, one precedence
 
-| Lane                  | Payload                                                                                           | Landing                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| 1. Markdown           | no HTML, or HTML that converts to ordinary Markdown                                               | text in the note                                         |
-| 2. Static inline HTML | allow-listed static markup, under 16 KB, no document wrapper                                      | raw HTML block in the note, sanitized at the render sink |
-| 3. SVG asset          | a single `<svg>` root with no `<script>`                                                          | `.svg` vault asset, embedded as media                    |
-| 4. HTML widget asset  | `<script>`, `<canvas>`, layout `<style>`, or static markup that is large or wrapped in a document | `.html` vault asset, rendered only through ADR-106       |
+| Lane                  | Payload                                                                                                 | Landing                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| 1. Markdown           | no HTML, or HTML that converts to ordinary Markdown (unknown vendor wrappers included)                  | text in the note                                         |
+| 2. Static inline HTML | allow-listed static markup Markdown cannot express (`<details>`, `<figure>`, `<video>`, `<sup>`, `<svg>`) | raw HTML block in the note, sanitized at the render sink |
+| 3. SVG asset          | a single `<svg>` root with no `<script>`                                                                | `.svg` vault asset, embedded as media                    |
+| 4. HTML widget asset  | a payload that executes itself: `<script>` or a layout `<style>`                                       | `.html` vault asset, rendered only through ADR-106       |
 
 Precedence is widget → SVG → inline → markdown, evaluated once, O(n), with no
-second parse. The 16 KB threshold is a single named constant measured against
-the payload as received; changing it is a one-line change with the boundary
-fixtures (`15.9 KB`, `16.1 KB`) updated.
+second parse.
+
+**A widget is a document that executes itself, and nothing else.** Neither size
+nor an authored `<html>`/`<head>`/`<body>` wrapper selects lane 4 (html5ever
+injects those three around every fragment, so they carry no signal). A card
+with no script or stylesheet is inert inside the sandbox: `form-action`,
+`frame-src` and `media-src` are `'none'` (ADR-106), and the vendor CSS that made
+it look like a card never crossed the clipboard (shadow DOM is not serialized).
+A bare `<canvas>` is excluded for the same reason in a sharper form — it is a
+bitmap target, not a program, so a copied canvas with no drawing script is an
+empty box; when the script arrives, the script is what selects the lane.
+Writing such cards as widgets produced exactly the broken pastes that motivated
+this rule — an empty 3 KB `<response-element>` and a 374 KB carousel, both
+rendering nothing. Unknown elements are therefore transparent: the converter
+drops the tag and keeps the text, so a vendor wrapper is lane 1. This supersedes
+the earlier "static markup that is large or wrapped in a document" rule, which
+was the source of those cards.
 
 Vendor identity never selects a lane. It shapes Markdown rules only. The lane-2
 allow-list is a routing heuristic and must say so in its module doc, because it
@@ -110,7 +124,11 @@ Each rule is its own module with its own fixtures. The order is normative:
 1. **Code-language capture** — read `class="language-x"` / `data-language`
    before any class is dropped.
 2. **Presentation scrub** — remove `style` (including `--tw-*` noise), classes,
-   and vendor-only wrapper attributes; keep structure.
+   and vendor-only wrapper attributes; keep structure. Carved islands get the
+   same treatment for `style` attributes: a vendor copies the element's computed
+   state as an inline declaration block (measured up to 374 KB per card), and it
+   references a stylesheet that never crossed the clipboard. The stylesheet that
+   *does* arrive is collected separately, as document `<style>` blocks.
 3. **Whitespace** — `&nbsp;` to space, zero-width removal, collapse blank runs.
    The plain-text lane reuses `packages/editor/src/input/paste-cleaner.ts` for
    ANSI/Unicode scrubbing; the crate does not re-implement it and owns only
@@ -128,10 +146,15 @@ Each rule is its own module with its own fixtures. The order is normative:
    `tests/vendor_shapes.rs`: citation markers unwrap to their literal text
    (`<sup>[1]</sup>` → `[1]`, never `$$1$$` and never a footnote without a
    definition), Gemini/DeepSeek LaTeX converts, ChatGPT `strong`-in-heading
-   collapses, and Claude's artifact wrapper stays inline HTML. No per-vendor rule
-   table exists: none was justified by a captured defect, and a data file nobody
-   loads is dead weight.
-9. **Final guard** — never emit a leading `---` (a paste at offset 0 could
+   collapses, and Claude's artifact wrapper is a plain wrapper (Markdown). No
+   per-vendor rule table exists: none was justified by a captured defect, and a
+   data file nobody loads is dead weight.
+9. **Mermaid fences** — a fence with no language whose first content line is a
+   Mermaid opener (`flowchart LR`, `sequenceDiagram`, …) is labelled `mermaid`.
+   A vendor copies the *rendered* block, so the `language-*` class is gone and
+   the content is the only evidence left; `graph = nx.Graph()` and similar code
+   stay untagged.
+10. **Final guard** — never emit a leading `---` (a paste at offset 0 could
    synthesize frontmatter), and a pasted `![[...]]` stays text.
 
 The **rule pipeline** is idempotent (`rules::apply(apply(x)) == apply(x)`, tested
@@ -208,8 +231,13 @@ exactly the drift ADR-104 removed for markdown rendering.
 
 - `cargo test -p basalt-paste` reproduces the frozen Turndown fixtures, then the
   rule fixtures; the rule pipeline is idempotent on every fixture.
-- Lane fixtures: 15.9 KB vs 16.1 KB static markup, `<svg>` with a `<script>`
-  child, a fragment containing one `<script>`, and a full `<html>` document.
+- Lane fixtures: an empty vendor card and a custom-element wrapper stay
+  Markdown, a bare `<canvas>` stays Markdown, a 20 KB `<details>` stays inline
+  HTML, `<svg>` with a `<script>` child is a widget, and a fragment containing
+  one `<script>` is a widget.
+- A fence with no language whose body opens `flowchart`/`sequenceDiagram` is
+  labelled `mermaid`; a labelled fence and ordinary code are untouched.
+- A carved island carries no `style` attributes; its document CSS still travels.
 - A pasted `<img src=x onerror=...>` inside a table converts to inert text and
   is neutralized at the render sink.
 - Paste at offset 0 does not synthesize frontmatter; `![[x]]` stays text.

@@ -138,7 +138,7 @@ pub fn normalize(input: &PasteInput) -> Pasting {
                 rules::math::rewrite_tree(&tree);
                 // Classify the tree the converter will actually serialize, not
                 // the raw HTML: a rule may have made the payload Markdown.
-                lane = classify::lane_for_tree(&tree, input.html.as_deref().unwrap_or_default());
+                lane = classify::lane_for_tree(&tree);
                 // A payload that would become one widget is first carved into
                 // Markdown plus smaller islands. Carving only succeeds when
                 // real text survives outside the islands (see `carve`).
