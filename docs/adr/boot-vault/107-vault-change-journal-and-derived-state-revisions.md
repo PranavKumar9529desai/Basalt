@@ -118,9 +118,9 @@ Amends ADR-015 rules 1 and 4:
   `tags:["a"]`. Renames are the same single change.
 - The block is never re-serialized as a whole (ADR-015 rule 4 still holds).
 
-### 5. Scale prerequisites (before any family refetch is enabled)
+### 5. Scale prerequisites (shipped with step 3)
 
-The journal makes refetching faithful; without these it makes the app slower:
+The journal makes refetching faithful; without these it would make the app slower:
 
 1. `prune_orphan_tags()` runs once per batch, not per `add_note` (currently
    0.9–1.26 ms/note, ≈22–31 s for a 25k checkout).
@@ -135,11 +135,11 @@ The journal makes refetching faithful; without these it makes the app slower:
 | Step | Scope | State |
 |---|---|---|
 | 1 | ADR-107, `RevisionStore`, `ConvergingQueries` (+ tests), frontmatter validity alignment, docs/vocabulary | shipped |
-| 2a | `DataFamily`, session revision, `vault://data-changed` emitted from note save, watcher batches, and bulk indexing (`crates/basalt-napi/src/core/change.rs`) | shipped |
-| 2b | `Vault`-owned `ChangeJournal` + dispatcher `ChangeBatchGuard` (replaces per-site emission; needs the family diff, not a constant set) | pending |
-| 3 | Scale prerequisites (batch prune, split revisions, gated asset rebuild) | pending |
+| 2a | `DataFamily`, session revision, `vault://data-changed` wire | shipped |
+| 2b | `Vault`-owned `ChangeJournal` (family diff per mutation) + `ChangeGuard` drained at the dispatcher and watcher batch | shipped |
+| 3 | Scale prerequisites: batch tag prune (`begin/end_note_batch`), split `note_revision`/`link_revision`, gated asset rebuild | shipped |
 | 4a | `RevisionStore` + hub in `shared/vault-state/`, bridge topic, tag pane consumer | shipped |
-| 4b | `useVaultQuery` in `packages/views`; tree, backlinks, graph, assets consumers; lint rule for direct read calls | pending |
+| 4b | `useVaultQuery` in `packages/views`; tags, backlinks, tree, and graph consumers; `basalt/no-direct-vault-reads` lint rule | shipped |
 
 ## Invariants
 
