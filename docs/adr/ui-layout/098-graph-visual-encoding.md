@@ -1,96 +1,95 @@
-# ADR-098: Graph visual encoding — ink tiers, silhouette, and a derived series
+# ADR-098: Graph visual parity — Obsidian fills, hover ring, and derived ink
 
 - **Status:** Accepted
-- **Date:** 2026-11-13
+- **Date:** 2026-11-16 (supersedes the 2026-11-13 silhouette encoding)
 - **Extends:** ADR-014 (graph view architecture), ADR-031 (graph split)
 - **Contract:** ADR-093 (contrast gates), ADR-094 (palette engine), ADR-096 (token contract)
 - **Related:** ADR-095 (type scale)
 
 ## Context
 
-The graph encoded node **type** with borrowed status hues:
+The graph is meant to read as Obsidian's graph. The recovered 1.14.4 bundle is
+the reference:
 
-| graph token | resolved to | problem |
-| --- | --- | --- |
-| `graph.tag` | `state.success` | prose tags are `tag.color` (accent); the same concept had two colours, and "success" is not a tag |
-| `graph.attachment` | `state.warning` | status role used as identity; a file painted as a warning |
-| `graph.unresolved` | `text.faint`, then ×0.5 composited over the canvas in JS | the faintest text tier halved again, below every floor in the system |
-| `graph.edge` | `layout.border` | a hairline **separator** reused as graph ink, with no contrast pair at all |
-| categorical `tag[]` | `[accent-fill, success, warning, danger, info, text-primary]` | status hues used as a categorical series: unequal L*, no distinctness gate, red reads as an error |
+- `p$.getFillColor()` (`entry.js:147613`) — highlight → focused → explicit
+  colour → tag → unresolved → attachment → fill.
+- `p$.initGraphics`/`render` (`entry.js:147444`, `147527`) — every node is one
+  `PIXI.Graphics` circle; type never changes the shape.
+- `raw/app.css` (`--graph-*` at 2309-2316, `.graph-view.color-*` at
+  16750-16803) — `graph-text: text-normal`, `graph-line: color-base-35`,
+  `graph-node: text-muted`, `graph-node-unresolved: text-faint` with
+  `opacity: 0.5`, `graph-node-focused: text-accent`, `graph-node-tag:
+  color-green`, `graph-node-attachment: color-yellow`.
 
-Nothing in the build could notice: graph tokens inherited contrast only by
-accident, and the categorical series was authored, not derived.
+A 2026-11-13 change replaced those type hues with a silhouette grammar
+(disc/square/diamond/ring). It fixed the semantic misuse of status tokens, but
+it also changed what the user sees: folder squares, attachment diamonds,
+unresolved rings, and no green tag nodes. Basalt is a parity product first, so
+the type grammar goes back to Obsidian's.
 
 ## Decision
 
-### 1. Type is a silhouette, not a hue
+### 1. Every node is a disc; type rides the fill
 
-A node's colour carries **ink level**, never type. `nodeTypeOf` in
-`features/graph/lib/themeColors.ts` is the single priority (tag > unresolved >
-attachment > folder > note) shared by `buildColorArray` and `buildNodeTypes`, so
-colour and glyph cannot disagree. The enum is uploaded once per rebuild through
-the existing per-node float attribute; `FRAG_POINTS` draws:
+`nodeTypeOf`/`buildNodeTypes` and the `aType` vertex attribute are deleted.
+`colorFor` in `features/graph/lib/themeColors.ts` follows Obsidian's priority:
+focused path (Basalt's local-graph focus), explicit colour group, tag,
+unresolved, attachment, note fill. Type hues apply in every colour mode; only
+note-like nodes are bucketed by the categorical series.
 
-| glyph | type | fill |
+| graph token | resolves to | Obsidian role |
 | --- | --- | --- |
-| disc | note, tag | `graph.node` / `graph.tag` (accent) |
-| rounded square | folder | `graph.node` |
-| diamond | attachment | `graph.node` |
-| ring | unresolved | `graph.node` (stroke, outer 0.94r, stroke 0.24r) |
+| `graph.node` | `text.muted` | `--graph-node` |
+| `graph.nodeFocused` | `accent.primary` | `--graph-node-focused` |
+| `graph.tag` | `accent.green` | `--graph-node-tag` |
+| `graph.attachment` | `accent.yellow` | `--graph-node-attachment` |
+| `graph.unresolved` | `text.faint`, composited at 50% over the canvas | `--graph-node-unresolved`, `opacity: 0.5` |
+| `graph.label` | `text.primary` | `--graph-text` |
+| `graph.hoverFill` | `accent.fill` | `--interactive-accent` (`color-fill-highlight`) |
+| `graph.hoverRing` | `accent.primary` | `--graph-node-focused` (`color-circle`) |
+| `graph.edge` | derived neutral step from the ladder | `--graph-line` (`color-base-35`) |
 
-The glyphs fit inside the point sprite, so `gl_PointSize`, the degree-based size
-law, and the GPU pick radius are untouched. Size keeps exactly one meaning:
-importance.
+### 2. Hover is Obsidian's ring, not a rim inside the fill
 
-### 2. Graph ink comes from the ladder, in plain hex
+The highlighted node takes `hoverFill` and a ring in `hoverRing` at
+`E = max(1, sqrt(scale))` CSS px, centred on the circle edge (`lineStyle(E)` at
+`c + E/2`). The point sprite grows by the ring width for that node only, so half
+the band lands on the canvas — the ring stays visible even when it is close to
+the fill in a light theme. Unrelated nodes fade to `e = 0.2`; neighbours keep
+their own fill (Obsidian only lifts the incident edges).
 
-- `graph.edge` is derived in `packages/theme/palette/derive.ts` as the L* step
-  from the canvas toward `text.muted` — 50% in dark, 30% in light, because APCA
-  is asymmetric by polarity. It is a plain hex, so it is gated and never travels
-  through `color-mix(var())` (the Canvas 2D label resolver rejects that).
-- `graph.tag` and `graph.hoverFill` alias `accent.fill` — the full-chroma brand
-  role the palette engine reserves for fills (ADR-094). A graph tag is the same
-  brand family as a prose tag chip; `tag.color` (the text glyph) is deliberately
-  not reused for a large disc.
-- `graph.hoverRing` aliases `text.primary`, not the canvas: a rim in canvas ink
-  merges with the background at the glyph edge, so the hovered node looks
-  shrunken instead of highlighted. The rim is gated by ΔL* against the fill,
-  because APCA understates a light rim on a saturated fill.
-- `graph.node` aliases `text.muted`, so the graph follows the user's contrast
-  preference; `graph.label` aliases `text.primary`.
+Basalt keeps `uHoverInk = 0.55` for light themes on incident edges; the evidence
+in `entry.js` is alpha 1, but a full alpha accent starburst on a white canvas is
+unreadable, and the gate cannot measure a transient hover wash.
 
-### 3. Categorical modes use a derived series
+### 3. What stays Basalt-specific
 
-Tag/folder/cluster modes remain opt-in. Their buckets come from
-`graph.series-1…6`, derived from the theme seed at 60° hue spacing (starting 30°
-off the accent, so a bucket never looks like a tag), one chroma, and **one APCA
-floor on the canvas**. Status roles are never a categorical palette.
+- Folder nodes do not exist in Obsidian's graph. They draw as discs in
+  `graph.node`; the folder colour mode still buckets them by path and folder
+  edges stay at 0.7 ink as a hierarchy cue.
+- Color modes (single/tag/folder/cluster) and the six-hue
+  `graph.series-1…6` ramp remain, since Obsidian has no mode selector.
+- The hover ring's per-frame tint easing (`t$`, 10%/frame) is not ported;
+  colors snap per frame, which is identical once settled.
 
 ## Consequences
 
-- `gates.ts` now measures `graph.node|label|tag|edge|series-1…6 /
-  editor.background` (49 contrast pairs) plus `graph.hoverRing → graph.hoverFill`
-  as a ΔL* depth pair — 53 pairs × 38 themes. Node/label ink keeps the text
-  floors; tag fills use APCA's 35 Lc graphic band (stricter than the 30
-  state-badge floor); edges use 18/25 because APCA is a text metric and the pair
-  is a regression ratchet, not a design target.
-- Attachments and unresolved links are told apart by shape, so the Color panel
-  carries a five-glyph legend. Without the legend the grammar is learnable only
-  by hovering.
-- The contrast preference moves node/label ink (text aliases) but not series or
-  edges (build-time hexes). That is deliberate: hue identity must not shift under
-  a readability setting.
-- User-defined colour groups still accept arbitrary hex; that is user content,
-  not a system role.
+- `gates.ts` measures 55 pairs: node/label/nodeFocused keep text floors, tag and
+  attachment use the 35 Lc graphic band, unresolved is gated at the faint floor
+  (the 50% composite is deliberate and lives in the renderer), edges stay a
+  18/25 ratchet. The old `hoverRing/hoverFill` depth pair is gone: the ring now
+  straddles the canvas, so its own `nodeFocused/editor.background` pair is the
+  meaningful gate.
+- Removing the legend and glyph enum also removes the `aType` buffer, upload,
+  and fragment SDF branches — fewer per-node bytes and a smaller shader.
+- Reset of the silence: a node's colour is identity again; do not re-use status
+  hues (`state.success`, `state.warning`) for it.
 
 ## Verification
 
-- `packages/theme`: `38 themes × 53 pairs (49 contrast + 4 depth) — 0 below floor, 0 new, 38 themes fully clean`;
-  distinctness gate clean.
+- `packages/theme`: `38 themes × 55 pairs — 0 below floor, 0 new, 38 themes
+  fully clean`.
 - `packages/graph/tests/shaders-compile.test.ts` compiles `VERT_SCENE`,
   `VERT_SCENE_TEX`, and `FRAG_POINTS` (glslang).
-- `themeColors.test.ts` pins the type priority, the type array, and the
-  colour/shape agreement; `graphData.test.ts` still pins folder nodes on the node
-  ink.
-- Visual matrix: dark/light, nord/monokai, contrast −1/0/+1, min/max zoom, hover
-  on every glyph, all four colour modes.
+- `themeColors.test.ts` pins the fill priority, the unresolved 50% composite,
+  type-over-mode precedence, and colour-group/focus precedence.

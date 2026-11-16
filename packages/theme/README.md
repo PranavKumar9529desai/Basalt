@@ -76,9 +76,11 @@ colours — a "passing" 4.5:1 pair can be unreadable, which is how a dark-author
 heading token survived on 26 light themes. Depth is measured in L* because APCA
 is a text metric and reports ≈0 between panels that are visibly different.
 
-Graph roles split by kind (ADR-098): node and label ink alias text tiers and keep
-their text floors; tag **fills** use APCA's 35 Lc graphic band; the hover rim is
-a ΔL* pair against the fill (APCA understates a light rim on a saturated fill);
+Graph roles mirror Obsidian (ADR-098): node and label ink alias text tiers and
+keep their text floors; tag and attachment **fills** use APCA's 35 Lc graphic
+band; unresolved aliases `text.faint` and is composited at 50% over the canvas in
+the renderer; the hover ring aliases the focused ink and straddles the circle
+edge, so it is gated against the canvas (`graph.nodeFocused`);
 the 1px edge is a low-floor regression ratchet; the categorical `series-1…6`
 fills are solved to the same 55 Lc floor as the node ink.
 

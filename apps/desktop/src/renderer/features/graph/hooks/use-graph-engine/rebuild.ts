@@ -5,7 +5,7 @@
 import type { EngineContext, GraphEngineControls } from "./context";
 import { buildVisible } from "../../lib/filters";
 import { buildSubset, localSubset } from "../../lib/localGraph";
-import { buildColorArray, buildNodeTypes } from "../../lib/themeColors";
+import { buildColorArray } from "../../lib/themeColors";
 import {
   layoutKey,
   loadLayout,
@@ -148,7 +148,6 @@ export function initRebuild(ctx: EngineContext): void {
     renderer.setNodeSizeMult(c.nodeSizeMult ?? 1);
     renderer.setLineSizeMult(c.lineSizeMult ?? 1);
     const colorContext = buildColorContext(ctx);
-    renderer.setNodeTypes(buildNodeTypes(map, colorContext));
     renderer.setColors(buildColorArray(map, colorContext));
     renderer.setEdges(subset.edges, subset.edges.length / 2);
     // Static per-edge hierarchy flag: 1 when either endpoint is a folder, so

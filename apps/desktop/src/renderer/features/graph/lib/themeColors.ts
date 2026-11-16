@@ -1,12 +1,12 @@
 // Node/edge color derivation from the `--sat-*` theme tokens (ADR-031 §3
-// graph split, ADR-098 graph encoding). `readThemeColors` resolves CSS custom
-// properties once per theme change; `colorFor` maps a full-graph node to its
-// drawn RGB triple and `nodeTypeOf` maps it to its glyph.
+// graph split). `readThemeColors` resolves CSS custom properties once per
+// theme change; `colorFor` maps a full-graph node to its drawn RGB triple.
 //
-// A node's colour carries ink level, never type: notes/folders/attachments/
-// unresolved links share the gated `graph.node` role and are told apart by
-// shape in the shader. Tags keep the app's tag accent, so the graph and prose
-// agree on what a tag looks like.
+// Obsidian's `getFillColor()` carries type in the hue: node (muted ink), tag
+// (green), attachment (yellow), unresolved (faint at 50% over the canvas),
+// focused (text accent). Every type is a disc, so hue never competes with the
+// degree-based size. Graph colors resolve from tokens, so a theme swap repaints
+// the whole graph in the new palette.
 import type { GraphColorMode } from "../types";
 import type { GraphColorGroup } from "../types";
 import { evaluateColorGroups } from "./colorGroups";
@@ -14,22 +14,17 @@ import { segmentsOf } from "@workspace/ui";
 
 type Rgb = [number, number, number];
 
-/** Glyph enum uploaded to the renderer's `aType` attribute. */
-export const NODE_TYPE = {
-  note: 0,
-  folder: 1,
-  tag: 2,
-  attachment: 3,
-  unresolved: 4,
-} as const;
-
 export interface ThemeColors {
   note: Rgb;
-  tag: Rgb;
+  attachment: Rgb;
+  unresolved: Rgb;
   focused: Rgb;
+  tag: Rgb;
   series: Rgb[];
   edge: Rgb;
   label: string;
+  /** Canvas background as RGB, for the unresolved 50% composite. */
+  backgroundRgb: Rgb;
   /** True when that background is light; the graph spends less ink there. */
   light: boolean;
   hoverFill: Rgb;
@@ -38,8 +33,10 @@ export interface ThemeColors {
 
 export const FALLBACK_COLORS: ThemeColors = {
   note: [0.54, 0.56, 0.62],
-  tag: [1, 0.42, 0],
-  focused: [1, 0.42, 0],
+  attachment: [0.96, 0.62, 0.04],
+  unresolved: [0.39, 0.41, 0.46],
+  focused: [0.54, 0.56, 0.62],
+  tag: [0.13, 0.77, 0.37],
   series: [
     [0.22, 0.74, 0.97],
     [0.13, 0.83, 0.93],
@@ -50,9 +47,10 @@ export const FALLBACK_COLORS: ThemeColors = {
   ],
   edge: [0.45, 0.49, 0.58],
   label: "#f2f4f8",
+  backgroundRgb: [0.06, 0.08, 0.08],
   light: false,
   hoverFill: [1, 0.42, 0],
-  hoverRing: [0.96, 0.92, 0.9],
+  hoverRing: [0.58, 0.83, 1],
 };
 
 /** sRGB relative luminance (WCAG), from a 0..1 triple. */
@@ -61,6 +59,15 @@ function luminance(rgb: Rgb): number {
     c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
   );
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Standard over-compositing of `fg` at `alpha` on top of `bg`. */
+function mixRgb(fg: Rgb, bg: Rgb, alpha: number): Rgb {
+  return [
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha),
+  ];
 }
 
 export function readThemeColors(): ThemeColors {
@@ -95,8 +102,10 @@ export function readThemeColors(): ThemeColors {
   const backgroundRgb = resolve("--sat-graph-background", "#101514");
   const colors: ThemeColors = {
     note: resolve("--sat-graph-node", "#8a8f9e"),
-    tag: resolve("--sat-graph-tag", "#ff6a00"),
-    focused: resolve("--sat-graph-node-focused", "#ff6a00"),
+    attachment: resolve("--sat-graph-attachment", "#f59e0b"),
+    unresolved: resolve("--sat-graph-unresolved", "#636876"),
+    focused: resolve("--sat-graph-node-focused", "#8a8f9e"),
+    tag: resolve("--sat-graph-tag", "#22c55e"),
     series: [
       resolve("--sat-graph-series-1", "#38bdf8"),
       resolve("--sat-graph-series-2", "#22d3ee"),
@@ -107,9 +116,10 @@ export function readThemeColors(): ThemeColors {
     ],
     edge: resolve("--sat-graph-edge", "#737c94"),
     label: resolveCss("--sat-graph-label", "#f2f4f8"),
+    backgroundRgb,
     light: luminance(backgroundRgb) > 0.5,
     hoverFill: resolve("--sat-graph-hover-fill", "#ff6a00"),
-    hoverRing: resolve("--sat-graph-hover-ring", "#f4eae6"),
+    hoverRing: resolve("--sat-graph-hover-ring", "#94d5ff"),
   };
   probe.parentNode?.removeChild(probe);
   return colors;
@@ -141,28 +151,10 @@ function hashString(value: string): number {
 }
 
 /**
- * Glyph for a node. Priority matches `colorFor`: a tag is a tag before it is a
- * folder or an attachment, so colour and shape can never disagree.
+ * Draw the node in Obsidian's `getFillColor()` priority: focused path, explicit
+ * colour group, tag, unresolved, attachment, note fill. Type hues apply in every
+ * colour mode; only note-like nodes are bucketed by the categorical series.
  */
-export function nodeTypeOf(full: number, ctx: ColorContext): number {
-  if (ctx.isTag[full]) return NODE_TYPE.tag;
-  if (ctx.isUnresolved?.[full]) return NODE_TYPE.unresolved;
-  if (ctx.attach[full]) return NODE_TYPE.attachment;
-  if (ctx.isFolder[full]) return NODE_TYPE.folder;
-  return NODE_TYPE.note;
-}
-
-/** Glyph types for every node in a (subset) index map — one per drawn node. */
-export function buildNodeTypes(
-  map: number[],
-  ctx: ColorContext,
-): Float32Array {
-  const types = new Float32Array(map.length);
-  for (let i = 0; i < map.length; i++) types[i] = nodeTypeOf(map[i], ctx);
-  return types;
-}
-
-/** Drawn RGB triple for a full-graph node under the current color mode. */
 function colorFor(full: number, ctx: ColorContext): Rgb {
   const tc = ctx.colors;
   if (ctx.focusedPath && ctx.paths[full] === ctx.focusedPath) {
@@ -177,12 +169,15 @@ function colorFor(full: number, ctx: ColorContext): Rgb {
     );
     if (match) return match;
   }
-  // Type accents apply in every colour mode: a tag is the app's tag accent.
   if (ctx.isTag[full]) return tc.tag;
-  // A missing link or an attachment is a type, not a bucket. The glyph carries
-  // it, so the ink stays on the node role even in a categorical mode.
-  if (ctx.isUnresolved?.[full] || ctx.attach[full]) return tc.note;
-  // Folders are a bucket only where the mode groups by folder.
+  if (ctx.isUnresolved?.[full]) {
+    // `color-fill-unresolved` carries opacity 0.5; the colour buffer is
+    // RGB-only, so composite it over the canvas background here.
+    return mixRgb(tc.unresolved, tc.backgroundRgb, 0.5);
+  }
+  if (ctx.attach[full]) return tc.attachment;
+  // Folders have no Obsidian type; they take the note ink and are a bucket only
+  // in the folder colour mode.
   if (ctx.isFolder[full]) {
     return ctx.mode === "folder"
       ? tc.series[hashString(ctx.paths[full] ?? "") % tc.series.length]

@@ -292,29 +292,23 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
 }
 
 /* ── Palette motion (command palette + quick switcher) ─────────────────────── */
+/* Opacity only: a palette is typed into within 100ms of opening, and a
+   translate/scale entrance moves every row under the caret for that window. */
 @keyframes palette-in {
   from {
     opacity: 0;
-    transform: translateY(-8px);
-    scale: 0.985;
   }
   to {
     opacity: 1;
-    transform: translateY(0);
-    scale: 1;
   }
 }
 
 @keyframes palette-out {
   from {
     opacity: 1;
-    transform: translateY(0);
-    scale: 1;
   }
   to {
     opacity: 0;
-    transform: translateY(-4px);
-    scale: 0.99;
   }
 }
 
@@ -324,6 +318,15 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
 
 [data-palette][data-closed] {
   animation: palette-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+}
+
+/* The search modal renders its own DialogContent instead of PaletteShell;
+   pin its entrance to opacity for the same reason as the palette — a zooming
+   dialog moves every result row while the first keystrokes land. */
+[data-search-dialog][data-open],
+[data-search-dialog][data-closed] {
+  --tw-enter-scale: 1;
+  --tw-exit-scale: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -136,10 +136,12 @@ three-valued logic).
 **graph**: The note-link network; `basalt-graph` compute + WebGL2 renderer
 (ADR-014/044).
 
-**graph node type**: The glyph a graph node draws — note/tag (disc), folder
-(rounded square), attachment (diamond), unresolved (ring). Type is a silhouette,
-never a hue (ADR-098); `nodeTypeOf` is the single priority shared by colour and
-shape.
+**graph node type**: The fill a graph node draws — note (`graph.node` muted
+ink), tag (`graph.tag` green), attachment (`graph.attachment` yellow), unresolved
+(`graph.unresolved` faint, composited at 50% over the canvas), focused
+(`graph.node-focused` text accent). Every type is a disc, and the priority is
+Obsidian's `getFillColor()`. _Avoid_: glyph, silhouette (type is a hue here, not
+a shape).
 
 **graph series**: The six derived categorical hues (`graph.series-1…6`) used by
 the tag/folder/cluster colour modes, all solved to one APCA floor. _Avoid_:

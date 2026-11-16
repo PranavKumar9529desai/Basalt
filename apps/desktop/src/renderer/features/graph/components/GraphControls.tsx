@@ -1,4 +1,4 @@
-import type { FC, ReactElement } from "react";
+import type { FC } from "react";
 import { IconPlus, IconTrash, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -20,48 +20,6 @@ const COLOR_MODES: { label: string; value: GraphColorMode }[] = [
   { label: "Tag", value: "tag" },
   { label: "Folder", value: "folder" },
   { label: "Cluster", value: "cluster" },
-];
-
-// Type is carried by silhouette, so the monochrome graph states its grammar.
-// Geometry mirrors FRAG_POINTS: disc r, square half-extent 0.70r, diamond
-// half-diagonal 0.94r, ring centreline 0.82r with a 0.24r stroke.
-const LEGEND: { label: string; tone: string; glyph: ReactElement }[] = [
-  {
-    label: "Note",
-    tone: "text-[var(--sat-graph-node)]",
-    glyph: <circle cx="5" cy="5" r="4" fill="currentColor" />,
-  },
-  {
-    label: "Tag",
-    tone: "text-[var(--sat-graph-tag)]",
-    glyph: <circle cx="5" cy="5" r="4" fill="currentColor" />,
-  },
-  {
-    label: "Folder",
-    tone: "text-[var(--sat-graph-node)]",
-    glyph: (
-      <rect x="2.2" y="2.2" width="5.6" height="5.6" rx="0.5" fill="currentColor" />
-    ),
-  },
-  {
-    label: "Attachment",
-    tone: "text-[var(--sat-graph-node)]",
-    glyph: <path d="M5 1.24 8.76 5 5 8.76 1.24 5Z" fill="currentColor" />,
-  },
-  {
-    label: "Unresolved",
-    tone: "text-[var(--sat-graph-node)]",
-    glyph: (
-      <circle
-        cx="5"
-        cy="5"
-        r="3.28"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="0.96"
-      />
-    ),
-  },
 ];
 
 function ToggleRow({
@@ -404,20 +362,6 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                 </Select.Positioner>
               </Select.Portal>
             </Select.Root>
-            <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 sat-type-compact text-[var(--sat-text-muted)]">
-              {LEGEND.map((item) => (
-                <span key={item.label} className="flex items-center gap-1.5">
-                  <svg
-                    viewBox="0 0 10 10"
-                    className={`size-2.5 shrink-0 ${item.tone}`}
-                    aria-hidden
-                  >
-                    {item.glyph}
-                  </svg>
-                  {item.label}
-                </span>
-              ))}
-            </div>
             <div className="mt-2 border-t border-[var(--sat-layout-border)] pt-1">
               {colorGroups.map((g) => (
                 <ColorGroupRow

@@ -45,10 +45,10 @@ flowchart TD
      ```
    - 🚫 **NEVER** leave `uPositionsW = 0`. Division by zero in GLSL (`id % 0`) corrupts node rendering across all drivers.
 
-2. **Colors, Glyphs & CSS Custom Properties**:
+2. **Colors & CSS Custom Properties**:
    - WebGL uniforms expect raw floating-point RGB triples `[r, g, b]` in `0.0..1.0`.
    - `themeColors.ts` resolves CSS tokens via computed styles with guaranteed hex fallbacks (`#8a8f9e` for nodes, `#737c94` for edges).
-   - Type is encoded by **silhouette, not hue** (ADR-098): `nodeTypeOf`/`buildNodeTypes` upload a glyph enum through `aType`; the point shader draws disc (note/tag), rounded square (folder), diamond (attachment), and ring (unresolved). Node size stays degree-only, so a glyph never competes with the importance encoding.
+   - Type rides the hue, exactly as Obsidian's `getFillColor()`: note `graph.node`, tag `graph.tag`, attachment `graph.attachment`, unresolved `graph.unresolved` composited at 50% over the canvas (`color-fill-unresolved` opacity), focused `graph.node-focused`. Every type is a disc, so hue never competes with degree-based size. Type hues apply in every colour mode; only note-like nodes are bucketed by the categorical series.
    - 🚫 **NEVER** feed `color-mix(... var(...))` through the Canvas 2D label path. The resolver rejects `var()` in `fillStyle`, which paints black (`#000000`). Graph ink tokens are plain hex by construction — `graph.edge` and `graph.series-*` are derived per theme in `packages/theme/palette/derive.ts`.
 
 ---
@@ -58,11 +58,11 @@ flowchart TD
 | Property | Formula / Value | Source in Code |
 |---|---|---|
 | **Node Radius** | $\text{clamp}(3\sqrt{\text{weight}+1}, 8, 30) \times \text{mult}$ | `nodeScale.ts` & `shaders.ts` |
-| **Node Zoom Scale** | $0.5 \cdot c \cdot \sqrt{\text{scale}}$ radius (diameter $c\sqrt{\text{scale}}$, floor $0.75\text{px}$) | `shaders.ts` `NODE_PSIZE` (Obsidian `circle.scale = c/100 · nodeScale`, `nodeScale = 1/√scale`) |
-| **Edge Width** | $\max(1.0, \text{clamp}(0.75 + 0.25 \times \text{weight}, 0.75, 1.8) \times \text{mult} \times \text{dpr})$ — no zoom culling or thinning | `shaders.ts` (Obsidian keeps every link at `lineSizeMult` px) |
+| **Node Zoom Scale** | drawn diameter $= 2 c \sqrt{\text{scale}} \times \text{mult}$, floor $0.75\text{px}$ | `shaders.ts` `NODE_PSIZE` (Obsidian `circle.scale = c/100 · nodeScale`, `nodeScale = 1/√scale`) |
+| **Edge Width** | $\max(0.5, \text{lineSizeMult})$ CSS px — weight never changes thickness | `shaders.ts` `VERT_EDGE` / `VERT_EDGE_TEX` (Obsidian keeps every link at `lineSizeMult` px) |
 | **Non-hovered Fade Floor** | $a \times 0.20$ | `shaders.ts` `FRAG_POINTS` (Obsidian $e=0.20$) |
-| **Node Glyphs** | disc (note, tag) · rounded square (folder, $h = 0.70r$) · diamond (attachment, $|x|+|y| \le 0.94r$) · ring (unresolved, outer $0.94r$, stroke $0.24r$) | `shaders.ts` `FRAG_POINTS` (ADR-098) |
-| **Hover Rim** | 2 device-px band hugging the glyph SDF, $\text{mix}(\text{uAccent}, \text{uRing}, \text{rim})$; the unresolved ring keeps a solid accent stroke | `shaders.ts` `FRAG_POINTS` |
+| **Node Fills** | note `graph.node` · tag `graph.tag` · attachment `graph.attachment` · unresolved `graph.unresolved` at 50% over the canvas · focused `graph.node-focused` | `themeColors.ts` `colorFor` (Obsidian `getFillColor`) |
+| **Hover Ring** | fill = interactive accent; ring $E = \max(1, \sqrt{\text{scale}})$ CSS px centred on the circle edge, so half the band lies on the canvas | `shaders.ts` `VERT_SCENE`/`FRAG_POINTS` (Obsidian `lineStyle(E)` at $c + E/2$) |
 | **Label Size** | $\text{fontSize} = (14 + c/4)\sqrt{\text{scale}}$, pinned to screen size while hovered and zoomed out | `labels.ts` (Obsidian `getTextStyle` + `a.scale = 1/√scale`) |
 | **Label Offset** | $y = \text{nodeY} + (c + 5)\sqrt{\text{scale}} + (\text{isHovered} \,?\, 15 : 0)$ | `labels.ts` (Obsidian `(c + 5)·f`) |
 | **Arrow Fade** | $\alpha = \text{clamp}(2(\text{scale} - 0.3), 0, 1)$ — arrows only | `render.ts` (Obsidian ramps `arrow.alpha`, never `line.alpha`) |

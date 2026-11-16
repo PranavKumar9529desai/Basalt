@@ -75,12 +75,14 @@
   "graph": {
     "background": "{editor.background}",
     "node": "{text.muted}",
-    "nodeFocused": "{accent.fill}",
-    "tag": "{accent.fill}",
+    "nodeFocused": "{accent.primary}",
+    "tag": "{accent.green}",
+    "attachment": "{accent.yellow}",
+    "unresolved": "{text.faint}",
     "edge": "{text.faint}",
     "label": "{text.primary}",
     "hoverFill": "{accent.fill}",
-    "hoverRing": "{text.primary}",
+    "hoverRing": "{accent.primary}",
     "series": {
       "1": "{accent.blue}",
       "2": "{accent.cyan}",
@@ -137,7 +139,7 @@
   },
   "motion": {
     "fast": "140ms",
-    "moderate": "300ms",
+    "swing": "cubic-bezier(0, 0.55, 0.45, 1)",
     "easeSmooth": "cubic-bezier(0.45, 0.05, 0.55, 0.95)"
   },
   "focus": {
@@ -189,67 +191,67 @@
   },
   "callout": {
     "note": {
-      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
       "border": "{accent.blue}",
       "icon": "{accent.blue}"
     },
     "abstract": {
-      "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background))",
       "border": "{accent.cyan}",
       "icon": "{accent.cyan}"
     },
     "info": {
-      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
       "border": "{state.info}",
       "icon": "{state.info}"
     },
     "todo": {
-      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
       "border": "{accent.blue}",
       "icon": "{accent.blue}"
     },
     "tip": {
-      "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background))",
       "border": "{accent.cyan}",
       "icon": "{accent.cyan}"
     },
     "success": {
-      "bg": "color-mix(in srgb, var(--sat-state-success) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-state-success) 10%, var(--sat-editor-background))",
       "border": "{state.success}",
       "icon": "{state.success}"
     },
     "question": {
-      "bg": "color-mix(in srgb, var(--sat-accent-yellow) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-yellow) 10%, var(--sat-editor-background))",
       "border": "{accent.yellow}",
       "icon": "{accent.yellow}"
     },
     "warning": {
-      "bg": "color-mix(in srgb, var(--sat-state-warning) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-state-warning) 10%, var(--sat-editor-background))",
       "border": "{state.warning}",
       "icon": "{state.warning}"
     },
     "failure": {
-      "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background))",
       "border": "{state.danger}",
       "icon": "{state.danger}"
     },
     "danger": {
-      "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background))",
       "border": "{state.danger}",
       "icon": "{state.danger}"
     },
     "bug": {
-      "bg": "color-mix(in srgb, var(--sat-accent-red) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-red) 10%, var(--sat-editor-background))",
       "border": "{accent.red}",
       "icon": "{accent.red}"
     },
     "example": {
-      "bg": "color-mix(in srgb, var(--sat-accent-purple) 10%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-accent-purple) 10%, var(--sat-editor-background))",
       "border": "{accent.purple}",
       "icon": "{accent.purple}"
     },
     "quote": {
-      "bg": "color-mix(in srgb, var(--sat-text-muted) 8%, transparent)",
+      "bg": "color-mix(in srgb, var(--sat-text-muted) 8%, var(--sat-editor-background))",
       "border": "{text.muted}",
       "icon": "{text.muted}"
     }

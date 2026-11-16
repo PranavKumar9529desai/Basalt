@@ -49,12 +49,12 @@ uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uNodeSizeMult;
 uniform float uMaxPointCss;
+uniform float uHasHover;
 layout(location = 3) in float aSize;
-layout(location = 4) in float aType;
 out vec3 vColor;
-flat out float vType;
 out float vFlag;
 out float vSize;
+out float vRing;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -68,11 +68,17 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   float psize = min(${NODE_PSIZE}, uMaxPointCss);
-  gl_PointSize = psize * uDpr;
+  // Obsidian strokes the highlighted node's ring centred on the circle edge
+  // (radius c + E/2), so half of it sits on the canvas. Grow the sprite by the
+  // ring width for the hovered node only, and let the fragment place the band.
+  float ring = uHasHover > 0.5 && aFlag > 0.5 && aFlag < 1.5
+    ? max(1.0, sqrt(uScale))
+    : 0.0;
+  gl_PointSize = (psize + ring) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
-  vType = aType;
   vSize = psize;
+  vRing = ring;
 }`;
 
 export const FRAG_POINTS = `#version 300 es
@@ -80,57 +86,42 @@ precision highp float;
 in vec3 vColor;
 in float vFlag;
 in float vSize;
-flat in float vType;
+in float vRing;
 uniform float uDpr;
 uniform float uHasHover;
 uniform vec3 uAccent;
 uniform vec3 uRing;
 out vec4 frag;
 
-// Glyph SDFs in device px (negative inside). The enum matches NODE_TYPE:
-// 0 note / 2 tag = disc, 1 folder = rounded square, 3 attachment = diamond,
-// 4 unresolved = ring. Every non-disc glyph fits inside the point sprite, so
-// node size stays degree-only and the GPU pick radius needs no change.
 void main() {
+  // Analytic fills in device px. Obsidian draws a tessellated Pixi circle, so
+  // its glyph stays round at any zoom; a point sprite cannot (a 64px texture
+  // minified to 3 px only samples the core, and a sub-texel rim is no rim at
+  // all). Geometry is rebuilt per fragment instead: distance is device px and
+  // rPx follows the zoom-driven point size.
+  float pointDev = vSize * uDpr + vRing * uDpr;
+  float dist = length(gl_PointCoord - vec2(0.5)) * pointDev;
   float rPx = max(vSize * uDpr * 0.5, 0.5);
-  vec2 p = (gl_PointCoord - vec2(0.5)) * vSize * uDpr;
-  float sdf;
-  if (vType > 0.5 && vType < 1.5) {
-    // Folder: container. Half-extent 0.70·r keeps the corners inside the
-    // sprite (a full-area square would be clipped at 0.707·r).
-    float h = rPx * 0.70;
-    float corner = h * 0.18;
-    vec2 q = abs(p) - (h - corner);
-    sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
-  } else if (vType > 2.5 && vType < 3.5) {
-    // Attachment: file/asset diamond, same area as the folder square.
-    sdf = abs(p.x) + abs(p.y) - rPx * 0.94;
-  } else if (vType > 3.5) {
-    // Unresolved link: hollow ring. Ink area, not a dimmed hue, carries the
-    // de-emphasis, so the stroke stays at the gated node colour.
-    sdf = abs(length(p) - rPx * 0.82) - rPx * 0.12;
-  } else {
-    // Note/tag: the analytic disc this shader has always drawn.
-    sdf = length(p) - rPx;
-  }
-  float a = clamp(0.5 - sdf, 0.0, 1.0);
+  float fillA = clamp(rPx - dist + 0.5, 0.0, 1.0);
+  // The highlighted node's ring is centred on the circle edge (Obsidian:
+  // lineStyle(E) at radius c + E/2), so half of the band covers the fill and
+  // half the canvas. E is max(1, sqrt(scale)) CSS px.
+  float ringHalf = vRing * uDpr * 0.5;
+  float ringA = vRing > 0.0
+    ? clamp(ringHalf - abs(dist - rPx) + 0.5, 0.0, 1.0)
+    : 0.0;
+  float a = max(fillA, ringA);
   if (a <= 0.0) discard;
-  // Hover rim: a ~2 device-px band hugging the glyph boundary. The ring is
-  // exempt: its stroke is thinner than the band, so a rim would paint the
-  // whole ring in the canvas colour and erase it.
-  float rim = vType > 3.5 ? 0.0 : 1.0 - smoothstep(0.0, 2.0, -sdf);
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
-      // Unrelated nodes recede smoothly to Obsidian's e=0.2 fade floor
+      // Unrelated nodes recede to Obsidian's e=0.2 fade floor.
       a *= 0.20;
     } else if (vFlag < 1.5) {
-      // Hovered node: accent fill + bright rim, silhouette preserved.
-      col = mix(uAccent, uRing, rim);
-    } else {
-      // Connected neighbors: brightened with accent hue
-      col = mix(vColor, uAccent, 0.45);
+      // Highlighted node: interactive-accent fill, focused ink ring.
+      col = mix(uAccent, uRing, ringA);
     }
+    // Neighbours keep their own fill; Obsidian only lifts the incident edges.
   }
   frag = vec4(col * a, a);
 }`;
@@ -744,22 +735,25 @@ uniform vec2 uOffset;
 uniform float uDpr;
 uniform float uNodeSizeMult;
 uniform float uMaxPointCss;
+uniform float uHasHover;
 layout(location = 3) in float aSize;
-layout(location = 4) in float aType;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 out vec3 vColor;
-flat out float vType;
 out float vFlag;
 out float vSize;
+out float vRing;
 void main() {
   ${NODE_TO_CLIP}
   float psize = min(${NODE_PSIZE}, uMaxPointCss);
-  gl_PointSize = psize * uDpr;
+  float ring = uHasHover > 0.5 && aFlag > 0.5 && aFlag < 1.5
+    ? max(1.0, sqrt(uScale))
+    : 0.0;
+  gl_PointSize = (psize + ring) * uDpr;
   vColor = aColor;
   vFlag = aFlag;
-  vType = aType;
   vSize = psize;
+  vRing = ring;
 }`;
 
 export const VERT_PICK_TEX = `#version 300 es

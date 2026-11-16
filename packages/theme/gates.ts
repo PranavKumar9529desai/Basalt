@@ -103,13 +103,19 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
     minimum: 30,
     preferred: 60,
   })),
-  // Graph ink. Node/label ink aliases text roles and keeps their floors; tag
-  // and hover fills are large non-text graphics, so they use APCA's 35 Lc
-  // graphic band (stricter than the 30 state-badge floor). Edges are 1px
-  // lines, gated only as a regression ratchet against the ink they replace.
+  // Graph ink follows Obsidian's role mapping: node/label ink aliases text
+  // roles and keeps their floors; tag and attachment fills are large non-text
+  // graphics, so they use APCA's 35 Lc graphic band (stricter than the 30
+  // state-badge floor). Unresolved links paint text.faint at 50% over the
+  // canvas, so the raw token is gated at the faint floor and the deliberate
+  // half-alpha lives in the renderer. Edges are 1px lines, gated only as a
+  // regression ratchet against the ink they replace.
   { id: "graph.node/editor.background", fg: "graph.node", bg: "editor.background", minimum: 55, preferred: 70 },
+  { id: "graph.nodeFocused/editor.background", fg: "graph.nodeFocused", bg: "editor.background", minimum: 55, preferred: 75 },
   { id: "graph.label/editor.background", fg: "graph.label", bg: "editor.background", minimum: 75, preferred: 90 },
   { id: "graph.tag/editor.background", fg: "graph.tag", bg: "editor.background", minimum: 35, preferred: 45 },
+  { id: "graph.attachment/editor.background", fg: "graph.attachment", bg: "editor.background", minimum: 35, preferred: 45 },
+  { id: "graph.unresolved/editor.background", fg: "graph.unresolved", bg: "editor.background", minimum: 30, preferred: 45 },
   { id: "graph.edge/editor.background", fg: "graph.edge", bg: "editor.background", minimum: 18, preferred: 25 },
   ...GRAPH_SERIES.map((fg) => ({
     id: `${fg}/editor.background`,
@@ -121,10 +127,6 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
 ];
 
 export const DEPTH_PAIRS: DepthPair[] = [
-  // The hovered glyph is accent-filled with a rim; the rim must separate from
-  // that fill by luminance or the ring is invisible. APCA understates a light
-  // rim on a saturated fill, so this is a ΔL* pair, not a contrast pair.
-  { id: "graph.hoverRing-graph.hoverFill", raised: "graph.hoverRing", base: "graph.hoverFill", minimum: 20 },
   { id: "surface.2-surface.1", raised: "surface.2", base: "surface.1", minimum: 2.5 },
   { id: "surface.3-surface.2", raised: "surface.3", base: "surface.2", minimum: 2.0 },
   { id: "popoverBg-surface.2", raised: "editor.popoverBg", base: "surface.2", minimum: 2.0 },

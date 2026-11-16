@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildColorArray,
-  buildNodeTypes,
   FALLBACK_COLORS,
-  NODE_TYPE,
-  nodeTypeOf,
   readThemeColors,
   type ColorContext,
 } from "./themeColors";
@@ -23,6 +20,23 @@ function context(overrides: Partial<ColorContext> = {}): ColorContext {
     tags: [[]],
     ...overrides,
   };
+}
+
+function expectRgb(actual: Float32Array, expected: [number, number, number]) {
+  expect(actual[0]).toBeCloseTo(expected[0], 5);
+  expect(actual[1]).toBeCloseTo(expected[1], 5);
+  expect(actual[2]).toBeCloseTo(expected[2], 5);
+}
+
+/** The renderer composites `color-fill-unresolved`'s 0.5 opacity over the canvas. */
+function compositedUnresolved(): [number, number, number] {
+  const fg = FALLBACK_COLORS.unresolved;
+  const bg = FALLBACK_COLORS.backgroundRgb;
+  return [0, 1, 2].map((i) => fg[i] * 0.5 + bg[i] * 0.5) as [
+    number,
+    number,
+    number,
+  ];
 }
 
 describe("themeColors resolution", () => {
@@ -77,78 +91,65 @@ describe("themeColors resolution", () => {
   });
 });
 
-describe("graph encoding", () => {
-  it("assigns one glyph per node with tag winning every tie", () => {
-    const ctx = context({
-      isTag: [true],
-      isFolder: [true],
-      isUnresolved: [true],
-      attach: [true],
-    });
-    expect(nodeTypeOf(0, ctx)).toBe(NODE_TYPE.tag);
-    expect(nodeTypeOf(0, context({ isFolder: [true], isUnresolved: [true] }))).toBe(
-      NODE_TYPE.unresolved,
+describe("Obsidian fill priority", () => {
+  it("paints type hues: tag, unresolved at half alpha, attachment", () => {
+    expectRgb(buildColorArray([0], context({ isTag: [true] })), FALLBACK_COLORS.tag);
+    expectRgb(
+      buildColorArray([0], context({ isUnresolved: [true] })),
+      compositedUnresolved(),
     );
-    expect(nodeTypeOf(0, context({ isFolder: [true], attach: [true] }))).toBe(
-      NODE_TYPE.attachment,
+    expectRgb(
+      buildColorArray([0], context({ attach: [true] })),
+      FALLBACK_COLORS.attachment,
     );
-    expect(nodeTypeOf(0, context({ isFolder: [true] }))).toBe(NODE_TYPE.folder);
-    expect(nodeTypeOf(0, context())).toBe(NODE_TYPE.note);
   });
 
-  it("maps types for the drawn subset in order", () => {
-    const types = buildNodeTypes([0, 1, 2], {
-      ...context(),
-      isTag: [false, true, false],
-      isFolder: [false, false, true],
-    });
-    expect([...types]).toEqual([NODE_TYPE.note, NODE_TYPE.tag, NODE_TYPE.folder]);
+  it("orders tag over unresolved over attachment", () => {
+    expectRgb(
+      buildColorArray(
+        [0],
+        context({ isTag: [true], isUnresolved: [true], attach: [true] }),
+      ),
+      FALLBACK_COLORS.tag,
+    );
+    expectRgb(
+      buildColorArray([0], context({ isUnresolved: [true], attach: [true] })),
+      compositedUnresolved(),
+    );
   });
 
-  it("keeps non-tag glyphs on the node ink in single mode", () => {
-    for (const flags of [
-      {},
-      { isFolder: [true] },
-      { attach: [true] },
-      { isUnresolved: [true] },
-    ]) {
-      const color = buildColorArray([0], context(flags));
-      expect(color[0]).toBeCloseTo(FALLBACK_COLORS.note[0], 5);
-      expect(color[1]).toBeCloseTo(FALLBACK_COLORS.note[1], 5);
-      expect(color[2]).toBeCloseTo(FALLBACK_COLORS.note[2], 5);
-    }
-  });
-
-  it("keeps unresolved and attachment glyphs on node ink in categorical modes", () => {
+  it("keeps type hues in categorical modes; only note-like nodes are bucketed", () => {
     for (const mode of ["tag", "folder", "cluster"] as const) {
-      for (const flags of [{ isUnresolved: [true] }, { attach: [true] }]) {
-        const color = buildColorArray([0], {
-          ...context(flags),
-          mode,
-          cluster: new Uint32Array([1]),
-          clusterCount: 2,
-          tags: [["work"]],
-        });
-        expect(color[0]).toBeCloseTo(FALLBACK_COLORS.note[0], 5);
-        expect(color[1]).toBeCloseTo(FALLBACK_COLORS.note[1], 5);
-        expect(color[2]).toBeCloseTo(FALLBACK_COLORS.note[2], 5);
-      }
-    }
-  });
-
-  it("keeps folders on node ink outside folder mode", () => {
-    for (const mode of ["tag", "cluster"] as const) {
-      const color = buildColorArray([0], {
-        ...context({ isFolder: [true] }),
+      const shared = {
         mode,
         cluster: new Uint32Array([1]),
         clusterCount: 2,
         tags: [["work"]],
-      });
-      expect(color[0]).toBeCloseTo(FALLBACK_COLORS.note[0], 5);
-      expect(color[1]).toBeCloseTo(FALLBACK_COLORS.note[1], 5);
-      expect(color[2]).toBeCloseTo(FALLBACK_COLORS.note[2], 5);
+      };
+      expectRgb(
+        buildColorArray([0], { ...context(shared), isTag: [true] }),
+        FALLBACK_COLORS.tag,
+      );
+      expectRgb(
+        buildColorArray([0], { ...context(shared), attach: [true] }),
+        FALLBACK_COLORS.attachment,
+      );
     }
+  });
+
+  it("keeps folders on node ink outside folder mode and buckets them inside it", () => {
+    expectRgb(
+      buildColorArray([0], { ...context(), isFolder: [true], mode: "cluster", clusterCount: 2 }),
+      FALLBACK_COLORS.note,
+    );
+    const bucketed = buildColorArray([0], { ...context(), isFolder: [true], mode: "folder" });
+    const onSeries = FALLBACK_COLORS.series.some(
+      ([r, g, b]) =>
+        Math.abs(r - bucketed[0]) < 1e-5 &&
+        Math.abs(g - bucketed[1]) < 1e-5 &&
+        Math.abs(b - bucketed[2]) < 1e-5,
+    );
+    expect(onSeries).toBe(true);
   });
 
   it("buckets a tagged note onto the series in tag mode", () => {
@@ -165,18 +166,18 @@ describe("graph encoding", () => {
     expect(onSeries).toBe(true);
   });
 
-  it("uses the tag accent and the categorical series where colour carries identity", () => {
-    const tag = buildColorArray([0], context({ isTag: [true] }));
-    expect(tag[0]).toBeCloseTo(FALLBACK_COLORS.tag[0], 5);
-    expect(tag[1]).toBeCloseTo(FALLBACK_COLORS.tag[1], 5);
-    expect(tag[2]).toBeCloseTo(FALLBACK_COLORS.tag[2], 5);
-
-    const cluster = buildColorArray([0], {
-      ...context({ cluster: new Uint32Array([1]), clusterCount: 2 }),
-      mode: "cluster",
+  it("lets a colour group override type, and the focused path override the group", () => {
+    const grouped = context({
+      colorGroups: [{ id: "g", query: "path:note", color: "#123456" }],
     });
-    expect(cluster[0]).toBeCloseTo(FALLBACK_COLORS.series[1][0], 5);
-    expect(cluster[1]).toBeCloseTo(FALLBACK_COLORS.series[1][1], 5);
-    expect(cluster[2]).toBeCloseTo(FALLBACK_COLORS.series[1][2], 5);
+    const color = buildColorArray([0], grouped);
+    expect(color[0]).toBeCloseTo(0x12 / 255, 5);
+    expect(color[1]).toBeCloseTo(0x34 / 255, 5);
+    expect(color[2]).toBeCloseTo(0x56 / 255, 5);
+
+    expectRgb(
+      buildColorArray([0], { ...grouped, focusedPath: "note.md" }),
+      FALLBACK_COLORS.focused,
+    );
   });
 });
