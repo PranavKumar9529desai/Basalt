@@ -14,7 +14,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useVaultSwitcher } from "../features/vault";
 import { useVaultUiStore } from "../shared";
 import { switchVaultOrchestrated } from "../shared/session";
@@ -28,6 +28,7 @@ import { switchVaultOrchestrated } from "../shared/session";
 export function VaultProfile() {
   const vaultPath = useVaultUiStore((s) => s.vaultPath);
   const [open, setOpen] = useState(false);
+  const footerRef = useRef<HTMLDivElement>(null);
   const { vaults, isSwitching, switchVault } = useVaultSwitcher(
     open,
     switchVaultOrchestrated,
@@ -39,6 +40,7 @@ export function VaultProfile() {
 
   return (
     <div
+      ref={footerRef}
       data-vault-profile=""
       className="flex h-10 shrink-0 items-center justify-between gap-1 border-t border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)] px-2"
     >
@@ -65,7 +67,13 @@ export function VaultProfile() {
             <span className="sat-type-compact">{vaultPath}</span>
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent side="top" align="start" className="w-56">
+        <DropdownMenuContent
+          anchor={footerRef.current}
+          side="right"
+          align="end"
+          sideOffset={6}
+          className="w-56"
+        >
           {current ? (
             <DropdownMenuItem
               onSelect={() => setOpen(false)}
