@@ -10,7 +10,19 @@ export type EventTopic =
   | "vault:stage"
   | "vault:indexing-progress"
   | "vault:indexing-complete"
+  | "vault:data-changed"
   | "app:focus";
+
+/** Closed set of vault-derived read groups (ADR-107). */
+export type VaultDataFamily = "tree" | "tags" | "links" | "assets";
+
+/** One drained mutation batch from the host change journal (ADR-107). */
+export interface DataChangedEvent {
+  generation: number;
+  revision: number;
+  families: VaultDataFamily[];
+  paths: string[];
+}
 
 export interface BatchedFileChangeEvent {
   changes: FileChangeEvent[];
@@ -25,6 +37,7 @@ export type EventPayloadMap = {
   "vault:stage": BootStageEvent;
   "vault:indexing-progress": IndexingProgressPayload;
   "vault:indexing-complete": IndexingCompletePayload;
+  "vault:data-changed": DataChangedEvent;
   "app:focus": void;
 };
 

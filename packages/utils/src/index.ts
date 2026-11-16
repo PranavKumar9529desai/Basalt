@@ -70,3 +70,12 @@ export {
   CancellationTokenSource,
   type CancellationToken,
 } from "./cancellation";
+
+export { RevisionStore } from "./revision";
+
+export {
+  ConvergingQueries,
+  type ConvergingFetchArgs,
+  type ConvergingQueriesOptions,
+  type ConvergingResult,
+} from "./converging";

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppEventBridge } from "./AppEventBridge";
 import type { BatchedFileChangeEvent } from "./types";
+import { vaultRevisionHub } from "../vault-state";
 
 let capturedListeners: Record<string, (payload: unknown) => void> = {};
 vi.mock("@workspace/platform", () => ({
@@ -170,6 +171,22 @@ describe("AppEventBridge", () => {
       },
     ]);
     expect(batch!.paths.has("notes/win.md")).toBe(true);
+  });
+
+  it("advances the vault family revision on a data-changed batch", async () => {
+    await bridge.init("/my-vault");
+    vaultRevisionHub.reset();
+    const before = vaultRevisionHub.revision("tags");
+
+    capturedListeners["vault://data-changed"]({
+      generation: 1,
+      revision: 1,
+      families: ["tags"],
+      paths: ["notes/a.md"],
+    });
+
+    expect(vaultRevisionHub.revision("tags")).toBe(before + 1);
+    expect(vaultRevisionHub.revision("assets")).toBe(before);
   });
 
   it("clears pending changes when session switches", () => {

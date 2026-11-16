@@ -1,5 +1,6 @@
 import { useSearchStore } from "../../features/search";
 import { TagsView as TagsList } from "../../features/vault";
+import { useVaultFamilyRevision } from "../../shared/vault-state";
 import { NoteProperties } from "./NoteProperties";
 
 /**
@@ -9,10 +10,14 @@ import { NoteProperties } from "./NoteProperties";
  */
 export function TagsView() {
   const openSearchWithQuery = useSearchStore((s) => s.openSearchWithQuery);
+  const tagsRevision = useVaultFamilyRevision("tags");
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1">
-        <TagsList onOpenTag={(tag) => void openSearchWithQuery(`tag:${tag}`)} />
+        <TagsList
+          revision={tagsRevision}
+          onOpenTag={(tag) => void openSearchWithQuery(`tag:${tag}`)}
+        />
       </div>
       <NoteProperties />
     </div>

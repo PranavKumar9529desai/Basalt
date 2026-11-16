@@ -62,6 +62,8 @@ pub struct VaultSession {
     pub content_search: CancelSeq,
     pub unlinked_search: CancelSeq,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
+    /// Absolute revision for `vault://data-changed` (ADR-107).
+    pub data_revision: Arc<AtomicU64>,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Arc<[u8]>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
@@ -84,6 +86,7 @@ impl VaultSession {
             content_search: CancelSeq::default(),
             unlinked_search: CancelSeq::default(),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
+            data_revision: Arc::new(AtomicU64::new(0)),
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
             body_cache: moka::sync::Cache::builder()

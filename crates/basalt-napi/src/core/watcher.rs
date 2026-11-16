@@ -80,6 +80,8 @@ struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
     app_handle: crate::host::AppHandle,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
+    data_revision: Arc<std::sync::atomic::AtomicU64>,
+    token: basalt_types::GenerationToken,
 }
 
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
@@ -270,6 +272,29 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         }
     }
 
+    if has_notes || has_assets {
+        let mut families = Vec::new();
+        if has_notes {
+            families.push(crate::core::change::DataFamily::Tags);
+            families.push(crate::core::change::DataFamily::Links);
+        }
+        if has_assets {
+            families.push(crate::core::change::DataFamily::Assets);
+        }
+        if classified.needs_tree_refresh {
+            families.push(crate::core::change::DataFamily::Tree);
+        }
+        let mut paths: Vec<String> = prepared_notes.iter().map(|n| n.path.clone()).collect();
+        paths.extend(classified.removals.iter().cloned());
+        crate::core::change::emit_data_changed(
+            &ctx.app_handle,
+            &ctx.token,
+            crate::core::change::next_revision(&ctx.data_revision),
+            &families,
+            &paths,
+        );
+    }
+
     if !classified.file_change_events.is_empty() {
         let _ = ctx.app_handle.emit(
             "vault://batch-file-changed",
@@ -323,6 +348,8 @@ pub fn start_watcher_for_session(
         ),
         app_handle: app.clone(),
         plugins_slot: Arc::clone(&state.plugins),
+        data_revision: Arc::clone(&session.data_revision),
+        token: session_token.clone(),
     };
 
     let watcher = VaultWatcher::watch(
@@ -487,6 +514,8 @@ mod tests {
             ),
             app_handle: crate::host::AppHandle::default(),
             plugins_slot: Arc::clone(&state.plugins),
+            data_revision: Arc::clone(&session.data_revision),
+            token: session.token.clone(),
         };
 
         // `apply_watcher_batch` dispatches plugin events on a blocking task,

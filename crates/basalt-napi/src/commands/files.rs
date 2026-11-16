@@ -13,6 +13,7 @@ use crate::error::{AppError, AppResult};
 use super::common::{
     canonical_vault_path, index_upsert, register_self_write, register_self_writes, relative_vault_path, resolve_md_path,
 };
+use crate::core::change::{emit_data_changed, next_revision, DataFamily};
 use basalt_vault::linter::{lint_note, LintOptions};
 
 /// Read a markdown file from disk synchronously. Fast-path: canonicalizing and
@@ -151,6 +152,15 @@ pub(crate) fn write_note(
     index_upsert(state, &relative_path, &written);
     if let Some(meta) = saved_meta {
         state.sync_note_to_db(&relative_path, &abs, &meta);
+    }
+    if let Some(app) = state.app_handle.read().clone() {
+        emit_data_changed(
+            &app,
+            &session.token,
+            next_revision(&session.data_revision),
+            &[DataFamily::Tags, DataFamily::Links],
+            std::slice::from_ref(&relative_path),
+        );
     }
     session.cache_note(relative_path, written.as_ref());
 

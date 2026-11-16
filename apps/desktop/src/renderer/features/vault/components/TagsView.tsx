@@ -42,6 +42,8 @@ import { cn } from "@workspace/ui/lib/utils";
 interface TagsViewProps {
   /** Click a tag — opens search with `tag:<tag>`. */
   onOpenTag: (tag: string) => void;
+  /** Vault `tags` family revision (ADR-107); a new value refetches the list. */
+  revision?: number;
 }
 
 
@@ -53,7 +55,7 @@ interface TagsViewProps {
  * under their parent, matching Obsidian's tag pane. Filter input and
  * rename/merge/delete ops are Basalt additions on top.
  */
-export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
+export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
   const parentRef = useRef<HTMLDivElement>(null);
   const [tags, setTags] = useState<TagEntry[] | null>(null);
   const [filter, setFilter] = useState("");
@@ -84,7 +86,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
 
   useEffect(() => {
     void refreshTags();
-  }, [refreshTags]);
+  }, [refreshTags, revision]);
 
   const handleStartRename = (tag: string) => {
     setRenamingTag(tag);

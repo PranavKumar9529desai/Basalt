@@ -286,6 +286,7 @@ pub fn start_fused_indexing(
                             duration_ms: start_time.elapsed().as_millis() as u64,
                         },
                     );
+                    crate::core::change::emit_vault_indexed(&app_handle);
                 }
                 return;
             }
@@ -408,6 +409,7 @@ pub fn start_fused_indexing(
                     duration_ms: start_time.elapsed().as_millis() as u64,
                 },
             );
+            crate::core::change::emit_vault_indexed(&app_handle);
         })
         .expect("failed to spawn fused indexer thread");
 }
