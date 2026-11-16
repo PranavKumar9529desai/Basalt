@@ -52,7 +52,13 @@ export function parseFrontmatterSync(text: string): FrontmatterModel | null {
     if (typeof len !== "number" || len === 0) return null;
     // Re-fetch the buffer after the call: wasm may have grown memory.
     const out = new Uint8Array(ex.memory.buffer, ex.fm_ptr(), len);
-    return JSON.parse(new TextDecoder().decode(out)) as FrontmatterModel;
+    const model = JSON.parse(new TextDecoder().decode(out)) as FrontmatterModel;
+    // A block the indexer cannot read gets the raw-YAML presentation: the
+    // properties widget edits spans from this model, so a lenient parse here
+    // would re-create the panel/index divergence (ADR-015 rule 1).
+    return model.diagnostics.some((d) => d.kind === "invalidYaml")
+      ? null
+      : model;
   } catch (err) {
     if (!failed) {
       failed = true;

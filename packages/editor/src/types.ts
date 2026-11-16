@@ -49,9 +49,9 @@ export type FrontmatterValue =
   | { type: "null" };
 
 export type FrontmatterDiagnosticKind =
-  | "DuplicateKey"
-  | "MalformedValue"
-  | "TypeMismatch";
+  | "invalidYaml"
+  | "malformedValue"
+  | "typeMismatch";
 
 export interface FrontmatterDiagnostic {
   kind: FrontmatterDiagnosticKind;
