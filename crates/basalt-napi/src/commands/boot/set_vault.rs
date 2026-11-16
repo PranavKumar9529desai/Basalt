@@ -22,18 +22,18 @@ use crate::watcher::{start_search_flusher, start_watcher_for_session};
 /// while the cache loader rebuilt the identical tree from redb — one tree,
 /// two constructions, every vault switch. redb is the authority for a warm
 /// vault, so this builds the tree once and the walk never starts.
+type WarmCacheSeed = (
+    usize,
+    std::collections::HashMap<String, u64>,
+    Vec<basalt_vault::FlatTreeNode>,
+);
+
 fn warm_switch_from_cache(
     state: &AppState,
     app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
     vault_path: &str,
-) -> AppResult<
-    Option<(
-    usize,
-    std::collections::HashMap<String, u64>,
-    Vec<basalt_vault::FlatTreeNode>,
-    )>,
-> {
+) -> AppResult<Option<WarmCacheSeed>> {
     let (note_count, known_mtimes) =
         match crate::cache::load_cached_vault(vault_path, state, app, token) {
             Ok(data) => data,

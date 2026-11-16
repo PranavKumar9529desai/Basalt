@@ -324,17 +324,13 @@ mod tests {
         assert!(graph.get_back_links(id_b).unwrap().contains(&id_a));
     }
 
+    type LinkMap = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
+    type TagSet = std::collections::BTreeSet<String>;
+
     /// Full graph state keyed by path: forward edges, back edges, tag nodes.
     /// Comparing paths (not arena ids) makes two independently built arenas
     /// comparable.
-    fn graph_view(
-        graph: &NoteGraph,
-        arena: &StringArena,
-    ) -> (
-        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
-        std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
-        std::collections::BTreeSet<String>,
-    ) {
+    fn graph_view(graph: &NoteGraph, arena: &StringArena) -> (LinkMap, LinkMap, TagSet) {
         let name = |id: NodeId| arena.get_string(id).expect("graph id is interned").clone();
         let forward = graph
             .forward_links

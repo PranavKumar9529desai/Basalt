@@ -140,7 +140,7 @@ pub(crate) fn save_attachment_impl(
         }
     };
 
-    register_self_writes(state, &[final_path.clone()]);
+    register_self_writes(state, std::slice::from_ref(&final_path));
 
     if let Err(e) = std::fs::write(&final_path, data) {
         // The name was reserved by creating the file; a failed write would leave
