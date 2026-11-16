@@ -1,48 +1,111 @@
-import { IconSelector, IconSettings } from "@tabler/icons-react";
+import { IconArchive, IconCheck, IconSelector, IconSettings } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { basename } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/ui/dropdown-menu";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
+import { useState } from "react";
+import { useVaultSwitcher } from "../features/vault";
 import { useVaultUiStore } from "../shared";
+import { switchVaultOrchestrated } from "../shared/session";
 
 /**
- * Vault footer at the bottom of the left dock: the current vault name opens
- * the existing switcher, plus a settings action. Mirrors Obsidian 1.14's
- * `.workspace-sidedock-vault-profile` row.
+ * Vault footer at the bottom of the left dock: a compact switcher menu over
+ * the registered vaults, plus a settings action. Mirrors Obsidian 1.14's
+ * `.workspace-sidedock-vault-profile` row; the full Manage Vaults surface is a
+ * menu item rather than the default click target.
  */
 export function VaultProfile() {
   const vaultPath = useVaultUiStore((s) => s.vaultPath);
+  const [open, setOpen] = useState(false);
+  const { vaults, isSwitching, switchVault } = useVaultSwitcher(
+    open,
+    switchVaultOrchestrated,
+  );
   if (!vaultPath) return null;
   const name = basename(vaultPath);
+  const current = vaults.find((vault) => vault.path === vaultPath);
+  const others = vaults.filter((vault) => vault.path !== vaultPath);
 
   return (
     <div
       data-vault-profile=""
       className="flex h-10 shrink-0 items-center justify-between gap-1 border-t border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)] px-2"
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label={`Switch vault (${name})`}
-              onClick={() => commandService.execute("vault:switch")}
-              className="h-8 min-w-0 flex-1 justify-start gap-2 px-2 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-            />
-          }
-        >
-          <IconSelector size={14} stroke={2} />
-          <span className="truncate sat-type-compact">{name}</span>
-        </TooltipTrigger>
-        <TooltipContent side="top">
-          <span className="sat-type-compact">{vaultPath}</span>
-        </TooltipContent>
-      </Tooltip>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Switch vault (${name})`}
+                    className="h-8 min-w-0 flex-1 justify-start gap-2 px-2 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                  />
+                }
+              >
+                <IconSelector size={14} stroke={2} />
+                <span className="truncate sat-type-compact">{name}</span>
+              </DropdownMenuTrigger>
+            }
+          />
+          <TooltipContent side="top">
+            <span className="sat-type-compact">{vaultPath}</span>
+          </TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent side="top" align="start" className="w-56">
+          {current ? (
+            <DropdownMenuItem
+              onSelect={() => setOpen(false)}
+              className="gap-2 sat-type-compact"
+            >
+              <span className="min-w-0 flex-1 truncate">{current.name}</span>
+              <IconCheck size={14} stroke={2} />
+            </DropdownMenuItem>
+          ) : null}
+          {others.map((vault) => (
+            <DropdownMenuItem
+              key={vault.id}
+              disabled={isSwitching}
+              onSelect={() => {
+                setOpen(false);
+                void switchVault(vault.path);
+              }}
+              className="sat-type-compact"
+            >
+              <span className="min-w-0 flex-1 truncate">{vault.name}</span>
+            </DropdownMenuItem>
+          ))}
+          {vaults.length === 0 ? (
+            <DropdownMenuItem disabled className="sat-type-compact">
+              No registered vaults
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              setOpen(false);
+              commandService.execute("vault:switch");
+            }}
+            className="gap-2 sat-type-compact"
+          >
+            <IconArchive size={14} stroke={2} />
+            Manage vaults…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Tooltip>
         <TooltipTrigger
           render={

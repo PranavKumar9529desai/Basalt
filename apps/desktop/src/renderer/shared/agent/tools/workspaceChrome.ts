@@ -104,6 +104,8 @@ export function workspaceChrome(): unknown {
   const activeDockTab = document.querySelector<HTMLElement>(
     '[data-dock-tab-id][aria-current="true"]',
   );
+  const vaultProfile = document.querySelector<HTMLElement>("[data-vault-profile]");
+  const vaultSwitcher = vaultProfile?.querySelector<HTMLElement>("button");
   const tabStyle = firstTab ? getComputedStyle(firstTab) : null;
   const titleRow = document.querySelector<HTMLElement>(
     "[data-basalt-leaf-title-row]",
@@ -146,6 +148,9 @@ export function workspaceChrome(): unknown {
           flex: tabStyle?.flex,
           width: tabStyle?.width,
         }
+      : null,
+    vault: vaultProfile
+      ? { box: box(vaultProfile), switcher: box(vaultSwitcher ?? null) }
       : null,
     dockTab: activeDockTab
       ? {

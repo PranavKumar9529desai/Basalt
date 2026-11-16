@@ -85,9 +85,11 @@ Rules:
   70px-per-tab budget and the chevron lists every tab; Obsidian shrinks all
   tabs to slivers instead. The chevron already lists the full tab set, so the
   strip is the only place the two models differ.
-- **The left dock carries a vault footer.** The row reuses the existing
-  `vault:switch` modal and `app:open-settings`; Obsidian's help action is
-  omitted because Basalt has no in-app help surface.
+- **The left dock carries a vault footer.** Clicking the vault opens a compact
+  menu of registered vaults (current one checked) plus a `Manage vaults…`
+  entry into the existing `vault:switch` modal; settings uses
+  `app:open-settings`. Obsidian's help action is omitted because Basalt has no
+  in-app help surface.
 - **No right ribbon.** Obsidian 1.14 still constructs `rightRibbon`, but CSS
   hides `.workspace-ribbon.mod-secondary` unconditionally
   (`app-1.14.4.css:4806`), so the visible window has no right rail either.

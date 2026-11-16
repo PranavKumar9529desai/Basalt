@@ -23,6 +23,7 @@ export { useVaultMutations } from "./hooks/useVaultMutations";
 export { useVaultTree } from "./hooks/useVaultTree";
 export {  useVaultUiStore } from "./store/vaultUi";
 export { useVaultNode } from "./hooks/useVaultNode";
+export { useVaultSwitcher } from "./hooks/useVaultSwitcher";
 export { findVaultNode } from "./lib/findNode";
 export { decodeBinaryTree } from "./lib/binaryTree";
 export { VaultTreeIndex, normalizeLinkKey } from "./lib/treeIndex";
