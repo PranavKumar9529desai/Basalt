@@ -39,3 +39,10 @@ Every backend mutation touching note or asset files on disk MUST follow the 4-st
 4. **Durable Atomic Flush:** `atomic_write_file` MUST execute `temp.as_file().sync_data()?` prior to `temp.persist(path)` (rename) to ensure data blocks reach non-volatile storage before the directory journal commits, preventing 0-byte file truncation on sudden crash or power loss.
 5. **In-Memory Body Cache Write-Through:** `write_note` synchronizes the `moka` in-memory text cache (`session.body_cache`) on every successful commit (size-gated to notes $\le 512\text{ KB}$), guaranteeing subsequent reads resolve in $<15\ \mu\text{s}$ without disk I/O.
 6. **Database Eventual Durability:** `redb` database mutations triggered by editor typing and workspace snapshotting MUST use `Durability::Eventual` to eliminate synchronous `fsync` stalls on the IPC thread.
+
+## Amendment (ADR-107, 2026-11-16)
+
+Step 3 also records the affected `DataFamily` set on the session's change
+journal; the dispatcher drains it once per batch into one
+`vault://data-changed` event. Self-write markers and watcher suppression are
+unchanged — the app-level signal is separate from `vault://batch-file-changed`.

@@ -352,3 +352,19 @@ Before writing new utility code in any `crates/` crate:
 5. **After writing:** run `cargo clippy --workspace --all-targets -- -D warnings
 && cargo test --workspace` before committing.
 6. **Error messages:** lowercase, no double-prefix, no trailing period (§12.10).
+
+### 11.7 Vault Change Journal (ADR-107)
+
+`Vault` records which `DataFamily` set each mutation affects
+(`ChangeJournal`, `None` outside a live session). A batch guard around the
+dispatcher drains it into one `vault://data-changed` event carrying
+`{ generation, revision, families, paths }`.
+
+- Record the delta where the mutation happens; emit only in the session
+  (`basalt-vault` stays host-free).
+- A prose-only edit sets `Notes|Search` as well: field diffs alone record
+  nothing for the common autosave.
+- The revision is assigned where the event is emitted — never earlier — so two
+  concurrent batches cannot deliver out of order.
+- `vault://batch-file-changed` keeps meaning "external change only"; ADR-063
+  self-write suppression is untouched.

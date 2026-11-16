@@ -89,3 +89,32 @@ canToggleMode={Boolean(leaf.canToggleMode)}
 
 - 🚫 Never add a keybinding in `packages/keybindings/src/keybindings.json` without registering its target command ID in `commands.json` and `icons.ts`.
 - 🚫 Never use inline metadata in `commandService.register()` to bypass `commands.json`. If a command exists, declare it in `commands.json`.
+
+### 13.6 Vault-Derived Read State (ADR-107)
+
+Anything a view renders from vault state (`get_tag_counts`, backlinks, assets,
+tree data, graph payloads) goes through one path:
+
+- **`RevisionStore<K>`** (`packages/utils/src/revision.ts`) — per-family
+  monotonic counters with one coalesced notification per microtask. A consumer
+  reads `revision(family)` before a load and compares after.
+- **`ConvergingQueries`** (`packages/utils/src/converging.ts`) — the bounded
+  "reload if the revision moved while loading" loop. `SingleFlight` has no
+  epoch and cannot close that hole.
+- **`useVaultQuery`** (`packages/views`) — the only hook a view uses for vault
+  reads. It subscribes to family changes, refetches on focus/visibility and on
+  `vault:stage`, and owns cancellation.
+
+```ts
+// ❌ WRONG — one-shot snapshot; the pane goes stale on every save
+const [tags, setTags] = useState(null);
+useEffect(() => { void invoke("get_tag_counts").then(setTags); }, []);
+
+// ✅ CORRECT — derived read keyed to the Tags family revision
+const { data: tags } = useVaultQuery(TagsFamily, "tags", () =>
+  viewServices.getTagCounts(),
+);
+```
+
+A new derived surface picks one of the closed families (`Tree`, `Tags`,
+`Links`, `Assets`); it does not invent its own invalidation rule.

@@ -414,3 +414,13 @@ Webview (per keystroke, synchronous via frontmatter-wasm)
 - **Manual:** edit a property in the visual panel → graph/backlinks/search update;
   type in the body → profiler shows no frontmatter reparse; introduce a blank
   line above `---` → non-blocking diagnostic, still editable.
+
+## Amendment (ADR-107, 2026-11-16)
+
+Rule 1 (“one parse for indexer and editor”) is now enforced as one acceptance
+predicate: `parse_frontmatter` runs the same `serde_yaml_ng` parse the indexer
+uses. A block that fails yields no entries and an `InvalidYaml` diagnostic, and
+the editor renders the raw block (`frontmatter.wasm` returns no model) instead
+of chips that disagree with the index. Rule 4's surgical edit replaces the whole
+entry range with `key: value`, so an empty `tags:` template can no longer
+produce `tags:[…]`; the block is still never re-serialized as a whole.

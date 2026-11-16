@@ -308,3 +308,8 @@ unavailable during implementation. A temporary release probe against
 removed afterward. It indexed 25,029 notes from the fixture's 25,019 Markdown
 files. The probe was a one-off and is not a reproducible checked-in benchmark;
 the 304.1 MiB process RSS is a sampled peak, not an allocator delta.
+
+## Amendment (ADR-107, 2026-11-16)
+
+The change journal records family masks, not YAML payloads, so pair interning and
+the per-note blob encoding are unchanged.

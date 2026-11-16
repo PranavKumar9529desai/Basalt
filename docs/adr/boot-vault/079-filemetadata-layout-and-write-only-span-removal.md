@@ -162,3 +162,8 @@ They are fixed here because they are the same loop:
   now means the `!` is escaped and the target is a plain link.
 - **`TextDocument` was dead code** and the only user of the `ropey` dependency;
   both are gone, and the `utf16` module is now private.
+
+## Amendment (ADR-107, 2026-11-16)
+
+Change tracking adds no `FileMetadata` fields: the journal and revisions live on
+`Vault`/the session, so the 80-byte per-note budget is unchanged.
