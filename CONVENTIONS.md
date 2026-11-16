@@ -93,7 +93,7 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **pane**                 | A tab container in the split-layout tree (`WorkspaceTabs`, ADR-087)       | `WorkspaceTabs`, `PaneId`                           |
 | **ribbon**               | Far-left quick-access bar                                                 | `Ribbon`, `RibbonItem`                              |
 | **dock**                 | Collapsible side panel host                                               | `SideDock`                                          |
-| **header band**          | The 40px top row of the workspace grid                                    | `HeaderBandRule`                                    |
+| **header band**          | The 40px top row of one region, owned by that region                       | `TabsBar`, `DockGroupStrip`                         |
 | **active note**          | The note open in the focused tab                                          | `useActiveNoteStore`                                |
 | **benchmark entry**      | A measurable leaf surface registered for the bench kernel                 | `registerBenchmark({ id: "graph", … })`             |
 | **surface**              | A leaf surface the bench kernel measures (modal/view/note/direct)         | `SurfaceSpec`, `SurfaceKind`                        |

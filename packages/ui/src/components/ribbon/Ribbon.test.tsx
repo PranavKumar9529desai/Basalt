@@ -15,7 +15,14 @@ function makeItems() {
 describe("Ribbon", () => {
   it("dispatches each item's own onClick with its id", () => {
     const { items, onA, onB } = makeItems();
-    render(<Ribbon topItems={items} bottomItems={[]} activeId={null} />);
+    render(
+      <Ribbon
+        bandItem={items[0]}
+        topItems={items.slice(1)}
+        bottomItems={[]}
+        activeId={null}
+      />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Item A" }));
     fireEvent.click(screen.getByRole("button", { name: "Item B" }));

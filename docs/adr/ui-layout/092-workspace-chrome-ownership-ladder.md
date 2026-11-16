@@ -1,6 +1,6 @@
 # ADR-092: Workspace chrome ownership ladder
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-099
 - **Date:** 2026-11-03
 - **Supersedes:** the per-pane placement of window controls in `PaneTopBar`
 - **Related:** ADR-025 (split layout tree), ADR-043 (side dock), ADR-077 (entry

@@ -57,7 +57,6 @@ import { WindowControls } from "./WindowControls";
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 import { PaneTopBar } from "./PaneTopBar";
-import { RightDockToggle } from "./RightDockToggle";
 
 export interface WorkspaceLayoutProps {
   vaultPath: string;
@@ -294,7 +293,6 @@ export function WorkspaceLayout({
   return (
     <WorkspaceFrame
       captions={<WindowControls className="h-full flex items-center" />}
-      bandTrailing={<RightDockToggle />}
       ribbon={
         <RenderProbe id="chrome">
           <Ribbon

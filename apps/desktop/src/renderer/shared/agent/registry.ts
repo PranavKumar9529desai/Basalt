@@ -27,6 +27,7 @@ import {
   previewState,
 } from "./tools/preview";
 import { contextMenuOpen } from "./tools/ui";
+import { workspaceChrome } from "./tools/workspaceChrome";
 import { install as installProbe } from "./tools/probe";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
 
@@ -68,6 +69,7 @@ type ToolImpl = (args: Record<string, unknown>) => unknown | Promise<unknown>;
  */
 const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   app_state: () => appState(),
+  workspace_chrome: () => workspaceChrome(),
   list_tabs: (args) => listTabs({ limit: numberArg(args, "limit") }),
   tab_close: (args) => {
     if (!stringArg(args, "path")) throw new Error("tab_close requires a `path`");

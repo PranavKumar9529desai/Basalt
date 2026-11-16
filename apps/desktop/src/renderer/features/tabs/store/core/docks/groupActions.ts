@@ -120,7 +120,14 @@ export function createGroupActions(
         return bump({
           docks: {
             ...state.docks,
-            [side]: { ...dock, groups: nextGroups, tabs: nextTabs },
+            [side]: {
+              ...dock,
+              groups: nextGroups,
+              tabs: nextTabs,
+              // An empty dock has no header to host its edge toggle, so it
+              // closes itself like Obsidian's sidedock.
+              collapsed: nextGroups.length === 0 ? true : dock.collapsed,
+            },
           },
           dockPersistVersion: state.dockPersistVersion,
         });

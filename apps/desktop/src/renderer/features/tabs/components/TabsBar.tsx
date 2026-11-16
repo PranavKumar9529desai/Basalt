@@ -30,14 +30,12 @@ export interface TabsBarProps {
   onCreateTab?: () => void;
   /** Pane-scoped actions surfaced in the overflow menu (split right/down). */
   actions?: OverflowMenuAction[];
-  /** Reserved band space at the trailing edge (frame chrome lives there). */
-  trailingGap?: ReactNode;
   className?: string;
 }
 
 // TabsBar — store→view wiring for a single pane's tab bar. Rendered
 // by the shell inside each leaf (ADR-025), so every pane shows its own
-// tabs. The bottom hairline is owned by the shell's <HeaderBandRule>.
+// tabs; the header paints its own bottom rule.
 export function TabsBar({
   paneId,
   onSelectTab,
@@ -48,7 +46,6 @@ export function TabsBar({
   rightSlot,
   onCreateTab,
   actions,
-  trailingGap,
   className,
 }: TabsBarProps) {
   // Project only the pane-local active status and tab records needed for rendering.
@@ -171,7 +168,6 @@ export function TabsBar({
       isStacked={isStacked}
       onToggleStacked={onToggleStacked}
       actions={actions}
-      trailingGap={trailingGap}
     />
   );
 }

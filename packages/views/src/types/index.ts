@@ -1,7 +1,6 @@
 export type {
   ViewComponent,
   ViewDescriptor,
-  ViewHeaderActionsType,
   ViewIconType,
   ViewPlacement,
   ViewPriority,

@@ -151,7 +151,8 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             className="h-full"
             ribbon={
               <Ribbon
-                topItems={RIBBON_TOP}
+                bandItem={RIBBON_TOP[0]}
+                topItems={RIBBON_TOP.slice(1)}
                 bottomItems={RIBBON_BOTTOM}
                 activeId="search"
               />

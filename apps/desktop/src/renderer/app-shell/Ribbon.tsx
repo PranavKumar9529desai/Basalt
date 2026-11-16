@@ -21,6 +21,7 @@ import { usePluginsStore } from "../features/plugins";
 import { useSearchStore } from "../features/search";
 import { useSettingsModalStore } from "../features/settings";
 import { useTabsStore } from "../features/tabs";
+import { isMacPlatform } from "./WindowControls";
 
 interface RibbonProps {
   dockOpen: boolean;
@@ -74,12 +75,6 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     : IconLayoutSidebarLeftExpand;
 
   const topItems = [
-    {
-      id: "file-tree",
-      icon: <DockToggleIcon size={16} stroke={2} />,
-      label: dockOpen ? "Collapse file tree" : "Expand file tree",
-      onClick: onToggleDock,
-    },
     {
       id: "backlinks",
       icon: <IconLink size={16} stroke={2} />,
@@ -154,6 +149,17 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
 
   const allTopItems = [...topItems, ...pluginItems];
 
+  // Windows/Linux keep the left toggle in the ribbon's band cell (Obsidian's
+  // ribbon fallback); macOS re-parents it into the left edge header.
+  const bandItem = isMacPlatform()
+    ? undefined
+    : {
+        id: "file-tree",
+        icon: <DockToggleIcon size={16} stroke={2} />,
+        label: dockOpen ? "Collapse file tree" : "Expand file tree",
+        onClick: onToggleDock,
+      };
+
   const bottomItems = [
     {
       id: "brand",
@@ -178,6 +184,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
 
   return (
     <RibbonUI
+      bandItem={bandItem}
       topItems={allTopItems}
       bottomItems={bottomItems}
       activeId={activeId}

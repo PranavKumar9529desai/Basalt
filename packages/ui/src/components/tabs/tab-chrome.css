@@ -8,10 +8,19 @@
      --tab-outline-width: 1px  (ring on all four sides)
    The fillets are 2 x curve wide/tall; the clip cuts the lower inner quarter
    so only the concave corner shows. */
+.sat-tab-shell {
+  container-type: inline-size;
+}
+
 .sat-tab-active {
   background-color: var(--sat-editor-background);
   border-radius: 10px 10px 0 0;
-  box-shadow: 0 0 0 1px var(--sat-layout-divider, var(--sat-layout-border));
+  /* Top and sides only: the tab opens into the pane, so a bottom ring would
+     draw the hairline Obsidian's active tab never shows. */
+  box-shadow:
+    0 -1px 0 0 var(--sat-layout-divider, var(--sat-layout-border)),
+    -1px 0 0 0 var(--sat-layout-divider, var(--sat-layout-border)),
+    1px 0 0 0 var(--sat-layout-divider, var(--sat-layout-border));
   position: relative;
   z-index: 20;
 }
@@ -38,4 +47,30 @@
 .sat-tab-active::after {
   right: -20px;
   clip-path: inset(50% 50% 0 -10px);
+}
+
+/* Idle-tab divider, drawn by the tab itself instead of measured in JS.
+   The active tab's inner paints over its own edge, so the divider disappears
+   where the tab meets the pane. */
+.sat-tab-inner {
+  position: relative;
+}
+
+.sat-tab-inner::after {
+  position: absolute;
+  inset-inline-end: -0.5px;
+  width: 1px;
+  height: 1em;
+  content: "";
+  background-color: var(--sat-layout-divider, var(--sat-layout-border));
+}
+
+.sat-tab-active .sat-tab-inner::after {
+  opacity: 0;
+}
+
+@container (width < 3rem) {
+  .sat-tab-close {
+    display: none;
+  }
 }

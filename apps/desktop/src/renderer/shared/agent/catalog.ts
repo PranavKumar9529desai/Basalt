@@ -434,6 +434,15 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     mutating: false,
   },
   {
+    name: "workspace_chrome",
+    description:
+      "Read measured workspace geometry: region boxes, header slot order, dock-toggle host, tab width limits and leaf-title alignment. Returns rounded pixels for layout parity. Use app_state for workspace state instead.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: readOnly(true),
+    runtime: "renderer",
+    mutating: false,
+  },
+  {
     name: "react_probe",
     description:
       "Drive keystrokes on a typing surface and report commits per named React subtree, component mounts and input-element identity changes. Separates a re-render from a remount or an input swap. Dev and bench builds only.",

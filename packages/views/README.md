@@ -171,7 +171,7 @@ Values: `ViewRegistry`, `viewRegistry`, `PreviewRegistry`, `previewRegistry`,
 `useDebouncedDocument`, `useDocumentModel`.
 
 Types: `ViewDescriptor`, `ViewSide`, `ViewPlacement`, `ViewIconType`,
-`ViewHeaderActionsType`, `ViewComponent`, `ViewProps`, `ViewTabInfo`,
+`ViewComponent`, `ViewProps`, `ViewTabInfo`,
 `ViewServices`, `PreviewDescriptor`, `PreviewRenderProps`, `RenameResult`,
 `PastedImageData`, `UseDebouncedDocumentOptions`, `UseDocumentModelOptions`.
 

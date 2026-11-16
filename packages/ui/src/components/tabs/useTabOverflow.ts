@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TabItemData } from "./types";
 
 /**
- * useTabOverflow — owns the container/tab refs shared with useTabChrome, and
- * computes which tabs fit in the strip and which overflow into the dropdown.
+ * useTabOverflow — owns the strip's container/tab refs and computes which tabs
+ * fit in the strip and which overflow into the dropdown.
  * Measures each tab's width, then fills left/right from the active tab so it
  * is never hidden by overflow.
  */
@@ -17,6 +17,14 @@ export function useTabOverflow(
   const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [visibleTabCount, setVisibleTabCount] = useState(tabs.length);
   const [visibleTabStart, setVisibleTabStart] = useState(0);
+
+  const setTabRef = useCallback((tabId: string, el: HTMLDivElement | null) => {
+    if (el) {
+      tabRefs.current.set(tabId, el);
+    } else {
+      tabRefs.current.delete(tabId);
+    }
+  }, []);
 
   const recalcOverflow = useCallback(() => {
     const container = containerRef.current;
@@ -74,5 +82,5 @@ export function useTabOverflow(
     recalcOverflow();
   }, [recalcOverflow, tabs]);
 
-  return { containerRef, tabRefs, visibleTabCount, visibleTabStart };
+  return { containerRef, tabRefs, setTabRef, visibleTabCount, visibleTabStart };
 }

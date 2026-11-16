@@ -1,13 +1,18 @@
 import { cn } from "@workspace/ui/lib/utils";
 import React, { useEffect, useRef, useState } from "react";
 import { ResizeHandle } from "./ResizeHandle";
+import {
+  clampDockWidth,
+  currentFrameWidth,
+  DOCK_COLLAPSE_THRESHOLD_PX,
+  DOCK_MIN_WIDTH_PX,
+} from "./dockWidth";
 
 export interface DockPanelProps {
   children: React.ReactNode;
   /** Committed width in px — the panel follows the store, presets included. */
   width: number;
   minWidth?: number;
-  maxWidth?: number;
   collapsed?: boolean;
   /** Which edge the panel sits on. Controls resize-handle placement and border. */
   side?: "left" | "right";
@@ -17,17 +22,13 @@ export interface DockPanelProps {
   className?: string;
 }
 
-/** Below this drag width the dock collapses instead of shrinking further. */
-const COLLAPSE_THRESHOLD_PX = 50;
 /** Matches --sat-motion-fast; the settle window for the content pin. */
 const SETTLE_MS = 140;
-const FRAME_MAX_RATIO = 0.8;
 
 export const DockPanel: React.FC<DockPanelProps> = ({
   children,
   width,
-  minWidth = 200,
-  maxWidth,
+  minWidth = DOCK_MIN_WIDTH_PX,
   collapsed = false,
   side = "left",
   onWidthChange,
@@ -50,10 +51,8 @@ export const DockPanel: React.FC<DockPanelProps> = ({
     return () => clearTimeout(timer);
   }, [collapsed]);
 
-  const clamped = (next: number) => {
-    const frameMax = maxWidth ?? window.innerWidth * FRAME_MAX_RATIO;
-    return Math.max(minWidth, Math.min(next, frameMax));
-  };
+  const clamped = (next: number) =>
+    clampDockWidth(next, currentFrameWidth(), minWidth);
 
   const beginResize = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -74,7 +73,7 @@ export const DockPanel: React.FC<DockPanelProps> = ({
     const delta =
       side === "right" ? drag.startX - event.clientX : event.clientX - drag.startX;
     const raw = drag.startWidth + delta;
-    if (raw < COLLAPSE_THRESHOLD_PX) {
+    if (raw < DOCK_COLLAPSE_THRESHOLD_PX) {
       endResize();
       onCollapseRequest?.();
       return;
@@ -104,7 +103,7 @@ export const DockPanel: React.FC<DockPanelProps> = ({
 
   const stepWidth = (delta: number) => {
     const next = width + delta;
-    if (next < COLLAPSE_THRESHOLD_PX) {
+    if (next < DOCK_COLLAPSE_THRESHOLD_PX) {
       onCollapseRequest?.();
       return;
     }
@@ -138,6 +137,7 @@ export const DockPanel: React.FC<DockPanelProps> = ({
   return (
     <div
       ref={panelRef}
+      data-dock-panel={side}
       style={{
         width: collapsed ? 0 : `${renderedWidth}px`,
         opacity: collapsed ? 0 : 1,

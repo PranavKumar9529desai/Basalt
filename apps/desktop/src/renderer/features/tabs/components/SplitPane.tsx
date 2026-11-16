@@ -8,13 +8,19 @@ export interface SplitPaneProps {
   onResize: (sizes: number[]) => void;
 }
 
-const SASH_SIZE = 4; // px
-const MIN_SIZE_PERCENT = 0.15; // 15% — never let a pane collapse to nothing
+/** Grabbable divider strip; it overlays the child instead of taking layout width. */
+const SASH_HIT_PX = 3;
+/** Obsidian's minimum pane extent during a drag. */
+const MIN_PANE_PX = 200;
 
 /**
  * Controlled split pane (ADR-025 Phase 6). Sizes live in the layout tree and
  * are persisted with the workspace snapshot; dragging a sash normalizes to
  * fractions that sum to 1 and writes them back via `onResize`.
+ *
+ * The divider is an absolute 3px handle on the child's trailing edge, so
+ * sibling panes share one boundary and no pixels are spent on a gutter
+ * (Obsidian's `.workspace-leaf-resize-handle`).
  */
 export function SplitPane({
   orientation,
@@ -63,12 +69,14 @@ export function SplitPane({
         const pos = isVertical ? ev.clientX - rect.left : ev.clientY - rect.top;
         const posFrac = axisSize > 0 ? pos / axisSize : 0;
 
-        // Sash position = cumulative width before the sash + diff. Restrict
-        // both sides to MIN_SIZE_PERCENT so a pane can never collapse.
+        // Sash position = cumulative width before the sash + diff. Both sides
+        // keep Obsidian's 200px minimum so a pane never collapses mid-drag.
         let prevEnd = 0;
         for (let i = 0; i <= sashIndex; i++) prevEnd += startSizes[i];
-        const lo = prevEnd - startSizes[sashIndex] + MIN_SIZE_PERCENT;
-        const hi = prevEnd + startSizes[sashIndex + 1] - MIN_SIZE_PERCENT;
+        const minFrac =
+          axisSize > 0 ? Math.min(0.45, MIN_PANE_PX / axisSize) : 0;
+        const lo = prevEnd - startSizes[sashIndex] + minFrac;
+        const hi = prevEnd + startSizes[sashIndex + 1] - minFrac;
         const sashPos = Math.max(lo, Math.min(hi, posFrac));
 
         const diff = sashPos - prevEnd;
@@ -127,55 +135,64 @@ export function SplitPane({
       {items.map((child, i) => {
         const raw = sizeAt(i);
         const share = (raw / current.reduce((s, n) => s + n, 0)) * 100;
+        const hasSash = i < items.length - 1;
         return (
           <Fragment key={`split-${i}`}>
             <div
               data-split-child=""
-              className="flex min-h-0 min-w-0 overflow-hidden"
+              className="relative flex min-h-0 min-w-0 overflow-hidden"
               style={{ flex: `${share} 1 0%` }}
             >
               {child}
-            </div>
-            {i < items.length - 1 && (
-              // eslint-disable-next-line basalt/no-raw-button-in-apps -- SplitPane resize sash (exempt: needs raw per-axis style)
-              <button
-                type="button"
-                aria-label="Resize pane"
-                className="group relative shrink-0 border-0 bg-transparent p-0"
-                style={{
-                  width: isVertical ? SASH_SIZE : "100%",
-                  height: isVertical ? "100%" : SASH_SIZE,
-                  cursor: isVertical ? "col-resize" : "row-resize",
-                }}
-                onMouseDown={(e) => handleSashMouseDown(i, e)}
-              >
-                {/* 1px hairline — visually identical to the shell's
-                    <HeaderBandRule> (h-px bg-[var(--sat-layout-border)]), so
-                    every pane border reads as one continuous line. Accent on
-                    hover keeps the lean sash grabbable. */}
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute bg-[var(--sat-layout-divider,var(--sat-layout-border))] transition-colors group-hover:bg-[var(--sat-accent-primary)]"
+              {hasSash && (
+                // eslint-disable-next-line basalt/no-raw-button-in-apps -- SplitPane sash (exempt: per-axis hit area + pointer handlers)
+                <button
+                  type="button"
+                  aria-label="Resize pane"
+                  className="group absolute z-10 border-0 bg-transparent p-0 touch-none"
                   style={
                     isVertical
                       ? {
-                          left: "50%",
                           top: 0,
-                          width: 1,
-                          height: "100%",
-                          transform: "translateX(-50%)",
+                          bottom: 0,
+                          right: 0,
+                          width: SASH_HIT_PX,
+                          cursor: "col-resize",
                         }
                       : {
-                          top: "50%",
                           left: 0,
-                          height: 1,
-                          width: "100%",
-                          transform: "translateY(-50%)",
+                          right: 0,
+                          bottom: 0,
+                          height: SASH_HIT_PX,
+                          cursor: "row-resize",
                         }
                   }
-                />
-              </button>
-            )}
+                  onMouseDown={(e) => handleSashMouseDown(i, e)}
+                >
+                  {/* 1px divider on the shared boundary; hover thickens it to
+                      the accent colour without moving either pane. */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bg-[var(--sat-layout-divider,var(--sat-layout-border))] transition-colors group-hover:bg-[var(--sat-accent-primary)]"
+                    style={
+                      isVertical
+                        ? {
+                            right: 0,
+                            top: 0,
+                            width: 1,
+                            height: "100%",
+                          }
+                        : {
+                            bottom: 0,
+                            left: 0,
+                            height: 1,
+                            width: "100%",
+                          }
+                    }
+                  />
+                </button>
+              )}
+            </div>
           </Fragment>
         );
       })}

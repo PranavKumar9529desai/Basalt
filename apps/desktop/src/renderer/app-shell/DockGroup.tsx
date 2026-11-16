@@ -1,12 +1,12 @@
 /**
  * DockGroup — one group of dock tabs inside a side dock (ADR-043 "dock
- * group"). Renders the group strip (tabs + actions + context menu) and the
- * active/keep-alive tab bodies.
+ * group"). Renders the group strip (tabs + edge controls + context menu) and
+ * the active/keep-alive tab bodies. View-specific actions belong to the view
+ * itself, so the dock does not inject a second header row.
  *
  * Observes the whole dock slice for group state; per-tab keep-alive stability
  * is delegated to DockTab so sibling updates don't rerender expensive views.
  */
-import { ViewHeader } from "@workspace/ui/components/view-header";
 import { viewRegistry, type ViewSide } from "@workspace/views";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import type {
@@ -15,12 +15,7 @@ import type {
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
-import {
-  BAND_TRAILING_GUTTER_CLASS,
-  BAND_TRAILING_GUTTER_MAC_CLASS,
-  isLinuxPlatform,
-  isWindowsPlatform,
-} from "./WindowControls";
+import { CaptionInset, MacTrafficLightInset } from "./DockControl";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {
@@ -29,7 +24,6 @@ interface DockGroupProps {
   group: DockGroupState;
   caretIndex: number | null;
   draggingTabId: string | null;
-  actionsAlign: "start" | "end";
 }
 
 export function DockGroup({
@@ -38,7 +32,6 @@ export function DockGroup({
   group,
   caretIndex,
   draggingTabId,
-  actionsAlign,
 }: DockGroupProps) {
   const dockActivateTab = useTabsStore((s) => s.dockActivateTab);
   const dockCloseTab = useTabsStore((s) => s.dockCloseTab);
@@ -123,46 +116,25 @@ export function DockGroup({
     };
   });
 
-  const activeTab = group.activeTabId ? dock.tabs[group.activeTabId] : null;
-  const activeView = activeTab
-    ? viewRegistry.get(activeTab.viewType)
-    : undefined;
-  const ActiveActions = activeView?.headerActions;
-
-  const isTopRightGroup =
-    side === "right" && dock.groups.indexOf(group) === 0;
-  // Only the 126px caption gutter is reserved inside the dock: the right-dock
-  // toggle now lives in the pane tab strip, so reserving it here squeezed the
-  // dock tabs out from under the caption buttons.
-  const rightPadding = isTopRightGroup
-    ? isWindowsPlatform() || isLinuxPlatform()
-      ? BAND_TRAILING_GUTTER_CLASS
-      : BAND_TRAILING_GUTTER_MAC_CLASS
-    : "";
-
-  // Left-dock actions sit beside the view icons (Obsidian). Right-dock actions
-  // belong to the view header row, like `.view-actions` — keeping them in the
-  // tab strip stole the width the tabs need and forced everything into "more".
-  const stripActions =
-    ActiveActions && side === "left" ? <ActiveActions /> : null;
-  const viewActions =
-    ActiveActions && side === "right" ? <ActiveActions /> : null;
+  const isTopGroup = dock.groups.indexOf(group) === 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <DockGroupStrip
         tabs={items}
-        actions={stripActions}
+        leading={
+          isTopGroup && side === "left" ? (
+            <MacTrafficLightInset owner="dock" />
+          ) : undefined
+        }
+        trailing={
+          isTopGroup && side === "right" ? <CaptionInset /> : undefined
+        }
         onActivateTab={(id) => dockActivateTab(side, id)}
         groupId={group.id}
         caretIndex={caretIndex}
         draggingTabId={draggingTabId ?? undefined}
-        actionsAlign={actionsAlign}
-        className={rightPadding}
       />
-      {viewActions ? (
-        <ViewHeader actions={viewActions} className="justify-end" />
-      ) : null}
       {group.tabIds.map((id) => {
         const tab = dock.tabs[id];
         if (!tab) return null;

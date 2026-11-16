@@ -171,7 +171,7 @@ export function LeafHeaderTitle({
             spellCheck={false}
             aria-label="Note title"
             data-basalt-leaf-title="true"
-            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-center sat-type-body font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
+            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-left sat-type-body font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
           />
           {error && (
             <div className="pt-0.5 text-center sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">
@@ -180,7 +180,7 @@ export function LeafHeaderTitle({
           )}
         </div>
       ) : (
-        <div className="flex max-w-full items-center justify-center gap-1 overflow-hidden">
+        <div className="flex min-w-0 max-w-full items-center gap-1 overflow-hidden">
           {breadcrumbs && breadcrumbs.length > 0 && (
             <div className="flex min-w-0 shrink items-center gap-0.5">
               {breadcrumbs.map((crumb) => (
@@ -213,16 +213,19 @@ export function LeafHeaderTitle({
               title="Click to rename"
               aria-label={`Rename ${displayTitle}`}
               className={cn(
-                "h-auto min-w-0 shrink max-w-full cursor-text border-none bg-transparent px-1.5 py-0.5 sat-type-body font-normal hover:bg-[var(--sat-surface-2)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
+                "h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal hover:bg-transparent transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",
                 isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
               )}
             >
-              <span className="min-w-0 truncate">{nameStem}</span>
+              <span data-basalt-leaf-title="" className="min-w-0 truncate">
+                {nameStem}
+              </span>
             </Button>
           ) : (
             <span
+              data-basalt-leaf-title=""
               className={cn(
                 "min-w-0 truncate sat-type-body font-normal px-1 py-0.5",
                 isActive

@@ -60,7 +60,9 @@ command — run it before hand-rolling that loop again.
 ## Current tools
 
 `app_state`, `list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`
-(workspace shape and the active editor), `read_note` (the app's cached copy +
+(workspace shape and the active editor), `workspace_chrome` (measured region
+boxes, header slot order, dock-toggle host, tab width limits, leaf-title
+alignment), `read_note` (the app's cached copy +
 `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
 `palette_search` (command ids), `lens_state` and `lens_widgets` (editor
 recorder: update/measure counts, per-spec widget rebuild-vs-reuse),
@@ -77,6 +79,14 @@ long paint slices, layer count) and `react_probe` (commits per named React
 subtree, mounts, input identity).
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
+
+### Layout parity, in one call
+
+`workspace_chrome` returns the measured DOM geometry: which header hosts each
+dock toggle (`toggles[].host`), the tab-header slot order (`headers[].slots`),
+the caption inset, tab `minWidth`/`maxWidth`, and the leaf title row's
+`justifyContent`. Assert those instead of eyeballing a screenshot; a screenshot
+is for the final visual sign-off.
 
 ### Seeing a surface, not just its state
 

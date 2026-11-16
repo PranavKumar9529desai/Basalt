@@ -3,6 +3,8 @@ import type { RibbonItemData } from "./RibbonItem";
 import { RibbonItem } from "./RibbonItem";
 
 export interface RibbonProps {
+  /** Optional control in the ribbon's 40px band cell (the dock toggle). */
+  bandItem?: RibbonItemData;
   topItems: RibbonItemData[];
   bottomItems: RibbonItemData[];
   activeId: string | null;
@@ -10,27 +12,27 @@ export interface RibbonProps {
 }
 
 export const Ribbon: FC<RibbonProps> = ({
+  bandItem,
   topItems,
   bottomItems,
   activeId,
   className,
 }) => {
-  const [firstItem, ...restTopItems] = topItems;
   return (
     <div
-      className={`sat-ribbon flex flex-col w-[var(--sat-chrome-ribbon-width)] shrink-0 h-full bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}
+      className={`sat-ribbon flex flex-col w-[var(--sat-chrome-ribbon-width)] shrink-0 h-full border-r border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}
     >
-      {firstItem && (
-        <div className="flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0">
+      <div className="flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]">
+        {bandItem ? (
           <RibbonItem
-            key={firstItem.id}
-            {...firstItem}
-            isActive={activeId === firstItem.id}
+            key={bandItem.id}
+            {...bandItem}
+            isActive={activeId === bandItem.id}
           />
-        </div>
-      )}
+        ) : null}
+      </div>
       <div className="flex flex-col items-center mt-6 px-1 gap-2.5">
-        {restTopItems.map((item) => (
+        {topItems.map((item) => (
           <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
         ))}
       </div>

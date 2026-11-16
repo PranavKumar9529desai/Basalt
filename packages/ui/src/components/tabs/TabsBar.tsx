@@ -11,7 +11,6 @@ import {
 import { TabItem } from "./TabItem";
 import { TAB_BAR_CLASS } from "./tab-styles";
 import type { TabItemData } from "./types";
-import { useTabChrome } from "./useTabChrome";
 import { useTabDragDrop } from "./useTabDragDrop";
 import { useTabOverflow } from "./useTabOverflow";
 import { OverflowMenu } from "./OverflowMenu";
@@ -34,17 +33,17 @@ export interface TabsBarProps {
     edge: "left" | "right",
   ) => void;
   onTabDragEnd?: (tabId: string, event: DragEvent<HTMLElement>) => void;
+  /** Leading edge content (traffic-light inset when this bar is the top-left cell). */
   leftSlot?: ReactNode;
+  /** Trailing controls after the tab-list chevron (dock toggle + caption inset). */
   rightSlot?: ReactNode;
-  /** Render Obsidian's trailing "+" affordance when provided. */
+  /** Obsidian's trailing "+" affordance, placed after the strip. */
   onCreateTab?: () => void;
   className?: string;
   isStacked?: boolean;
   onToggleStacked?: () => void;
   /** Pane-scoped actions surfaced in the overflow menu (split right/down). */
   actions?: OverflowMenuAction[];
-  /** Reserved band space at the trailing edge (frame chrome lives there). */
-  trailingGap?: ReactNode;
 }
 
 // TabItemCell wraps TabItem with a stable elementRef callback so that
@@ -127,25 +126,11 @@ export function TabsBar({
   isStacked,
   onToggleStacked,
   actions,
-  trailingGap,
 }: TabsBarProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
 
-  // Extract overflow computation so the visible window is known before
-  // computing chrome (which only draws for visible tabs). Also owns the
-  // container/tab refs shared with useTabChrome.
-  const { containerRef, tabRefs, visibleTabCount, visibleTabStart } =
+  const { containerRef, tabRefs, setTabRef, visibleTabCount, visibleTabStart } =
     useTabOverflow(tabs, dropdownWrapperRef);
-
-  // Use the extracted useTabChrome hook with visibleTabCount so chrome is
-  // only computed for tabs that aren't hidden
-  const { chrome, setTabRef } = useTabChrome(
-    tabs,
-    containerRef,
-    tabRefs,
-    visibleTabCount,
-    visibleTabStart,
-  );
 
   const {
     dropIndicator,
@@ -161,15 +146,7 @@ export function TabsBar({
       role="tablist"
       aria-label="Open tabs"
       tabIndex={-1}
-      // No z-index here: the bar background must stay BELOW the shell's
-      // HeaderBandRule (z-10), while the active tab and chrome nubs (z-20)
-      // carve through it. A z-index on this root would lift the opaque
-      // background above the line and hide it.
-      className={cn(
-        TAB_BAR_CLASS,
-        "relative px-2",
-        className,
-      )}
+      className={cn(TAB_BAR_CLASS, "relative px-2", className)}
       onKeyDown={(event) => {
         if (!onSelectTab) return;
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
@@ -215,132 +192,124 @@ export function TabsBar({
         }
       }}
     >
-      {leftSlot ? <div className="shrink-0">{leftSlot}</div> : null}
+      {leftSlot ? (
+        <div
+          data-header-slot="leading"
+          className="flex shrink-0 self-stretch items-center"
+        >
+          {leftSlot}
+        </div>
+      ) : null}
 
-      {/* Tab strip — overflow hidden keeps every tab inside one row */}
+      {/* Tab strip — content-sized, shrinks before the + and chevron; the
+          inner box extends one pixel over the header rule so the active tab
+          paints the line away without a separate overlay. */}
       <div
         ref={containerRef}
-        className="relative flex-1 min-w-0 h-[calc(100%+2px)] overflow-hidden"
+        data-header-slot="strip"
+        className="relative flex h-[calc(100%+1px)] -mb-px min-w-0 flex-[0_1_auto] overflow-clip [overflow-clip-margin:20px]"
       >
         {!isStacked && (
           <>
-            <div className="flex h-full items-end gap-0 px-3">
-          {tabs.map((tab, index) => (
-            <TabItemCell
-              key={tab.id}
-              tab={tab}
-              setTabRef={setTabRef}
-              onSelect={onSelectTab}
-              onClose={onCloseTab}
-              onPinToggle={onPinToggle}
-              onContextMenu={onTabContextMenu}
-              dataPaneId={dataPaneId}
-              onPointerDown={onTabPointerDown}
-              onDragStart={onTabDragStart}
-              onDragOver={handleInternalDragOver}
-              onDrop={handleInternalDrop}
-              onDragEnd={handleInternalDragEnd}
-              showDropIndicator={
-                tab.dropEdge ??
-                (dropIndicator?.tabId === tab.id
-                  ? dropIndicator.edge
-                  : undefined)
-              }
-              hidden={
-                index < visibleTabStart ||
-                index >= visibleTabStart + visibleTabCount
-              }
-            />
-          ))}
-          {/* Explicit end drop zone */}
-          {tabs.length > 0 && visibleTabCount > 0 && (
-            <div
-              aria-hidden="true"
-              className="h-full flex-1 min-w-0"
-              onDragOver={(e) => {
-                e.preventDefault();
-                const last = tabs[visibleTabStart + visibleTabCount - 1];
-                if (!last) return;
-                if (
-                  dropIndicatorRef.current?.tabId === last.id &&
-                  dropIndicatorRef.current.edge === "right"
-                )
-                  return;
-                setDropIndicatorBoth({ tabId: last.id, edge: "right" });
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                const last = tabs[visibleTabStart + visibleTabCount - 1];
-                if (!last) return;
-                setDropIndicatorBoth(null);
-                onTabDrop?.(
-                  last.id,
-                  e as unknown as DragEvent<HTMLElement>,
-                  "right",
-                );
-              }}
-            />
-          )}
-        </div>
-
-        {/* Chrome — separators + active-tab corner nubs */}
-        <div className="pointer-events-none absolute inset-0 z-20">
-          {chrome.separatorXs.map((x, idx) => (
-            <span
-              key={`sep-${idx}-${x}`}
-              aria-hidden="true"
-              className="absolute top-[46%] h-4 w-px -translate-y-1/2 bg-[var(--sat-layout-divider,var(--sat-layout-border))]"
-              style={{ left: `${x}px` }}
-            />
-          ))}
-
-          {/* Melt: erase the bottom separator beneath the active tab so it
-              blends straight into the editor pane (Obsidian-style). The corner
-              concave fillets are drawn directly on the active tab via .sat-tab-active. */}
-          {chrome.activeLeft !== null && chrome.activeWidth > 0 ? (
-            <span
-              aria-hidden="true"
-              className="absolute bottom-0 h-[1.5px] bg-[var(--sat-editor-background)]"
-              style={{ left: chrome.activeLeft, width: chrome.activeWidth }}
-            />
-          ) : null}
+            <div className="relative flex h-full min-w-0 flex-1 items-end gap-0 px-[6px]">
+              {tabs.map((tab, index) => (
+                <TabItemCell
+                  key={tab.id}
+                  tab={tab}
+                  setTabRef={setTabRef}
+                  onSelect={onSelectTab}
+                  onClose={onCloseTab}
+                  onPinToggle={onPinToggle}
+                  onContextMenu={onTabContextMenu}
+                  dataPaneId={dataPaneId}
+                  onPointerDown={onTabPointerDown}
+                  onDragStart={onTabDragStart}
+                  onDragOver={handleInternalDragOver}
+                  onDrop={handleInternalDrop}
+                  onDragEnd={handleInternalDragEnd}
+                  showDropIndicator={
+                    tab.dropEdge ??
+                    (dropIndicator?.tabId === tab.id
+                      ? dropIndicator.edge
+                      : undefined)
+                  }
+                  hidden={
+                    index < visibleTabStart ||
+                    index >= visibleTabStart + visibleTabCount
+                  }
+                />
+              ))}
+              {/* Explicit end drop zone */}
+              {tabs.length > 0 && visibleTabCount > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-y-0 right-0 w-6"
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    const last = tabs[visibleTabStart + visibleTabCount - 1];
+                    if (!last) return;
+                    if (
+                      dropIndicatorRef.current?.tabId === last.id &&
+                      dropIndicatorRef.current.edge === "right"
+                    )
+                      return;
+                    setDropIndicatorBoth({ tabId: last.id, edge: "right" });
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const last = tabs[visibleTabStart + visibleTabCount - 1];
+                    if (!last) return;
+                    setDropIndicatorBoth(null);
+                    onTabDrop?.(
+                      last.id,
+                      e as unknown as DragEvent<HTMLElement>,
+                      "right",
+                    );
+                  }}
+                />
+              )}
             </div>
           </>
         )}
       </div>
 
-      {/* End controls: overflow dropdown trigger + rightSlot in one
-          container, grouped at the right edge of the tab bar. */}
+      {onCreateTab && tabs.length > 0 ? (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="sat-ghost"
+                size="icon-sm"
+                aria-label="New note"
+                data-header-slot="new-tab"
+                onClick={onCreateTab}
+                className="ml-2 mr-1 h-7 w-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+              >
+                <IconPlus size={16} stroke={2} />
+              </Button>
+            }
+          />
+          <TooltipContent side="bottom">
+            <span>New note</span>
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
+
+      {/* Spacer owns the drag region between the strip and the tab-list
+          chevron, exactly like Obsidian's `.workspace-tab-header-spacer`. */}
+      <div
+        aria-hidden="true"
+        data-header-slot="spacer"
+        className="basalt-drag-region min-w-0 flex-1 self-stretch"
+      />
+
       <div
         ref={dropdownWrapperRef}
-        // No opaque background: it would chop the HeaderBandRule hairline
-        // short of the right edge.
-        // self-stretch overrides the root's items-end so buttons center
-        // vertically in the h-10 bar (tabs stay bottom-aligned).
-        className="shrink-0 self-stretch flex items-center"
+        data-header-slot="tab-list"
+        className="flex shrink-0 items-center self-stretch"
       >
-        {onCreateTab ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="sat-ghost"
-                  size="icon-sm"
-                  aria-label="New tab"
-                  onClick={onCreateTab}
-                  className="h-7 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                >
-                  <IconPlus size={16} stroke={2} />
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">
-              <span>New tab</span>
-            </TooltipContent>
-          </Tooltip>
-        ) : null}
         <OverflowMenu
           tabs={tabs}
           visibleTabCount={visibleTabCount}
@@ -349,16 +318,8 @@ export function TabsBar({
           onToggleStacked={onToggleStacked}
           actions={actions}
         />
-        {rightSlot ? (
-          <>
-            <div className="w-px h-5 self-center bg-[var(--sat-layout-divider,var(--sat-layout-border))]" />
-            <div className="shrink-0 self-stretch flex items-center">
-              {rightSlot}
-            </div>
-          </>
-        ) : null}
       </div>
-      {trailingGap ?? null}
+      {rightSlot}
     </div>
   );
 }

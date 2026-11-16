@@ -14,7 +14,7 @@ export const MINI_GEOMETRY = {
   /** `chrome.headerHeight` */
   band: 40,
   /** `chrome.tabHeight` */
-  tab: 35,
+  tab: 39,
   /** `chrome.statusBarHeight` */
   status: 18,
   /** Left dock column; the app sizes it per view, the preview fixes it. */

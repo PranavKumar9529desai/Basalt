@@ -69,9 +69,9 @@ describe("ThemePreviewCard", () => {
 
   it("wraps static content in the real frame and ribbon", () => {
     const { container } = render(<ThemePreviewCard theme={mockTheme} />);
-    // Real chrome, not a drawing: the band hairline and the ribbon primitive.
-    expect(container.querySelector(".sat-header-band")).not.toBeNull();
+    // Real chrome, not a drawing: the ribbon primitive and the tab grammar.
     expect(container.querySelector(".sat-ribbon")).not.toBeNull();
+    expect(container.querySelector(".sat-tab-active")).not.toBeNull();
   });
 
   it("keeps the miniature out of the tab order and the accessibility tree", () => {

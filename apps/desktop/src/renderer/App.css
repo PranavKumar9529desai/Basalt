@@ -68,14 +68,6 @@
   -webkit-app-region: drag;
 }
 
-/* ADR-076: Platform window frame clearance (macOS frameless traffic light inset) */
-[data-platform="macos"] .sat-ribbon {
-  padding-top: 36px;
-}
-[data-platform="macos"] .sat-header-band {
-  padding-left: 78px;
-}
-
 /* Native View Transitions (theme change wipe): disable cross-fade so clip-path animates smoothly */
 ::view-transition-old(root),
 ::view-transition-new(root) {

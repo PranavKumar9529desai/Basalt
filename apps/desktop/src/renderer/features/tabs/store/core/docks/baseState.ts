@@ -7,7 +7,7 @@ import type {
   DockTabState,
 } from "../../../types";
 
-export const DEFAULT_WIDTH = 240;
+export const DEFAULT_WIDTH = 300;
 
 /** Registry-backed default dock state for a side (no store side effects).
  * Left defaults open (matches the legacy sidebar), right defaults collapsed

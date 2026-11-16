@@ -27,12 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import {
-  TAB_ACTIVE_CLASS,
-  TAB_BAR_CLASS,
-  TAB_IDLE_CLASS,
-  TAB_SHELL_CLASS,
-} from "../tabs/tab-styles";
+import { TAB_BAR_CLASS, TAB_IDLE_CLASS } from "../tabs/tab-styles";
 
 export interface DockTabMenuItem {
   id: string;
@@ -63,8 +58,10 @@ export interface DockGroupTabItem {
 
 export interface DockGroupStripProps {
   tabs: DockGroupTabItem[];
-  /** Rendered at the strip's right edge (active view header actions). */
-  actions?: ReactNode;
+  /** Leading edge content (macOS traffic-light inset when this is the top-left cell). */
+  leading?: ReactNode;
+  /** Trailing controls after the spacer (the right-dock toggle + caption inset). */
+  trailing?: ReactNode;
   onActivateTab: (id: string) => void;
   /** Max inline tabs before the remainder folds into the overflow dropdown. */
   maxVisible?: number;
@@ -74,8 +71,6 @@ export interface DockGroupStripProps {
   caretIndex?: number | null;
   /** Dims this tab's button while it is being dragged. */
   draggingTabId?: string;
-  /** Keeps left-dock actions beside the active view icon, like Obsidian. */
-  actionsAlign?: "start" | "end";
   className?: string;
 }
 
@@ -100,10 +95,11 @@ const DockTabButton = memo(function DockTabButton({
       aria-current={item.active ? "true" : undefined}
       onClick={() => onActivateTab(item.id)}
       className={cn(
-        TAB_SHELL_CLASS,
-        "w-7 shrink-0 justify-center pb-1.5",
+        "relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] self-center",
         dragging && "opacity-40",
-        item.active ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS,
+        item.active
+          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+          : TAB_IDLE_CLASS,
       )}
     >
       {item.icon}
@@ -183,17 +179,18 @@ function CaretMarker() {
 
 export const DockGroupStrip = memo(function DockGroupStrip({
   tabs,
-  actions,
+  leading,
+  trailing,
   onActivateTab,
   maxVisible = 8,
   groupId,
   caretIndex = null,
   draggingTabId,
-  actionsAlign = "end",
   className,
 }: DockGroupStripProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
+  const leadingRef = useRef<HTMLDivElement>(null);
+  const trailingRef = useRef<HTMLDivElement>(null);
   const [fitCount, setFitCount] = useState(maxVisible);
 
   useEffect(() => {
@@ -214,10 +211,12 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         padding =
           parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       }
-      const available =
-        el.clientWidth - padding - (actionsRef.current?.offsetWidth ?? 0);
+      const reserved =
+        (leadingRef.current?.offsetWidth ?? 0) +
+        (trailingRef.current?.offsetWidth ?? 0);
+      const available = el.clientWidth - padding - reserved;
       // 28px box + 2px inter-tab gap; counting the box alone under-reports the
-      // row width and lets the last icon slide under the caption gutter.
+      // row width and lets the last icon slide under the trailing controls.
       const perTab = 30;
       const fits = Math.max(1, Math.floor(available / perTab));
       const next = Math.min(maxVisible, Math.max(1, fits));
@@ -252,6 +251,15 @@ export const DockGroupStrip = memo(function DockGroupStrip({
       data-dock-group-id={groupId}
       className={cn(TAB_BAR_CLASS, "justify-start gap-0.5 px-2", className)}
     >
+      {leading ? (
+        <div
+          ref={leadingRef}
+          data-header-slot="leading"
+          className="flex shrink-0 self-stretch items-center"
+        >
+          {leading}
+        </div>
+      ) : null}
       {inline.map((item, index) => (
         <Fragment key={item.id}>
           {index === caretIndex ? <CaretMarker /> : null}
@@ -273,7 +281,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
                       type="button"
                       variant="sat-ghost"
                       size="icon"
-                      className="h-[35px] w-7 rounded-t-[4px] pb-1.5"
+                      className="h-[35px] w-7 rounded-t-[10px] pb-1.5"
                       aria-label="More dock tabs"
                     />
                   }
@@ -303,15 +311,18 @@ export const DockGroupStrip = memo(function DockGroupStrip({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      {actions ? (
+      <div
+        aria-hidden="true"
+        data-header-slot="spacer"
+        className="basalt-drag-region min-w-0 flex-1 self-stretch"
+      />
+      {trailing ? (
         <div
-          ref={actionsRef}
-          className={cn(
-            "flex h-[35px] items-center gap-0.5 px-1",
-            actionsAlign === "end" && "ml-auto",
-          )}
+          ref={trailingRef}
+          data-header-slot="trailing"
+          className="flex shrink-0 self-stretch items-center"
         >
-          {actions}
+          {trailing}
         </div>
       ) : null}
     </div>

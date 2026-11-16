@@ -1,22 +1,25 @@
 /**
- * Window chrome ownership.
+ * Window-edge chrome ownership.
  *
- * A 2-pane split shipped two right-dock toggles and two caption gutters, both
- * driven by the same `docks.right.collapsed` boolean: the toggle was mounted
- * inside the per-pane tab strip. These tests pin the ownership instead of the
- * pixels — window chrome is rendered once by the frame, never by a pane.
+ * The right-dock toggle lives in the top-right pane header in both dock states:
+ * opening the dock only moves the window's right edge, not the control. The
+ * caption inset follows the edge — pane while the dock is closed, the dock's
+ * top group while it is open. These tests pin that cardinality and host.
  */
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { WorkspaceFrame } from "@workspace/ui/components/workspace-frame";
+import { DockGroupStrip } from "@workspace/ui/components/dock";
+import { TabsBar } from "@workspace/ui/components/tabs";
 import { useTabsStore } from "../features/tabs";
-import { BandTrailingGap } from "./BandEdgeGaps";
+import { CaptionInset, RightDockControl } from "./DockControl";
 import { PaneTopBar } from "./PaneTopBar";
-import { RightDockToggle } from "./RightDockToggle";
 
 const noop = () => {};
 
-function pane(id: string, edge: { isTopLeft?: boolean; isTopRight?: boolean } = {}) {
+function pane(
+  id: string,
+  edge: { isTopLeft?: boolean; isTopRight?: boolean } = {},
+) {
   return (
     <PaneTopBar
       paneId={id}
@@ -28,85 +31,102 @@ function pane(id: string, edge: { isTopLeft?: boolean; isTopRight?: boolean } = 
   );
 }
 
-describe("workspace chrome ownership", () => {
+function setDock(collapsed: boolean) {
+  useTabsStore.setState((s) => ({
+    docks: {
+      ...s.docks,
+      right: {
+        ...(s.docks.right ?? { width: 300, groups: [], tabs: {} }),
+        collapsed,
+      },
+    } as typeof s.docks,
+  }));
+}
+
+function renderPanes() {
+  return render(
+    <div className="flex">
+      {pane("pane-1", { isTopLeft: true })}
+      {pane("pane-2", { isTopRight: true })}
+    </div>,
+  );
+}
+
+describe("workspace edge chrome ownership", () => {
   beforeEach(() => {
     useTabsStore.getState().reset();
   });
 
   afterEach(cleanup);
 
-  it("mounts exactly one right-dock toggle for a two-pane split", () => {
-    render(
-      <WorkspaceFrame
-        ribbon={null}
-        leftDock={null}
-        rightDock={null}
-        bandTrailing={<RightDockToggle />}
-        panes={
-          <div className="flex">
-            {pane("pane-1", { isTopLeft: true })}
-            {pane("pane-2", { isTopRight: true })}
-          </div>
-        }
+  it("mounts one right-dock toggle inside the top-right pane while the dock is closed", () => {
+    setDock(true);
+    const { container } = renderPanes();
+
+    const toggles = container.querySelectorAll(
+      '[data-workspace-control="dock-right"]',
+    );
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0].closest('[role="tablist"]')).not.toBeNull();
+    expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
+  });
+
+  it("keeps the toggle in the pane — never in the dock — while the dock is open", () => {
+    setDock(false);
+    const { container } = renderPanes();
+
+    const toggles = container.querySelectorAll(
+      '[data-workspace-control="dock-right"]',
+    );
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0].closest('[role="tablist"]')).not.toBeNull();
+    expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
+  });
+
+  it("moves only the caption inset into the dock's top group", () => {
+    setDock(false);
+    const { container } = render(
+      <DockGroupStrip
+        tabs={[]}
+        groupId="dock-right"
+        onActivateTab={noop}
+        trailing={<CaptionInset />}
       />,
     );
 
     expect(
-      document.querySelectorAll('[data-workspace-control="dock-right"]'),
-    ).toHaveLength(1);
-  });
-
-  it("never renders the dock toggle inside a pane", () => {
-    render(
-      <div className="flex">
-        {pane("pane-1", { isTopLeft: true })}
-        {pane("pane-2", { isTopRight: true })}
-      </div>,
-    );
-
-    expect(
-      document.querySelectorAll('[data-workspace-control="dock-right"]'),
+      container.querySelectorAll('[data-workspace-control="dock-right"]'),
     ).toHaveLength(0);
+    expect(container.querySelector("[data-caption-inset]")).not.toBeNull();
   });
 
-  it("reserves the band trailing gutter only for the top-right pane", () => {
-    useTabsStore.setState((s) => ({
-      docks: {
-        ...s.docks,
-        right: { ...(s.docks.right ?? { width: 240, groups: [], tabs: {} }), collapsed: true },
-      } as typeof s.docks,
-    }));
-
-    const { container, rerender } = render(
-      <div className="flex">
-        {pane("pane-1", { isTopLeft: true })}
-        {pane("pane-2", { isTopRight: true })}
-      </div>,
+  it("places + after the strip, the tab-list chevron after it, and the toggle last", () => {
+    setDock(true);
+    render(
+      <TabsBar
+        tabs={[
+          {
+            id: "tab-1",
+            title: "Note",
+            isActive: true,
+            canClose: true,
+          },
+        ]}
+        onCreateTab={noop}
+        rightSlot={<RightDockControl />}
+      />,
     );
-    expect(container.querySelectorAll("[data-band-trailing-gap]")).toHaveLength(1);
 
-    rerender(
-      <div className="flex">
-        {pane("pane-1", { isTopLeft: true })}
-        {pane("pane-2")}
-      </div>,
-    );
-    expect(container.querySelectorAll("[data-band-trailing-gap]")).toHaveLength(0);
+    const plus = screen.getByRole("button", { name: "New note" });
+    const chevron = screen.getByRole("button", { name: "Show all tabs" });
+    const toggle = screen.getByRole("button", { name: "Expand right dock" });
+    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(plus.compareDocumentPosition(chevron) & FOLLOWING).toBe(FOLLOWING);
+    expect(chevron.compareDocumentPosition(toggle) & FOLLOWING).toBe(FOLLOWING);
   });
 
-  it("drops the gutter once the right dock is open (the dock owns the cell)", () => {
-    const { container } = render(<BandTrailingGap enabled />);
-    expect(container.querySelectorAll("[data-band-trailing-gap]")).toHaveLength(1);
-
-    useTabsStore.setState((s) => ({
-      docks: {
-        ...s.docks,
-        right: { ...(s.docks.right ?? { width: 240, groups: [], tabs: {} }), collapsed: false },
-      } as typeof s.docks,
-    }));
-
-    cleanup();
-    const next = render(<BandTrailingGap enabled />);
-    expect(next.container.querySelectorAll("[data-band-trailing-gap]")).toHaveLength(0);
+  it("hides the new-note button while the pane has no tabs", () => {
+    const { queryByRole } = render(<TabsBar tabs={[]} onCreateTab={noop} />);
+    expect(queryByRole("button", { name: "New note" })).toBeNull();
   });
 });

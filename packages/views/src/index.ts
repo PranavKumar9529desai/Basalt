@@ -11,7 +11,6 @@ export type {
   RenameResult,
   ViewComponent,
   ViewDescriptor,
-  ViewHeaderActionsType,
   ViewIconType,
   ViewLinkTarget,
   ViewPlacement,

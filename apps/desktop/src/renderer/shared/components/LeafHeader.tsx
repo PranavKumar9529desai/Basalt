@@ -290,7 +290,10 @@ export function LeafHeader({
         </ContextMenu>
       </div>
 
-      <div className="relative flex min-w-0 flex-1 items-center justify-center overflow-hidden px-2">
+      <div
+        data-basalt-leaf-title-row=""
+        className="relative flex min-w-0 flex-1 items-center overflow-hidden"
+      >
         <LeafHeaderTitle
           tab={tab}
           breadcrumbs={breadcrumbs}

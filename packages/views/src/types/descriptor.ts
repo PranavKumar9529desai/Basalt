@@ -17,12 +17,6 @@ export type ViewIconType = ComponentType<{
   className?: string;
 }>;
 
-/**
- * Optional header content rendered inside the dock's header strip while
- * this view is active (e.g. the file explorer's new-note/folder actions).
- */
-export type ViewHeaderActionsType = ComponentType<Record<string, never>>;
-
 /** Supported view component signatures for docks and panes. */
 export type ViewComponent =
   | ComponentType<ViewProps>
@@ -44,8 +38,6 @@ interface ViewDescriptorBase {
   side?: ViewSide;
   /** The view's component. Supports both dock and pane renderers. */
   component: ViewComponent;
-  /** Optional actions rendered in the dock header while active. */
-  headerActions?: ViewHeaderActionsType;
   /** Whether the view can be closed. Defaults to true. */
   closable?: boolean;
   /** Whether the view participates in boot-time dock defaults. */

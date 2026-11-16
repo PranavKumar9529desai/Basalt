@@ -75,6 +75,7 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 | Tool | Runtime | Mutating | Use it for |
 |---|---|---|---|
 | `app_state` | renderer | no | workspace shape: panes, tabs, active note |
+| `workspace_chrome` | renderer | no | measured region/header geometry, edge-toggle host, tab width and title alignment |
 | `list_tabs` | renderer | no | tab paths, view types, dirty and deferred flags |
 | `note_open` | renderer | yes | open a note by path (quick-switcher action), optional line |
 | `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |

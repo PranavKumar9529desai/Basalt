@@ -2,26 +2,6 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@workspace/platform";
 import { WindowControls as UIWindowControls } from "@workspace/ui/components/window-controls";
 
-/**
- * Width reserved on the right of the header band for the caption controls.
- * Obsidian's `--frame-right-space`: three 42px buttons (`.titlebar-button`
- * with `padding: 0 16px` around a 10px glyph).
- */
-const WINDOW_CONTROLS_WIDTH_PX = 126;
-
-/**
- * Window-owned control docked at the band's trailing edge (the dock toggle).
- * The frame overlay = [control] gap(8) [captions] pr(4), so the reserved strip
- * is the caption gutter plus 40px.
- */
-const BAND_CONTROL_WIDTH_PX = 28;
-export const BAND_TRAILING_GUTTER_PX = WINDOW_CONTROLS_WIDTH_PX + 4 + 8 + BAND_CONTROL_WIDTH_PX;
-export const BAND_TRAILING_GUTTER_CLASS =
-  "pr-[calc(var(--sat-chrome-caption-gutter)+40px)]";
-/** macOS draws its own traffic lights; only the 40px inset + control is ours. */
-export const BAND_TRAILING_GUTTER_MAC_PX = 40 + 8 + BAND_CONTROL_WIDTH_PX;
-export const BAND_TRAILING_GUTTER_MAC_CLASS = "pr-[76px]";
-
 function platformAttr(): string | null {
   if (typeof document === "undefined") return null;
   return document.documentElement.getAttribute("data-platform");

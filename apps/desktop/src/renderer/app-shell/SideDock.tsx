@@ -45,8 +45,8 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
   }, [dock, dockBuildDefaults, side]);
 
   // Collapsed stays mounted (ADR-043 parity): DockPanel animates width → 0
-  // so the grid column slides shut; the header-band toggle and ribbon
-  // commands (dock:open.*) expand + activate.
+  // while the panel keeps its content pinned, so the dock slides shut without
+  // re-flowing the view; the edge toggle and ribbon commands expand it.
   if (!dock) return null;
 
   return (
@@ -69,7 +69,6 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
         side={side}
         width={dock.width}
         minWidth={200}
-        maxWidth={440}
         collapsed={dock.collapsed}
         onWidthChange={(width) => dockSetWidth(side, width)}
         onCollapseRequest={() => dockSetCollapsed(side, true)}
@@ -82,7 +81,6 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
             group={group}
             caretIndex={caretByGroup[group.id] ?? null}
             draggingTabId={draggingTabId}
-            actionsAlign={side === "left" ? "start" : "end"}
           />
         ))}
       </DockPanel>

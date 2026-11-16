@@ -71,7 +71,7 @@ export const TabItem = memo(function TabItem({
             style={hidden ? { display: "none" } : undefined}
             className={cn(
               TAB_SHELL_CLASS,
-              "group/item min-w-[70px] max-w-[280px] flex-1 shrink gap-1 px-1 transition-colors select-none",
+              "sat-tab-shell group/item w-[200px] min-w-0 max-w-[320px] flex-[1_1_0] gap-1 px-1 transition-colors select-none",
               tab.isActive
                 ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
                 : cn(
@@ -117,7 +117,7 @@ export const TabItem = memo(function TabItem({
             <div
               data-disabled={tab.disabled ? "true" : undefined}
               className={cn(
-                "flex h-full min-w-0 flex-1 items-center justify-start gap-0.5 px-1.5 transition-colors",
+                "sat-tab-inner flex h-full min-w-0 flex-1 items-center justify-start gap-0.5 px-1.5 transition-colors",
                 tab.isActive
                   ? "text-[var(--sat-text-primary)]"
                   : "text-[var(--sat-text-muted)]",
@@ -143,7 +143,7 @@ export const TabItem = memo(function TabItem({
                 size="icon-xs"
                 draggable={false}
                 className={cn(
-                  "relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
+                  "sat-tab-close relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
                   !tab.isActive && "invisible group-hover/item:visible",
                 )}
                 onClick={(event) => {
@@ -156,13 +156,6 @@ export const TabItem = memo(function TabItem({
               >
                 <IconX size={14} />
               </Button>
-            ) : null}
-
-            {tab.isActive ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -bottom-[1px] inset-x-0 h-[2.5px] bg-[var(--sat-editor-background)] z-30"
-              />
             ) : null}
           </div>
         }

@@ -136,12 +136,12 @@ describe("docks slice", () => {
       ]);
     });
 
-    it("defaults: left open, right collapsed, width 240", () => {
+    it("defaults: left open, right collapsed, width 300", () => {
       store.getState().dockBuildDefaults("right");
       store.getState().dockBuildDefaults("left");
       expect(rightDock(store)!.collapsed).toBe(true);
       expect(store.getState().docks.left!.collapsed).toBe(false);
-      expect(rightDock(store)!.width).toBe(240);
+      expect(rightDock(store)!.width).toBe(300);
     });
 
     it("skips views with defaultOpen: false", () => {
@@ -247,9 +247,11 @@ describe("docks slice", () => {
 
     it("removes the group when the last tab closes", () => {
       store.getState().dockBuildDefaults("right");
+      store.getState().dockSetCollapsed("right", false);
       store.getState().dockCloseTab("right", "dock-right:backlinks");
       store.getState().dockCloseTab("right", "dock-right:tags");
       expect(rightDock(store)!.groups).toHaveLength(0);
+      expect(rightDock(store)!.collapsed).toBe(true);
     });
 
     it("no-ops for closable: false views", () => {

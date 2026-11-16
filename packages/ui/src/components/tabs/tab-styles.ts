@@ -6,19 +6,19 @@
  * generated chrome tokens (`--sat-chrome-*`, see packages/theme/tokens/
  * component.json → chrome):
  *
- *   container   header height (40px), bottom-aligned, tab-container background
- *   tab         tab height (35px), 4px top radius
+ *   container   header height (40px), bottom-aligned, own 1px bottom rule
+ *   tab         tab height (35px), 10px top radius
  *   active tab  pane background (`--tab-background-active`), primary text
  *   idle tab    muted text, hover surface 3
  *
- * Behavior stays per-region (pane tabs have drag/drop + melt, dock tabs have
- * context menus + pin); only the visual grammar is shared.
+ * Behavior stays per-region (pane tabs have drag/drop + overflow, dock tabs
+ * have context menus + pin); only the visual grammar is shared.
  */
 export const TAB_BAR_CLASS =
-  "flex h-[var(--sat-chrome-header-height)] shrink-0 items-end gap-0 bg-[var(--sat-surface-2)]";
+  "flex h-[var(--sat-chrome-header-height)] shrink-0 items-end gap-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]";
 
 export const TAB_SHELL_CLASS =
-  "relative flex h-[var(--sat-chrome-tab-height)] min-w-0 items-center rounded-t-[4px]";
+  "relative flex h-[var(--sat-chrome-tab-height)] min-w-0 items-center rounded-t-[10px]";
 
 export const TAB_ACTIVE_CLASS =
   "bg-[var(--sat-editor-background)] text-[var(--sat-text-primary)]";

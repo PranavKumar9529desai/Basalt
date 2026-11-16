@@ -4,25 +4,21 @@
  * Deliberately a component rather than a callback that closes over the dock
  * collapse state: `WorkspaceLayout` hands `renderView` to every memoized
  * `PaneRenderer`, so anything that callback closes over becomes a prop of every
- * pane. Closing over `leftCollapsed`/`rightCollapsed` meant toggling a dock
- * changed `renderView`'s identity and re-rendered the whole pane tree.
- *
- * Ownership: a tab group owns its tabs, its `+` and its overflow menu — nothing
- * else. Window chrome (dock toggles, caption gutter) belongs to the frame; it
- * used to be mounted here, which produced one dock toggle and one gutter per
- * pane. See `RightDockToggle` and `BandEdgeGaps`.
+ * pane. Closing over dock state meant toggling a dock changed `renderView`'s
+ * identity and re-rendered the whole pane tree. The header itself stays a pure
+ * tab-group surface; the edge controls read their own state inside
+ * `RightDockControl`, so only the top-edge bar mounts one.
  */
 import { useCallback } from "react";
 import { IconLayoutColumns, IconLayoutRows } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
-import { HeaderBandRule } from "@workspace/ui/components/header-band";
 import { TabsBar } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
 import { useVaultUiStore } from "../shared";
-import { BandLeadingGap, BandTrailingGap } from "./BandEdgeGaps";
+import { LeftDockControl, MacTrafficLightInset, RightDockControl } from "./DockControl";
 
 export interface PaneTopBarProps {
   paneId: string;
@@ -68,25 +64,29 @@ export function PaneTopBar({
 
   const controller = useVaultUiStore((s) => s.controller);
   return (
-    <div className="relative min-w-0 shrink-0">
-      <TabsBar
-        paneId={paneId as PaneId}
-        onSelectTab={onSelectTab}
-        onCloseTab={onCloseTab}
-        onPinToggle={onPinToggle}
-        onTabPointerDown={handleTabPointerDown}
-        actions={SPLIT_ACTIONS}
-        trailingGap={<BandTrailingGap enabled={isTopRight} />}
-        onCreateTab={
-          controller
-            ? () => {
-                void controller.createNoteInstant();
-              }
-            : undefined
-        }
-        leftSlot={<BandLeadingGap enabled={isTopLeft} />}
-      />
-      <HeaderBandRule className="absolute inset-x-0 bottom-0" />
-    </div>
+    <TabsBar
+      paneId={paneId as PaneId}
+      onSelectTab={onSelectTab}
+      onCloseTab={onCloseTab}
+      onPinToggle={onPinToggle}
+      onTabPointerDown={handleTabPointerDown}
+      actions={SPLIT_ACTIONS}
+      leftSlot={
+        isTopLeft ? (
+          <>
+            <MacTrafficLightInset owner="pane" />
+            <LeftDockControl owner="pane" />
+          </>
+        ) : undefined
+      }
+      rightSlot={isTopRight ? <RightDockControl /> : undefined}
+      onCreateTab={
+        controller
+          ? () => {
+              void controller.createNoteInstant();
+            }
+          : undefined
+      }
+    />
   );
 }

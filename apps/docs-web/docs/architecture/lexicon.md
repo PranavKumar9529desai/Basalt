@@ -18,7 +18,7 @@ Basalt enforces a strict **one concept, one word** vocabulary rule (CONVENTIONS 
 | **pane**        | A container node in the split-layout tree hosting one or more tabs. | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
 | **ribbon**      | The narrow, far-left quick-access action icon bar.                  | `Ribbon`, `RibbonItem`                              |
 | **dock**        | The collapsible side panel container (left or right).               | `SideDock`, `dockCommands`                          |
-| **header band** | The top 40px workspace row containing window controls and title.    | `HeaderBandRule`                                    |
+| **header band** | The top 40px row of one region, which paints its own bottom rule.    | `TabsBar`, `DockGroupStrip`                         |
 | **active note** | The note currently open in the focused tab and pane.                | `useActiveNoteStore`                                |
 
 ---
