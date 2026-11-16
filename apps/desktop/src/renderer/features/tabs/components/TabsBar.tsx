@@ -82,18 +82,22 @@ export function TabsBar({
   const tabsBarTabs = useMemo(
     () =>
       tabRefs.map((tab) => {
-        const viewType = tab.path.startsWith("view://")
+        const pathViewType = tab.path.startsWith("view://")
           ? tab.path.slice("view://".length)
           : null;
-        const ViewIcon = viewType
-          ? viewRegistry.get(viewType)?.icon
-          : undefined;
+        const viewType = pathViewType ?? tab.viewType;
+        // Obsidian hides the root-tab icon only for markdown; every other
+        // document type keeps its view icon.
+        const ViewIcon =
+          viewType && viewType !== "markdown"
+            ? viewRegistry.get(viewType)?.icon
+            : undefined;
         return {
           id: tab.id,
           title: tab.title,
           isActive: activeTabId === tab.id,
-          isFile: viewType === null,
-          // The strip shows no icons; pane views have no file to derive one.
+          isFile: pathViewType === null,
+          icon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
           menuIcon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
           isDirty: tab.isDirty,
           isPinned: tab.isPinned,

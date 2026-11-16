@@ -1,9 +1,3 @@
-import {
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
-  IconLayoutSidebarRightCollapse,
-  IconLayoutSidebarRightExpand,
-} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -57,13 +51,6 @@ function DockToggle({
 }) {
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
   const label = collapsed ? `Expand ${side} dock` : `Collapse ${side} dock`;
-  const Icon = collapsed
-    ? side === "left"
-      ? IconLayoutSidebarLeftExpand
-      : IconLayoutSidebarRightExpand
-    : side === "left"
-      ? IconLayoutSidebarLeftCollapse
-      : IconLayoutSidebarRightCollapse;
 
   return (
     <Tooltip>
@@ -81,12 +68,53 @@ function DockToggle({
           />
         }
       >
-        <Icon size={16} stroke={2} />
+        <DockToggleIcon side={side} expanded={!collapsed} />
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <span>{label}</span>
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+/**
+ * One panel glyph whose inner bar widens when the dock is open (Obsidian's
+ * `sidebar-toggle-button-icon`); the right side mirrors it.
+ */
+function DockToggleIcon({
+  side,
+  expanded,
+}: {
+  side: "left" | "right";
+  expanded: boolean;
+}) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ transform: side === "right" ? "scale(-1, 1)" : undefined }}
+    >
+      <rect x="1" y="2" width="22" height="20" rx="4" />
+      <rect
+        x="4"
+        y="5"
+        height="14"
+        rx="2"
+        fill="currentColor"
+        stroke="none"
+        style={{
+          width: expanded ? 5.8 : 2,
+          transition: "width var(--sat-motion-fast) ease",
+        }}
+      />
+    </svg>
   );
 }
 

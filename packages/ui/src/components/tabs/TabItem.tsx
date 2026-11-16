@@ -1,6 +1,6 @@
 import "./tab-chrome.css";
 
-import { IconX } from "@tabler/icons-react";
+import { IconPin, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -128,6 +128,14 @@ export const TabItem = memo(function TabItem({
               <span className="truncate text-[length:var(--sat-chrome-tab-font-size)] min-w-0 flex-1">
                 {tab.title}
               </span>
+              {tab.isPinned ? (
+                <IconPin
+                  size={11}
+                  stroke={2.5}
+                  aria-hidden="true"
+                  className="shrink-0 text-[var(--sat-accent-primary)]"
+                />
+              ) : null}
               {tab.isDirty ? (
                 <span
                   aria-hidden="true"
