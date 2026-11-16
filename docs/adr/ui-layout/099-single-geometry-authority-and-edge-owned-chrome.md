@@ -50,14 +50,14 @@ Rules:
    seam at y=40, so the toggle shares the dock's icon row instead of sitting in
    a bordered square (Obsidian's `margin-top: var(--header-height)` plus a
    `::before` cell with only a bottom border).
-2. **The right-dock toggle is a window control.** It mounts once in the fixed
-   titlebar overlay beside the caption buttons, never in a tab strip or a dock
-   group. `MacTrafficLightInset` follows the same edge-owner rule for the 36px
-   macOS overhang.
-3. **The header on the window's trailing edge reserves the overlay width**
-   with `RightEdgeGutter` (`--sat-chrome-caption-gutter` + 42px): the right
-   dock's top group while it is open, the top-right pane while it is closed.
-   No header mounts the toggle itself.
+2. **The right-dock toggle is re-parented to the edge header.** One control
+   renders in the right dock's top tab header while the dock is open, and in
+   the top-right pane header while it is closed (Obsidian's
+   `updateFrameless`). `MacTrafficLightInset` follows the same edge-owner rule
+   for the 36px macOS overhang.
+3. **Caption space follows the toggle in the same header**, rendered as
+   `--sat-chrome-caption-gutter`; the titlebar overlay draws only the caption
+   buttons.
 4. **Headers are self-contained.** A tab header renders its own border and
    active-tab treatment; separators and corner fillets are CSS, not measured
    geometry. No JS reads `getBoundingClientRect` to draw chrome.
@@ -101,9 +101,9 @@ Rules:
 ## Verification
 
 - `apps/desktop/src/renderer/app-shell/workspaceChrome.test.tsx` asserts the
-  toggle cardinality and host: exactly one toggle, in the window frame, never
-  in a pane tab strip or a dock header; the edge gutter is the only chrome
-  that moves into the dock.
+  toggle cardinality and host: exactly one toggle, in the top-right pane while
+  the dock is closed and in the right dock header while it is open; the caption
+  inset follows the same owner.
 - `scripts/agent/scenarios/chrome-edges.ts` clicks the live toggle and checks
   both states through `workspace_chrome`; `chrome-shot.ts` captures the
   rendered header, and `corner-shot.ts` asserts the ribbon seam starts below

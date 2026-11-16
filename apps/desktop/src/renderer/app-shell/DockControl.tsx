@@ -10,13 +10,20 @@ import { isMacPlatform } from "./WindowControls";
 export type DockControlOwner = "pane" | "dock";
 
 /**
- * The right-dock toggle. It is a window control: mounted once in the titlebar
- * overlay, beside the caption buttons, independent of which header owns
- * the window's trailing edge.
+ * The right-dock toggle, rendered by whichever header sits on the window's
+ * trailing edge: the right dock's tab header while it is open, the top-right
+ * pane header while it is closed (Obsidian's `updateFrameless`).
  */
-export function RightDockControl() {
+export function RightDockControl({ owner }: { owner: DockControlOwner }) {
   const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
-  return <DockToggle side="right" collapsed={collapsed} className="w-[34px]" />;
+  const ownsEdge = owner === "dock" ? !collapsed : collapsed;
+  if (!ownsEdge) return null;
+  return (
+    <>
+      <DockToggle side="right" collapsed={collapsed} className="w-[34px]" />
+      <CaptionInset />
+    </>
+  );
 }
 
 /**
@@ -111,19 +118,16 @@ export function DockToggleIcon({
 }
 
 /**
- * Space reserved by the header on the window's trailing edge for the titlebar
- * overlay (dock toggle + caption buttons). The right dock's top group owns it
- * while open; the top-right pane owns it while the dock is closed.
+ * Space for the frameless caption buttons, after the toggle in the header on
+ * the window's trailing edge. macOS draws traffic lights on the left.
  */
-export function RightEdgeGutter({ owner }: { owner: DockControlOwner }) {
-  const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
-  const ownsEdge = owner === "dock" ? !collapsed : collapsed;
-  if (!ownsEdge) return null;
+export function CaptionInset() {
+  if (isMacPlatform()) return null;
   return (
     <div
       aria-hidden="true"
-      data-edge-gutter=""
-      className="basalt-drag-region h-full w-[calc(var(--sat-chrome-caption-gutter)+42px)] shrink-0"
+      data-caption-inset=""
+      className="basalt-drag-region h-full w-[var(--sat-chrome-caption-gutter)] shrink-0"
     />
   );
 }

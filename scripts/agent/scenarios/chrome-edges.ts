@@ -65,7 +65,7 @@ const api = await session();
 const before = await read(api);
 const toggle = before.toggles.find((entry) => entry.side === "dock-right");
 check("right toggle exists", Boolean(toggle), JSON.stringify(before.toggles));
-check("right toggle lives in the window frame", toggle?.host === "frame", toggle?.host);
+check("right toggle lives in an edge header", toggle?.host === "pane" || toggle?.host === "dock", toggle?.host);
 check("pane headers mount exactly one window control", before.toggleCount === 1, String(before.toggleCount));
 check("the dock headers never mount a toggle", before.headers.filter((h) => h.kind === "dock").every((h) => !h.slots.includes("dock-right")));
 
@@ -93,13 +93,17 @@ if (!toggle?.box) {
   );
   const pane = after.headers.find((header) => header.kind === "pane");
   check("still exactly one window control", after.toggleCount === 1, String(after.toggleCount));
-  check("the toggle stays in the window frame", after.toggles[0]?.host === "frame", after.toggles[0]?.host);
+  check(
+    "the toggle moves to the header on the trailing edge",
+    after.toggles[0]?.host === (startedCollapsed ? "dock" : "pane"),
+    after.toggles[0]?.host,
+  );
   check("the dock header never mounts a toggle", after.headers.filter((h) => h.kind === "dock").every((h) => !h.slots.includes("dock-right")));
 
   if (startedCollapsed) {
-    check("expanded: the dock owns the edge gutter", rightDockWidth(after) > 200 && pane?.slots.includes("edge-gutter") !== true, JSON.stringify(pane?.slots));
+    check("expanded: the dock owns the caption inset", rightDockWidth(after) > 200 && pane?.slots.includes("caption-inset") !== true, JSON.stringify(pane?.slots));
   } else {
-    check("collapsed: the pane owns the edge gutter", pane?.slots.includes("edge-gutter") === true, JSON.stringify(pane?.slots));
+    check("collapsed: the pane owns the caption inset", pane?.slots.includes("caption-inset") === true, JSON.stringify(pane?.slots));
   }
 
   await toggleRight(api);

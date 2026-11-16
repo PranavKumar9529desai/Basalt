@@ -1,18 +1,17 @@
 /**
  * Window-edge chrome ownership.
  *
- * The right-dock toggle is a window control in the fixed titlebar overlay:
- * mounted once, always beside the caption buttons, never inside a tab strip or
- * a dock header. The header on the trailing edge reserves the overlay width
- * with an edge gutter.
+ * The right toggle has two legal hosts and exactly one mounts it: the
+ * top-right pane header while the dock is closed, the right dock's top header
+ * while it is open (Obsidian's updateFrameless re-parenting). The caption
+ * inset follows the same owner.
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import { TabsBar } from "@workspace/ui/components/tabs";
-import { WorkspaceFrame } from "@workspace/ui/components/workspace-frame";
 import { useTabsStore } from "../features/tabs";
-import { RightDockControl, RightEdgeGutter } from "./DockControl";
+import { RightDockControl } from "./DockControl";
 import { PaneTopBar } from "./PaneTopBar";
 
 const noop = () => {};
@@ -46,18 +45,10 @@ function setDock(collapsed: boolean) {
 
 function renderPanes() {
   return render(
-    <WorkspaceFrame
-      ribbon={null}
-      leftDock={null}
-      rightDock={null}
-      captions={<RightDockControl />}
-      panes={
-        <div className="flex">
-          {pane("pane-1", { isTopLeft: true })}
-          {pane("pane-2", { isTopRight: true })}
-        </div>
-      }
-    />,
+    <div className="flex">
+      {pane("pane-1", { isTopLeft: true })}
+      {pane("pane-2", { isTopRight: true })}
+    </div>,
   );
 }
 
@@ -68,7 +59,7 @@ describe("workspace edge chrome ownership", () => {
 
   afterEach(cleanup);
 
-  it("mounts the toggle once in the window frame, not in a pane", () => {
+  it("mounts one toggle in the top-right pane while the dock is closed", () => {
     setDock(true);
     const { container } = renderPanes();
 
@@ -76,39 +67,39 @@ describe("workspace edge chrome ownership", () => {
       '[data-workspace-control="dock-right"]',
     );
     expect(toggles).toHaveLength(1);
-    expect(toggles[0].closest('[role="tablist"]')).toBeNull();
+    expect(toggles[0].closest('[role="tablist"]')).not.toBeNull();
     expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
   });
 
-  it("keeps the toggle in the frame while the dock is open", () => {
+  it("leaves the pane headers empty while the dock is open", () => {
     setDock(false);
     const { container } = renderPanes();
 
-    const toggles = container.querySelectorAll(
-      '[data-workspace-control="dock-right"]',
-    );
-    expect(toggles).toHaveLength(1);
-    expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
+    expect(
+      container.querySelectorAll('[data-workspace-control="dock-right"]'),
+    ).toHaveLength(0);
   });
 
-  it("reserves the overlay width in the dock's top group, without mounting a toggle", () => {
+  it("mounts the toggle and inset in the right dock header while it is open", () => {
     setDock(false);
     const { container } = render(
       <DockGroupStrip
         tabs={[]}
         groupId="dock-right"
         onActivateTab={noop}
-        trailing={<RightEdgeGutter owner="dock" />}
+        trailing={<RightDockControl owner="dock" />}
       />,
     );
 
-    expect(
-      container.querySelectorAll('[data-workspace-control="dock-right"]'),
-    ).toHaveLength(0);
-    expect(container.querySelector("[data-edge-gutter]")).not.toBeNull();
+    const toggle = container.querySelector(
+      '[data-workspace-control="dock-right"]',
+    );
+    expect(toggle).not.toBeNull();
+    expect(toggle!.closest("[data-dock-group-id]")).not.toBeNull();
+    expect(container.querySelector("[data-caption-inset]")).not.toBeNull();
   });
 
-  it("places + before the tab-list chevron and the edge gutter last", () => {
+  it("orders + before the chevron, the toggle, then the caption inset", () => {
     setDock(true);
     render(
       <TabsBar
@@ -121,17 +112,19 @@ describe("workspace edge chrome ownership", () => {
           },
         ]}
         onCreateTab={noop}
-        rightSlot={<RightEdgeGutter owner="pane" />}
+        rightSlot={<RightDockControl owner="pane" />}
       />,
     );
 
     const plus = screen.getByRole("button", { name: "New note" });
     const chevron = screen.getByRole("button", { name: "Show all tabs" });
-    const gutter = document.querySelector("[data-edge-gutter]");
+    const toggle = screen.getByRole("button", { name: "Expand right dock" });
+    const inset = document.querySelector("[data-caption-inset]");
     const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(plus.compareDocumentPosition(chevron) & FOLLOWING).toBe(FOLLOWING);
+    expect(chevron.compareDocumentPosition(toggle) & FOLLOWING).toBe(FOLLOWING);
     expect(
-      gutter && chevron.compareDocumentPosition(gutter) & FOLLOWING,
+      inset && toggle.compareDocumentPosition(inset) & FOLLOWING,
     ).toBe(FOLLOWING);
   });
 
