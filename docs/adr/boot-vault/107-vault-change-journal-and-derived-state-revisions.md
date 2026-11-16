@@ -94,7 +94,13 @@ the emit site; false origins would suppress real external edits.
   bump-during-await hole that `SingleFlight` cannot see: capture the revision,
   load, compare, reload once (bounded by `maxRounds`), cancel cleanly.
 - `useVaultQuery(family, key, load)` (`packages/views`) is the only hook a view
-  uses for vault-derived data. It reads the family revision, subscribes to
+  uses for vault-derived JSON data. Two binary data-plane loaders are
+  sanctioned as family owners instead: `refreshVaultTree` (`get_vault_tree`)
+  and the graph loader (`get_graph`). Both read through `coreBulk`, keep the
+  existing store/engine hydration, and subscribe to their family revision
+  (`tree` debounced 200 ms; `links`/`tags` through the loader scheduler).
+  Their payload is an `Arc<[u8]>` decoded into a store, which the
+  state-per-load hook cannot own without a second cache. It reads the family revision, subscribes to
   `onVaultDataChanged`, refetches on `vault:stage` / focus / visibilitychange,
   and consumes the convergence loop. No second cache, no feature store change
   (ADR-088 stands).
@@ -154,8 +160,10 @@ The journal makes refetching faithful; without these it would make the app slowe
    progress events).
 5. `basalt-vault` stays host-free: the journal records deltas; the session
    emits.
-6. A pane does not call a vault read endpoint outside `useVaultQuery`
-   (lint-enforced in step 4).
+6. A module does not call the derived JSON read endpoints (`get_tag_counts`,
+   `get_backlinks`, `get_graph`, `get_vault_tree`) unless it imports and calls
+   `useVaultQuery`; the two binary loaders above own their family instead
+   (`basalt/no-direct-vault-reads`).
 
 ## Non-goals
 

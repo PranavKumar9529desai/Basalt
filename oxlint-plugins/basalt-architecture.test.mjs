@@ -185,11 +185,22 @@ describe("basalt/no-direct-vault-reads", () => {
     expect(reported[0].message).toContain("useVaultQuery");
   });
 
-  it("allows a module that routes derived reads through useVaultQuery", () => {
+  it("allows a module that imports and calls useVaultQuery", () => {
     const reported = run(
       "get_tag_counts",
-      "useVaultQuery('tags', 'tags', () => invoke('get_tag_counts'))",
+      [
+        'import { useVaultQuery } from "@workspace/views";',
+        "useVaultQuery<Tag[]>('tags', 'tags', () => invoke('get_tag_counts'))",
+      ].join("\n"),
     );
     expect(reported).toHaveLength(0);
+  });
+
+  it("does not exempt a module that only mentions the hook", () => {
+    const reported = run(
+      "get_tag_counts",
+      "// TODO: useVaultQuery here one day\ninvoke('get_tag_counts')",
+    );
+    expect(reported).toHaveLength(1);
   });
 });

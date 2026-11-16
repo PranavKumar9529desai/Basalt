@@ -1397,13 +1397,18 @@ const noDirectVaultReads = {
           return;
         }
         // Oxlint exposes no ancestor stack here, so the allowance is
-        // file-scoped: a module that adopted `useVaultQuery` routes its derived
-        // reads through the hook. Files that have not adopted it are flagged.
+        // file-scoped: the module must import the hook from `@workspace/views`
+        // and call it, not merely mention the name (a comment or an unrelated
+        // re-export used to exempt the whole file).
         const source =
           context.sourceCode?.getText?.() ??
           context.getSourceCode?.().getText?.() ??
           "";
-        if (source.includes("useVaultQuery")) return;
+        const adopted =
+          /import\s*\{[\s\S]*?\buseVaultQuery\b[\s\S]*?\}\s*from\s*["']@workspace\/views["']/.test(
+            source,
+          ) && /\buseVaultQuery\s*(?:<[^>]*>)?\s*\(/.test(source);
+        if (adopted) return;
         context.report({
           node,
           message:

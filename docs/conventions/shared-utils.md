@@ -118,3 +118,9 @@ const { data: tags } = useVaultQuery(TagsFamily, "tags", () =>
 
 A new derived surface picks one of the closed families (`Tree`, `Tags`,
 `Links`, `Assets`); it does not invent its own invalidation rule.
+
+The two binary data-plane loaders are the sanctioned exception: `refreshVaultTree`
+(`get_vault_tree`) and the graph loader (`get_graph`) read bytes through
+`coreBulk`, hydrate their own store/engine, and subscribe to their family
+revision instead of calling the hook. Everything else goes through
+`useVaultQuery`.

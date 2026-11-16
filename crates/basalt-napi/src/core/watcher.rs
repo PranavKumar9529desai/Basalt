@@ -561,4 +561,58 @@ mod tests {
             "a dropped embed must not leave a stale reference"
         );
     }
+
+    /// Editing prose without touching links/embeds must not replay asset
+    /// relationships (the ADR-107 gate); the replay costs a full 25k-note
+    /// pass and its result is identical.
+    #[test]
+    fn prose_only_batch_skips_the_asset_relationship_replay() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        std::fs::write(root.join("note.md"), "![[photo.png]]").unwrap();
+        std::fs::write(root.join("photo.png"), b"png").unwrap();
+
+        let session = state.session().unwrap();
+        let ctx = WatcherContext {
+            write_state: crate::core::write_choke::WriteState::from_session(
+                &session,
+                Arc::clone(&state.app_handle),
+            ),
+            app_handle: crate::host::AppHandle::default(),
+            plugins_slot: Arc::clone(&state.plugins),
+            data_revision: Arc::clone(&session.data_revision),
+            token: session.token.clone(),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(
+                &ctx,
+                &[
+                    (std::path::PathBuf::from("note.md"), true),
+                    (std::path::PathBuf::from("photo.png"), true),
+                ],
+            );
+        });
+
+        let asset_revision_before = session.vault.read().graph_revision().asset_revision;
+
+        std::fs::write(root.join("note.md"), "![[photo.png]]\n\nmore prose").unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(&ctx, &[(std::path::PathBuf::from("note.md"), true)]);
+        });
+
+        let vault = session.vault.read();
+        assert_eq!(
+            vault.graph_revision().asset_revision,
+            asset_revision_before,
+            "a prose edit leaves the asset relationships untouched"
+        );
+        assert_eq!(
+            vault.asset_index.get("photo.png").unwrap().embeds_by,
+            vec!["note.md"],
+            "the existing embed survives the prose edit"
+        );
+    }
 }
