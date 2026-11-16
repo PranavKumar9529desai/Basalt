@@ -30,6 +30,20 @@ const shot = await captureElement(api.cdp, '[role="tablist"]', out, {
 check("tab header captured", shot.bytes > 1_000, JSON.stringify(shot.clip));
 console.log(`wrote ${shot.path} (${shot.bytes} B)`);
 
+const hasVaultProfile = await api.cdp.evaluate<boolean>(
+  'Boolean(document.querySelector("[data-vault-profile]"))',
+);
+if (hasVaultProfile) {
+  const vaultShot = await captureElement(
+    api.cdp,
+    "[data-vault-profile]",
+    out.replace(/\.png$/, "-vault.png"),
+    { margin: 8, scale: 2 },
+  );
+  check("vault profile captured", vaultShot.bytes > 1_000, JSON.stringify(vaultShot.clip));
+  console.log(`wrote ${vaultShot.path} (${vaultShot.bytes} B)`);
+}
+
 const dockShot = await captureElement(
   api.cdp,
   '[data-dock-group-id]',

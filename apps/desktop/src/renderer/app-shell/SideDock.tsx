@@ -13,6 +13,7 @@ import { DockPanel } from "@workspace/ui/components/dock";
 import { cn } from "@workspace/ui/lib/utils";
 import { useDockDnd, useTabsStore, SplitPane } from "../features/tabs";
 import { DockGroup } from "./DockGroup";
+import { VaultProfile } from "./VaultProfile";
 
 export interface SideDockProps {
   side: ViewSide;
@@ -91,6 +92,7 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
             />
           ))}
         </SplitPane>
+        {side === "left" ? <VaultProfile /> : null}
       </DockPanel>
       {state.active && state.origin
         ? createPortal(
