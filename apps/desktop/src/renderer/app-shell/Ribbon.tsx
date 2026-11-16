@@ -3,8 +3,6 @@ import {
   IconCalendarMonth,
   IconLayoutBoardSplit,
   IconLayoutKanban,
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
   IconLink,
   IconPencil,
   IconPlug,
@@ -22,6 +20,7 @@ import { useSearchStore } from "../features/search";
 import { useSettingsModalStore } from "../features/settings";
 import { useTabsStore } from "../features/tabs";
 import { isMacPlatform } from "./WindowControls";
+import { DockToggleIcon } from "./DockControl";
 
 interface RibbonProps {
   dockOpen: boolean;
@@ -64,15 +63,6 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     }
     dockOpenView("right", viewType, { expand: true });
   };
-
-  // Obsidian pins the sidebar toggle into the ribbon's own 44x40 band cell:
-  // `.workspace-ribbon .sidebar-toggle-button { position: absolute; top: 0;
-  // inset-inline-start: 0; width: var(--ribbon-width) }`. It lives there in
-  // both states — expanded and collapsed — and never enters the dock's tab
-  // header.
-  const DockToggleIcon = dockOpen
-    ? IconLayoutSidebarLeftCollapse
-    : IconLayoutSidebarLeftExpand;
 
   const topItems = [
     {
@@ -155,7 +145,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     ? undefined
     : {
         id: "file-tree",
-        icon: <DockToggleIcon size={16} stroke={2} />,
+        icon: <DockToggleIcon side="left" expanded={dockOpen} />,
         label: dockOpen ? "Collapse file tree" : "Expand file tree",
         onClick: onToggleDock,
       };

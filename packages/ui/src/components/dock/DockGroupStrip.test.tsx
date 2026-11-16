@@ -78,6 +78,34 @@ describe("DockGroupStrip", () => {
     ).toBeNull();
   });
 
+  it("runs a context-menu item's handler on click", () => {
+    const onSelect = vi.fn();
+    render(
+      <DockGroupStrip
+        tabs={[
+          tab("a", {
+            menuItems: [{ id: "pin", label: "Pin", onSelect }],
+          }),
+        ]}
+        onActivateTab={() => {}}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: "a" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pin" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("activates a tab chosen from the overflow menu", () => {
+    const onActivate = vi.fn();
+    const tabs = Array.from({ length: 10 }, (_, i) => tab(`t${i}`));
+    render(
+      <DockGroupStrip tabs={tabs} onActivateTab={onActivate} maxVisible={8} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More dock tabs" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "t9" }));
+    expect(onActivate).toHaveBeenCalledWith("t9");
+  });
+
   it("folds tabs past maxVisible into the overflow dropdown", () => {
     const tabs = Array.from({ length: 10 }, (_, i) => tab(`t${i}`));
     render(

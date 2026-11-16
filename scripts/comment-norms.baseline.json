@@ -15,7 +15,7 @@
   "apps/desktop/src/renderer/app-shell/DockTab.tsx": 1,
   "apps/desktop/src/renderer/app-shell/Overlays.tsx": 1,
   "apps/desktop/src/renderer/app-shell/preview-coverage.test.ts": 1,
-  "apps/desktop/src/renderer/app-shell/Ribbon.tsx": 2,
+  "apps/desktop/src/renderer/app-shell/Ribbon.tsx": 1,
   "apps/desktop/src/renderer/app-shell/tti.ts": 1,
   "apps/desktop/src/renderer/app-shell/views/AssetView.tsx": 1,
   "apps/desktop/src/renderer/app-shell/views/Backlinks.tsx": 1,

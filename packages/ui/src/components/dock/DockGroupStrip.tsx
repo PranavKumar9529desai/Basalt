@@ -148,7 +148,7 @@ const DockTabButton = memo(function DockTabButton({
                   <ContextMenuItem
                     key={child.id}
                     disabled={child.disabled}
-                    onSelect={child.onSelect}
+                    onClick={child.onSelect}
                   >
                     {child.label}
                   </ContextMenuItem>
@@ -159,7 +159,7 @@ const DockTabButton = memo(function DockTabButton({
             <ContextMenuItem
               key={entry.id}
               disabled={entry.disabled}
-              onSelect={entry.onSelect}
+              onClick={entry.onSelect}
             >
               {entry.label}
             </ContextMenuItem>
@@ -306,7 +306,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
             {overflow.map((item) => (
               <DropdownMenuItem
                 key={item.id}
-                onSelect={() => onActivateTab(item.id)}
+                onClick={() => onActivateTab(item.id)}
               >
                 <span className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
                   {item.icon}

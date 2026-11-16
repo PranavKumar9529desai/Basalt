@@ -81,7 +81,7 @@ function DockToggle({
  * One panel glyph whose inner bar widens when the dock is open (Obsidian's
  * `sidebar-toggle-button-icon`); the right side mirrors it.
  */
-function DockToggleIcon({
+export function DockToggleIcon({
   side,
   expanded,
 }: {

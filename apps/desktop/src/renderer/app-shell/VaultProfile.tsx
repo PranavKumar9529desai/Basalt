@@ -76,7 +76,7 @@ export function VaultProfile() {
         >
           {current ? (
             <DropdownMenuItem
-              onSelect={() => setOpen(false)}
+              onClick={() => setOpen(false)}
               className="gap-2 sat-type-compact"
             >
               <span className="min-w-0 flex-1 truncate">{current.name}</span>
@@ -87,7 +87,7 @@ export function VaultProfile() {
             <DropdownMenuItem
               key={vault.id}
               disabled={isSwitching}
-              onSelect={() => {
+              onClick={() => {
                 setOpen(false);
                 void switchVault(vault.path);
               }}
@@ -103,7 +103,7 @@ export function VaultProfile() {
           ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => {
+            onClick={() => {
               setOpen(false);
               commandService.execute("vault:switch");
             }}
