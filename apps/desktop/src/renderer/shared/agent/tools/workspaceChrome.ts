@@ -66,6 +66,7 @@ export function workspaceChrome(): unknown {
     const style = getComputedStyle(el);
     return {
       kind: el.hasAttribute("data-dock-group-id") ? "dock" : "pane",
+      box: box(el),
       group: el.getAttribute("data-dock-group-id"),
       height: Math.round(el.getBoundingClientRect().height),
       paddingLeft: px(style.paddingLeft),
@@ -109,7 +110,15 @@ export function workspaceChrome(): unknown {
 
   return {
     workspace: box(workspace),
-    ribbon: box(ribbon),
+    ribbon: ribbon
+      ? {
+          ...box(ribbon),
+          borderRightWidth: getComputedStyle(ribbon).borderRightWidth,
+          bodyBorderRightWidth: getComputedStyle(
+            ribbon.lastElementChild ?? ribbon,
+          ).borderRightWidth,
+        }
+      : null,
     rootSplit: box(root),
     docks: dockPanels,
     headers,

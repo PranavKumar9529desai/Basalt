@@ -45,7 +45,11 @@ Rules:
 
 1. **No cross-region band element.** `WorkspaceFrame` is `ribbon | leftDock |
    root | rightDock`; every header paints its own bottom rule. There is no
-   `HeaderBandRule`, no grid band row, and no row-spanning hairline.
+   `HeaderBandRule`, no grid band row, and no row-spanning hairline. The
+   ribbon paints its 44x40 corner cell as a band cell and starts its vertical
+   seam at y=40, so the toggle shares the dock's icon row instead of sitting in
+   a bordered square (Obsidian's `margin-top: var(--header-height)` plus a
+   `::before` cell with only a bottom border).
 2. **The right-dock toggle stays in the top-right pane header in both dock
    states.** Opening the dock moves the window's right edge, not the control;
    the toggle never mounts inside the dock. `MacTrafficLightInset` follows the
@@ -75,7 +79,8 @@ Rules:
   moves into the dock.
 - `scripts/agent/scenarios/chrome-edges.ts` clicks the live toggle and checks
   both states through `workspace_chrome`; `chrome-shot.ts` captures the
-  rendered header.
+  rendered header, and `corner-shot.ts` asserts the ribbon seam starts below
+  the band (`borderRightWidth: 0px` on the ribbon root).
 - `packages/ui/src/components/dock/dockWidth.test.ts` covers the 80% / 200px
   bounds; `features/tabs/store/core/docks.test.ts` covers collapsing an empty
   dock.
