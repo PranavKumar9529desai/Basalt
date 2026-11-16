@@ -18,7 +18,12 @@ import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
 import { useVaultUiStore } from "../shared";
-import { LeftDockControl, MacTrafficLightInset, RightDockControl } from "./DockControl";
+import {
+  CaptionInset,
+  LeftDockControl,
+  MacTrafficLightInset,
+  RightDockControl,
+} from "./DockControl";
 
 export interface PaneTopBarProps {
   paneId: string;
@@ -79,7 +84,14 @@ export function PaneTopBar({
           </>
         ) : undefined
       }
-      rightSlot={isTopRight ? <RightDockControl owner="pane" /> : undefined}
+      rightSlot={
+        isTopRight ? (
+          <>
+            <RightDockControl owner="pane" />
+            <CaptionInset owner="pane" />
+          </>
+        ) : undefined
+      }
       onCreateTab={
         controller
           ? () => {

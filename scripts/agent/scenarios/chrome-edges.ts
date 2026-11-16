@@ -62,10 +62,13 @@ async function toggleRight(api: Session): Promise<Chrome> {
 
 const started = Date.now();
 const api = await session();
+await api.cdp.send("Page.bringToFront");
 const before = await read(api);
 const toggle = before.toggles.find((entry) => entry.side === "dock-right");
 check("right toggle exists", Boolean(toggle), JSON.stringify(before.toggles));
-check("right toggle lives in an edge header", toggle?.host === "pane" || toggle?.host === "dock", toggle?.host);
+const mac = process.platform === "darwin";
+const expectedInitialHost = mac && !toggle?.label.startsWith("Expand") ? "dock" : "pane";
+check("right toggle lives in its platform edge header", toggle?.host === expectedInitialHost, toggle?.host);
 check("pane headers mount exactly one window control", before.toggleCount === 1, String(before.toggleCount));
 check("the dock headers never mount a toggle", before.headers.filter((h) => h.kind === "dock").every((h) => !h.slots.includes("dock-right")));
 
@@ -99,9 +102,10 @@ if (!toggle?.box) {
   }
   const pane = after.headers.find((header) => header.kind === "pane");
   check("still exactly one window control", after.toggleCount === 1, String(after.toggleCount));
+  const expectedHost = mac && startedCollapsed ? "dock" : "pane";
   check(
-    "the toggle moves to the header on the trailing edge",
-    after.toggles[0]?.host === (startedCollapsed ? "dock" : "pane"),
+    "the toggle stays in its platform edge header",
+    after.toggles[0]?.host === expectedHost,
     after.toggles[0]?.host,
   );
   check("the dock header never mounts a toggle", after.headers.filter((h) => h.kind === "dock").every((h) => !h.slots.includes("dock-right")));

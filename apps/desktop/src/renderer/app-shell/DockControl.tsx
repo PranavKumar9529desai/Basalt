@@ -10,20 +10,16 @@ import { isMacPlatform } from "./WindowControls";
 export type DockControlOwner = "pane" | "dock";
 
 /**
- * The right-dock toggle, rendered by whichever header sits on the window's
- * trailing edge: the right dock's tab header while it is open, the top-right
- * pane header while it is closed (Obsidian's `updateFrameless`).
+ * The right-dock toggle host follows Obsidian's `updateFrameless` branch:
+ * Linux/Windows hidden titles keep it in the top-right pane header in both
+ * states; macOS moves it into the dock header while the dock is open.
  */
 export function RightDockControl({ owner }: { owner: DockControlOwner }) {
   const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
-  const ownsEdge = owner === "dock" ? !collapsed : collapsed;
-  if (!ownsEdge) return null;
-  return (
-    <>
-      <DockToggle side="right" collapsed={collapsed} className="w-[34px]" />
-      <CaptionInset />
-    </>
-  );
+  const inPane = collapsed || !isMacPlatform();
+  const inDock = !collapsed && isMacPlatform();
+  if (owner === "dock" ? !inDock : !inPane) return null;
+  return <DockToggle side="right" collapsed={collapsed} className="w-[34px]" />;
 }
 
 /**
@@ -118,11 +114,15 @@ export function DockToggleIcon({
 }
 
 /**
- * Space for the frameless caption buttons, after the toggle in the header on
- * the window's trailing edge. macOS draws traffic lights on the left.
+ * Space for the frameless caption buttons, owned by the header on the window's
+ * trailing edge: the right dock header while it is open, the top-right pane
+ * while it is closed. macOS draws traffic lights on the left.
  */
-export function CaptionInset() {
+export function CaptionInset({ owner }: { owner: DockControlOwner }) {
+  const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
   if (isMacPlatform()) return null;
+  const ownsEdge = owner === "dock" ? !collapsed : collapsed;
+  if (!ownsEdge) return null;
   return (
     <div
       aria-hidden="true"

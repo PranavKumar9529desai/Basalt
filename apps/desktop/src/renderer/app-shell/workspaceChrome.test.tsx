@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import { TabsBar } from "@workspace/ui/components/tabs";
 import { useTabsStore } from "../features/tabs";
-import { RightDockControl } from "./DockControl";
+import { CaptionInset, RightDockControl } from "./DockControl";
 import { PaneTopBar } from "./PaneTopBar";
 
 const noop = () => {};
@@ -71,16 +71,42 @@ describe("workspace edge chrome ownership", () => {
     expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
   });
 
-  it("leaves the pane headers empty while the dock is open", () => {
+  it("keeps the toggle in the pane on Linux while the dock is open", () => {
     setDock(false);
     const { container } = renderPanes();
+
+    const toggles = container.querySelectorAll(
+      '[data-workspace-control="dock-right"]',
+    );
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0].closest('[role="tablist"]')).not.toBeNull();
+    expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
+  });
+
+  it("keeps the dock header toggle-free on Linux while it owns the inset", () => {
+    setDock(false);
+    const { container } = render(
+      <DockGroupStrip
+        tabs={[]}
+        groupId="dock-right"
+        onActivateTab={noop}
+        trailing={
+          <>
+            <RightDockControl owner="dock" />
+            <CaptionInset owner="dock" />
+          </>
+        }
+      />,
+    );
 
     expect(
       container.querySelectorAll('[data-workspace-control="dock-right"]'),
     ).toHaveLength(0);
+    expect(container.querySelector("[data-caption-inset]")).not.toBeNull();
   });
 
-  it("mounts the toggle and inset in the right dock header while it is open", () => {
+  it("moves the toggle into the dock header on macOS while the dock is open", () => {
+    document.documentElement.setAttribute("data-platform", "macos");
     setDock(false);
     const { container } = render(
       <DockGroupStrip
@@ -90,13 +116,10 @@ describe("workspace edge chrome ownership", () => {
         trailing={<RightDockControl owner="dock" />}
       />,
     );
-
-    const toggle = container.querySelector(
-      '[data-workspace-control="dock-right"]',
-    );
-    expect(toggle).not.toBeNull();
-    expect(toggle!.closest("[data-dock-group-id]")).not.toBeNull();
-    expect(container.querySelector("[data-caption-inset]")).not.toBeNull();
+    expect(
+      container.querySelectorAll('[data-workspace-control="dock-right"]'),
+    ).toHaveLength(1);
+    document.documentElement.removeAttribute("data-platform");
   });
 
   it("orders + before the chevron, the toggle, then the caption inset", () => {
@@ -112,7 +135,12 @@ describe("workspace edge chrome ownership", () => {
           },
         ]}
         onCreateTab={noop}
-        rightSlot={<RightDockControl owner="pane" />}
+        rightSlot={
+          <>
+            <RightDockControl owner="pane" />
+            <CaptionInset owner="pane" />
+          </>
+        }
       />,
     );
 
