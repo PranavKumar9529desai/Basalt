@@ -48,6 +48,12 @@ export interface OpenNoteOptions {
  * Services a view may need from the workbench. Provided by the shell
  * (ViewServicesProvider) around view content.
  */
+/**
+ * Closed set of vault-derived read groups (ADR-107). A view belongs to exactly
+ * one; the host emits `vault://data-changed` with the families a batch touched.
+ */
+export type VaultDataFamily = "tree" | "tags" | "links" | "assets";
+
 export interface ViewServices {
   /** Open a vault path through the single dispatch: registered view in a tab, or the OS. */
   openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
@@ -67,6 +73,12 @@ export interface ViewServices {
   onTabStructureChanged: (cb: () => void) => () => void;
   /** Fires when files change on disk (ADR-078 coalesced micro-batch). */
   onFileChanged?: (handler: (batch: FileChangeBatch) => void) => () => void;
+  /** Fires when the host reports a vault data family stale (ADR-107). */
+  onVaultDataChanged?: (
+    handler: (families: readonly VaultDataFamily[]) => void,
+  ) => () => void;
+  /** Current revision of one vault data family (ADR-107). */
+  getVaultRevision?: (family: VaultDataFamily) => number;
   /** Fires when the vault tree's link index is replaced (create/rename/move
    *  settled). Link resolution is read fresh from the tree, so surfaces that
    *  baked a resolution into a decoration must re-derive it. */

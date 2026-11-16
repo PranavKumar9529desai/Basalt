@@ -14,6 +14,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
+import { useVaultQuery } from "@workspace/views";
 import { useActiveNoteStore } from "../../features/editor";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
@@ -60,7 +61,31 @@ export function useBacklinkPanel(): BacklinkPanel {
   const dockTab = useDockTabContext();
   const pinned = dockTab?.pinned ?? false;
 
-  const [liveBacklinks, setLiveBacklinks] = useState<BacklinkEntry[]>([]);
+  const side = dockTab?.side ?? "right";
+  const isDockOpen = useTabsStore((s) =>
+    Boolean(s.docks[side] && !s.docks[side]!.collapsed),
+  );
+  const isTabActive = useTabsStore((s) => {
+    const dock = s.docks[side];
+    if (!dock || !dockTab?.groupId) return true;
+    const group = dock.groups.find((g) => g.id === dockTab.groupId);
+    return group ? group.activeTabId === dockTab.tabId : true;
+  });
+  const isVisible = isDockOpen && isTabActive;
+
+  const backlinkQuery = useVaultQuery<BacklinkEntry[]>(
+    "links",
+    `backlinks:${activeNote?.path ?? ""}`,
+    () => invoke<BacklinkEntry[]>("get_backlinks", { path: activeNote?.path ?? "" }),
+    {
+      enabled:
+        isDockOpen &&
+        isTabActive &&
+        Boolean(activeNote?.path) &&
+        !activeNote?.path.startsWith("view://"),
+    },
+  );
+  const liveBacklinks = backlinkQuery.data ?? [];
   const currentBacklinks =
     activeNoteBacklinks.length > 0 ? activeNoteBacklinks : liveBacklinks;
 
@@ -75,39 +100,6 @@ export function useBacklinkPanel(): BacklinkPanel {
   useEffect(() => {
     setUnlinkedExpanded(false);
   }, [targetPath]);
-
-  const side = dockTab?.side ?? "right";
-  const isDockOpen = useTabsStore((s) =>
-    Boolean(s.docks[side] && !s.docks[side]!.collapsed),
-  );
-  const isTabActive = useTabsStore((s) => {
-    const dock = s.docks[side];
-    if (!dock || !dockTab?.groupId) return true;
-    const group = dock.groups.find((g) => g.id === dockTab.groupId);
-    return group ? group.activeTabId === dockTab.tabId : true;
-  });
-  const isVisible = isDockOpen && isTabActive;
-
-  // Linked backlinks: fetched only while the panel is on screen. A closed dock
-  // must cost zero IPC on note switches.
-  useEffect(() => {
-    if (!isVisible || !targetPath || targetPath.startsWith("view://")) {
-      setLiveBacklinks([]);
-      return;
-    }
-    let current = true;
-    invoke<BacklinkEntry[]>("get_backlinks", { path: targetPath })
-      .then((links) => {
-        if (current) setLiveBacklinks(links);
-      })
-      .catch((err) => {
-        console.error("[BacklinksView] get_backlinks failed:", err);
-        if (current) setLiveBacklinks([]);
-      });
-    return () => {
-      current = false;
-    };
-  }, [targetPath, isVisible]);
 
   const { unlinkedMentions, onLinkMention } = useBacklinkMentions({
     targetPath,

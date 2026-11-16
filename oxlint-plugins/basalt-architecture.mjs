@@ -1358,6 +1358,64 @@ const noAdhocMarkdownRenderer = {
   },
 };
 
+
+/**
+ * no-direct-vault-reads (ADR-107)
+ *
+ * A view that calls a vault-derived read endpoint directly owns a snapshot it
+ * has no way to invalidate — the original "tag pane needs a restart" bug. The
+ * four derived reads go through `useVaultQuery(family, key, load)`, which
+ * re-derives on the family revision; the loader callback is the one allowed
+ * call site.
+ */
+const VAULT_READ_COMMANDS = new Set([
+  "get_tag_counts",
+  "get_backlinks",
+  "get_graph",
+  "get_vault_tree",
+]);
+
+const NO_DIRECT_READ_EXEMPT = [
+  "/apps/desktop/src/renderer/routes/",
+  "/apps/desktop/src/renderer/shared/agent/",
+];
+
+const noDirectVaultReads = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(SRC_APPS)) return {};
+    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (NO_DIRECT_READ_EXEMPT.some((entry) => file.includes(entry))) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "Identifier" || callee.name !== "invoke") return;
+        const command = node.arguments?.[0];
+        if (command?.type !== "Literal" || !VAULT_READ_COMMANDS.has(command.value)) {
+          return;
+        }
+        // Oxlint exposes no ancestor stack here, so the allowance is
+        // file-scoped: a module that adopted `useVaultQuery` routes its derived
+        // reads through the hook. Files that have not adopted it are flagged.
+        const source =
+          context.sourceCode?.getText?.() ??
+          context.getSourceCode?.().getText?.() ??
+          "";
+        if (source.includes("useVaultQuery")) return;
+        context.report({
+          node,
+          message:
+            `Direct vault read "${command.value}" outside useVaultQuery. ` +
+            `Derived reads belong to a data family (ADR-107) so the view re-derives on ` +
+            `vault://data-changed instead of keeping a stale snapshot.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -1381,5 +1439,6 @@ export default {
     "no-vertical-margin-in-editor-theme": noVerticalMarginInEditorTheme,
     "no-adhoc-markdown-renderer": noAdhocMarkdownRenderer,
     "max-file-lines": maxFileLines,
+    "no-direct-vault-reads": noDirectVaultReads,
   },
 };

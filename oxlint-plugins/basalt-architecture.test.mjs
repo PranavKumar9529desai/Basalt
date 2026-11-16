@@ -161,3 +161,35 @@ describe("basalt/no-adhoc-path-parsing", () => {
     expect(listeners).toEqual({});
   });
 });
+
+describe("basalt/no-direct-vault-reads", () => {
+  const rule = plugin.rules["no-direct-vault-reads"];
+
+  const run = (command, source = "") => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/vault/components/TagsView.tsx",
+      sourceCode: { getText: () => source },
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    rule.create(context).CallExpression({
+      callee: { type: "Identifier", name: "invoke" },
+      arguments: [{ type: "Literal", value: command }],
+    });
+    return reported;
+  };
+
+  it("reports a direct derived read in a view that did not adopt useVaultQuery", () => {
+    const reported = run("get_tag_counts", "invoke('get_tag_counts')");
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("useVaultQuery");
+  });
+
+  it("allows a module that routes derived reads through useVaultQuery", () => {
+    const reported = run(
+      "get_tag_counts",
+      "useVaultQuery('tags', 'tags', () => invoke('get_tag_counts'))",
+    );
+    expect(reported).toHaveLength(0);
+  });
+});

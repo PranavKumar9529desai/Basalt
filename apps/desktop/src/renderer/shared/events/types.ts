@@ -1,3 +1,4 @@
+import type { VaultDataFamily } from "@workspace/views";
 import type {
   BootStageEvent,
   FileChangeEvent,
@@ -13,8 +14,7 @@ export type EventTopic =
   | "vault:data-changed"
   | "app:focus";
 
-/** Closed set of vault-derived read groups (ADR-107). */
-export type VaultDataFamily = "tree" | "tags" | "links" | "assets";
+export type { VaultDataFamily };
 
 /** One drained mutation batch from the host change journal (ADR-107). */
 export interface DataChangedEvent {

@@ -15,3 +15,9 @@ export {
   useParsedPreview,
   type ParsedPreviewState,
 } from "./useParsedPreview";
+
+export {
+  useVaultQuery,
+  type VaultQueryOptions,
+  type VaultQueryState,
+} from "./useVaultQuery";

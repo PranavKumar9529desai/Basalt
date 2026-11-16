@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
-import { useCallback, useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useVaultQuery } from "@workspace/views";
+import { useMemo, useRef, useState, type FC } from "react";
 import {
   IconArrowsSort,
   IconChevronRight,
@@ -42,8 +43,6 @@ import { cn } from "@workspace/ui/lib/utils";
 interface TagsViewProps {
   /** Click a tag — opens search with `tag:<tag>`. */
   onOpenTag: (tag: string) => void;
-  /** Vault `tags` family revision (ADR-107); a new value refetches the list. */
-  revision?: number;
 }
 
 
@@ -55,11 +54,15 @@ interface TagsViewProps {
  * under their parent, matching Obsidian's tag pane. Filter input and
  * rename/merge/delete ops are Basalt additions on top.
  */
-export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
+export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const parentRef = useRef<HTMLDivElement>(null);
-  const [tags, setTags] = useState<TagEntry[] | null>(null);
+  const query = useVaultQuery<TagEntry[]>("tags", "tag-counts", () =>
+    invoke<TagEntry[]>("get_tag_counts"),
+  );
+  const tags = query.data;
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const shownError = error ?? (query.error ? "Could not load tags." : null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [sortOrder, setSortOrder] = useState<TagTreeSortOrder>("count-desc");
   const [showNested, setShowNested] = useState(true);
@@ -74,19 +77,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
   const [deletingTag, setDeletingTag] = useState<string | null>(null);
   const [isOperating, setIsOperating] = useState(false);
 
-  const refreshTags = useCallback(async () => {
-    try {
-      const rows = await invoke<TagEntry[]>("get_tag_counts");
-      setTags(rows);
-    } catch (err) {
-      console.error("[tags] get_tag_counts failed:", err);
-      setError("Could not load tags.");
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshTags();
-  }, [refreshTags, revision]);
+  const refreshTags = () => query.refetch();
 
   const handleStartRename = (tag: string) => {
     setRenamingTag(tag);
@@ -115,7 +106,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
     setIsOperating(true);
     try {
       await invoke("tag_rename", { oldTag: renamingTag, newTag: clean });
-      await refreshTags();
+      refreshTags();
     } catch (err) {
       setError(String(err));
     } finally {
@@ -132,7 +123,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
         oldTag: clashModal.source,
         newTag: clashModal.target,
       });
-      await refreshTags();
+      refreshTags();
     } catch (err) {
       setError(String(err));
     } finally {
@@ -146,7 +137,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
     setIsOperating(true);
     try {
       await invoke("tag_delete", { tag: deletingTag });
-      await refreshTags();
+      refreshTags();
     } catch (err) {
       setError(String(err));
     } finally {
@@ -312,9 +303,9 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag, revision }) => {
 
       {/* Tag tree */}
       <div ref={parentRef} className="flex-1 overflow-auto px-3 py-2">
-        {error ? (
+        {shownError ? (
           <p className="px-1 py-3 sat-type-compact text-[var(--sat-state-danger)]">
-            {error}
+            {shownError}
           </p>
         ) : tags === null ? (
           <p className="px-1 py-3 sat-type-compact text-[var(--sat-text-muted)]">
