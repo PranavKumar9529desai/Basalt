@@ -51,10 +51,12 @@ uniform float uNodeSizeMult;
 uniform float uMaxPointCss;
 uniform float uHasHover;
 layout(location = 3) in float aSize;
+layout(location = 4) in float aAlpha;
 out vec3 vColor;
 out float vFlag;
 out float vSize;
 out float vRing;
+out float vAlpha;
 void main() {
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
@@ -68,17 +70,18 @@ void main() {
     gl_Position = vec4(clip, 0.0, 1.0);
   }
   float psize = min(${NODE_PSIZE}, uMaxPointCss);
-  // Obsidian strokes the highlighted node's ring centred on the circle edge
-  // (radius c + E/2), so half of it sits on the canvas. Grow the sprite by the
-  // ring width for the hovered node only, and let the fragment place the band.
+  // Obsidian strokes the highlighted node's ring with lineStyle(E) on a path of
+  // radius c + E/2, so the band runs from the disc edge (c) outward to c + E.
+  // Grow the sprite by 2E plus 1 device px for the ring's own antialiasing.
   float ring = uHasHover > 0.5 && aFlag > 0.5 && aFlag < 1.5
     ? max(1.0, sqrt(uScale))
     : 0.0;
-  gl_PointSize = (psize + ring) * uDpr;
+  gl_PointSize = (psize + 2.0 * ring) * uDpr + (ring > 0.0 ? 1.0 : 0.0);
   vColor = aColor;
   vFlag = aFlag;
   vSize = psize;
   vRing = ring;
+  vAlpha = aAlpha;
 }`;
 
 export const FRAG_POINTS = `#version 300 es
@@ -87,6 +90,7 @@ in vec3 vColor;
 in float vFlag;
 in float vSize;
 in float vRing;
+in float vAlpha;
 uniform float uDpr;
 uniform float uHasHover;
 uniform vec3 uAccent;
@@ -99,26 +103,29 @@ void main() {
   // minified to 3 px only samples the core, and a sub-texel rim is no rim at
   // all). Geometry is rebuilt per fragment instead: distance is device px and
   // rPx follows the zoom-driven point size.
-  float pointDev = vSize * uDpr + vRing * uDpr;
+  float pointDev = (vSize + 2.0 * vRing) * uDpr + (vRing > 0.0 ? 1.0 : 0.0);
   float dist = length(gl_PointCoord - vec2(0.5)) * pointDev;
   float rPx = max(vSize * uDpr * 0.5, 0.5);
   float fillA = clamp(rPx - dist + 0.5, 0.0, 1.0);
-  // The highlighted node's ring is centred on the circle edge (Obsidian:
-  // lineStyle(E) at radius c + E/2), so half of the band covers the fill and
-  // half the canvas. E is max(1, sqrt(scale)) CSS px.
+  // Obsidian: lineStyle(E) on a path at radius c + E/2, so the highlighted
+  // node's ring covers c..c+E — the disc edge outward, outside the fill.
   float ringHalf = vRing * uDpr * 0.5;
   float ringA = vRing > 0.0
-    ? clamp(ringHalf - abs(dist - rPx) + 0.5, 0.0, 1.0)
+    ? clamp(ringHalf - abs(dist - (rPx + ringHalf)) + 0.5, 0.0, 1.0)
     : 0.0;
-  float a = max(fillA, ringA);
-  if (a <= 0.0) discard;
+  float shapeA = max(fillA, ringA);
+  if (shapeA <= 0.0) discard;
+  // Type alpha from the fill role (unresolved = color-fill-unresolved 0.5),
+  // so links behind the node stay visible instead of being painted over.
+  float a = shapeA * vAlpha;
   vec3 col = vColor;
   if (uHasHover > 0.5) {
     if (vFlag < 0.5) {
       // Unrelated nodes recede to Obsidian's e=0.2 fade floor.
       a *= 0.20;
     } else if (vFlag < 1.5) {
-      // Highlighted node: interactive-accent fill, focused ink ring.
+      // Highlighted node: interactive-accent fill (alpha 1), focused ink ring.
+      a = shapeA;
       col = mix(uAccent, uRing, ringA);
     }
     // Neighbours keep their own fill; Obsidian only lifts the incident edges.
@@ -737,23 +744,26 @@ uniform float uNodeSizeMult;
 uniform float uMaxPointCss;
 uniform float uHasHover;
 layout(location = 3) in float aSize;
+layout(location = 4) in float aAlpha;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
 out vec3 vColor;
 out float vFlag;
 out float vSize;
 out float vRing;
+out float vAlpha;
 void main() {
   ${NODE_TO_CLIP}
   float psize = min(${NODE_PSIZE}, uMaxPointCss);
   float ring = uHasHover > 0.5 && aFlag > 0.5 && aFlag < 1.5
     ? max(1.0, sqrt(uScale))
     : 0.0;
-  gl_PointSize = (psize + ring) * uDpr;
+  gl_PointSize = (psize + 2.0 * ring) * uDpr + (ring > 0.0 ? 1.0 : 0.0);
   vColor = aColor;
   vFlag = aFlag;
   vSize = psize;
   vRing = ring;
+  vAlpha = aAlpha;
 }`;
 
 export const VERT_PICK_TEX = `#version 300 es

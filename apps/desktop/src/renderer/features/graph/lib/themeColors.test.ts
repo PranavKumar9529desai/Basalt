@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildAlphaArray,
   buildColorArray,
   FALLBACK_COLORS,
   readThemeColors,
@@ -26,17 +27,6 @@ function expectRgb(actual: Float32Array, expected: [number, number, number]) {
   expect(actual[0]).toBeCloseTo(expected[0], 5);
   expect(actual[1]).toBeCloseTo(expected[1], 5);
   expect(actual[2]).toBeCloseTo(expected[2], 5);
-}
-
-/** The renderer composites `color-fill-unresolved`'s 0.5 opacity over the canvas. */
-function compositedUnresolved(): [number, number, number] {
-  const fg = FALLBACK_COLORS.unresolved;
-  const bg = FALLBACK_COLORS.backgroundRgb;
-  return [0, 1, 2].map((i) => fg[i] * 0.5 + bg[i] * 0.5) as [
-    number,
-    number,
-    number,
-  ];
 }
 
 describe("themeColors resolution", () => {
@@ -92,16 +82,22 @@ describe("themeColors resolution", () => {
 });
 
 describe("Obsidian fill priority", () => {
-  it("paints type hues: tag, unresolved at half alpha, attachment", () => {
+  it("paints type hues and the unresolved 0.5 alpha", () => {
     expectRgb(buildColorArray([0], context({ isTag: [true] })), FALLBACK_COLORS.tag);
     expectRgb(
       buildColorArray([0], context({ isUnresolved: [true] })),
-      compositedUnresolved(),
+      FALLBACK_COLORS.unresolved,
     );
     expectRgb(
       buildColorArray([0], context({ attach: [true] })),
       FALLBACK_COLORS.attachment,
     );
+    expect(
+      buildAlphaArray(
+        [0, 1, 2],
+        context({ isUnresolved: [false, true, false] }),
+      ),
+    ).toEqual(new Float32Array([1, 0.5, 1]));
   });
 
   it("orders tag over unresolved over attachment", () => {
@@ -112,10 +108,12 @@ describe("Obsidian fill priority", () => {
       ),
       FALLBACK_COLORS.tag,
     );
-    expectRgb(
-      buildColorArray([0], context({ isUnresolved: [true], attach: [true] })),
-      compositedUnresolved(),
-    );
+    const unresolved = context({
+      isUnresolved: [true],
+      attach: [true],
+    });
+    expectRgb(buildColorArray([0], unresolved), FALLBACK_COLORS.unresolved);
+    expect(buildAlphaArray([0], unresolved)[0]).toBe(0.5);
   });
 
   it("keeps type hues in categorical modes; only note-like nodes are bucketed", () => {
@@ -168,12 +166,15 @@ describe("Obsidian fill priority", () => {
 
   it("lets a colour group override type, and the focused path override the group", () => {
     const grouped = context({
+      isUnresolved: [true],
       colorGroups: [{ id: "g", query: "path:note", color: "#123456" }],
     });
     const color = buildColorArray([0], grouped);
     expect(color[0]).toBeCloseTo(0x12 / 255, 5);
     expect(color[1]).toBeCloseTo(0x34 / 255, 5);
     expect(color[2]).toBeCloseTo(0x56 / 255, 5);
+    // Obsidian's explicit group colour is opaque, even on an unresolved node.
+    expect(buildAlphaArray([0], grouped)[0]).toBe(1);
 
     expectRgb(
       buildColorArray([0], { ...grouped, focusedPath: "note.md" }),

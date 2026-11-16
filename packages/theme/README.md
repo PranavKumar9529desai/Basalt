@@ -78,9 +78,9 @@ is a text metric and reports ≈0 between panels that are visibly different.
 
 Graph roles mirror Obsidian (ADR-098): node and label ink alias text tiers and
 keep their text floors; tag and attachment **fills** use APCA's 35 Lc graphic
-band; unresolved aliases `text.faint` and is composited at 50% over the canvas in
-the renderer; the hover ring aliases the focused ink and straddles the circle
-edge, so it is gated against the canvas (`graph.nodeFocused`);
+band; unresolved aliases `text.faint` and is drawn at 0.5 per-node alpha in the
+renderer; the hover ring aliases the focused ink and sits outside the fill on the
+canvas, so it is gated against the canvas (`graph.nodeFocused`);
 the 1px edge is a low-floor regression ratchet; the categorical `series-1…6`
 fills are solved to the same 55 Lc floor as the node ink.
 

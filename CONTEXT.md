@@ -138,7 +138,7 @@ three-valued logic).
 
 **graph node type**: The fill a graph node draws — note (`graph.node` muted
 ink), tag (`graph.tag` green), attachment (`graph.attachment` yellow), unresolved
-(`graph.unresolved` faint, composited at 50% over the canvas), focused
+(`graph.unresolved` faint, drawn at 0.5 alpha), focused
 (`graph.node-focused` text accent). Every type is a disc, and the priority is
 Obsidian's `getFillColor()`. _Avoid_: glyph, silhouette (type is a hue here, not
 a shape).

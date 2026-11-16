@@ -76,6 +76,7 @@ Node and arrow VAOs stay simple:
 
 ```
 scene VAO: loc0 aPos vec2 · loc1 aColor vec3 · loc2 aFlag float · loc3 aSize float
+           loc4 aAlpha float  per-node type alpha (0.5 unresolved, else 1)
 arrow VAO: loc0 aPos vec2
 ```
 

@@ -24,6 +24,7 @@ export class BufferSet {
   colorBuf: WebGLBuffer;
   flagBuf: WebGLBuffer;
   sizeBuf: WebGLBuffer;
+  alphaBuf: WebGLBuffer;
   edgeEndpointsBuf: WebGLBuffer;
   edgeCornerBuf: WebGLBuffer;
   edgeFlagBuf!: WebGLBuffer;
@@ -72,6 +73,7 @@ export class BufferSet {
   private posCap = 0;
   private flagCap = 0;
   private sizeCap = 0;
+  private alphaCap = 0;
   private edgeEndpointsCap = 0;
   private edgeFlagCap = 0;
   private arrowCap = 0;
@@ -87,6 +89,7 @@ export class BufferSet {
     this.colorBuf = gl.createBuffer()!;
     this.flagBuf = gl.createBuffer()!;
     this.sizeBuf = gl.createBuffer()!;
+    this.alphaBuf = gl.createBuffer()!;
     this.edgeEndpointsBuf = gl.createBuffer()!;
     this.edgeCornerBuf = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeCornerBuf);
@@ -151,6 +154,9 @@ export class BufferSet {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.sizeBuf);
     gl.enableVertexAttribArray(3);
     gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.alphaBuf);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     return vao;
   }
@@ -328,6 +334,19 @@ export class BufferSet {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, sizes);
   }
 
+  /** Per-node type alpha (unresolved links draw at 0.5, everything else 1). */
+  setNodeAlphas(alphas: Float32Array): void {
+    const gl = this.gl;
+    this.ensureCapacity(
+      this.alphaBuf,
+      alphas.byteLength,
+      () => this.alphaCap,
+      (v) => (this.alphaCap = v),
+    );
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.alphaBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, alphas);
+  }
+
   setEdges(edges: Uint32Array, edgeCount: number): void {
     this.edgePairs = edges;
     this.edgeCount = edgeCount;
@@ -403,6 +422,7 @@ export class BufferSet {
     gl.deleteBuffer(this.colorBuf);
     gl.deleteBuffer(this.flagBuf);
     gl.deleteBuffer(this.sizeBuf);
+    gl.deleteBuffer(this.alphaBuf);
     gl.deleteBuffer(this.edgeEndpointsBuf);
     gl.deleteBuffer(this.edgeCornerBuf);
     gl.deleteBuffer(this.edgeFlagBuf);

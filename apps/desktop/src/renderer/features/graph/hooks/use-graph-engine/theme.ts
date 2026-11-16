@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 import type { EngineContext } from "./context";
 import {
+  buildAlphaArray,
   buildColorArray,
   readThemeColors,
   type ColorContext,
@@ -36,7 +37,9 @@ export function setRecolor(ctx: EngineContext): void {
   const renderer = ctx.rendererRef.current;
   const map = ctx.activeMapRef.current;
   if (!renderer || !map.length) return;
-  renderer.setColors(buildColorArray(map, buildColorContext(ctx)));
+  const colorContext = buildColorContext(ctx);
+  renderer.setColors(buildColorArray(map, colorContext));
+  renderer.setNodeAlphas(buildAlphaArray(map, colorContext));
   if (ctx.flagsRef.current.length === map.length) {
     ctx.flagsRef.current.fill(0);
     ctx.flagsDirtyRef.current = true;

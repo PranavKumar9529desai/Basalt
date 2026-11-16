@@ -48,7 +48,7 @@ flowchart TD
 2. **Colors & CSS Custom Properties**:
    - WebGL uniforms expect raw floating-point RGB triples `[r, g, b]` in `0.0..1.0`.
    - `themeColors.ts` resolves CSS tokens via computed styles with guaranteed hex fallbacks (`#8a8f9e` for nodes, `#737c94` for edges).
-   - Type rides the hue, exactly as Obsidian's `getFillColor()`: note `graph.node`, tag `graph.tag`, attachment `graph.attachment`, unresolved `graph.unresolved` composited at 50% over the canvas (`color-fill-unresolved` opacity), focused `graph.node-focused`. Every type is a disc, so hue never competes with degree-based size. Type hues apply in every colour mode; only note-like nodes are bucketed by the categorical series.
+   - Type rides the hue, exactly as Obsidian's `getFillColor()`: note `graph.node`, tag `graph.tag`, attachment `graph.attachment`, unresolved `graph.unresolved` drawn at 0.5 per-node alpha (`color-fill-unresolved` opacity), focused `graph.node-focused`. Every type is a disc, so hue never competes with degree-based size. Type hues apply in every colour mode; only note-like nodes are bucketed by the categorical series.
    - 🚫 **NEVER** feed `color-mix(... var(...))` through the Canvas 2D label path. The resolver rejects `var()` in `fillStyle`, which paints black (`#000000`). Graph ink tokens are plain hex by construction — `graph.edge` and `graph.series-*` are derived per theme in `packages/theme/palette/derive.ts`.
 
 ---
@@ -61,8 +61,8 @@ flowchart TD
 | **Node Zoom Scale** | drawn diameter $= 2 c \sqrt{\text{scale}} \times \text{mult}$, floor $0.75\text{px}$ | `shaders.ts` `NODE_PSIZE` (Obsidian `circle.scale = c/100 · nodeScale`, `nodeScale = 1/√scale`) |
 | **Edge Width** | $\max(0.5, \text{lineSizeMult})$ CSS px — weight never changes thickness | `shaders.ts` `VERT_EDGE` / `VERT_EDGE_TEX` (Obsidian keeps every link at `lineSizeMult` px) |
 | **Non-hovered Fade Floor** | $a \times 0.20$ | `shaders.ts` `FRAG_POINTS` (Obsidian $e=0.20$) |
-| **Node Fills** | note `graph.node` · tag `graph.tag` · attachment `graph.attachment` · unresolved `graph.unresolved` at 50% over the canvas · focused `graph.node-focused` | `themeColors.ts` `colorFor` (Obsidian `getFillColor`) |
-| **Hover Ring** | fill = interactive accent; ring $E = \max(1, \sqrt{\text{scale}})$ CSS px centred on the circle edge, so half the band lies on the canvas | `shaders.ts` `VERT_SCENE`/`FRAG_POINTS` (Obsidian `lineStyle(E)` at $c + E/2$) |
+| **Node Fills** | note `graph.node` · tag `graph.tag` · attachment `graph.attachment` · unresolved `graph.unresolved` at 0.5 alpha · focused `graph.node-focused` | `themeColors.ts` `paintFor` (Obsidian `getFillColor`) |
+| **Hover Ring** | fill = interactive accent; ring $E = \max(1, \sqrt{\text{scale}})$ CSS px spanning the disc edge outward ($c$ to $c+E$), sprite padded 1 device px for its AA | `shaders.ts` `VERT_SCENE`/`FRAG_POINTS` (Obsidian `lineStyle(E)` at $c + E/2$) |
 | **Label Size** | $\text{fontSize} = (14 + c/4)\sqrt{\text{scale}}$, pinned to screen size while hovered and zoomed out | `labels.ts` (Obsidian `getTextStyle` + `a.scale = 1/√scale`) |
 | **Label Offset** | $y = \text{nodeY} + (c + 5)\sqrt{\text{scale}} + (\text{isHovered} \,?\, 15 : 0)$ | `labels.ts` (Obsidian `(c + 5)·f`) |
 | **Arrow Fade** | $\alpha = \text{clamp}(2(\text{scale} - 0.3), 0, 1)$ — arrows only | `render.ts` (Obsidian ramps `arrow.alpha`, never `line.alpha`) |

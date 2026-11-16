@@ -32,7 +32,7 @@ the type grammar goes back to Obsidian's.
 ### 1. Every node is a disc; type rides the fill
 
 `nodeTypeOf`/`buildNodeTypes` and the `aType` vertex attribute are deleted.
-`colorFor` in `features/graph/lib/themeColors.ts` follows Obsidian's priority:
+`paintFor` in `features/graph/lib/themeColors.ts` follows Obsidian's priority:
 focused path (Basalt's local-graph focus), explicit colour group, tag,
 unresolved, attachment, note fill. Type hues apply in every colour mode; only
 note-like nodes are bucketed by the categorical series.
@@ -43,7 +43,7 @@ note-like nodes are bucketed by the categorical series.
 | `graph.nodeFocused` | `accent.primary` | `--graph-node-focused` |
 | `graph.tag` | `accent.green` | `--graph-node-tag` |
 | `graph.attachment` | `accent.yellow` | `--graph-node-attachment` |
-| `graph.unresolved` | `text.faint`, composited at 50% over the canvas | `--graph-node-unresolved`, `opacity: 0.5` |
+| `graph.unresolved` | `text.faint`, drawn at 0.5 per-node alpha | `--graph-node-unresolved`, `opacity: 0.5` |
 | `graph.label` | `text.primary` | `--graph-text` |
 | `graph.hoverFill` | `accent.fill` | `--interactive-accent` (`color-fill-highlight`) |
 | `graph.hoverRing` | `accent.primary` | `--graph-node-focused` (`color-circle`) |
@@ -51,12 +51,18 @@ note-like nodes are bucketed by the categorical series.
 
 ### 2. Hover is Obsidian's ring, not a rim inside the fill
 
-The highlighted node takes `hoverFill` and a ring in `hoverRing` at
-`E = max(1, sqrt(scale))` CSS px, centred on the circle edge (`lineStyle(E)` at
-`c + E/2`). The point sprite grows by the ring width for that node only, so half
-the band lands on the canvas — the ring stays visible even when it is close to
-the fill in a light theme. Unrelated nodes fade to `e = 0.2`; neighbours keep
-their own fill (Obsidian only lifts the incident edges).
+`entry.js` strokes the highlighted node with `lineStyle(E)` on a circle of
+radius `c + E/2`, so the band spans the disc edge outward: `c … c + E`
+(`E = max(1, sqrt(scale))` CSS px). The point sprite grows by `2E` plus one
+device pixel of antialiasing for that node only; the ring never covers the fill,
+and it stays visible even when its hue is close to the fill in a light theme.
+Unrelated nodes fade to `e = 0.2`; neighbours keep their own fill (Obsidian only
+lifts the incident edges).
+
+Type alpha is a separate per-node attribute: unresolved links draw at 0.5
+(`color-fill-unresolved`), so links behind a ghost show through instead of being
+painted over. The highlighted node ignores its type alpha and draws opaque, like
+Obsidian's `fillHighlight` (`a = 1`).
 
 Basalt keeps `uHoverInk = 0.55` for light themes on incident edges; the evidence
 in `entry.js` is alpha 1, but a full alpha accent starburst on a white canvas is
@@ -76,12 +82,14 @@ unreadable, and the gate cannot measure a transient hover wash.
 
 - `gates.ts` measures 55 pairs: node/label/nodeFocused keep text floors, tag and
   attachment use the 35 Lc graphic band, unresolved is gated at the faint floor
-  (the 50% composite is deliberate and lives in the renderer), edges stay a
-  18/25 ratchet. The old `hoverRing/hoverFill` depth pair is gone: the ring now
-  straddles the canvas, so its own `nodeFocused/editor.background` pair is the
-  meaningful gate.
+  (the 0.5 alpha is deliberate and lives in the renderer), edges stay a
+  18/25 ratchet. The old `hoverRing/hoverFill` depth pair is gone: the ring sits
+  outside the fill on the canvas, so its own `nodeFocused/editor.background` pair
+  is the meaningful gate.
 - Removing the legend and glyph enum also removes the `aType` buffer, upload,
-  and fragment SDF branches — fewer per-node bytes and a smaller shader.
+  and fragment SDF branches — fewer per-node bytes and a smaller shader. The
+  freed attribute slot carries the per-node type alpha (one float), so
+  unresolved compositing no longer needs the canvas RGB.
 - Reset of the silence: a node's colour is identity again; do not re-use status
   hues (`state.success`, `state.warning`) for it.
 
@@ -91,5 +99,5 @@ unreadable, and the gate cannot measure a transient hover wash.
   fully clean`.
 - `packages/graph/tests/shaders-compile.test.ts` compiles `VERT_SCENE`,
   `VERT_SCENE_TEX`, and `FRAG_POINTS` (glslang).
-- `themeColors.test.ts` pins the fill priority, the unresolved 50% composite,
-  type-over-mode precedence, and colour-group/focus precedence.
+- `themeColors.test.ts` pins the fill priority, the unresolved 0.5 alpha,
+  opaque colour-group overrides, type-over-mode precedence, and focus priority.

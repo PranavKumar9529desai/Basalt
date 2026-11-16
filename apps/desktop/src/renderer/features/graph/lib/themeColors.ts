@@ -1,12 +1,12 @@
 // Node/edge color derivation from the `--sat-*` theme tokens (ADR-031 §3
 // graph split). `readThemeColors` resolves CSS custom properties once per
-// theme change; `colorFor` maps a full-graph node to its drawn RGB triple.
+// theme change; `paintFor` maps a full-graph node to its drawn RGB and alpha.
 //
 // Obsidian's `getFillColor()` carries type in the hue: node (muted ink), tag
-// (green), attachment (yellow), unresolved (faint at 50% over the canvas),
-// focused (text accent). Every type is a disc, so hue never competes with the
-// degree-based size. Graph colors resolve from tokens, so a theme swap repaints
-// the whole graph in the new palette.
+// (green), attachment (yellow), unresolved (faint at 0.5 alpha), focused (text
+// accent). Every type is a disc, so hue never competes with the degree-based
+// size. Graph colors resolve from tokens, so a theme swap repaints the whole
+// graph in the new palette.
 import type { GraphColorMode } from "../types";
 import type { GraphColorGroup } from "../types";
 import { evaluateColorGroups } from "./colorGroups";
@@ -23,9 +23,7 @@ export interface ThemeColors {
   series: Rgb[];
   edge: Rgb;
   label: string;
-  /** Canvas background as RGB, for the unresolved 50% composite. */
-  backgroundRgb: Rgb;
-  /** True when that background is light; the graph spends less ink there. */
+  /** True when the background is light; the graph spends less ink there. */
   light: boolean;
   hoverFill: Rgb;
   hoverRing: Rgb;
@@ -47,7 +45,6 @@ export const FALLBACK_COLORS: ThemeColors = {
   ],
   edge: [0.45, 0.49, 0.58],
   label: "#f2f4f8",
-  backgroundRgb: [0.06, 0.08, 0.08],
   light: false,
   hoverFill: [1, 0.42, 0],
   hoverRing: [0.58, 0.83, 1],
@@ -59,15 +56,6 @@ function luminance(rgb: Rgb): number {
     c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
   );
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-/** Standard over-compositing of `fg` at `alpha` on top of `bg`. */
-function mixRgb(fg: Rgb, bg: Rgb, alpha: number): Rgb {
-  return [
-    fg[0] * alpha + bg[0] * (1 - alpha),
-    fg[1] * alpha + bg[1] * (1 - alpha),
-    fg[2] * alpha + bg[2] * (1 - alpha),
-  ];
 }
 
 export function readThemeColors(): ThemeColors {
@@ -116,7 +104,6 @@ export function readThemeColors(): ThemeColors {
     ],
     edge: resolve("--sat-graph-edge", "#737c94"),
     label: resolveCss("--sat-graph-label", "#f2f4f8"),
-    backgroundRgb,
     light: luminance(backgroundRgb) > 0.5,
     hoverFill: resolve("--sat-graph-hover-fill", "#ff6a00"),
     hoverRing: resolve("--sat-graph-hover-ring", "#94d5ff"),
@@ -150,15 +137,23 @@ function hashString(value: string): number {
   return hash;
 }
 
+interface NodePaint {
+  color: Rgb;
+  /** 0.5 only for unresolved ghosts; every other rule yields opaque ink. */
+  alpha: number;
+}
+
 /**
- * Draw the node in Obsidian's `getFillColor()` priority: focused path, explicit
+ * Node paint in Obsidian's `getFillColor()` priority: focused path, explicit
  * colour group, tag, unresolved, attachment, note fill. Type hues apply in every
  * colour mode; only note-like nodes are bucketed by the categorical series.
+ * Colour and alpha come from the same priority, so a colour-group override is
+ * opaque even on an unresolved node (as Obsidian's explicit color is).
  */
-function colorFor(full: number, ctx: ColorContext): Rgb {
+function paintFor(full: number, ctx: ColorContext): NodePaint {
   const tc = ctx.colors;
   if (ctx.focusedPath && ctx.paths[full] === ctx.focusedPath) {
-    return tc.focused;
+    return { color: tc.focused, alpha: 1 };
   }
   // Priority: user-defined color groups evaluated in definition order.
   if (ctx.colorGroups?.length) {
@@ -167,41 +162,55 @@ function colorFor(full: number, ctx: ColorContext): Rgb {
       ctx.colorGroups,
       { tags: ctx.tags, paths: ctx.paths, isTag: ctx.isTag },
     );
-    if (match) return match;
+    if (match) return { color: match, alpha: 1 };
   }
-  if (ctx.isTag[full]) return tc.tag;
-  if (ctx.isUnresolved?.[full]) {
-    // `color-fill-unresolved` carries opacity 0.5; the colour buffer is
-    // RGB-only, so composite it over the canvas background here.
-    return mixRgb(tc.unresolved, tc.backgroundRgb, 0.5);
-  }
-  if (ctx.attach[full]) return tc.attachment;
+  if (ctx.isTag[full]) return { color: tc.tag, alpha: 1 };
+  // `color-fill-unresolved` is text.faint at opacity 0.5; the alpha travels
+  // separately so links behind the ghost stay visible.
+  if (ctx.isUnresolved?.[full]) return { color: tc.unresolved, alpha: 0.5 };
+  if (ctx.attach[full]) return { color: tc.attachment, alpha: 1 };
   // Folders have no Obsidian type; they take the note ink and are a bucket only
   // in the folder colour mode.
   if (ctx.isFolder[full]) {
-    return ctx.mode === "folder"
-      ? tc.series[hashString(ctx.paths[full] ?? "") % tc.series.length]
-      : tc.note;
+    return {
+      color:
+        ctx.mode === "folder"
+          ? tc.series[hashString(ctx.paths[full] ?? "") % tc.series.length]
+          : tc.note,
+      alpha: 1,
+    };
   }
   const series = tc.series;
   switch (ctx.mode) {
     case "cluster":
-      return ctx.clusterCount > 1
-        ? series[(ctx.cluster[full] ?? 0) % series.length]
-        : tc.note;
+      return {
+        color:
+          ctx.clusterCount > 1
+            ? series[(ctx.cluster[full] ?? 0) % series.length]
+            : tc.note,
+        alpha: 1,
+      };
     case "tag": {
       const tags = ctx.tags[full];
-      return tags?.length
-        ? series[hashString(tags[0]) % series.length]
-        : tc.note;
+      return {
+        color: tags?.length
+          ? series[hashString(tags[0]) % series.length]
+          : tc.note,
+        alpha: 1,
+      };
     }
     case "folder": {
       const segments = segmentsOf(ctx.paths[full] ?? "");
       const folder = segments.length > 1 ? segments[0] : "";
-      return folder ? series[hashString(folder) % series.length] : tc.note;
+      return {
+        color: folder
+          ? series[hashString(folder) % series.length]
+          : tc.note,
+        alpha: 1,
+      };
     }
     default:
-      return tc.note;
+      return { color: tc.note, alpha: 1 };
   }
 }
 
@@ -214,10 +223,22 @@ export function buildColorArray(
 ): Float32Array {
   const cols = new Float32Array(map.length * 3);
   for (let i = 0; i < map.length; i++) {
-    const c = colorFor(map[i], colorContext);
+    const c = paintFor(map[i], colorContext).color;
     cols[i * 3] = c[0];
     cols[i * 3 + 1] = c[1];
     cols[i * 3 + 2] = c[2];
   }
   return cols;
+}
+
+/** Per-node type alpha, one float per drawn node (see `paintFor`). */
+export function buildAlphaArray(
+  map: number[],
+  colorContext: ColorContext,
+): Float32Array {
+  const alphas = new Float32Array(map.length);
+  for (let i = 0; i < map.length; i++) {
+    alphas[i] = paintFor(map[i], colorContext).alpha;
+  }
+  return alphas;
 }

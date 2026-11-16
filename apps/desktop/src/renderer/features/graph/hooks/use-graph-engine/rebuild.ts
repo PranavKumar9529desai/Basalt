@@ -5,7 +5,7 @@
 import type { EngineContext, GraphEngineControls } from "./context";
 import { buildVisible } from "../../lib/filters";
 import { buildSubset, localSubset } from "../../lib/localGraph";
-import { buildColorArray } from "../../lib/themeColors";
+import { buildAlphaArray, buildColorArray } from "../../lib/themeColors";
 import {
   layoutKey,
   loadLayout,
@@ -149,6 +149,7 @@ export function initRebuild(ctx: EngineContext): void {
     renderer.setLineSizeMult(c.lineSizeMult ?? 1);
     const colorContext = buildColorContext(ctx);
     renderer.setColors(buildColorArray(map, colorContext));
+    renderer.setNodeAlphas(buildAlphaArray(map, colorContext));
     renderer.setEdges(subset.edges, subset.edges.length / 2);
     // Static per-edge hierarchy flag: 1 when either endpoint is a folder, so
     // the edge shader can push folder edges back behind note↔note links.
