@@ -71,7 +71,7 @@ export const TabItem = memo(function TabItem({
             style={hidden ? { display: "none" } : undefined}
             className={cn(
               TAB_SHELL_CLASS,
-              "sat-tab-shell group/item w-[200px] min-w-0 max-w-[320px] flex-[1_1_0] gap-1 px-1 transition-colors select-none",
+              "sat-tab-shell basalt-no-drag-region group/item w-[200px] min-w-0 max-w-[320px] flex-[1_1_0] gap-1 px-1 transition-colors select-none",
               tab.isActive
                 ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
                 : cn(
@@ -144,7 +144,7 @@ export const TabItem = memo(function TabItem({
                 draggable={false}
                 className={cn(
                   "sat-tab-close relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-                  !tab.isActive && "invisible group-hover/item:visible",
+                  !tab.isActive && "hidden group-hover/item:flex",
                 )}
                 onClick={(event) => {
                   event.stopPropagation();

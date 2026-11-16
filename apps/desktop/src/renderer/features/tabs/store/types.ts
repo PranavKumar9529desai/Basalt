@@ -170,6 +170,8 @@ export interface TabsState {
   dockSetPinned: (side: ViewSide, tabId: DockTabId, pinned: boolean) => void;
   dockSetCollapsed: (side: ViewSide, collapsed: boolean) => void;
   dockSetWidth: (side: ViewSide, width: number) => void;
+  /** Resize the dock's stacked groups; sizes are normalized to sum to 1. */
+  dockResizeGroups: (side: ViewSide, sizes: number[]) => void;
   /** Open the tab's view as a root-pane tab when a matching leaf type is
    * registered (e.g. graph); dock-only views (backlinks, tags, …) no-op. */
   dockOpenInPane: (tabId: DockTabId) => void;

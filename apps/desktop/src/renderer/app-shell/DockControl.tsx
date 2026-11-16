@@ -77,7 +77,7 @@ function DockToggle({
             aria-pressed={!collapsed}
             data-workspace-control={`dock-${side}`}
             onClick={() => dockSetCollapsed(side, !collapsed)}
-            className={`h-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] ${className}`}
+            className={`basalt-no-drag-region h-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] ${className}`}
           />
         }
       >
@@ -119,7 +119,7 @@ export function MacTrafficLightInset({ owner }: { owner: DockControlOwner }) {
   return (
     <div
       aria-hidden="true"
-      className="h-full w-[calc(80px-var(--sat-chrome-ribbon-width))] shrink-0"
+      className="basalt-no-drag-region h-full w-[calc(80px-var(--sat-chrome-ribbon-width))] shrink-0"
     />
   );
 }

@@ -34,17 +34,14 @@ export const RibbonItem: FC<RibbonItemProps> = ({
             aria-label={label}
             onClick={() => onClick?.(id)}
             className={cn(
-              "relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-sm,4px)] hover:bg-[var(--sat-surface-3)]",
+              "basalt-no-drag-region relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-sm,4px)]",
               isActive
-                ? "text-[var(--sat-text-primary)]"
-                : "text-[var(--sat-text-muted)]",
+                ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+                : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]",
             )}
           />
         }
       >
-        {isActive && (
-          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-8 bg-[var(--sat-accent-primary)] rounded-r-md" />
-        )}
         {icon}
         {badge !== undefined && (
           <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 sat-type-micro font-bold text-[var(--sat-text-inverse)]">

@@ -2,7 +2,7 @@ import { viewRegistry } from "@workspace/views";
 import type { DockGroupState, DockTabId } from "../../../types";
 import type { DocksSlice, SetState } from "./types";
 import { baseDockState } from "./baseState";
-import { bump } from "./sanitize";
+import { bump, normalizeDockGroups } from "./sanitize";
 
 /** Dock group lifecycle: build registry defaults, open/close views, and
  * split/merge groups (ADR-043). */
@@ -45,7 +45,11 @@ export function createGroupActions(
             id: `dock-${side}-${Date.now().toString(36)}`,
             tabIds: [],
             activeTabId: null,
+            size: 1,
           };
+        const groups = dock.groups.some((g) => g.id === target.id)
+          ? dock.groups
+          : [...dock.groups, target];
         const existing = target.tabIds
           .map((id) => dock.tabs[id])
           .find((tab) => tab?.viewType === viewType);
@@ -57,7 +61,7 @@ export function createGroupActions(
               [side]: {
                 ...dock,
                 collapsed: options?.expand ? false : dock.collapsed,
-                groups: dock.groups.map((g) =>
+                groups: groups.map((g) =>
                   g.id === target.id ? { ...g, activeTabId: existing.id } : g,
                 ),
               },
@@ -76,10 +80,12 @@ export function createGroupActions(
             [side]: {
               ...dock,
               collapsed: options?.expand ? false : dock.collapsed,
-              groups: dock.groups.map((g) =>
-                g.id === target.id
-                  ? { ...g, tabIds: [...g.tabIds, id], activeTabId: id }
-                  : g,
+              groups: normalizeDockGroups(
+                groups.map((g) =>
+                  g.id === target.id
+                    ? { ...g, tabIds: [...g.tabIds, id], activeTabId: id }
+                    : g,
+                ),
               ),
               tabs: {
                 ...dock.tabs,
@@ -122,7 +128,7 @@ export function createGroupActions(
             ...state.docks,
             [side]: {
               ...dock,
-              groups: nextGroups,
+              groups: normalizeDockGroups(nextGroups),
               tabs: nextTabs,
               // An empty dock has no header to host its edge toggle, so it
               // closes itself like Obsidian's sidedock.
@@ -141,11 +147,13 @@ export function createGroupActions(
         const srcIdx = dock.groups.findIndex((g) => g.tabIds.includes(tabId));
         if (srcIdx === -1) return state;
         const src = dock.groups[srcIdx];
+        const sourceSize = src.size ?? 1 / dock.groups.length;
         const nextGroups = [...dock.groups];
         nextGroups[srcIdx] = {
           ...src,
           tabIds: src.tabIds.filter((id) => id !== tabId),
           activeTabId: src.activeTabId === tabId ? null : src.activeTabId,
+          size: sourceSize / 2,
         };
         const sourceEmpty = nextGroups[srcIdx].tabIds.length === 0;
         if (sourceEmpty) nextGroups.splice(srcIdx, 1);
@@ -153,6 +161,7 @@ export function createGroupActions(
           id: `dock-${side}-${Date.now().toString(36)}`,
           tabIds: [tabId],
           activeTabId: tabId,
+          size: sourceSize / 2,
         };
         const insertIndex =
           placement === "after" ? (sourceEmpty ? srcIdx : srcIdx + 1) : srcIdx;
@@ -160,7 +169,7 @@ export function createGroupActions(
         return bump({
           docks: {
             ...state.docks,
-            [side]: { ...dock, groups: nextGroups },
+            [side]: { ...dock, groups: normalizeDockGroups(nextGroups) },
           },
           dockPersistVersion: state.dockPersistVersion,
         });
@@ -203,7 +212,7 @@ export function createGroupActions(
         return bump({
           docks: {
             ...state.docks,
-            [side]: { ...dock, groups: nextGroups },
+            [side]: { ...dock, groups: normalizeDockGroups(nextGroups) },
           },
           dockPersistVersion: state.dockPersistVersion,
         });

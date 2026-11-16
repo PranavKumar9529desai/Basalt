@@ -11,7 +11,7 @@ import { viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
 import { DockPanel } from "@workspace/ui/components/dock";
 import { cn } from "@workspace/ui/lib/utils";
-import { useDockDnd, useTabsStore } from "../features/tabs";
+import { useDockDnd, useTabsStore, SplitPane } from "../features/tabs";
 import { DockGroup } from "./DockGroup";
 
 export interface SideDockProps {
@@ -24,6 +24,7 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
   const dockBuildDefaults = useTabsStore((s) => s.dockBuildDefaults);
   const dockSetWidth = useTabsStore((s) => s.dockSetWidth);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
+  const dockResizeGroups = useTabsStore((s) => s.dockResizeGroups);
 
   const dockRef = useRef<HTMLDivElement>(null);
   const { caretByGroup, edgeZone, draggingTabId, state, overlayRef } = useDockDnd(
@@ -73,16 +74,23 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
         onWidthChange={(width) => dockSetWidth(side, width)}
         onCollapseRequest={() => dockSetCollapsed(side, true)}
       >
-        {dock.groups.map((group) => (
-          <DockGroup
-            key={group.id}
-            side={side}
-            dock={dock}
-            group={group}
-            caretIndex={caretByGroup[group.id] ?? null}
-            draggingTabId={draggingTabId}
-          />
-        ))}
+        <SplitPane
+          orientation="vertical"
+          sashLabel="Resize dock group"
+          sizes={dock.groups.map((group) => group.size)}
+          onResize={(sizes) => dockResizeGroups(side, sizes)}
+        >
+          {dock.groups.map((group) => (
+            <DockGroup
+              key={group.id}
+              side={side}
+              dock={dock}
+              group={group}
+              caretIndex={caretByGroup[group.id] ?? null}
+              draggingTabId={draggingTabId}
+            />
+          ))}
+        </SplitPane>
       </DockPanel>
       {state.active && state.origin
         ? createPortal(

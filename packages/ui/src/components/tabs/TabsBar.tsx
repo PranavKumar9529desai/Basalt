@@ -146,7 +146,11 @@ export function TabsBar({
       role="tablist"
       aria-label="Open tabs"
       tabIndex={-1}
-      className={cn(TAB_BAR_CLASS, "relative px-2", className)}
+      className={cn(
+        TAB_BAR_CLASS,
+        "basalt-drag-region relative px-2",
+        className,
+      )}
       onKeyDown={(event) => {
         if (!onSelectTab) return;
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
@@ -243,7 +247,7 @@ export function TabsBar({
               {tabs.length > 0 && visibleTabCount > 0 && (
                 <div
                   aria-hidden="true"
-                  className="absolute inset-y-0 right-0 w-6"
+                  className="basalt-no-drag-region absolute inset-y-0 right-0 w-6"
                   onDragOver={(e) => {
                     e.preventDefault();
                     const last = tabs[visibleTabStart + visibleTabCount - 1];
@@ -285,7 +289,7 @@ export function TabsBar({
                 aria-label="New note"
                 data-header-slot="new-tab"
                 onClick={onCreateTab}
-                className="ml-2 mr-1 h-7 w-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+                className="basalt-no-drag-region ml-2 mr-1 h-7 w-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
               >
                 <IconPlus size={16} stroke={2} />
               </Button>
@@ -308,7 +312,7 @@ export function TabsBar({
       <div
         ref={dropdownWrapperRef}
         data-header-slot="tab-list"
-        className="flex shrink-0 items-center self-stretch"
+        className="basalt-no-drag-region flex shrink-0 items-center self-stretch"
       >
         <OverflowMenu
           tabs={tabs}

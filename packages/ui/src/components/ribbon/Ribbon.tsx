@@ -24,7 +24,7 @@ export const Ribbon: FC<RibbonProps> = ({
     >
       {/* Corner cell: the toggle shares the 40px band with the dock's icon row.
           No vertical seam here — the ribbon/dock divider starts below it. */}
-      <div className="flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]">
+      <div className="basalt-drag-region flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]">
         {bandItem ? (
           <RibbonItem
             key={bandItem.id}
@@ -34,12 +34,12 @@ export const Ribbon: FC<RibbonProps> = ({
         ) : null}
       </div>
       <div className="flex min-h-0 w-full flex-1 flex-col border-r border-[var(--sat-layout-divider,var(--sat-layout-border))]">
-        <div className="flex flex-col items-center mt-6 px-1 gap-2.5">
+        <div className="flex flex-col items-center mt-2 px-1 gap-1">
           {topItems.map((item) => (
             <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
           ))}
         </div>
-        <div className="flex flex-col items-center mt-auto mb-3 px-1 gap-2.5">
+        <div className="flex flex-col items-center mt-auto mb-3 px-1 gap-1">
           {bottomItems.map((item) => (
             <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
           ))}

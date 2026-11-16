@@ -6,6 +6,8 @@ export interface SplitPaneProps {
   /** Child sizes as 0–1 fractions; `undefined` → equal distribution. */
   sizes?: (number | undefined)[];
   onResize: (sizes: number[]) => void;
+  /** Accessible name for the drag divider. */
+  sashLabel?: string;
 }
 
 /** Grabbable divider strip; it overlays the child instead of taking layout width. */
@@ -27,6 +29,7 @@ export function SplitPane({
   children,
   sizes,
   onResize,
+  sashLabel = "Resize pane",
 }: SplitPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   /** Teardown for the in-flight sash drag, if any. A pane can unmount while
@@ -148,7 +151,7 @@ export function SplitPane({
                 // eslint-disable-next-line basalt/no-raw-button-in-apps -- SplitPane sash (exempt: per-axis hit area + pointer handlers)
                 <button
                   type="button"
-                  aria-label="Resize pane"
+                  aria-label={sashLabel}
                   className="group absolute z-10 border-0 bg-transparent p-0 touch-none"
                   style={
                     isVertical

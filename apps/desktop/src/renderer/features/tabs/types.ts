@@ -241,6 +241,8 @@ export interface DockGroupState {
   id: DockGroupId;
   tabIds: DockTabId[];
   activeTabId: DockTabId | null;
+  /** Vertical share of the dock (0–1); absent means equal distribution. */
+  size?: number;
 }
 
 export interface DockState {
@@ -262,6 +264,7 @@ interface SerializedDockGroupState {
   id: DockGroupId;
   tabIds: DockTabId[];
   activeTabId: DockTabId | null;
+  size?: number;
 }
 
 export interface SerializedDockState {

@@ -50,6 +50,10 @@ export function workspaceChrome(): unknown {
   const root = document.querySelector<HTMLElement>(
     ".workspace-split.mod-root",
   );
+  const ribbonBody = ribbon?.lastElementChild ?? null;
+  const ribbonItems = ribbonBody
+    ? Array.from(ribbonBody.querySelectorAll("button")).map((el) => box(el))
+    : [];
   const dockPanels = Array.from(
     document.querySelectorAll<HTMLElement>("[data-dock-panel]"),
   ).map((el) => ({
@@ -117,6 +121,11 @@ export function workspaceChrome(): unknown {
           bodyBorderRightWidth: getComputedStyle(
             ribbon.lastElementChild ?? ribbon,
           ).borderRightWidth,
+          items: {
+            count: ribbonItems.length,
+            first: ribbonItems[0] ?? null,
+            second: ribbonItems[1] ?? null,
+          },
         }
       : null,
     rootSplit: box(root),

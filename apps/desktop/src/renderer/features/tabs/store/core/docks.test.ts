@@ -331,6 +331,37 @@ describe("docks slice", () => {
       expect(dock.groups[0].activeTabId).toBe("dock-right:tags");
       expect(dock.groups[0].id).not.toBe(second.id);
     });
+
+    it("keeps group sizes normalized after split, resize, and merge", () => {
+      store.getState().dockBuildDefaults("right");
+      store.getState().dockSplitGroup("right", "dock-right:tags", "after");
+      let groups = rightDock(store)!.groups;
+      expect(groups.map((group) => group.size)).toEqual([0.5, 0.5]);
+
+      store.getState().dockResizeGroups("right", [3, 1]);
+      groups = rightDock(store)!.groups;
+      expect(groups.map((group) => group.size)).toEqual([0.75, 0.25]);
+
+      store.getState().dockMergeTab("right", "dock-right:tags", "dock-right");
+      groups = rightDock(store)!.groups;
+      expect(groups).toHaveLength(1);
+      expect(groups[0].size).toBe(1);
+    });
+
+    it("reopens an emptied, auto-collapsed dock into a fresh group", () => {
+      store.getState().dockBuildDefaults("right");
+      store.getState().dockCloseTab("right", "dock-right:backlinks");
+      store.getState().dockCloseTab("right", "dock-right:tags");
+      expect(rightDock(store)!.groups).toHaveLength(0);
+
+      store.getState().dockOpenView("right", "backlinks", { expand: true });
+      const dock = rightDock(store)!;
+      expect(dock.groups).toHaveLength(1);
+      expect(dock.groups[0].tabIds).toHaveLength(1);
+      expect(dock.groups[0].tabIds[0]).toContain(":backlinks");
+      expect(dock.groups[0].size).toBe(1);
+      expect(dock.collapsed).toBe(false);
+    });
   });
 
   describe("dockSetPinned / dockSetCollapsed / dockSetWidth", () => {

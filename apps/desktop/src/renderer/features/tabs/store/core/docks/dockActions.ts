@@ -6,7 +6,10 @@ import { bump } from "./sanitize";
 export function createDockActions(
   set: SetState,
   get: GetState,
-): Pick<DocksSlice, "dockSetCollapsed" | "dockSetWidth" | "dockOpenInPane"> {
+): Pick<
+  DocksSlice,
+  "dockSetCollapsed" | "dockSetWidth" | "dockResizeGroups" | "dockOpenInPane"
+> {
   return {
     dockSetCollapsed: (side, collapsed) => {
       set((state) => {
@@ -30,6 +33,30 @@ export function createDockActions(
           docks: {
             ...state.docks,
             [side]: { ...dock, width },
+          },
+          dockPersistVersion: state.dockPersistVersion,
+        });
+      });
+    },
+
+    dockResizeGroups: (side, sizes) => {
+      set((state) => {
+        const dock = state.docks[side];
+        if (!dock || sizes.length !== dock.groups.length) return state;
+        if (sizes.some((size) => !Number.isFinite(size) || size <= 0)) {
+          return state;
+        }
+        const total = sizes.reduce((sum, size) => sum + size, 0);
+        return bump({
+          docks: {
+            ...state.docks,
+            [side]: {
+              ...dock,
+              groups: dock.groups.map((group, index) => ({
+                ...group,
+                size: sizes[index] / total,
+              })),
+            },
           },
           dockPersistVersion: state.dockPersistVersion,
         });

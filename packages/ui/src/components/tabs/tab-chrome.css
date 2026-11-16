@@ -70,7 +70,7 @@
 }
 
 @container (width < 3rem) {
-  .sat-tab-close {
+  .sat-tab-shell:not(.sat-tab-active) .sat-tab-close {
     display: none;
   }
 }

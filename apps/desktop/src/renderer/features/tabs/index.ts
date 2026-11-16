@@ -1,5 +1,6 @@
 export { TabsBar } from "./components/TabsBar";
 export { PaneRenderer } from "./components/PaneRenderer";
+export { SplitPane } from "./components/SplitPane";
 export type { ViewRenderContext } from "./components/PaneRenderer";
 export { TabDragGhost } from "./components/TabDragGhost";
 export { restoreTabWorkspace } from "./lib/restoreWorkspace";

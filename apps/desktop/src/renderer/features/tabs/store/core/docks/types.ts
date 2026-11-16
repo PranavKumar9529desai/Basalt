@@ -11,6 +11,7 @@ export interface DocksSlice {
   dockSetPinned: TabsState["dockSetPinned"];
   dockSetCollapsed: TabsState["dockSetCollapsed"];
   dockSetWidth: TabsState["dockSetWidth"];
+  dockResizeGroups: TabsState["dockResizeGroups"];
   dockOpenInPane: TabsState["dockOpenInPane"];
 }
 

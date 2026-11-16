@@ -64,12 +64,20 @@ Rules:
 5. **Views own their toolbars.** The dock does not inject a view header or
    header actions; `ViewDescriptor.headerActions` is deleted. A view that needs
    controls renders them in its own body.
-6. **Geometry metrics follow the recovered contract:** side dock default width
+6. **Stacked dock groups form a resizable split.** Each group carries a
+   normalized vertical share (`DockGroupState.size`), serialized with the dock
+   and rendered through the same `SplitPane` as pane splits, so the sidebar
+   stacks resize like Obsidian's `WorkspaceSplit` children.
+7. **Geometry metrics follow the recovered contract:** side dock default width
    300px, clamp 200px…80% of the frame, collapse below 50px; split drag minimum
    200px; root tab basis/width 200px, max 320px, `min-width:0`, height 39px so
    it meets the header rule; tab strip inset 8px + 6px. The active tab paints
    top and side edges only — an open bottom, no hairline — and side-dock tabs
-   are 28×28 rounded squares.
+   are 28×28 rounded squares. Ribbon items start 8px below the band with a 4px
+   gap and mark the active item with a background, not an edge bar. An inactive
+   tab's close button is `display:none` until hover, so it costs no width.
+   Top band cells are window-drag regions; interactive children are explicitly
+   no-drag.
 
 ## Verification
 
@@ -83,7 +91,7 @@ Rules:
   the band (`borderRightWidth: 0px` on the ribbon root).
 - `packages/ui/src/components/dock/dockWidth.test.ts` covers the 80% / 200px
   bounds; `features/tabs/store/core/docks.test.ts` covers collapsing an empty
-  dock.
+  dock, group size normalization, and reopening an emptied dock.
 - `bun run lint`, `bunx tsc --noEmit`, and the tab/dock/chrome suites cover the
   removed APIs (`HeaderBandRule`, `BandEdgeGaps`, `useTabChrome`,
   `ViewHeaderActionsType`).

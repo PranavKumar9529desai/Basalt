@@ -107,6 +107,7 @@ export const createPersistenceSlice: StateCreator<
           id: group.id,
           tabIds: group.tabIds,
           activeTabId: group.activeTabId,
+          size: group.size,
         })),
         tabs,
       };

@@ -15,7 +15,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "../ui/context-menu";
-import { IconDotsVertical } from "@tabler/icons-react";
+import { IconDotsVertical, IconPin } from "@tabler/icons-react";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
@@ -95,7 +95,7 @@ const DockTabButton = memo(function DockTabButton({
       aria-current={item.active ? "true" : undefined}
       onClick={() => onActivateTab(item.id)}
       className={cn(
-        "relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] self-center",
+        "basalt-no-drag-region relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] self-center",
         dragging && "opacity-40",
         item.active
           ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
@@ -104,9 +104,11 @@ const DockTabButton = memo(function DockTabButton({
     >
       {item.icon}
       {item.pinned ? (
-        <span
-          className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-[var(--sat-accent-primary)]"
+        <IconPin
+          size={9}
+          stroke={2.5}
           aria-hidden="true"
+          className="absolute right-0 top-0 text-[var(--sat-accent-primary)]"
         />
       ) : null}
     </Button>
@@ -249,7 +251,11 @@ export const DockGroupStrip = memo(function DockGroupStrip({
     <div
       ref={rootRef}
       data-dock-group-id={groupId}
-      className={cn(TAB_BAR_CLASS, "justify-start gap-0.5 px-2", className)}
+      className={cn(
+        TAB_BAR_CLASS,
+        "basalt-drag-region justify-start gap-0.5 px-2",
+        className,
+      )}
     >
       {leading ? (
         <div
@@ -281,7 +287,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
                       type="button"
                       variant="sat-ghost"
                       size="icon"
-                      className="h-[35px] w-7 rounded-t-[10px] pb-1.5"
+                      className="basalt-no-drag-region h-[35px] w-7 rounded-t-[10px] pb-1.5"
                       aria-label="More dock tabs"
                     />
                   }

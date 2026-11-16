@@ -24,7 +24,7 @@ export function baseDockState(side: ViewSide): DockState {
     tabs[id] = { id, viewType: views[i].type, pinned: false };
   }
   const groups: DockGroupState[] = [
-    { id: groupId, tabIds, activeTabId: tabIds[0] ?? null },
+    { id: groupId, tabIds, activeTabId: tabIds[0] ?? null, size: 1 },
   ];
   return {
     collapsed: side === "left" ? false : true,
