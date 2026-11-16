@@ -91,6 +91,12 @@ if (!toggle?.box) {
     after.workspace.width <= viewportWidth,
     `${after.workspace.width} > ${viewportWidth}`,
   );
+  const insetCount = await api.cdp.evaluate<number>(
+    `document.querySelectorAll("[data-caption-inset]").length`,
+  );
+  if (process.platform !== "darwin") {
+    check("exactly one caption inset in the band", insetCount === 1, String(insetCount));
+  }
   const pane = after.headers.find((header) => header.kind === "pane");
   check("still exactly one window control", after.toggleCount === 1, String(after.toggleCount));
   check(
