@@ -62,9 +62,11 @@ pub struct FrontmatterEntry {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum FrontmatterDiagnosticKind {
-    DuplicateKey,
     MalformedValue,
     TypeMismatch,
+    /// The block is not YAML at all. The model carries no entries; the editor
+    /// falls back to the raw block so the text stays editable.
+    InvalidYaml,
 }
 
 /// A non-fatal issue found while parsing. The model is still returned so the

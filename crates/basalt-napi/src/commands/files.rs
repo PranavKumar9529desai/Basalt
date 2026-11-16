@@ -145,6 +145,11 @@ pub(crate) fn write_note(
     let saved_meta = {
         let mut vault = session.vault.write();
         vault.add_note(&relative_path, &written);
+        // Tree payloads carry mtime/ctime (the Modified sort reads them), so a
+        // self-write updates them here; the watcher event for this path is
+        // suppressed by the self-write marker.
+        let (mtime, ctime) = basalt_vault::tree::path_timestamps(&abs);
+        vault.set_timestamps(&relative_path, mtime, ctime);
         vault.metadata(&relative_path).cloned()
     };
 

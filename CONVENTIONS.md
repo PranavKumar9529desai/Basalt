@@ -117,6 +117,10 @@ One concept = one word. These terms are reserved; do not introduce synonyms
 | **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment              |
 | **VaultDb**              | Embedded transactional ACID key-value cache engine (`redb`, ADR-052)      | `VaultDb`, `open_or_create`, `batch_upsert_notes`   |
 | **BTRE**                 | Compact binary flat tree format for instant webview hydration (ADR-038)   | `encode_flat_tree_binary`, `decodeBinaryTree`       |
+| **data family**          | One of the closed vault-derived read groups (`Tree`, `Tags`, `Links`, `Assets`) that a view consumes (ADR-107) | `DataFamily`, `FamilyMask` |
+| **revision**             | Absolute, monotonic per-session counter for one data family (ADR-107)     | `RevisionStore`, `get_vault_revision`               |
+| **change journal**       | `Vault`'s record of which families a mutation touched, drained once per dispatch batch (ADR-107) | `ChangeJournal`, `vault://data-changed` |
+| **derived read**         | Vault state a view re-derives from the owner, never a private snapshot    | `useVaultQuery`, `TagsView`                         |
 
 Rules for every new component, hook, store, and file:
 
@@ -390,7 +394,9 @@ browser detaches them after the first dispatch, so they cannot accumulate —
 **`shared/` mirrors `features/`.** Files live in `actions/` (imperative verbs),
 `hooks/` (React orchestration), `services/` (stateful singletons/ports),
 `components/` (shell-owned chrome), `types/` (contracts), plus the existing
-`commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`.
+`commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`,
+and `vault-state/` (the only place vault revisions/families are mapped from
+host events, ADR-107).
 Only `index.ts` sits at the root. Rule of thumb: a file's folder answers "what
 kind of thing is this", not "which feature mentioned it first".
 
@@ -404,6 +410,7 @@ kind of thing is this", not "which feature mentioned it first".
 Local UI state (accordion open, popover show) → useState
 Shared UI state (sidebar open, settings panel) → Zustand
 Server/data state (tree nodes, search results) → invoke() in hooks
+Vault-derived read state (tags, backlinks, assets, graph data) → useVaultQuery + family revision (ADR-107)
 Heavy derived state → useMemo in the hook
 ```
 

@@ -161,3 +161,46 @@ describe("basalt/no-adhoc-path-parsing", () => {
     expect(listeners).toEqual({});
   });
 });
+
+describe("basalt/no-direct-vault-reads", () => {
+  const rule = plugin.rules["no-direct-vault-reads"];
+
+  const run = (command, source = "") => {
+    const reported = [];
+    const context = {
+      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/vault/components/TagsView.tsx",
+      sourceCode: { getText: () => source },
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    rule.create(context).CallExpression({
+      callee: { type: "Identifier", name: "invoke" },
+      arguments: [{ type: "Literal", value: command }],
+    });
+    return reported;
+  };
+
+  it("reports a direct derived read in a view that did not adopt useVaultQuery", () => {
+    const reported = run("get_tag_counts", "invoke('get_tag_counts')");
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("useVaultQuery");
+  });
+
+  it("allows a module that imports and calls useVaultQuery", () => {
+    const reported = run(
+      "get_tag_counts",
+      [
+        'import { useVaultQuery } from "@workspace/views";',
+        "useVaultQuery<Tag[]>('tags', 'tags', () => invoke('get_tag_counts'))",
+      ].join("\n"),
+    );
+    expect(reported).toHaveLength(0);
+  });
+
+  it("does not exempt a module that only mentions the hook", () => {
+    const reported = run(
+      "get_tag_counts",
+      "// TODO: useVaultQuery here one day\ninvoke('get_tag_counts')",
+    );
+    expect(reported).toHaveLength(1);
+  });
+});

@@ -74,6 +74,7 @@ export function Graph({ tab }: ViewProps) {
     controls: controlsRef,
     vaultPath: services.vaultPath ?? "",
     onFileChanged: services.onFileChanged,
+    onVaultDataChanged: services.onVaultDataChanged,
   });
 
   usePersistedGraphState(

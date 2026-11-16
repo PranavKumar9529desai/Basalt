@@ -195,11 +195,11 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
                     .map(|asset| asset.path)
                     .collect();
                 for path in assets {
-                    vault.asset_index.remove(&path);
+                    vault.remove_asset(&path);
                 }
             } else {
                 vault.remove_note(&rel);
-                vault.asset_index.remove(&rel);
+                vault.remove_asset(&rel);
             }
         }
     }

@@ -173,8 +173,8 @@ fn reorganize_assets_impl(
     {
         let mut vault = session.vault.write();
         for mv in &executed {
-            vault.asset_index.remove(&mv.old_path);
-            vault.asset_index.upsert(mv.updated.clone());
+            vault.remove_asset(&mv.old_path);
+            vault.upsert_asset(mv.updated.clone());
         }
     }
 

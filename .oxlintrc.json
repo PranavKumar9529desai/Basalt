@@ -41,6 +41,9 @@
     "basalt/no-adhoc-font-size": "error",
     "basalt/no-adhoc-link-resolution": "error",
     "basalt/no-window-chrome-in-panes": "error",
+    // Derived vault reads go through useVaultQuery (ADR-107); a one-shot
+    // invoke() leaves the view stale until a remount.
+    "basalt/no-direct-vault-reads": "error",
     // Barrels must stay pure: registration lives in app-shell/contributions.ts
     // (VS Code's *.contribution.ts model). Also blocks routes/ entry side effects.
     "basalt/no-side-effects-in-barrels": "error",

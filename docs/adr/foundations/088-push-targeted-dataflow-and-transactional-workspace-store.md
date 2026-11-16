@@ -113,3 +113,9 @@ Tab bars and pills subscribe only to their own direct data:
 
 ### Negative / Tradeoffs
 - Selectors must be written with explicit memoization or shallow comparators to prevent over-subscription.
+
+## Amendment (ADR-107, 2026-11-16)
+
+Vault-derived reads are not workspace-store state. They flow through
+`useVaultQuery` and family revisions; `useWorkspaceStore` keeps owning layout,
+tabs, and document metadata.

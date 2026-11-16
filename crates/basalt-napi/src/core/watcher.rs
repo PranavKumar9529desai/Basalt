@@ -80,6 +80,8 @@ struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
     app_handle: crate::host::AppHandle,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
+    data_revision: Arc<std::sync::atomic::AtomicU64>,
+    token: basalt_types::GenerationToken,
 }
 
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
@@ -183,9 +185,28 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let has_notes = !prepared_notes.is_empty() || !classified.removals.is_empty();
     let has_assets = !classified.asset_upserts.is_empty() || !classified.asset_removals.is_empty();
 
+    let _change_guard = crate::core::change::ChangeGuard::new(
+        Arc::clone(&ctx.write_state.vault),
+        ctx.app_handle.clone(),
+        ctx.token.clone(),
+        Arc::clone(&ctx.data_revision),
+    );
+
     if has_notes || has_assets {
+        let links_changed = {
+            let vault = ctx.write_state.vault.read();
+            prepared_notes.iter().any(|note| {
+                let Some(meta) = &note.meta else {
+                    return false;
+                };
+                vault.metadata(&note.path).is_none_or(|old| {
+                    old.links != meta.links || old.embeds != meta.embeds || old.tags != meta.tags
+                })
+            })
+        };
         {
             let mut vault = ctx.write_state.vault.write();
+            vault.begin_note_batch();
             for note in &mut prepared_notes {
                 let meta = note.take_resolved_metadata(vault.frontmatter_pool_mut());
                 if note.mtime.is_some() || note.ctime.is_some() {
@@ -193,26 +214,30 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 }
                 vault.add_note_metadata(&note.path, meta);
             }
+            for path in &classified.removals {
+                vault.remove_note(path);
+            }
             for (_rel_path, abs_path) in &classified.asset_upserts {
                 if let Some(info) =
                     basalt_vault::build_asset_info(abs_path, &ctx.write_state.vault_path)
                 {
-                    vault.asset_index.upsert(info);
+                    vault.upsert_asset(info);
                 }
             }
-            for path in &classified.removals {
-                vault.remove_note(path);
-            }
             for path in &classified.asset_removals {
-                vault.asset_index.remove(path);
+                vault.remove_asset(path);
             }
+            vault.end_note_batch();
             // Late replay. Notes are applied before asset rows in this batch,
             // so an embed for an attachment that also arrived here resolved
             // against nothing. Replaying after the batch also removes reverse
             // references for embeds the note just dropped — per-note
             // registration only adds. The whole batch runs under this write
             // guard, so no reader sees assets without their relationships.
-            vault.rebuild_asset_relationships();
+            // Only a links/embeds/asset change can alter relationships.
+            if has_assets || links_changed {
+                vault.rebuild_asset_relationships();
+            }
         }
         if has_notes {
             for note in &prepared_notes {
@@ -323,6 +348,8 @@ pub fn start_watcher_for_session(
         ),
         app_handle: app.clone(),
         plugins_slot: Arc::clone(&state.plugins),
+        data_revision: Arc::clone(&session.data_revision),
+        token: session_token.clone(),
     };
 
     let watcher = VaultWatcher::watch(
@@ -487,6 +514,8 @@ mod tests {
             ),
             app_handle: crate::host::AppHandle::default(),
             plugins_slot: Arc::clone(&state.plugins),
+            data_revision: Arc::clone(&session.data_revision),
+            token: session.token.clone(),
         };
 
         // `apply_watcher_batch` dispatches plugin events on a blocking task,
@@ -530,6 +559,60 @@ mod tests {
                 .embeds_by
                 .is_empty(),
             "a dropped embed must not leave a stale reference"
+        );
+    }
+
+    /// Editing prose without touching links/embeds must not replay asset
+    /// relationships (the ADR-107 gate); the replay costs a full 25k-note
+    /// pass and its result is identical.
+    #[test]
+    fn prose_only_batch_skips_the_asset_relationship_replay() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        std::fs::write(root.join("note.md"), "![[photo.png]]").unwrap();
+        std::fs::write(root.join("photo.png"), b"png").unwrap();
+
+        let session = state.session().unwrap();
+        let ctx = WatcherContext {
+            write_state: crate::core::write_choke::WriteState::from_session(
+                &session,
+                Arc::clone(&state.app_handle),
+            ),
+            app_handle: crate::host::AppHandle::default(),
+            plugins_slot: Arc::clone(&state.plugins),
+            data_revision: Arc::clone(&session.data_revision),
+            token: session.token.clone(),
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(
+                &ctx,
+                &[
+                    (std::path::PathBuf::from("note.md"), true),
+                    (std::path::PathBuf::from("photo.png"), true),
+                ],
+            );
+        });
+
+        let asset_revision_before = session.vault.read().graph_revision().asset_revision;
+
+        std::fs::write(root.join("note.md"), "![[photo.png]]\n\nmore prose").unwrap();
+        runtime.block_on(async {
+            apply_watcher_batch(&ctx, &[(std::path::PathBuf::from("note.md"), true)]);
+        });
+
+        let vault = session.vault.read();
+        assert_eq!(
+            vault.graph_revision().asset_revision,
+            asset_revision_before,
+            "a prose edit leaves the asset relationships untouched"
+        );
+        assert_eq!(
+            vault.asset_index.get("photo.png").unwrap().embeds_by,
+            vec!["note.md"],
+            "the existing embed survives the prose edit"
         );
     }
 }

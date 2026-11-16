@@ -16,6 +16,8 @@ import type {
 import { useIndexingStore } from "../../features/vault";
 import { normalizePath } from "@workspace/ui";
 import { flushBeforeQuit } from "../actions/quitFlush";
+import { syncVaultRevision, vaultRevisionHub } from "../vault-state";
+import type { DataChangedEvent } from "./types";
 
 export class AppEventBridge {
   private static instance: AppEventBridge | null = null;
@@ -51,6 +53,8 @@ export class AppEventBridge {
     // 1. Single Instance Focus Relay
     this.disposables.add(
       listen<void>("app://instance-focus", () => {
+        // A lost `data-changed` batch is recovered on the next focus pull.
+        void syncVaultRevision();
         this.emit("app:focus", undefined);
       }),
     );
@@ -58,6 +62,7 @@ export class AppEventBridge {
     // 2. Boot Stage Readiness
     this.disposables.add(
       listen<BootStageEvent>("vault::stage", (payload) => {
+        vaultRevisionHub.reset();
         this.emit("vault:stage", payload);
       }),
     );
@@ -76,6 +81,15 @@ export class AppEventBridge {
         for (const change of payload.changes) {
           this.queueFileChange(change);
         }
+      }),
+    );
+
+    // 3b. Derived-state revisions (ADR-107): the host journals which vault
+    // families a mutation batch touched; views re-derive from these counters.
+    this.disposables.add(
+      listen<DataChangedEvent>("vault://data-changed", (payload) => {
+        vaultRevisionHub.apply(payload);
+        this.emit("vault:data-changed", payload);
       }),
     );
 

@@ -224,3 +224,10 @@ impl<T> GenerationKeyed<T> {
 
 ### Negative / Tradeoffs
 - Code in `commands/common.rs` and `WriteState` must resolve through `state.session()?`.
+
+## Amendment (ADR-107, 2026-11-16)
+
+The session also owns the absolute vault `revision` emitted with
+`vault://data-changed`, and resets it with the generation on a vault switch.
+Revision assignment happens where the event is emitted so ordering follows the
+session's FIFO dispatcher.

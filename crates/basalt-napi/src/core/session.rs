@@ -62,6 +62,8 @@ pub struct VaultSession {
     pub content_search: CancelSeq,
     pub unlinked_search: CancelSeq,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
+    /// Absolute revision for `vault://data-changed` (ADR-107).
+    pub data_revision: Arc<AtomicU64>,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Arc<[u8]>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
@@ -72,7 +74,11 @@ impl VaultSession {
         Self {
             token,
             path,
-            vault: Arc::new(RwLock::new(Vault::new())),
+            vault: Arc::new(RwLock::new({
+                let mut vault = Vault::new();
+                vault.enable_journal();
+                vault
+            })),
             search: Arc::new(RwLock::new(None)),
             watcher: RwLock::new(None),
             vault_db: Arc::new(RwLock::new(None)),
@@ -84,6 +90,7 @@ impl VaultSession {
             content_search: CancelSeq::default(),
             unlinked_search: CancelSeq::default(),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
+            data_revision: Arc::new(AtomicU64::new(0)),
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
             body_cache: moka::sync::Cache::builder()
@@ -144,8 +151,10 @@ impl VaultSession {
     ) -> Option<(u64, Arc<[u8]>)> {
         let guard = cache.lock();
         let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&self.token)?;
+        // The tree payload reads the path set, leaf kind, and timestamps — not
+        // links, tags, or assets (ADR-107 revision split).
         if vault_path != self.path.to_string_lossy().as_ref()
-            || vault.graph_revision() != *source_revision
+            || vault.graph_revision().note_revision != source_revision.note_revision
         {
             return None;
         }

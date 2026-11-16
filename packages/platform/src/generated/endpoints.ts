@@ -40,6 +40,7 @@ export type QueryEndpoint =
   | "get_tasks"
   | "get_unlinked_mentions"
   | "get_unresolved_links"
+  | "get_vault_revision"
   | "get_workspace_snapshot"
   | "list_all_deleted_file_paths"
   | "list_deleted_files"
@@ -165,6 +166,7 @@ export const ENDPOINT_IDS = {
   get_tasks: 34,
   get_unlinked_mentions: 36,
   get_unresolved_links: 37,
+  get_vault_revision: 1007,
   get_workspace_snapshot: 38,
   list_all_deleted_file_paths: 39,
   list_deleted_files: 40,

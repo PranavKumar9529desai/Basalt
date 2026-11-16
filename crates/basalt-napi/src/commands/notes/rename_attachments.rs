@@ -128,10 +128,10 @@ pub(super) fn rename_attachments_for_note(
     {
         let mut vault = session.vault.write();
         for (old, new, info) in &moved {
-            vault.asset_index.remove(old);
+            vault.remove_asset(old);
             let mut updated = info.clone();
             updated.path = new.clone();
-            vault.asset_index.upsert(updated);
+            vault.upsert_asset(updated);
         }
     }
 

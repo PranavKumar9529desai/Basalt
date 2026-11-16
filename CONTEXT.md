@@ -332,6 +332,27 @@ one explicit `Save` action that materializes the bytes through the host's media
 allowlist and rewrites the Markdown to `![[path|alt]]`. _Avoid_: broken image,
 lazy image, remote embed.
 
+## Vault read model (ADR-107)
+
+The write side has one choke point (ADR-063); the read side has one plane.
+
+- **data family** — the closed set of vault-derived read groups: `Tree`,
+  `Tags`, `Links`, `Assets`. Every derived read belongs to exactly one; a new
+  surface picks a family instead of inventing a refresh rule.
+- **change journal** — `Vault` records which families a mutation touched. The
+  host drains it once per dispatcher batch into `vault://data-changed`
+  `{ generation, revision, families, paths }`.
+- **revision** — absolute per-family counter. A view reads it before a load and
+  compares after; a mismatch means the data moved and the load runs once more
+  (`ConvergingQueries`). Revisions reset with the vault generation.
+- **derived read** — a view never keeps a private snapshot of vault state; it
+  re-derives through `useVaultQuery(family, key, load)` and renders the latest
+  revision. _Avoid_: cached tag list, one-shot pane fetch.
+- **invalid frontmatter** — a block the indexer cannot parse. The properties
+  widget is not offered; the note shows the raw YAML with an `InvalidYaml`
+  diagnostic so the text stays editable and the panel cannot disagree with the
+  index.
+
 ## Layer rules (seams agents must not cross)
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring

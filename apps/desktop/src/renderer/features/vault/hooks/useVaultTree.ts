@@ -1,4 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { RunOnceScheduler } from "@workspace/utils";
+import { useViewServices } from "@workspace/views";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { FlatTreeNode } from "../types";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
@@ -143,6 +145,28 @@ export function useVaultTree(
   const refreshTree = useCallback(async () => {
     await refreshVaultTree();
   }, []);
+
+  // ADR-107: the host reports the `tree` family stale for app and external
+  // writes alike. Debounced so a burst of saves costs one tree re-derive.
+  let services: ReturnType<typeof useViewServices> | null = null;
+  try {
+    services = useViewServices();
+  } catch {
+    // Trees rendered outside a services provider (tests) keep manual refresh.
+  }
+  useEffect(() => {
+    if (!services?.onVaultDataChanged) return;
+    const scheduler = new RunOnceScheduler(() => {
+      void refreshVaultTree();
+    }, 200);
+    const unsubscribe = services.onVaultDataChanged((families) => {
+      if (families.includes("tree")) scheduler.schedule();
+    });
+    return () => {
+      unsubscribe();
+      scheduler.dispose();
+    };
+  }, [services]);
 
   return {
     treeNodes: sortedTreeNodes,

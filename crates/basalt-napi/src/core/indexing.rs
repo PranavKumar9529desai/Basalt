@@ -239,6 +239,10 @@ pub fn start_fused_indexing(
             {
                 return;
             }
+            // Bulk loaders journal nothing: one `vault://indexing-complete`
+            // covers the whole run, and per-note batches would fill the capped
+            // path list for no reader.
+            vault_arc.write().disable_journal();
             // Notes and non-notes part at the lane entry: only searchable
             // paths go through the parse/Tantivy feed (the batch kernel
             // filter-maps binaries out, so feeding them wastes I/O and
@@ -255,7 +259,7 @@ pub fn start_fused_indexing(
                     let abs = Path::new(&vault_path).join(rel);
                     if let Some(info) = basalt_vault::build_asset_info(&abs, Path::new(&vault_path))
                     {
-                        vault_guard.asset_index.upsert(info);
+                        vault_guard.upsert_asset(info);
                     }
                 }
             }
@@ -277,6 +281,7 @@ pub fn start_fused_indexing(
                 if !asset_paths.is_empty() {
                     let mut vault_guard = vault_arc.write();
                     vault_guard.prune_orphan_tags();
+                    vault_guard.enable_journal();
                     let state = app_handle.state::<AppState>();
                     crate::app_state::republish_tree_cache(&state, &vault_path);
                     let _ = app_handle.emit(
@@ -286,6 +291,7 @@ pub fn start_fused_indexing(
                             duration_ms: start_time.elapsed().as_millis() as u64,
                         },
                     );
+                    crate::core::change::emit_vault_indexed(&app_handle);
                 }
                 return;
             }
@@ -340,6 +346,7 @@ pub fn start_fused_indexing(
                 },
             );
 
+            vault_arc.write().begin_note_batch();
             feed_tantivy(
                 &paths,
                 &search_arc,
@@ -368,7 +375,7 @@ pub fn start_fused_indexing(
             // Prune orphan tags and persist VaultDb
             let vault_clone = {
                 let mut vault_guard = vault_arc.write();
-                vault_guard.prune_orphan_tags();
+                vault_guard.end_note_batch();
                 // Full cold index: every note and asset is in the vault, so one
                 // replay marks the relationships safe for destructive cleanup.
                 vault_guard.rebuild_asset_relationships();
@@ -383,8 +390,9 @@ pub fn start_fused_indexing(
                     .map(|a| a.path.clone())
                     .collect();
                 for path in stale_assets {
-                    vault_guard.asset_index.remove(&path);
+                    vault_guard.remove_asset(&path);
                 }
+                vault_guard.enable_journal();
                 vault_guard.clone()
             };
 
@@ -408,6 +416,7 @@ pub fn start_fused_indexing(
                     duration_ms: start_time.elapsed().as_millis() as u64,
                 },
             );
+            crate::core::change::emit_vault_indexed(&app_handle);
         })
         .expect("failed to spawn fused indexer thread");
 }

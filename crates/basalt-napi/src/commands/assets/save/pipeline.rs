@@ -140,7 +140,7 @@ pub(crate) fn save_attachment_impl(
         }
     };
 
-    register_self_writes(state, &[final_path.clone()]);
+    register_self_writes(state, std::slice::from_ref(&final_path));
 
     if let Err(e) = std::fs::write(&final_path, data) {
         // The name was reserved by creating the file; a failed write would leave
@@ -158,7 +158,7 @@ pub(crate) fn save_attachment_impl(
     // Update the asset index.
     if let Ok(session) = state.session() {
         let mut vault = session.vault.write();
-        vault.asset_index.upsert(AssetInfo {
+        vault.upsert_asset(AssetInfo {
             path: path.clone(),
             file_name: final_name.clone(),
             file_type: infer_file_type(&final_name),

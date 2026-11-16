@@ -12,16 +12,21 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Revisions of note graph data and indexed assets used by graph snapshots.
+/// Revisions of vault data used by the tree projection and graph snapshot
+/// caches (ADR-107). `note_revision` covers the inputs of the tree payload
+/// (path set, leaf kind, timestamps); `link_revision` covers links, embeds and
+/// tags, which the graph snapshot reads; `asset_revision` covers attachments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct VaultGraphRevision {
     pub note_revision: u64,
+    pub link_revision: u64,
     pub asset_revision: u64,
 }
 impl From<(u64, u64)> for VaultGraphRevision {
     fn from((note_revision, asset_revision): (u64, u64)) -> Self {
         Self {
             note_revision,
+            link_revision: note_revision,
             asset_revision,
         }
     }
@@ -39,7 +44,11 @@ pub struct Vault {
     /// (`AssetIndex::{upsert, remove, get, all}`), so the field stays public.
     pub asset_index: AssetIndex,
     #[serde(skip)]
-    graph_revision: u64,
+    structure_revision: u64,
+    #[serde(skip)]
+    link_revision: u64,
+    #[serde(skip)]
+    journal: crate::journal::ChangeJournal,
     #[serde(default)]
     pub(crate) frontmatter_pool: FrontmatterPool,
     #[serde(default)]
@@ -57,8 +66,50 @@ impl Vault {
             frontmatter_pool: FrontmatterPool::new(),
             metadata: HashMap::new(),
             timestamps: HashMap::new(),
-            graph_revision: 0,
+            structure_revision: 0,
+            link_revision: 0,
+            journal: crate::journal::ChangeJournal::default(),
         }
+    }
+
+    /// Start recording invalidation families for a live session.
+    pub fn enable_journal(&mut self) {
+        self.journal.enable();
+    }
+
+    pub fn disable_journal(&mut self) {
+        self.journal.disable();
+    }
+
+    /// Take the pending invalidation batch (host emission happens outside this
+    /// crate; `basalt-vault` stays host-free).
+    pub fn take_change_batch(&mut self) -> Option<crate::journal::ChangeBatch> {
+        self.journal.take()
+    }
+
+    /// Defer tag pruning to the end of a batch (ADR-107 step 3). Bulk loaders
+    /// add thousands of notes; pruning per note walks every tag node each time.
+    pub fn begin_note_batch(&mut self) {
+        self.graph.set_defer_tag_prune(true);
+    }
+
+    pub fn end_note_batch(&mut self) {
+        self.graph.set_defer_tag_prune(false);
+        self.graph.prune_orphan_tags();
+        self.link_revision = self.link_revision.wrapping_add(1);
+    }
+
+    /// Record an attachment add/update and its invalidation family.
+    pub fn upsert_asset(&mut self, info: basalt_types::AssetInfo) {
+        self.asset_index.upsert(info);
+        self.journal
+            .record(crate::journal::FamilyMask::ASSETS, "");
+    }
+
+    pub fn remove_asset(&mut self, path: &str) {
+        self.asset_index.remove(path);
+        self.journal
+            .record(crate::journal::FamilyMask::ASSETS, "");
     }
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
@@ -68,9 +119,24 @@ impl Vault {
         .is_ok()));
         self.asset_index.register_embeds(path, &meta.embeds);
         self.asset_index.register_links(path, &meta.links);
+        let id = self.arena.get_id(path);
+        let previous = id.and_then(|id| self.metadata.get(&id));
+        let existed = previous.is_some();
+        let links_changed = previous.is_none_or(|old| {
+            old.links != meta.links || old.embeds != meta.embeds || old.tags != meta.tags
+        });
+        let structure_changed = previous.is_none_or(|old| old.leaf_kind != meta.leaf_kind);
         let id = self.graph.add_note(path, &meta, &mut self.arena);
         self.metadata.insert(id, meta);
-        self.graph_revision = self.graph_revision.wrapping_add(1);
+        if links_changed || !existed {
+            self.link_revision = self.link_revision.wrapping_add(1);
+            self.journal.record(crate::journal::FamilyMask::TAGS, path);
+            self.journal.record(crate::journal::FamilyMask::LINKS, path);
+        }
+        if structure_changed {
+            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.journal.record(crate::journal::FamilyMask::TREE, path);
+        }
     }
 
     /// Replay asset relationships from the persisted note metadata.
@@ -86,6 +152,8 @@ impl Vault {
             .filter_map(|(&id, meta)| self.arena.get_string(id).map(|path| (path.as_str(), meta)))
             .collect();
         self.asset_index.rebuild_relationships(&notes);
+        self.journal
+            .record(crate::journal::FamilyMask::ASSETS, "");
     }
 
     pub fn add_note(&mut self, path: &str, content: &str) {
@@ -116,7 +184,11 @@ impl Vault {
             self.timestamps.remove(&id);
         }
         self.graph.remove_note(path, &mut self.arena);
-        self.graph_revision = self.graph_revision.wrapping_add(1);
+        self.structure_revision = self.structure_revision.wrapping_add(1);
+        self.link_revision = self.link_revision.wrapping_add(1);
+        self.journal.record(crate::journal::FamilyMask::TREE, path);
+        self.journal.record(crate::journal::FamilyMask::TAGS, path);
+        self.journal.record(crate::journal::FamilyMask::LINKS, path);
     }
 
     pub fn get_timestamps(&self, path: &str) -> Option<(Option<u64>, Option<u64>)> {
@@ -127,7 +199,11 @@ impl Vault {
 
     pub fn set_timestamps(&mut self, path: &str, mtime: Option<u64>, ctime: Option<u64>) {
         let id = self.arena.get_or_insert(path);
-        self.timestamps.insert(id, (mtime, ctime));
+        let changed = self.timestamps.insert(id, (mtime, ctime)) != Some((mtime, ctime));
+        if changed {
+            self.structure_revision = self.structure_revision.wrapping_add(1);
+            self.journal.record(crate::journal::FamilyMask::TREE, path);
+        }
     }
 
     pub fn get_mtime(&self, path: &str) -> Option<u64> {
@@ -159,7 +235,8 @@ impl Vault {
 
     pub fn graph_revision(&self) -> VaultGraphRevision {
         VaultGraphRevision {
-            note_revision: self.graph_revision,
+            note_revision: self.structure_revision,
+            link_revision: self.link_revision,
             asset_revision: self.asset_index.revision(),
         }
     }
@@ -183,7 +260,8 @@ impl Vault {
 
     pub fn prune_orphan_tags(&mut self) {
         self.graph.prune_orphan_tags();
-        self.graph_revision = self.graph_revision.wrapping_add(1);
+        self.link_revision = self.link_revision.wrapping_add(1);
+        self.journal.record(crate::journal::FamilyMask::TAGS, "");
     }
 
     /// All cached document paths — the real files parsed into the graph.
@@ -312,6 +390,48 @@ mod tests {
             .expect("b.md should have forward links");
         assert!(fwd_b.contains(&id_a), "b.md should link to a.md");
         assert!(fwd_b.contains(&id_c), "b.md should link to c.md");
+    }
+
+    #[test]
+    fn journal_records_families_only_when_enabled() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "#one [[b]]");
+        assert!(vault.take_change_batch().is_none());
+
+        vault.enable_journal();
+        vault.add_note("a.md", "#two [[b]]");
+        let batch = vault.take_change_batch().expect("journal records the edit");
+        assert_eq!(batch.paths, vec!["a.md".to_string()]);
+        let families: Vec<_> = batch.families.families().collect();
+        assert!(families.contains(&crate::journal::DataFamily::Tags));
+        assert!(families.contains(&crate::journal::DataFamily::Links));
+        assert!(vault.take_change_batch().is_none());
+    }
+
+    #[test]
+    fn prose_edits_leave_link_revision_alone() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "#topic\nfirst draft");
+        let before = vault.graph_revision();
+
+        vault.add_note("a.md", "#topic\nsecond draft, same tag");
+
+        let after = vault.graph_revision();
+        assert_eq!(before.link_revision, after.link_revision);
+        assert_eq!(before.note_revision, after.note_revision);
+    }
+
+    #[test]
+    fn tag_change_bumps_link_revision_without_touching_structure() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "#one");
+        let before = vault.graph_revision();
+
+        vault.add_note("a.md", "#two");
+
+        let after = vault.graph_revision();
+        assert!(after.link_revision > before.link_revision);
+        assert_eq!(before.note_revision, after.note_revision);
     }
 
     #[test]

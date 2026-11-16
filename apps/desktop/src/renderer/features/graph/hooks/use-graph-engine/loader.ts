@@ -125,10 +125,16 @@ export function initLoader(ctx: EngineContext): Loader {
   const unlisten = ctx.onFileChanged?.(() => {
     refreshScheduler.schedule();
   });
+  const unlistenData = ctx.onVaultDataChanged?.((families) => {
+    if (families.includes("links") || families.includes("tags")) {
+      refreshScheduler.schedule();
+    }
+  });
 
   return {
     destroy: () => {
       cts.cancel();
+      unlistenData?.();
       refreshScheduler.dispose();
       worker?.terminate();
       unlisten?.();

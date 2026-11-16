@@ -18,3 +18,4 @@
 | [080](080-frontmatter-interned-encoded-storage.md) | Frontmatter storage: append-only interned pool + per-note encoded blob instead of a resident YAML DOM (**proposed — not implemented**) |
 | [081](081-zero-leak-entry-graph-and-zero-wait-ipc-boot.md) |  |
 | [083](083-obsidian-config-import-onboarding.md) | Two-tier settings (`config.json` ⊕ `WorkspaceDb::vault_settings`, `scope` per setting) + Obsidian config import: pure crate, thin commands, after settle, one toast |
+| [107](107-vault-change-journal-and-derived-state-revisions.md) | Vault change journal + derived-state revisions: one closed family set, `vault://data-changed`, `RevisionStore`/`ConvergingQueries`/`useVaultQuery`, and one frontmatter validity predicate |

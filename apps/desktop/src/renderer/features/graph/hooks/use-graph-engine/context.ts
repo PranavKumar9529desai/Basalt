@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { VaultDataFamily } from "@workspace/views";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { GraphColorGroup, GraphColorMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
@@ -46,6 +47,9 @@ export interface GraphEngineOptions {
   /** Absolute vault root; scopes the persisted layout store. */
   vaultPath: string;
   onFileChanged?: (cb: () => void) => () => void;
+  onVaultDataChanged?: (
+    cb: (families: readonly VaultDataFamily[]) => void,
+  ) => () => void;
 }
 
 export interface GraphEngine {
@@ -176,6 +180,9 @@ export interface EngineContext {
   preview: { excerpt: string } | null;
   menu: MenuState | null;
   onFileChanged?: (cb: () => void) => () => void;
+  onVaultDataChanged?: (
+    cb: (families: readonly VaultDataFamily[]) => void,
+  ) => () => void;
 }
 
 export function createEngineContext(opts: GraphEngineOptions): EngineContext {
@@ -323,6 +330,7 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     setQuery: opts.setQuery,
     vaultPathRef,
     onFileChanged: opts.onFileChanged,
+    onVaultDataChanged: opts.onVaultDataChanged,
     controls: opts.controls,
     setLoaded,
     setError,

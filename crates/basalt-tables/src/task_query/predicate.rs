@@ -177,7 +177,7 @@ impl TaskPredicate {
                     let t = t.trim_start_matches('#');
                     t == needle || (t.starts_with(needle) && t[needle.len()..].starts_with('/'))
                 }),
-                Leaf::DependsOn { present } => !task.depends_on.is_empty() == *present,
+                Leaf::DependsOn { present } => task.depends_on.is_empty() != *present,
                 Leaf::Recurrence { op, needle } => match op {
                     RecurrenceOp::Exists => task.recurrence.is_some(),
                     RecurrenceOp::IsEmpty => task.recurrence.is_none(),

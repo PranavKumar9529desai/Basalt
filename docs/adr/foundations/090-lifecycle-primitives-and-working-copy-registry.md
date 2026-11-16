@@ -145,3 +145,8 @@ Added custom Oxlint rule `basalt/no-adhoc-path-parsing` in `oxlint-plugins/basal
 
 ### Neutral / Trade-offs
 - One additional workspace package (`packages/utils`). Cleanly mitigated by re-exporting all utilities from `@workspace/ui`, ensuring 100% backwards compatibility for existing imports.
+
+## Amendment (ADR-107, 2026-11-16)
+
+`RevisionStore` and `ConvergingQueries` join the lifecycle primitive set,
+built on `Emitter` and `IDisposable`. They add no second event bus.

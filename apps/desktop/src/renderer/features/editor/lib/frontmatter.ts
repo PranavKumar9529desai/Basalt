@@ -99,21 +99,17 @@ function surgicalEditWithModel(
 
   const serialized = serializeFrontmatterValue(value);
   if (entry) {
-    const changes: { from: number; to: number; insert: string }[] = [];
-    if (newKey && newKey !== entry.key) {
-      // Rename: replace the key span (the key text only, not the colon).
-      changes.push({
-        from: entry.keySpan.start,
-        to: entry.keySpan.end,
-        insert: newKey,
-      });
-    }
-    changes.push({
-      from: entry.valueSpan.start,
-      to: entry.valueSpan.end,
-      insert: serialized,
+    // Replace the whole entry (key line through the last continuation line),
+    // not just the value bytes: an empty property template is `tags:` with no
+    // space after the colon, and inserting at the value span produces
+    // `tags:[…]` — not a YAML mapping, which makes the index drop the whole
+    // block. Writing `key: value` also covers renames in one change and
+    // collapses a block list to a flow list.
+    const from = capabilities.lineAt(entry.keySpan.start).from;
+    const to = capabilities.lineAt(entry.valueSpan.end).to;
+    capabilities.dispatch({
+      changes: { from, to, insert: `${newKey ?? key}: ${serialized}` },
     });
-    capabilities.dispatch({ changes });
     return;
   }
 

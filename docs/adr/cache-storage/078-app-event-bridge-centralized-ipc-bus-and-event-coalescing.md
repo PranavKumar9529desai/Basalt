@@ -585,3 +585,10 @@ useEffect(() => {
    - Update `useVaultTree.test.ts` and `useIndexingProgress.test.ts` to interact with `appEventBridge` directly, eliminating manual `flushListener()` async polling loops.
 3. **React 19 StrictMode Verification:**
    - Mount and unmount components under `<React.StrictMode>`; assert zero unhandled promise rejections or lingering subscriptions in `appEventBridge`.
+
+## Amendment (ADR-107, 2026-11-16)
+
+`vault://data-changed` joins the bridged host topics and feeds the renderer
+`RevisionStore` through `shared/vault-state/`. `vault://batch-file-changed`
+keeps its external-only meaning; the coalescer stays the single 16 ms choke
+point.

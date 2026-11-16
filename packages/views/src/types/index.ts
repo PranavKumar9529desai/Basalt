@@ -20,6 +20,7 @@ export type {
   ViewLinkTarget,
   OpenNoteOptions,
   PastePolicy,
+  VaultDataFamily,
   ViewServices,
 } from "./services";
 

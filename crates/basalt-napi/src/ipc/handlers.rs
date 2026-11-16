@@ -348,6 +348,16 @@ pub fn h_get_tag_counts<'a>(
     })
 }
 
+pub fn h_get_vault_revision<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_vault_revision(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
 pub fn h_tag_rename<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,

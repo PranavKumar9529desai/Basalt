@@ -151,7 +151,7 @@ fn cleanup_assets_impl(state: &AppState) -> AppResult<CleanupResult> {
 
         for (path, is_orphan) in &to_delete {
             if std::fs::remove_file(vault_root.join(path)).is_ok() {
-                vault.asset_index.remove(path);
+                vault.remove_asset(path);
                 if *is_orphan {
                     orphans_deleted += 1;
                 } else {

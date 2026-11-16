@@ -1,7 +1,5 @@
 //! Frontmatter parsing: typed, span-annotated property model for CodeMirror.
 
-use std::collections::HashMap;
-
 use basalt_types::{
     yaml_to_typed, FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry,
     FrontmatterModel, FrontmatterValue, Span, TypedValue,
@@ -26,6 +24,22 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
         None => return model,
     };
 
+    // Validity is decided by the same parser the indexer uses, so the panel
+    // never offers structured editing for a block `FileMetadata` cannot read.
+    // A block that fails here is shown as raw YAML (see `frontmatter.wasm`).
+    if serde_yaml_ng::from_str::<Value>(&input[open..close_start]).is_err() {
+        model.block_span = Some(Span {
+            start: 0,
+            end: input[..close_start].encode_utf16().count(),
+        });
+        model.diagnostics.push(FrontmatterDiagnostic {
+            kind: FrontmatterDiagnosticKind::InvalidYaml,
+            message: "Frontmatter is not valid YAML".to_string(),
+            span: model.block_span.clone().expect("block span set above"),
+        });
+        return model;
+    }
+
     let is_ascii = input.is_ascii();
     let mut cursor = SpanCursor::new();
     let bytes = input.as_bytes();
@@ -38,7 +52,6 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
         }
     };
 
-    let mut seen: HashMap<String, Span> = HashMap::new();
     let mut line_start = open;
 
     while line_start < close_start {
@@ -105,16 +118,6 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
                     start: to_u16(val_byte_start),
                     end: to_u16(val_byte_end),
                 };
-
-                if seen.contains_key(&key) {
-                    model.diagnostics.push(FrontmatterDiagnostic {
-                        kind: FrontmatterDiagnosticKind::DuplicateKey,
-                        message: format!("Duplicate frontmatter key '{key}'"),
-                        span: key_span.clone(),
-                    });
-                } else {
-                    seen.insert(key.clone(), key_span.clone());
-                }
 
                 if malformed.is_some() {
                     model.diagnostics.push(FrontmatterDiagnostic {
@@ -311,22 +314,35 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_key_diagnostic() {
+    fn duplicate_keys_are_rejected_like_the_indexer_does() {
         let m = model("---\ntitle: A\ntitle: B\n---\nbody");
-        assert_eq!(m.entries.len(), 2);
-        assert!(m
-            .diagnostics
-            .iter()
-            .any(|d| matches!(d.kind, FrontmatterDiagnosticKind::DuplicateKey)));
+        assert!(m.entries.is_empty());
+        assert!(matches!(
+            m.diagnostics[0].kind,
+            FrontmatterDiagnosticKind::InvalidYaml
+        ));
     }
 
     #[test]
-    fn malformed_value_diagnostic() {
+    fn invalid_yaml_falls_back_with_no_entries() {
         let m = model("---\nbad: [unclosed\n---\nbody");
-        assert!(m
-            .diagnostics
-            .iter()
-            .any(|d| matches!(d.kind, FrontmatterDiagnosticKind::MalformedValue)));
+        assert!(m.entries.is_empty());
+        assert_eq!(m.diagnostics.len(), 1);
+        assert!(matches!(
+            m.diagnostics[0].kind,
+            FrontmatterDiagnosticKind::InvalidYaml
+        ));
+        assert!(m.block_span.is_some());
+    }
+
+    #[test]
+    fn missing_space_after_colon_is_invalid_yaml() {
+        let m = model("---\ntitle: x\ntags:[\"mainframe\", \"mainframe/vsam\"]\n---\nbody");
+        assert!(m.entries.is_empty());
+        assert!(matches!(
+            m.diagnostics[0].kind,
+            FrontmatterDiagnosticKind::InvalidYaml
+        ));
     }
 
     #[test]
