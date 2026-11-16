@@ -93,6 +93,10 @@ Rules:
 - **No right ribbon.** Obsidian 1.14 still constructs `rightRibbon`, but CSS
   hides `.workspace-ribbon.mod-secondary` unconditionally
   (`app-1.14.4.css:4806`), so the visible window has no right rail either.
+- **The dock slide is width-only.** The panel content is pinned at its
+  committed width while the column animates; opacity stays 1. Fading a dense
+  header during a width animation makes Chromium blend the old and new
+  backing stores, which reads as doubled icons and ghost text.
 
 ## Verification
 

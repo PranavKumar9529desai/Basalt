@@ -140,14 +140,16 @@ export const DockPanel: React.FC<DockPanelProps> = ({
       data-dock-panel={side}
       style={{
         width: collapsed ? 0 : `${renderedWidth}px`,
-        opacity: collapsed ? 0 : 1,
         visibility: collapsed ? "hidden" : "visible",
         pointerEvents: collapsed ? "none" : "auto",
         contain: "layout paint",
         overflow: "hidden",
-        transitionProperty: "width, opacity, visibility",
-        transitionDuration: "var(--sat-motion-fast), var(--sat-motion-fast), 0ms",
-        transitionDelay: collapsed ? "0ms, 0ms, 140ms" : "0ms, 0ms, 0ms",
+        // Width-only, like Obsidian's sidedock animation. Fading a dense
+        // header while its width animates makes Chromium blend the old and
+        // new backing stores, which reads as doubled icons.
+        transitionProperty: "width, visibility",
+        transitionDuration: "var(--sat-motion-fast), 0ms",
+        transitionDelay: collapsed ? "0ms, 140ms" : "0ms, 0ms",
         transitionTimingFunction: "var(--sat-motion-swing)",
         ...(isResizing ? { transition: "none" } : null),
       }}

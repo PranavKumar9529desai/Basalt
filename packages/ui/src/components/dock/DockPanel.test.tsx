@@ -29,9 +29,10 @@ describe("DockPanel", () => {
     );
     expect(panel.contains(container.querySelector("span"))).toBe(true);
     expect(panel.style.width).toBe("0px");
-    expect(panel.style.opacity).toBe("0");
+    expect(panel.style.opacity).toBe("");
     expect(panel.style.visibility).toBe("hidden");
     expect(panel.style.pointerEvents).toBe("none");
+    expect(panel.style.transitionProperty).toBe("width, visibility");
   });
 
   it("follows a width change while mounted (presets, session restore)", () => {
