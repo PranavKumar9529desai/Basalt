@@ -35,7 +35,7 @@ function slotOf(el: Element): string {
   if (explicit) return explicit;
   const control = el.getAttribute("data-workspace-control");
   if (control) return control;
-  if (el.hasAttribute("data-caption-inset")) return "caption-inset";
+  if (el.hasAttribute("data-edge-gutter")) return "edge-gutter";
   if (el.hasAttribute("data-tab-id") || el.hasAttribute("data-dock-tab-id")) {
     return "tab";
   }
@@ -88,7 +88,9 @@ export function workspaceChrome(): unknown {
       ? "dock"
       : el.closest('[role="tablist"]')
         ? "pane"
-        : "other",
+        : el.closest("[data-basalt-workspace-frame]")
+          ? "frame"
+          : "other",
     label: el.getAttribute("aria-label"),
     box: box(el),
   }));

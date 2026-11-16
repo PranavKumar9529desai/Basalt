@@ -7,7 +7,7 @@
  * pane. Closing over dock state meant toggling a dock changed `renderView`'s
  * identity and re-rendered the whole pane tree. The header itself stays a pure
  * tab-group surface; the edge controls read their own state inside
- * `RightDockControl`, so only the top-edge bar mounts one.
+ * edge gutter, so only the top-edge bar reserves titlebar space.
  */
 import { useCallback } from "react";
 import { IconLayoutColumns, IconLayoutRows } from "@tabler/icons-react";
@@ -18,7 +18,7 @@ import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
 import { useVaultUiStore } from "../shared";
-import { LeftDockControl, MacTrafficLightInset, RightDockControl } from "./DockControl";
+import { LeftDockControl, MacTrafficLightInset, RightEdgeGutter } from "./DockControl";
 
 export interface PaneTopBarProps {
   paneId: string;
@@ -79,7 +79,7 @@ export function PaneTopBar({
           </>
         ) : undefined
       }
-      rightSlot={isTopRight ? <RightDockControl /> : undefined}
+      rightSlot={isTopRight ? <RightEdgeGutter owner="pane" /> : undefined}
       onCreateTab={
         controller
           ? () => {

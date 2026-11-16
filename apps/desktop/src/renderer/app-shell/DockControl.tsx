@@ -10,21 +10,13 @@ import { isMacPlatform } from "./WindowControls";
 export type DockControlOwner = "pane" | "dock";
 
 /**
- * The right-dock toggle. It lives in the top-right pane header in both dock
- * states: opening the dock leaves the control in the pane.
+ * The right-dock toggle. It is a window control: mounted once in the titlebar
+ * overlay, beside the caption buttons, independent of which header owns
+ * the window's trailing edge.
  */
 export function RightDockControl() {
   const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
-  return (
-    <>
-      <DockToggle
-        side="right"
-        collapsed={collapsed}
-        className="w-[34px]"
-      />
-      {collapsed ? <CaptionInset /> : null}
-    </>
-  );
+  return <DockToggle side="right" collapsed={collapsed} className="w-[34px]" />;
 }
 
 /**
@@ -119,17 +111,19 @@ export function DockToggleIcon({
 }
 
 /**
- * Space for the frameless caption buttons, owned by the header on the window's
- * right edge: the right dock's top group while it is open, the top-right pane
- * while it is closed. macOS draws traffic lights on the left.
+ * Space reserved by the header on the window's trailing edge for the titlebar
+ * overlay (dock toggle + caption buttons). The right dock's top group owns it
+ * while open; the top-right pane owns it while the dock is closed.
  */
-export function CaptionInset() {
-  if (isMacPlatform()) return null;
+export function RightEdgeGutter({ owner }: { owner: DockControlOwner }) {
+  const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
+  const ownsEdge = owner === "dock" ? !collapsed : collapsed;
+  if (!ownsEdge) return null;
   return (
     <div
       aria-hidden="true"
-      data-caption-inset=""
-      className="basalt-drag-region h-full w-[var(--sat-chrome-caption-gutter)] shrink-0"
+      data-edge-gutter=""
+      className="basalt-drag-region h-full w-[calc(var(--sat-chrome-caption-gutter)+42px)] shrink-0"
     />
   );
 }

@@ -57,6 +57,7 @@ import { WindowControls } from "./WindowControls";
 import { Overlays } from "./Overlays";
 import { UnavailableView } from "./UnavailableView";
 import { PaneTopBar } from "./PaneTopBar";
+import { RightDockControl } from "./DockControl";
 
 export interface WorkspaceLayoutProps {
   vaultPath: string;
@@ -292,7 +293,12 @@ export function WorkspaceLayout({
 
   return (
     <WorkspaceFrame
-      captions={<WindowControls className="h-full flex items-center" />}
+      captions={
+        <div className="flex h-full items-center gap-2 pr-1">
+          <RightDockControl />
+          <WindowControls className="h-full flex items-center" />
+        </div>
+      }
       ribbon={
         <RenderProbe id="chrome">
           <Ribbon

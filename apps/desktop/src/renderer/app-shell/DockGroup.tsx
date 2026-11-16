@@ -15,7 +15,7 @@ import type {
 } from "@workspace/ui/components/dock";
 import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
-import { CaptionInset, MacTrafficLightInset } from "./DockControl";
+import { MacTrafficLightInset, RightEdgeGutter } from "./DockControl";
 import { DockTab } from "./DockTab";
 
 interface DockGroupProps {
@@ -128,7 +128,9 @@ export function DockGroup({
           ) : undefined
         }
         trailing={
-          isTopGroup && side === "right" ? <CaptionInset /> : undefined
+          isTopGroup && side === "right" ? (
+            <RightEdgeGutter owner="dock" />
+          ) : undefined
         }
         onActivateTab={(id) => dockActivateTab(side, id)}
         groupId={group.id}
