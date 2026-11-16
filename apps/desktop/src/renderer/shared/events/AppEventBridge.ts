@@ -16,7 +16,7 @@ import type {
 import { useIndexingStore } from "../../features/vault";
 import { normalizePath } from "@workspace/ui";
 import { flushBeforeQuit } from "../actions/quitFlush";
-import { vaultRevisionHub } from "../vault-state";
+import { syncVaultRevision, vaultRevisionHub } from "../vault-state";
 import type { DataChangedEvent } from "./types";
 
 export class AppEventBridge {
@@ -53,6 +53,8 @@ export class AppEventBridge {
     // 1. Single Instance Focus Relay
     this.disposables.add(
       listen<void>("app://instance-focus", () => {
+        // A lost `data-changed` batch is recovered on the next focus pull.
+        void syncVaultRevision();
         this.emit("app:focus", undefined);
       }),
     );

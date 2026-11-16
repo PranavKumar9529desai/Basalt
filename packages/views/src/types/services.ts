@@ -79,6 +79,8 @@ export interface ViewServices {
   ) => () => void;
   /** Current revision of one vault data family (ADR-107). */
   getVaultRevision?: (family: VaultDataFamily) => number;
+  /** Pull the host revision and re-derive families if an event was dropped. */
+  syncVaultDataRevision?: () => Promise<void>;
   /** Fires when the vault tree's link index is replaced (create/rename/move
    *  settled). Link resolution is read fresh from the tree, so surfaces that
    *  baked a resolution into a decoration must re-derive it. */

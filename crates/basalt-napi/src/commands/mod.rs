@@ -78,7 +78,10 @@ pub use search::{search_content, search_files};
 pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
-pub use vault::{get_graph, get_vault_tree, open_vault_dialog, reindex_vault};
+pub use vault::{
+    get_graph, get_vault_revision, get_vault_revision_impl, get_vault_tree, open_vault_dialog,
+    reindex_vault, VaultRevision,
+};
 pub use vault_registry::{list_vaults, remove_vault};
 pub use workspace::{
     delete_named_workspace, flush_and_close, get_file_memento, get_workspace_snapshot,

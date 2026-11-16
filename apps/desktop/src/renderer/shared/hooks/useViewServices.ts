@@ -26,7 +26,7 @@ import {
 } from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
-import { vaultRevisionHub } from "../vault-state";
+import { syncVaultRevision, vaultRevisionHub } from "../vault-state";
 import {
   getWorkspaceGraphState,
   setWorkspaceGraphState,
@@ -201,6 +201,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         return () => subscription.dispose();
       },
       getVaultRevision: (family) => vaultRevisionHub.revision(family),
+      syncVaultDataRevision: () => syncVaultRevision(),
       getGraphState: getWorkspaceGraphState,
       persistGraphState: setWorkspaceGraphState,
       setTabViewState: (tabId: string, state: unknown) => {

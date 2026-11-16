@@ -24,6 +24,32 @@ describe("vaultRevisionHub", () => {
     expect(vaultRevisionHub.revision("assets")).toBe(before.assets);
   });
 
+  it("re-derives every family when the host revision is ahead", () => {
+    vaultRevisionHub.reset();
+    vaultRevisionHub.apply({
+      generation: 3,
+      revision: 5,
+      families: ["tags"],
+      paths: [],
+    });
+    const before = vaultRevisionHub.revision("tree");
+
+    vaultRevisionHub.sync({ generation: 3, revision: 5 });
+    expect(vaultRevisionHub.revision("tree")).toBe(before);
+
+    vaultRevisionHub.sync({ generation: 3, revision: 9 });
+    expect(vaultRevisionHub.revision("tree")).toBe(before + 1);
+    expect(vaultRevisionHub.revision("assets")).toBe(1);
+  });
+
+  it("baselines an unseen host revision without refetching", () => {
+    vaultRevisionHub.reset();
+    vaultRevisionHub.sync({ generation: 4, revision: 12 });
+    expect(vaultRevisionHub.revision("tags")).toBe(0);
+    vaultRevisionHub.sync({ generation: 4, revision: 12 });
+    expect(vaultRevisionHub.revision("tags")).toBe(0);
+  });
+
   it("resets every family when the generation changes", () => {
     vaultRevisionHub.reset();
     vaultRevisionHub.apply({

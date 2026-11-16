@@ -136,6 +136,32 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Res
     Ok(crate::host::ipc::Response::new(bytes))
 }
 
+
+/// Current vault data revision for the renderer's pull path (ADR-107
+/// invariant 3). `vault://data-changed` is droppable by design; a focus or
+/// visibility pull compares this value against the last applied event and
+/// re-derives every family when a batch was lost.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultRevision {
+    pub generation: u64,
+    pub revision: u64,
+}
+
+pub fn get_vault_revision_impl(state: &AppState) -> AppResult<VaultRevision> {
+    let session = state.session()?;
+    Ok(VaultRevision {
+        generation: session.token.id(),
+        revision: session
+            .data_revision
+            .load(std::sync::atomic::Ordering::SeqCst),
+    })
+}
+
+pub fn get_vault_revision(state: State<AppState>) -> AppResult<VaultRevision> {
+    get_vault_revision_impl(&state)
+}
+
 /// Open the native folder-picker dialog and return the chosen path (or null).
 pub async fn open_vault_dialog(app: crate::host::AppHandle, title: Option<String>) -> Option<String> {
 
@@ -152,4 +178,43 @@ pub async fn get_graph(state: State<'_, AppState>) -> AppResult<crate::host::ipc
     let tree_cache = Arc::clone(&state.cached_tree);
     let bytes = graph::get_graph_impl(session, tree_cache).await?;
     Ok(crate::host::ipc::Response::new(bytes))
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use super::*;
+    use crate::core::change::ChangeGuard;
+    use crate::core::session::VaultSession;
+
+    #[test]
+    fn revision_pull_reports_the_drained_batch() {
+        let state = AppState::default();
+        let tmp = tempfile::tempdir().unwrap();
+        let session = Arc::new(VaultSession::new(
+            tmp.path().to_path_buf(),
+            state.generation_token(),
+        ));
+        *state.session.write() = Some(Arc::clone(&session));
+
+        session.vault.write().add_note("a.md", "#topic");
+        {
+            let _guard = ChangeGuard::new(
+                Arc::clone(&session.vault),
+                crate::host::AppHandle::default(),
+                session.token.clone(),
+                Arc::clone(&session.data_revision),
+            );
+        }
+
+        let first = get_vault_revision_impl(&state).unwrap();
+        assert_eq!(first.generation, session.token.id());
+        assert_eq!(first.revision, 1);
+
+        session.vault.write().add_note("b.md", "#other");
+        assert_eq!(
+            get_vault_revision_impl(&state).unwrap().revision,
+            1,
+            "the revision moves when a batch is drained, not when a mutation lands"
+        );
+    }
 }

@@ -89,7 +89,14 @@ export function useVaultQuery<T>(
       });
 
     const refetchOnFocus = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+      if (typeof document === "undefined" || document.visibilityState !== "visible") {
+        return;
+      }
+      if (services?.syncVaultDataRevision) {
+        // Pull the host revision first: it re-derives every family only when
+        // an event was actually dropped, instead of on every tab switch.
+        void services.syncVaultDataRevision();
+      } else {
         setBump((n) => n + 1);
       }
     };

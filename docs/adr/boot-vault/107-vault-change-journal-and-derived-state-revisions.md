@@ -93,6 +93,11 @@ the emit site; false origins would suppress real external edits.
 - `ConvergingQueries` (`packages/utils/src/converging.ts`) closes the
   bump-during-await hole that `SingleFlight` cannot see: capture the revision,
   load, compare, reload once (bounded by `maxRounds`), cancel cleanly.
+- `get_vault_revision` is the pull path for dropped events: on window focus
+  (`app://instance-focus`) and on `visibilitychange` the renderer compares the
+  host revision with the last applied batch and re-derives every family when
+  the host is ahead (`vaultRevisionHub.sync`). Events remain a hint, not the
+  source of truth.
 - `useVaultQuery(family, key, load)` (`packages/views`) is the only hook a view
   uses for vault-derived JSON data. Two binary data-plane loaders are
   sanctioned as family owners instead: `refreshVaultTree` (`get_vault_tree`)

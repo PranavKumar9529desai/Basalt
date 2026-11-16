@@ -65,6 +65,29 @@ describe("useVaultQuery", () => {
     expect(load).not.toHaveBeenCalled();
   });
 
+  it("pulls the host revision when the surface becomes visible", async () => {
+    const { services } = makeServices();
+    const sync = vi.fn(async () => {});
+    (services as unknown as { syncVaultDataRevision: () => Promise<void> }).syncVaultDataRevision =
+      sync;
+    const load = vi.fn(async () => ["a"]);
+
+    renderHook(() => useVaultQuery("tags", "tags", load), {
+      wrapper: wrapper(services),
+    });
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
   it("refetch re-runs the load without a host event", async () => {
     const { services } = makeServices();
     const load = vi.fn(async () => ["a"]);

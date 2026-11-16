@@ -272,6 +272,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_unresolved_links,
     },
     EndpointSpec {
+        name: "get_vault_revision",
+        id: 1007,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_vault_revision,
+    },
+    EndpointSpec {
         name: "get_workspace_snapshot",
         id: 38,
         kind: EndpointKind::Query,
