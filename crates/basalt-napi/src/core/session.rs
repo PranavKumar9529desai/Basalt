@@ -74,7 +74,11 @@ impl VaultSession {
         Self {
             token,
             path,
-            vault: Arc::new(RwLock::new(Vault::new())),
+            vault: Arc::new(RwLock::new({
+                let mut vault = Vault::new();
+                vault.enable_journal();
+                vault
+            })),
             search: Arc::new(RwLock::new(None)),
             watcher: RwLock::new(None),
             vault_db: Arc::new(RwLock::new(None)),
@@ -147,8 +151,10 @@ impl VaultSession {
     ) -> Option<(u64, Arc<[u8]>)> {
         let guard = cache.lock();
         let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&self.token)?;
+        // The tree payload reads the path set, leaf kind, and timestamps — not
+        // links, tags, or assets (ADR-107 revision split).
         if vault_path != self.path.to_string_lossy().as_ref()
-            || vault.graph_revision() != *source_revision
+            || vault.graph_revision().note_revision != source_revision.note_revision
         {
             return None;
         }

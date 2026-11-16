@@ -60,6 +60,10 @@ pub struct NoteGraph {
     /// the tag tree). Used to type nodes and to anchor pruning.
     #[serde(default)]
     tag_nodes: HashSet<NodeId>,
+    /// Bulk loaders set this so pruning runs once per batch instead of per
+    /// note (ADR-107 step 3).
+    #[serde(skip)]
+    defer_tag_prune: bool,
 }
 
 impl NoteGraph {
@@ -139,7 +143,7 @@ impl NoteGraph {
 
         // Drop tag nodes that are no longer anchored to any note.
         // Only run if an existing note was updated; adding a fresh note can never orphan tags.
-        if had_old_links {
+        if had_old_links && !self.defer_tag_prune {
             self.prune_orphan_tags();
         }
         doc_id
@@ -164,7 +168,14 @@ impl NoteGraph {
         }
 
         // A removed note may have been the last anchor for part of the tag tree.
-        self.prune_orphan_tags();
+        if !self.defer_tag_prune {
+            self.prune_orphan_tags();
+        }
+    }
+
+    /// Defer orphan-tag pruning until the surrounding batch ends.
+    pub fn set_defer_tag_prune(&mut self, defer: bool) {
+        self.defer_tag_prune = defer;
     }
 
     /// Remove tag nodes that are no longer anchored to any note.
@@ -511,5 +522,26 @@ mod tests {
         assert!(graph.get_forward_links(id_b).unwrap().contains(&id_topic));
         let back = graph.get_back_links(id_topic).unwrap();
         assert!(back.contains(&id_a) && back.contains(&id_b));
+    }
+
+    #[test]
+    fn deferred_tag_prune_runs_once_when_the_batch_ends() {
+        let mut graph = NoteGraph::new();
+        let mut arena = StringArena::new();
+        let tagged = FileMetadata {
+            tags: vec!["topic".into()].into(),
+            ..FileMetadata::new()
+        };
+        graph.add_note("a.md", &tagged, &mut arena);
+        let tag_count = graph.iter_tag_nodes().count();
+        assert_eq!(tag_count, 1);
+
+        graph.set_defer_tag_prune(true);
+        graph.add_note("a.md", &FileMetadata::new(), &mut arena);
+        assert_eq!(graph.iter_tag_nodes().count(), tag_count);
+
+        graph.set_defer_tag_prune(false);
+        graph.prune_orphan_tags();
+        assert_eq!(graph.iter_tag_nodes().count(), 0);
     }
 }

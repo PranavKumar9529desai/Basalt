@@ -158,7 +158,7 @@ pub(crate) fn save_attachment_impl(
     // Update the asset index.
     if let Ok(session) = state.session() {
         let mut vault = session.vault.write();
-        vault.asset_index.upsert(AssetInfo {
+        vault.upsert_asset(AssetInfo {
             path: path.clone(),
             file_name: final_name.clone(),
             file_type: infer_file_type(&final_name),

@@ -6,6 +6,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     let spec = crate::ipc::manifest::find(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown command: {cmd}")))?;
     let st = crate::State(crate::get_state());
+    let _change_guard = crate::core::change::ChangeGuard::for_current_session();
     let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
         .catch_unwind()
         .await;
@@ -30,6 +31,7 @@ pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<std:
     let spec = crate::ipc::manifest::find_bulk(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown binary command: {cmd}")))?;
     let st = crate::State(crate::get_state());
+    let _change_guard = crate::core::change::ChangeGuard::for_current_session();
     let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
         .catch_unwind()
         .await;

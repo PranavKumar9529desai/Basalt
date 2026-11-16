@@ -332,6 +332,7 @@ impl VaultDb {
         vault.frontmatter_pool = FrontmatterPool::from_values(values);
         let table = read_txn.open_table(NOTES_METADATA_TABLE)?;
         let mut invalid_paths = Vec::new();
+        vault.begin_note_batch();
         for item in table.iter()? {
             let (path_guard, meta_bytes) = item?;
             let path = path_guard.value();
@@ -345,6 +346,7 @@ impl VaultDb {
             }
             vault.add_note_metadata(path, meta);
         }
+        vault.end_note_batch();
         drop(table);
         {
             let mtimes_table = read_txn.open_table(MTIMES_TABLE)?;

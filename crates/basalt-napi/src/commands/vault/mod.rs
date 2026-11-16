@@ -82,7 +82,7 @@ pub fn reindex_vault(state: State<AppState>, app: crate::host::AppHandle) -> App
                     .map(|a| a.path.clone())
                     .collect();
                 for path in &stale_assets {
-                    vault_guard.asset_index.remove(path);
+                    vault_guard.remove_asset(path);
                 }
             }
             crate::core::indexing::start_fused_indexing(&session, &app, vault_path, paths, token);

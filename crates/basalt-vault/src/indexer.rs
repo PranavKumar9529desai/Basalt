@@ -305,6 +305,7 @@ pub fn index_directory(path: &Path) -> Vault {
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
+    vault.begin_note_batch();
     for mut note in prepared.notes {
         let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
         if note.mtime.is_some() || note.ctime.is_some() {
@@ -312,7 +313,7 @@ pub fn index_directory(path: &Path) -> Vault {
         }
         vault.add_note_metadata(&note.path, meta);
     }
-    vault.prune_orphan_tags();
+    vault.end_note_batch();
     // Assets and notes are both indexed now, but relationships were resolved
     // incrementally; one replay marks the index safe for destructive cleanup.
     vault.rebuild_asset_relationships();
@@ -379,6 +380,7 @@ pub fn apply_incremental_updates(
 ) {
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-044).
+    vault.begin_note_batch();
     for note in prepared {
         let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
         if note.mtime.is_some() || note.ctime.is_some() {
@@ -386,6 +388,7 @@ pub fn apply_incremental_updates(
         }
         vault.add_note_metadata(&note.path, meta);
     }
+    vault.end_note_batch();
 
     for (path, mtime) in new_mtimes {
         vault.set_mtime(path, *mtime);
@@ -417,7 +420,7 @@ pub fn apply_incremental_updates(
         .map(|asset| asset.path.clone())
         .collect();
     for asset_path in stale_assets {
-        vault.asset_index.remove(&asset_path);
+        vault.remove_asset(&asset_path);
     }
 }
 /// Reconcile the in-memory asset index against the files on disk.

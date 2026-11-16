@@ -185,9 +185,28 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let has_notes = !prepared_notes.is_empty() || !classified.removals.is_empty();
     let has_assets = !classified.asset_upserts.is_empty() || !classified.asset_removals.is_empty();
 
+    let _change_guard = crate::core::change::ChangeGuard::new(
+        Arc::clone(&ctx.write_state.vault),
+        ctx.app_handle.clone(),
+        ctx.token.clone(),
+        Arc::clone(&ctx.data_revision),
+    );
+
     if has_notes || has_assets {
+        let links_changed = {
+            let vault = ctx.write_state.vault.read();
+            prepared_notes.iter().any(|note| {
+                let Some(meta) = &note.meta else {
+                    return false;
+                };
+                vault.metadata(&note.path).is_none_or(|old| {
+                    old.links != meta.links || old.embeds != meta.embeds || old.tags != meta.tags
+                })
+            })
+        };
         {
             let mut vault = ctx.write_state.vault.write();
+            vault.begin_note_batch();
             for note in &mut prepared_notes {
                 let meta = note.take_resolved_metadata(vault.frontmatter_pool_mut());
                 if note.mtime.is_some() || note.ctime.is_some() {
@@ -195,26 +214,30 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 }
                 vault.add_note_metadata(&note.path, meta);
             }
+            for path in &classified.removals {
+                vault.remove_note(path);
+            }
             for (_rel_path, abs_path) in &classified.asset_upserts {
                 if let Some(info) =
                     basalt_vault::build_asset_info(abs_path, &ctx.write_state.vault_path)
                 {
-                    vault.asset_index.upsert(info);
+                    vault.upsert_asset(info);
                 }
             }
-            for path in &classified.removals {
-                vault.remove_note(path);
-            }
             for path in &classified.asset_removals {
-                vault.asset_index.remove(path);
+                vault.remove_asset(path);
             }
+            vault.end_note_batch();
             // Late replay. Notes are applied before asset rows in this batch,
             // so an embed for an attachment that also arrived here resolved
             // against nothing. Replaying after the batch also removes reverse
             // references for embeds the note just dropped — per-note
             // registration only adds. The whole batch runs under this write
             // guard, so no reader sees assets without their relationships.
-            vault.rebuild_asset_relationships();
+            // Only a links/embeds/asset change can alter relationships.
+            if has_assets || links_changed {
+                vault.rebuild_asset_relationships();
+            }
         }
         if has_notes {
             for note in &prepared_notes {
@@ -270,29 +293,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
                 eprintln!("[watcher] failed to commit batch changes to VaultDb: {e}");
             }
         }
-    }
-
-    if has_notes || has_assets {
-        let mut families = Vec::new();
-        if has_notes {
-            families.push(crate::core::change::DataFamily::Tags);
-            families.push(crate::core::change::DataFamily::Links);
-        }
-        if has_assets {
-            families.push(crate::core::change::DataFamily::Assets);
-        }
-        if classified.needs_tree_refresh {
-            families.push(crate::core::change::DataFamily::Tree);
-        }
-        let mut paths: Vec<String> = prepared_notes.iter().map(|n| n.path.clone()).collect();
-        paths.extend(classified.removals.iter().cloned());
-        crate::core::change::emit_data_changed(
-            &ctx.app_handle,
-            &ctx.token,
-            crate::core::change::next_revision(&ctx.data_revision),
-            &families,
-            &paths,
-        );
     }
 
     if !classified.file_change_events.is_empty() {
