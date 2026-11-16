@@ -2,18 +2,20 @@ import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
 import {
   IconFileText,
-  IconFolder,
-  IconLink,
-  IconTag,
   IconPaperclip,
   IconPencil,
-  IconCalendarMonth,
   IconLayoutKanban,
-  IconArtboard,
-  IconNetwork,
   IconPhoto,
 } from "@tabler/icons-react";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
+import {
+  BacklinksViewIcon,
+  CalendarViewIcon,
+  CanvasViewIcon,
+  FilesViewIcon,
+  GraphViewIcon,
+  TagsViewIcon,
+} from "@workspace/ui/components/icons";
 import {
   previewRegistry,
   viewRegistry,
@@ -168,7 +170,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
 viewRegistry.register({
   type: "file-explorer",
   name: "Files",
-  icon: IconFolder,
+  icon: FilesViewIcon,
   placement: "both",
   side: "left",
   component: FileExplorerView,
@@ -204,7 +206,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "backlinks",
   name: "Backlinks",
-  icon: IconLink,
+  icon: BacklinksViewIcon,
   placement: "both",
   side: "right",
   component: Backlinks,
@@ -213,7 +215,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "tags",
   name: "Tags",
-  icon: IconTag,
+  icon: TagsViewIcon,
   placement: "both",
   side: "right",
   component: Tags,
@@ -243,7 +245,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "graph",
   name: "Graph",
-  icon: IconNetwork,
+  icon: GraphViewIcon,
   placement: "both",
   component: Graph,
 });
@@ -251,7 +253,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "canvas",
   name: "Canvas",
-  icon: IconArtboard,
+  icon: CanvasViewIcon,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.canvas],
   dataMode: "text",
@@ -297,7 +299,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "calendar",
   name: "Calendar",
-  icon: IconCalendarMonth,
+  icon: CalendarViewIcon,
   placement: "both",
   side: "right",
   extensions: [...LEAF_EXTENSIONS.calendar],

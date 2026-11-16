@@ -1,19 +1,21 @@
 import {
   IconCalendarEvent,
-  IconCalendarMonth,
-  IconLayoutBoardSplit,
   IconLayoutKanban,
-  IconLink,
   IconPencil,
   IconPlug,
   IconSearch,
   IconSettings,
-  IconSitemap,
-  IconTag,
   IconTemplate,
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
+import {
+  BacklinksViewIcon,
+  CalendarViewIcon,
+  CanvasViewIcon,
+  GraphViewIcon,
+  TagsViewIcon,
+} from "@workspace/ui/components/icons";
 import { Ribbon as RibbonUI } from "@workspace/ui/components/ribbon";
 import { usePluginsStore } from "../features/plugins";
 import { useSearchStore } from "../features/search";
@@ -67,13 +69,13 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const topItems = [
     {
       id: "backlinks",
-      icon: <IconLink size={16} stroke={2} />,
+      icon: <BacklinksViewIcon size={16} />,
       label: "Backlinks",
       onClick: () => toggleRightDockView("backlinks"),
     },
     {
       id: "tags",
-      icon: <IconTag size={16} stroke={2} />,
+      icon: <TagsViewIcon size={16} />,
       label: "Tags",
       onClick: () => toggleRightDockView("tags"),
     },
@@ -85,13 +87,13 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "canvas",
-      icon: <IconLayoutBoardSplit size={16} stroke={2} />,
+      icon: <CanvasViewIcon size={16} />,
       label: "New canvas",
       onClick: () => commandService.execute("app:new-canvas"),
     },
     {
       id: "graph",
-      icon: <IconSitemap size={16} stroke={2} />,
+      icon: <GraphViewIcon size={16} />,
       label: "Open graph view",
       onClick: () => openGraph("graph", { title: "Graph" }),
     },
@@ -109,7 +111,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "calendar",
-      icon: <IconCalendarMonth size={16} stroke={2} />,
+      icon: <CalendarViewIcon size={16} />,
       label: "Open calendar",
       onClick: () => toggleRightDockView("calendar"),
     },

@@ -14,6 +14,7 @@ interface Box {
 }
 
 interface Chrome {
+  workspace: Box;
   docks: Array<{ side: string | null; width: number; box: Box }>;
   headers: Array<{ kind: string; slots: string[] }>;
   toggles: Array<{ side: string | null; host: string; label: string; box: Box | null }>;
@@ -84,6 +85,12 @@ if (!toggle?.box) {
   );
 
   const after = await read(api);
+  const viewportWidth = await api.cdp.evaluate<number>("innerWidth");
+  check(
+    "the workspace stays inside the viewport when the dock is open",
+    after.workspace.width <= viewportWidth,
+    `${after.workspace.width} > ${viewportWidth}`,
+  );
   const pane = after.headers.find((header) => header.kind === "pane");
   check("still exactly one window control", after.toggleCount === 1, String(after.toggleCount));
   check("the toggle stays in the pane header", after.toggles[0]?.host === "pane", after.toggles[0]?.host);

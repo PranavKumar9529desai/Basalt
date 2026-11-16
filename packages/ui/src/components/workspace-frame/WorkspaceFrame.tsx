@@ -40,7 +40,7 @@ export function WorkspaceFrame({
   return (
     <div
       data-basalt-workspace-frame=""
-      className={cn("relative flex flex-1 min-h-0 flex-col", className)}
+      className={cn("relative flex w-full min-w-0 flex-1 min-h-0 flex-col overflow-hidden", className)}
     >
       {captions ? (
         <div className="absolute top-0 right-0 z-30 flex h-[var(--sat-chrome-header-height)] items-center pointer-events-auto">
@@ -50,9 +50,9 @@ export function WorkspaceFrame({
 
       <div className="flex flex-1 min-h-0 min-w-0">
         <div className="flex h-full shrink-0">{ribbon}</div>
-        <div className="flex h-full min-w-0">{leftDock}</div>
+        <div className="flex h-full min-w-0 shrink-0">{leftDock}</div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">{panes}</div>
-        <div className="flex h-full min-w-0">{rightDock}</div>
+        <div className="flex h-full min-w-0 shrink-0">{rightDock}</div>
       </div>
 
       {children}
