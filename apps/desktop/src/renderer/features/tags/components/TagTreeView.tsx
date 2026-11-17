@@ -10,6 +10,11 @@ import { useRef } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import type { TagNode, TagTreeSortOrder } from "../lib/tagTree";
 import type { TagRecord } from "../types";
@@ -182,7 +187,7 @@ export function TagTreeView({
                   row.id !== "pinned" && "pt-2",
                 )}
               >
-                <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-faint)]">
+                <span className="sat-type-label font-medium text-[var(--sat-text-faint)]">
                   {row.label}
                 </span>
                 {foldable && (
@@ -294,11 +299,6 @@ export function TagTreeView({
                       onToggleCollapse(node.full);
                     }
                   }}
-                  title={
-                    isNamespace
-                      ? `${node.count} notes in #${node.full} and its subtags`
-                      : `${node.count} ${node.count === 1 ? "note" : "notes"} tagged #${node.full}`
-                  }
                   className={cn(
                     "group flex h-[24px] my-[1px] w-full items-center rounded-[var(--sat-radius-md)] px-1.5 text-left cursor-pointer select-none outline-hidden",
                     "transform-gpu transition-colors duration-75",
@@ -359,17 +359,28 @@ export function TagTreeView({
                     )}
                   </span>
 
-                  <span
-                    className={cn(
-                      "ml-0.5 min-w-0 flex-1 truncate sat-type-body",
-                      collapsible && !pinned
-                        ? "text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]"
-                        : "text-[var(--sat-text-primary)]",
-                    )}
-                    style={{ color }}
-                  >
-                    {pinned ? node.full : node.leaf}
-                  </span>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span
+                          className={cn(
+                            "ml-0.5 min-w-0 flex-1 truncate sat-type-body",
+                            collapsible && !pinned
+                              ? "text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]"
+                              : "text-[var(--sat-text-primary)]",
+                          )}
+                          style={{ color }}
+                        >
+                          {pinned ? node.full : node.leaf}
+                        </span>
+                      }
+                    />
+                    <TooltipContent side="bottom">
+                      {isNamespace
+                        ? `${node.count} notes in #${node.full} and its subtags`
+                        : `${node.count} ${node.count === 1 ? "note" : "notes"} tagged #${node.full}`}
+                    </TooltipContent>
+                  </Tooltip>
 
                   {collapsible && (
                     <Button

@@ -1,6 +1,11 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { IconFileText } from "@tabler/icons-react";
 import { dirname, stemOf } from "@workspace/ui";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { useMemo, useRef } from "react";
 
 interface TagNotesListProps {
@@ -52,7 +57,6 @@ export function TagNotesList({ notes, onOpen }: TagNotesListProps) {
               key={path}
               role="treeitem"
               tabIndex={0}
-              title={path}
               onClick={() => onOpen(path)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
@@ -75,12 +79,19 @@ export function TagNotesList({ notes, onOpen }: TagNotesListProps) {
                 stroke={1.75}
                 className="shrink-0 text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-secondary)]"
               />
-              <span
-                className="min-w-0 flex-1 truncate"
-                style={{ opacity: ambiguous.has(name) ? 1 : undefined }}
-              >
-                {name}
-              </span>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span
+                      className="min-w-0 flex-1 truncate"
+                      style={{ opacity: ambiguous.has(name) ? 1 : undefined }}
+                    >
+                      {name}
+                    </span>
+                  }
+                />
+                <TooltipContent side="bottom">{path}</TooltipContent>
+              </Tooltip>
               {ambiguous.has(name) && folder && (
                 <span className="max-w-[45%] shrink-0 truncate sat-type-micro text-[var(--sat-text-faint)]">
                   {folder}
