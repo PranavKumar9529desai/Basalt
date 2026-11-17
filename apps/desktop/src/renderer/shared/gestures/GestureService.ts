@@ -32,28 +32,23 @@ export class GestureService {
     this.registerRecognizer({
       name: "mouse-aux-buttons",
       attach: (dispatch) => {
+        // Chromium reports a side-button press as mousedown → mouseup →
+        // auxclick. Only `auxclick` closes that sequence, so it is the single
+        // dispatch point; listening on mouseup as well fired every gesture
+        // twice and made one click navigate two history entries.
+        const GESTURE_BY_BUTTON: Record<number, GestureType> = {
+          3: "mouse-aux-back",
+          4: "mouse-aux-forward",
+        };
         const handleMouseEvent = (e: MouseEvent) => {
-          if (e.button === 3) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.type === "mouseup" || e.type === "auxclick") {
-              dispatch({
-                type: "mouse-aux-back",
-                originalEvent: e,
-                timestamp: Date.now(),
-              });
-            }
-          } else if (e.button === 4) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.type === "mouseup" || e.type === "auxclick") {
-              dispatch({
-                type: "mouse-aux-forward",
-                originalEvent: e,
-                timestamp: Date.now(),
-              });
-            }
-          }
+          const type = GESTURE_BY_BUTTON[e.button];
+          if (!type) return;
+          // Cancelled on all three so Chromium's own history navigation for
+          // the side buttons does not run alongside the app gesture.
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.type !== "auxclick") return;
+          dispatch({ type, originalEvent: e, timestamp: Date.now() });
         };
 
         // Capture phase to intercept before WebView / browser default navigation

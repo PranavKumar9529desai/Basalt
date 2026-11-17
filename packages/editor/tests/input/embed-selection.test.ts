@@ -13,14 +13,15 @@ import {
   embedFieldInsertPos,
   embedFieldRanges,
 } from "../../src/input/embed-utils";
-import {
-  embedRawModeField,
-  embedSelectionField,
-} from "../../src/input/embed-state";
+import { embedSelectionField } from "../../src/input/embed-state";
 import { findEmbedWidget } from "../../src/input/embed-lookup";
-import { embedRawSpacer } from "../../src/input/embed-raw-spacer";
+import {
+  blockHostFacet,
+  blockWidgetKernel,
+  blockWidgetSpecsFacet,
+} from "../../src/block-widgets/registry";
+import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
-import { dumpDecorations } from "../_helpers/dump-decos";
 import { dispatchKeyEvent } from "../_helpers/keymap-harness";
 
 const ASSETS: Record<string, string> = {
@@ -30,6 +31,17 @@ const ASSETS: Record<string, string> = {
 
 function resolveAsset(target: string): string | null {
   return ASSETS[target] ?? null;
+}
+
+/** The fixture builds decorations without the editor config, so the media spec
+ *  and its host capability are registered explicitly. */
+function mediaExtensions(resolve: (target: string) => string | null) {
+  return [
+    resolveAssetFacet.of(resolve),
+    blockWidgetSpecsFacet.of(mediaBlockSpec),
+    blockHostFacet.of({ resolveAsset: resolve }),
+    blockWidgetKernel,
+  ];
 }
 
 function mount(
@@ -124,11 +136,11 @@ describe("embed atomicity", () => {
       "line above\n![[pic.png]]\n\n![](https://example.com/a.png)\n\n![[missing.png]]";
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
-      extensions: [resolveAssetFacet.of(resolveAsset)],
+      extensions: mediaExtensions(resolveAsset),
     });
 
     const media = report.replaces.filter(
-      (entry) => entry.widget === "EmbedMediaWidget",
+      (entry) => entry.widget === "BlockWidget",
     );
     expect(media.length).toBe(1);
     expect(media[0].atomic).toBe(true);
@@ -234,12 +246,12 @@ describe("embed field editing", () => {
     selectAt(view, 0);
     expect(press(view, "Enter")).toBe(true);
 
-    const raw = view.state.field(embedRawModeField);
-    expect(raw).toMatchObject({ from: 0, to: 12 });
-    expect(raw?.reservedHeight).toBeGreaterThan(0);
     expect(view.state.selection.main.from).toBe(3);
     expect(view.state.selection.main.to).toBe(10);
     expect(selection(view)).toBeNull();
+    // The caret is inside the embed, which is what triggers the kernel's
+    // beside-source preview.
+    expect(view.dom.querySelector(".cm-embed-media")).not.toBeNull();
   });
 
   it("Enter selects the URL of a markdown image, title excluded", () => {
@@ -283,7 +295,6 @@ describe("embed field editing", () => {
     press(view, "Enter");
 
     expect(press(view, "Escape")).toBe(true);
-    expect(view.state.field(embedRawModeField)).toBeNull();
     expect(selection(view)).toEqual({ from: 0, to: 12 });
 
     expect(press(view, "Escape")).toBe(true);
@@ -295,7 +306,6 @@ describe("embed field editing", () => {
     selectAt(view, 0);
     press(view, "Enter");
     expect(press(view, "Enter")).toBe(true);
-    expect(view.state.field(embedRawModeField)).toBeNull();
     expect(selection(view)).toEqual({ from: 0, to: 12 });
   });
 });
@@ -403,56 +413,6 @@ describe("embed clipboard", () => {
 
     expect(data["text/plain"]).toBe("![[pic.png]]");
     expect(view.state.doc.toString()).toBe("before  after");
-  });
-});
-
-describe("raw reveal height reservation", () => {
-  it("emits a block gap when the embed owned its line", () => {
-    const view = mount("![[pic.png]]\n\ntext below", 0);
-    selectAt(view, 0);
-    press(view, "Enter");
-
-    const raw = view.state.field(embedRawModeField)!;
-    const spacer = embedRawSpacer(view.state);
-    expect(spacer).not.toBeNull();
-    expect(spacer!.block).toBe(true);
-    expect(spacer!.at).toBe(12); // line end
-    expect(spacer!.widget.estimatedHeight).toBe(
-      Math.max(0, raw.reservedHeight! - (raw.textRowHeight ?? 0)),
-    );
-
-    const report = dumpDecorations(view.state);
-    expect(report.replaces.some((r) => r.widget === "EmbedRevealSpacer")).toBe(
-      true,
-    );
-  });
-
-  it("emits an inline strut for an embed inside a line", () => {
-    const view = mount("x ![[pic.png]] y", 2);
-    selectAt(view, 2);
-    press(view, "Enter");
-
-    const spacer = embedRawSpacer(view.state);
-    expect(spacer).not.toBeNull();
-    expect(spacer!.block).toBe(false);
-    expect(spacer!.at).toBe(2);
-    expect(spacer!.widget.estimatedHeight).toBeGreaterThan(0);
-  });
-
-  it("keeps the reserved height across edits inside the revealed span", () => {
-    const view = mount("![[pic.png]]", 0);
-    selectAt(view, 0);
-    press(view, "Enter");
-    const before = view.state.field(embedRawModeField)!;
-
-    // The reservation is a property of the reveal, not of the text: typing in
-    // the URL must not drop the spacer and collapse the page mid-edit.
-    view.dispatch({ changes: { from: before.from + 3, insert: "x" } });
-
-    const after = view.state.field(embedRawModeField)!;
-    expect(after.reservedHeight).toBe(before.reservedHeight);
-    expect(after.textRowHeight).toBe(before.textRowHeight);
-    expect(embedRawSpacer(view.state)).not.toBeNull();
   });
 });
 

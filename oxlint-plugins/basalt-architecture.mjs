@@ -1019,7 +1019,6 @@ const FILE_BUDGET_LEDGER = new Map([
   ["/shared/commands/editorCommands.tsx", 865],
   ["/features/graph/lib/interactions.ts", 610],
   ["/shared/commands/devBenchmarks.ts", 587],
-  ["/features/search/components/SearchModal.tsx", 508],
 ]);
 
 const maxFileLines = {
@@ -1312,6 +1311,7 @@ const INNER_HTML_ALLOWLIST = new Map([
   ["/block-widgets/drawing-widget.ts", "host-provided drawing SVG"],
   ["/block-widgets/html-block.ts", "sanitized raw HTML block"],
   ["/block-widgets/math-widget.ts", "KaTeX HTML cache"],
+  ["/block-widgets/media-widget.ts", "static chrome icon SVG"],
   ["/block-widgets/mermaid-widget.ts", "Mermaid SVG"],
   ["/block-widgets/plugin-block-widget.ts", "sanitized plugin HTML template"],
   ["/block-widgets/table-chrome.ts", "static icon SVG"],

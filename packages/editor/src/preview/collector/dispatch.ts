@@ -158,6 +158,17 @@ export function dispatchNodeCategory(
     }
 
     case "Image": {
+      // Kernel specs claim local media images first (one embed pipeline for
+      // wikilinks and markdown images); remote chips and unresolved fallbacks
+      // stay with the preview handler below.
+      const handled = handleBlockWidgetsNode(
+        node,
+        ctx,
+        collector,
+        specs,
+        host,
+      );
+      if (handled.claimed) return true;
       if (handleMarkdownImageNode(node, ctx, collector)) {
         return true;
       }

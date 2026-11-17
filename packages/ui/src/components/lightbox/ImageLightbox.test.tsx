@@ -44,6 +44,25 @@ describe("ImageLightbox", () => {
     expect(screen.getByText("1 / 2")).not.toBeNull();
   });
 
+  it("excludes itself from the window drag region", () => {
+    // The window's top band is the frameless title bar's drag surface; a click
+    // inside it moves the window and never reaches the DOM, which is how the
+    // header buttons (zoom, open, close) went dead at the top of the screen.
+    render(
+      <ImageLightbox
+        open={true}
+        items={ITEMS}
+        activeIndex={0}
+        onIndexChange={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("dialog").classList.contains("basalt-no-drag-region"),
+    ).toBe(true);
+  });
+
   it("calls onClose when Escape is pressed", () => {
     const onClose = vi.fn();
     render(

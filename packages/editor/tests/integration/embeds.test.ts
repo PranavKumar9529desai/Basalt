@@ -1,13 +1,20 @@
 /**
- * Embed reveal — `![[target]]` in live-preview's single walk.
+ * Embed rendering in live-preview's single walk.
  *
- * The chip is only rendered when the caret is OFF the embed's line; the raw
- * syntax stays visible for editing when the caret is ON it (the WYSIWYM reveal
- * contract shared with list bullets, HR, heading-7). Reading mode never emits
- * a chip — the reading-mode media plugin owns that span.
+ * Resolved media is claimed by the `media` block-widget spec: replaced at rest,
+ * and shown beside its raw source while the caret is inside the embed (the
+ * kernel's `previewWhileEditing`). Unresolved targets keep the chip fallback.
+ * Reading mode renders media without emitting a chip.
  */
 import { describe, expect, it } from "vitest";
+import type { Extension } from "@codemirror/state";
 import { resolveAssetFacet } from "../../src/facets";
+import {
+  blockHostFacet,
+  blockWidgetKernel,
+  blockWidgetSpecsFacet,
+} from "../../src/block-widgets/registry";
+import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
 import { testMarkdownFixture } from "../_helpers";
 
 describe("embed chip reveal — live mode", () => {
@@ -67,33 +74,38 @@ describe("embed chip — reading mode (never raw, no chip)", () => {
   });
 });
 
-describe("live-preview real media (ADR-027 part C)", () => {
-  const resolvable = resolveAssetFacet.of((target: string) =>
+describe("live-preview real media", () => {
+  const resolveMedia = (target: string): string | null =>
     target.endsWith(".png") ||
     target.endsWith(".mp4") ||
     target.endsWith(".mp3")
       ? `asset:///vault/${target}`
-      : null,
-  );
+      : null;
+  const mediaExtensions: Extension[] = [
+    resolveAssetFacet.of(resolveMedia),
+    blockWidgetSpecsFacet.of(mediaBlockSpec),
+    blockHostFacet.of({ resolveAsset: resolveMedia }),
+    blockWidgetKernel,
+  ];
 
   it("renders a real media widget off the active line when the target resolves", () => {
     const doc = "line above\n![[attachments/photo.png]]";
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
-      extensions: [resolvable],
+      extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(11, 37, "EmbedMediaWidget");
+    expect(report).toHaveReplace(11, 37, "BlockWidget");
   });
 
   it("renders video and audio embeds as real media too", () => {
     const doc = "![[clip.mp4]]\n\n![[sound.mp3]]";
     const { report } = testMarkdownFixture(doc, {
       selection: 14, // empty middle line — neither embed is active
-      extensions: [resolvable],
+      extensions: [mediaExtensions],
     });
     expect(report);
-    expect(report).toHaveReplace(0, 13, "EmbedMediaWidget");
-    expect(report).toHaveReplace(15, 29, "EmbedMediaWidget");
+    expect(report).toHaveReplace(0, 13, "BlockWidget");
+    expect(report).toHaveReplace(15, 29, "BlockWidget");
   });
 
   it("keeps the fallback chip for unresolved targets — never a broken <img>", () => {
@@ -105,22 +117,29 @@ describe("live-preview real media (ADR-027 part C)", () => {
     expect(report).toHaveReplace(11, 25, "EmbedChipWidget");
   });
 
-  it("renders media even with the caret on the embed's active line (ADR-027)", () => {
+  it("keeps the raw source and mounts the beside-source preview on the embed line", () => {
     const doc = "![[attachments/photo.png]]";
     const { report } = testMarkdownFixture(doc, {
       selection: 20, // inside the embed span
-      extensions: [resolvable],
+      extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(0, 26, "EmbedMediaWidget");
+    // No replace over the span: the source stays editable.
+    expect(report.replaces.some((entry) => entry.from < entry.to)).toBe(false);
+    // The same widget is mounted as a block point widget at the line end.
+    const preview = report.replaces.filter(
+      (entry) => entry.from === entry.to && entry.widget === "BlockWidget",
+    );
+    expect(preview).toHaveLength(1);
+    expect(preview[0].from).toBe(doc.length);
   });
 
   it("renders standard markdown images as EmbedMediaWidget in live preview", () => {
     const doc = "line above\n![alt text|400x300](attachments/photo.png)";
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
-      extensions: [resolvable],
+      extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(11, 53, "EmbedMediaWidget");
+    expect(report).toHaveReplace(11, 53, "BlockWidget");
   });
 
   it("renders web url images as a save chip, never an <img>", () => {
@@ -130,7 +149,7 @@ describe("live-preview real media (ADR-027 part C)", () => {
     const doc = "![web image|300](https://example.com/photo.png)";
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
-      extensions: [resolvable],
+      extensions: [mediaExtensions],
     });
     expect(report).toHaveReplace(0, 47, "RemoteImageChipWidget");
   });
@@ -139,9 +158,9 @@ describe("live-preview real media (ADR-027 part C)", () => {
     const doc = "![[attachments/photo.png|450x300]]";
     const { report } = testMarkdownFixture(doc, {
       selection: 0,
-      extensions: [resolvable],
+      extensions: [mediaExtensions],
     });
-    expect(report).toHaveReplace(0, 34, "EmbedMediaWidget");
+    expect(report).toHaveReplace(0, 34, "BlockWidget");
   });
 
   it("keeps the raw source visible under the caret for broken embeds, chip off it", () => {
@@ -154,7 +173,7 @@ describe("live-preview real media (ADR-027 part C)", () => {
     expect(
       onLine.report.replaces.some(
         (r) =>
-          r.widget === "EmbedChipWidget" || r.widget === "EmbedMediaWidget",
+          r.widget === "EmbedChipWidget" || r.widget === "BlockWidget",
       ),
     ).toBe(false);
     const offLine = testMarkdownFixture("line above\n![[ghost.png]]", {

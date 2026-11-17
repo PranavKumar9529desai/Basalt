@@ -1,5 +1,10 @@
 import { EditorView } from "@codemirror/view";
+import { glyphSvg } from "@workspace/ui/components/icons";
 import type { EditorCapabilities } from "../capabilities";
+
+/** The `</>` glyph every source-reveal affordance uses (code chips, media
+ *  chrome). One string so the icon cannot drift between widgets. */
+export const CODE_TOGGLE_ICON = glyphSvg("code-2", 14);
 
 export interface CodeToggleButtonOptions {
   className?: string;
@@ -36,7 +41,7 @@ export function createCodeToggleButton(
   const title = options?.title ?? "Edit as raw Markdown";
   btn.title = title;
   btn.setAttribute("aria-label", title);
-  btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`;
+  btn.innerHTML = CODE_TOGGLE_ICON;
 
   btn.addEventListener("mousedown", (e) => {
     e.preventDefault();

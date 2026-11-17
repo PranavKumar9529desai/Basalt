@@ -6,6 +6,11 @@
 import { noteMeasure } from "../perf/lens/measures";
 import type { ChangeDesc } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import {
+  openImageLightboxFacet,
+  resolveAssetFacet,
+} from "../facets";
+import { collectDocumentImages } from "../input/embed-images";
 import { DisposableStore } from "@workspace/utils";
 import {
   type AnyBlockWidgetSpec,
@@ -29,9 +34,12 @@ export interface Descriptor {
   readonly key: string;
   readonly mode: "live" | "reading";
   readonly source: BlockSource;
+  /** Decoration range this widget was emitted for. For wikilink embeds it
+   *  starts at the `!`, one position before the node the source describes. */
+  readonly span: { readonly from: number; readonly to: number };
   readonly height: number;
   readonly events: "own" | "editor";
-  readonly reveal: "caret" | "never";
+  readonly reveal: "caret" | "inside" | "never";
   readonly host: BlockHost;
   readonly request: DataRequest<unknown> | null;
 }
@@ -92,6 +100,8 @@ export class Controller implements BlockUi<unknown> {
   private errored = false;
   private remounts = 0;
   private shellClass: string | null = null;
+  private resizeObserver?: ResizeObserver;
+  private observedEl: HTMLElement | null = null;
   private readonly disposers = new DisposableStore();
 
   constructor(
@@ -176,6 +186,22 @@ export class Controller implements BlockUi<unknown> {
     });
   }
 
+  /** Open the image lightbox at this target's place in the note's image list.
+   *  One scan feeds both the click and the keyboard path, so the carousel
+   *  index cannot disagree between them. */
+  openImage(target: string, rect?: DOMRect): void {
+    if (this.disposed) return;
+    const open = this.view.state.facet(openImageLightboxFacet);
+    if (!open) return;
+    const images = collectDocumentImages(
+      this.view.state,
+      this.view.state.facet(resolveAssetFacet),
+    );
+    const index = images.findIndex((item) => item.target === target);
+    if (index < 0) return;
+    open(images, index, rect);
+  }
+
   measure(): void {
     if (this.disposed) return;
     noteMeasure("block-controller");
@@ -202,6 +228,7 @@ export class Controller implements BlockUi<unknown> {
     this.mounted = mounted;
     const el = this.wrap(mounted.el);
     this.bindPreviewClick(el);
+    this.observeSize(el);
     controllersFor(this.view).add(this);
     if (this.descriptor.request) this.load(false);
     return el;
@@ -294,9 +321,12 @@ export class Controller implements BlockUi<unknown> {
       this.dispose();
       return;
     }
+    const spanFrom = changes.mapPos(this.descriptor.span.from, 1);
+    const spanTo = changes.mapPos(this.descriptor.span.to, -1);
     this.descriptor = {
       ...this.descriptor,
       source: { ...source, from, to },
+      span: { from: spanFrom, to: spanTo },
     };
     // `BlockWidget.eq` holds, so CM never calls `updateDOM` here; the mounted
     // widget must still learn the new span (table chrome, pending focus).
@@ -325,8 +355,25 @@ export class Controller implements BlockUi<unknown> {
     controllersByView.get(this.view)?.delete(this);
     // LIFO teardown with per-hook exception isolation (ADR-090).
     this.disposers.dispose();
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = undefined;
+    this.observedEl = null;
     this.mounted = null;
     this.element = null;
+  }
+
+  /** Re-measure whenever the widget's own box changes. Image decode, KaTeX
+   *  fonts and diagram layout all resize after mount, and CM's height map only
+   *  learns about it through `requestMeasure`. */
+  private observeSize(el: HTMLElement): void {
+    if (typeof ResizeObserver === "undefined") return;
+    this.resizeObserver ??= new ResizeObserver(() => {
+      if (!this.disposed) this.view.requestMeasure();
+    });
+    if (this.observedEl === el) return;
+    if (this.observedEl) this.resizeObserver.unobserve(this.observedEl);
+    this.observedEl = el;
+    this.resizeObserver.observe(el, { box: "border-box" });
   }
 
   private releaseLoad(): void {
@@ -413,6 +460,7 @@ export class Controller implements BlockUi<unknown> {
     this.mounted = mounted;
     const el = this.wrap(mounted.el);
     this.bindPreviewClick(el);
+    this.observeSize(el);
     if (old.parentNode) old.replaceWith(el);
     // `controllers` keeps `old → this`: CM destroys the tile through the
     // element it created, and that is the only path back to this controller

@@ -3,9 +3,9 @@
  * source it stands for, so the keyboard layer (`embed-selection.ts`) can edit,
  * resize, open and delete it without knowing which widget it is.
  *
- * Kept free of imports from `preview/` and from the widget modules: both
- * `input/embed-media.ts` and `preview/embeds.ts` implement or consume it, and
- * a module in between would close a cycle (live-preview → embeds → media).
+ * Kept free of imports from `preview/` and from the widget modules: the kernel
+ * and `preview/embeds.ts` both consume it, and a module in between would close
+ * a cycle (live-preview → embeds → media).
  */
 import type { EditorState } from "@codemirror/state";
 import type { EditorView, WidgetType } from "@codemirror/view";
@@ -64,6 +64,7 @@ export function isEmbedInteraction(widget: unknown): widget is EmbedWidget {
   if (!widget || typeof widget !== "object") return false;
   const candidate = widget as Partial<EmbedWidget>;
   return (
+    (candidate as { embedSelectable?: boolean }).embedSelectable === true &&
     typeof candidate.from === "number" &&
     typeof candidate.to === "number" &&
     typeof candidate.fields === "function"

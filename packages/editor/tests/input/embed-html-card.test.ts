@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions, readingExtensions } from "../../src";
-import { isHtmlWidgetTarget } from "../../src/input/embed-media";
+import { isHtmlWidgetTarget } from "../../src/preview/html-card";
 import { focusPreview } from "../_helpers/keymap-harness";
 
 /** Mount a reading-mode view: the media plugin plus the two facets it reads. */

@@ -29,14 +29,39 @@ describe("GestureService", () => {
     const backUp = new MouseEvent("mouseup", { button: 3, cancelable: true });
     window.dispatchEvent(backUp);
     expect(backUp.defaultPrevented).toBe(true);
-    expect(executed).toContain("tabs:navigate-back");
+
+    const backClick = new MouseEvent("auxclick", { button: 3, cancelable: true });
+    window.dispatchEvent(backClick);
+    expect(backClick.defaultPrevented).toBe(true);
+    expect(executed).toEqual(["tabs:navigate-back"]);
 
     // Test mouse button 4 (Forward)
-    const fwdUp = new MouseEvent("mouseup", { button: 4, cancelable: true });
-    window.dispatchEvent(fwdUp);
-    expect(fwdUp.defaultPrevented).toBe(true);
-    expect(executed).toContain("tabs:navigate-forward");
+    const fwdClick = new MouseEvent("auxclick", { button: 4, cancelable: true });
+    window.dispatchEvent(fwdClick);
+    expect(fwdClick.defaultPrevented).toBe(true);
+    expect(executed).toEqual(["tabs:navigate-back", "tabs:navigate-forward"]);
 
+    service.stop();
+  });
+
+  it("fires a side-button gesture once per physical click", () => {
+    const executed: string[] = [];
+    vi.spyOn(commandService, "execute").mockImplementation((cmd) => {
+      executed.push(cmd);
+      return true;
+    });
+
+    service.start();
+
+    // One press reaches the DOM as mousedown → mouseup → auxclick. Dispatch
+    // on more than one of them and a single click navigates two entries.
+    for (const type of ["mousedown", "mouseup", "auxclick"]) {
+      window.dispatchEvent(
+        new MouseEvent(type, { button: 3, cancelable: true }),
+      );
+    }
+
+    expect(executed).toEqual(["tabs:navigate-back"]);
     service.stop();
   });
 

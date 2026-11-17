@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconCopy,
-  IconExternalLink,
-  IconX,
-  IconZoomIn,
-  IconZoomOut,
-  IconZoomReset,
-} from "@tabler/icons-react";
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  RotateCcwIcon,
+  XIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "../icons";
 import { useEventListener } from "@workspace/utils";
 import { Button } from "../ui/button";
 import type { ImageLightboxProps } from "./types";
@@ -155,12 +155,17 @@ export function ImageLightbox({
     }
   };
 
+  // `basalt-no-drag-region`: the window's top band is the drag surface for the
+  // frameless title bar, and the OS turns a click inside a drag region into a
+  // window move instead of delivering it to the DOM. The lightbox paints over
+  // that band, so its own area opts out — otherwise the top-row controls
+  // (zoom, open, close) are dead to the mouse.
   return (
     <dialog
       ref={containerRef}
       open
       aria-label="Image Preview"
-      className="fixed inset-0 m-0 z-50 flex h-full w-full max-h-none max-w-none flex-col items-center justify-between select-none border-0 p-0 bg-black/92 backdrop-blur-md outline-none animate-in fade-in duration-150"
+      className="basalt-no-drag-region fixed inset-0 m-0 z-50 flex h-full w-full max-h-none max-w-none flex-col items-center justify-between select-none border-0 p-0 bg-black/92 backdrop-blur-md outline-none animate-in fade-in duration-150"
     >
       <button
         type="button"
@@ -196,7 +201,7 @@ export function ImageLightbox({
             title="Zoom out (-)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
           >
-            <IconZoomOut size={16} />
+            <ZoomOutIcon size={16} />
           </Button>
           <span className="w-12 text-center font-mono sat-type-label text-white/70">
             {Math.round(zoom * 100)}%
@@ -208,7 +213,7 @@ export function ImageLightbox({
             title="Zoom in (+)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
           >
-            <IconZoomIn size={16} />
+            <ZoomInIcon size={16} />
           </Button>
           <Button
             variant="ghost"
@@ -217,7 +222,7 @@ export function ImageLightbox({
             title="Reset zoom (0)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
           >
-            <IconZoomReset size={16} />
+            <RotateCcwIcon size={16} />
           </Button>
 
           {onCopyImage && (
@@ -228,7 +233,7 @@ export function ImageLightbox({
               title="Copy image"
               className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
             >
-              <IconCopy size={16} />
+              <CopyIcon size={16} />
             </Button>
           )}
 
@@ -240,7 +245,7 @@ export function ImageLightbox({
               title="Open in default app"
               className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
             >
-              <IconExternalLink size={16} />
+              <ExternalLinkIcon size={16} />
             </Button>
           )}
 
@@ -253,7 +258,7 @@ export function ImageLightbox({
             title="Close (Escape)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
           >
-            <IconX size={18} />
+            <XIcon size={18} />
           </Button>
         </div>
       </div>
@@ -308,7 +313,7 @@ export function ImageLightbox({
             title="Previous image (Left Arrow)"
             className="absolute left-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-black/40 text-white/70 hover:bg-black/70 hover:text-white"
           >
-            <IconChevronLeft size={24} />
+            <ChevronLeftIcon size={24} />
           </Button>
           <Button
             variant="ghost"
@@ -317,7 +322,7 @@ export function ImageLightbox({
             title="Next image (Right Arrow)"
             className="absolute right-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-black/40 text-white/70 hover:bg-black/70 hover:text-white"
           >
-            <IconChevronRight size={24} />
+            <ChevronRightIcon size={24} />
           </Button>
         </>
       )}

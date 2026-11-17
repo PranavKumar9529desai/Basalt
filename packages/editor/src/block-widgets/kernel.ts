@@ -54,6 +54,15 @@ import {
 } from "./controller";
 import { blockShellClassFacet } from "./contract";
 import { warnOnBlockRootVerticalMargin } from "./root-geometry";
+import { embedFieldsFor } from "../input/embed-utils";
+import type { EmbedField } from "../input/embed-contract";
+import {
+  EMBED_MIN_WIDTH,
+  EMBED_RESIZE_STEP,
+  declaredEmbedWidth,
+  resetEmbedSyntaxWidth,
+  updateEmbedSyntaxWithWidth,
+} from "../input/embed-resize";
 
 export function blockWidgetsFor(
   state: EditorState,
@@ -82,8 +91,12 @@ export function registerBlockWidget<T>(spec: BlockWidgetSpec<T>): Extension {
 }
 
 export class BlockWidget extends WidgetType {
+  /** Kernel-widget half of the embed-interaction contract: only specs that
+   *  opt in (`selectable`) become targets of `findEmbedWidget`. */
+  readonly embedSelectable: boolean;
   constructor(readonly descriptor: Descriptor) {
     super();
+    this.embedSelectable = descriptor.spec.selectable === true;
     recordWidget(
       "construct",
       descriptor.specId,
@@ -92,6 +105,72 @@ export class BlockWidget extends WidgetType {
       descriptor.source.from,
       0,
     );
+  }
+
+  get from(): number {
+    return this.descriptor.span.from;
+  }
+
+  get to(): number {
+    return this.descriptor.span.to;
+  }
+
+  /** Source segments Enter/Tab select (`url`, `alias`, `width`). */
+  fields(state: EditorState): EmbedField[] {
+    if (!this.embedSelectable) return [];
+    return embedFieldsFor(state, this.from, this.to);
+  }
+
+  /** Space on a selected image opens the same viewer the click path does.
+   *  Resolve the controller by span: a reused DOM keeps the old widget
+   *  instance's controller reference unset, so the instance cannot own it. */
+  open(view: EditorView): void {
+    if (!this.embedSelectable) return;
+    for (const controller of controllersFor(view)) {
+      if (controller.descriptor.span.from === this.from) {
+        controller.openImage(this.mediaTarget());
+        return;
+      }
+    }
+  }
+
+  /** `+`/`-`: rewrite the size suffix on the 25px grid the drag path snaps to. */
+  resize(view: EditorView, steps: number): boolean {
+    if (!this.embedSelectable) return false;
+    const current = view.state.doc.sliceString(this.from, this.to);
+    const width = declaredEmbedWidth(current);
+    const next =
+      steps > 0
+        ? EMBED_RESIZE_STEP * (Math.floor(width / EMBED_RESIZE_STEP) + steps)
+        : EMBED_RESIZE_STEP * (Math.ceil(width / EMBED_RESIZE_STEP) + steps);
+    return this.rewrite(view, current, updateEmbedSyntaxWithWidth(
+      current,
+      Math.max(EMBED_MIN_WIDTH, next),
+    ));
+  }
+
+  /** `0`: drop the size suffix, restoring the natural size. */
+  resetSize(view: EditorView): boolean {
+    if (!this.embedSelectable) return false;
+    const current = view.state.doc.sliceString(this.from, this.to);
+    return this.rewrite(view, current, resetEmbedSyntaxWidth(current));
+  }
+
+  private rewrite(view: EditorView, before: string, after: string): boolean {
+    if (before === after) return false;
+    view.dispatch({
+      changes: { from: this.from, to: this.to, insert: after },
+      userEvent: "resize.media",
+      effects: EditorView.scrollIntoView(this.from, { y: "nearest" }),
+    });
+    return true;
+  }
+
+  /** `probe.info` carries `!target` for embeds; markdown images carry the
+   *  target bare. */
+  private mediaTarget(): string {
+    const info = this.descriptor.source.info;
+    return info.startsWith("!") ? info.slice(1) : info;
   }
 
   eq(other: WidgetType): boolean {
@@ -150,6 +229,7 @@ export class BlockWidget extends WidgetType {
         this.descriptor.source.to,
       ) ?? null;
     const el = controller.mount(shellClass);
+    if (this.embedSelectable) el.dataset.embedFrom = String(this.from);
     if (import.meta.env.DEV) {
       // The measured element is the shell when a container claims the widget;
       // the widget root inside it must still carry no vertical margin, or its
@@ -173,6 +253,7 @@ export class BlockWidget extends WidgetType {
   updateDOM(dom: HTMLElement): boolean {
     const controller = controllers.get(dom);
     if (!controller) return false;
+    if (this.embedSelectable) dom.dataset.embedFrom = String(this.from);
     if (
       controller.descriptor.specId !== this.descriptor.specId ||
       controller.descriptor.mode !== this.descriptor.mode ||

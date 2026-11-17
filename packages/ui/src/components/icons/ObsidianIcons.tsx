@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
+import { LUCIDE_GLYPHS, type LucideGlyphName } from "./lucide-glyphs";
 
 export interface ObsidianIconProps {
   size?: number;
@@ -113,4 +114,62 @@ export function CalendarViewIcon(props: ObsidianIconProps) {
       <path d="M16 18h.01" />
     </ObsidianSvg>
   );
+}
+
+function GlyphSvg({
+  name,
+  ...props
+}: ObsidianIconProps & { name: LucideGlyphName }) {
+  return (
+    <ObsidianSvg {...props}>
+      {LUCIDE_GLYPHS[name].map(([tag, attrs], index) =>
+        createElement(tag, { key: index, ...attrs }),
+      )}
+    </ObsidianSvg>
+  );
+}
+
+/** `lucide-code-2` — the edit-block glyph. */
+export function Code2Icon(props: ObsidianIconProps) {
+  return <GlyphSvg name="code-2" {...props} />;
+}
+
+/** `lucide-zoom-in`. */
+export function ZoomInIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="zoom-in" {...props} />;
+}
+
+/** `lucide-zoom-out`. */
+export function ZoomOutIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="zoom-out" {...props} />;
+}
+
+/** `lucide-rotate-ccw` — reset. */
+export function RotateCcwIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="rotate-ccw" {...props} />;
+}
+
+/** `lucide-external-link`. */
+export function ExternalLinkIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="external-link" {...props} />;
+}
+
+/** `lucide-x`. */
+export function XIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="x" {...props} />;
+}
+
+/** `lucide-copy`. */
+export function CopyIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="copy" {...props} />;
+}
+
+/** `lucide-chevron-left`. */
+export function ChevronLeftIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="chevron-left" {...props} />;
+}
+
+/** `lucide-chevron-right`. */
+export function ChevronRightIcon(props: ObsidianIconProps) {
+  return <GlyphSvg name="chevron-right" {...props} />;
 }

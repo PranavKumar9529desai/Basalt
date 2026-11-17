@@ -1,6 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
-import type { SyntaxNodeRef } from "@lezer/common";
+import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import type { EditorView } from "@codemirror/view";
 import type { EmbedField } from "./embed-contract";
 
@@ -193,6 +193,30 @@ export function embedTargetFromWikiLink(
     : {};
 
   return { from: from - 1, to, target, ...dimensions };
+}
+
+/**
+ * The embed source span containing `pos`, from the syntax tree. Used by the
+ * keyboard layer to leave source editing (Escape) and to cycle fields while the
+ * source is revealed, when no replace widget exists to look up.
+ */
+export function embedSpanAt(
+  state: EditorState,
+  pos: number,
+): { from: number; to: number } | null {
+  const clamped = Math.max(0, Math.min(pos, state.doc.length));
+  let node: SyntaxNode | null = syntaxTree(state).resolveInner(clamped, 1);
+  while (node) {
+    if (node.name === "Image") return { from: node.from, to: node.to };
+    if (node.name === "WikiLink") {
+      const embed =
+        node.from > 0 &&
+        state.doc.sliceString(node.from - 1, node.from) === "!";
+      return embed ? { from: node.from - 1, to: node.to } : null;
+    }
+    node = node.parent;
+  }
+  return null;
 }
 
 /**

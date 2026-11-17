@@ -15,7 +15,7 @@ import {
   withinRequestedBand,
 } from "../../src/preview/live-preview";
 import type { PreviewBuild } from "../../src/preview/collector";
-import { EmbedMediaWidget } from "../../src/input/embed-media";
+import { mediaBlockSpec } from "../../src/block-widgets/media-widget";
 import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
 import type { BlockSource } from "../../src/block-widgets/registry";
 
@@ -177,19 +177,38 @@ describe("pre-mount height estimates", () => {
   });
 
   it("gives an image embed a box before the file decodes", () => {
-    const widget = new EmbedMediaWidget("/assets/pic.png", "pic.png");
-    expect(widget.estimatedHeight).toBeGreaterThan(0);
+    const text = "[[pic.png]]";
+    const source: BlockSource = {
+      text,
+      content: text,
+      prefix: "",
+      body: text,
+      info: "!pic.png",
+      from: 0,
+      to: text.length,
+      mode: "live",
+      raw: false,
+      revealed: false,
+      write: (content) => content,
+    };
+    expect(mediaBlockSpec.height(source)).toBeGreaterThan(0);
   });
 
   it("prefers declared dimensions for an image embed", () => {
-    const widget = new EmbedMediaWidget(
-      "/assets/pic.png",
-      "pic.png",
-      undefined,
-      undefined,
-      false,
-      { width: 320, height: 180 },
-    );
-    expect(widget.estimatedHeight).toBe(180);
+    const text = "[[pic.png|320x180]]";
+    const source: BlockSource = {
+      text,
+      content: text,
+      prefix: "",
+      body: text,
+      info: "!pic.png",
+      from: 0,
+      to: text.length,
+      mode: "live",
+      raw: false,
+      revealed: false,
+      write: (content) => content,
+    };
+    expect(mediaBlockSpec.height(source)).toBe(180);
   });
 });

@@ -50,21 +50,6 @@ describe("remote markdown images", () => {
     expect(widget.constructor.name).toBe("RemoteImageChipWidget");
   });
 
-  it("keeps real media for a data URL", () => {
-    const doc = "before ![x](data:image/png;base64,AAAA) after";
-    const { ctx, state } = makeContext(doc);
-    const collector = makeCollector();
-
-    expect(handleMarkdownImageNode(imageNode(state), ctx, collector)).toBe(
-      true,
-    );
-    expect(collector.replaces).toHaveLength(1);
-    const widget = collector.replaces[0]?.widget as WidgetType & {
-      constructor: { name: string };
-    };
-    expect(widget.constructor.name).not.toBe("RemoteImageChipWidget");
-  });
-
   it("materializes on click and rewrites the embed", async () => {
     const save = vi.fn(async () => ({ path: "attachments/shot.png" }));
     const { ctx, state } = makeContext(REMOTE_DOC, {

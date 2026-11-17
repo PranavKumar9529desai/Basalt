@@ -3,7 +3,6 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { matchCodeLanguage } from "./syntax/code-languages";
-import { embedMediaPlugin, EMBED_MEDIA_THEME } from "./input/embed-media";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
@@ -93,8 +92,6 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
     openImageLightboxFacet.of(config.openImageLightbox),
     openTagFacet.of(config.onOpenTag),
     openExternalLinkFacet.of(config.openExternalLink),
-    EMBED_MEDIA_THEME,
-    embedMediaPlugin,
     readingLinkHandler(),
   ];
 }

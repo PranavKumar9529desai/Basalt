@@ -11,23 +11,18 @@ import {
   parseEmbedDimensions,
 } from "../input/embed-utils";
 import {
-  buildEmbedWidget,
   EmbedHtmlCardWidget,
   isHtmlWidgetTarget,
-} from "../input/embed-media";
-import { embedRawSpacer } from "../input/embed-raw-spacer";
-import { isEmbedInRawMode, isEmbedSelected } from "../input/embed-state";
-import { resolveAssetFacet } from "../facets";
+} from "./html-card";
+import { isEmbedSelected } from "../input/embed-state";
 import { RemoteImageChipWidget } from "./remote-image";
 import { rebuildStats } from "../perf/rebuild-stats";
 
 /**
- * Live-preview embed handling — `![[target]]` renders as real
- * `<img>/<video>/<audio>` media in every caret state (ADR-027 part C; Obsidian
- * parity — live preview is read-mostly for embeds, raw syntax is edited in
- * source mode). Unresolvable targets keep a compact fallback chip — never a
- * broken media element. Reading mode is left untouched: the reading-mode media
- * plugin (`embed-media.ts`) owns that surface.
+ * Embed fallbacks and non-media embeds. Resolved media is claimed by the
+ * `media` block-widget spec before these handlers run; what is left here is
+ * the unresolved chip, the HTML widget card, and the remote-image chip (whose
+ * bytes are never fetched during decoration).
  *
  * Fused into live-preview's single tree walk, so it happens in the same
  * decoration pass as every other surface.
@@ -109,17 +104,6 @@ class EmbedChipWidget extends WidgetType {
   }
 }
 
-/** Reserve the box a raw-revealed embed occupied, so the reveal does not
- *  shift the page. Emitted from the raw branch of both embed handlers (the
- *  widget that would normally hold the box is gone by then). */
-function emitRawSpacer(
-  ctx: DecorationContext,
-  collector: DecorationCollector,
-): void {
-  const spacer = embedRawSpacer(ctx.state);
-  if (spacer) collector.addPoint?.(spacer.at, spacer.widget, spacer.block);
-}
-
 /**
  * Handles a `WikiLink` node that is an embed (`![[target]]`): replaces the
  * whole span with real media in every caret state (ADR-027 part C — live
@@ -144,12 +128,6 @@ export function handleEmbedNode(
 
   if (ctx.state.facet(renderModeFacet) === "reading") return true;
 
-  const inRawMode = isEmbedInRawMode(ctx.state, embed.from, embed.to);
-  if (inRawMode) {
-    emitRawSpacer(ctx, collector);
-    return true;
-  }
-
   if (isHtmlWidgetTarget(embed.target)) {
     // Cursor-aware reveal: raw source while the caret is on the embed's line,
     // the card off it (html-block widget behaviour). `resolveAsset` is never
@@ -170,24 +148,6 @@ export function handleEmbedNode(
     return true;
   }
 
-  const resolveAsset = ctx.state.facet(resolveAssetFacet);
-  const url = resolveAsset?.(embed.target);
-  if (url) {
-    collector.addReplace(
-      embed.from,
-      embed.to,
-      buildEmbedWidget(url, embed.target, embed.from, embed.to, {
-        dimensions: { width: embed.width, height: embed.height, alt: embed.alt },
-        selected: isEmbedSelected(ctx.state, embed.from, embed.to),
-      }),
-      false,
-      // A rendered embed is an atom for cursor motion; the keyboard layer
-      // selects it from the boundary, and raw reveal removes the range.
-      true,
-    );
-    return true;
-  }
-
   const onActiveLine = ctx.activeLine
     ? embed.from >= ctx.activeLine.from && embed.to <= ctx.activeLine.to
     : false;
@@ -197,7 +157,6 @@ export function handleEmbedNode(
   return true;
 }
 
-const WEB_URL_RE = /^(data:|asset:\/\/|file:\/\/)/;
 const REMOTE_URL_RE = /^https?:\/\//i;
 
 /**
@@ -216,12 +175,6 @@ export function handleMarkdownImageNode(
   if (!match) return false;
 
   if (ctx.state.facet(renderModeFacet) === "reading") return true;
-
-  const inRawMode = isEmbedInRawMode(ctx.state, node.from, node.to);
-  if (inRawMode) {
-    emitRawSpacer(ctx, collector);
-    return true;
-  }
 
   const rawAlt = match[1];
   const target = match[2];
@@ -247,24 +200,6 @@ export function handleMarkdownImageNode(
       false,
       // Selectable even before the bytes are local; the chip's Save action
       // stays a pointer gesture.
-      true,
-    );
-    return true;
-  }
-
-  const resolveAsset = ctx.state.facet(resolveAssetFacet);
-  const url =
-    resolveAsset?.(target) ?? (WEB_URL_RE.test(target) ? target : null);
-  if (url) {
-    rebuildStats.widgets += 1;
-    collector.addReplace(
-      node.from,
-      node.to,
-      buildEmbedWidget(url, target, node.from, node.to, {
-        dimensions,
-        selected: isEmbedSelected(ctx.state, node.from, node.to),
-      }),
-      false,
       true,
     );
     return true;

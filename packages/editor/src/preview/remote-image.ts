@@ -87,6 +87,10 @@ function remoteEmbedMarkdown(
  * to the vault embed — no render-time egress.
  */
 export class RemoteImageChipWidget extends WidgetType {
+  /** Non-kernel embed that still participates in the keyboard layer (select,
+   *  arrow-exit, Space is consumed with no surface to open). */
+  readonly embedSelectable = true;
+
   constructor(
     private readonly url: string,
     private readonly alt: string,

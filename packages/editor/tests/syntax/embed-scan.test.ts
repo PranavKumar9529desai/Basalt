@@ -19,7 +19,7 @@ import {
 import {
   resetEmbedSyntaxWidth,
   updateEmbedSyntaxWithWidth,
-} from "../../src/input/embed-media";
+} from "../../src/input/embed-resize";
 
 function scan(doc: string) {
   const { state } = parseMarkdown(doc, { pipes: false });

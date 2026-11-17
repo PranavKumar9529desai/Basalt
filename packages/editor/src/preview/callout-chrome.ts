@@ -1,5 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import { glyphSvg } from "@workspace/ui/components/icons";
 import { outermostCallout, type CalloutInfo } from "./callouts";
 import {
   clearCalloutRaw,
@@ -30,7 +31,7 @@ export const CALLOUT_SOURCE_CLASS = "cm-callout-source";
  *  it so two source controls can never be visible at once. */
 export const CALLOUT_CHIP_ACTIVE_CLASS = "cm-callout-chip-active";
 
-const SOURCE_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`;
+const SOURCE_ICON = glyphSvg("code-2", 14);
 
 /** The rendered row a position lives in: a text line, or the shell wrapping a
  *  block widget (which replaces its lines, so no `.cm-line` exists there). */

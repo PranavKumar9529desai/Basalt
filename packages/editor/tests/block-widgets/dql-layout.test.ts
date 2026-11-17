@@ -10,7 +10,6 @@ import { describe, expect, it, vi, afterEach } from "vitest";
 import { EditorState } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
-import type { EditorView } from "@codemirror/view";
 import { dqlBlockSpec } from "../../src/block-widgets/dql-widget";
 import type { QueryResult } from "../../src/block-widgets/query-types";
 import type { DataState } from "../../src/block-widgets/registry";
@@ -19,20 +18,10 @@ import {
   blockWidgetSpecsFacet,
 } from "../../src/block-widgets/registry";
 import { blockSource, blockUi } from "../_helpers/block-widget";
-import { EmbedMediaWidget } from "../../src/input/embed-media";
 import { commonBlockWidgetExtensions } from "../../src/editor-groups";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { buildPreviewState } from "../../src/preview/collector";
 import { basaltMarkdownExtensions } from "../_helpers";
-
-function mockView(): {
-  view: EditorView;
-  requestMeasure: ReturnType<typeof vi.fn>;
-} {
-  const requestMeasure = vi.fn();
-  const view = { requestMeasure } as unknown as EditorView;
-  return { view, requestMeasure };
-}
 
 const TABLE_RESULT: QueryResult = {
   columns: [
@@ -194,89 +183,6 @@ describe("DQL late-resolve regression", () => {
     olderAbort.abort();
     pending[0](TABLE_RESULT);
     await expect(olderLoad).rejects.toThrow(/aborted/);
-  });
-});
-
-describe("EmbedMediaWidget layout notification", () => {
-  it("calls requestMeasure when a lazy image finishes loading", () => {
-    const { view, requestMeasure } = mockView();
-    const widget = new EmbedMediaWidget("asset.png", "asset.png");
-    const dom = widget.toDOM(view);
-
-    const img = dom.querySelector("img");
-    expect(img).not.toBeNull();
-    expect(requestMeasure).not.toHaveBeenCalled();
-
-    img!.dispatchEvent(new Event("load"));
-    expect(requestMeasure).toHaveBeenCalled();
-  });
-
-  it("renders code toggle button in live mode but omits it in reading mode", () => {
-    const { view } = mockView();
-    const liveWidget = new EmbedMediaWidget(
-      "asset.png",
-      "asset.png",
-      0,
-      10,
-      true,
-    );
-    const liveDom = liveWidget.toDOM(view);
-    expect(liveDom.querySelector(".cm-code-btn-toggle")).not.toBeNull();
-
-    const readingWidget = new EmbedMediaWidget(
-      "asset.png",
-      "asset.png",
-      0,
-      10,
-      false,
-    );
-    const readingDom = readingWidget.toDOM(view);
-    expect(readingDom.querySelector(".cm-code-btn-toggle")).toBeNull();
-  });
-
-  it("adopts shifted from/to spans in eq() when content matches so edits above do not tear down DOM", () => {
-    const embedA = new EmbedMediaWidget("asset.png", "asset.png", 5, 20, true);
-    const embedB = new EmbedMediaWidget("asset.png", "asset.png", 12, 27, true);
-    expect(embedA.eq(embedB)).toBe(true);
-    expect(embedA.from).toBe(12);
-    expect(embedA.to).toBe(27);
-  });
-
-  it("applies parsed dimensions, aspect ratio, and alt text to DOM elements", () => {
-    const { view } = mockView();
-    const widget = new EmbedMediaWidget("asset.png", "asset.png", 0, 10, true, {
-      width: 450,
-      height: 300,
-      alt: "Diagram",
-    });
-    const dom = widget.toDOM(view);
-    const img = dom.querySelector("img")!;
-    expect(img).not.toBeNull();
-    expect(img.getAttribute("width")).toBe("450");
-    expect(img.getAttribute("height")).toBe("300");
-    expect(img.getAttribute("alt")).toBe("Diagram");
-    expect(dom.style.width).toBe("450px");
-    expect(dom.style.aspectRatio).toBe("450 / 300");
-  });
-
-  it("renders resize handle in live mode for images and updates existing DOM via updateDOM", () => {
-    const { view } = mockView();
-    const widgetA = new EmbedMediaWidget("asset.png", "asset.png", 0, 10, true, {
-      width: 300,
-    });
-    const dom = widgetA.toDOM(view);
-    expect(dom.querySelector(".cm-embed-resize-handle")).not.toBeNull();
-
-    const widgetB = new EmbedMediaWidget("asset.png", "asset.png", 0, 10, true, {
-      width: 500,
-      alt: "Updated Alt",
-    });
-    const updated = widgetB.updateDOM(dom, view);
-    expect(updated).toBe(true);
-    const img = dom.querySelector("img")!;
-    expect(img.getAttribute("width")).toBe("500");
-    expect(img.getAttribute("alt")).toBe("Updated Alt");
-    expect(dom.style.width).toBe("500px");
   });
 });
 

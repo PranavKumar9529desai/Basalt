@@ -45,7 +45,6 @@ import { delimiterEngineExtension } from "./input/delimiter-engine";
 import { markdownPairDeletionKeymap } from "./input/markdown-pair-deletion";
 import { closingDelimiterEnterKeymap } from "./input/closing-delimiter-enter";
 import { pasteExtension } from "./input/paste-extension";
-import { EMBED_MEDIA_THEME } from "./input/embed-media";
 import { embedSelectionExtension } from "./input/embed-selection";
 import { createSuggestionsPlugin } from "./input/suggestions";
 import { composerExtension } from "./composer/plugin";
@@ -90,12 +89,13 @@ import { mermaidBlockSpec } from "./block-widgets/mermaid-widget";
 import { MERMAID_WIDGET_THEME } from "./block-widgets/mermaid-theme";
 import { mathBlockSpec } from "./block-widgets/math-widget";
 import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
+import { mediaBlockSpec, MEDIA_WIDGET_THEME } from "./block-widgets/media-widget";
+import { HTML_CARD_THEME } from "./preview/html-card";
 import {
   drawingBlockSpec,
   DRAWING_WIDGET_THEME,
 } from "./block-widgets/drawing-widget";
 import { tableRawModeField } from "./block-widgets/table-state";
-import { embedRawModeField } from "./input/embed-state";
 import { CODE_TOGGLE_BUTTON_THEME } from "./block-widgets/code-toggle-button";
 import {
   blockHostFacet,
@@ -184,13 +184,17 @@ export function commonBlockWidgetExtensions(
     blockWidgetSpecsFacet.of(tableBlockSpec),
     TABLE_BLOCK_THEME,
     tableRawModeField,
-    embedRawModeField,
     CODE_TOGGLE_BUTTON_THEME,
     // Mermaid diagram block widget + theme + default dark theme facet + default trust facet
     blockWidgetSpecsFacet.of(mermaidBlockSpec),
     MERMAID_WIDGET_THEME,
     blockWidgetSpecsFacet.of(mathBlockSpec),
     MATH_WIDGET_THEME,
+    // Media embeds (image/audio/video/pdf): rendered media with beside-source
+    // preview while the caret reveals the source, one chrome with source+zoom.
+    blockWidgetSpecsFacet.of(mediaBlockSpec),
+    MEDIA_WIDGET_THEME,
+    HTML_CARD_THEME,
     // Drawing embeds (`![[drawing]]` → rendered SVG) + theme. Registered only
     // when the host can resolve an SVG; otherwise `claim` has no way to
     // decline and the embed handler's link chip would be replaced by an idle
@@ -351,7 +355,6 @@ export function createEditorExtensionGroups(
     ],
     livePreview: [
       LIVE_PREVIEW_THEME,
-      EMBED_MEDIA_THEME,
       livePreviewPlugin,
       // Live-preview embeds resolve to real media off the caret's line
       // (ADR-027 part C); the reading-mode path re-feeds this inside

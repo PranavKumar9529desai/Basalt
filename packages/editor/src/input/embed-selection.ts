@@ -1,53 +1,83 @@
 /**
  * Keyboard interaction for rendered embeds — Obsidian's image-selection model
- * (app 1.14.4, `entry.js:185885-185967`; manager `entry.js:107110-107520`),
- * rebuilt on Basalt's single live-preview decoration source.
+ * (app 1.15, `entry` selection manager), rebuilt on Basalt's single
+ * live-preview decoration source.
  *
  * A rendered embed is an atomic replace, so the caret can only sit on its
  * edges. From an edge the user selects the embed; while selected, the bound
- * keys edit its source segments, resize it, open it, or delete it. Nothing
- * here runs without a selection: every handler returns `false` first, so
- * typing, Tab-indent, arrow motion and Enter-newline are untouched.
+ * keys edit its source segments, resize it, open it, or delete it. Entering
+ * source editing is a caret move into the span: the block-widget kernel then
+ * reveals the raw source and mounts the beside-source preview, so the rendered
+ * media stays visible while the source is edited.
  *
  * Scope: registered in the edit-mode `input` group only. Reading mode has no
- * source to edit, and its widgets live in the reading-mode plugin (never in
- * `livePreviewField`), so `findEmbedWidget` finds nothing there anyway.
+ * source to edit.
  */
 import {
   EditorSelection,
   Prec,
+  type EditorState,
   type Extension,
 } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
+import { EMBED_SELECTED_CLASS, type EmbedFieldId } from "./embed-contract";
 import {
-  EMBED_SELECTED_CLASS,
-  type EmbedFieldId,
-  type EmbedWidget,
-} from "./embed-contract";
-import { embedFieldInsertPos, embedFieldRanges } from "./embed-utils";
-import {
-  embedRawModeField,
-  embedSelectionField,
-  setEmbedRawMode,
-  setEmbedSelection,
-  type EmbedRawRange,
-} from "./embed-state";
-import { measureEmbedReserve, EMBED_RAW_SPACER_THEME } from "./embed-raw-spacer";
+  embedFieldInsertPos,
+  embedFieldRanges,
+  embedSpanAt,
+} from "./embed-utils";
+import { embedSelectionField, setEmbedSelection } from "./embed-state";
 import { findEmbedWidget, selectedEmbed } from "./embed-lookup";
 import {
   embedSelectionHighlight,
   EMBED_SELECTION_THEME,
 } from "./embed-selection-highlight";
 
+/** The embed whose source contains the caret, excluding its edges: at an edge
+ *  the embed is the selected unit, not source being edited. */
+function editingSpan(
+  state: EditorState,
+): { from: number; to: number } | null {
+  const head = state.selection.main.head;
+  const span = embedSpanAt(state, head);
+  if (!span) return null;
+  return head > span.from && head < span.to ? span : null;
+}
+
+/** Move the selection onto the first present field of `ids`, or onto the
+ *  insertion point for a segment the syntax does not carry yet. */
+function selectField(
+  view: EditorView,
+  from: number,
+  to: number,
+  ids: EmbedFieldId[],
+): boolean {
+  const state = view.state;
+  if (from >= to) return false;
+  const text = state.doc.sliceString(from, to);
+  const fields = embedFieldRanges(text, from);
+  let target: { anchor: number; head: number } | null = null;
+  for (const id of ids) {
+    const field = fields.find((candidate) => candidate.id === id);
+    if (field) {
+      target = { anchor: field.from, head: field.to };
+      break;
+    }
+  }
+  if (!target) {
+    const at = embedFieldInsertPos(text, from);
+    target = { anchor: at, head: at };
+  }
+  view.focus();
+  view.dispatch({ selection: target, scrollIntoView: true });
+  return true;
+}
+
 /** ArrowRight selects the embed at the caret's start edge and exits a
  *  selected one to its end edge; ArrowLeft mirrors. Never moves the caret
  *  into the span. */
 function enterOrExit(view: EditorView, forward: boolean): boolean {
   const state = view.state;
-  // Raw field editing owns the arrows: the caret must move normally through
-  // the revealed source.
-  if (state.field(embedRawModeField, false)) return false;
-
   const selection = state.selection;
   const main = selection.main;
   if (selection.ranges.length !== 1 || !main.empty) return false;
@@ -70,81 +100,31 @@ function enterOrExit(view: EditorView, forward: boolean): boolean {
   return true;
 }
 
-/**
- * Reveal the source and select the first present field of `ids`, or place the
- * caret where that segment would be inserted. The rendered box is measured
- * first so the reveal does not shift the page.
- */
-function revealField(
-  view: EditorView,
-  widget: EmbedWidget,
-  ids: EmbedFieldId[],
-): boolean {
-  const state = view.state;
-  if (widget.from >= widget.to) return false;
-
-  const fields = widget.fields(state);
-  let target: { anchor: number; head: number } | null = null;
-  for (const id of ids) {
-    const field = fields.find((candidate) => candidate.id === id);
-    if (field) {
-      target = { anchor: field.from, head: field.to };
-      break;
-    }
-  }
-  if (!target) {
-    const text = state.doc.sliceString(widget.from, widget.to);
-    const at = embedFieldInsertPos(text, widget.from);
-    target = { anchor: at, head: at };
-  }
-
-  view.focus();
-  view.dispatch({
-    effects: setEmbedRawMode.of({
-      from: widget.from,
-      to: widget.to,
-      ...measureEmbedReserve(view, widget.from, widget.to, widget.estimatedHeight),
-    }),
-    selection: target,
-    scrollIntoView: true,
-  });
-  return true;
-}
-
-/** Leave raw editing and put the embed back under selection (Obsidian's
- *  `exitImageEdit`): Escape/Enter never lose the user's place. */
-function exitRaw(view: EditorView, raw: EmbedRawRange): void {
-  view.dispatch({
-    selection: EditorSelection.cursor(raw.from),
-    effects: [
-      setEmbedRawMode.of(null),
-      setEmbedSelection.of({ from: raw.from, to: raw.to }),
-    ],
-  });
-}
-
-/** Enter: edit the URL. While editing, Enter leaves editing. */
+/** Enter: edit the URL. While the source is revealed, Enter leaves editing and
+ *  puts the embed back under selection (Obsidian's `exitImageEdit`). */
 function editUrl(view: EditorView): boolean {
-  const raw = view.state.field(embedRawModeField, false);
-  if (raw) {
-    exitRaw(view, raw);
+  const editing = editingSpan(view.state);
+  if (editing) {
+    view.dispatch({
+      selection: EditorSelection.cursor(editing.from),
+      effects: setEmbedSelection.of({ from: editing.from, to: editing.to }),
+    });
     return true;
   }
   const widget = selectedEmbed(view.state);
   if (!widget) return false;
-  return revealField(view, widget, ["url"]);
+  return selectField(view, widget.from, widget.to, ["url"]);
 }
 
-/** Tab: edit the alias/alt, else the size. While editing, Tab cycles the
- *  span's fields in document order (an addition over Obsidian, which cannot
- *  Tab at all once the source is revealed). */
+/** Tab: edit the alias/alt, else the size. While the source is revealed, Tab
+ *  cycles the span's fields in document order. */
 function editAlias(view: EditorView): boolean {
   const state = view.state;
-  const raw = state.field(embedRawModeField, false);
-  if (raw) {
+  const editing = editingSpan(state);
+  if (editing) {
     const fields = embedFieldRanges(
-      state.doc.sliceString(raw.from, raw.to),
-      raw.from,
+      state.doc.sliceString(editing.from, editing.to),
+      editing.from,
     );
     if (fields.length === 0) return false;
     const head = state.selection.main.head;
@@ -159,15 +139,19 @@ function editAlias(view: EditorView): boolean {
 
   const widget = selectedEmbed(state);
   if (!widget) return false;
-  return revealField(view, widget, ["alias", "width"]);
+  return selectField(view, widget.from, widget.to, ["alias", "width"]);
 }
 
-/** Escape: leave editing (re-selecting the embed), else clear the selection. */
+/** Escape: leave source editing (re-selecting the embed), else clear the
+ *  selection. */
 function exitEmbed(view: EditorView): boolean {
   const state = view.state;
-  const raw = state.field(embedRawModeField, false);
-  if (raw) {
-    exitRaw(view, raw);
+  const editing = editingSpan(state);
+  if (editing) {
+    view.dispatch({
+      selection: EditorSelection.cursor(editing.from),
+      effects: setEmbedSelection.of({ from: editing.from, to: editing.to }),
+    });
     return true;
   }
   if (state.field(embedSelectionField, false)) {
@@ -247,7 +231,7 @@ function clearOnMouseDown(view: EditorView, event: MouseEvent): boolean {
 /** Highest precedence on purpose: `lang-markdown` installs its own
  *  `Prec.high` Enter map (list continuation), and the typing keymaps bind Tab,
  *  Space and the arrow keys. Every handler above declines unless an embed is
- *  selected (or its source is revealed), so the rest of the editor is
+ *  selected (or its source is being edited), so the rest of the editor is
  *  unaffected. */
 const embedKeymap = Prec.highest(
   keymap.of([
@@ -267,7 +251,7 @@ const embedKeymap = Prec.highest(
 );
 
 /** The editor-root class only changes on selection transitions; the per-widget
- *  class is painted by the widget itself. */
+ *  class is painted by the highlight plugin. */
 export const embedSelectionExtension: Extension = [
   embedSelectionField,
   embedKeymap,
@@ -278,5 +262,5 @@ export const embedSelectionExtension: Extension = [
   }),
   embedSelectionHighlight,
   EMBED_SELECTION_THEME,
-  EMBED_RAW_SPACER_THEME,
 ];
+

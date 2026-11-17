@@ -122,6 +122,9 @@ export interface BlockUi<T> {
   /** Place the caret at a block-relative offset (default: just inside the
    *  block). Out-of-range offsets are rejected. */
   reveal(pos?: number): void;
+  /** Open the media viewer for a target in this block (the image lightbox).
+   *  `rect` is the on-screen box the viewer zooms from, when there is one. */
+  openImage(target: string, rect?: DOMRect): void;
   measure(): void;
   onDispose(fn: () => void): void;
 }
@@ -130,7 +133,7 @@ export interface BlockWidgetSpec<T = unknown> {
   readonly id: string;
   /** Higher wins; ties keep registration order. */
   readonly precedence?: number;
-  readonly claim: (probe: BlockProbe) => boolean;
+  readonly claim: (probe: BlockProbe, host?: BlockHost) => boolean;
   readonly span?: (source: BlockSource) => { from: number; to: number } | null;
   /** Return `null` when no data source exists here (capability not injected):
    *  the widget still mounts with `state: {status:"idle"}` so reading mode and
@@ -143,8 +146,11 @@ export interface BlockWidgetSpec<T = unknown> {
   readonly mount: (source: BlockSource, ui: BlockUi<T>) => Mounted<T>;
   /** REQUIRED. `-1` = unknown (CM substitutes one line height). */
   readonly height: (source: BlockSource) => number;
-  /** Default `"caret"`. */
-  readonly reveal?: "caret" | "never";
+  /** When the caret reveals the raw block. `"caret"` includes the block's
+   *  edges (a click that lands on the boundary reveals); `"inside"` needs the
+   *  selection strictly inside the span, so selecting an embed from its edge
+   *  keeps it rendered. The third mode opts out. Default `"caret"`. */
+  readonly reveal?: "caret" | "inside" | "never";
   /** Live mode only: while the caret reveals this block's raw source, mount
    *  the same widget on its own line directly below the block so the rendered
    *  output stays visible while the source is edited. The beside-source copy is
@@ -154,6 +160,11 @@ export interface BlockWidgetSpec<T = unknown> {
   readonly previewWhileEditing?:
     | boolean
     | ((source: BlockSource) => boolean);
+  /** The widget participates in the embed keyboard layer: selection from the
+   *  edges, field targeting, resize, open, delete. Kernel widgets expose the
+   *  same interaction surface (`from`/`to`/`fields`/`open`/`resize`) the
+   *  `EmbedMediaWidget` contract used, so `findEmbedWidget` keeps working. */
+  readonly selectable?: boolean;
   /** Content range (delimiters, fences excluded) selected when the
    *  beside-source preview is clicked — the kernel maps the click to "select
    *  the source this preview renders". Absent/`null`: the click is not

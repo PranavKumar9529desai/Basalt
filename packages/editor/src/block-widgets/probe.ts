@@ -14,8 +14,8 @@ import {
 } from "../preview/container-prefix";
 import { rebuildStats } from "../perf/rebuild-stats";
 import { isTableInRawMode } from "./table-state";
-import { isEmbedInRawMode } from "../input/embed-state";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
+import { MARKDOWN_IMAGE_RE } from "../input/embed-utils";
 import {
   type AnyBlockWidgetSpec,
   type BlockHost,
@@ -60,6 +60,11 @@ function infoFor(
     const target = parseWikiLinkTarget(inner)?.path ?? "";
     return embed ? `!${target}` : target;
   }
+  if (name === "Image") {
+    // `![alt](url "title")` — the one markdown-image grammar, shared with
+    // every other consumer (renderer, fields, size rewrite).
+    return doc.sliceString(node.from, node.to).match(MARKDOWN_IMAGE_RE)?.[2] ?? "";
+  }
   if (name === "Blockquote") return firstLineText;
   return fenceTag(firstLineText);
 }
@@ -89,7 +94,7 @@ export function blockBody(text: string): string {
 }
 
 function rawMode(state: EditorState, from: number, to: number): boolean {
-  return isTableInRawMode(state, from, to) || isEmbedInRawMode(state, from, to);
+  return isTableInRawMode(state, from, to);
 }
 
 function caretTouches(
@@ -103,6 +108,29 @@ function caretTouches(
   return false;
 }
 
+/** Strictly inside: a selection that only touches an edge (the selected embed
+ *  itself) does not reveal, so selecting leaves the rendered widget in place. */
+function caretInside(
+  state: EditorState,
+  from: number,
+  to: number,
+): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.empty) {
+      if (range.from > from && range.to < to) return true;
+      continue;
+    }
+    if (
+      range.from >= from &&
+      range.to <= to &&
+      (range.from !== from || range.to !== to)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Placement for a beside-source preview. A block widget is only legal at a
  * line boundary, and the math preview's DOM is block-level; a block whose
@@ -112,14 +140,20 @@ function caretTouches(
 function previewPlacement(
   doc: EditorState["doc"],
   source: BlockSource,
+  span: { readonly from: number; readonly to: number } = {
+    from: source.from,
+    to: source.to,
+  },
 ): { pos: number; block: boolean } | null {
-  const first = doc.lineAt(source.from);
-  const last = doc.lineAt(source.to);
+  const first = doc.lineAt(span.from);
+  const last = doc.lineAt(span.to);
   const anchored =
     // `prefix` is the first line's container marker (`"> ".repeat(depth)` plus
     // indentation); a block that starts after real content projects to "".
-    first.text.slice(0, source.from - first.from) === source.prefix &&
-    last.text.slice(source.to - last.from).trim() === "";
+    // The emitted span, not the node range, is what starts after the prefix:
+    // a wikilink embed's `!` sits one position before its node.
+    first.text.slice(0, span.from - first.from) === source.prefix &&
+    last.text.slice(span.to - last.from).trim() === "";
   return anchored ? { pos: last.to, block: true } : null;
 }
 
@@ -156,7 +190,7 @@ export function handleBlockWidgetsNode(
     if (disabledSpecs.has(spec)) continue;
     let claims = false;
     try {
-      claims = spec.claim(probe);
+      claims = spec.claim(probe, host);
     } catch {
       disabledSpecs.add(spec);
       continue;
@@ -206,8 +240,11 @@ export function handleBlockWidgetsNode(
     // gate: a background pane keeps its rendered presentation instead of
     // showing half-edited markdown.
     const reveal = spec.reveal ?? "caret";
-    const caretInside =
-      ctx.hasFocus && caretTouches(ctx.state, span.from, span.to);
+    const touched =
+      ctx.hasFocus &&
+      (reveal === "inside"
+        ? caretInside(ctx.state, span.from, span.to)
+        : caretTouches(ctx.state, span.from, span.to));
 
     const buildWidget = (next: BlockSource): BlockWidget | null => {
       let request: DataRequest<unknown> | null = null;
@@ -236,6 +273,7 @@ export function handleBlockWidgetsNode(
         key: request?.key ?? next.text,
         mode: next.mode,
         source: next,
+        span,
         height,
         events: spec.events,
         reveal,
@@ -244,7 +282,7 @@ export function handleBlockWidgetsNode(
       });
     };
 
-    if (reveal !== "never" && source.mode === "live" && caretInside) {
+    if (reveal !== "never" && source.mode === "live" && touched) {
       // A spec that opts in keeps its rendered output on screen while the
       // source is edited: the same widget, mounted as a point below the block.
       let wantsPreview = false;
@@ -259,7 +297,7 @@ export function handleBlockWidgetsNode(
         }
       }
       if (wantsPreview) {
-        const placement = previewPlacement(doc, source);
+        const placement = previewPlacement(doc, source, span);
         if (placement) {
           const preview = buildWidget({ ...source, revealed: true });
           if (preview) {
@@ -273,7 +311,12 @@ export function handleBlockWidgetsNode(
 
     const widget = buildWidget(source);
     if (!widget) return { claimed: true, widgeted: false };
-    collector.addReplace(span.from, span.to, widget, true, true);
+    // A block replacement owns whole lines. An embed inside a paragraph is an
+    // inline replacement: a block decoration there splits the surrounding
+    // text into separate lines. The same line-ownership test decides whether
+    // a beside-source preview can be placed below it.
+    const block = previewPlacement(doc, source, span) !== null;
+    collector.addReplace(span.from, span.to, widget, block, true);
     rebuildStats.widgets += 1;
     return { claimed: true, widgeted: true };
   }

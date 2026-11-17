@@ -1,3 +1,4 @@
+import { glyphSvg } from "@workspace/ui/components/icons";
 import type { OpenLinkFn } from "./query-types";
 import type { BlockUi } from "./registry";
 
@@ -14,7 +15,7 @@ export function revealButton(ui: BlockUi<unknown>): HTMLButtonElement {
   const title = "Edit as raw Markdown";
   btn.title = title;
   btn.setAttribute("aria-label", title);
-  btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>`;
+  btn.innerHTML = glyphSvg("code-2", 14);
   btn.addEventListener("mousedown", (event) => {
     event.preventDefault();
     event.stopPropagation();
