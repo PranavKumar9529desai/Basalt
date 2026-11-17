@@ -145,7 +145,7 @@ pub fn build_word_clauses(
 pub fn build_phrase_clauses(
     fields: SchemaFields,
     words: &[&str],
-    stem_fn: impl Fn(&str) -> Option<String>,
+    stem_fn: &impl Fn(&str) -> Option<String>,
 ) -> Vec<(Occur, Box<dyn Query>)> {
     if words.len() < 2 {
         return Vec::new();
@@ -184,45 +184,81 @@ pub fn build_phrase_clauses(
     ]
 }
 
-/// Build scoped tag clauses for `tag:` operands.
-///
-/// Returns `None` when an operand is not a valid tag pattern: the caller
-/// turns that into an empty result set rather than searching for the literal
-/// text. Operands match whole segments — `tag:a/b` covers `a/b` and its
-/// children but not `a/bc` (ADR-109).
-pub fn build_tag_clauses(
-    fields: SchemaFields,
-    tag_words: &[&(String, String)],
-) -> Option<Vec<(Occur, Box<dyn Query>)>> {
-    let mut clauses = Vec::with_capacity(tag_words.len());
-    for tag_word in tag_words {
-        let operand = tag_word.0.strip_prefix("tag:").unwrap_or(&tag_word.0);
-        let pattern = basalt_types::TagPattern::parse(operand).ok()?;
-        let query: Box<dyn Query> = match pattern {
-            basalt_types::TagPattern::Subtree(key) => {
-                let exact = Term::from_field_text(fields.tag_path, key.as_str());
-                let child_prefix = Term::from_field_text(fields.tag_path, &format!("{key}/"));
-                Box::new(tantivy::query::BooleanQuery::new(vec![
-                    (
-                        Occur::Should,
-                        Box::new(TermQuery::new(exact, IndexRecordOption::Basic)),
-                    ),
-                    (
-                        Occur::Should,
-                        Box::new(FuzzyTermQuery::new_prefix(child_prefix, 0, false)),
-                    ),
-                ]))
-            }
-            basalt_types::TagPattern::Descendants(key) => {
-                let child_prefix = Term::from_field_text(fields.tag_path, &format!("{key}/"));
-                Box::new(FuzzyTermQuery::new_prefix(child_prefix, 0, false))
-            }
-            basalt_types::TagPattern::Leaf(leaf) => {
-                let term = Term::from_field_text(fields.tag_leaf, leaf.as_str());
-                Box::new(TermQuery::new(term, IndexRecordOption::Basic))
-            }
-        };
-        clauses.push((Occur::Must, query));
+/// Compile one tag operand. Operands match whole segments — `tag:a/b` covers
+/// `a/b` and its children but not `a/bc` (ADR-109).
+pub fn build_tag_query(fields: SchemaFields, pattern: &basalt_types::TagPattern) -> Box<dyn Query> {
+    match pattern {
+        basalt_types::TagPattern::Subtree(key) => {
+            let exact = Term::from_field_text(fields.tag_path, key.as_str());
+            let child_prefix = Term::from_field_text(fields.tag_path, &format!("{key}/"));
+            Box::new(tantivy::query::BooleanQuery::new(vec![
+                (
+                    Occur::Should,
+                    Box::new(TermQuery::new(exact, IndexRecordOption::Basic)),
+                ),
+                (
+                    Occur::Should,
+                    Box::new(FuzzyTermQuery::new_prefix(child_prefix, 0, false)),
+                ),
+            ]))
+        }
+        basalt_types::TagPattern::Descendants(key) => {
+            let child_prefix = Term::from_field_text(fields.tag_path, &format!("{key}/"));
+            Box::new(FuzzyTermQuery::new_prefix(child_prefix, 0, false))
+        }
+        basalt_types::TagPattern::Leaf(leaf) => {
+            let term = Term::from_field_text(fields.tag_leaf, leaf.as_str());
+            Box::new(TermQuery::new(term, IndexRecordOption::Basic))
+        }
     }
-    Some(clauses)
+}
+
+/// Build a quoted phrase as a required match: title or body, adjacency 0.
+///
+/// The index is stemmed, so a phrase matches stemmed terms; one word degrades
+/// to the exact term (quotes around a single word are an exactness request,
+/// not a phrase).
+pub fn build_exact_phrase(
+    fields: SchemaFields,
+    words: &[&str],
+    stem_fn: &impl Fn(&str) -> Option<String>,
+) -> Box<dyn Query> {
+    let stemmed: Vec<String> = words
+        .iter()
+        .map(|word| stem_fn(word).unwrap_or_else(|| (*word).to_string()))
+        .collect();
+    if stemmed.len() < 2 {
+        let word = stemmed.first().map_or("", String::as_str);
+        let title = Term::from_field_text(fields.title, word);
+        let body = Term::from_field_text(fields.body, word);
+        return Box::new(tantivy::query::BooleanQuery::new(vec![
+            (
+                Occur::Should,
+                Box::new(TermQuery::new(
+                    title,
+                    IndexRecordOption::WithFreqsAndPositions,
+                )),
+            ),
+            (
+                Occur::Should,
+                Box::new(TermQuery::new(
+                    body,
+                    IndexRecordOption::WithFreqsAndPositions,
+                )),
+            ),
+        ]));
+    }
+
+    let title_terms: Vec<Term> = stemmed
+        .iter()
+        .map(|word| Term::from_field_text(fields.title, word))
+        .collect();
+    let body_terms: Vec<Term> = stemmed
+        .iter()
+        .map(|word| Term::from_field_text(fields.body, word))
+        .collect();
+    Box::new(tantivy::query::BooleanQuery::new(vec![
+        (Occur::Should, Box::new(PhraseQuery::new(title_terms))),
+        (Occur::Should, Box::new(PhraseQuery::new(body_terms))),
+    ]))
 }

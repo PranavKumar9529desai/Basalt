@@ -208,6 +208,78 @@ mod query {
             "a bare number never names a tag"
         );
     }
+
+    #[test]
+    fn test_tag_negation_excludes_by_tag() {
+        let (_dir, idx) = indexed_tag_fixture();
+        assert_eq!(
+            tag_paths(&idx, "tag:project -tag:ideas"),
+            vec!["project.md"]
+        );
+    }
+
+    #[test]
+    fn test_tag_or_returns_the_union() {
+        let (_dir, idx) = indexed_tag_fixture();
+        assert_eq!(
+            tag_paths(&idx, "tag:project OR tag:misc"),
+            vec!["ideas.md", "other.md", "project.md"]
+        );
+    }
+
+    #[test]
+    fn test_negated_group_and_or_with_negative_branch() {
+        let (_dir, idx) = indexed_tag_fixture();
+        assert_eq!(
+            tag_paths(&idx, "-(tag:project tag:ideas)"),
+            vec!["other.md", "project.md"],
+            "a note is excluded only when both operands hold"
+        );
+        assert_eq!(
+            tag_paths(&idx, "tag:project OR -tag:misc"),
+            vec!["ideas.md", "project.md"],
+            "a negative OR branch keeps notes that satisfy either side"
+        );
+    }
+
+    #[test]
+    fn test_quoted_phrase_requires_adjacency() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "together.md",
+            "together",
+            "alpha beta engine",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.update_document(
+            "apart.md",
+            "apart",
+            "alpha far away beta engine",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        assert_eq!(tag_paths(&idx, "\"alpha beta\""), vec!["together.md"]);
+    }
+
+    #[test]
+    fn test_scope_and_negation_compose_but_scope_in_or_is_invalid() {
+        let (_dir, idx) = indexed_tag_fixture();
+        // Scopes stay on the top-level AND path: valid here, and the tag
+        // exclusion still applies.
+        assert_eq!(
+            tag_paths(&idx, "line:(Build the plan) -tag:ideas"),
+            vec!["project.md"]
+        );
+        assert!(
+            tag_paths(&idx, "line:(Build) OR tag:misc").is_empty(),
+            "a scope inside OR is rejected, not searched as text"
+        );
+    }
     #[test]
     fn test_single_char_query_no_prefix_explosion() {
         let dir = tempdir().unwrap();

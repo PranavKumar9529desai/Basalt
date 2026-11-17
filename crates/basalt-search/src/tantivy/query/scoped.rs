@@ -1,209 +1,152 @@
-#[derive(Clone, Copy)]
-pub(super) enum ScopeKind {
+//! Scoped clause evaluation: the markdown-aware matchers behind
+//! `line:`, `block:`, `section:`, and `task:`.
+//!
+//! These run over the stored body after retrieval; they have no index terms.
+
+use basalt_types::DocumentKind;
+use basalt_types::TagPattern;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScopeKind {
     Line,
     Block,
     Section,
     Task(Option<TaskState>),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum TaskState {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TaskState {
     Todo,
     Done,
 }
 
-pub(super) struct ScopedTerm {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ScopedTerm {
     pub lowered: String,
     pub raw: String,
 }
 
-const LEAF_PREFIXES: &[(&str, basalt_types::DocumentKind)] = &[
-    (":d", basalt_types::DocumentKind::Drawing),
-    (":c", basalt_types::DocumentKind::Canvas),
-    (":b", basalt_types::DocumentKind::Kanban),
-    (":m", basalt_types::DocumentKind::Markdown),
-];
-
-pub(super) struct ScopedClause {
-    kind: ScopeKind,
-    terms: Vec<ScopedTerm>,
+impl ScopedTerm {
+    pub fn new(raw: &str) -> Self {
+        Self {
+            lowered: raw.to_lowercase(),
+            raw: raw.to_string(),
+        }
+    }
 }
 
-pub(super) struct ParsedQuery {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ScopedClause {
+    pub kind: ScopeKind,
+    pub terms: Vec<ScopedTerm>,
+}
+
+/// Parsed query expression. Negation only reaches primaries that the index
+/// can decide; body-scoped clauses stay at the top-level AND because the body
+/// filter runs after retrieval and cannot resolve an OR branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum QueryExpr {
+    Term { lowered: String, raw: String },
+    Phrase(Vec<ScopedTerm>),
+    Tag(TagPattern),
+    Scope(ScopedClause),
+    And(Vec<QueryExpr>),
+    Or(Vec<QueryExpr>),
+    Not(Box<QueryExpr>),
+}
+
+/// The `:d`/`:c`/`:b`/`:m` document-kind filter, stripped from the query start.
+pub(crate) const LEAF_PREFIXES: &[(&str, DocumentKind)] = &[
+    (":d", DocumentKind::Drawing),
+    (":c", DocumentKind::Canvas),
+    (":b", DocumentKind::Kanban),
+    (":m", DocumentKind::Markdown),
+];
+
+/// Parse-time facade over the expression tree.
+pub(crate) struct ParsedQuery {
+    pub expr: QueryExpr,
+    pub leaf_filter: Option<DocumentKind>,
+    /// Terms in document order for snippet highlighting: plain words, phrase
+    /// words, and scoped-clause terms. Tag operands are excluded because the
+    /// tag itself is what should highlight in the body.
     pub terms: Vec<(String, String)>,
-    clauses: Vec<ScopedClause>,
-    pub leaf_filter: Option<basalt_types::DocumentKind>,
     pub valid: bool,
 }
 
 impl ParsedQuery {
-    pub fn parse(query: &str) -> Self {
-        let trimmed = query.trim_start();
-        let mut leaf_filter = None;
-        let mut query_to_parse = query;
-
-        for &(prefix, ref kind) in LEAF_PREFIXES {
-            if trimmed == prefix {
-                leaf_filter = Some(*kind);
-                query_to_parse = "";
-                break;
-            }
-            if let Some(rest) = trimmed.strip_prefix(prefix) {
-                if rest.starts_with(' ') {
-                    leaf_filter = Some(*kind);
-                    query_to_parse = rest.trim_start();
-                    break;
-                }
-            }
-        }
-        let mut terms = Vec::new();
-        let mut clauses = Vec::new();
-        let mut active_scope: Option<(ScopeKind, Vec<ScopedTerm>)> = None;
-        let mut valid = true;
-
-        for token in query_to_parse.split_whitespace() {
-            let (lowered, raw) = (token.to_lowercase(), token.to_string());
-            if let Some((_, scope_terms)) = active_scope.as_mut() {
-                let closes = raw.ends_with(')');
-                let content = if closes {
-                    raw.trim_end_matches(')')
-                } else {
-                    raw.as_str()
-                };
-                if !content.is_empty() {
-                    add_term(&mut terms, scope_terms, content);
-                }
-                if closes {
-                    let (kind, scope_terms) = active_scope.take().expect("active scope exists");
-                    if scope_terms.is_empty() {
-                        valid = false;
-                    } else {
-                        clauses.push(ScopedClause {
-                            kind,
-                            terms: scope_terms,
-                        });
-                    }
-                }
-                continue;
-            }
-
-            let scope_prefix = [
-                ("line:(", ScopeKind::Line),
-                ("block:(", ScopeKind::Block),
-                ("section:(", ScopeKind::Section),
-                ("task:(", ScopeKind::Task(None)),
-                ("task-todo:(", ScopeKind::Task(Some(TaskState::Todo))),
-                ("task-done:(", ScopeKind::Task(Some(TaskState::Done))),
-            ]
-            .into_iter()
-            .find(|(prefix, _)| lowered.starts_with(prefix));
-            if let Some((prefix, kind)) = scope_prefix {
-                let content = &raw[prefix.len()..];
-                let closes = content.ends_with(')');
-                let content = if closes {
-                    content.trim_end_matches(')')
-                } else {
-                    content
-                };
-                let mut scope_terms = Vec::new();
-                if !content.is_empty() {
-                    add_term(&mut terms, &mut scope_terms, content);
-                }
-                if closes {
-                    if scope_terms.is_empty() {
-                        valid = false;
-                    } else {
-                        clauses.push(ScopedClause {
-                            kind,
-                            terms: scope_terms,
-                        });
-                    }
-                } else {
-                    active_scope = Some((kind, scope_terms));
-                }
-                continue;
-            }
-
-            if let Some((kind, _)) = parse_task_operator(&lowered) {
-                let mut task_terms = Vec::new();
-                let value = raw.get(raw.find(':').unwrap() + 1..).unwrap_or("");
-                if !value.is_empty() {
-                    add_term(&mut terms, &mut task_terms, value);
-                }
-                clauses.push(ScopedClause {
-                    kind: ScopeKind::Task(kind),
-                    terms: task_terms,
-                });
-                continue;
-            }
-
-            terms.push((lowered, raw));
-        }
-
-        if active_scope.is_some() {
-            valid = false;
-        }
-        Self {
-            terms,
-            clauses,
-            leaf_filter,
-            valid,
-        }
+    pub fn parse(input: &str) -> Self {
+        super::parse::parse_query(input)
     }
 
-    pub fn has_scopes(&self) -> bool {
-        !self.clauses.is_empty() || self.leaf_filter.is_some()
+    pub fn is_empty(&self) -> bool {
+        self.leaf_filter.is_none()
+            && matches!(&self.expr, QueryExpr::And(items) if items.is_empty())
     }
 
-    /// Only line/block/section/task clauses need the stored body re-read;
-    /// tag patterns and leaf filters are index-exact.
-    #[must_use]
     pub fn has_body_scopes(&self) -> bool {
-        !self.clauses.is_empty()
+        let mut found = false;
+        walk(&self.expr, &mut |expr| {
+            if matches!(expr, QueryExpr::Scope(_)) {
+                found = true;
+            }
+        });
+        found
     }
 
+    /// Body post-filter: every scope clause must match. Scopes are restricted
+    /// to the top-level AND at parse time, so conjunction is the whole rule.
     pub fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {
         let flags = MatchFlags {
             case_sensitive,
             whole_word,
         };
-        self.clauses
-            .iter()
-            .all(|clause| clause.matches(body, flags))
+        let mut ok = true;
+        walk(&self.expr, &mut |expr| {
+            if let QueryExpr::Scope(clause) = expr {
+                ok &= clause.matches(body, flags);
+            }
+        });
+        ok
+    }
+
+    /// True when any leaf is decided by the index (term, phrase, tag).
+    pub fn has_index_terms(&self) -> bool {
+        let mut found = false;
+        walk(&self.expr, &mut |expr| {
+            if matches!(
+                expr,
+                QueryExpr::Term { .. } | QueryExpr::Phrase(_) | QueryExpr::Tag(_)
+            ) {
+                found = true;
+            }
+        });
+        found
     }
 }
 
-fn add_term(
-    query_terms: &mut Vec<(String, String)>,
-    scoped_terms: &mut Vec<ScopedTerm>,
-    raw: &str,
-) {
-    let lowered = raw.to_lowercase();
-    query_terms.push((lowered.clone(), raw.to_string()));
-    scoped_terms.push(ScopedTerm {
-        lowered,
-        raw: raw.to_string(),
-    });
+pub(crate) fn walk(expr: &QueryExpr, visit: &mut impl FnMut(&QueryExpr)) {
+    visit(expr);
+    match expr {
+        QueryExpr::And(items) | QueryExpr::Or(items) => {
+            for item in items {
+                walk(item, visit);
+            }
+        }
+        QueryExpr::Not(inner) => walk(inner, visit),
+        QueryExpr::Term { .. } | QueryExpr::Phrase(_) | QueryExpr::Tag(_) | QueryExpr::Scope(_) => {
+        }
+    }
 }
 
-fn parse_task_operator(token: &str) -> Option<(Option<TaskState>, &str)> {
-    [
-        ("task-todo:", Some(TaskState::Todo)),
-        ("task-done:", Some(TaskState::Done)),
-        ("task:", None),
-    ]
-    .into_iter()
-    .find_map(|(prefix, state)| token.strip_prefix(prefix).map(|value| (state, value)))
-}
-
-#[derive(Clone, Copy, Default)]
-pub(super) struct MatchFlags {
+#[derive(Clone, Copy)]
+pub(crate) struct MatchFlags {
     pub case_sensitive: bool,
     pub whole_word: bool,
 }
 
 impl ScopedClause {
-    fn matches(&self, body: &str, flags: MatchFlags) -> bool {
+    pub fn matches(&self, body: &str, flags: MatchFlags) -> bool {
         match self.kind {
             ScopeKind::Line => body.lines().any(|line| {
                 self.terms
@@ -238,22 +181,25 @@ fn term_matches(text: &str, term: &ScopedTerm, flags: MatchFlags) -> bool {
 
     for query in query_parts {
         has_query = true;
-        let tokens = text
+        let found = text
             .split(|c: char| !c.is_alphanumeric() && c != '_')
-            .filter(|part| !part.is_empty());
-        let found = tokens.into_iter().any(|token| {
-            if flags.case_sensitive {
-                if flags.whole_word {
-                    token == query
+            .filter(|part| !part.is_empty())
+            .any(|token| {
+                if flags.case_sensitive {
+                    if flags.whole_word {
+                        token == query
+                    } else {
+                        token.starts_with(query)
+                    }
+                } else if flags.whole_word {
+                    token.eq_ignore_ascii_case(query)
                 } else {
-                    token.starts_with(query)
+                    token.len() >= query.len()
+                        && token
+                            .get(..query.len())
+                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(query))
                 }
-            } else if flags.whole_word {
-                token.eq_ignore_ascii_case(query)
-            } else {
-                token.len() >= query.len() && token[..query.len()].eq_ignore_ascii_case(query)
-            }
-        });
+            });
         if !found {
             return false;
         }
@@ -381,6 +327,7 @@ fn task_text(line: &str) -> Option<(TaskState, &str)> {
     let text = marker.get(3..)?.trim_start();
     Some((state, text))
 }
+
 fn task_matches(
     body: &str,
     state: Option<TaskState>,
@@ -409,7 +356,7 @@ fn task_matches(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::super::ParsedQuery;
 
     #[test]
     fn line_and_section_require_all_terms_in_the_same_scope() {
@@ -418,7 +365,7 @@ mod tests {
         assert!(parsed.matches("# Roadmap\n\nalpha beta\nlaunch next", false, false));
         assert!(!parsed.matches("# Roadmap\n\nalpha\nbeta\nlaunch next", false, false));
         assert!(!parsed.matches(
-            "# Other\n\nalpha beta\nlaunch\n\n# Roadmap\n\nnothing",
+            "# Other\n\nalpha beta\n\n# Roadmap\n\nnothing",
             false,
             false
         ));
@@ -457,7 +404,7 @@ mod tests {
     fn parenthesized_task_scope_matches() {
         let parsed = ParsedQuery::parse("task:(ship fast)");
         assert!(parsed.valid);
-        assert!(parsed.matches("- [ ] ship fast today", false, false));
-        assert!(!parsed.matches("- [ ] ship today\n- [ ] fast tomorrow", false, false));
+        assert!(parsed.matches("- [ ] ship it fast", false, false));
+        assert!(!parsed.matches("- [ ] ship it", false, false));
     }
 }

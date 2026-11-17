@@ -1,4 +1,4 @@
-use super::super::scoped_query::ParsedQuery;
+use super::super::query::ParsedQuery;
 use super::super::snippets::{
     extract_file_matches, extract_regex_matches, retain_whole_word_highlights, TermMatcher,
 };
@@ -67,17 +67,12 @@ impl TantivyIndex {
             );
         }
 
-        // (lowered, raw) pairs: the lowered form drives the index queries
-        // (the tokenizer lowercases at index time); the raw form drives
-        // case-sensitive snippet matching so the `Aa` toggle filters on
-        // what the user actually typed.
-        let mut parsed = ParsedQuery::parse(query_str);
-        if !parsed.valid {
-            return Ok((vec![], 0));
-        }
-        let word_pairs = std::mem::take(&mut parsed.terms);
-
-        if word_pairs.is_empty() && !parsed.has_scopes() {
+        // The parsed expression keeps lowered and raw forms: the lowered form
+        // drives the index queries (the tokenizer lowercases at index time);
+        // the raw form drives case-sensitive snippet matching so the `Aa`
+        // toggle filters on what the user actually typed.
+        let parsed = ParsedQuery::parse(query_str);
+        if !parsed.valid || parsed.is_empty() {
             return Ok((vec![], 0));
         }
 
@@ -90,14 +85,11 @@ impl TantivyIndex {
             leaf_kind: self.leaf_kind_field,
         };
 
-        let Some(query) = crate::tantivy::scoring::build_search_query(
-            fields,
-            &word_pairs,
-            &opts,
-            parsed.has_scopes(),
-            parsed.leaf_filter,
-            |w| self.stem_word(w),
-        ) else {
+        let Some(query) =
+            crate::tantivy::scoring::build_search_query(fields, &parsed, &opts, |w| {
+                self.stem_word(w)
+            })
+        else {
             return Ok((vec![], 0));
         };
         // Only line/block/section/task clauses need the stored body re-read.
@@ -114,17 +106,14 @@ impl TantivyIndex {
         let (top_docs, total_docs) =
             searcher.search(&query, &(TopDocs::with_limit(retrieval_limit), Count))?;
 
-        // Excerpt matching uses the words WITHOUT the `tag:` prefix — the
-        // tag itself is what should highlight in the body snippet.
-        // `raw_terms` keeps the typed casing for the `Aa` toggle; `terms`
-        // stays lowered for the default case-insensitive matcher.
+        // Tag operands never reach the term list, so snippet matching uses the
+        // words the user typed; `raw_terms` keeps their casing for the `Aa`
+        // toggle while `terms` stays lowered for the default matcher.
         let mut terms: Vec<&str> = Vec::new();
         let mut raw_terms: Vec<&str> = Vec::new();
-        for pair in &word_pairs {
-            let lowered = pair.0.strip_prefix("tag:").unwrap_or(&pair.0);
-            let raw = pair.1.strip_prefix("tag:").unwrap_or(&pair.1);
-            terms.push(lowered);
-            raw_terms.push(raw);
+        for (lowered, raw) in &parsed.terms {
+            terms.push(lowered.as_str());
+            raw_terms.push(raw.as_str());
         }
         // Build the matcher once for the whole query, then reuse it across
         // every result doc (avoids rebuilding the AhoCorasick automaton per
@@ -157,7 +146,7 @@ impl TantivyIndex {
             matches_fn,
             opts.case_sensitive,
             opts.whole_word,
-            !word_pairs.is_empty(),
+            parsed.has_index_terms(),
             if needs_body_scan {
                 Some(&body_filter as &dyn Fn(&str) -> bool)
             } else {

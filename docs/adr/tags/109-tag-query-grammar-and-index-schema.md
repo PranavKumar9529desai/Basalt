@@ -1,6 +1,6 @@
 # ADR-109: Tag Query Grammar and Index Schema
 
-- **Status:** Accepted 2026-11-17. Implementation staged: identity shipped (ADR-108), parser + schema land next.
+- **Status:** Accepted 2026-11-17. Implemented the same day: identity (ADR-108), schema v2, tag patterns, and the expression parser.
 - **Deciders:** Basalt Core
 - **Consulted:** ADR-006 (native search), ADR-035 (full-text architecture), ADR-107 (derived families), ADR-108 (tag identity)
 - **Supersedes:** the flat tag-term handling in `tantivy/scoped_query.rs` and the `tags` field tokenization in `tantivy/schema.rs`
@@ -37,6 +37,8 @@ Obsidian's documented semantics set the compatibility floor: `tag:inbox` matches
 Explicitly rejected: a second operator (`tag=`), regex inside `tag:`, and mid-path wildcards (`a/*/b`). Each multiplies syntax for a case the three patterns or composition already cover.
 
 A `*` is legal only as the first segment of a leaf pattern (`*/leaf`); anywhere else the operand is invalid and the query yields no results. A trailing `/` on a leaf pattern is invalid for now.
+
+Body-scoped clauses (`line:`, `block:`, `section:`, `task:`) stay on the top-level AND path. The body filter re-reads stored text after retrieval, so it cannot decide an OR branch or the negation of a scope; such a query is invalid (no results) rather than silently approximating. Negation and grouping apply to index-decidable leaves: words, phrases, and tag patterns.
 
 ### 2. Three tag fields replace one
 
@@ -89,7 +91,7 @@ The compiler maps each variant to clauses; non-index consumers (tag index, futur
 - Tag text is indexed twice (identity fields plus `tag_text`), because plain-word and regex search must keep finding tags while the operator stays segment-exact. The duplication is measured, not assumed.
 - `tag_path` duplicates ancestor paths in the index; the delta is measured, not assumed.
 - Partial operands (`tag:proj`) no longer match by prefix; completing the tag is the picker's job. Obsidian's own docs only specify full-tag operands, so parity is preserved at the cost of type-ahead inside the operator.
-- Negation and boolean grouping are parser work in the next slice; until it lands, operands are AND-only, exactly as before.
+- Negation and grouping are index-level only; a body-scoped clause inside `OR` or under `-` is rejected (see §1).
 
 ### Deliberately deferred
 
