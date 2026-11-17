@@ -363,10 +363,10 @@ export function TagTreeView({
 
                   <span
                     className={cn(
-                      "ml-0.5 min-w-0 flex-1 truncate sat-type-body",
-                      collapsible && !pinned
-                        ? "text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]"
-                        : "text-[var(--sat-text-primary)]",
+                      "ml-0.5 min-w-0 flex-1 truncate text-[var(--sat-text-primary)]",
+                      collapsible || (pinned && row.includeDescendants)
+                        ? "sat-type-title font-medium"
+                        : "sat-type-body",
                     )}
                     style={{ color }}
                   >

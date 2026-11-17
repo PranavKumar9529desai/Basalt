@@ -478,9 +478,7 @@ export const TagsView: FC = () => {
             </span>
           </Button>
         )}
-        <span className="ml-auto tabular-nums text-[var(--sat-text-muted)]">
-          {hygiene?.tags ?? tags?.length ?? 0} tags
-        </span>
+        <span className="ml-auto tabular-nums text-[var(--sat-text-muted)]">{hygiene?.tags ?? tags?.length ?? 0} tags</span>
       </div>
 
       <TagDialogs

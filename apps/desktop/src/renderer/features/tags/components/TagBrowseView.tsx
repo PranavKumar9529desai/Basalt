@@ -35,10 +35,10 @@ export function TagBrowseView({
         </Button>
         <nav
           aria-label="Tag path"
-          className="flex min-w-0 flex-1 items-center gap-0.5 sat-type-body"
+          className="flex min-w-0 flex-1 items-center sat-type-title"
         >
           <IconHash
-            size={11}
+            size={12}
             stroke={2}
             className="mr-0.5 shrink-0 text-[var(--sat-text-muted)]"
           />
@@ -51,10 +51,10 @@ export function TagBrowseView({
               return (
                 <span key={path} className="flex min-w-0 items-center">
                   {index > 0 && (
-                    <span className="px-0.5 text-[var(--sat-text-faint)]">/</span>
+                    <span className="text-[var(--sat-text-faint)]">/</span>
                   )}
                   {isLast ? (
-                    <span className="truncate text-[var(--sat-text-primary)]">
+                    <span className="truncate font-medium text-[var(--sat-text-primary)]">
                       {segment}
                     </span>
                   ) : (
@@ -63,7 +63,7 @@ export function TagBrowseView({
                       variant="ghost"
                       size="sm"
                       onClick={() => onOpenScope(path)}
-                      className="h-5 min-w-0 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-body text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                      className="h-auto min-w-0 rounded-[var(--sat-radius-sm)] px-0 py-0 sat-type-title font-normal text-[var(--sat-text-secondary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
                     >
                       <span className="truncate">{segment}</span>
                     </Button>
