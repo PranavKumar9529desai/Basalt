@@ -20,12 +20,12 @@ interface TagTreeViewProps {
   onRenameCommit: () => void;
   onRenameCancel: () => void;
   onToggleCollapse: (full: string) => void;
-  onOpenTag: (tag: string) => void;
   onStartRename: (full: string) => void;
   onDelete: (full: string) => void;
   onColor: (full: string, color: string | null) => void;
   onTogglePinned: (full: string) => void;
   onBrowse: (full: string) => void;
+  onSearch: (full: string) => void;
   sortOrder: TagTreeSortOrder;
 }
 
@@ -42,12 +42,12 @@ export function TagTreeView({
   onRenameCommit,
   onRenameCancel,
   onToggleCollapse,
-  onOpenTag,
   onStartRename,
   onDelete,
   onColor,
   onTogglePinned,
   onBrowse,
+  onSearch,
 }: TagTreeViewProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const rowVirtualizer = useVirtualizer({
@@ -122,6 +122,7 @@ export function TagTreeView({
                     onColor={(next) => onColor(node.full, next)}
                     onTogglePinned={() => onTogglePinned(node.full)}
                     onBrowse={() => onBrowse(node.full)}
+                    onSearch={() => onSearch(node.full)}
                   >
                     <div
                       role="treeitem"
@@ -129,14 +130,14 @@ export function TagTreeView({
                       aria-expanded={collapsible ? !isCollapsed : undefined}
                       tabIndex={0}
                       onClick={() => {
-                        if (node.entry) onOpenTag(node.full);
-                        else if (collapsible) onToggleCollapse(node.full);
+                        if (collapsible) onToggleCollapse(node.full);
+                        else if (node.entry) onBrowse(node.full);
                       }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          if (node.entry) onOpenTag(node.full);
-                          else if (collapsible) onToggleCollapse(node.full);
+                          if (collapsible) onToggleCollapse(node.full);
+                          else if (node.entry) onBrowse(node.full);
                         }
                         if (event.key === "ArrowRight" && collapsible && isCollapsed) {
                           onToggleCollapse(node.full);
@@ -145,7 +146,7 @@ export function TagTreeView({
                           onToggleCollapse(node.full);
                         }
                       }}
-                      title={node.entry ? `Show notes tagged #${node.full}` : node.full}
+                      title={node.entry ? `Browse notes tagged #${node.full}` : node.full}
                       style={{ paddingLeft: depth * 16 }}
                       className={cn(
                         "group flex items-center w-full h-[26px] gap-1 rounded-md px-1 text-left sat-type-body font-normal cursor-pointer select-none outline-hidden",

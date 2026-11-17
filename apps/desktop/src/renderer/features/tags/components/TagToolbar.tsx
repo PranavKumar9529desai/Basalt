@@ -27,6 +27,7 @@ interface TagToolbarProps {
   searchOpen: boolean;
   onToggleSearch: () => void;
   onUndo: () => void;
+  canUndo: boolean;
 }
 
 /** Sort, nesting, expand, undo, search — the pane's one toolbar row. */
@@ -40,6 +41,7 @@ export function TagToolbar({
   searchOpen,
   onToggleSearch,
   onUndo,
+  canUndo,
 }: TagToolbarProps) {
   return (
     <div className="flex items-center justify-center gap-1 px-3 pt-2 shrink-0">
@@ -87,6 +89,7 @@ export function TagToolbar({
         label="Undo last tag operation"
         icon={<IconArrowBackUp size={16} stroke={1.5} />}
         onClick={onUndo}
+        disabled={!canUndo}
       />
       <ToolbarIconButton
         label={searchOpen ? "Close tag search" : "Search tags"}

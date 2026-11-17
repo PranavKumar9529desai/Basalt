@@ -1,18 +1,16 @@
-import { useSearchStore } from "../../features/search";
 import { TagsView as TagsList } from "../../features/tags";
 import { NoteProperties } from "./NoteProperties";
 
 /**
- * Right-dock Tags section (ADR-011 view registry). Shell glue only: the
- * view owns its own data (vault IPC); this view supplies the
- * cross-feature "open search with `tag:<tag>`" action.
+ * Right-dock Tags section (ADR-011 view registry). Shell glue only: the view
+ * owns its data and its browse scope; searching by tag is an explicit row-menu
+ * action, while a row click browses that tag's notes in place.
  */
 export function TagsView() {
-  const openSearchWithQuery = useSearchStore((s) => s.openSearchWithQuery);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1">
-        <TagsList onOpenTag={(tag) => void openSearchWithQuery(`tag:${tag}`)} />
+        <TagsList />
       </div>
       <NoteProperties />
     </div>

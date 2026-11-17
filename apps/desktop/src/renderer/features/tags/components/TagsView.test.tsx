@@ -38,7 +38,7 @@ describe("TagsView", () => {
       tag("project/2026", 2),
     ]);
 
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     expect(await screen.findByText("#ideas")).toBeInTheDocument();
     expect(screen.getByText("project")).toBeInTheDocument();
@@ -47,24 +47,27 @@ describe("TagsView", () => {
   });
 
   it("shows the empty state when the vault has no tags", async () => {
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     expect(await screen.findByText(/No tags yet/i)).toBeInTheDocument();
   });
 
-  it("opens search with `tag:<tag>` when a pill is clicked", async () => {
-    vi.mocked(invoke).mockResolvedValue([tag("ideas", 1)]);
-    const onOpenTag = vi.fn();
+  it("browses a tag's notes in the pane when its row is clicked", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("ideas", 1)];
+      if (channel === "get_tag_notes") return ["notes/a.md"];
+      return [];
+    }) as typeof invoke);
 
-    render(<TagsView onOpenTag={onOpenTag} />);
+    render(<TagsView />);
 
     fireEvent.click(await screen.findByText("#ideas"));
-    expect(onOpenTag).toHaveBeenCalledWith("ideas");
+    expect(await screen.findByText("a.md")).toBeInTheDocument();
   });
 
   it("renders each tag's note count", async () => {
     vi.mocked(invoke).mockResolvedValue([tag("ideas", 7)]);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     expect(await waitFor(() => screen.getByText("7"))).toBeInTheDocument();
   });
@@ -74,7 +77,7 @@ describe("TagsView", () => {
       tag("dsa/stack", 1),
       tag("alpha", 2),
     ]);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
     await screen.findByText("#alpha");
 
     fireEvent.click(screen.getByRole("button", { name: "Change sort order" }));
@@ -104,7 +107,7 @@ describe("TagsView", () => {
       tag("dsa/array", 8),
       tag("dsa/stack", 10),
     ]);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     // Parent shows the segment with the summed count 8 + 10 = 18.
     expect(await screen.findByText("dsa")).toBeInTheDocument();
@@ -119,18 +122,22 @@ describe("TagsView", () => {
     expect(screen.queryByText("#stack")).not.toBeInTheDocument();
   });
 
-  it("opens search with the full tag path when a nested leaf is clicked", async () => {
-    vi.mocked(invoke).mockResolvedValue([tag("dsa/array", 8)]);
-    const onOpenTag = vi.fn();
-    render(<TagsView onOpenTag={onOpenTag} />);
+  it("browses a nested leaf under its full tag path when clicked", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("dsa/array", 8)];
+      if (channel === "get_tag_notes") return ["notes/array.md"];
+      return [];
+    }) as typeof invoke);
+    render(<TagsView />);
 
     fireEvent.click(await screen.findByText("#array", { selector: "span.truncate" }));
-    expect(onOpenTag).toHaveBeenCalledWith("dsa/array");
+    expect(await screen.findByText("#dsa/array")).toBeInTheDocument();
+    expect(await screen.findByText("array.md")).toBeInTheDocument();
   });
 
   it("surfaces an error state when the IPC call fails", async () => {
     vi.mocked(invoke).mockRejectedValue(new Error("boom"));
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     expect(await screen.findByText("Could not load tags.")).toBeInTheDocument();
   });
@@ -144,7 +151,7 @@ describe("TagsView", () => {
       if (channel === "tag_rename") return { count: 3 };
       return [];
     }) as typeof invoke);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     fireEvent.contextMenu(await screen.findByText("#ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -170,17 +177,34 @@ describe("TagsView", () => {
     });
   });
 
-  it("undoes the last tag operation from the toolbar", async () => {
+  it("undo stays disabled until an operation and never surfaces a raw error", async () => {
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
       if (channel === "get_tag_counts") return [tag("ideas", 3)];
-      if (channel === "undo_tag_rename") return { count: 1 };
+      if (channel === "plan_tag_rename") {
+        return { oldTag: "ideas", newTag: "thoughts", notes: 3, subtags: 0 };
+      }
+      if (channel === "tag_rename") return { count: 3 };
+      if (channel === "undo_tag_rename") return { count: 3 };
       return [];
     }) as typeof invoke);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     await screen.findByText("#ideas");
-    fireEvent.click(screen.getByRole("button", { name: "Undo last tag operation" }));
+    const undo = screen.getByRole("button", { name: "Undo last tag operation" });
+    expect(undo).toBeDisabled();
+    fireEvent.click(undo);
+    expect(invoke).not.toHaveBeenCalledWith("undo_tag_rename");
+    expect(screen.queryByText(/nothing to undo/)).not.toBeInTheDocument();
 
+    fireEvent.contextMenu(screen.getByText("#ideas"));
+    fireEvent.click(await screen.findByText("Rename Tag"));
+    const input = screen.getByLabelText("Rename tag");
+    fireEvent.change(input, { target: { value: "thoughts" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(await screen.findByRole("button", { name: "Rename" }));
+
+    await waitFor(() => expect(undo).toBeEnabled());
+    fireEvent.click(undo);
     expect(invoke).toHaveBeenCalledWith("undo_tag_rename");
   });
 
@@ -191,7 +215,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_hygiene") return { tags: 1, singletons: 1 };
       return [];
     }) as typeof invoke);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     fireEvent.click(await screen.findByText("Untagged (1)"));
     expect(await screen.findByText("loose.md")).toBeInTheDocument();
@@ -204,7 +228,7 @@ describe("TagsView", () => {
       tag("ideas", 3),
       tag("thoughts", 5),
     ]);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     fireEvent.contextMenu(await screen.findByText("#ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -228,7 +252,7 @@ describe("TagsView", () => {
 
   it("prompts delete confirmation and deletes tag when confirmed", async () => {
     vi.mocked(invoke).mockResolvedValue([tag("ideas", 3)]);
-    render(<TagsView onOpenTag={() => {}} />);
+    render(<TagsView />);
 
     fireEvent.contextMenu(await screen.findByText("#ideas"));
     fireEvent.click(await screen.findByText("Delete Tag"));

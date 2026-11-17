@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { IconListSearch, IconPencil, IconTag, IconTrash } from "@tabler/icons-react";
+import {
+  IconListSearch,
+  IconPencil,
+  IconSearch,
+  IconTag,
+  IconTrash,
+} from "@tabler/icons-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -28,6 +34,7 @@ interface TagRowContextMenuProps {
   onColor: (color: string | null) => void;
   onTogglePinned: () => void;
   onBrowse: () => void;
+  onSearch: () => void;
   children: ReactNode;
 }
 
@@ -40,6 +47,7 @@ export function TagRowContextMenu({
   onColor,
   onTogglePinned,
   onBrowse,
+  onSearch,
   children,
 }: TagRowContextMenuProps) {
   return (
@@ -70,6 +78,13 @@ export function TagRowContextMenu({
         >
           <IconListSearch size={13} />
           <span>Browse notes</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          onClick={onSearch}
+          className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
+        >
+          <IconSearch size={13} />
+          <span>Search notes</span>
         </ContextMenuItem>
         <ContextMenuSub>
           <ContextMenuSubTrigger className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]">

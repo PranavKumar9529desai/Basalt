@@ -20,18 +20,13 @@ import { TagFilterInput } from "./TagFilterInput";
 import { TagToolbar } from "./TagToolbar";
 import { TagTreeView } from "./TagTreeView";
 
-interface TagsViewProps {
-  /** Click a tag — opens search with `tag:<tag>`. */
-  onOpenTag: (tag: string) => void;
-}
-
 /**
  * Right-dock Tags pane. `get_tag_counts` returns canonical keys with direct
  * and subtree note counts; rows render the subtree count and collapse by
  * path segment. The browse scope lists the notes behind a tag (or the notes
  * with none), and the toolbar carries undo for the last rename/delete.
  */
-export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
+export const TagsView: FC = () => {
   const query = useVaultQuery<TagEntry[]>("tags", "tag-counts", () =>
     invoke<TagEntry[]>("get_tag_counts"),
   );
@@ -76,6 +71,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     subtags: number;
   } | null>(null);
   const [isOperating, setIsOperating] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
 
   const refreshTags = () => query.refetch();
 
@@ -150,6 +146,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
         oldTag: renamePlan.source,
         newTag: renamePlan.target,
       });
+      setCanUndo(true);
       refreshTags();
       setRenamePlan(null);
     } catch (err) {
@@ -160,12 +157,21 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   };
 
   const handleUndoRename = async () => {
+    if (!canUndo) return;
     setIsOperating(true);
     try {
       await invoke("undo_tag_rename");
+      setCanUndo(false);
       refreshTags();
     } catch (err) {
-      setError(String(err));
+      const message = String(err);
+      if (message.includes("nothing to undo")) {
+        // The snapshot was taken by an earlier session or another pane; the
+        // toolbar state, not an error banner, is the feedback.
+        setCanUndo(false);
+      } else {
+        setError(message);
+      }
     } finally {
       setIsOperating(false);
     }
@@ -179,6 +185,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
         oldTag: clashModal.source,
         newTag: clashModal.target,
       });
+      setCanUndo(true);
       refreshTags();
     } catch (err) {
       setError(String(err));
@@ -193,6 +200,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     setIsOperating(true);
     try {
       await invoke("tag_delete", { tag: deletingTag });
+      setCanUndo(true);
       refreshTags();
     } catch (err) {
       setError(String(err));
@@ -300,6 +308,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
           setFilter("");
         }}
         onUndo={() => void handleUndoRename()}
+        canUndo={canUndo}
       />
       {searchOpen && tags && tags.length > 0 && (
         <TagFilterInput
@@ -322,7 +331,6 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
         onRenameCommit={() => void handleCommitRename()}
         onRenameCancel={() => setRenamingTag(null)}
         onToggleCollapse={toggleCollapse}
-        onOpenTag={onOpenTag}
         onStartRename={handleStartRename}
         onDelete={setDeletingTag}
         onColor={(full, color) => void setTagColor(full, color)}
@@ -332,6 +340,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
             invoke<string[]>("get_tag_notes", { tag: full }),
           )
         }
+        onSearch={(full) => viewServices?.openSearch?.(`tag:${full}`)}
       />
 
       {untaggedCount > 0 && (
