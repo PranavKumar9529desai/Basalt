@@ -178,34 +178,32 @@ export function TagTreeView({
                   transform,
                 }}
                 className={cn(
-                  "flex items-center px-1.5",
+                  "flex items-center gap-1 px-1.5",
                   row.id !== "pinned" && "pt-2",
                 )}
               >
-                <span className="flex size-5 shrink-0 items-center justify-center">
-                  {foldable && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={collapsed ? "Expand pinned tags" : "Collapse pinned tags"}
-                      aria-expanded={!collapsed}
-                      onClick={() => onToggleSection(row.id)}
-                      className="size-5 rounded p-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-                    >
-                      <IconChevronRight
-                        size={12}
-                        className={cn(
-                          "transition-transform duration-100",
-                          !collapsed && "rotate-90",
-                        )}
-                      />
-                    </Button>
-                  )}
-                </span>
-                <span className="ml-0.5 sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-faint)]">
+                <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-faint)]">
                   {row.label}
                 </span>
+                {foldable && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={collapsed ? "Expand pinned tags" : "Collapse pinned tags"}
+                    aria-expanded={!collapsed}
+                    onClick={() => onToggleSection(row.id)}
+                    className="size-4 rounded p-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                  >
+                    <IconChevronRight
+                      size={11}
+                      className={cn(
+                        "transition-transform duration-100",
+                        !collapsed && "rotate-90",
+                      )}
+                    />
+                  </Button>
+                )}
               </div>
             );
           }
@@ -363,10 +361,10 @@ export function TagTreeView({
 
                   <span
                     className={cn(
-                      "ml-0.5 min-w-0 flex-1 truncate text-[var(--sat-text-primary)]",
-                      collapsible || (pinned && row.includeDescendants)
-                        ? "sat-type-title font-medium"
-                        : "sat-type-body",
+                      "ml-0.5 min-w-0 flex-1 truncate sat-type-body",
+                      collapsible && !pinned
+                        ? "text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]"
+                        : "text-[var(--sat-text-primary)]",
                     )}
                     style={{ color }}
                   >
