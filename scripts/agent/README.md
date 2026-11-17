@@ -68,6 +68,8 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 
 `scenarios/context-menu-shot.ts` is the shape to copy: open the surface with a tool
 (`context_menu_open`), assert the rows, capture, then close it again.
+`scenarios/tag-search-shot.ts` does the same for the search modal and asserts it
+rendered rows instead of the error state (`--query "tag:mainframe/jcl"`).
 
 
 ## Tools
