@@ -20,7 +20,11 @@ beforeAll(() => {
   });
 });
 
-const tag = (tag: string, count: number): TagEntry => ({ tag, count });
+const tag = (tag: string, count: number, recursive = count): TagEntry => ({
+  tag,
+  count,
+  recursive,
+});
 
 describe("TagsView", () => {
   beforeEach(() => {

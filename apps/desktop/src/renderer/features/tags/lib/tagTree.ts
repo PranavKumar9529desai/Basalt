@@ -1,4 +1,3 @@
-import { basename, dirname } from "@workspace/ui";
 import type { TagEntry } from "../types";
 
 export type TagTreeSortOrder =
@@ -22,6 +21,11 @@ export interface FlatTagRow {
   collapsed: boolean;
 }
 
+/**
+ * Arrange canonical tag keys into a tree. The backend already emits a row for
+ * every ancestor with its distinct-note count, so a missing ancestor (older
+ * payloads) falls back to summing children for display only.
+ */
 export function buildTagTree(
   tags: TagEntry[],
   sortOrder: TagTreeSortOrder = "count-desc",
@@ -34,32 +38,36 @@ export function buildTagTree(
   };
   const roots = new Map<string, TagNode>();
   const byPath = new Map<string, TagNode>();
-  const getOrCreate = (full: string, leaf: string): TagNode => {
+  const getOrCreate = (full: string): TagNode => {
     const hit = byPath.get(full);
     if (hit) return hit;
+    const parts = full.split("/");
+    const leaf = parts[parts.length - 1];
     const node: TagNode = { full, leaf, count: 0, entry: null, children: [] };
     byPath.set(full, node);
-    const parentPath = dirname(full);
-    if (!parentPath) {
+    if (parts.length === 1) {
       roots.set(full, node);
     } else {
-      const parent = getOrCreate(parentPath, basename(parentPath));
-      if (!parent.children.some((child) => child.full === node.full)) {
-        parent.children.push(node);
-      }
+      const parent = getOrCreate(parts.slice(0, -1).join("/"));
+      parent.children.push(node);
     }
     return node;
   };
   for (const entry of tags) {
-    const node = getOrCreate(entry.tag, basename(entry.tag));
+    const node = getOrCreate(entry.tag);
     node.entry = entry;
+    node.count = entry.recursive;
   }
   const aggregate = (node: TagNode): number => {
-    let total = node.entry?.count ?? 0;
-    for (const child of node.children) total += aggregate(child);
-    node.count = total;
+    if (node.entry) {
+      node.count = node.entry.recursive;
+    } else {
+      let total = 0;
+      for (const child of node.children) total += aggregate(child);
+      node.count = total;
+    }
     node.children.sort(compare);
-    return total;
+    return node.count;
   };
   const out = [...roots.values()];
   for (const root of out) aggregate(root);
