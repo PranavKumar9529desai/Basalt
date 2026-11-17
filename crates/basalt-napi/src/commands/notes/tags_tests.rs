@@ -136,3 +136,18 @@ fn rename_with_vault_relative_path_keys() {
         .clone();
     assert!(tags.contains(&basalt_types::CompactString::from("new")));
 }
+
+#[test]
+fn deleting_the_only_frontmatter_tag_leaves_a_valid_empty_list() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(
+        root,
+        &[("a.md", "---\ntags:\n  - gone\n---\nbody\n")],
+    );
+
+    let n = tag_rename_impl("gone", "", &state).unwrap();
+    assert_eq!(n, 1);
+    let written = fs::read_to_string(root.join("a.md")).unwrap();
+    assert_eq!(written, "---\ntags: []\n---\nbody\n");
+}

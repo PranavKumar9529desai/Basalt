@@ -42,7 +42,7 @@ describe("TagsView", () => {
 
     expect(await screen.findByText("#ideas")).toBeInTheDocument();
     expect(screen.getByText("project")).toBeInTheDocument();
-    expect(screen.getByText("2026")).toBeInTheDocument();
+    expect(screen.getByText("#2026")).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("get_tag_counts");
   });
 
@@ -83,13 +83,13 @@ describe("TagsView", () => {
     expect(treeItems[0]).toHaveTextContent("#alpha");
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
-    expect(screen.queryByText("array")).not.toBeInTheDocument();
+    expect(screen.queryByText("#array")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
-    expect(screen.getByText("array")).toBeInTheDocument();
+    expect(screen.getByText("#array")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide nested tags" }));
     expect(screen.getByText("#dsa/array")).toBeInTheDocument();
-    expect(screen.queryByText("array", { selector: "span.truncate" })).not.toBeInTheDocument();
+    expect(screen.queryByText("#array", { selector: "span.truncate" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Search tags" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Search tags" }), {
@@ -109,14 +109,14 @@ describe("TagsView", () => {
     // Parent shows the segment with the summed count 8 + 10 = 18.
     expect(await screen.findByText("dsa")).toBeInTheDocument();
     expect(screen.getByText("18")).toBeInTheDocument();
-    // Children show leaf segments only.
-    expect(screen.getByText("array")).toBeInTheDocument();
-    expect(screen.getByText("stack")).toBeInTheDocument();
+    // Children read as tags (#leaf).
+    expect(screen.getByText("#array")).toBeInTheDocument();
+    expect(screen.getByText("#stack")).toBeInTheDocument();
 
     // Collapsing the parent hides the children.
     fireEvent.click(screen.getByLabelText("Collapse dsa"));
-    expect(screen.queryByText("array")).not.toBeInTheDocument();
-    expect(screen.queryByText("stack")).not.toBeInTheDocument();
+    expect(screen.queryByText("#array")).not.toBeInTheDocument();
+    expect(screen.queryByText("#stack")).not.toBeInTheDocument();
   });
 
   it("opens search with the full tag path when a nested leaf is clicked", async () => {
@@ -124,7 +124,7 @@ describe("TagsView", () => {
     const onOpenTag = vi.fn();
     render(<TagsView onOpenTag={onOpenTag} />);
 
-    fireEvent.click(await screen.findByText("array", { selector: "span.truncate" }));
+    fireEvent.click(await screen.findByText("#array", { selector: "span.truncate" }));
     expect(onOpenTag).toHaveBeenCalledWith("dsa/array");
   });
 

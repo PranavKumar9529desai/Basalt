@@ -8,6 +8,7 @@ import {
   IconFold,
   IconFoldDown,
   IconListTree,
+  IconPin,
   IconSearch,
   IconTag,
   IconX,
@@ -332,6 +333,10 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
               const row = rows[vItem.index];
               const { node, depth, collapsible, collapsed: isCollapsed } = row;
               const isRenaming = renamingTag === node.full;
+              const record = records[node.full];
+              const color = record?.color ?? undefined;
+              const pinned = record?.pinned === true;
+              const isLeaf = node.children.length === 0;
               return (
                 <div
                   key={node.full}
@@ -416,23 +421,30 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                               />
                             </Button>
                           ) : (
-                            <span className="flex size-4 shrink-0 items-center justify-center text-[var(--sat-text-muted)]">
+                            <span
+                              className="flex size-4 shrink-0 items-center justify-center"
+                              style={{ color: color ?? "var(--sat-text-muted)" }}
+                            >
                               <IconTag size={12} stroke={1.75} />
                             </span>
                           )}
-                          {/* Parent rows show the plain segment; leaves show
-                              #path at root or the leaf segment when nested
-                              (Obsidian `.tag-pane-tag-parent` rule). */}
+                          {/* Parent rows read as groups (plain segment); leaves
+                              read as tags (#leaf) and take the record color. */}
                           <span
                             className="truncate"
-                            style={{ color: records[node.full]?.color ?? undefined }}
+                            style={{
+                              color: color ?? (isLeaf ? "var(--sat-accent-primary)" : undefined),
+                            }}
                           >
-                            {node.children.length > 0
-                              ? node.leaf
-                              : depth > 0
-                                ? node.leaf
-                                : `#${node.full}`}
+                            {isLeaf ? `#${node.leaf}` : node.leaf}
                           </span>
+                          {pinned && (
+                            <IconPin
+                              size={11}
+                              className="shrink-0 text-[var(--sat-text-muted)]"
+                              aria-label="Pinned tag"
+                            />
+                          )}
                           <span className="ml-auto shrink-0 pl-2 sat-type-label tabular-nums text-[var(--sat-text-muted)]">
                             {node.count}
                           </span>

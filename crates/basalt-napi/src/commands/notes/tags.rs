@@ -274,9 +274,15 @@ fn rewrite_frontmatter_tags(lines: &[String], tag: &str, replacement: &str) -> V
         }
 
         let mut result = lines[..i].iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        result.push(format!("{key_indent}tags:"));
-        for e in out_entries {
-            result.push(format!("{key_indent}  - {e}"));
+        if out_entries.is_empty() {
+            // A bare `tags:` key is invalid YAML for the indexer (ADR-107), so
+            // emptying a list must leave a valid empty sequence.
+            result.push(format!("{key_indent}tags: []"));
+        } else {
+            result.push(format!("{key_indent}tags:"));
+            for e in out_entries {
+                result.push(format!("{key_indent}  - {e}"));
+            }
         }
         result.extend(lines[block_end..].iter().map(|s| s.to_string()));
         return result;
