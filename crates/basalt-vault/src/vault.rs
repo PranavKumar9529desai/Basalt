@@ -6,11 +6,33 @@ use basalt_graph::StringArena;
 use basalt_parser::extract_metadata_with_frontmatter;
 use basalt_types::{
     decode_frontmatter_pairs, encode_typed_pairs, validate_blob, FileMetadata, FrontmatterBlob,
-    FrontmatterPool, TagKey, TypedValue,
+    FrontmatterPool, TagKey, TypedValue, VaultChange, VaultChangeKind,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
+
+/// Injected post-commit notification sink. `Vault` stays host-free: the
+/// session installs a closure that enqueues the change for the host publisher.
+#[derive(Clone, Default)]
+pub struct ChangeSink(Option<Arc<dyn Fn(VaultChange) + Send + Sync>>);
+
+impl std::fmt::Debug for ChangeSink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChangeSink")
+            .field("installed", &self.0.is_some())
+            .finish()
+    }
+}
+
+impl ChangeSink {
+    fn emit(&self, change: VaultChange) {
+        if let Some(sink) = &self.0 {
+            sink(change);
+        }
+    }
+}
 
 /// Revisions of vault data used by the tree projection and graph snapshot
 /// caches (ADR-107). `note_revision` covers the inputs of the tree payload
@@ -48,7 +70,7 @@ pub struct Vault {
     #[serde(skip)]
     link_revision: u64,
     #[serde(skip)]
-    journal: crate::journal::ChangeJournal,
+    change_sink: ChangeSink,
     #[serde(default)]
     pub(crate) frontmatter_pool: FrontmatterPool,
     #[serde(default)]
@@ -59,6 +81,9 @@ pub struct Vault {
     /// cannot disagree with the notes after a restore.
     #[serde(skip)]
     tag_index: crate::tag_index::TagIndex,
+    /// New path -> old path for the next `add_note_metadata` in a rename/move.
+    #[serde(skip)]
+    pending_replacements: HashMap<String, String>,
 }
 
 impl Vault {
@@ -72,24 +97,27 @@ impl Vault {
             timestamps: HashMap::new(),
             structure_revision: 0,
             link_revision: 0,
-            journal: crate::journal::ChangeJournal::default(),
+            change_sink: ChangeSink::default(),
             tag_index: crate::tag_index::TagIndex::default(),
+            pending_replacements: HashMap::new(),
         }
     }
 
-    /// Start recording invalidation families for a live session.
-    pub fn enable_journal(&mut self) {
-        self.journal.enable();
+    /// Pair a pending new note path with the path it replaced. The next
+    /// `add_note_metadata` for `new_path` emits `old_path` in its change.
+    pub fn replace_path(&mut self, old_path: &str, new_path: &str) {
+        self.pending_replacements
+            .insert(new_path.to_string(), old_path.to_string());
     }
 
-    pub fn disable_journal(&mut self) {
-        self.journal.disable();
+    /// Install the one post-commit notification sink for a live session.
+    pub fn set_change_sink(&mut self, sink: Arc<dyn Fn(VaultChange) + Send + Sync>) {
+        self.change_sink = ChangeSink(Some(sink));
     }
 
-    /// Take the pending invalidation batch (host emission happens outside this
-    /// crate; `basalt-vault` stays host-free).
-    pub fn take_change_batch(&mut self) -> Option<crate::journal::ChangeBatch> {
-        self.journal.take()
+    /// Clear the sink (tests, detached vaults).
+    pub fn clear_change_sink(&mut self) {
+        self.change_sink = ChangeSink::default();
     }
 
     /// Defer tag pruning to the end of a batch (ADR-107 step 3). Bulk loaders
@@ -104,15 +132,34 @@ impl Vault {
         self.link_revision = self.link_revision.wrapping_add(1);
     }
 
-    /// Record an attachment add/update and its invalidation family.
+    /// Record an attachment add/update through the change sink.
     pub fn upsert_asset(&mut self, info: basalt_types::AssetInfo) {
+        let path = info.path.clone();
         self.asset_index.upsert(info);
-        self.journal.record(crate::journal::FamilyMask::ASSETS, "");
+        self.change_sink.emit(VaultChange {
+            path,
+            old_path: None,
+            kind: VaultChangeKind::Modified,
+            mtime: None,
+            tags_changed: false,
+            links_changed: false,
+            assets_changed: true,
+            structural: false,
+        });
     }
 
     pub fn remove_asset(&mut self, path: &str) {
         self.asset_index.remove(path);
-        self.journal.record(crate::journal::FamilyMask::ASSETS, "");
+        self.change_sink.emit(VaultChange {
+            path: path.to_string(),
+            old_path: None,
+            kind: VaultChangeKind::Removed,
+            mtime: None,
+            tags_changed: false,
+            links_changed: false,
+            assets_changed: true,
+            structural: false,
+        });
     }
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
@@ -125,9 +172,10 @@ impl Vault {
         let id = self.arena.get_id(path);
         let previous = id.and_then(|id| self.metadata.get(&id));
         let existed = previous.is_some();
-        let links_changed = previous.is_none_or(|old| {
-            old.links != meta.links || old.embeds != meta.embeds || old.tags != meta.tags
-        });
+        let tags_changed = previous.is_none_or(|old| old.tags != meta.tags);
+        let links_changed =
+            previous.is_none_or(|old| old.links != meta.links || old.embeds != meta.embeds);
+        let assets_changed = previous.is_none_or(|old| old.embeds != meta.embeds);
         let structure_changed = previous.is_none_or(|old| old.leaf_kind != meta.leaf_kind);
         let previous_tags = previous
             .map(|old| crate::tag_index::tag_keys(&old.tags))
@@ -137,15 +185,28 @@ impl Vault {
         self.metadata.insert(id, meta);
         self.tag_index.remove_note(&previous_tags, id);
         self.tag_index.add_note(&tags, id);
-        if links_changed || !existed {
-            self.link_revision = self.link_revision.wrapping_add(1);
-            self.journal.record(crate::journal::FamilyMask::TAGS, path);
-            self.journal.record(crate::journal::FamilyMask::LINKS, path);
-        }
         if structure_changed {
             self.structure_revision = self.structure_revision.wrapping_add(1);
-            self.journal.record(crate::journal::FamilyMask::TREE, path);
         }
+        if tags_changed || links_changed || !existed {
+            self.link_revision = self.link_revision.wrapping_add(1);
+        }
+        let old_path = self.pending_replacements.remove(path);
+        let structural = structure_changed || old_path.is_some();
+        self.change_sink.emit(VaultChange {
+            path: path.to_string(),
+            old_path,
+            kind: if existed {
+                VaultChangeKind::Modified
+            } else {
+                VaultChangeKind::Created
+            },
+            mtime: None,
+            tags_changed,
+            links_changed,
+            assets_changed,
+            structural,
+        });
     }
 
     /// Replay asset relationships from the persisted note metadata.
@@ -161,7 +222,16 @@ impl Vault {
             .filter_map(|(&id, meta)| self.arena.get_string(id).map(|path| (path.as_str(), meta)))
             .collect();
         self.asset_index.rebuild_relationships(&notes);
-        self.journal.record(crate::journal::FamilyMask::ASSETS, "");
+        self.change_sink.emit(VaultChange {
+            path: String::new(),
+            old_path: None,
+            kind: VaultChangeKind::Metadata,
+            mtime: None,
+            tags_changed: false,
+            links_changed: false,
+            assets_changed: true,
+            structural: false,
+        });
     }
 
     pub fn add_note(&mut self, path: &str, content: &str) {
@@ -205,9 +275,16 @@ impl Vault {
         }
         self.structure_revision = self.structure_revision.wrapping_add(1);
         self.link_revision = self.link_revision.wrapping_add(1);
-        self.journal.record(crate::journal::FamilyMask::TREE, path);
-        self.journal.record(crate::journal::FamilyMask::TAGS, path);
-        self.journal.record(crate::journal::FamilyMask::LINKS, path);
+        self.change_sink.emit(VaultChange {
+            path: path.to_string(),
+            old_path: None,
+            kind: VaultChangeKind::Removed,
+            mtime: None,
+            tags_changed: true,
+            links_changed: true,
+            assets_changed: true,
+            structural: true,
+        });
     }
 
     pub fn get_timestamps(&self, path: &str) -> Option<(Option<u64>, Option<u64>)> {
@@ -221,7 +298,16 @@ impl Vault {
         let changed = self.timestamps.insert(id, (mtime, ctime)) != Some((mtime, ctime));
         if changed {
             self.structure_revision = self.structure_revision.wrapping_add(1);
-            self.journal.record(crate::journal::FamilyMask::TREE, path);
+            self.change_sink.emit(VaultChange {
+                path: path.to_string(),
+                old_path: None,
+                kind: VaultChangeKind::Metadata,
+                mtime,
+                tags_changed: false,
+                links_changed: false,
+                assets_changed: false,
+                structural: false,
+            });
         }
     }
 
@@ -280,7 +366,16 @@ impl Vault {
     pub fn prune_orphan_tags(&mut self) {
         self.graph.prune_orphan_tags();
         self.link_revision = self.link_revision.wrapping_add(1);
-        self.journal.record(crate::journal::FamilyMask::TAGS, "");
+        self.change_sink.emit(VaultChange {
+            path: String::new(),
+            old_path: None,
+            kind: VaultChangeKind::Metadata,
+            mtime: None,
+            tags_changed: true,
+            links_changed: false,
+            assets_changed: false,
+            structural: false,
+        });
     }
 
     /// All cached document paths — the real files parsed into the graph.
@@ -449,19 +544,68 @@ mod tests {
     }
 
     #[test]
-    fn journal_records_families_only_when_enabled() {
-        let mut vault = Vault::new();
-        vault.add_note("a.md", "#one [[b]]");
-        assert!(vault.take_change_batch().is_none());
+    fn change_sink_reports_each_mutation() {
+        use std::sync::{Arc, Mutex};
 
-        vault.enable_journal();
+        let mut vault = Vault::new();
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&changes);
+        vault.set_change_sink(Arc::new(move |change| {
+            sink.lock().unwrap().push(change);
+        }));
+
+        vault.add_note("a.md", "#one [[b]]");
         vault.add_note("a.md", "#two [[b]]");
-        let batch = vault.take_change_batch().expect("journal records the edit");
-        assert_eq!(batch.paths, vec!["a.md".to_string()]);
-        let families: Vec<_> = batch.families.families().collect();
-        assert!(families.contains(&crate::journal::DataFamily::Tags));
-        assert!(families.contains(&crate::journal::DataFamily::Links));
-        assert!(vault.take_change_batch().is_none());
+        vault.remove_note("a.md");
+
+        let changes = changes.lock().unwrap();
+        assert_eq!(changes.len(), 3, "create, edit, remove each notify once");
+        assert_eq!(changes[0].kind, basalt_types::VaultChangeKind::Created);
+        assert_eq!(changes[1].kind, basalt_types::VaultChangeKind::Modified);
+        assert_eq!(changes[2].kind, basalt_types::VaultChangeKind::Removed);
+        assert_eq!(changes[0].path, "a.md");
+    }
+
+    #[test]
+    fn replacement_reports_the_old_path() {
+        use std::sync::{Arc, Mutex};
+
+        let mut vault = Vault::new();
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&changes);
+        vault.set_change_sink(Arc::new(move |change| {
+            sink.lock().unwrap().push(change);
+        }));
+
+        vault.replace_path("old.md", "folder/new.md");
+        vault.add_note("folder/new.md", "body");
+
+        let changes = changes.lock().unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].old_path.as_deref(), Some("old.md"));
+        assert!(changes[0].structural);
+    }
+
+    #[test]
+    fn prose_change_has_no_derived_flags() {
+        use std::sync::{Arc, Mutex};
+
+        let mut vault = Vault::new();
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&changes);
+        vault.set_change_sink(Arc::new(move |change| {
+            sink.lock().unwrap().push(change);
+        }));
+
+        vault.add_note("a.md", "#topic\nfirst");
+        vault.add_note("a.md", "#topic\nsecond");
+
+        let changes = changes.lock().unwrap();
+        assert_eq!(changes.len(), 2);
+        assert!(!changes[1].tags_changed);
+        assert!(!changes[1].links_changed);
+        assert!(!changes[1].assets_changed);
+        assert!(!changes[1].structural);
     }
 
     #[test]

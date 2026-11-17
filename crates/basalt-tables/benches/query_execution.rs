@@ -64,7 +64,6 @@ const AGGREGATION_QUERIES: &[(&str, &str)] = &[
     ),
 ];
 
-
 fn populate_vault_with_dates(size: usize) -> Vault {
     let mut vault = Vault::new();
     for i in 0..size {
@@ -82,8 +81,14 @@ fn populate_vault_with_dates(size: usize) -> Vault {
 }
 
 const DATE_SORT_QUERIES: &[(&str, &str)] = &[
-    ("sort_date_asc", "TABLE file.name, due SORT due ASC LIMIT 20"),
-    ("sort_date_desc", "TABLE file.name, due SORT due DESC LIMIT 20"),
+    (
+        "sort_date_asc",
+        "TABLE file.name, due SORT due ASC LIMIT 20",
+    ),
+    (
+        "sort_date_desc",
+        "TABLE file.name, due SORT due DESC LIMIT 20",
+    ),
 ];
 
 fn bench_date_sort(c: &mut Criterion) {
@@ -124,5 +129,10 @@ fn bench_aggregation(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench_table_query, bench_aggregation, bench_date_sort);
+criterion_group!(
+    benches,
+    bench_table_query,
+    bench_aggregation,
+    bench_date_sort
+);
 criterion_main!(benches);

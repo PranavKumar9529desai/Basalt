@@ -1,5 +1,4 @@
 pub mod args;
-pub mod router;
 pub mod assets;
 pub mod bookmarks;
 pub mod boot;
@@ -22,6 +21,7 @@ pub mod paste;
 pub mod plugins;
 pub mod query;
 pub mod recovery;
+pub mod router;
 pub mod search;
 pub mod settings;
 pub mod tasks;
@@ -43,8 +43,7 @@ pub use notes::{
     rename_note, set_tag_record, tag_delete, tag_rename, undo_tag_rename,
 };
 pub use onboarding::{
-    apply_obsidian_import, dismiss_obsidian_import, plan_obsidian_import,
-    revert_obsidian_import,
+    apply_obsidian_import, dismiss_obsidian_import, plan_obsidian_import, revert_obsidian_import,
 };
 pub use paste::{materialize_paste_assets, MaterializeAsset, MaterializedAsset};
 pub use plugins::{
@@ -61,10 +60,10 @@ pub use assets::{
 pub use calendar::calendar_activity;
 pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};
 pub use dailies::open_daily_note;
-pub use entry::{classify_entry, open_in_system};
 pub use drawing::{
     create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
 };
+pub use entry::{classify_entry, open_in_system};
 pub use event_calendar::{
     create_untitled_calendar, parse_calendar_content, read_calendar, save_calendar,
 };
@@ -75,6 +74,7 @@ pub use recovery::{
     get_deleted_file, list_all_deleted_file_paths, list_deleted_files, purge_expired_deleted_files,
     restore_deleted_file,
 };
+pub use router::{cached_binary, route_invoke, route_invoke_binary};
 pub use search::{search_content, search_files};
 pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
@@ -89,4 +89,3 @@ pub use workspace::{
     list_named_workspaces, load_named_workspace, save_file_memento, save_named_workspace,
     save_workspace_snapshot, save_workspace_snapshot_with_durability,
 };
-pub use router::{cached_binary, route_invoke, route_invoke_binary};

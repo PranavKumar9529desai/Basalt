@@ -1,7 +1,8 @@
 import { commandService } from "@workspace/commands";
 import { Button } from "@workspace/ui/components/ui/button";
 import { usePluginsStore } from "../features/plugins";
-import { useActiveNoteStore } from "../features/editor";
+import { useEditorStatusStore } from "../features/editor";
+import { useActiveNote } from "../shared/hooks/useActiveNote";
 
 /**
  * StatusBar — Obsidian-style floating status pill (ADR-048).
@@ -15,9 +16,9 @@ import { useActiveNoteStore } from "../features/editor";
 export function StatusBar() {
   const statusBarMap = usePluginsStore((s) => s.statusBarItems);
   const statusBarItems = Object.values(statusBarMap);
-  const activeNote = useActiveNoteStore((s) => s.activeNote);
-  const docStats = useActiveNoteStore((s) => s.docStats);
-  const selectionStats = useActiveNoteStore((s) => s.selectionStats);
+  const activeNote = useActiveNote();
+  const docStats = useEditorStatusStore((s) => s.docStats);
+  const selectionStats = useEditorStatusStore((s) => s.selectionStats);
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 

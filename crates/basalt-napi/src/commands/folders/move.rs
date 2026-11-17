@@ -158,6 +158,7 @@ pub fn move_paths(
         for (source_str, destination_str, content) in &file_ops {
             vault.remove_note(source_str);
             if let Some(c) = content {
+                vault.replace_path(source_str, destination_str);
                 vault.add_note(destination_str, c);
             }
         }

@@ -1,6 +1,4 @@
-import { RunOnceScheduler } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import type { FlatTreeNode } from "../types";
 import { sortFlatTree, type FileSortOrder } from "../lib/sortTree";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
@@ -46,11 +44,8 @@ export interface UseVaultTreeReturn {
   /** Collapse all folders in the tree. */
   collapseAll: () => void;
 
-  /** Current active sort order. */
+  /** Current active sort order, owned by settings. */
   sortOrder: FileSortOrder;
-
-  /** Change the sort order. */
-  setSortOrder: (order: FileSortOrder) => void;
   /** Update the raw tree nodes (e.g. streaming seed hydration). */
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
 }
@@ -74,19 +69,7 @@ export function useVaultTree(
    *  Other consumers must not seed, or their defaults overwrite it on mount. */
   initialSortOrder?: FileSortOrder,
 ): UseVaultTreeReturn {
-  const sortOrder = useVaultTreeStore((s) => s.sortOrder);
-  const setSortOrder = useVaultTreeStore((s) => s.setSortOrder);
-
-  // Seed the store once from the caller's persisted preference. The store is
-  // the single owner afterwards, so no provider has to hold this.
-  const didSeedSortRef = useRef(false);
-  useLayoutEffect(() => {
-    if (didSeedSortRef.current) return;
-    didSeedSortRef.current = true;
-    if (initialSortOrder && initialSortOrder !== sortOrder) {
-      setSortOrder(initialSortOrder);
-    }
-  }, [initialSortOrder, setSortOrder, sortOrder]);
+  const sortOrder = initialSortOrder ?? "name-asc";
 
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
   const openFolders = useVaultTreeStore((s) => s.openFolders);
@@ -146,28 +129,6 @@ export function useVaultTree(
     await refreshVaultTree();
   }, []);
 
-  // ADR-107: the host reports the `tree` family stale for app and external
-  // writes alike. Debounced so a burst of saves costs one tree re-derive.
-  let services: ReturnType<typeof useViewServices> | null = null;
-  try {
-    services = useViewServices();
-  } catch {
-    // Trees rendered outside a services provider (tests) keep manual refresh.
-  }
-  useEffect(() => {
-    if (!services?.onVaultDataChanged) return;
-    const scheduler = new RunOnceScheduler(() => {
-      void refreshVaultTree();
-    }, 200);
-    const unsubscribe = services.onVaultDataChanged((families) => {
-      if (families.includes("tree")) scheduler.schedule();
-    });
-    return () => {
-      unsubscribe();
-      scheduler.dispose();
-    };
-  }, [services]);
-
   return {
     treeNodes: sortedTreeNodes,
     setTreeNodes,
@@ -179,6 +140,5 @@ export function useVaultTree(
     expandAll,
     collapseAll,
     sortOrder,
-    setSortOrder,
   };
 }

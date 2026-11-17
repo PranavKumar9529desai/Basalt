@@ -36,7 +36,11 @@ const SKIP_DIRS = new Set([
   "target",
   ".git",
 ]);
-const GENERATED = [/\.gen\.ts$/, /\.generated\.ts$/];
+const GENERATED = [
+  /\.gen\.ts$/,
+  /\.generated\.ts$/,
+  /packages\/platform\/src\/generated\//,
+];
 
 /** Vocabulary that turns a comment into an instruction for *other* code. */
 const NORMATIVE =
@@ -85,7 +89,16 @@ function scan() {
         if (MARKED_SHORTCUT.test(line)) continue;
         if (NORMATIVE.test(line)) count += 1;
       }
-      if (count > 0) counts[path.posix.join(relativeRoot, path.relative(path.join(root, relativeRoot), file).split(path.sep).join("/"))] = count;
+      if (count > 0)
+        counts[
+          path.posix.join(
+            relativeRoot,
+            path
+              .relative(path.join(root, relativeRoot), file)
+              .split(path.sep)
+              .join("/"),
+          )
+        ] = count;
     }
   }
   return counts;
@@ -99,7 +112,9 @@ if (process.argv.includes("--update")) {
     Object.entries(current).sort(([a], [b]) => a.localeCompare(b)),
   );
   writeFileSync(BASELINE, `${JSON.stringify(sorted, null, 2)}\n`);
-  console.log(`check-comment-norms: ledger written, ${total} normative lines in ${Object.keys(sorted).length} files`);
+  console.log(
+    `check-comment-norms: ledger written, ${total} normative lines in ${Object.keys(sorted).length} files`,
+  );
   process.exit(0);
 }
 

@@ -15,7 +15,6 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
     onTabStructureChanged: () => () => {},
     persistGraphState: () => {},
     getGraphState: () => undefined,
-    activeNote: null,
     vaultPath: null,
     openPinned: () => "",
     renameNote: vi

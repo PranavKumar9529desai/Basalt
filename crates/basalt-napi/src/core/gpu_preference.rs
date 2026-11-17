@@ -33,11 +33,18 @@ pub fn write_mirror(value: Option<&Value>) {
     let Some(dir) = host_user_data_dir() else {
         return;
     };
-    let mode = if is_discrete(value) { "discrete" } else { "auto" };
+    let mode = if is_discrete(value) {
+        "discrete"
+    } else {
+        "auto"
+    };
     let body = format!("{{\"mode\":\"{mode}\"}}\n");
     let path = dir.join("gpu-preference.json");
     if let Err(err) = std::fs::write(&path, body) {
-        eprintln!("[gpu] could not mirror preference to {}: {err}", path.display());
+        eprintln!(
+            "[gpu] could not mirror preference to {}: {err}",
+            path.display()
+        );
     }
 }
 

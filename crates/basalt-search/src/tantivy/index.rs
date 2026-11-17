@@ -297,7 +297,11 @@ fn body_has_task(body: &str) -> bool {
                 let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
                 let after = trimmed.get(digits..)?;
                 (digits > 0)
-                    .then(|| after.strip_prefix(". ").or_else(|| after.strip_prefix(") ")))
+                    .then(|| {
+                        after
+                            .strip_prefix(". ")
+                            .or_else(|| after.strip_prefix(") "))
+                    })
                     .flatten()
             });
         rest.is_some_and(|value| {

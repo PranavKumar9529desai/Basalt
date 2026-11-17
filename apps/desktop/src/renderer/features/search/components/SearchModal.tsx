@@ -6,7 +6,6 @@ import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { previewRegistry, viewRegistry } from "@workspace/views";
-
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
@@ -16,7 +15,6 @@ import type {
   FileMatch,
   PreviewDeps,
 } from "../types";
-
 /** Centered placeholder for an empty pane. */
 function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
   return (

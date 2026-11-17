@@ -20,7 +20,14 @@ export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
 export type { CreateNoteResult } from "./types";
 export { useVaultMutations } from "./hooks/useVaultMutations";
 export { useVaultTree } from "./hooks/useVaultTree";
-export {  useVaultUiStore } from "./store/vaultUi";
+export {
+  useVaultWorkspace,
+  getVaultWorkspace,
+  installVaultWorkspace,
+  clearVaultWorkspace,
+  subscribeVaultWorkspace,
+  type VaultWorkspacePort,
+} from "./lib/workspacePort";
 export { useVaultNode } from "./hooks/useVaultNode";
 export { useVaultSwitcher } from "./hooks/useVaultSwitcher";
 export { findVaultNode } from "./lib/findNode";

@@ -78,7 +78,6 @@ export const createPersistenceSlice: StateCreator<
       viewMode: tab.viewMode,
       isPinned: tab.isPinned,
       isPreview: tab.isPreview,
-      isDirty: tab.isDirty,
       createdAt: tab.createdAt,
       lastAccessedAt: tab.lastAccessedAt,
       history: tab.history,
@@ -149,6 +148,10 @@ export const createPersistenceSlice: StateCreator<
           tab.id,
           {
             ...tab,
+            // Dirty state lives in the working-copy registry (ADR-090), not the
+            // workspace snapshot. Old snapshots carried `isDirty`; hydration
+            // starts clean and lets the controller replant the flag.
+            isDirty: false,
             viewType,
             viewMode,
             history,

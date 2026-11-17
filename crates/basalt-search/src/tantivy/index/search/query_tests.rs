@@ -767,9 +767,7 @@ Token gamma_hit is in storage.
             let pattern = TagPattern::parse(operand).expect("valid operand");
             let mut expected: Vec<String> = fixture
                 .iter()
-                .filter(|(_, tag)| {
-                    pattern.matches(&TagKey::parse(tag).expect("valid fixture tag"))
-                })
+                .filter(|(_, tag)| pattern.matches(&TagKey::parse(tag).expect("valid fixture tag")))
                 .map(|(path, _)| path.to_string())
                 .collect();
             expected.sort_unstable();

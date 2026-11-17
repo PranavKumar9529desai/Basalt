@@ -18,58 +18,49 @@ vi.mock("../../features/tabs", () => ({
   getTabByPath: () => null,
 }));
 
-import { useVaultUiStore } from "../../features/vault";
+import {
+  clearVaultWorkspace,
+  getVaultWorkspace,
+} from "../../features/vault";
 import { usePublishVaultUi } from "./workspaceShellHooks";
 
-function Publisher({
-  vaultPath,
-  controller,
-}: {
-  vaultPath: string;
-  controller: object;
-}) {
-  usePublishVaultUi(vaultPath, {
+function Publisher({ controller }: { controller: object }) {
+  usePublishVaultUi({
     controller,
     mutations: { ghostNode: null },
     selection: { selectedIds: new Set<string>() },
-  });
+  } as never);
   return null;
 }
 
 describe("usePublishVaultUi", () => {
   beforeEach(() => {
-    useVaultUiStore.getState().clear();
+    clearVaultWorkspace();
   });
 
   afterEach(() => {
-    useVaultUiStore.getState().clear();
+    clearVaultWorkspace();
     vi.clearAllMocks();
   });
 
   it("clears the published instances when the shell unmounts", () => {
-    const { unmount } = render(
-      <Publisher vaultPath="/vault" controller={fakeController} />,
-    );
-    expect(useVaultUiStore.getState().controller).toBe(fakeController);
+    const { unmount } = render(<Publisher controller={fakeController} />);
+    expect(getVaultWorkspace()?.controller).toBe(fakeController);
 
     unmount();
 
     // A vault switch remounts the shell; a stale controller left behind would
     // point registry views at a disposed vault.
-    expect(useVaultUiStore.getState().controller).toBeNull();
-    expect(useVaultUiStore.getState().vaultPath).toBeNull();
+    expect(getVaultWorkspace()?.controller).toBeUndefined();
   });
 
   it("republishes when the controller instance changes", () => {
     const nextController = { selectNode: vi.fn() };
-    const { rerender } = render(
-      <Publisher vaultPath="/vault" controller={fakeController} />,
-    );
-    expect(useVaultUiStore.getState().controller).toBe(fakeController);
+    const { rerender } = render(<Publisher controller={fakeController} />);
+    expect(getVaultWorkspace()?.controller).toBe(fakeController);
 
-    rerender(<Publisher vaultPath="/vault-a" controller={nextController} />);
+    rerender(<Publisher controller={nextController} />);
 
-    expect(useVaultUiStore.getState().controller).toBe(nextController);
-    expect(useVaultUiStore.getState().vaultPath).toBe("/vault-a");
+    expect(getVaultWorkspace()?.controller).toBe(nextController);
   });
 });

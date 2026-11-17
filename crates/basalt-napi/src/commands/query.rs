@@ -1,6 +1,6 @@
-use std::sync::Arc;
-use basalt_tables::QueryResult;
 use crate::host::State;
+use basalt_tables::QueryResult;
+use std::sync::Arc;
 
 use crate::app_state::AppState;
 use crate::error::AppError;

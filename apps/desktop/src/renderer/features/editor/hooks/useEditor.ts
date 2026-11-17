@@ -9,7 +9,13 @@ import {
 import { useKeybindingService } from "@workspace/keybindings";
 import { useEventListener } from "@workspace/utils";
 import { type ViewProps, useViewServices } from "@workspace/views";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { useLatestRef } from "./useLatestRef";
 import { useNoteIO } from "./useNoteIO";
@@ -33,7 +39,11 @@ import { useTableCursorStore } from "../store";
  */
 export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   const services = useViewServices();
-  const io = useNoteIO(services.getPastePolicy, services.refreshVaultTree);
+  const io = useNoteIO(
+    services.getPastePolicy,
+    services.refreshVaultTree,
+    services.getActiveNote,
+  );
   const keybindingService = useKeybindingService();
 
   const [menuState, setMenuState] = useState<ContextMenuState | null>(null);
@@ -198,9 +208,14 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       }
 
       const active = tabRef.current;
-      if (!active || !batch.paths.has(active.path)) return;
+      if (!active) return;
+      const truncated = batch.truncated === true;
+      if (!truncated && !batch.paths.has(active.path)) return;
+      if (truncated) controller.invalidateDocumentPath(active.path);
 
-      const change = batch.changes.find((c) => c.path === active.path);
+      const change =
+        batch.changes.find((c) => c.path === active.path) ??
+        (truncated ? { path: active.path, kind: "modified" as const } : null);
       if (!change) return;
 
       if (change.kind === "deleted") {

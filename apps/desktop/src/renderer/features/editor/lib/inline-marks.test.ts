@@ -8,7 +8,12 @@ describe("handleTagsInLine", () => {
     const marks = collector.marks;
     handleTagsInLine(0, "#hello world", [], collector);
     expect(marks).toHaveLength(1);
-    expect(marks[0]).toEqual({ from: 0, to: 6, className: "cm-live-tag" });
+    expect(marks[0]).toEqual({
+      from: 0,
+      to: 6,
+      className: "cm-live-tag",
+      attributes: { "data-tag-key": "hello" },
+    });
   });
 
   it("adds nothing for a tag fully inside a code block", () => {
@@ -44,8 +49,18 @@ describe("handleTagsInLine", () => {
     const ranges = [{ from: 7, to: 12 }]; // covers #code
     handleTagsInLine(0, line, ranges, collector);
     expect(marks).toEqual([
-      { from: 0, to: 6, className: "cm-live-tag" },
-      { from: 13, to: 21, className: "cm-live-tag" },
+      {
+        from: 0,
+        to: 6,
+        className: "cm-live-tag",
+        attributes: { "data-tag-key": "valid" },
+      },
+      {
+        from: 13,
+        to: 21,
+        className: "cm-live-tag",
+        attributes: { "data-tag-key": "another" },
+      },
     ]);
   });
 

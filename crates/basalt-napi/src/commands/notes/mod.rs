@@ -1,8 +1,8 @@
 //! Note lifecycle commands: create, rename (with wikilink rewriting), backlinks,
 //! and autocomplete.
 
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;

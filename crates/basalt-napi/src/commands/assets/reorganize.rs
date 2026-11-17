@@ -3,14 +3,14 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Local, TimeZone};
 use crate::host::State;
+use chrono::{DateTime, Local, TimeZone};
 
+use super::save::file_mtime_date;
+use super::{extension_of, vault_relative_path, ReorganizeResult};
 use crate::app_state::AppState;
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
-use super::save::file_mtime_date;
-use super::{extension_of, vault_relative_path, ReorganizeResult};
 use basalt_vault::attachment::{resolve_at, Placement, Request, Settings};
 
 /// Bulk-reorganize all existing attachments according to the active attachment
@@ -20,9 +20,7 @@ use basalt_vault::attachment::{resolve_at, Placement, Request, Settings};
 /// templates. Files already in the correct location are skipped. Moves update
 /// the asset index, and all `![[...]]` embed targets across every note are
 /// rewritten to match.
-pub fn reorganize_assets(
-    state: State<AppState>,
-) -> AppResult<ReorganizeResult> {
+pub fn reorganize_assets(state: State<AppState>) -> AppResult<ReorganizeResult> {
     let settings = state.effective_settings();
     reorganize_assets_impl(state.inner(), &settings)
 }
@@ -152,7 +150,9 @@ fn reorganize_assets_impl(
             .iter()
             .find(|a| a.path == mv.old_path)
             .cloned();
-        let Some(mut updated) = old_info else { continue; };
+        let Some(mut updated) = old_info else {
+            continue;
+        };
         updated.path = mv.new_path.clone();
         updated.file_name = mv
             .new_abs
@@ -161,7 +161,8 @@ fn reorganize_assets_impl(
             .unwrap_or(&updated.file_name)
             .to_string();
         updated.file_type = basalt_vault::asset_index::infer_file_type(&updated.file_name);
-        updated.mime_type = basalt_vault::asset_index::infer_mime_type(&updated.file_name).to_string();
+        updated.mime_type =
+            basalt_vault::asset_index::infer_mime_type(&updated.file_name).to_string();
         files_moved += 1;
         moved_pairs.push((mv.old_path.clone(), mv.new_path.clone()));
         executed.push(ExecutedMove {

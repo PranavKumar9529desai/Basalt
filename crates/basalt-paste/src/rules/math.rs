@@ -70,7 +70,8 @@ pub(crate) fn rewrite_delimiters(text: &str, in_math: &mut bool) -> String {
         if bytes[i] == b'\\' {
             // A delimiter that would fuse with existing `$` math is left alone.
             let guarded = (i > 0 && bytes[i - 1] == b'$') || bytes.get(i + 2) == Some(&b'$');
-            if let Some(replacement) = math_delimiter(bytes.get(i + 1).copied()).filter(|_| !guarded)
+            if let Some(replacement) =
+                math_delimiter(bytes.get(i + 1).copied()).filter(|_| !guarded)
             {
                 let closing = matches!(bytes.get(i + 1), Some(b')') | Some(b']'));
                 out.push_str(replacement);
@@ -121,7 +122,10 @@ mod tests {
 
     #[test]
     fn inline_math_becomes_dollar_math() {
-        assert_eq!(rewrite("Euler: \\(e^{i\\pi} + 1 = 0\\)"), "Euler: $e^{i\\pi} + 1 = 0$");
+        assert_eq!(
+            rewrite("Euler: \\(e^{i\\pi} + 1 = 0\\)"),
+            "Euler: $e^{i\\pi} + 1 = 0$"
+        );
     }
 
     #[test]
@@ -138,7 +142,10 @@ mod tests {
     fn a_literal_bracket_is_never_touched() {
         // The regression this pass exists to prevent: a citation marker is
         // ordinary text, and only the markdown serializer escapes it later.
-        assert_eq!(rewrite("improved[1] and scaled[2][3]."), "improved[1] and scaled[2][3].");
+        assert_eq!(
+            rewrite("improved[1] and scaled[2][3]."),
+            "improved[1] and scaled[2][3]."
+        );
     }
 
     #[test]

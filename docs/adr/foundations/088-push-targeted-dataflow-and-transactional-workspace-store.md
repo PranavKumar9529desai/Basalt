@@ -58,37 +58,47 @@ We adopt a **Push-Targeted Event/Observer Dataflow Model** backed by a **Single 
 ```
 
 ### 1. Complete Elimination of Monolithic `AppContext`
+
 `AppContext` is abolished. It is replaced by:
+
 - **`WorkspaceNavigationContext`**: Houses strictly invariant action callbacks (`openNote`, `revealFolder`, `createNoteFromQuery`). These functions maintain permanent referential stability $\to$ **zero component re-renders**.
 - Subsystem views (`FileExplorerView`, `BacklinksView`, `NoteProperties`) subscribe directly to their isolated feature stores (`useVaultTreeStore`, `useBacklinksStore`, `useActiveNoteStore`) using targeted equality selectors.
 
 ### 2. Unified Normalized Workspace Store with `transact()`
+
 Instead of splitting state across independent stores, state is consolidated in `useWorkspaceStore` with relational slices:
+
 - `layout`: Structural splits and panes.
 - `tabs`: Flat per-tab metadata (`id`, `paneId`, `path`, `viewType`, `isPinned`, `isPreview`).
 - `docs`: Canonical document authority (`isDirty`, `title`, `mtime`).
 - `active`: Current logical focus (`activePaneId`, `activeTabId`, `activePath`).
 
 All composite mutations execute through a transactional mutator:
+
 ```typescript
 useWorkspaceStore.getState().transact((draft) => {
   // Atomic updates across layout, tabs, and active pointers
 });
 ```
+
 This guarantees that Zustand executes a single state transition, notifying all micro-selectors simultaneously without intermediate tearing or null pointer exceptions.
 
 ### 3. Targeted Micro-Selectors for Tab Bars and Leaves
+
 Tab bars and pills subscribe only to their own direct data:
+
 - `WorkspaceTabs`: Subscribes only to `s.layout.panes[paneId].tabIds` and `activeTabId`.
 - `TabPill`: Subscribes only to `s.tabs[tabId]` and `s.docs[tab.path]`.
 - **Typing Isolation:** When typing in Split 1 marks Note A dirty, only `docs[path].isDirty` updates. `TabPill(A)` re-renders. Tab B in Split 1 and all tabs in Split 2 remain completely untouched.
 
 ### 4. Canonical Document Authority & Multi-View Coordination
+
 - Titles and dirty state are keyed by `CanonicalPath`, never by transient tab clone IDs.
 - Renaming a note updates the single canonical `docs[path]` record, automatically reflecting across all open tabs viewing that document.
 - Remote CodeMirror change transactions rebase the sibling controller's undo stack using `changeSet.map(remoteChanges)`, preventing out-of-bounds undo crashes.
 
 ### 5. Two-Tier Persistence Choke-point in Rust (`WorkspaceDb`)
+
 - **Interactive Durability:** During continuous layout adjustments (tab switches, pane creation), snapshot writes use `Durability::Eventual`. Operations commit to OS page cache in $<15\ \mu\text{s}$, completely avoiding NVMe `fsync` stalls on the UI thread.
 - **Shutdown Durability:** On window close (`WindowEvent::CloseRequested`) and app exit, the backend synchronously flushes the live workspace snapshot with `Durability::Immediate`, guaranteeing zero loss on power-off.
 
@@ -106,16 +116,18 @@ Tab bars and pills subscribe only to their own direct data:
 ## Consequences
 
 ### Positive
+
 - **Eliminated Global Cascades:** Switching a tab or typing a character re-renders only the targeted tab pill and editor header.
 - **Tearing-Free State Transitions:** Composite actions update atomically without intermediate `undefined` crashes.
 - **Robust Multi-Pane Editing:** Editing the same document in multiple splits keeps titles, dirty states, and undo stacks perfectly synchronized.
 - **Sub-16ms Hot Paths:** Memory point updates resolve in nanoseconds; disk commits never block the IPC event loop.
 
 ### Negative / Tradeoffs
+
 - Selectors must be written with explicit memoization or shallow comparators to prevent over-subscription.
 
 ## Amendment (ADR-107, 2026-11-16)
 
-Vault-derived reads are not workspace-store state. They flow through
-`useVaultQuery` and family revisions; `useWorkspaceStore` keeps owning layout,
-tabs, and document metadata.
+Vault-derived reads are not workspace-store state. Each family's owner store
+receives batches from `AppEventBridge`; `useWorkspaceStore` keeps owning
+layout, tabs, and document metadata.

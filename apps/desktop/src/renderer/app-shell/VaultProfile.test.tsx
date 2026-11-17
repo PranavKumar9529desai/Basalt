@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useVaultUiStore } from "../features/vault";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { switchVaultOrchestrated } from "../shared/session";
 import { VaultProfile } from "./VaultProfile";
 
@@ -15,6 +14,10 @@ vi.mock("@workspace/platform", () => ({
   ),
 }));
 
+vi.mock("@workspace/views", () => ({
+  useViewServices: () => ({ vaultPath: "/vaults/a" }),
+}));
+
 vi.mock("../shared/session", () => ({
   switchVaultOrchestrated: vi.fn(async () => true),
 }));
@@ -24,10 +27,6 @@ vi.mock("@workspace/commands", () => ({
 }));
 
 describe("VaultProfile", () => {
-  beforeEach(() => {
-    useVaultUiStore.setState({ vaultPath: "/vaults/a" });
-  });
-
   afterEach(cleanup);
 
   it("switches to the vault chosen from the menu", async () => {

@@ -153,7 +153,8 @@ fn test_bullet_text_elements_still_parse() {
 #[test]
 fn test_serialize_obsidian_preserves_opening_comment() {
     let original = "---\nexcalidraw-plugin: parsed\n---\n# Excalidraw Data\n## Text Elements\n\n## Drawing\n%%\n```json\n{\"type\":\"excalidraw\",\"version\":2,\"elements\":[],\"appState\":{},\"files\":{}}\n```\n%%\n";
-    let new_scene = "{\"type\":\"excalidraw\",\"version\":2,\"elements\":[],\"appState\":{},\"files\":{}}";
+    let new_scene =
+        "{\"type\":\"excalidraw\",\"version\":2,\"elements\":[],\"appState\":{},\"files\":{}}";
     let out = serialize_obsidian_markdown(new_scene, original);
     assert!(out.contains("## Drawing\n%%\n```json\n"));
     assert!(out.ends_with("%%\n") || out.ends_with("%%\n\n"));

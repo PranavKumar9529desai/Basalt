@@ -1,5 +1,5 @@
-use basalt_types::{FileResult, SearchContentResult};
 use crate::host::State;
+use basalt_types::{FileResult, SearchContentResult};
 
 use crate::app_state::AppState;
 use crate::error::AppError;
@@ -28,12 +28,11 @@ pub async fn search_content(
         let search = search
             .as_ref()
             .ok_or_else(|| AppError::Search("search index not ready".to_string()))?;
-        Ok(search.search_content_with_options_and_predicate(
-            &query,
-            limit,
-            options,
-            || session_for_thread.content_search.is_superseded(seq),
-        ))
+        Ok(
+            search.search_content_with_options_and_predicate(&query, limit, options, || {
+                session_for_thread.content_search.is_superseded(seq)
+            }),
+        )
     })
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
@@ -66,4 +65,3 @@ pub async fn search_files(
     .await
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
 }
-

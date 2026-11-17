@@ -165,41 +165,44 @@ describe("basalt/no-adhoc-path-parsing", () => {
 describe("basalt/no-direct-vault-reads", () => {
   const rule = plugin.rules["no-direct-vault-reads"];
 
-  const run = (command, source = "") => {
+  const run = (
+    command,
+    source = "",
+    filename = "/home/user/Basalt/apps/desktop/src/renderer/features/vault/components/TagsView.tsx",
+  ) => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/vault/components/TagsView.tsx",
+      filename,
       sourceCode: { getText: () => source },
       report: (diagnostic) => reported.push(diagnostic),
     };
-    rule.create(context).CallExpression({
+    const listeners = rule.create(context);
+    listeners.CallExpression?.({
       callee: { type: "Identifier", name: "invoke" },
       arguments: [{ type: "Literal", value: command }],
     });
     return reported;
   };
 
-  it("reports a direct derived read in a view that did not adopt useVaultQuery", () => {
+  it("reports a direct derived read in a view", () => {
     const reported = run("get_tag_counts", "invoke('get_tag_counts')");
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("useVaultQuery");
+    expect(reported[0].message).toContain("outside its owner");
   });
 
-  it("allows a module that imports and calls useVaultQuery", () => {
+  it("allows the family owner module", () => {
     const reported = run(
       "get_tag_counts",
-      [
-        'import { useVaultQuery } from "@workspace/views";',
-        "useVaultQuery<Tag[]>('tags', 'tags', () => invoke('get_tag_counts'))",
-      ].join("\n"),
+      "invoke('get_tag_counts')",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tags/vaultTagsStore.ts",
     );
     expect(reported).toHaveLength(0);
   });
 
-  it("does not exempt a module that only mentions the hook", () => {
+  it("does not exempt a view that only mentions an owner", () => {
     const reported = run(
       "get_tag_counts",
-      "// TODO: useVaultQuery here one day\ninvoke('get_tag_counts')",
+      "// the owner store calls get_tag_counts\ninvoke('get_tag_counts')",
     );
     expect(reported).toHaveLength(1);
   });

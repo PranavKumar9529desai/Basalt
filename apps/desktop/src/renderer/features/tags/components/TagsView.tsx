@@ -1,18 +1,13 @@
 import { invoke } from "@workspace/platform";
-import {
-  useVaultQuery,
-  useViewServices,
-  type ViewServices,
-} from "@workspace/views";
+import { useViewServices, type ViewServices } from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
-import type { TagEntry } from "../types";
 import {
   buildTagTree,
   flattenTree,
   type TagNode,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
-import { useTagRecordsStore } from "../store";
+import { useVaultTagsStore } from "../vaultTagsStore";
 import { Button } from "@workspace/ui/components/ui/button";
 import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
@@ -27,31 +22,32 @@ import { TagTreeView } from "./TagTreeView";
  * with none), and the toolbar carries undo for the last rename/delete.
  */
 export const TagsView: FC = () => {
-  const query = useVaultQuery<TagEntry[]>("tags", "tag-counts", () =>
-    invoke<TagEntry[]>("get_tag_counts"),
-  );
-  const tags = query.data;
-  const records = useTagRecordsStore((s) => s.records);
-  const setTagColor = useTagRecordsStore((s) => s.setColor);
-  const toggleTagPinned = useTagRecordsStore((s) => s.togglePinned);
+  const tags = useVaultTagsStore((s) => s.counts);
+  const loading = useVaultTagsStore((s) => s.loading);
+  const stale = useVaultTagsStore((s) => s.stale);
+  const loadError = useVaultTagsStore((s) => s.error);
+  const load = useVaultTagsStore((s) => s.load);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  let viewServices: ViewServices | null = null;
-  try {
-    viewServices = useViewServices();
-  } catch {
-    // Unit tests mount the pane without the shell provider.
-  }
+  const records = useVaultTagsStore((s) => s.records);
+  const setTagColor = useVaultTagsStore((s) => s.setColor);
+  const toggleTagPinned = useVaultTagsStore((s) => s.togglePinned);
 
-  const [browse, setBrowse] = useState<{ label: string; notes: string[] } | null>(
-    null,
-  );
+  const viewServices: ViewServices = useViewServices();
+
+  const [browse, setBrowse] = useState<{
+    label: string;
+    notes: string[];
+  } | null>(null);
   const [untaggedCount, setUntaggedCount] = useState(0);
-  const [hygiene, setHygiene] = useState<{ tags: number; singletons: number } | null>(
-    null,
-  );
+  const [hygiene, setHygiene] = useState<{
+    tags: number;
+    singletons: number;
+  } | null>(null);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const shownError = error ?? (query.error ? "Could not load tags." : null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [sortOrder, setSortOrder] = useState<TagTreeSortOrder>("count-desc");
   const [showNested, setShowNested] = useState(true);
@@ -73,7 +69,7 @@ export const TagsView: FC = () => {
   const [isOperating, setIsOperating] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
 
-  const refreshTags = () => query.refetch();
+  const refreshTags = () => void load();
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +104,8 @@ export const TagsView: FC = () => {
     // requires explicit confirmation before merging.
     const clash = tags?.find(
       (entry) =>
-        entry.tag.toLowerCase() === clean.toLowerCase() && entry.tag !== renamingTag,
+        entry.tag.toLowerCase() === clean.toLowerCase() &&
+        entry.tag !== renamingTag,
     );
     if (clash) {
       setClashModal({ source: renamingTag, target: clash.tag });
@@ -230,27 +227,37 @@ export const TagsView: FC = () => {
   const sortedTags = useMemo(() => {
     if (!tags) return [];
     return [...tags].sort((a, b) => {
-      if (sortOrder === "count-desc") return b.recursive - a.recursive || a.tag.localeCompare(b.tag);
-      if (sortOrder === "count-asc") return a.recursive - b.recursive || a.tag.localeCompare(b.tag);
+      if (sortOrder === "count-desc")
+        return b.recursive - a.recursive || a.tag.localeCompare(b.tag);
+      if (sortOrder === "count-asc")
+        return a.recursive - b.recursive || a.tag.localeCompare(b.tag);
       const order = a.tag.localeCompare(b.tag);
       return sortOrder === "name-asc" ? order : -order;
     });
   }, [tags, sortOrder]);
   const roots = useMemo(
     () =>
-      buildTagTree(sortedTags, sortOrder, (key) => records[key]?.pinned === true),
+      buildTagTree(
+        sortedTags,
+        sortOrder,
+        (key) => records[key]?.pinned === true,
+      ),
     [sortedTags, sortOrder, records],
   );
 
   const q = filter.trim().toLowerCase();
   const visibleRoots = useMemo(() => {
     if (!q) return roots;
-    const matches = sortedTags.filter((entry) => entry.tag.toLowerCase().includes(q));
+    const matches = sortedTags.filter((entry) =>
+      entry.tag.toLowerCase().includes(q),
+    );
     return buildTagTree(matches, sortOrder);
   }, [roots, sortedTags, sortOrder, q]);
   const rows = useMemo(() => {
     if (showNested) return flattenTree(visibleRoots, collapsed, q);
-    const matchingTags = sortedTags.filter((entry) => !q || entry.tag.toLowerCase().includes(q));
+    const matchingTags = sortedTags.filter(
+      (entry) => !q || entry.tag.toLowerCase().includes(q),
+    );
     return matchingTags.map((entry) => ({
       node: {
         full: entry.tag,
@@ -291,7 +298,10 @@ export const TagsView: FC = () => {
   }
 
   return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
+    <div
+      className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden"
+      aria-busy={loading || stale}
+    >
       <TagToolbar
         sortOrder={sortOrder}
         onSortChange={setSortOrder}
@@ -299,7 +309,8 @@ export const TagsView: FC = () => {
         onToggleNested={() => setShowNested((value) => !value)}
         expandLabel={expandLabel}
         onToggleExpand={() => {
-          if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
+          if (expandLabel === "Collapse all")
+            setCollapsed(new Set(expandableTags));
           else setCollapsed(new Set());
         }}
         searchOpen={searchOpen}
@@ -321,7 +332,7 @@ export const TagsView: FC = () => {
       <TagTreeView
         rows={rows}
         hasTags={Boolean(tags && tags.length > 0)}
-        shownError={shownError}
+        shownError={error ?? loadError}
         filter={filter}
         sortOrder={sortOrder}
         records={records}
@@ -350,7 +361,9 @@ export const TagsView: FC = () => {
             variant="ghost"
             size="sm"
             onClick={() =>
-              void openBrowse("Untagged", () => invoke<string[]>("get_untagged_notes"))
+              void openBrowse("Untagged", () =>
+                invoke<string[]>("get_untagged_notes"),
+              )
             }
             className="w-full justify-start sat-type-compact text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
           >

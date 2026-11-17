@@ -7,6 +7,7 @@
 Accepted (2026-06-25) — **Implemented & Architecture Unified (2026-09)**
 
 **Extended by:**
+
 - [ADR-025](../ui-layout/025-split-pane-layout-tree.md) (Split Pane Layout Tree — recursive layout and sash resizing)
 - [ADR-030](030-settings-system-architecture.md) (Settings System Architecture — declarative section registry)
 - [ADR-043](../ui-layout/043-obsidian-style-side-dock.md) (Obsidian-Style Side Docks — dock groups, icon strips, view affordances)
@@ -56,15 +57,15 @@ directly.**
 
 All workbench code uses one vocabulary.
 
-| Term          | Meaning                                                                                       | Replaces                         |
-| ------------- | --------------------------------------------------------------------------------------------- | -------------------------------- |
-| **Workspace** | The whole main surface; owns the split pane tree and side docks                               | `WorkspaceView` layout role      |
-| **Ribbon**    | Far-left vertical strip of quick actions (`Ribbon.tsx`)                                       | `ActivityBar` (VS Code term)     |
-| **Side dock** | Left/right collapsible panel hosting dock groups (`SideDock.tsx`, ADR-043)                    | `Sidebar` / `RightSidebar`       |
-| **View**      | A registered component in `viewRegistry` (can be placed in dock, pane, or both)               | ad-hoc "panel"/"sidebar content" |
-| **Pane**      | A split region of the workspace holding a tab group (`LayoutNode`, ADR-025)                   | `TabGroupFrame` / "group"        |
-| **Leaf**      | One tab's content kind, resolved against `viewRegistry` (`tab.viewType` / `ViewRenderContext`)| `PaneContent` switch logic       |
-| **Tab**       | An open item in a pane's tab strip (`TabModel`, `TabsBar`)                                    | ad-hoc tab state                 |
+| Term          | Meaning                                                                                        | Replaces                         |
+| ------------- | ---------------------------------------------------------------------------------------------- | -------------------------------- |
+| **Workspace** | The whole main surface; owns the split pane tree and side docks                                | `WorkspaceView` layout role      |
+| **Ribbon**    | Far-left vertical strip of quick actions (`Ribbon.tsx`)                                        | `ActivityBar` (VS Code term)     |
+| **Side dock** | Left/right collapsible panel hosting dock groups (`SideDock.tsx`, ADR-043)                     | `Sidebar` / `RightSidebar`       |
+| **View**      | A registered component in `viewRegistry` (can be placed in dock, pane, or both)                | ad-hoc "panel"/"sidebar content" |
+| **Pane**      | A split region of the workspace holding a tab group (`LayoutNode`, ADR-025)                    | `TabGroupFrame` / "group"        |
+| **Leaf**      | One tab's content kind, resolved against `viewRegistry` (`tab.viewType` / `ViewRenderContext`) | `PaneContent` switch logic       |
+| **Tab**       | An open item in a pane's tab strip (`TabModel`, `TabsBar`)                                     | ad-hoc tab state                 |
 
 ### Architecture Evolution: Single Unified `viewRegistry`
 
@@ -84,7 +85,7 @@ registry:
    - `component`: React component accepting `ViewProps` (pane tabs) or empty props (docks).
    - Declarative capabilities: `canRename`, `canToggleMode`, `canPin`, `keepAlive`, `closable`, `defaultOpen`, `dockable`. The shell consults descriptor flags directly rather than hardcoding component-type switches.
 3. **Companion `previewRegistry`**: maps view types to rich card preview components for search and switcher modals (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`).
-4. **Decoupled view services**: `ViewServicesContext` / `ViewServicesProvider` / `useViewServices` exposes workspace actions (`openNote`, `renameNote`, `markTabDirty`, `findNote`) without importing feature stores into views.
+4. **Decoupled view services**: an installed module singleton (`installViewServices` / `useViewServices`) exposes workspace actions (`openNote`, `renameNote`, `markTabDirty`, `findNote`) without importing feature stores into views.
 5. **Deterministic boot registration**: `apps/desktop/src/renderer/app-shell/registrations.ts` registers all core dock and pane views once at boot. WASM plugins register dynamically via `usePluginBridge` (ADR-048).
 
 ### Completed implementation phases

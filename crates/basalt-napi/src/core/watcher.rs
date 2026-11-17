@@ -2,35 +2,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use crate::host::{Emitter, Manager};
+use crate::host::Manager;
 use basalt_types::{is_searchable_path, FileMetadata, VaultPath};
 use basalt_vault::watcher::VaultWatcher;
-use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::core::session::VaultSession;
-
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "lowercase")]
-pub enum FileChangeKind {
-    Modified,
-    Deleted,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct FileChangeEvent {
-    pub path: String,
-    pub kind: FileChangeKind,
-    pub needs_tree_refresh: bool,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-struct BatchFileChangeEvent {
-    changes: Vec<FileChangeEvent>,
-    needs_tree_refresh: bool,
-}
 
 /// Periodically flushes pending search index updates (Tantivy commits).
 ///
@@ -80,8 +57,7 @@ struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
     app_handle: crate::host::AppHandle,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
-    data_revision: Arc<std::sync::atomic::AtomicU64>,
-    token: basalt_types::GenerationToken,
+    change_publisher: Arc<crate::core::change::ChangePublisher>,
 }
 
 /// Ingests an external watcher change batch: parses modified notes across Rayon worker
@@ -93,7 +69,6 @@ struct ClassifiedBatch {
     asset_upserts: Vec<(String, PathBuf)>,
     asset_removals: Vec<String>,
     plugin_events: Vec<(String, String)>,
-    file_change_events: Vec<FileChangeEvent>,
     needs_tree_refresh: bool,
 }
 
@@ -106,7 +81,6 @@ fn classify_batch_paths(
     let mut asset_upserts = Vec::new();
     let mut asset_removals = Vec::new();
     let mut plugin_events = Vec::new();
-    let mut file_change_events = Vec::new();
     let mut needs_tree_refresh = false;
 
     let mut self_writes = write_state.self_writes.lock();
@@ -135,20 +109,9 @@ fn classify_batch_paths(
             asset_removals.push(path_str.to_string());
         }
 
-        let kind = if exists {
-            FileChangeKind::Modified
-        } else {
-            FileChangeKind::Deleted
-        };
         if *refresh {
             needs_tree_refresh = true;
         }
-
-        file_change_events.push(FileChangeEvent {
-            path: path_str.to_string(),
-            kind,
-            needs_tree_refresh: *refresh,
-        });
 
         let event_name = if exists {
             "vault:modify"
@@ -167,7 +130,6 @@ fn classify_batch_paths(
         asset_upserts,
         asset_removals,
         plugin_events,
-        file_change_events,
         needs_tree_refresh,
     }
 }
@@ -185,27 +147,32 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     let has_notes = !prepared_notes.is_empty() || !classified.removals.is_empty();
     let has_assets = !classified.asset_upserts.is_empty() || !classified.asset_removals.is_empty();
 
-    let _change_guard = crate::core::change::ChangeGuard::new(
-        Arc::clone(&ctx.write_state.vault),
-        ctx.app_handle.clone(),
-        ctx.token.clone(),
-        Arc::clone(&ctx.data_revision),
-    );
+    // Per-note relevance, captured before the vault is mutated. A batch-wide
+    // flag would mark every note as a tag/link change when one note changed.
+    let note_deltas: Vec<(bool, bool, bool, bool)> = if has_notes {
+        let vault = ctx.write_state.vault.read();
+        prepared_notes
+            .iter()
+            .map(|note| match (&note.meta, vault.metadata(&note.path)) {
+                (Some(meta), Some(old)) => (
+                    true,
+                    old.tags != meta.tags,
+                    old.links != meta.links || old.embeds != meta.embeds,
+                    old.embeds != meta.embeds,
+                ),
+                (Some(_), None) => (false, true, true, true),
+                (None, _) => (false, false, false, false),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let links_changed = note_deltas.iter().any(|delta| delta.2);
 
     if has_notes || has_assets {
-        let links_changed = {
-            let vault = ctx.write_state.vault.read();
-            prepared_notes.iter().any(|note| {
-                let Some(meta) = &note.meta else {
-                    return false;
-                };
-                vault.metadata(&note.path).is_none_or(|old| {
-                    old.links != meta.links || old.embeds != meta.embeds || old.tags != meta.tags
-                })
-            })
-        };
         {
             let mut vault = ctx.write_state.vault.write();
+            let _app_guard = ctx.change_publisher.suspend_app();
             vault.begin_note_batch();
             for note in &mut prepared_notes {
                 let meta = note.take_resolved_metadata(vault.frontmatter_pool_mut());
@@ -295,15 +262,61 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
         }
     }
 
-    if !classified.file_change_events.is_empty() {
-        let _ = ctx.app_handle.emit(
-            "vault://batch-file-changed",
-            BatchFileChangeEvent {
-                changes: classified.file_change_events,
-                needs_tree_refresh: classified.needs_tree_refresh,
+    let mut changes = Vec::new();
+    for (note, delta) in prepared_notes.iter().zip(&note_deltas) {
+        let (existed, tags_changed, links_changed, assets_changed) = *delta;
+        changes.push(basalt_types::VaultChange {
+            path: note.path.clone(),
+            old_path: None,
+            kind: if existed {
+                basalt_types::VaultChangeKind::Modified
+            } else {
+                basalt_types::VaultChangeKind::Created
             },
-        );
+            mtime: note.mtime,
+            tags_changed,
+            links_changed,
+            assets_changed,
+            structural: !existed || classified.needs_tree_refresh,
+        });
     }
+    for path in &classified.removals {
+        changes.push(basalt_types::VaultChange {
+            path: path.clone(),
+            old_path: None,
+            kind: basalt_types::VaultChangeKind::Removed,
+            mtime: None,
+            tags_changed: true,
+            links_changed: true,
+            assets_changed: true,
+            structural: true,
+        });
+    }
+    for (path, _) in &classified.asset_upserts {
+        changes.push(basalt_types::VaultChange {
+            path: path.clone(),
+            old_path: None,
+            kind: basalt_types::VaultChangeKind::Modified,
+            mtime: None,
+            tags_changed: false,
+            links_changed: false,
+            assets_changed: true,
+            structural: false,
+        });
+    }
+    for path in &classified.asset_removals {
+        changes.push(basalt_types::VaultChange {
+            path: path.clone(),
+            old_path: None,
+            kind: basalt_types::VaultChangeKind::Removed,
+            mtime: None,
+            tags_changed: false,
+            links_changed: false,
+            assets_changed: true,
+            structural: false,
+        });
+    }
+    ctx.change_publisher.record_external(changes);
 
     crate::core::plugins::dispatch_events_async(ctx.plugins_slot.clone(), classified.plugin_events);
 }
@@ -348,8 +361,7 @@ pub fn start_watcher_for_session(
         ),
         app_handle: app.clone(),
         plugins_slot: Arc::clone(&state.plugins),
-        data_revision: Arc::clone(&session.data_revision),
-        token: session_token.clone(),
+        change_publisher: Arc::clone(&session.change_publisher),
     };
 
     let watcher = VaultWatcher::watch(
@@ -407,31 +419,6 @@ pub fn start_watcher_for_session(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_batch_file_change_event_serialization() {
-        let event = BatchFileChangeEvent {
-            changes: vec![
-                FileChangeEvent {
-                    path: "notes/one.md".to_string(),
-                    kind: FileChangeKind::Modified,
-                    needs_tree_refresh: false,
-                },
-                FileChangeEvent {
-                    path: "notes/two.md".to_string(),
-                    kind: FileChangeKind::Deleted,
-                    needs_tree_refresh: true,
-                },
-            ],
-            needs_tree_refresh: true,
-        };
-
-        let json = serde_json::to_string(&event).expect("serialize batch event");
-        assert!(json.contains("\"needsTreeRefresh\":true"));
-        assert!(json.contains("\"needsTreeRefresh\":false"));
-        assert!(json.contains("\"path\":\"notes/one.md\""));
-        assert!(json.contains("\"kind\":\"deleted\""));
-    }
 
     #[test]
     fn watcher_start_guard_rejects_stale_or_mismatched_sessions() {
@@ -514,8 +501,7 @@ mod tests {
             ),
             app_handle: crate::host::AppHandle::default(),
             plugins_slot: Arc::clone(&state.plugins),
-            data_revision: Arc::clone(&session.data_revision),
-            token: session.token.clone(),
+            change_publisher: Arc::clone(&session.change_publisher),
         };
 
         // `apply_watcher_batch` dispatches plugin events on a blocking task,
@@ -579,8 +565,7 @@ mod tests {
             ),
             app_handle: crate::host::AppHandle::default(),
             plugins_slot: Arc::clone(&state.plugins),
-            data_revision: Arc::clone(&session.data_revision),
-            token: session.token.clone(),
+            change_publisher: Arc::clone(&session.change_publisher),
         };
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()

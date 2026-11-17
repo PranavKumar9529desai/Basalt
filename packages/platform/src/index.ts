@@ -32,14 +32,23 @@ export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 export interface PlatformBridge {
   readonly runtime: "electron" | "web";
   invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-  listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn>;
+  listen<T = unknown>(
+    event: string,
+    handler: (payload: T) => void,
+  ): Promise<UnlistenFn>;
 }
 
 declare global {
   interface Window {
     basalt?: {
-      invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-      listen<T = unknown>(event: string, handler: (payload: unknown) => void): () => void;
+      invoke<T = unknown>(
+        cmd: string,
+        args?: Record<string, unknown>,
+      ): Promise<T>;
+      listen<T = unknown>(
+        event: string,
+        handler: (payload: unknown) => void,
+      ): () => void;
       platform?: string;
     };
   }
@@ -48,15 +57,23 @@ declare global {
 class ElectronBridge implements PlatformBridge {
   readonly runtime = "electron" as const;
 
-  async invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  async invoke<T = unknown>(
+    cmd: string,
+    args?: Record<string, unknown>,
+  ): Promise<T> {
     const bridge = window.basalt;
-    if (!bridge) throw new Error(`[Platform] host bridge unavailable for '${cmd}'`);
+    if (!bridge)
+      throw new Error(`[Platform] host bridge unavailable for '${cmd}'`);
     return bridge.invoke<T>(cmd, args);
   }
 
-  async listen<T = unknown>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
+  async listen<T = unknown>(
+    event: string,
+    handler: (payload: T) => void,
+  ): Promise<UnlistenFn> {
     const bridge = window.basalt;
-    if (!bridge) throw new Error(`[Platform] host bridge unavailable for '${event}'`);
+    if (!bridge)
+      throw new Error(`[Platform] host bridge unavailable for '${event}'`);
     return bridge.listen(event, handler as (payload: unknown) => void);
   }
 }
@@ -68,13 +85,18 @@ class WebBridge implements PlatformBridge {
     throw new Error(`[Platform] no host bridge; cannot invoke '${cmd}'`);
   }
 
-  async listen<T = unknown>(_event: string, _handler: (payload: T) => void): Promise<UnlistenFn> {
+  async listen<T = unknown>(
+    _event: string,
+    _handler: (payload: T) => void,
+  ): Promise<UnlistenFn> {
     return () => {};
   }
 }
 
 const bridge: PlatformBridge =
-  typeof window !== "undefined" && window.basalt ? new ElectronBridge() : new WebBridge();
+  typeof window !== "undefined" && window.basalt
+    ? new ElectronBridge()
+    : new WebBridge();
 
 export function getPlatform(): PlatformBridge {
   return bridge;
@@ -82,16 +104,46 @@ export function getPlatform(): PlatformBridge {
 
 // Typed argument overloads generated from `commands/args.rs` (ts-rs). The
 // catch-all below keeps host commands and untyped endpoints working.
-export function invoke<T = unknown>(cmd: "search_content", args: SearchContentArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "search_files", args: SearchFilesArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "get_backlinks", args: PathArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "get_unlinked_mentions", args: PathArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "autocomplete_tags", args: PrefixArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "get_task_line", args: LineArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "toggle_task", args: ToggleTaskArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "tag_rename", args: TagRenameArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: "tag_delete", args: TagDeleteArgs): Promise<T>;
-export function invoke<T = unknown>(cmd: TransportEndpoint, args?: Record<string, unknown>): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "search_content",
+  args: SearchContentArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "search_files",
+  args: SearchFilesArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "get_backlinks",
+  args: PathArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "get_unlinked_mentions",
+  args: PathArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "autocomplete_tags",
+  args: PrefixArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "get_task_line",
+  args: LineArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "toggle_task",
+  args: ToggleTaskArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "tag_rename",
+  args: TagRenameArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: "tag_delete",
+  args: TagDeleteArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
+  cmd: TransportEndpoint,
+  args?: Record<string, unknown>,
+): Promise<T>;
 /** Invoke a domain or host command. The union is generated from the Rust
  *  endpoint manifest and the host adapter, so a typo is a `tsc` error. */
 export function invoke<T = unknown>(
@@ -213,7 +265,9 @@ export async function openPath(path: string): Promise<void> {
 export async function mintWidget(relativePath: string): Promise<string | null> {
   if (bridge.runtime !== "electron") return null;
   try {
-    return await bridge.invoke<string | null>("host_widget_mint", { path: relativePath });
+    return await bridge.invoke<string | null>("host_widget_mint", {
+      path: relativePath,
+    });
   } catch {
     return null;
   }
@@ -278,9 +332,11 @@ export const clipboard = {
       const items = await navigator.clipboard.read();
       payload.formats = [...new Set(items.flatMap((item) => item.types))];
       const plainItem = items.find((item) => item.types.includes("text/plain"));
-      if (plainItem) payload.plain = await (await plainItem.getType("text/plain")).text();
+      if (plainItem)
+        payload.plain = await (await plainItem.getType("text/plain")).text();
       const htmlItem = items.find((item) => item.types.includes("text/html"));
-      if (htmlItem) payload.html = await (await htmlItem.getType("text/html")).text();
+      if (htmlItem)
+        payload.html = await (await htmlItem.getType("text/html")).text();
     } catch {
       // Permission denied: no flavours is a valid answer on the web path.
     }
@@ -318,7 +374,10 @@ export const clipboard = {
 
   async writeHtml(html: string, fallbackText: string): Promise<void> {
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_html", { html, fallback: fallbackText });
+      await bridge.invoke("host_clipboard_write_html", {
+        html,
+        fallback: fallbackText,
+      });
       return;
     }
     try {
@@ -335,18 +394,28 @@ export const clipboard = {
 
   async readImage(): Promise<ClipboardImage | null> {
     if (bridge.runtime === "electron") {
-      const raw = await bridge.invoke<{ rgba: string; width: number; height: number } | null>(
-        "host_clipboard_read_image",
-      );
+      const raw = await bridge.invoke<{
+        rgba: string;
+        width: number;
+        height: number;
+      } | null>("host_clipboard_read_image");
       if (!raw) return null;
-      return { data: fromBase64(raw.rgba), width: raw.width, height: raw.height };
+      return {
+        data: fromBase64(raw.rgba),
+        width: raw.width,
+        height: raw.height,
+      };
     }
     try {
       const items = await navigator.clipboard.read();
       const item = items[0];
-      const mime = ["image/png", "image/jpeg", "image/gif", "image/tiff", "image/bmp"].find((t) =>
-        item.types.includes(t),
-      );
+      const mime = [
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/tiff",
+        "image/bmp",
+      ].find((t) => item.types.includes(t));
       if (!mime) return null;
       const bitmap = await createImageBitmap(await item.getType(mime));
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -355,7 +424,11 @@ export const clipboard = {
       ctx.drawImage(bitmap, 0, 0);
       const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
       return {
-        data: new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength),
+        data: new Uint8Array(
+          pixels.buffer,
+          pixels.byteOffset,
+          pixels.byteLength,
+        ),
         width: bitmap.width,
         height: bitmap.height,
       };
@@ -367,7 +440,9 @@ export const clipboard = {
   async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_image", { data: toBase64(bytes) });
+      await bridge.invoke("host_clipboard_write_image", {
+        data: toBase64(bytes),
+      });
     }
   },
 };
@@ -385,7 +460,8 @@ export interface PlatformWindow {
 
 /** Window chrome for the single workspace window. */
 export function getCurrentWindow(): PlatformWindow {
-  const action = (name: string) => bridge.invoke("host_window", { action: name }).then(() => undefined);
+  const action = (name: string) =>
+    bridge.invoke("host_window", { action: name }).then(() => undefined);
 
   return {
     show: () => action("show"),
@@ -393,10 +469,18 @@ export function getCurrentWindow(): PlatformWindow {
     minimize: () => action("minimize"),
     toggleMaximize: () => action("toggle_maximize"),
     close: () => action("close"),
-    isMaximized: () => bridge.invoke<boolean>("host_window", { action: "is_maximized" }),
+    isMaximized: () =>
+      bridge.invoke<boolean>("host_window", { action: "is_maximized" }),
     onResized: (handler) => {
       window.addEventListener("resize", handler);
-      return Promise.resolve(() => window.removeEventListener("resize", handler));
+      return Promise.resolve(() =>
+        window.removeEventListener("resize", handler),
+      );
     },
   };
 }
+
+export type { VaultChange } from "./generated/types/VaultChange";
+export type { VaultChangeBatch } from "./generated/types/VaultChangeBatch";
+export type { VaultChangeKind } from "./generated/types/VaultChangeKind";
+export type { VaultChangeOrigin } from "./generated/types/VaultChangeOrigin";

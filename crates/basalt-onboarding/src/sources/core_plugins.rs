@@ -35,7 +35,8 @@ pub(super) fn append(files: &ObsidianFiles, out: &mut Vec<Candidate>) {
             SettingScope::Vault,
         ));
     }
-    let enabled: std::collections::HashSet<&str> = enabled.iter().filter_map(Value::as_str).collect();
+    let enabled: std::collections::HashSet<&str> =
+        enabled.iter().filter_map(Value::as_str).collect();
     let native: serde_json::Map<String, Value> = PLUGIN_IDS
         .iter()
         .map(|(obsidian, basalt)| ((*basalt).to_owned(), json!(enabled.contains(obsidian))))
@@ -80,15 +81,14 @@ mod tests {
     #[test]
     fn malformed_entries_are_skipped_with_reason() {
         let files = ObsidianFiles {
-            files: HashMap::from([(
-                "core-plugins.json".into(),
-                br#"["canvas",42]"#.to_vec(),
-            )]),
+            files: HashMap::from([("core-plugins.json".into(), br#"["canvas",42]"#.to_vec())]),
             unreadable: Vec::new(),
         };
         let mut entries = Vec::new();
         append(&files, &mut entries);
-        assert!(entries.iter().any(|entry| entry.value.is_none() && entry.reason.is_some()));
+        assert!(entries
+            .iter()
+            .any(|entry| entry.value.is_none() && entry.reason.is_some()));
         assert!(entries.iter().any(|entry| entry.value.is_some()));
     }
 }

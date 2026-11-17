@@ -10,7 +10,7 @@ use crate::tantivy::TantivyIndex;
 use basalt_canvas::extract_text_from_json;
 use basalt_drawing::parse_drawing_content;
 use basalt_types::{
-    is_canvas_path, mtime_secs, stem_of, FileResult, DocumentKind, SearchContentResult,
+    is_canvas_path, mtime_secs, stem_of, DocumentKind, FileResult, SearchContentResult,
 };
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
@@ -96,7 +96,6 @@ fn extract_tldraw_text(content: &str) -> String {
     }
     String::new()
 }
-
 
 /// Kanban boards index as lane titles + card text, not raw board markdown.
 /// Falls back to raw content when the board fails to parse (malformed file).
@@ -374,7 +373,9 @@ impl SearchState {
 
     /// Check whether this file search sequence is obsolete (a newer query started).
     pub fn is_file_search_superseded(&self, seq: SearchSeq) -> bool {
-        self.file_search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
+        self.file_search_seq
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > seq
     }
 
     /// Monotonically claim the next content search sequence counter.
@@ -386,7 +387,9 @@ impl SearchState {
 
     /// Check whether this content search sequence is obsolete (a newer query started).
     pub fn is_content_search_superseded(&self, seq: SearchSeq) -> bool {
-        self.content_search_seq.load(std::sync::atomic::Ordering::Relaxed) > seq
+        self.content_search_seq
+            .load(std::sync::atomic::Ordering::Relaxed)
+            > seq
     }
 
     /// BM25 full-text search. Builds line-level matches for the preview pane from
@@ -462,7 +465,12 @@ impl SearchState {
     }
 
     /// Fuzzy file-name search via Nucleo with cooperative sequence preemption (ADR-069).
-    pub fn search_files_with_seq(&self, query: &str, limit: usize, seq: SearchSeq) -> Vec<FileResult> {
+    pub fn search_files_with_seq(
+        &self,
+        query: &str,
+        limit: usize,
+        seq: SearchSeq,
+    ) -> Vec<FileResult> {
         self.search_files_with_predicate(query, limit, || self.is_file_search_superseded(seq))
     }
 
@@ -473,7 +481,8 @@ impl SearchState {
         limit: usize,
         is_superseded: impl Fn() -> bool,
     ) -> Vec<FileResult> {
-        self.nucleo.search_with_preemption(query, limit, is_superseded)
+        self.nucleo
+            .search_with_preemption(query, limit, is_superseded)
     }
 
     /// Index or re-index a canonical vault-relative note path after it is created or saved.
@@ -534,7 +543,6 @@ impl SearchState {
         self.pending = true;
         self.last_change = Some(Instant::now());
     }
-
 
     /// Remove a note from both indexes by its canonical vault-relative path.
     /// Marks the index pending — flushed by the normal commit policy.

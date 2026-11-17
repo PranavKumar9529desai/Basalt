@@ -26,7 +26,8 @@ fn headings_match_turndown_baseline() {
 
 #[test]
 fn fenced_code_with_language_matches_turndown_baseline() {
-    let html = "<pre><code class=\"language-rust\">fn main() {\n    println!(\"hi\");\n}\n</code></pre>";
+    let html =
+        "<pre><code class=\"language-rust\">fn main() {\n    println!(\"hi\");\n}\n</code></pre>";
 
     assert_eq!(
         convert(html).markdown,
@@ -40,7 +41,10 @@ fn nested_list_matches_turndown_baseline() {
 
     // Turndown pads a bullet with three spaces; the nested item indents by the
     // marker plus that padding (four columns).
-    assert_eq!(convert(html).markdown, "-   Outer\n    -   Inner\n-   Second");
+    assert_eq!(
+        convert(html).markdown,
+        "-   Outer\n    -   Inner\n-   Second"
+    );
 }
 
 #[test]

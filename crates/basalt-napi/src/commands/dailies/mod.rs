@@ -7,7 +7,6 @@
 //! command only resolves the path safely and creates-if-missing — it never
 //! formats dates itself (single template/date implementation lives in TS).
 
-
 use crate::host::State;
 
 use crate::app_state::AppState;
@@ -77,7 +76,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("basalt-dailies-test-{n}"));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::default();
-        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
+        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+            root.clone(),
+            state.generation_token(),
+        ));
         *state.session.write() = Some(session);
         (root, state)
     }

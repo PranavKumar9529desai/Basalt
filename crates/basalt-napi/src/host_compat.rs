@@ -1,5 +1,3 @@
-
-
 #[derive(Clone, Copy)]
 pub struct State<'r, T: ?Sized>(pub &'r T);
 
@@ -31,7 +29,6 @@ impl AppHandle {
 #[derive(Clone, Default)]
 pub struct AppPathResolver {}
 
-
 impl AppPathResolver {
     #[inline]
     /// Mirrors host's `app_data_dir()` on Linux: `$XDG_DATA_HOME/<identifier>`.
@@ -52,7 +49,9 @@ impl AppPathResolver {
         dirs::document_dir().ok_or_else(|| "no doc dir".to_string())
     }
     pub fn app_cache_dir(&self) -> Result<std::path::PathBuf, String> {
-        dirs::cache_dir().map(|d| d.join("basalt")).ok_or_else(|| "no cache dir".to_string())
+        dirs::cache_dir()
+            .map(|d| d.join("basalt"))
+            .ok_or_else(|| "no cache dir".to_string())
     }
 }
 
@@ -65,9 +64,7 @@ impl AppPathResolver {
 ///
 /// Kept as a free function because the host-compatibility facade and the
 /// watcher call `app_handle.emit(...)`.
-pub fn set_event_emitter(
-    cb: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>,
-) {
+pub fn set_event_emitter(cb: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>) {
     crate::events::install(cb);
 }
 
@@ -108,18 +105,28 @@ impl Manager for AppHandle {
 pub struct DialogExt;
 impl DialogExt {
     #[inline]
-    pub fn file(&self) -> FileDialogBuilder { FileDialogBuilder }
+    pub fn file(&self) -> FileDialogBuilder {
+        FileDialogBuilder
+    }
 }
 pub struct FileDialogBuilder;
 impl FileDialogBuilder {
     #[inline]
-    pub fn set_title(&self, _t: &str) -> &Self { self }
+    pub fn set_title(&self, _t: &str) -> &Self {
+        self
+    }
     #[inline]
-    pub fn blocking_pick_folder(&self) -> Option<std::path::PathBuf> { None }
+    pub fn blocking_pick_folder(&self) -> Option<std::path::PathBuf> {
+        None
+    }
     #[inline]
-    pub fn save_file(&self) -> Option<std::path::PathBuf> { None }
+    pub fn save_file(&self) -> Option<std::path::PathBuf> {
+        None
+    }
     #[inline]
-    pub fn pick_folder(&self) -> Option<std::path::PathBuf> { None }
+    pub fn pick_folder(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 #[derive(Clone, Default)]
@@ -127,7 +134,9 @@ pub struct Window;
 
 impl Window {
     #[inline]
-    pub fn close(&self) -> Result<(), String> { Ok(()) }
+    pub fn close(&self) -> Result<(), String> {
+        Ok(())
+    }
     #[inline]
     pub fn emit<S: serde::Serialize>(&self, event: &str, payload: S) -> Result<(), String> {
         emit_event(event, payload);
@@ -141,7 +150,9 @@ pub mod ipc {
     pub struct Response(pub std::sync::Arc<[u8]>);
     impl Response {
         #[inline]
-        pub fn new(data: impl Into<std::sync::Arc<[u8]>>) -> Self { Self(data.into()) }
+        pub fn new(data: impl Into<std::sync::Arc<[u8]>>) -> Self {
+            Self(data.into())
+        }
     }
 }
 

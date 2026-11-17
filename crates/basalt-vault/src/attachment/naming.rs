@@ -8,10 +8,10 @@ use chrono::{DateTime, Datelike, Local, Timelike};
 use std::borrow::Cow;
 use std::path::Path;
 
-use crate::asset_index::infer_file_type_by_ext;
-use basalt_types::FileType;
 #[cfg(test)]
 use super::Request;
+use crate::asset_index::infer_file_type_by_ext;
+use basalt_types::FileType;
 
 pub(crate) const DEFAULT_ATTACHMENT_DATE_FORMAT: &str = "YYYYMMDD";
 
@@ -199,7 +199,6 @@ pub(super) fn type_dir(extension: &str) -> &'static str {
     }
 }
 
-
 /// Strip the file extension from a name, if present and known.
 fn strip_ext_from_name(name: &str) -> &str {
     let stem = Path::new(name)
@@ -274,8 +273,8 @@ pub fn vault_relative_path<'a>(vault_root: &Path, path: &'a str) -> Cow<'a, str>
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use super::*;
+    use chrono::TimeZone;
 
     fn ctx<'a>(note_path: Option<&'a str>, original_name: &'a str) -> NamingContext<'a> {
         NamingContext::from_request(
@@ -301,7 +300,10 @@ mod tests {
         assert_eq!(expand("${md5}", &c, "YYYYMMDD"), "9f2c1d");
         assert_eq!(expand("${extension}", &c, "YYYYMMDD"), "png");
         assert_eq!(expand("${filetype}", &c, "YYYYMMDD"), "images");
-        assert_eq!(expand("${attachmentfolder}", &c, "YYYYMMDD"), "_attachments");
+        assert_eq!(
+            expand("${attachmentfolder}", &c, "YYYYMMDD"),
+            "_attachments"
+        );
     }
 
     #[test]
@@ -362,7 +364,10 @@ mod tests {
 
     #[test]
     fn sanitize_replaces_illegal_chars_and_trims() {
-        assert_eq!(sanitize_segment("a/b\\c:d*e?f\"g<h>i|j"), "a-b-c-d-e-f-g-h-i-j");
+        assert_eq!(
+            sanitize_segment("a/b\\c:d*e?f\"g<h>i|j"),
+            "a-b-c-d-e-f-g-h-i-j"
+        );
         assert_eq!(sanitize_segment("  .name.  "), "name");
         assert_eq!(sanitize_segment(""), "attachment");
         assert_eq!(sanitize_segment("..."), "attachment");

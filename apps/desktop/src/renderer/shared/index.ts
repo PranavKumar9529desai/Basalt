@@ -28,7 +28,7 @@ export {
   usePublishVaultUi,
   useRecentsTracking,
 } from "./hooks/workspaceShellHooks";
-export { useVaultUiStore } from "../features/vault";
+export { useVaultWorkspace } from "../features/vault";
 
 export { useBacklinkPanel } from "./hooks/useBacklinkPanel";
 

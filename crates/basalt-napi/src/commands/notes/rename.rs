@@ -10,9 +10,8 @@ use crate::error::{AppError, AppResult};
 use super::rename_attachments::rename_attachments_for_note;
 use super::RenameNoteResult;
 use crate::commands::common::{
-    canonical_vault_path, index_remove, index_upsert, register_self_write,
-    register_self_writes, resolve_md_path, rollback_self_write, rollback_self_writes,
-    validate_name,
+    canonical_vault_path, index_remove, index_upsert, register_self_write, register_self_writes,
+    resolve_md_path, rollback_self_write, rollback_self_writes, validate_name,
 };
 use basalt_parser::{rewrite_markdown_links, rewrite_wikilinks, NoteRename};
 use basalt_types::path_utils::{leaf_suffix, stem_of};
@@ -199,6 +198,9 @@ fn rename_note_impl(
         vault.remove_note(&old_path_str);
         vault.remove_note(&old_rel);
         for (p, content) in &rewritten {
+            if p == &preferred_key {
+                vault.replace_path(&old_rel, p);
+            }
             vault.add_note(p, content);
         }
     }

@@ -190,17 +190,17 @@ mod tests {
                 .write()
                 .asset_index
                 .upsert(AssetInfo {
-                path: name.into(),
-                file_name: name.into(),
-                file_type: basalt_types::FileType::Image,
-                mime_type: "image/png".into(),
-                size_bytes: 1,
-                content_hash: hash.into(),
-                width: None,
-                height: None,
+                    path: name.into(),
+                    file_name: name.into(),
+                    file_type: basalt_types::FileType::Image,
+                    mime_type: "image/png".into(),
+                    size_bytes: 1,
+                    content_hash: hash.into(),
+                    width: None,
+                    height: None,
                     embeds_by: vec![],
-                linked_by: vec![],
-            });
+                    linked_by: vec![],
+                });
         };
 
         // Referenced asset + an unreferenced identical copy.

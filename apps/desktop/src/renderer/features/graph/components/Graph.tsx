@@ -6,7 +6,7 @@
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
 import { Spinner } from "@workspace/ui/components/ui/spinner";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -22,7 +22,15 @@ import { useGraphControlsStore } from "../store";
 
 export function Graph({ tab }: ViewProps) {
   const services = useViewServices();
-  const activeNotePath = services.activeNote?.path ?? null;
+  const [activeNotePath, setActiveNotePath] = useState(
+    () => services.getActiveNote?.()?.path ?? null,
+  );
+  useEffect(() => {
+    setActiveNotePath(services.getActiveNote?.()?.path ?? null);
+    return services.onActiveNoteChanged?.((note) =>
+      setActiveNotePath(note?.path ?? null),
+    );
+  }, [services]);
 
   const openNoteRef = useRef<(path: string) => void>(() => {});
   openNoteRef.current = (path) => {
@@ -73,8 +81,7 @@ export function Graph({ tab }: ViewProps) {
     setQuery,
     controls: controlsRef,
     vaultPath: services.vaultPath ?? "",
-    onFileChanged: services.onFileChanged,
-    onVaultDataChanged: services.onVaultDataChanged,
+    onFileChanged: services.onVaultLinksChanged,
   });
 
   usePersistedGraphState(
@@ -92,10 +99,20 @@ export function Graph({ tab }: ViewProps) {
         showAttach: saved.showAttach ?? false,
         hideUnresolved: saved.hideUnresolved ?? true,
         showArrows: saved.showArrows ?? false,
-        repelStrength: saved.repelStrength && saved.repelStrength > 0 ? saved.repelStrength : 10,
-        linkDistance: saved.linkDistance && saved.linkDistance >= 30 ? saved.linkDistance : 250,
-        linkStrength: saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
-        centerStrength: saved.centerStrength && saved.centerStrength > 0 ? saved.centerStrength : 0.52,
+        repelStrength:
+          saved.repelStrength && saved.repelStrength > 0
+            ? saved.repelStrength
+            : 10,
+        linkDistance:
+          saved.linkDistance && saved.linkDistance >= 30
+            ? saved.linkDistance
+            : 250,
+        linkStrength:
+          saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
+        centerStrength:
+          saved.centerStrength && saved.centerStrength > 0
+            ? saved.centerStrength
+            : 0.52,
         colorMode: saved.colorMode ?? "single",
         controlsOpen: saved.controlsOpen ?? true,
         colorGroups: saved.colorGroups ?? [],
@@ -224,9 +241,7 @@ export function Graph({ tab }: ViewProps) {
         backgroundColor: "var(--sat-graph-background)",
       }}
     >
-      {controlsOpen && (
-        <GraphControls onCenter={centerActive} onFit={refit} />
-      )}
+      {controlsOpen && <GraphControls onCenter={centerActive} onFit={refit} />}
       <div
         ref={wrapRef}
         style={{

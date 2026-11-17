@@ -31,7 +31,12 @@ describe("bootstrapSession", () => {
         root: {
           type: "leaf",
           id: "pane-1",
-          tabGroup: { id: "pane-1", tabIds: ["tab-1"], activeTabId: "tab-1", previewTabId: null },
+          tabGroup: {
+            id: "pane-1",
+            tabIds: ["tab-1"],
+            activeTabId: "tab-1",
+            previewTabId: null,
+          },
         },
         activePaneId: "pane-1",
         tabs: [
@@ -42,7 +47,6 @@ describe("bootstrapSession", () => {
             path: "note1.md",
             isPinned: false,
             isPreview: false,
-            isDirty: false,
             createdAt: 0,
             lastAccessedAt: 0,
           },
@@ -61,9 +65,15 @@ describe("bootstrapSession", () => {
   });
 
   it("hydrates settings, tabs, snapshot, recents, and pinned commands in topological order", () => {
-    const initSnapshotSpy = vi.spyOn(WorkspacePersistence, "initWorkspaceSnapshot");
+    const initSnapshotSpy = vi.spyOn(
+      WorkspacePersistence,
+      "initWorkspaceSnapshot",
+    );
     const initPinsSpy = vi.spyOn(EditorPins, "initWorkspacePins");
-    const normalizeSpy = vi.spyOn(useRecentsStore.getState(), "normalizePathsForVault");
+    const normalizeSpy = vi.spyOn(
+      useRecentsStore.getState(),
+      "normalizePathsForVault",
+    );
 
     bootstrapSession(mockBoot);
 
@@ -96,7 +106,10 @@ describe("bootstrapSession", () => {
   });
 
   it("handles null vault_path safely without normalizing recents", () => {
-    const normalizeSpy = vi.spyOn(useRecentsStore.getState(), "normalizePathsForVault");
+    const normalizeSpy = vi.spyOn(
+      useRecentsStore.getState(),
+      "normalizePathsForVault",
+    );
     normalizeSpy.mockClear();
 
     const noVaultBoot: BootResult = {

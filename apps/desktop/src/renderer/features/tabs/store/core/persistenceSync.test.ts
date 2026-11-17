@@ -13,7 +13,10 @@ vi.mock("@workspace/views", () => ({
     register: vi.fn(),
     unregister: vi.fn(),
   },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 describe("persistenceSync slice", () => {
@@ -40,7 +43,6 @@ describe("persistenceSync slice", () => {
       viewMode: "edit",
       isPinned: true,
       isPreview: false,
-      isDirty: false,
       createdAt: 0,
       lastAccessedAt: 0,
     };
@@ -52,7 +54,6 @@ describe("persistenceSync slice", () => {
       viewMode: "edit",
       isPinned: true,
       isPreview: false,
-      isDirty: false,
       createdAt: 0,
       lastAccessedAt: 0,
     };

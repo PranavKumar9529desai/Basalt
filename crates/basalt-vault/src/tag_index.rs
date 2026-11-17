@@ -183,11 +183,8 @@ mod tests {
 
     #[test]
     fn canonical_duplicate_spellings_count_once() {
-        let tags: StringList = vec![
-            CompactString::from("Idea"),
-            CompactString::from("idea"),
-        ]
-        .into();
+        let tags: StringList =
+            vec![CompactString::from("Idea"), CompactString::from("idea")].into();
         let keys = tag_keys(&tags);
         assert_eq!(keys.len(), 1, "one canonical key per note");
 

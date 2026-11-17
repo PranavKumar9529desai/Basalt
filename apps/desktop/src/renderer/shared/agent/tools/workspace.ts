@@ -5,8 +5,15 @@
  * They read the same stores the UI renders from, through the feature barrels —
  * no DOM, no reimplemented layout logic.
  */
-import { collectLeaves, useTabsStore, type LeafNode, type TabModel, type TabsState } from "../../../features/tabs";
-import { editorControllerRegistry, useActiveNoteStore } from "../../../features/editor";
+import {
+  collectLeaves,
+  useTabsStore,
+  type LeafNode,
+  type TabModel,
+  type TabsState,
+} from "../../../features/tabs";
+import { editorControllerRegistry } from "../../../features/editor";
+import { getActiveNote } from "../../hooks/useActiveNote";
 import { clampList } from "../output";
 
 export interface TabRow {
@@ -45,7 +52,7 @@ export function appState(): unknown {
     activePaneId: state.activePaneId,
     panes: leaves.length,
     openTabs: Object.keys(state.tabs).length,
-    activeNote: useActiveNoteStore.getState().activeNote,
+    activeNote: getActiveNote(),
     leaves: leaves.map((leaf) => {
       const rows = tabsOf(state, leaf);
       const clamped = clampList(rows);
@@ -69,7 +76,8 @@ export function listTabs(args: { limit?: number }): unknown {
   const state = useTabsStore.getState();
   const rows: Array<TabRow & { leafId: string }> = [];
   for (const leaf of collectLeaves(state.root)) {
-    for (const row of tabsOf(state, leaf)) rows.push({ leafId: leaf.id, ...row });
+    for (const row of tabsOf(state, leaf))
+      rows.push({ leafId: leaf.id, ...row });
   }
   return clampList(rows, args.limit);
 }
@@ -82,7 +90,8 @@ export function listTabs(args: { limit?: number }): unknown {
  */
 export function noteOpen(args: { path: string; line?: number }): unknown {
   const target = args.path.trim();
-  if (!target) throw new Error("note_open: `path` is required (vault-relative)");
+  if (!target)
+    throw new Error("note_open: `path` is required (vault-relative)");
   const tabId = useTabsStore
     .getState()
     .openPinned({ path: target, line: args.line }, { activate: true });
@@ -96,13 +105,19 @@ export function noteOpen(args: { path: string; line?: number }): unknown {
  */
 export function tabActivate(args: { path: string }): unknown {
   const target = args.path.trim();
-  if (!target) throw new Error("tab_activate: `path` is required (vault-relative)");
+  if (!target)
+    throw new Error("tab_activate: `path` is required (vault-relative)");
   const state = useTabsStore.getState();
   for (const leaf of collectLeaves(state.root)) {
     const row = tabsOf(state, leaf).find((tab) => tab.path === target);
     if (!row) continue;
     state.activateTab(row.id);
-    return { path: row.path, tabId: row.id, paneId: leaf.id, deferred: row.deferred };
+    return {
+      path: row.path,
+      tabId: row.id,
+      paneId: leaf.id,
+      deferred: row.deferred,
+    };
   }
   throw new Error(
     `tab_activate: no open tab for ${target}. Use list_tabs (or search) to pick a path, then open it.`,
@@ -117,7 +132,8 @@ export function tabActivate(args: { path: string }): unknown {
  */
 export function tabClose(args: { path: string; force?: boolean }): unknown {
   const target = args.path.trim();
-  if (!target) throw new Error("tab_close: `path` is required (vault-relative)");
+  if (!target)
+    throw new Error("tab_close: `path` is required (vault-relative)");
   const state = useTabsStore.getState();
   for (const leaf of collectLeaves(state.root)) {
     const row = tabsOf(state, leaf).find((tab) => tab.path === target);
@@ -140,9 +156,11 @@ export function tabClose(args: { path: string; force?: boolean }): unknown {
 }
 
 export function editorState(): unknown {
-  const note = useActiveNoteStore.getState().activeNote;
+  const note = getActiveNote();
   const path = note?.path;
-  const controller = path ? editorControllerRegistry.findByPath(path) : undefined;
+  const controller = path
+    ? editorControllerRegistry.findByPath(path)
+    : undefined;
   const view = controller?.getView?.();
   const doc = view?.state.doc;
   const head = view?.state.selection.main.head ?? 0;
@@ -156,7 +174,10 @@ export function editorState(): unknown {
     chars: doc?.length ?? 0,
     cursor: line ? { line: line.number, column: head - line.from + 1 } : null,
     selectionChars: view
-      ? view.state.selection.ranges.reduce((sum, range) => sum + (range.to - range.from), 0)
+      ? view.state.selection.ranges.reduce(
+          (sum, range) => sum + (range.to - range.from),
+          0,
+        )
       : 0,
     dirty: path ? editorControllerRegistry.isPathDirty(path) : false,
     deferred: tab?.isDeferred === true,

@@ -18,7 +18,7 @@ import type { CreateNoteResult } from "../../features/vault";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
 import { prefetchNote } from "../../features/editor";
-import { useVaultUiStore } from "../../features/vault";
+import { getVaultWorkspace } from "../../features/vault";
 
 /**
  * Open a note by path — the single entry point for wikilinks, backlinks,
@@ -90,7 +90,7 @@ export function findLinkTarget(name: string, sourcePath?: string) {
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */
 export function revealFolder(relPath: string): void {
-  useVaultUiStore.getState().controller?.selectNode(relPath);
+  getVaultWorkspace()?.controller.selectNode(relPath);
   useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true });
 }
 

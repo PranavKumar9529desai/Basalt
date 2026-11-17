@@ -13,11 +13,11 @@
 //! global lock is *not* held for the duration of a guest call (a blocking port
 //! call like `ui::prompt` must not stall the rest of the host).
 
+use parking_lot::{Mutex, MutexGuard};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use parking_lot::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use basalt_plugin_host::{GuestRun, LogPort, PluginConfig, PluginContext, PluginHost};
@@ -148,16 +148,36 @@ pub fn dispatch_events_async(plugins: HostSlot, events: Vec<(String, String)>) {
     if events.is_empty() {
         return;
     }
-    tokio::task::spawn_blocking(move || {
+    let run = move || {
         for (event, payload) in events {
             dispatch_event_unlocked(&plugins, &event, &payload);
         }
-    });
+    };
+    // The OS watcher calls this from a plain notify thread, which has no Tokio
+    // runtime; `spawn_blocking` would panic there. Use a dedicated thread in
+    // that case and keep the async path for plugin/RPC callers.
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) => {
+            handle.spawn_blocking(run);
+        }
+        Err(_) => {
+            std::thread::spawn(run);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dispatch_outside_a_tokio_runtime_does_not_panic() {
+        let plugins: HostSlot = Arc::new(Mutex::new(None));
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            dispatch_events_async(plugins, vec![("vault:modify".into(), "{}".into())]);
+        }));
+        assert!(result.is_ok());
+    }
 
     #[test]
     fn repeated_boot_reuses_existing_host() {
@@ -313,10 +333,7 @@ pub fn vault_has_plugins(vault_path: &str) -> bool {
         return false;
     };
     entries.filter_map(Result::ok).any(|entry| {
-        entry
-            .file_type()
-            .map(|kind| kind.is_dir())
-            .unwrap_or(false)
+        entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false)
             && entry.path().join("manifest.json").is_file()
     })
 }

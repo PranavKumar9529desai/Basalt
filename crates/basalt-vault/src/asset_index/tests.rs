@@ -241,11 +241,7 @@ fn upsert_with_an_identical_row_does_not_bump_revision() {
     let revision = idx.revision();
 
     idx.upsert(asset);
-    assert_eq!(
-        idx.revision(),
-        revision,
-        "an identical row is not a change"
-    );
+    assert_eq!(idx.revision(), revision, "an identical row is not a change");
 
     let mut updated = sample_asset("a.png");
     updated.size_bytes = 2048;

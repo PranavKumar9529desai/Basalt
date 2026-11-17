@@ -299,7 +299,11 @@ describe("handleInlineNode", () => {
     const node = firstNode(tree, "Highlight");
     expect(node).not.toBeNull();
     const collector = makeCollector();
-    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
     expect(collector.lines).toEqual([
       { pos: 0, className: "cm-live-highlight-start" },
       { pos: 6, className: "cm-live-highlight-end" },
@@ -311,7 +315,11 @@ describe("handleInlineNode", () => {
     const node = firstNode(tree, "Highlight");
     expect(node).not.toBeNull();
     const collector = makeCollector();
-    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
     expect(collector.lines).toEqual([
       { pos: 0, className: "cm-live-highlight-start" },
       { pos: 6, className: "cm-live-highlight-end" },
@@ -323,7 +331,11 @@ describe("handleInlineNode", () => {
     const node = firstNode(tree, "Highlight");
     expect(node).not.toBeNull();
     const collector = makeCollector();
-    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
     expect(collector.lines).toEqual([]);
   });
 
@@ -390,7 +402,12 @@ describe("handleTagsInLine", () => {
     const collector = makeCollector();
     handleTagsInLine(0, "#hello world", [], collector);
     expect(collector.marks).toEqual([
-      { from: 0, to: 6, className: "cm-live-tag" },
+      {
+        from: 0,
+        to: 6,
+        className: "cm-live-tag",
+        attributes: { "data-tag-key": "hello" },
+      },
     ]);
   });
 
@@ -411,9 +428,24 @@ describe("handleTagsInLine", () => {
     const collector = makeCollector();
     handleTagsInLine(100, "#a #b #c", [], collector);
     expect(collector.marks).toEqual([
-      { from: 100, to: 102, className: "cm-live-tag" },
-      { from: 103, to: 105, className: "cm-live-tag" },
-      { from: 106, to: 108, className: "cm-live-tag" },
+      {
+        from: 100,
+        to: 102,
+        className: "cm-live-tag",
+        attributes: { "data-tag-key": "a" },
+      },
+      {
+        from: 103,
+        to: 105,
+        className: "cm-live-tag",
+        attributes: { "data-tag-key": "b" },
+      },
+      {
+        from: 106,
+        to: 108,
+        className: "cm-live-tag",
+        attributes: { "data-tag-key": "c" },
+      },
     ]);
   });
 

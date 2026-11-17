@@ -11,10 +11,7 @@ pub enum OnboardingStateError {
 }
 
 impl WorkspaceDb {
-    pub fn load_onboarding_state(
-        &self,
-        key: &str,
-    ) -> Result<Option<Value>, OnboardingStateError> {
+    pub fn load_onboarding_state(&self, key: &str) -> Result<Option<Value>, OnboardingStateError> {
         let read_txn = self
             .db
             .begin_read()

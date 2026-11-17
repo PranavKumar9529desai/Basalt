@@ -16,8 +16,7 @@ fn is_css_noise(line: &str) -> bool {
     }
     let braces = line.matches(['{', '}']).count();
     let semicolons = line.matches(';').count();
-    braces + semicolons >= 24
-        && (line.contains("@keyframes") || line.contains("font-family:"))
+    braces + semicolons >= 24 && (line.contains("@keyframes") || line.contains("font-family:"))
 }
 
 pub(crate) fn apply(markdown: &str) -> String {

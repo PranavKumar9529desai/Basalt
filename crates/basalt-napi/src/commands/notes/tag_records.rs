@@ -7,9 +7,7 @@ use crate::error::{AppError, AppResult};
 use crate::host::State;
 use crate::workspace::{TagRecord, TagRecordPatch};
 
-fn workspace_db(
-    state: &State<AppState>,
-) -> AppResult<crate::workspace::WorkspaceDb> {
+fn workspace_db(state: &State<AppState>) -> AppResult<crate::workspace::WorkspaceDb> {
     state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))

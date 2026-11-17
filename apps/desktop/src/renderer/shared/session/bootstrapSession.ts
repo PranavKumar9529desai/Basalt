@@ -1,8 +1,12 @@
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
 import { initSettings, applyThemeBundle } from "../../features/settings";
 import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
-import { initWorkspaceSnapshot, triggerWorkspaceSave, withHydrationLock } from "../hooks/workspacePersistence";
-import { initWorkspacePins, useActiveNoteStore } from "../../features/editor";
+import {
+  initWorkspaceSnapshot,
+  triggerWorkspaceSave,
+  withHydrationLock,
+} from "../hooks/workspacePersistence";
+import { initWorkspacePins } from "../../features/editor";
 import { appEventBridge } from "../events";
 
 /**
@@ -16,17 +20,15 @@ function hydrateStep(name: string, run: () => void): void {
   try {
     run();
   } catch (error) {
-    console.error(`[boot] ${name} failed; keeping defaults for that domain`, error);
+    console.error(
+      `[boot] ${name} failed; keeping defaults for that domain`,
+      error,
+    );
   }
 }
 
 export function bootstrapSession(boot: BootResult): void {
   withHydrationLock(() => {
-    // 0. Reset active note to prevent stale note bleed across vaults
-    hydrateStep("active note reset", () => {
-      useActiveNoteStore.getState().setActiveNote(null);
-    });
-
     // 1. Settings state (theme, font, user prefs)
     hydrateStep("settings", () => {
       initSettings(boot.settings, boot.vault_settings);

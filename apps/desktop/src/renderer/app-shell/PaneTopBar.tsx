@@ -17,7 +17,7 @@ import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
-import { useVaultUiStore } from "../shared";
+import { useVaultWorkspace } from "../shared";
 import {
   CaptionInset,
   LeftDockControl,
@@ -67,7 +67,7 @@ export function PaneTopBar({
     }
   }, []);
 
-  const controller = useVaultUiStore((s) => s.controller);
+  const controller = useVaultWorkspace((s) => s?.controller);
   return (
     <TabsBar
       paneId={paneId as PaneId}

@@ -34,23 +34,24 @@ export function initLoader(ctx: EngineContext): Loader {
     };
     worker.onmessage = (e: MessageEvent) => {
       const data = e.data;
-    if ("action" in data) {
-      ctx.setError(data.message);
-      emitGraphError(data.message);
-      return;
-    }
-    const prev = ctx.frameRef.current;
-    // A newer sim frame supersedes the previous one — return its transferred
-    // position buffer to the worker's recycled pool so ticks stop allocating
-    // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
-    if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
-      worker?.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
-        prev.positions.buffer,
-      ]);
-    }
-    ctx.frameRef.current = data;
-    emitGraphFrame(data);
-    ctx.dirtyRef.current = true;
+      if ("action" in data) {
+        ctx.setError(data.message);
+        emitGraphError(data.message);
+        return;
+      }
+      const prev = ctx.frameRef.current;
+      // A newer sim frame supersedes the previous one — return its transferred
+      // position buffer to the worker's recycled pool so ticks stop allocating
+      // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
+      if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
+        worker?.postMessage(
+          { action: "recycle", buffer: prev.positions.buffer },
+          [prev.positions.buffer],
+        );
+      }
+      ctx.frameRef.current = data;
+      emitGraphFrame(data);
+      ctx.dirtyRef.current = true;
     };
   }
   const loadSnapshot = async () => {
@@ -125,16 +126,10 @@ export function initLoader(ctx: EngineContext): Loader {
   const unlisten = ctx.onFileChanged?.(() => {
     refreshScheduler.schedule();
   });
-  const unlistenData = ctx.onVaultDataChanged?.((families) => {
-    if (families.includes("links") || families.includes("tags")) {
-      refreshScheduler.schedule();
-    }
-  });
 
   return {
     destroy: () => {
       cts.cancel();
-      unlistenData?.();
       refreshScheduler.dispose();
       worker?.terminate();
       unlisten?.();

@@ -1,9 +1,9 @@
 import { IconInfoCircle } from "@tabler/icons-react";
-import { useActiveNoteStore } from "../../features/editor";
+import { useActiveNote } from "../../shared/hooks/useActiveNote";
 import { useActiveNoteTab } from "../../shared";
 
 export function NoteProperties() {
-  const activeNote = useActiveNoteStore((s) => s.activeNote);
+  const activeNote = useActiveNote();
   const activeNoteTab = useActiveNoteTab();
 
   return (

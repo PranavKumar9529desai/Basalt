@@ -180,9 +180,7 @@ impl Vault {
             return false;
         }
         self.notes().any(|(_, path, meta)| {
-            link_keys(path, false)
-                .iter()
-                .any(|entry| entry.key == key)
+            link_keys(path, false).iter().any(|entry| entry.key == key)
                 || alias_matches(&meta.aliases, &key)
         })
     }
@@ -563,7 +561,10 @@ mod tests {
         // against is the extension rule living only in the read path.
         let (_dir, vault) = fixture(&[
             ("a.md", "![[sketch.excalidraw]] and [[sketch.excalidraw]]"),
-            ("sketch.excalidraw.md", "---\nexcalidraw-plugin: parsed\n---\n"),
+            (
+                "sketch.excalidraw.md",
+                "---\nexcalidraw-plugin: parsed\n---\n",
+            ),
         ]);
         let path = _dir
             .join("sketch.excalidraw.md")

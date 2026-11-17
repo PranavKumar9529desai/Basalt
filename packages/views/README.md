@@ -4,9 +4,10 @@ Registries and services that let the shell render its workbench from
 **registrations, not hardcoded imports**.
 
 The package exports:
+
 - **viewRegistry** — single authoritative registry for side-dock panels and central editor panes (`placement: "dock" | "pane" | "both"`)
 - **previewRegistry** — registry for search/switcher modal card previews
-- **ViewServices** — `ViewServicesProvider` / `useViewServices`, the decoupled seam through which views read workbench state without importing feature stores
+- **ViewServices** — `installViewServices` / `useViewServices`, the decoupled seam through which views read workbench state without importing feature stores
 
 Registration happens in the shell's explicit boot-time list
 (`apps/desktop/src/renderer/app-shell/registrations.ts`), making the set of live views
@@ -25,9 +26,8 @@ packages/views/
 │   ├── services.ts          # ViewServices, RenameResult, ...
 │   └── view-props.ts        # ViewProps, ViewTabInfo, ...
 ├── services/
-│   ├── ViewServicesContext.ts
-│   ├── ViewServicesProvider.tsx
-│   └── useViewServices.ts   # useViewServices() hook
+│   ├── viewServicesStore.ts # module-installed singleton + change listeners
+│   └── useViewServices.ts   # useViewServices() hook (useSyncExternalStore)
 ├── hooks/
 │   ├── useCachedPreview.ts
 │   └── useDebouncedDocument.ts # shared document-leaf persistence policy
@@ -83,46 +83,53 @@ viewRegistry.register({
 ## ViewServices — decoupled workbench state
 
 Views and editor leaves stay decoupled from feature stores by reading only through
-`useViewServices()`, provided by `<ViewServicesProvider services={...}>`.
+`useViewServices()`. The shell installs the services object into a module-level
+store (`installViewServices(services)`) while it renders, before docks and pane
+bodies mount — there is no React context. Views read the installed object with
+`useSyncExternalStore`, so re-installing a new object notifies them.
 
 Required members:
 
-| Member                      | Purpose                                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Member                      | Purpose                                                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `openNote(path, opts?)`     | Open a vault path through the single dispatch: facts → registered view in a tab, or the OS default app. Resolves to the tab id, or `null` for OS opens |
-| `markTabDirty(id, b)`       | Flip a tab's dirty flag in the tabs store                                                                               |
-| `findNote(name)`            | Resolve a wikilink target / note name to `{name, path}`, or `undefined`                                                 |
-| `getOpenTabIds()`           | Snapshot (`Set`) of every open tab id, across all panes (per-tab cache pruning)                                         |
-| `getOpenTabPaths()`         | Snapshot (`Set`) of every open tab note path (path-based pruning)                                                       |
-| `getTabInfo(id)`            | Live `{path, title}` for a tab id, or `null` if closed                                                                  |
-| `onTabStructureChanged(cb)` | Subscribe to structural tab mutations (open/close/pin/rename); returns unsubscribe                                      |
-| `activeNote`                | Active note `{path, name}` or `null` (e.g. graph's local-graph root)                                                    |
-| `openPinned(note, opts?)`   | Open a note as a pinned (non-preview) tab; returns tab id. `opts.activate?`                                             |
-| `renameNote(tab, newName)`  | Rename the note behind a tab; returns `Promise<RenameResult>` (repoints path/title, refreshes tree, rewrites wikilinks) |
+| `markTabDirty(id, b)`       | Flip a tab's dirty flag in the tabs store                                                                                                              |
+| `findNote(name)`            | Resolve a wikilink target / note name to `{name, path}`, or `undefined`                                                                                |
+| `getOpenTabIds()`           | Snapshot (`Set`) of every open tab id, across all panes (per-tab cache pruning)                                                                        |
+| `getOpenTabPaths()`         | Snapshot (`Set`) of every open tab note path (path-based pruning)                                                                                      |
+| `getTabInfo(id)`            | Live `{path, title}` for a tab id, or `null` if closed                                                                                                 |
+| `onTabStructureChanged(cb)` | Subscribe to structural tab mutations (open/close/pin/rename); returns unsubscribe                                                                     |
+| `activeNote`                | Active note `{path, name}` or `null` (e.g. graph's local-graph root)                                                                                   |
+| `openPinned(note, opts?)`   | Open a note as a pinned (non-preview) tab; returns tab id. `opts.activate?`                                                                            |
+| `renameNote(tab, newName)`  | Rename the note behind a tab; returns `Promise<RenameResult>` (repoints path/title, refreshes tree, rewrites wikilinks)                                |
 
 Optional members:
 
-| Member                             | Purpose                                                                                                                                                                                   |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolveAsset(target)`             | Resolve an embed target (`![[target]]`) to a loadable asset URL; `null` when unresolvable                                                                                                 |
-| `openSearch(query)`                | Open search with a pre-filled query                                                                                                                                                       |
-| `getPastePolicy()`                 | Paste policy read at paste time (Files & links settings): `{defaultPasteMode, pastedUrlMode}`                                                                                             |
-| `onToggleTask(action)`             | Toggle a ` ```tasks ` row's checkbox at `(path, line)` (`TaskRowActionFn`)                                                                                                                |
-| `onEditTask(action)`               | Open the task-edit modal for a ` ```tasks ` row at `(path, line)` (`TaskRowActionFn`)                                                                                                     |
-| `readPasteImage()`                 | Read an image from the OS clipboard (`Promise<PastedImageData \| null>`), drawing-canvas paste fallback (ADR-041)                                                                         |
+| Member                 | Purpose                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `resolveAsset(target)` | Resolve an embed target (`![[target]]`) to a loadable asset URL; `null` when unresolvable                         |
+| `openSearch(query)`    | Open search with a pre-filled query                                                                               |
+| `getPastePolicy()`     | Paste policy read at paste time (Files & links settings): `{defaultPasteMode, pastedUrlMode}`                     |
+| `onToggleTask(action)` | Toggle a ` ```tasks ` row's checkbox at `(path, line)` (`TaskRowActionFn`)                                        |
+| `onEditTask(action)`   | Open the task-edit modal for a ` ```tasks ` row at `(path, line)` (`TaskRowActionFn`)                             |
+| `readPasteImage()`     | Read an image from the OS clipboard (`Promise<PastedImageData \| null>`), drawing-canvas paste fallback (ADR-041) |
 
 ```ts
 function useViewServices(): ViewServices {
-  const services = useContext(ViewServicesContext);
-  if (!services)
-    throw new Error("useViewServices must be used within ViewServicesProvider");
+  const services = useSyncExternalStore(
+    subscribeViewServices,
+    getViewServices,
+    getViewServices,
+  );
+  if (!services) throw new Error("useViewServices: no view services installed");
   return services;
 }
 ```
 
 The shell builds the stable `ViewServices` bag in
-`apps/desktop/src/renderer/shared/useViewServices.ts`; identity is memoized so views
-never re-render on keystrokes.
+`apps/desktop/src/renderer/shared/useViewServices.ts` and hands it to
+`installViewServices` in `WorkspaceLayout`; identity is memoized so views never
+re-render on keystrokes.
 
 ## useDebouncedDocument — shared document-leaf persistence (ADR-028)
 
@@ -152,8 +159,8 @@ const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument({
 });
 ```
 
-`useViewServices` is tolerated as absent (isolated unit tests) — the hook
-works without a provider. See
+Consumers such as `useViewServices` tolerate absent services (isolated unit tests)
+— they skip host subscriptions instead of requiring an install. See
 [ADR-028](../../docs/adr/spatial-views/028-infinite-canvas.md).
 
 ## Adding a new panel or leaf
@@ -167,8 +174,8 @@ works without a provider. See
 ## Barrel exports (`src/index.ts`)
 
 Values: `ViewRegistry`, `viewRegistry`, `PreviewRegistry`, `previewRegistry`,
-`ViewServicesContext`, `ViewServicesProvider`, `useViewServices`, `useCachedPreview`,
-`useDebouncedDocument`, `useDocumentModel`.
+`getViewServices`, `installViewServices`, `subscribeViewServices`, `useViewServices`,
+`useCachedPreview`, `useDebouncedDocument`, `useDocumentModel`.
 
 Types: `ViewDescriptor`, `ViewSide`, `ViewPlacement`, `ViewIconType`,
 `ViewComponent`, `ViewProps`, `ViewTabInfo`,

@@ -4,14 +4,15 @@
 //! Heavy mutations (create, rename, delete, move, assets) live in sibling
 //! modules: `notes`, `folders`, `assets`.
 
-use std::path::Path;
 use crate::host::State;
+use std::path::Path;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    canonical_vault_path, index_upsert, register_self_write, register_self_writes, relative_vault_path, resolve_md_path,
+    canonical_vault_path, index_upsert, register_self_write, register_self_writes,
+    relative_vault_path, resolve_md_path,
 };
 use basalt_vault::linter::{lint_note, LintOptions};
 
@@ -57,11 +58,7 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
 ///   - Emits NOTHING: the frontend initiated this write and already knows.
 ///     `vault://file-changed` therefore means "changed by something OTHER
 ///     than the app" — the contract graph view and plugins will rely on.
-pub fn save_note(
-    path: String,
-    content: String,
-    state: State<AppState>,
-) -> AppResult<String> {
+pub fn save_note(path: String, content: String, state: State<AppState>) -> AppResult<String> {
     write_note(&path, &content, &state, false)
 }
 

@@ -17,6 +17,8 @@ const SECTION_TITLE_STYLE: CSSProperties = {
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
   backlinks: BacklinkEntry[];
+  loading?: boolean;
+  loadError?: boolean;
   unlinkedMentions: BacklinkEntry[];
   unlinkedExpanded?: boolean;
   onToggleUnlinked?: () => void;
@@ -33,6 +35,8 @@ interface BacklinksViewProps {
  */
 export const BacklinksView: FC<BacklinksViewProps> = ({
   backlinks,
+  loading = false,
+  loadError = false,
   unlinkedMentions,
   unlinkedExpanded = true,
   onToggleUnlinked,
@@ -158,7 +162,15 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         className="min-h-0 flex-1 overflow-auto px-1 py-1"
         data-testid="backlinks-list"
       >
-        {backlinks.length === 0 ? (
+        {loading ? (
+          <p className="px-4 py-3 sat-type-compact text-[var(--sat-text-muted)]">
+            Loading backlinks…
+          </p>
+        ) : loadError ? (
+          <p className="px-4 py-3 sat-type-compact text-[var(--sat-state-danger)]">
+            Could not load backlinks.
+          </p>
+        ) : backlinks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
             <LinkIcon size={24} className="text-[var(--sat-text-muted)]" />
             <p className="sat-type-compact text-[var(--sat-text-muted)] text-center">

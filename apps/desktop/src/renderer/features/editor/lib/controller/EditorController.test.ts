@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { openLinkedNote } from "./linkFetch";
 import type { EditorControllerOptions, NoteIO } from "./types";
-import { useActiveNoteStore } from "../../store/activeNote";
+import { useEditorStatusStore } from "../../store/editorStatus";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 
 // showTab awaits the frontmatter WASM loader, which can't resolve in vitest's
@@ -66,10 +66,7 @@ function makeFakeView(doc = ""): {
       lastState.current = newState;
       fake.state = newState;
     },
-    dispatch(spec?: {
-      selection?: { anchor: number };
-      effects?: unknown;
-    }) {
+    dispatch(spec?: { selection?: { anchor: number }; effects?: unknown }) {
       if (spec?.effects) {
         fake.state = fake.state.update({
           effects: spec.effects as never,
@@ -94,7 +91,6 @@ function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
     onTabStructureChanged: () => () => {},
     persistGraphState: () => {},
     getGraphState: () => undefined,
-    activeNote: null,
     openPinned: () => "",
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
@@ -129,6 +125,7 @@ function makeController(
   } as unknown as EditorControllerOptions["keybindingService"];
 
   const controller = new EditorController({
+    paneId: "pane-test",
     io,
     services,
     keybindingService,
@@ -153,9 +150,13 @@ const tick = () => new Promise((r) => setTimeout(r, 1));
 describe("EditorController", () => {
   it("reconfigures a real view when settings sync to line numbers on", () => {
     let settings = { ...DEFAULT_EDITOR_SETTINGS, showLineNumbers: false };
-    const { controller } = makeController(null, {}, {
-      getEditorSettings: () => settings,
-    });
+    const { controller } = makeController(
+      null,
+      {},
+      {
+        getEditorSettings: () => settings,
+      },
+    );
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const view = new EditorView({ state: controller.initialState, parent });
@@ -172,13 +173,17 @@ describe("EditorController", () => {
 
   it("applies settings pushed through the subscription", () => {
     let push: ((settings: EditorSettings) => void) | undefined;
-    const { controller } = makeController(null, {}, {
-      getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
-      onEditorSettingsChanged: (cb) => {
-        push = cb;
-        return () => {};
+    const { controller } = makeController(
+      null,
+      {},
+      {
+        getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
+        onEditorSettingsChanged: (cb) => {
+          push = cb;
+          return () => {};
+        },
       },
-    });
+    );
     const parent = document.createElement("div");
     document.body.appendChild(parent);
     const view = new EditorView({ state: controller.initialState, parent });
@@ -194,13 +199,17 @@ describe("EditorController", () => {
 
   it("reconfigures every cached tab state when editor settings change", async () => {
     let push: ((settings: EditorSettings) => void) | undefined;
-    const { controller } = makeController(tabA, {}, {
-      getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
-      onEditorSettingsChanged: (cb) => {
-        push = cb;
-        return () => {};
+    const { controller } = makeController(
+      tabA,
+      {},
+      {
+        getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
+        onEditorSettingsChanged: (cb) => {
+          push = cb;
+          return () => {};
+        },
       },
-    });
+    );
     const { view, lastState } = makeFakeView();
 
     controller.setView(view);
@@ -359,7 +368,6 @@ describe("EditorController", () => {
     parent.remove();
   });
 
-
   it("saveTab on the ACTIVE tab writes the live doc and reports 'saving'", async () => {
     const { controller, io } = makeController(tabA);
     const { view } = makeFakeView();
@@ -400,7 +408,12 @@ describe("EditorController", () => {
     controller.setView(view);
     await tick();
     let resolve!: (s: string) => void;
-    io.saveFile = vi.fn(() => new Promise<string>((r) => { resolve = r; }));
+    io.saveFile = vi.fn(
+      () =>
+        new Promise<string>((r) => {
+          resolve = r;
+        }),
+    );
 
     const pending = controller.saveTab(tabA.id);
     // User types while the save is in flight — the linted text must not
@@ -519,11 +532,15 @@ describe("EditorController", () => {
     // Prune is keyed by document and can only drop what no tab names, so it
     // cannot invalidate or resurrect a cached document.
     const live = new Map<string, ViewTabInfo>();
-    const { controller, io } = makeController(tabA, {}, {
-      getOpenTabIds: () => new Set(live.keys()),
-      getOpenTabPaths: () => new Set([...live.values()].map((t) => t.path)),
-      getTabInfo: (id) => live.get(id) ?? null,
-    });
+    const { controller, io } = makeController(
+      tabA,
+      {},
+      {
+        getOpenTabIds: () => new Set(live.keys()),
+        getOpenTabPaths: () => new Set([...live.values()].map((t) => t.path)),
+        getTabInfo: (id) => live.get(id) ?? null,
+      },
+    );
     const { view, lastState } = makeFakeView();
     controller.setView(view);
     await tick();
@@ -762,12 +779,18 @@ describe("EditorController", () => {
     parent.remove();
   });
 
-  it("publishes selection stats to the active-note store", async () => {
+  it("publishes selection stats to the focused editor status store", async () => {
     vi.useFakeTimers();
     try {
-      const { controller } = makeController(tabA, {
-        readFile: vi.fn().mockResolvedValue("hello world"),
-      });
+      const { controller } = makeController(
+        tabA,
+        {
+          readFile: vi.fn().mockResolvedValue("hello world"),
+        },
+        {
+          isActiveEditorPane: (paneId) => paneId === "pane-test",
+        },
+      );
       const parent = document.createElement("div");
       document.body.appendChild(parent);
       const view = new EditorView({ doc: "hello world", parent });
@@ -777,7 +800,7 @@ describe("EditorController", () => {
       view.dispatch({ selection: { anchor: 0, head: 11 } });
       vi.advanceTimersByTime(300);
 
-      expect(useActiveNoteStore.getState().selectionStats).toEqual({
+      expect(useEditorStatusStore.getState().selectionStats).toEqual({
         words: 2,
         characters: 11,
       });
@@ -785,7 +808,7 @@ describe("EditorController", () => {
       view.dispatch({ selection: { anchor: 3 } });
       vi.advanceTimersByTime(300);
 
-      expect(useActiveNoteStore.getState().selectionStats).toBeNull();
+      expect(useEditorStatusStore.getState().selectionStats).toBeNull();
 
       controller.destroy();
       parent.remove();

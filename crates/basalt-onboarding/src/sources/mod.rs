@@ -43,7 +43,12 @@ impl Candidate {
 pub(crate) fn candidates(files: &ObsidianFiles, fonts: &[String]) -> Vec<Candidate> {
     let mut out = Vec::new();
     for name in &files.unreadable {
-        out.push(Candidate::skip(name, "", "could not read file", SettingScope::Vault));
+        out.push(Candidate::skip(
+            name,
+            "",
+            "could not read file",
+            SettingScope::Vault,
+        ));
     }
     appearance::append(files, fonts, &mut out);
     app::append(files, &mut out);
@@ -90,23 +95,32 @@ fn add_string(
 ) {
     if let Some(value) = object.get(field) {
         match value.as_str() {
-            Some(value) => out.push(Candidate::new(source, key, Value::String(value.to_owned()), scope)),
+            Some(value) => out.push(Candidate::new(
+                source,
+                key,
+                Value::String(value.to_owned()),
+                scope,
+            )),
             None => out.push(Candidate::skip(source, key, "expected string", scope)),
         }
     }
 }
 
-fn add_bool(
-    out: &mut Vec<Candidate>,
-    source: &str,
-    object: &Value,
-    field: &str,
-    key: &str,
-) {
+fn add_bool(out: &mut Vec<Candidate>, source: &str, object: &Value, field: &str, key: &str) {
     if let Some(value) = object.get(field) {
         match value.as_bool() {
-            Some(value) => out.push(Candidate::new(source, key, Value::Bool(value), SettingScope::Vault)),
-            None => out.push(Candidate::skip(source, key, "expected boolean", SettingScope::Vault)),
+            Some(value) => out.push(Candidate::new(
+                source,
+                key,
+                Value::Bool(value),
+                SettingScope::Vault,
+            )),
+            None => out.push(Candidate::skip(
+                source,
+                key,
+                "expected boolean",
+                SettingScope::Vault,
+            )),
         }
     }
 }

@@ -11,7 +11,8 @@ import { inspectPreview } from "@workspace/editor/preview-inspect";
 import type { PreviewInspection } from "@workspace/editor/preview-inspect";
 import { livePreviewField } from "@workspace/editor/live-preview";
 import type { EditorView } from "@codemirror/view";
-import { editorControllerRegistry, useActiveNoteStore } from "../../../features/editor";
+import { editorControllerRegistry } from "../../../features/editor";
+import { getActiveNote } from "../../hooks/useActiveNote";
 import { resolveActiveController } from "../../actions/activeEditor";
 
 /** The editor for `path`, or for the active note when `path` is omitted. A
@@ -25,7 +26,7 @@ function resolveView(path: string | undefined): {
     const controller = editorControllerRegistry.findByPath(path);
     return { path, view: controller?.getView?.() ?? null };
   }
-  const note = useActiveNoteStore.getState().activeNote;
+  const note = getActiveNote();
   return {
     path: note?.path ?? null,
     view: resolveActiveController()?.getView?.() ?? null,
@@ -109,14 +110,18 @@ function nextFrame(): Promise<void> {
 
 /** Wait until the DOM and the preview field agree on `focused`. The field
  *  records focus from a timer, so this is a condition wait, not a sleep. */
-async function setEditorFocus(view: EditorView, focused: boolean): Promise<void> {
+async function setEditorFocus(
+  view: EditorView,
+  focused: boolean,
+): Promise<void> {
   if (view.hasFocus !== focused) {
     if (focused) view.focus();
     else view.contentDOM.blur();
   }
   for (let frame = 0; frame < 8; frame += 1) {
     const build = view.state.field(livePreviewField, false);
-    if (view.hasFocus === focused && (!build || build.hasFocus === focused)) return;
+    if (view.hasFocus === focused && (!build || build.hasFocus === focused))
+      return;
     await nextFrame();
   }
 }
@@ -150,7 +155,9 @@ function measureEditor(view: EditorView): Promise<ReflowMeasurement> {
  * height change here is the reflow this probe exists to catch. The focus state
  * found on entry is restored before returning.
  */
-export async function previewReflow(args: { path?: string }): Promise<PreviewReflowPayload> {
+export async function previewReflow(args: {
+  path?: string;
+}): Promise<PreviewReflowPayload> {
   const { path, view } = requireView("preview_reflow", args.path);
   const startedFocused = view.hasFocus;
   const head = view.state.selection.main.head;
@@ -167,7 +174,9 @@ export async function previewReflow(args: { path?: string }): Promise<PreviewRef
   const focused = await measureEditor(view);
   await setEditorFocus(view, startedFocused);
 
-  const contentHeightDelta = Math.abs(focused.contentHeight - blurred.contentHeight);
+  const contentHeightDelta = Math.abs(
+    focused.contentHeight - blurred.contentHeight,
+  );
   const caretHeightDelta =
     focused.caretHeight === null || blurred.caretHeight === null
       ? null
@@ -185,7 +194,9 @@ export async function previewReflow(args: { path?: string }): Promise<PreviewRef
       (caretHeightDelta !== null && caretHeightDelta > 0.01),
     contentHeightDelta: Math.round(contentHeightDelta * 100) / 100,
     caretHeightDelta:
-      caretHeightDelta === null ? null : Math.round(caretHeightDelta * 100) / 100,
+      caretHeightDelta === null
+        ? null
+        : Math.round(caretHeightDelta * 100) / 100,
   };
 }
 
@@ -329,7 +340,11 @@ export function editorSelect(args: {
   const { path, view } = requireView("editor_select", args.path);
   const doc = view.state.doc;
   const lineNumber = Math.trunc(args.line);
-  if (!Number.isFinite(lineNumber) || lineNumber < 1 || lineNumber > doc.lines) {
+  if (
+    !Number.isFinite(lineNumber) ||
+    lineNumber < 1 ||
+    lineNumber > doc.lines
+  ) {
     throw new Error(
       `editor_select: line ${args.line} is outside 1..${doc.lines} in ${path}`,
     );

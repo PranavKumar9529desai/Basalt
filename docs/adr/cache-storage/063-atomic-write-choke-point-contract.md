@@ -9,6 +9,7 @@
 ## Context and Problem Statement
 
 When notes and assets are created, updated, renamed, or deleted on disk, multiple asynchronous subsystems react:
+
 1. The filesystem watcher (`notify` / Linux inotify / Windows ReadDirectoryChangesW / macOS FSEvents) detects disk mutations and emits change batches.
 2. In-memory `Vault` note graph and metadata caches need synchronization.
 3. The Tantivy full-text index and Nucleo fuzzy cache require document updates.
@@ -33,7 +34,7 @@ Every backend mutation touching note or asset files on disk MUST follow the 4-st
 
 ### Invariants
 
-1. **Self-Write Registration is Pre-Emptive:** The marker is placed in `AppState.self_writes` *before* the filesystem is touched, guaranteeing that the operating system watcher event will match and be discarded on arrival.
+1. **Self-Write Registration is Pre-Emptive:** The marker is placed in `AppState.self_writes` _before_ the filesystem is touched, guaranteeing that the operating system watcher event will match and be discarded on arrival.
 2. **Single Shared Handle Carrying:** Commands executing inside worker threads or `spawn_blocking` MUST use `crate::core::write_choke::WriteState::from_state(&state)`. Ad-hoc mirror structs (e.g. `TaskWriteState`, `DrawingWriteState`) are prohibited.
 3. **Rollback Safety:** If a disk operation errors, the marker is cleared immediately so subsequent external writes to the same path are not accidentally suppressed.
 4. **Durable Atomic Flush:** `atomic_write_file` MUST execute `temp.as_file().sync_data()?` prior to `temp.persist(path)` (rename) to ensure data blocks reach non-volatile storage before the directory journal commits, preventing 0-byte file truncation on sudden crash or power loss.
@@ -42,7 +43,8 @@ Every backend mutation touching note or asset files on disk MUST follow the 4-st
 
 ## Amendment (ADR-107, 2026-11-16)
 
-Step 3 also records the affected `DataFamily` set on the session's change
-journal; the dispatcher drains it once per batch into one
-`vault://data-changed` event. Self-write markers and watcher suppression are
-unchanged — the app-level signal is separate from `vault://batch-file-changed`.
+Step 3 emits one `VaultChange` per committed mutation through the session's
+`ChangePublisher`; the publisher coalesces it into one
+`vault://batch-file-changed` batch. Self-write markers and watcher suppression
+are unchanged — an app write still publishes even when the watcher drops its
+duplicate.

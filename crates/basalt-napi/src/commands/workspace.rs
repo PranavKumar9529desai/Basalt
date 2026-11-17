@@ -1,6 +1,6 @@
+use crate::host::State;
 use basalt_types::WorkspaceSnapshot;
 use std::path::Path;
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -87,8 +87,7 @@ pub fn save_file_memento(
                 .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
         }
     };
-    let encoded =
-        serde_json::to_vec(&memento).map_err(|e| AppError::Other(e.to_string()))?;
+    let encoded = serde_json::to_vec(&memento).map_err(|e| AppError::Other(e.to_string()))?;
     db.save_file_memento(&normalized_path, &encoded)
         .map_err(|e| AppError::Other(e.to_string()))?;
     Ok(())

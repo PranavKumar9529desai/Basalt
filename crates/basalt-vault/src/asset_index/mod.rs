@@ -311,15 +311,15 @@ impl AssetIndex {
     /// against the asset index by basename and canonical path.
     pub fn register_embeds(&mut self, note_path: &str, targets: &[CompactString]) {
         if self.register_relationship(note_path, targets, |a| &mut a.embeds_by) {
-        self.revision = self.revision.wrapping_add(1);
-    }
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     /// Register a note's wikilink targets (non-embed).
     pub fn register_links(&mut self, note_path: &str, targets: &[CompactString]) {
         if self.register_relationship(note_path, targets, |a| &mut a.linked_by) {
-        self.revision = self.revision.wrapping_add(1);
-    }
+            self.revision = self.revision.wrapping_add(1);
+        }
     }
 
     /// Whether a full relationship replay has run against this index.

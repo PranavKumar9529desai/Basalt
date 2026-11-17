@@ -366,11 +366,7 @@ fn rewrite_frontmatter_tags(lines: &[String], operand: &TagOperand) -> Vec<Strin
                 }
             } else if operand.is_child(&entry) {
                 if !operand.replacement.is_empty() {
-                    out_entries.push(format!(
-                        "{}{}",
-                        operand.replacement,
-                        operand.suffix(&entry)
-                    ));
+                    out_entries.push(format!("{}{}", operand.replacement, operand.suffix(&entry)));
                 }
             } else {
                 out_entries.push(entry);

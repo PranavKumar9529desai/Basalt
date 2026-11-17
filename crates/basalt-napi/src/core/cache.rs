@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::host::Manager;
 use basalt_vault::VaultDb;
@@ -82,7 +83,7 @@ pub fn load_cached_vault(
             return Err(CacheLoadError::Unavailable(
                 "cache missing or invalid".to_string(),
             ))
-    }
+        }
         basalt_vault::VaultDbProbe::Ready => {}
     }
     let db = match VaultDb::open_or_create(&redb_file) {
@@ -94,11 +95,11 @@ pub fn load_cached_vault(
             )))
         }
     };
-        let mut vault = basalt_vault::Vault::new();
+    let mut vault = basalt_vault::Vault::new();
     db.populate_vault(&mut vault)
         .map_err(|error| CacheLoadError::Unavailable(format!("cache populate failed: {error}")))?;
-            let note_count = vault.note_count();
-            let mtimes = db.get_all_mtimes().unwrap_or_default();
+    let note_count = vault.note_count();
+    let mtimes = db.get_all_mtimes().unwrap_or_default();
     // Hold the session slot across resolve + install: a swap between
     // resolving the session and writing into it would land the loaded
     // vault in an object nobody reads, and the caller would then apply
@@ -145,7 +146,7 @@ fn cache_load_target(
 pub(crate) fn install_cached_vault(
     session: &crate::core::session::VaultSession,
     token: &basalt_types::GenerationToken,
-    vault: basalt_vault::Vault,
+    mut vault: basalt_vault::Vault,
     db: VaultDb,
 ) -> bool {
     let mut vault_guard = session.vault.write();
@@ -153,6 +154,10 @@ pub(crate) fn install_cached_vault(
     if session.token != *token || token.is_stale() {
         return false;
     }
+    // The hydrated vault is a fresh `Vault`; reattach the session's sink so
+    // app writes after warm boot still publish change batches.
+    let publisher = Arc::clone(&session.change_publisher);
+    vault.set_change_sink(Arc::new(move |change| publisher.record_app(change)));
     *vault_guard = vault;
     *db_guard = Some(db);
     true

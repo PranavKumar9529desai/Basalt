@@ -15,18 +15,9 @@ fn lane_title_wip_parsing() {
 
 #[test]
 fn card_prefix_variants() {
-    assert_eq!(
-        parse_card_prefix("- [ ] Buy milk\n"),
-        Some(("- [ ] ", ' '))
-    );
-    assert_eq!(
-        parse_card_prefix("- [x] done\n"),
-        Some(("- [x] ", 'x'))
-    );
-    assert_eq!(
-        parse_card_prefix("* [/] wip\n"),
-        Some(("* [/] ", '/'))
-    );
+    assert_eq!(parse_card_prefix("- [ ] Buy milk\n"), Some(("- [ ] ", ' ')));
+    assert_eq!(parse_card_prefix("- [x] done\n"), Some(("- [x] ", 'x')));
+    assert_eq!(parse_card_prefix("* [/] wip\n"), Some(("* [/] ", '/')));
     assert_eq!(parse_card_prefix("- [ ]"), Some(("- [ ]", ' ')));
     assert_eq!(
         parse_card_prefix("- [ ]  two spaces\n"),
@@ -208,8 +199,14 @@ raw prose line
         LaneEntry::Card(c) => assert!(c.lines.is_empty()),
         _ => panic!("expected card"),
     }
-    assert_eq!(lane.entries[2], LaneEntry::Raw("raw prose line\n".to_string()));
-    assert_eq!(lane.entries[3], LaneEntry::Raw("  indented block under raw\n".to_string()));
+    assert_eq!(
+        lane.entries[2],
+        LaneEntry::Raw("raw prose line\n".to_string())
+    );
+    assert_eq!(
+        lane.entries[3],
+        LaneEntry::Raw("  indented block under raw\n".to_string())
+    );
 }
 
 #[test]

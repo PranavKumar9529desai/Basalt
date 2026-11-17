@@ -49,10 +49,7 @@ export { isObjectRecord } from "./guards";
 
 export { isEditableTarget } from "./dom";
 
-export {
-  useEventListener,
-  type EventListenerOptions,
-} from "./eventListener";
+export { useEventListener, type EventListenerOptions } from "./eventListener";
 
 export {
   useListKeyboardNav,
@@ -70,12 +67,3 @@ export {
   CancellationTokenSource,
   type CancellationToken,
 } from "./cancellation";
-
-export { RevisionStore } from "./revision";
-
-export {
-  ConvergingQueries,
-  type ConvergingFetchArgs,
-  type ConvergingQueriesOptions,
-  type ConvergingResult,
-} from "./converging";

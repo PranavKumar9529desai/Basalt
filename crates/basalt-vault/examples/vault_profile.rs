@@ -86,13 +86,15 @@ fn main() {
     let db = basalt_vault::VaultDb::open_or_create(&db_path).expect("failed to create redb");
 
     let t3 = Instant::now();
-    db.persist_vault(&vault, &vault_path).expect("persist_vault failed");
+    db.persist_vault(&vault, &vault_path)
+        .expect("persist_vault failed");
     let persist_vault_ms = t3.elapsed().as_secs_f64() * 1000.0;
     let db_size_bytes = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
 
     let mut restored_vault = basalt_vault::Vault::new();
     let t4 = Instant::now();
-    db.populate_vault(&mut restored_vault).expect("populate_vault failed");
+    db.populate_vault(&mut restored_vault)
+        .expect("populate_vault failed");
     let populate_vault_ms = t4.elapsed().as_secs_f64() * 1000.0;
 
     let t5 = Instant::now();

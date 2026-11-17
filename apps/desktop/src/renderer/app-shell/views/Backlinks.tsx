@@ -15,6 +15,8 @@ export function BacklinksView() {
   return (
     <BacklinksList
       backlinks={panel.backlinks}
+      loading={panel.loading}
+      loadError={panel.loadError}
       unlinkedMentions={panel.unlinkedMentions}
       unlinkedExpanded={panel.unlinkedExpanded}
       onToggleUnlinked={panel.toggleUnlinked}

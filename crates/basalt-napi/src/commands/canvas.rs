@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use super::common::{
     canonical_vault_path, first_available_untitled_name, index_upsert, register_self_writes,

@@ -11,13 +11,4 @@ export {
   type CachedPreviewResult,
 } from "./useCachedPreview";
 
-export {
-  useParsedPreview,
-  type ParsedPreviewState,
-} from "./useParsedPreview";
-
-export {
-  useVaultQuery,
-  type VaultQueryOptions,
-  type VaultQueryState,
-} from "./useVaultQuery";
+export { useParsedPreview, type ParsedPreviewState } from "./useParsedPreview";

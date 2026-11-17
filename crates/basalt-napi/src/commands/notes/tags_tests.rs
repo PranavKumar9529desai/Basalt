@@ -6,7 +6,10 @@ use std::path::Path;
 /// populated the way the notes test suite already builds test vaults.
 fn state_with_notes(root: &Path, notes: &[(&str, &str)]) -> crate::app_state::AppState {
     let state = crate::app_state::AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.to_path_buf(),
+        state.generation_token(),
+    ));
     for (rel, content) in notes {
         let p = root.join(rel);
         if let Some(parent) = p.parent() {
@@ -117,8 +120,14 @@ fn rename_with_vault_relative_path_keys() {
     fs::write(&p, "# Note\n#old\n").unwrap();
 
     let state = crate::app_state::AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.to_path_buf(), state.generation_token()));
-    session.vault.write().add_note("notes/daily.md", "# Note\n#old\n");
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.to_path_buf(),
+        state.generation_token(),
+    ));
+    session
+        .vault
+        .write()
+        .add_note("notes/daily.md", "# Note\n#old\n");
     *state.session.write() = Some(session);
 
     let n = tag_rename_impl("old", "new", &state).unwrap();
@@ -141,10 +150,7 @@ fn rename_with_vault_relative_path_keys() {
 fn deleting_the_only_frontmatter_tag_leaves_a_valid_empty_list() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
-    let state = state_with_notes(
-        root,
-        &[("a.md", "---\ntags:\n  - gone\n---\nbody\n")],
-    );
+    let state = state_with_notes(root, &[("a.md", "---\ntags:\n  - gone\n---\nbody\n")]);
 
     let n = tag_rename_impl("gone", "", &state).unwrap();
     assert_eq!(n, 1);
@@ -185,11 +191,17 @@ fn undo_restores_the_previous_bytes_once() {
 
     let n = tag_rename_impl("old", "new", &state).unwrap();
     assert_eq!(n, 1);
-    assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "#new\nbody\n");
+    assert_eq!(
+        fs::read_to_string(root.join("a.md")).unwrap(),
+        "#new\nbody\n"
+    );
 
     let restored = undo_tag_rename_impl(&state).unwrap();
     assert_eq!(restored, 1);
-    assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "#old\nbody\n");
+    assert_eq!(
+        fs::read_to_string(root.join("a.md")).unwrap(),
+        "#old\nbody\n"
+    );
 
     assert!(
         undo_tag_rename_impl(&state).is_err(),

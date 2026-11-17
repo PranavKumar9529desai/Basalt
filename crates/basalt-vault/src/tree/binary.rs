@@ -166,7 +166,6 @@ fn skip_link_keys(buf: &[u8], mut offset: usize) -> Option<usize> {
     Some(offset)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

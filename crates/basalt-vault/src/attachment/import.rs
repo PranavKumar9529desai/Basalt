@@ -22,8 +22,8 @@ pub fn translate(raw: &Value) -> (Option<Vec<(String, Value)>>, Vec<ImportSkip>)
     };
     let global_prefix = prefix_for(attach.get("saveAttE"), attach.get("attachmentRoot"));
 
-    let path_template = non_empty_str(attach.get("attachmentPath"))
-        .map(|path| format!("{global_prefix}{path}"));
+    let path_template =
+        non_empty_str(attach.get("attachmentPath")).map(|path| format!("{global_prefix}{path}"));
     let name_template = non_empty_str(attach.get("attachFormat"));
     if path_template.is_none() && name_template.is_none() {
         return (None, Vec::new());
@@ -99,7 +99,10 @@ fn translate_overrides(value: Option<&Value>, global_prefix: &str) -> Map<String
         };
         let mut translated = Map::new();
         if let Some(path) = non_empty_str(entry.get("attachmentPath")) {
-            translated.insert("pathTemplate".into(), Value::String(format!("{prefix}{path}")));
+            translated.insert(
+                "pathTemplate".into(),
+                Value::String(format!("{prefix}{path}")),
+            );
         }
         if let Some(name) = non_empty_str(entry.get("attachFormat")) {
             translated.insert("nameTemplate".into(), Value::String(name));
@@ -123,7 +126,11 @@ fn excluded_paths(raw: &Value) -> Vec<String> {
         .get("excludedPaths")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    for path in from_string.split(';').map(str::trim).filter(|p| !p.is_empty()) {
+    for path in from_string
+        .split(';')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
         if !out.iter().any(|seen| seen == path) {
             out.push(path.to_string());
         }

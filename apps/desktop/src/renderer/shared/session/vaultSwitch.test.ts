@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@workspace/platform";
-import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
+import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
 import { workingCopyRegistry } from "@workspace/views";
@@ -21,23 +21,21 @@ describe("switchVaultOrchestrated", () => {
       targetVaultPath: null,
       statusMessage: "",
     });
-    useActiveNoteStore.setState({
-      activeNote: { path: "old/note.md", name: "old-note" },
-      activeNoteBacklinks: [],
-      docStats: null,
-      selectionStats: null,
-    });
   });
 
-  it("drains, swaps the session, hydrates, then clears the old active note", async () => {
+  it("drains, swaps the session, then hydrates", async () => {
     const callOrder: string[] = [];
 
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(async () => {
-      callOrder.push("flushAllDirty");
-    });
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(async () => {
-      callOrder.push("flushWorkingCopies");
-    });
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(
+      async () => {
+        callOrder.push("flushAllDirty");
+      },
+    );
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(
+      async () => {
+        callOrder.push("flushWorkingCopies");
+      },
+    );
     vi.mocked(flushWorkspaceSaveNow).mockImplementation(async () => {
       callOrder.push("flushWorkspaceSaveNow");
     });
@@ -45,10 +43,9 @@ describe("switchVaultOrchestrated", () => {
       if (cmd === "set_vault") {
         callOrder.push("set_vault");
         expect(useVaultSwitchStore.getState().isSwitching).toBe(true);
-        expect(useVaultSwitchStore.getState().targetVaultPath).toBe("/new/vault");
-        // Still the old note while the session is being swapped: it is only
-        // cleared once the swap succeeded, so a failed switch keeps it.
-        expect(useActiveNoteStore.getState().activeNote).not.toBeNull();
+        expect(useVaultSwitchStore.getState().targetVaultPath).toBe(
+          "/new/vault",
+        );
       }
       return {} as never;
     });
@@ -68,11 +65,10 @@ describe("switchVaultOrchestrated", () => {
     );
     expect(callOrder).toContain("set_vault");
     expect(callOrder).toContain("invalidate");
-    expect(useActiveNoteStore.getState().activeNote).toBeNull();
     expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
   });
 
-  it("keeps the active note and reports failure when set_vault rejects", async () => {
+  it("reports failure and skips hydration when set_vault rejects", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
     vi.mocked(flushWorkspaceSaveNow).mockResolvedValue();
     vi.mocked(invoke).mockRejectedValue(new Error("directory not found"));
@@ -82,7 +78,6 @@ describe("switchVaultOrchestrated", () => {
 
     expect(ok).toBe(false);
     expect(invalidate).not.toHaveBeenCalled();
-    expect(useActiveNoteStore.getState().activeNote?.path).toBe("old/note.md");
     expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
   });
 

@@ -190,6 +190,8 @@ export interface BatchFileChangeEvent {
  */
 export interface FileChangeEvent {
   path: string;
+  /** Previous path for a rename/move. */
+  oldPath?: string;
   /** "created" | "modified" | "deleted" */
   kind: "created" | "modified" | "deleted";
   /** false for content-only saves (no tree change), true for structural changes */

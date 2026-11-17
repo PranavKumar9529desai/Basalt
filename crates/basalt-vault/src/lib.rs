@@ -2,7 +2,6 @@ pub mod asset_index;
 pub mod attachment;
 pub mod db;
 pub mod indexer;
-pub mod journal;
 pub mod leaf;
 pub mod linter;
 pub use leaf::classify_document;
@@ -30,5 +29,4 @@ pub use tree::{
     fast_scan_flat_tree, FlatTreeNode, NodeKind,
 };
 
-pub use journal::{ChangeBatch, ChangeJournal, DataFamily, FamilyMask};
 pub use vault::{Vault, VaultGraphRevision};

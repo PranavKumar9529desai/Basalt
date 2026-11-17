@@ -59,7 +59,6 @@ pub async fn get_graph_impl(
     .map_err(|e| AppError::Other(format!("graph snapshot task failed: {e}")))?
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

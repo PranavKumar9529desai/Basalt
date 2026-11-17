@@ -504,7 +504,7 @@ pub fn reconcile_assets_from_disk(
     reconcile_assets(vault, vault_root, &disk_files)
 }
 
- /// Sync incremental note changes and deletions, keyed by canonical relative paths.
+/// Sync incremental note changes and deletions, keyed by canonical relative paths.
 pub fn sync_incremental_updates_to_db(
     db: &crate::VaultDb,
     vault: &Vault,

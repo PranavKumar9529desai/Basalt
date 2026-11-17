@@ -7,7 +7,8 @@ import {
   Suspense,
 } from "react";
 import type { ComponentType } from "react";
-import { viewRegistry, ViewServicesProvider } from "@workspace/views";
+import { installViewServices, viewRegistry } from "@workspace/views";
+import { TagColorStyles } from "../features/tags";
 import type { ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { EmptyState } from "@workspace/ui/components/empty-state";
@@ -36,7 +37,7 @@ import {
   startEditorContextSync,
 } from "../shared";
 import { markInitialMountComplete } from "../shared/services/routerInvalidator";
-import { useActiveNoteStore } from "../features/editor";
+import { getActiveNote } from "../shared/hooks/useActiveNote";
 import { useSetting } from "../features/settings";
 import type { UseVaultMutationsReturn } from "../features/vault";
 import {
@@ -52,7 +53,6 @@ import { setTaskContext } from "../features/tasks";
 import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
-import { TagColorStyles } from "../features/tags";
 import { StatusBar } from "./StatusBar";
 import { WindowControls } from "./WindowControls";
 import { Overlays } from "./Overlays";
@@ -81,17 +81,10 @@ export function WorkspaceLayout({
   // The shell is the composition layer: it owns the one vault-tree instance and
   // the one controller, then publishes them for registry-mounted views.
   const tree = useVaultTree(initialOpenFolders, useSetting("fileSortOrder"));
-  // One subscription feeds both the editor interface and `ws.activeNote`.
-  const activeNote = useActiveNoteStore((s) => s.activeNote);
   const closeTabForWorkspace = useTabsStore((s) => s.closeTab);
   const editorInterface = useMemo(
-    () => ({
-      activeNote: activeNote
-        ? { path: activeNote.path, name: activeNote.name }
-        : null,
-      closeTab: closeTabForWorkspace,
-    }),
-    [activeNote, closeTabForWorkspace],
+    () => ({ closeTab: closeTabForWorkspace }),
+    [closeTabForWorkspace],
   );
   const workspace = useWorkspace({
     vaultPath,
@@ -116,15 +109,14 @@ export function WorkspaceLayout({
       ...tree,
       ...workspace,
       vaultPath,
-      activeNote,
       findLinkTarget,
       revealFolder,
       openNote,
       createNoteFromQuery,
     }),
-    [tree, workspace, vaultPath, activeNote],
+    [tree, workspace, vaultPath],
   );
-  usePublishVaultUi(vaultPath, workspace);
+  usePublishVaultUi(workspace);
   useRecentsTracking();
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
@@ -150,6 +142,10 @@ export function WorkspaceLayout({
   useShellCommands(ws);
   useGestures();
   const viewServices = useViewServices(ws);
+  // Install synchronously while the shell renders: docks and pane bodies mount
+  // as children of this component and read the services through the module
+  // store, so there is no context boundary left to sit inside.
+  installViewServices(viewServices);
 
   useEffect(() => {
     return startEditorContextSync();
@@ -157,8 +153,7 @@ export function WorkspaceLayout({
 
   useEffect(() => {
     setTaskContext({
-      getActivePath: () =>
-        useActiveNoteStore.getState().activeNote?.path ?? null,
+      getActivePath: () => getActiveNote()?.path ?? null,
     });
   }, []);
   const previewDeps = usePreviewDeps(ws, viewServices);
@@ -243,48 +238,46 @@ export function WorkspaceLayout({
             data-basalt-pane-body=""
             data-pane-id={ctx.paneId}
           >
-            <ViewServicesProvider services={viewServices}>
-              <CatchBoundary
-                getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
-                errorComponent={({ error, reset }) => (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-1)]">
-                    <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
-                      Failed to render view: {tab.title}
-                    </p>
-                    <p className="max-w-md truncate sat-type-compact text-[var(--sat-state-danger)] font-mono">
-                      {error instanceof Error ? error.message : String(error)}
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={reset}
-                      className="sat-type-compact"
-                    >
-                      Retry View
-                    </Button>
+            <CatchBoundary
+              getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
+              errorComponent={({ error, reset }) => (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-1)]">
+                  <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
+                    Failed to render view: {tab.title}
+                  </p>
+                  <p className="max-w-md truncate sat-type-compact text-[var(--sat-state-danger)] font-mono">
+                    {error instanceof Error ? error.message : String(error)}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={reset}
+                    className="sat-type-compact"
+                  >
+                    Retry View
+                  </Button>
+                </div>
+              )}
+            >
+              <Suspense
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
+                    Loading…
                   </div>
-                )}
+                }
               >
-                <Suspense
-                  fallback={
-                    <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
-                      Loading…
-                    </div>
-                  }
-                >
-                  {tab.isDeferred ? (
-                    <DeferredView tabId={tab.id} title={tab.title} />
-                  ) : (
-                    <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
-                  )}
-                </Suspense>
-              </CatchBoundary>
-            </ViewServicesProvider>
+                {tab.isDeferred ? (
+                  <DeferredView tabId={tab.id} title={tab.title} />
+                ) : (
+                  <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
+                )}
+              </Suspense>
+            </CatchBoundary>
           </div>
         </div>
       );
     },
-    [viewServices, ws.renameNote, ws.revealFolder, renderTopBar],
+    [ws.renameNote, ws.revealFolder, renderTopBar],
   );
 
   // Primitive id only: subscribing to `s.root` would re-render the whole
@@ -332,8 +325,7 @@ export function WorkspaceLayout({
           onCreateNote={ws.createNoteFromQuery}
           previewDeps={previewDeps}
           taskModal={{
-            getActivePath: () =>
-              useActiveNoteStore.getState().activeNote?.path ?? null,
+            getActivePath: () => getActiveNote()?.path ?? null,
           }}
           vaultPath={ws.vaultPath}
         />

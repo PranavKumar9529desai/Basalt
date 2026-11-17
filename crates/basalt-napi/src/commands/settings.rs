@@ -79,14 +79,14 @@ pub(super) fn set_setting_impl(
             // The Electron host cannot read `config.json` before it spawns us, so
             // the one value it needs at boot is mirrored for the next launch.
             if key == crate::core::gpu_preference::SETTING_KEY {
-                crate::core::gpu_preference::write_mirror(
-                    config_to_persist.settings.get(key),
-                );
+                crate::core::gpu_preference::write_mirror(config_to_persist.settings.get(key));
             }
             Ok(())
         }
         SettingScope::Vault => {
-            let db = state.current_workspace_db().ok_or(crate::error::AppError::NoVault)?;
+            let db = state
+                .current_workspace_db()
+                .ok_or(crate::error::AppError::NoVault)?;
             db.set_vault_setting(key, &value)?;
             state.sync_vault_settings_cache(key.to_owned(), value);
             Ok(())

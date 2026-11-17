@@ -10,8 +10,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::commands::common::{canonical_vault_path, resolve_parent_dir};

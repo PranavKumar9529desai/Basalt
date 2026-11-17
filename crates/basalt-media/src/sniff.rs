@@ -153,7 +153,11 @@ mod tests {
     fn svg_needs_a_textual_svg_root() {
         assert_eq!(validate("image/svg+xml", SVG).unwrap(), "svg");
         assert_eq!(
-            validate("image/svg+xml", br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).unwrap(),
+            validate(
+                "image/svg+xml",
+                br#"<svg xmlns="http://www.w3.org/2000/svg"/>"#
+            )
+            .unwrap(),
             "svg"
         );
         assert_eq!(

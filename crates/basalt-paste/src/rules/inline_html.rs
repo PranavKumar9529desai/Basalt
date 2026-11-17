@@ -13,10 +13,7 @@
 use htmd::element_handler::{HandlerResult, Handlers};
 use htmd::Element;
 
-pub(crate) fn handler(
-    handlers: &dyn Handlers,
-    element: Element,
-) -> Option<HandlerResult> {
+pub(crate) fn handler(handlers: &dyn Handlers, element: Element) -> Option<HandlerResult> {
     let Some(tag) = element_tag(&element) else {
         return handlers.fallback(element);
     };
@@ -81,9 +78,7 @@ fn image_url(element: &Element) -> Option<String> {
 
 fn element_tag(element: &Element) -> Option<String> {
     match &element.node.data {
-        markup5ever_rcdom::NodeData::Element { name, .. } => {
-            Some(name.local.as_ref().to_string())
-        }
+        markup5ever_rcdom::NodeData::Element { name, .. } => Some(name.local.as_ref().to_string()),
         _ => None,
     }
 }
@@ -101,7 +96,11 @@ fn code_span(text: &str) -> String {
         }
     }
     let fence = "`".repeat(longest + 1);
-    let pad = if text.starts_with('`') || text.ends_with('`') || text.starts_with(' ') || text.ends_with(' ') {
+    let pad = if text.starts_with('`')
+        || text.ends_with('`')
+        || text.starts_with(' ')
+        || text.ends_with(' ')
+    {
         " "
     } else {
         ""
@@ -137,9 +136,8 @@ mod tests {
 
     #[test]
     fn a_lazy_image_keeps_its_url() {
-        let markdown = convert(
-            "<p><img data-src=\"https://images.openai.com/x.png\" alt=\"shot\"></p>",
-        );
+        let markdown =
+            convert("<p><img data-src=\"https://images.openai.com/x.png\" alt=\"shot\"></p>");
         assert_eq!(markdown, "![shot](https://images.openai.com/x.png)");
     }
 

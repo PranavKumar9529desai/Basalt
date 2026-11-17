@@ -17,24 +17,35 @@ fn reorganize_flat_to_by_note_moves_assets_and_rewrites_embeds() {
     let rel = "_attachments/logo.png".to_string();
     let old_target = "_attachments/logo".to_string();
 
-    state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
-        path: rel.clone(),
-        file_name: "logo.png".into(),
-        file_type: basalt_types::FileType::Image,
-        mime_type: "image/png".into(),
-        size_bytes: 4,
-        content_hash: "hash123".into(),
-        width: None,
-        height: None,
-        embeds_by: vec![b_str.clone()],
-        linked_by: vec![],
-    });
+    state
+        .session()
+        .unwrap()
+        .vault
+        .write()
+        .asset_index
+        .upsert(AssetInfo {
+            path: rel.clone(),
+            file_name: "logo.png".into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 4,
+            content_hash: "hash123".into(),
+            width: None,
+            height: None,
+            embeds_by: vec![b_str.clone()],
+            linked_by: vec![],
+        });
 
     // Note A embeds the asset via ![[...]].
     let a_str = root.join("a.md").to_string_lossy().to_string();
     let a_content = format!("Logo: ![[{old_target}]]\n");
     std::fs::write(&a_str, &a_content).unwrap();
-    state.session().unwrap().vault.write().add_note(&a_str, &a_content);
+    state
+        .session()
+        .unwrap()
+        .vault
+        .write()
+        .add_note(&a_str, &a_content);
 
     // Settings: organization=by_note, naming={original_name}
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -110,18 +121,24 @@ fn reorganize_noop_when_already_correct() {
     std::fs::write(&png_path, [0x89u8]).unwrap();
     let _abs = png_path.to_string_lossy().to_string();
 
-    state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
-        path: "_attachments/logo.png".into(),
-        file_name: "logo.png".into(),
-        file_type: basalt_types::FileType::Image,
-        mime_type: "image/png".into(),
-        size_bytes: 1,
-        content_hash: "".into(),
-        width: None,
-        height: None,
-        embeds_by: vec![],
-        linked_by: vec![],
-    });
+    state
+        .session()
+        .unwrap()
+        .vault
+        .write()
+        .asset_index
+        .upsert(AssetInfo {
+            path: "_attachments/logo.png".into(),
+            file_name: "logo.png".into(),
+            file_type: basalt_types::FileType::Image,
+            mime_type: "image/png".into(),
+            size_bytes: 1,
+            content_hash: "".into(),
+            width: None,
+            height: None,
+            embeds_by: vec![],
+            linked_by: vec![],
+        });
 
     let settings: HashMap<String, serde_json::Value> = HashMap::new(); // all defaults (flat/original_name)
     let res = reorganize_assets_impl(&state, &settings).unwrap();
@@ -175,18 +192,24 @@ fn reorganize_note_name_counter_parity() {
     std::fs::create_dir_all(&attach_dir).unwrap();
     for name in ["logo.png", "logo2.png"] {
         std::fs::write(attach_dir.join(name), [0x89u8]).unwrap();
-        state.session().unwrap().vault.write().asset_index.upsert(AssetInfo {
-            path: format!("_attachments/{name}"),
-            file_name: name.into(),
-            file_type: basalt_types::FileType::Image,
-            mime_type: "image/png".into(),
-            size_bytes: 1,
-            content_hash: "hash123".into(),
-            width: None,
-            height: None,
-            embeds_by: vec![b_str.clone()],
-            linked_by: vec![],
-        });
+        state
+            .session()
+            .unwrap()
+            .vault
+            .write()
+            .asset_index
+            .upsert(AssetInfo {
+                path: format!("_attachments/{name}"),
+                file_name: name.into(),
+                file_type: basalt_types::FileType::Image,
+                mime_type: "image/png".into(),
+                size_bytes: 1,
+                content_hash: "hash123".into(),
+                width: None,
+                height: None,
+                embeds_by: vec![b_str.clone()],
+                linked_by: vec![],
+            });
     }
 
     let mut settings: HashMap<String, serde_json::Value> = HashMap::new();
@@ -255,10 +278,7 @@ fn reorganize_follows_path_and_name_templates() {
         });
 
     let settings: HashMap<String, serde_json::Value> = [
-        (
-            "attachmentPathTemplate",
-            "${notepath}/${attachmentfolder}",
-        ),
+        ("attachmentPathTemplate", "${notepath}/${attachmentfolder}"),
         ("attachmentNameTemplate", "${notename}"),
     ]
     .into_iter()

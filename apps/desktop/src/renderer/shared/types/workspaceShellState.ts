@@ -22,7 +22,6 @@ export interface WorkspaceShellState {
   visibleNodes: FlatTreeNode[];
   openFolders: Set<string>;
   sortOrder: FileSortOrder;
-  setSortOrder: (order: FileSortOrder) => void;
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
   toggleFolder: (relPath: string) => void;
   openFolder: (relPath: string) => void;
@@ -44,9 +43,6 @@ export interface WorkspaceShellState {
     target: { path: string; name: string; isFolder: boolean },
     newName: string,
   ) => Promise<RenameResult>;
-
-  // Active note
-  activeNote: { path: string; name: string } | null;
 
   // Navigation
   findLinkTarget: (name: string) => LinkTarget | undefined;

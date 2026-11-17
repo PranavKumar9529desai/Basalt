@@ -27,7 +27,6 @@ function createMockAppContext(overrides: Partial<WorkspaceShellState> = {}): Wor
     vaultPath: "/home/user/vault",
     treeNodes: [],
     openNote: vi.fn(),
-    activeNote: null,
     renameNote: vi.fn(),
     findLinkTarget: () => undefined,
     revealFolder: vi.fn(),

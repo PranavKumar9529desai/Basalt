@@ -38,7 +38,10 @@ mod tests {
 
     #[test]
     fn later_delimiters_are_left_alone() {
-        assert_eq!(apply("Body\n\n---\n\nMore".to_string()), "Body\n\n---\n\nMore");
+        assert_eq!(
+            apply("Body\n\n---\n\nMore".to_string()),
+            "Body\n\n---\n\nMore"
+        );
     }
 
     #[test]
