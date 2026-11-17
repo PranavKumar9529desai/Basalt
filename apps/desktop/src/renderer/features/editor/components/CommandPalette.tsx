@@ -17,28 +17,38 @@ import { useCommandPaletteSteps } from "../hooks/useCommandPaletteSteps";
 export function CommandPalette() {
   const keybindingService = useKeybindingService();
   const [open, setOpen] = useState(false);
+  const [initialStepId, setInitialStepId] = useState<string | null>(null);
   const pinnedCommands = usePinnedCommands();
 
+  /** `commandService.execute("command-palette:open", id)` opens at `id`'s picker step. */
+  const openPalette = useCallback((commandId?: unknown) => {
+    setInitialStepId(typeof commandId === "string" ? commandId : null);
+    setOpen(true);
+  }, []);
+  const closePalette = useCallback(() => {
+    setOpen(false);
+    setInitialStepId(null);
+  }, []);
+
   useEffect(() => {
-    const openPalette = () => setOpen(true);
     commandService.registerCommand("command-palette:open", openPalette);
     keybindingService.registerAction("openCommandPalette", openPalette);
     return () => {
       commandService.unregister("command-palette:open");
       keybindingService.unregisterAction("openCommandPalette");
     };
-  }, [keybindingService]);
+  }, [keybindingService, openPalette]);
 
   // Isolated scope: while the palette is open, Escape closes it and cannot fall
   // through to a background binding. Registration/teardown is the hook's job.
   const paletteBindings = useMemo(
     () => ({
       Escape: () => {
-        setOpen(false);
+        closePalette();
         return true;
       },
     }),
-    [],
+    [closePalette],
   );
   useKeybindingScope(paletteBindings, {
     name: "CommandPalette",
@@ -78,25 +88,25 @@ export function CommandPalette() {
     const step = commandService.getPaletteStep(item.id);
     if (step) return step;
     commandService.execute(item.id);
-    setOpen(false);
+    closePalette();
     return undefined;
-  }, []);
+  }, [closePalette]);
 
   const onComplete = useCallback((commandId: string) => {
     recordRecentCommand(commandId);
-    setOpen(false);
-  }, []);
+    closePalette();
+  }, [closePalette]);
 
   const onTogglePin = useCallback((item: CommandItemProps) => {
     togglePinnedCommand(item.id);
   }, []);
 
-  const steps = useCommandPaletteSteps(open, getRootItems, onRootSelect, onComplete, () => setOpen(false));
+  const steps = useCommandPaletteSteps(open, getRootItems, onRootSelect, onComplete, closePalette, initialStepId);
 
   return (
     <BaseCommandPalette
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => (next ? setOpen(true) : closePalette())}
       query={steps.query}
       onQueryChange={steps.setQuery}
       items={steps.items}

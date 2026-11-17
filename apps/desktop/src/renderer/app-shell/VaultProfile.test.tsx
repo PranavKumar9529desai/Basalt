@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commandService } from "@workspace/commands";
 import { useVaultUiStore } from "../features/vault";
 import { switchVaultOrchestrated } from "../shared/session";
 import { VaultProfile } from "./VaultProfile";
@@ -36,6 +37,18 @@ describe("VaultProfile", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "vault-b" }));
     await waitFor(() =>
       expect(switchVaultOrchestrated).toHaveBeenCalledWith("/vaults/b"),
+    );
+  });
+
+  it("routes vault management to the command palette", async () => {
+    render(<VaultProfile />);
+    fireEvent.click(screen.getByRole("button", { name: /switch vault/i }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /change vault/i }),
+    );
+    expect(commandService.execute).toHaveBeenCalledWith(
+      "command-palette:open",
+      "vault:pick-and-set",
     );
   });
 });

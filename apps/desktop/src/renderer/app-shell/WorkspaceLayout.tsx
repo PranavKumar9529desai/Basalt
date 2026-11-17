@@ -243,48 +243,46 @@ export function WorkspaceLayout({
             data-basalt-pane-body=""
             data-pane-id={ctx.paneId}
           >
-            <ViewServicesProvider services={viewServices}>
-              <CatchBoundary
-                getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
-                errorComponent={({ error, reset }) => (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-1)]">
-                    <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
-                      Failed to render view: {tab.title}
-                    </p>
-                    <p className="max-w-md truncate sat-type-compact text-[var(--sat-state-danger)] font-mono">
-                      {error instanceof Error ? error.message : String(error)}
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={reset}
-                      className="sat-type-compact"
-                    >
-                      Retry View
-                    </Button>
+            <CatchBoundary
+              getResetKey={() => `${tab.id}:${tab.viewMode ?? ""}`}
+              errorComponent={({ error, reset }) => (
+                <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-8 text-center select-none bg-[var(--sat-surface-1)]">
+                  <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
+                    Failed to render view: {tab.title}
+                  </p>
+                  <p className="max-w-md truncate sat-type-compact text-[var(--sat-state-danger)] font-mono">
+                    {error instanceof Error ? error.message : String(error)}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={reset}
+                    className="sat-type-compact"
+                  >
+                    Retry View
+                  </Button>
+                </div>
+              )}
+            >
+              <Suspense
+                fallback={
+                  <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
+                    Loading…
                   </div>
-                )}
+                }
               >
-                <Suspense
-                  fallback={
-                    <div className="flex h-full w-full items-center justify-center text-[var(--sat-text-muted)] sat-type-compact">
-                      Loading…
-                    </div>
-                  }
-                >
-                  {tab.isDeferred ? (
-                    <DeferredView tabId={tab.id} title={tab.title} />
-                  ) : (
-                    <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
-                  )}
-                </Suspense>
-              </CatchBoundary>
-            </ViewServicesProvider>
+                {tab.isDeferred ? (
+                  <DeferredView tabId={tab.id} title={tab.title} />
+                ) : (
+                  <ViewPaneComponent tab={tab} paneId={ctx.paneId} />
+                )}
+              </Suspense>
+            </CatchBoundary>
           </div>
         </div>
       );
     },
-    [viewServices, ws.renameNote, ws.revealFolder, renderTopBar],
+    [ws.renameNote, ws.revealFolder, renderTopBar],
   );
 
   // Primitive id only: subscribing to `s.root` would re-render the whole
@@ -292,54 +290,56 @@ export function WorkspaceLayout({
   const rootId = useTabsStore((s) => s.root.id);
 
   return (
-    <WorkspaceFrame
-      captions={<WindowControls className="h-full flex items-center" />}
-      ribbon={
-        <RenderProbe id="chrome">
-          <Ribbon
-            dockOpen={!leftCollapsed}
-            onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
+    <ViewServicesProvider services={viewServices}>
+      <WorkspaceFrame
+        captions={<WindowControls className="h-full flex items-center" />}
+        ribbon={
+          <RenderProbe id="chrome">
+            <Ribbon
+              dockOpen={!leftCollapsed}
+              onToggleDock={() => dockSetCollapsed("left", !leftCollapsed)}
+            />
+          </RenderProbe>
+        }
+        leftDock={
+          <RenderProbe id="dock-left">
+            <SideDock side="left" />
+          </RenderProbe>
+        }
+        panes={
+          <RenderProbe id="panes">
+            <div className="workspace-split mod-root flex min-h-0 min-w-0 flex-1 flex-col">
+              <PaneRenderer nodeId={rootId} renderView={renderView} />
+            </div>
+          </RenderProbe>
+        }
+        rightDock={
+          <RenderProbe id="dock-right">
+            <SideDock side="right" />
+          </RenderProbe>
+        }
+        statusBar={<StatusBar />}
+      >
+        <TagColorStyles />
+        {mountOverlays && (
+          <Overlays
+            contextMenu={ws.contextMenu}
+            mutations={ws.mutations}
+            controller={ws.controller}
+            onConfirmDelete={ws.handleConfirmDeleteWithTabs}
+            onSearchOpen={ws.openNote}
+            onCreateNote={ws.createNoteFromQuery}
+            previewDeps={previewDeps}
+            taskModal={{
+              getActivePath: () =>
+                useActiveNoteStore.getState().activeNote?.path ?? null,
+            }}
+            vaultPath={ws.vaultPath}
           />
-        </RenderProbe>
-      }
-      leftDock={
-        <RenderProbe id="dock-left">
-          <SideDock side="left" />
-        </RenderProbe>
-      }
-      panes={
-        <RenderProbe id="panes">
-          <div className="workspace-split mod-root flex min-h-0 min-w-0 flex-1 flex-col">
-            <PaneRenderer nodeId={rootId} renderView={renderView} />
-          </div>
-        </RenderProbe>
-      }
-      rightDock={
-        <RenderProbe id="dock-right">
-          <SideDock side="right" />
-        </RenderProbe>
-      }
-      statusBar={<StatusBar />}
-    >
-      <TagColorStyles />
-      {mountOverlays && (
-        <Overlays
-          contextMenu={ws.contextMenu}
-          mutations={ws.mutations}
-          controller={ws.controller}
-          onConfirmDelete={ws.handleConfirmDeleteWithTabs}
-          onSearchOpen={ws.openNote}
-          onCreateNote={ws.createNoteFromQuery}
-          previewDeps={previewDeps}
-          taskModal={{
-            getActivePath: () =>
-              useActiveNoteStore.getState().activeNote?.path ?? null,
-          }}
-          vaultPath={ws.vaultPath}
-        />
-      )}
+        )}
 
-      <TabDragGhost />
-    </WorkspaceFrame>
+        <TabDragGhost />
+      </WorkspaceFrame>
+    </ViewServicesProvider>
   );
 }

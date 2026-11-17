@@ -1,4 +1,4 @@
-import { IconArchive, IconCheck, IconSelector, IconSettings } from "@tabler/icons-react";
+import { IconCheck, IconFolder, IconSelector, IconSettings } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { basename } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -22,8 +22,8 @@ import { switchVaultOrchestrated } from "../shared/session";
 /**
  * Vault footer at the bottom of the left dock: a compact switcher menu over
  * the registered vaults, plus a settings action. Mirrors Obsidian 1.14's
- * `.workspace-sidedock-vault-profile` row; the full Manage Vaults surface is a
- * menu item rather than the default click target.
+ * `.workspace-sidedock-vault-profile` row. Opening another folder as a vault
+ * runs through the command palette rather than a dedicated modal.
  */
 export function VaultProfile() {
   const vaultPath = useVaultUiStore((s) => s.vaultPath);
@@ -105,12 +105,12 @@ export function VaultProfile() {
           <DropdownMenuItem
             onClick={() => {
               setOpen(false);
-              commandService.execute("vault:switch");
+              commandService.execute("command-palette:open", "vault:pick-and-set");
             }}
             className="gap-2 sat-type-compact"
           >
-            <IconArchive size={14} stroke={2} />
-            Manage vaults…
+            <IconFolder size={14} stroke={2} />
+            Change vault…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

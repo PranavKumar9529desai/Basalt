@@ -6,7 +6,7 @@ import {
 } from "./store";
 
 describe("useVaultModalStore", () => {
-  it("manages recovery and switcher modal visibility", () => {
+  it("manages recovery modal visibility", () => {
     useVaultModalStore.getState().openRecovery("/path/to/note.md");
     expect(useVaultModalStore.getState().isRecoveryOpen).toBe(true);
     expect(useVaultModalStore.getState().recoveryPath).toBe("/path/to/note.md");
@@ -14,12 +14,6 @@ describe("useVaultModalStore", () => {
     useVaultModalStore.getState().closeRecovery();
     expect(useVaultModalStore.getState().isRecoveryOpen).toBe(false);
     expect(useVaultModalStore.getState().recoveryPath).toBeNull();
-
-    useVaultModalStore.getState().openSwitcher();
-    expect(useVaultModalStore.getState().isSwitcherOpen).toBe(true);
-
-    useVaultModalStore.getState().closeSwitcher();
-    expect(useVaultModalStore.getState().isSwitcherOpen).toBe(false);
   });
 });
 

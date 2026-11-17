@@ -1,6 +1,6 @@
 /**
  * Capture the left-dock vault menu: the compact switcher anchored to the
- * footer, with the active vault checked and Manage vaults last.
+ * footer, with the active vault checked and the palette entry last.
  *
  *   bun run agent:run scripts/agent/scenarios/vault-menu-shot.ts [--out /tmp/vault-menu.png]
  */
@@ -55,7 +55,7 @@ if (!switcher) {
     }
   }
   check("vault menu opened", rows.length > 0, rows.join(" | "));
-  check("menu has a Manage vaults entry", rows.some((row) => row.includes("Manage vaults")), rows.join(" | "));
+  check("menu has a Change vault entry", rows.some((row) => row.includes("Change vault")), rows.join(" | "));
   check("menu is not the full modal", !rows.some((row) => row.includes("Registered Vaults")), rows.join(" | "));
   const menuBox = await api.cdp.evaluate<{ x: number; right: number; bottom: number }>(`(() => {
     const menu = document.querySelector('[role="menu"]');

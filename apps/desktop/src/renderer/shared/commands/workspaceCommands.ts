@@ -189,11 +189,6 @@ export function registerWorkspaceCommands(): void {
   commandService.registerCommand("vault:pick-and-set", () => void pickAndSetVault());
   commandService.registerStepProvider("vault:pick-and-set", createVaultPaletteStep);
 
-  commandService.registerCommand("vault:switch", () => {
-    useVaultModalStore.getState().openSwitcher();
-  });
-  commandService.registerStepProvider("vault:switch", createVaultPaletteStep);
-
   commandService.registerCommand("workspace:preset-default", () => {
     useTabsStore.getState().applyLayoutPreset("default");
   });

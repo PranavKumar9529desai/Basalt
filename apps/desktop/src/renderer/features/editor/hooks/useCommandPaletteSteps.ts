@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { fuzzyMatch, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import { commandService, fuzzyMatch, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
 
 interface ActiveStep {
@@ -20,6 +20,7 @@ export function useCommandPaletteSteps(
   onRootSelect: (item: CommandItemProps) => CommandPaletteStep | undefined,
   onComplete: (commandId: string) => void,
   onClose: () => void,
+  initialCommandId?: string | null,
 ) {
   const [stepStack, setStepStack] = useState<ActiveStep[]>([]);
   const [loaded, setLoaded] = useState<LoadedStep>({ activeStep: null, items: [], isLoading: false });
@@ -38,8 +39,17 @@ export function useCommandPaletteSteps(
       setLoaded({ activeStep: null, items: [], isLoading: false });
       setQueryState("");
       setSelectedIndex(0);
+      return;
     }
-  }, [isOpen]);
+    // Open straight into a command's picker step (e.g. "Change Vault"), the
+    // same surface the user would reach by selecting that command from root.
+    if (!initialCommandId) return;
+    const step = commandService.getPaletteStep(initialCommandId);
+    if (!step) return;
+    setStepStack([{ step, commandId: initialCommandId }]);
+    setQueryState("");
+    setSelectedIndex(0);
+  }, [isOpen, initialCommandId]);
 
   useEffect(() => {
     if (!isOpen || !current) return;

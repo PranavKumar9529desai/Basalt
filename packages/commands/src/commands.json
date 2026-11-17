@@ -765,12 +765,6 @@
     "icon": "IconHistory"
   },
   {
-    "id": "vault:switch",
-    "name": "Manage Vaults…",
-    "category": "Vault",
-    "icon": "IconFolder"
-  },
-  {
     "id": "workspace:preset-default",
     "name": "Workspace: Default layout",
     "category": "Workspace",

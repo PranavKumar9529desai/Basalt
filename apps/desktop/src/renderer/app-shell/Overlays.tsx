@@ -37,7 +37,6 @@ import { CommunityPluginProvider } from "../shared";
 import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
 import { refreshTree } from "../shared/actions/workspaceActions";
-import { switchVaultOrchestrated } from "../shared/session";
 // Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open; we also
@@ -101,11 +100,6 @@ const ThemePickerModal = lazy(() =>
 const FileRecoveryModal = lazy(() =>
   import("../features/vault/components/FileRecoveryModal").then((m) => ({
     default: m.FileRecoveryModal,
-  })),
-);
-const VaultSwitcherModal = lazy(() =>
-  import("../features/vault/components/VaultSwitcherModal").then((m) => ({
-    default: m.VaultSwitcherModal,
   })),
 );
 const ImageLightbox = lazy(() =>
@@ -238,10 +232,6 @@ export function Overlays({
     editorControllerRegistry.reloadPath(path);
     void refreshTree();
   }, []);
-  const isVaultSwitcherOpen = useVaultModalStore((s) => s.isSwitcherOpen);
-  const closeVaultSwitcher = useCallback((open: boolean) => {
-    if (!open) useVaultModalStore.getState().closeSwitcher();
-  }, []);
   return (
     <>
       <FileTreeContextMenu
@@ -315,14 +305,6 @@ export function Overlays({
             onOpenChange={closeFileRecovery}
             initialPath={fileRecoveryPath}
             onRestored={handleRecoveryRestored}
-          />
-        )}
-        {isVaultSwitcherOpen && (
-          <VaultSwitcherModal
-            open={isVaultSwitcherOpen}
-            onOpenChange={closeVaultSwitcher}
-            currentVaultPath={vaultPath}
-            onSwitchVault={switchVaultOrchestrated}
           />
         )}
         {isLightboxOpen && (
