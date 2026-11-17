@@ -83,6 +83,7 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 | `editor_state` | renderer | no | active editor: cursor, doc size, selection, dirty |
 | `read_note` | renderer | no | note bytes as lines, with `sha256` and `untrusted: true` |
 | `search` | renderer | no | find a note path by filename (Rust index) |
+| `search_content` | renderer | no | full-text and `tag:` search over the Rust index (paths + match counts) |
 | `palette_search` | renderer | no | find a command id by name, with availability |
 | `preview_state` | renderer | no | live-preview build: focus built vs dom, counts, concealed ranges, atomicity, overlaps |
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |

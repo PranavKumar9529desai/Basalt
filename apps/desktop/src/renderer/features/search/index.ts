@@ -6,7 +6,6 @@ export { registerSearchCommands } from "./lib/commands";
 // and their preview CodeMirror graph — into the boot chunk.
 export { useSearchStore } from "./store";
 export { DockSearch } from "./components/DockSearch";
-export type { 
-  PreviewDeps,
-} from "./types";
+export { searchContent } from "./lib/searchApi";
+export type { PreviewDeps, SearchOptions } from "./types";
 

@@ -238,6 +238,26 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     mutating: false,
   },
   {
+    name: "search_content",
+    description:
+      "Full-text + tag search over the Rust index. Returns {query,total,returned,files:[{path,title,leafKind,score,matchCount}]}. Use for `tag:` operands and content queries; `search` is filename-only.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Search query; accepts `tag:` operators." },
+        limit: { type: "number", description: "Max files (default 20)." },
+        wholeWord: { type: "boolean", description: "Whole-word toggle." },
+        caseSensitive: { type: "boolean", description: "Case-sensitive toggle." },
+        regex: { type: "boolean", description: "Regex mode." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+    annotations: readOnly(),
+    runtime: "renderer",
+    mutating: false,
+  },
+  {
     name: "palette_search",
     description:
       "Search registered command ids by name using the command palette's ranking. Returns {id, name, category, available}. Use it to find a command id; it runs nothing and cannot change app state.",

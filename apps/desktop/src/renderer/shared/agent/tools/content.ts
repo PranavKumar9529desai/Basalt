@@ -8,6 +8,7 @@
 import { invoke } from "@workspace/platform";
 import { commandService } from "@workspace/commands";
 import { editorControllerRegistry } from "../../../features/editor";
+import { searchContent as runContentSearch } from "../../../features/search";
 import { clampList, clampText, sliceLines } from "../output";
 
 const MAX_SEARCH_ROWS = 200;
@@ -91,6 +92,40 @@ export async function search(args: { query: string; limit?: number }): Promise<u
   // The index also returns highlight byte-offsets; an agent cannot use them.
   const projected = rows.map((row) => ({ path: row.path, title: row.title, score: row.score }));
   return clampList(projected, limit);
+}
+
+/** Full-text + tag search. `tag:` operands go through the same Rust grammar
+ * the modal uses, so this is the probe for tag hierarchy and leaf wildcards. */
+export async function searchContent(args: {
+  query: string;
+  limit?: number;
+  wholeWord?: boolean;
+  caseSensitive?: boolean;
+  regex?: boolean;
+}): Promise<unknown> {
+  if (args.query.length === 0) throw new Error("search_content requires a non-empty query");
+  const limit = Math.min(Math.max(args.limit ?? 20, 1), MAX_SEARCH_ROWS);
+  const result = await runContentSearch(args.query, limit, {
+    wholeWord: args.wholeWord,
+    caseSensitive: args.caseSensitive,
+    regex: args.regex,
+  });
+  const files = Array.isArray(result.files) ? result.files : [];
+  // Line text and highlights are for the modal; the probe needs identity,
+  // ranking, and how many lines matched.
+  const rows = files.map((file) => ({
+    path: file.path,
+    title: file.title,
+    leafKind: file.leafKind ?? null,
+    score: file.score,
+    matchCount: file.matches.length,
+  }));
+  return {
+    query: args.query,
+    total: typeof result.totalHits === "number" ? result.totalHits : rows.length,
+    returned: rows.length,
+    files: rows,
+  };
 }
 
 export function paletteSearch(args: { query: string; limit?: number }): unknown {

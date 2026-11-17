@@ -64,6 +64,7 @@ command — run it before hand-rolling that loop again.
 boxes, header slot order, dock-toggle host, tab width limits, leaf-title
 alignment), `read_note` (the app's cached copy +
 `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
+`search_content` (full-text and `tag:` queries with per-file match counts),
 `palette_search` (command ids), `lens_state` and `lens_widgets` (editor
 recorder: update/measure counts, per-spec widget rebuild-vs-reuse),
 `preview_state` (the live-preview build: focus, counts, concealed ranges with

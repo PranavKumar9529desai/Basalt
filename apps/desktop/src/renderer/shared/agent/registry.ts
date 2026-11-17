@@ -18,7 +18,7 @@ import {
   tabActivate,
   tabClose,
 } from "./tools/workspace";
-import { paletteSearch, readNote, search } from "./tools/content";
+import { paletteSearch, readNote, search, searchContent } from "./tools/content";
 import { lensArm, lensState, lensWidgets } from "./tools/lens";
 import {
   editorMove,
@@ -93,6 +93,14 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   },
   read_note: (args) => readNote(readNoteArgs(args)),
   search: (args) => search({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+  search_content: (args) =>
+    searchContent({
+      query: stringArg(args, "query"),
+      limit: numberArg(args, "limit"),
+      wholeWord: boolArg(args, "wholeWord"),
+      caseSensitive: boolArg(args, "caseSensitive"),
+      regex: boolArg(args, "regex"),
+    }),
   lens_state: () => lensState(),
   lens_widgets: (args) => lensWidgets({ limit: numberArg(args, "limit") }),
   preview_state: (args) =>
@@ -152,6 +160,11 @@ function stringArg(args: Record<string, unknown>, key: string): string {
 function numberArg(args: Record<string, unknown>, key: string): number | undefined {
   const value = args[key];
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function boolArg(args: Record<string, unknown>, key: string): boolean | undefined {
+  const value = args[key];
+  return typeof value === "boolean" ? value : undefined;
 }
 
 function readNoteArgs(args: Record<string, unknown>) {
