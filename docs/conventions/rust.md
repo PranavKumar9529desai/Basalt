@@ -218,6 +218,7 @@ Canonical locations for known shared utilities:
 | `is_kanban_path(path) → bool`       | `basalt-types`               | Kanban board path detector        |
 | `is_calendar_path(path) → bool`     | `basalt-types`               | Calendar note path detector       |
 | `is_note_path(path) → bool`         | `basalt-types`               | Union of all note types           |
+| Tag charset + identity (`is_tag_name_byte`, `tag_name_after_hash`, `is_pseudo_tag`, `TagKey`) | `basalt-types::tag` | Shared by the note scanner, the task parser, and rename validation (ADR-108) |
 | Frontmatter fence bounds            | `basalt-parser::frontmatter` | One detector, consumed by all     |
 | Wikilink `[[…]]` scanner            | `basalt-parser`              | One grammar, all consumers import |
 | TypedValue comparison               | `basalt-types::value`        | Type owns its operations (§12.9)  |

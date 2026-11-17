@@ -279,7 +279,7 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
                 }
             }
             // #tag — stored without the '#' and terminated at the shared
-            // boundary (`basalt-types::task::tag_name_after_hash`), so
+            // boundary (`basalt-types::tag::tag_name_after_hash`), so
             // `#tag.` yields `tag` exactly like the fused scanner.
             // Whatever follows the boundary (the '.' in `#hex.`) stays in
             // the description, matching the scanner's leftover runs.
@@ -319,7 +319,7 @@ const TAG: &str = "#";
 /// the token was not a tag (`#` alone, or `#` followed by punctuation).
 fn split_tag_token(token: &str) -> (&str, &str) {
     let after = token.strip_prefix(TAG).unwrap_or(token);
-    let name = basalt_types::task::tag_name_after_hash(after.as_bytes());
+    let name = basalt_types::tag::tag_name_after_hash(after.as_bytes());
     // Safe: the boundary rule only advances over ASCII/complete-char bytes,
     // so the cut is a char boundary.
     let name = std::str::from_utf8(name).unwrap_or("");

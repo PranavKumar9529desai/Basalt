@@ -380,6 +380,7 @@ dependencies = [
  "serde_yaml_ng",
  "thin-vec",
  "thiserror 2.0.21",
+ "unicode-normalization",
 ]
 
 [[package]]

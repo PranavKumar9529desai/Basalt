@@ -46,30 +46,6 @@ pub const SIGNIFIER_EMOJIS: &[&str] = &[
 /// The tag signifier (the only non-emoji signifier).
 pub const TAG: char = '#';
 
-/// Whether a byte can be part of a tag name. Nested tags (`#a/b`) keep the
-/// slash; hex colors and all-digit tokens are accepted — whether they
-/// display as tags is the UI's call. Trailing punctuation (`.` `,` `;` …)
-/// terminates the name and stays in the description.
-///
-/// THE single authority for the tag-token boundary, shared by
-/// `basalt-parser`'s byte scanner and `basalt-task`'s line parser so
-/// `#tag.` yields `tag` in both.
-#[must_use]
-pub const fn is_tag_name_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'_' || b == b'-' || b == b'/' || b > 127
-}
-
-/// Tag name from the slice starting right after `#`. Empty when nothing
-/// follows the `#` that can start a name.
-#[must_use]
-pub fn tag_name_after_hash(bytes: &[u8]) -> &[u8] {
-    let mut end = 0;
-    while end < bytes.len() && is_tag_name_byte(bytes[end]) {
-        end += 1;
-    }
-    &bytes[..end]
-}
-
 // ---------------------------------------------------------------------------
 // Task marker validation — shared between basalt-parser and basalt-task
 // ---------------------------------------------------------------------------

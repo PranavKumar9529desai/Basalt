@@ -13,4 +13,5 @@ Read this before opening any ADR. Categories below; each has its own index.
 | Plugins | [plugins/index.md](plugins/index.md) |
 | Search | [search/index.md](search/index.md) |
 | Spatial Views | [spatial-views/index.md](spatial-views/index.md) |
+| Tags | [tags/index.md](tags/index.md) |
 | Ui Layout | [ui-layout/index.md](ui-layout/index.md) |

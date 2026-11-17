@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
+use crate::host::State;
 use regex::Regex;
 use serde::Serialize;
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{index_upsert_on, register_self_writes_on};
@@ -45,22 +45,14 @@ pub fn get_tag_counts(state: State<AppState>) -> AppResult<Vec<TagCount>> {
         .collect())
 }
 
-/// Validate a user-supplied tag name (non-empty, no whitespace or NUL).
+/// Validate a user-supplied tag name and return it as typed.
+///
+/// Identity rules (charset, empty segments, pseudo-tags) come from
+/// [`basalt_types::TagKey`]; note text keeps the caller's casing so a rename
+/// does not silently lowercase what the user wrote.
 fn validate_tag_name(raw: &str) -> AppResult<String> {
     let name = raw.trim().to_string();
-    if name.is_empty() {
-        return Err(AppError::Validation("tag name cannot be empty".to_string()));
-    }
-    if name.contains('\0') {
-        return Err(AppError::Validation(
-            "tag name must not contain a NUL byte".to_string(),
-        ));
-    }
-    if name.chars().any(char::is_whitespace) {
-        return Err(AppError::Validation(
-            "tag name must not contain whitespace".to_string(),
-        ));
-    }
+    basalt_types::TagKey::parse(&name).map_err(|error| AppError::Validation(error.to_string()))?;
     Ok(name)
 }
 

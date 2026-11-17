@@ -1,6 +1,6 @@
 //! Tag scanning (`#tag`).
 
-use basalt_types::task::is_tag_name_byte;
+use basalt_types::tag::{is_pseudo_tag, is_tag_name_byte};
 use basalt_types::{CompactString, FileMetadata};
 
 /// Scan a `#` token at `i`. A whitespace-preceded `#tag` whose name is
@@ -34,11 +34,7 @@ pub(crate) fn scan_tag(
     }
 
     let tag = input.get(start..end).unwrap_or("");
-    let is_all_numbers = tag.bytes().all(|b| b.is_ascii_digit());
-    let is_hex_color = (tag.len() == 3 || tag.len() == 4 || tag.len() == 6 || tag.len() == 8)
-        && tag.bytes().all(|b| b.is_ascii_hexdigit());
-
-    if !is_all_numbers && !is_hex_color {
+    if !is_pseudo_tag(tag) {
         meta.tags.push(CompactString::from(tag));
     }
     Some(end)

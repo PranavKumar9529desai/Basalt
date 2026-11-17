@@ -2,10 +2,11 @@
 //! dependencies, and on-completion actions, scanned in one byte-level pass
 //! over a task line.
 
+use basalt_types::tag::is_tag_name_byte;
 use basalt_types::task::{
-    is_tag_name_byte, DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED,
-    DATE_START, DEPENDS_ON, ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW,
-    PRIORITY_LOWEST, PRIORITY_MEDIUM, RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
+    DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,
+    ON_COMPLETION, PRIORITY_HIGH, PRIORITY_HIGHEST, PRIORITY_LOW, PRIORITY_LOWEST, PRIORITY_MEDIUM,
+    RECURRENCE, SIGNIFIER_EMOJIS, TASK_ID,
 };
 use basalt_types::{CompactString, TaskData, TaskPriority};
 use chrono::NaiveDate;
@@ -244,8 +245,8 @@ pub(crate) fn value_token_bounds(bytes: &[u8], mut j: usize, end: usize) -> (usi
 }
 
 /// End of the tag name after `#` — delegates the byte class to
-/// `basalt_types::task::is_tag_name_byte`, the single authority shared with
-/// `basalt-task`'s line parser (ADR-040 §2.3).
+/// `basalt_types::tag::is_tag_name_byte`, the single authority shared with
+/// `basalt-task`'s line parser.
 pub(crate) fn scan_tag(bytes: &[u8], mut j: usize, end: usize) -> usize {
     while j < end && is_tag_name_byte(bytes[j]) {
         j += 1;

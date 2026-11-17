@@ -6,7 +6,7 @@
 //! drift on the status map, first-wins policy, tag boundary, and
 //! recurrence's "when done" flag. The shared decisions now live in
 //! `basalt-types` (`TaskStatus::from_checkbox_char`,
-//! `tag_name_after_hash`) and this test is the regression fence: any future
+//! `tag::tag_name_after_hash`) and this test is the regression fence: any future
 //! divergence between the two scanners fails here.
 
 use basalt_parser::extract_metadata;
@@ -184,7 +184,7 @@ fn tag_boundary_authority_is_shared() {
         (&b"#nope"[..], &b""[..]),
     ] {
         assert_eq!(
-            basalt_types::task::tag_name_after_hash(input),
+            basalt_types::tag::tag_name_after_hash(input),
             expected,
             "boundary diverged for {input:?}"
         );

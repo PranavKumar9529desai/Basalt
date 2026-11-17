@@ -109,6 +109,39 @@ _Avoid_: attachment (that's a raw binary asset).
 **inline title**: The note title rendered from the first H1; the rename
 surface (ADR-016).
 
+## Tag model
+
+**tag**: A `#tag` token in a note; indexed with the `tag:` search operator.
+
+**tag key**: A tag's canonical identity — NFC-normalized, lowercase,
+`/`-separated (`mainframe/test`). Indexes, comparisons, and records key on
+this; the spelling a note contains is display data (`TagKey`, ADR-108).
+_Avoid_: normalized tag, canonical tag
+
+**tag segment**: One `/`-delimited component of a tag key.
+
+**child tag**: A tag key that extends another (`mainframe/test` sits below
+`mainframe`). _Avoid_: subtag, nested tag
+
+**tag pattern**: A parsed `tag:` operand — subtree (default), descendants
+(trailing `/`), or leaf (`*/name`) (ADR-109).
+
+**tag query**: The parsed search expression, tag patterns included, evaluated
+by `basalt-search`.
+
+**tag index**: The derived in-memory tree, direct/recursive counts, and
+tag→note reverse index rebuilt from vault metadata. _Avoid_: tag cache, tag
+registry
+
+**tag record**: User-owned per-tag data — display casing, color, description,
+pinned, hidden. _Avoid_: tag metadata, tag settings
+
+**tag alias**: An alternate spelling that resolves to a canonical tag key.
+
+**tag view**: The dock view listing tags (`TagsView`).
+
+**tag browser**: A tag view scope whose leaves are notes rather than tags.
+
 ## Task model
 
 **task**: A checkbox line with signifiers; parsed into `TaskData` by
