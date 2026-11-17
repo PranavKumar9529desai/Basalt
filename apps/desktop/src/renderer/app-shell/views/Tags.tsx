@@ -1,5 +1,5 @@
 import { useSearchStore } from "../../features/search";
-import { TagsView as TagsList } from "../../features/vault";
+import { TagsView as TagsList } from "../../features/tags";
 import { NoteProperties } from "./NoteProperties";
 
 /**

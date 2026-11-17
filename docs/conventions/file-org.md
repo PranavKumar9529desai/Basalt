@@ -57,9 +57,13 @@ apps/desktop/src/renderer/
 │   │   ├── hooks/                 # useVaultTree, useVaultSelection, useVaultMutations,
 │   │   │                          #   useVaultController, useVaultContextMenu, useVaultClipboard,
 │   │   │                          #   useIndexingProgress (+ testUtils)
-│   │   ├── components/            # FileTree, BacklinksView, TagsView, IndexingProgressToast,
+│   │   ├── components/            # FileTree, BacklinksView, IndexingProgressToast,
 │   │   │                          #   VaultSplash
 │   │   ├── lib/                   # copyActions
+│   │   ├── types.ts, index.ts
+│   ├── tags/                      # Tags pane: canonical keys + direct/subtree counts
+│   │   ├── components/            # TagsView (+ test)
+│   │   ├── lib/                   # tagTree (arranges canonical keys, no identity rules)
 │   │   ├── types.ts, index.ts
 │   ├── search/
 │   │   ├── components/            # SearchModal, QuickSwitcher, SearchResultRows, PreviewPane/

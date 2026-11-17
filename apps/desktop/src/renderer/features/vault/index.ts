@@ -1,5 +1,4 @@
 export { BacklinksView } from "./components/BacklinksView";
-export { TagsView } from "./components/TagsView";
 export { FileTree } from "./components/FileTree";
 export { VaultSplash } from "./components/VaultSplash";
 

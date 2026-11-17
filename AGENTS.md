@@ -361,6 +361,7 @@ Core architectural decisions are codified directly in `CONVENTIONS.md` and `docs
 | Add calendar leaf (ADR-051)           | `apps/desktop/src/renderer/features/calendar/`                                         |
 | Add kanban board (ADR-042)            | `apps/desktop/src/renderer/features/kanban/`                                           |
 | Add task widgets (ADR-040)            | `apps/desktop/src/renderer/features/tasks/`                                            |
+| Add tag pane/UI logic                 | `apps/desktop/src/renderer/features/tags/`                                             |
 | Add drawing leaf (ADR-039)            | `apps/desktop/src/renderer/features/drawing/`                                          |
 | Add templates/dailies (ADR-029)       | `apps/desktop/src/renderer/features/templates/`                                        |
 | Add PDF export (ADR-024)              | `apps/desktop/src/renderer/features/export/`                                           |
