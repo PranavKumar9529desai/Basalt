@@ -12,7 +12,17 @@
  *
  * Small type needs air, large type needs tightening (Carbon ships +0.32px at
  * 12px; Google Fonts' tracking guidance says the same in reverse for display).
+ *
+ * `.sat-type-default` is the body role for components that need a baseline
+ * without claiming a role. It is declared before every role, so a role class a
+ * consumer adds on the same element wins the cascade instead of stacking a
+ * second `font-size` that a later-declared role silently overrides.
  */
+
+.sat-type-default {
+  font-size: var(--sat-type-body);
+  letter-spacing: var(--sat-type-body-tracking);
+}
 
 .sat-type-micro {
   font-size: var(--sat-type-micro);

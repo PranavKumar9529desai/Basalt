@@ -9,6 +9,7 @@ import type { TagEntry } from "../types";
 import {
   buildTagTree,
   flattenTree,
+  sortTagEntries,
   type TagNode,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
@@ -18,13 +19,26 @@ import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
 import { TagFilterInput } from "./TagFilterInput";
 import { TagToolbar } from "./TagToolbar";
-import { TagTreeView } from "./TagTreeView";
+import {
+  TagTreeView,
+  type TagItemRow,
+  type TagRow,
+} from "./TagTreeView";
+
+/** Tag scope currently open in the pane. `tag: null` is the untagged scope. */
+interface BrowseState {
+  tag: string | null;
+  notes: string[];
+}
 
 /**
  * Right-dock Tags pane. `get_tag_counts` returns canonical keys with direct
- * and subtree note counts; rows render the subtree count and collapse by
- * path segment. The browse scope lists the notes behind a tag (or the notes
- * with none), and the toolbar carries undo for the last rename/delete.
+ * and subtree note counts; the tree shelves pinned tags, folds namespace rows,
+ * and opens a tag's notes only from click (leaf), Cmd/Ctrl+Enter, or the row's
+ * explicit browse action.
+ *
+ * A collapsed name is free text; `/` is not bound here because shortcuts
+ * belong to the keybinding service, not a pane listener.
  */
 export const TagsView: FC = () => {
   const query = useVaultQuery<TagEntry[]>("tags", "tag-counts", () =>
@@ -42,20 +56,19 @@ export const TagsView: FC = () => {
     // Unit tests mount the pane without the shell provider.
   }
 
-  const [browse, setBrowse] = useState<{ label: string; notes: string[] } | null>(
-    null,
-  );
+  const [browse, setBrowse] = useState<BrowseState | null>(null);
   const [untaggedCount, setUntaggedCount] = useState(0);
   const [hygiene, setHygiene] = useState<{ tags: number; singletons: number } | null>(
     null,
   );
   const [filter, setFilter] = useState("");
+  const [singletonOnly, setSingletonOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shownError = error ?? (query.error ? "Could not load tags." : null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [sortOrder, setSortOrder] = useState<TagTreeSortOrder>("count-desc");
   const [showNested, setShowNested] = useState(true);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
 
   const [renamingTag, setRenamingTag] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -210,9 +223,13 @@ export const TagsView: FC = () => {
     }
   };
 
-  const openBrowse = async (label: string, load: () => Promise<string[]>) => {
+  const openScope = async (tag: string | null, includeDescendants = false) => {
     try {
-      setBrowse({ label, notes: await load() });
+      const notes =
+        tag === null
+          ? await invoke<string[]>("get_untagged_notes")
+          : await invoke<string[]>("get_tag_notes", { tag, includeDescendants });
+      setBrowse({ tag, notes });
     } catch (err) {
       setError(String(err));
     }
@@ -227,31 +244,55 @@ export const TagsView: FC = () => {
     });
   };
 
-  const sortedTags = useMemo(() => {
-    if (!tags) return [];
-    return [...tags].sort((a, b) => {
-      if (sortOrder === "count-desc") return b.recursive - a.recursive || a.tag.localeCompare(b.tag);
-      if (sortOrder === "count-asc") return a.recursive - b.recursive || a.tag.localeCompare(b.tag);
-      const order = a.tag.localeCompare(b.tag);
-      return sortOrder === "name-asc" ? order : -order;
-    });
-  }, [tags, sortOrder]);
-  const roots = useMemo(
-    () =>
-      buildTagTree(sortedTags, sortOrder, (key) => records[key]?.pinned === true),
-    [sortedTags, sortOrder, records],
+  const sortedTags = useMemo(
+    () => (tags ? sortTagEntries(tags, sortOrder) : []),
+    [tags, sortOrder],
   );
 
   const q = filter.trim().toLowerCase();
-  const visibleRoots = useMemo(() => {
-    if (!q) return roots;
-    const matches = sortedTags.filter((entry) => entry.tag.toLowerCase().includes(q));
-    return buildTagTree(matches, sortOrder);
-  }, [roots, sortedTags, sortOrder, q]);
-  const rows = useMemo(() => {
-    if (showNested) return flattenTree(visibleRoots, collapsed, q);
-    const matchingTags = sortedTags.filter((entry) => !q || entry.tag.toLowerCase().includes(q));
-    return matchingTags.map((entry) => ({
+  const scopedTags = useMemo(() => {
+    const matches = q
+      ? sortedTags.filter((entry) => entry.tag.toLowerCase().includes(q))
+      : sortedTags;
+    return singletonOnly ? matches.filter((entry) => entry.count === 1) : matches;
+  }, [sortedTags, q, singletonOnly]);
+
+  // Shelves only make sense on the unfiltered list; a filter is a query, not a
+  // rearrangement of the taxonomy.
+  const showShelves = !q && !singletonOnly;
+  const pinnedEntries = useMemo(
+    () =>
+      showShelves
+        ? scopedTags.filter((entry) => records[entry.tag]?.pinned === true)
+        : [],
+    [scopedTags, showShelves, records],
+  );
+  const treeEntries = useMemo(
+    () =>
+      showShelves
+        ? scopedTags.filter((entry) => records[entry.tag]?.pinned !== true)
+        : scopedTags,
+    [scopedTags, showShelves, records],
+  );
+  const roots = useMemo(
+    () => buildTagTree(treeEntries, sortOrder),
+    [treeEntries, sortOrder],
+  );
+
+  const hasNestedTag = useMemo(() => {
+    const keys = new Set(sortedTags.map((entry) => entry.tag));
+    return (key: string) => {
+      const prefix = `${key}/`;
+      for (const candidate of keys) {
+        if (candidate.startsWith(prefix)) return true;
+      }
+      return false;
+    };
+  }, [sortedTags]);
+
+  const rows = useMemo<TagRow[]>(() => {
+    const pinnedRows: TagItemRow[] = pinnedEntries.map((entry) => ({
+      kind: "tag",
       node: {
         full: entry.tag,
         leaf: entry.tag,
@@ -262,8 +303,59 @@ export const TagsView: FC = () => {
       depth: 0,
       collapsible: false,
       collapsed: false,
+      pinned: true,
+      includeDescendants: hasNestedTag(entry.tag),
     }));
-  }, [showNested, visibleRoots, collapsed, q, sortedTags]);
+
+    const treeRows: TagItemRow[] = showNested
+      ? flattenTree(roots, collapsed, q).map((row) => ({
+          kind: "tag",
+          ...row,
+          pinned: false,
+          includeDescendants: row.collapsible,
+        }))
+      : treeEntries.map((entry) => ({
+          kind: "tag",
+          node: {
+            full: entry.tag,
+            leaf: entry.tag,
+            count: entry.recursive,
+            entry,
+            children: [],
+          },
+          depth: 0,
+          collapsible: false,
+          collapsed: false,
+          pinned: false,
+          includeDescendants: hasNestedTag(entry.tag),
+        }));
+
+    const out: TagRow[] = [];
+    if (pinnedRows.length > 0) {
+      out.push({
+        kind: "section",
+        id: "pinned",
+        label: "Pinned",
+        foldable: true,
+        collapsed: pinnedCollapsed,
+      });
+      if (!pinnedCollapsed) out.push(...pinnedRows);
+      if (treeRows.length > 0) {
+        out.push({ kind: "section", id: "all", label: "All tags" });
+      }
+    }
+    out.push(...treeRows);
+    return out;
+  }, [
+    pinnedEntries,
+    treeEntries,
+    roots,
+    collapsed,
+    q,
+    showNested,
+    hasNestedTag,
+    pinnedCollapsed,
+  ]);
 
   const expandableTags: string[] = [];
   const collectExpandable = (nodes: TagNode[]) => {
@@ -282,9 +374,10 @@ export const TagsView: FC = () => {
   if (browse) {
     return (
       <TagBrowseView
-        label={browse.label}
+        tag={browse.tag}
         notes={browse.notes}
         onBack={() => setBrowse(null)}
+        onOpenScope={(tag) => void openScope(tag, true)}
         onOpen={(path) => void viewServices?.openNote(path)}
       />
     );
@@ -292,34 +385,38 @@ export const TagsView: FC = () => {
 
   return (
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
-      <TagToolbar
-        sortOrder={sortOrder}
-        onSortChange={setSortOrder}
-        showNested={showNested}
-        onToggleNested={() => setShowNested((value) => !value)}
-        expandLabel={expandLabel}
-        onToggleExpand={() => {
-          if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
-          else setCollapsed(new Set());
-        }}
-        searchOpen={searchOpen}
-        onToggleSearch={() => {
-          setSearchOpen((open) => !open);
-          setFilter("");
-        }}
-        onUndo={() => void handleUndoRename()}
-        canUndo={canUndo}
-      />
-      {searchOpen && tags && tags.length > 0 && (
-        <TagFilterInput
-          value={filter}
-          onChange={setFilter}
-          onClear={() => setFilter("")}
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] px-2">
+        <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
+          Tags
+        </span>
+        <TagToolbar
+          sortOrder={sortOrder}
+          onSortChange={setSortOrder}
+          showNested={showNested}
+          onToggleNested={() => setShowNested((value) => !value)}
+          expandLabel={expandLabel}
+          onToggleExpand={() => {
+            if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
+            else setCollapsed(new Set());
+          }}
+          onUndo={() => void handleUndoRename()}
+          canUndo={canUndo}
         />
+      </div>
+
+      {tags && tags.length > 0 && (
+        <div className="shrink-0 px-2 pt-2">
+          <TagFilterInput
+            value={filter}
+            onChange={setFilter}
+            onClear={() => setFilter("")}
+          />
+        </div>
       )}
 
       <TagTreeView
         rows={rows}
+        isLoading={query.isLoading}
         hasTags={Boolean(tags && tags.length > 0)}
         shownError={shownError}
         filter={filter}
@@ -331,38 +428,57 @@ export const TagsView: FC = () => {
         onRenameCommit={() => void handleCommitRename()}
         onRenameCancel={() => setRenamingTag(null)}
         onToggleCollapse={toggleCollapse}
+        onToggleSection={() => setPinnedCollapsed((value) => !value)}
         onStartRename={handleStartRename}
         onDelete={setDeletingTag}
         onColor={(full, color) => void setTagColor(full, color)}
         onTogglePinned={(full) => void toggleTagPinned(full)}
-        onBrowse={(full) =>
-          void openBrowse(`#${full}`, () =>
-            invoke<string[]>("get_tag_notes", { tag: full }),
-          )
-        }
+        onBrowse={(full, includeDescendants) => void openScope(full, includeDescendants)}
         onSearch={(full) => viewServices?.openSearch?.(`tag:${full}`)}
+        onClearFilter={() => {
+          setFilter("");
+          setSingletonOnly(false);
+        }}
       />
 
-      {untaggedCount > 0 && (
-        <div className="px-3 pb-1 shrink-0">
+      <div className="flex shrink-0 items-center gap-1 px-2 pt-1 pb-2">
+        {untaggedCount > 0 && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() =>
-              void openBrowse("Untagged", () => invoke<string[]>("get_untagged_notes"))
-            }
-            className="w-full justify-start sat-type-compact text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+            onClick={() => void openScope(null)}
+            className="h-6 gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
           >
-            Untagged ({untaggedCount})
+            Untagged
+            <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+              {untaggedCount}
+            </span>
           </Button>
-        </div>
-      )}
-      {hygiene && hygiene.tags > 0 && (
-        <p className="px-3 pb-2 sat-type-micro text-[var(--sat-text-muted)]">
-          {hygiene.tags} tags · {hygiene.singletons} used once
-        </p>
-      )}
+        )}
+        {Boolean(hygiene?.singletons) && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={singletonOnly}
+            onClick={() => setSingletonOnly((value) => !value)}
+            className={
+              singletonOnly
+                ? "h-6 gap-1 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-1.5 sat-type-label text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
+                : "h-6 gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+            }
+          >
+            Used once
+            <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+              {hygiene?.singletons}
+            </span>
+          </Button>
+        )}
+        <span className="ml-auto sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+          {hygiene?.tags ?? tags?.length ?? 0} tags
+        </span>
+      </div>
 
       <TagDialogs
         clash={clashModal}

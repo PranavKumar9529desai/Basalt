@@ -8,36 +8,37 @@ interface TagFilterInputProps {
   onClear: () => void;
 }
 
-/** In-pane tag filter. Basalt addition; Obsidian's pane has none. */
+/**
+ * Always-visible filter row. A toggle would hide the pane's only cheap
+ * narrowing affordance behind a click; the field costs one 28px row.
+ */
 export function TagFilterInput({ value, onChange, onClear }: TagFilterInputProps) {
   return (
-    <div className="px-3 pt-3 pb-1 shrink-0">
-      <div className="relative flex items-center">
-        <IconSearch
-          size={12}
-          className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
-        />
-        <Input
-          type="text"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder="Search tags…"
-          aria-label="Search tags"
-          className="h-7 w-full rounded bg-[var(--sat-surface-1)] pl-6 pr-6 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
-        />
-        {value && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClear}
-            aria-label="Clear filter"
-            className="absolute right-1 size-5 rounded-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
-          >
-            <IconX size={11} />
-          </Button>
-        )}
-      </div>
+    <div className="relative flex items-center">
+      <IconSearch
+        size={12}
+        className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
+      />
+      <Input
+        type="text"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Filter tags…"
+        aria-label="Filter tags"
+        className="h-7 w-full rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] py-0 pl-6 pr-6 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)] focus:outline-hidden"
+      />
+      {value && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onClear}
+          aria-label="Clear filter"
+          className="absolute right-1 size-5 rounded-full text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+        >
+          <IconX size={11} />
+        </Button>
+      )}
     </div>
   );
 }

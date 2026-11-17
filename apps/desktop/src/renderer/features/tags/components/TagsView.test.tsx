@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@workspace/platform";
+import { ViewServicesProvider, type ViewServices } from "@workspace/views";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TagEntry } from "../types";
+import { useTagRecordsStore } from "../store";
 import { TagsView } from "./TagsView";
 
 vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
@@ -20,6 +22,23 @@ beforeAll(() => {
   });
 });
 
+const services = (openNote: ViewServices["openNote"]): ViewServices => ({
+  openNote,
+  markTabDirty: () => {},
+  findLinkTarget: () => undefined,
+  revealFolder: () => {},
+  getOpenTabIds: () => new Set(),
+  getOpenTabPaths: () => new Set(),
+  getTabInfo: () => null,
+  onTabStructureChanged: () => () => {},
+  persistGraphState: () => {},
+  getGraphState: () => undefined,
+  activeNote: null,
+  vaultPath: null,
+  openPinned: () => "",
+  renameNote: async () => ({ ok: true, path: "n.md" }),
+});
+
 const tag = (tag: string, count: number, recursive = count): TagEntry => ({
   tag,
   count,
@@ -30,6 +49,7 @@ describe("TagsView", () => {
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockResolvedValue([]);
+    useTagRecordsStore.setState({ records: {} });
   });
 
   it("loads tag counts from get_tag_counts", async () => {
@@ -40,9 +60,9 @@ describe("TagsView", () => {
 
     render(<TagsView />);
 
-    expect(await screen.findByText("#ideas")).toBeInTheDocument();
+    expect(await screen.findByText("ideas")).toBeInTheDocument();
     expect(screen.getByText("project")).toBeInTheDocument();
-    expect(screen.getByText("#2026")).toBeInTheDocument();
+    expect(screen.getByText("2026")).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("get_tag_counts");
   });
 
@@ -61,8 +81,8 @@ describe("TagsView", () => {
 
     render(<TagsView />);
 
-    fireEvent.click(await screen.findByText("#ideas"));
-    expect(await screen.findByText("a.md")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("ideas"));
+    expect(await screen.findByText("a")).toBeInTheDocument();
   });
 
   it("renders each tag's note count", async () => {
@@ -71,35 +91,34 @@ describe("TagsView", () => {
 
     expect(await waitFor(() => screen.getByText("7"))).toBeInTheDocument();
   });
-  it("supports tag sorting, nesting, expand-all, and toolbar search", async () => {
+  it("supports tag sorting, nesting, expand-all, and filtering", async () => {
     vi.mocked(invoke).mockResolvedValue([
       tag("dsa/array", 3),
       tag("dsa/stack", 1),
       tag("alpha", 2),
     ]);
     render(<TagsView />);
-    await screen.findByText("#alpha");
+    await screen.findByText("alpha");
 
     fireEvent.click(screen.getByRole("button", { name: "Change sort order" }));
     fireEvent.click(await screen.findByText("Name (A to Z)"));
     let treeItems = screen.getAllByRole("treeitem");
-    expect(treeItems[0]).toHaveTextContent("#alpha");
+    expect(treeItems[0]).toHaveTextContent("alpha");
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
-    expect(screen.queryByText("#array")).not.toBeInTheDocument();
+    expect(screen.queryByText("array")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
-    expect(screen.getByText("#array")).toBeInTheDocument();
+    expect(screen.getByText("array")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Hide nested tags" }));
-    expect(screen.getByText("#dsa/array")).toBeInTheDocument();
-    expect(screen.queryByText("#array", { selector: "span.truncate" })).not.toBeInTheDocument();
+    expect(screen.getByText("dsa/array")).toBeInTheDocument();
+    expect(screen.queryByText("array", { selector: "span.truncate" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Search tags" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Search tags" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Filter tags" }), {
       target: { value: "array" },
     });
-    expect(screen.getByText("#dsa/array")).toBeInTheDocument();
-    expect(screen.queryByText("#alpha")).not.toBeInTheDocument();
+    expect(screen.getByText("dsa/array")).toBeInTheDocument();
+    expect(screen.queryByText("alpha")).not.toBeInTheDocument();
   });
 
   it("nests slash-tags under collapsible parents with aggregated counts", async () => {
@@ -113,13 +132,13 @@ describe("TagsView", () => {
     expect(await screen.findByText("dsa")).toBeInTheDocument();
     expect(screen.getByText("18")).toBeInTheDocument();
     // Children read as tags (#leaf).
-    expect(screen.getByText("#array")).toBeInTheDocument();
-    expect(screen.getByText("#stack")).toBeInTheDocument();
+    expect(screen.getByText("array")).toBeInTheDocument();
+    expect(screen.getByText("stack")).toBeInTheDocument();
 
     // Collapsing the parent hides the children.
     fireEvent.click(screen.getByLabelText("Collapse dsa"));
-    expect(screen.queryByText("#array")).not.toBeInTheDocument();
-    expect(screen.queryByText("#stack")).not.toBeInTheDocument();
+    expect(screen.queryByText("array")).not.toBeInTheDocument();
+    expect(screen.queryByText("stack")).not.toBeInTheDocument();
   });
 
   it("browses a nested leaf under its full tag path when clicked", async () => {
@@ -130,9 +149,10 @@ describe("TagsView", () => {
     }) as typeof invoke);
     render(<TagsView />);
 
-    fireEvent.click(await screen.findByText("#array", { selector: "span.truncate" }));
-    expect(await screen.findByText("#dsa/array")).toBeInTheDocument();
-    expect(await screen.findByText("array.md")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("array", { selector: "span.truncate" }));
+    const path = await screen.findByRole("navigation", { name: "Tag path" });
+    expect(path).toHaveTextContent("dsa/array");
+    expect(await screen.findByRole("treeitem", { name: "array" })).toBeInTheDocument();
   });
 
   it("surfaces an error state when the IPC call fails", async () => {
@@ -153,7 +173,7 @@ describe("TagsView", () => {
     }) as typeof invoke);
     render(<TagsView />);
 
-    fireEvent.contextMenu(await screen.findByText("#ideas"));
+    fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
 
     const input = screen.getByLabelText("Rename tag");
@@ -189,14 +209,14 @@ describe("TagsView", () => {
     }) as typeof invoke);
     render(<TagsView />);
 
-    await screen.findByText("#ideas");
+    await screen.findByText("ideas");
     const undo = screen.getByRole("button", { name: "Undo last tag operation" });
     expect(undo).toBeDisabled();
     fireEvent.click(undo);
     expect(invoke).not.toHaveBeenCalledWith("undo_tag_rename");
     expect(screen.queryByText(/nothing to undo/)).not.toBeInTheDocument();
 
-    fireEvent.contextMenu(screen.getByText("#ideas"));
+    fireEvent.contextMenu(screen.getByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
     const input = screen.getByLabelText("Rename tag");
     fireEvent.change(input, { target: { value: "thoughts" } });
@@ -217,10 +237,10 @@ describe("TagsView", () => {
     }) as typeof invoke);
     render(<TagsView />);
 
-    fireEvent.click(await screen.findByText("Untagged (1)"));
-    expect(await screen.findByText("loose.md")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /^Untagged/ }));
+    expect(await screen.findByText("loose")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("Back to tags"));
-    expect(await screen.findByText("#ideas")).toBeInTheDocument();
+    expect(await screen.findByText("ideas")).toBeInTheDocument();
   });
 
   it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {
@@ -230,7 +250,7 @@ describe("TagsView", () => {
     ]);
     render(<TagsView />);
 
-    fireEvent.contextMenu(await screen.findByText("#ideas"));
+    fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
 
     const input = screen.getByLabelText("Rename tag");
@@ -254,7 +274,7 @@ describe("TagsView", () => {
     vi.mocked(invoke).mockResolvedValue([tag("ideas", 3)]);
     render(<TagsView />);
 
-    fireEvent.contextMenu(await screen.findByText("#ideas"));
+    fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Delete Tag"));
 
     expect(await screen.findByText("Delete #ideas?")).toBeInTheDocument();
@@ -262,5 +282,111 @@ describe("TagsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 
     expect(invoke).toHaveBeenCalledWith("tag_delete", { tag: "ideas" });
+  });
+
+  it("keeps a group row as a fold and browses it only from its action", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("dsa/array", 3)];
+      if (channel === "get_tag_notes") return ["notes/a.md"];
+      return [];
+    }) as typeof invoke);
+    render(<TagsView />);
+
+    const group = (await screen.findByText("dsa")).closest('[role="treeitem"]');
+    expect(group).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(group!);
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("array")).not.toBeInTheDocument();
+    expect(invoke).not.toHaveBeenCalledWith("get_tag_notes", expect.anything());
+
+    fireEvent.click(group!);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Browse notes tagged dsa" }),
+    );
+    expect(await screen.findByText("a")).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith("get_tag_notes", {
+      tag: "dsa",
+      includeDescendants: true,
+    });
+  });
+
+  it("lifts pinned tags into their own shelf with a full path", async () => {
+    useTagRecordsStore.setState({
+      records: { "dsa/array": { key: "dsa/array", pinned: true } },
+    });
+    vi.mocked(invoke).mockResolvedValue([tag("dsa/array", 3), tag("dsa/stack", 1)]);
+    render(<TagsView />);
+
+    expect(await screen.findByText("Pinned")).toBeInTheDocument();
+    expect(screen.getByText("dsa/array")).toBeInTheDocument();
+    expect(
+      screen.queryByText("array", { selector: "span.truncate" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("stack")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Unpin tag dsa/array" }),
+    ).toBeInTheDocument();
+  });
+
+  it("folds and expands the pinned shelf", async () => {
+    useTagRecordsStore.setState({
+      records: { "dsa/array": { key: "dsa/array", pinned: true } },
+    });
+    vi.mocked(invoke).mockResolvedValue([tag("dsa/array", 3), tag("dsa/stack", 1)]);
+    render(<TagsView />);
+
+    expect(await screen.findByText("dsa/array")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse pinned tags" }),
+    );
+    expect(screen.queryByText("dsa/array")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Expand pinned tags" }));
+    expect(screen.getByText("dsa/array")).toBeInTheDocument();
+  });
+
+  it("narrows the tree to single-use tags from the footer chip", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("solo", 1), tag("multi", 4)];
+      if (channel === "get_tag_hygiene") return { tags: 2, singletons: 1 };
+      return [];
+    }) as typeof invoke);
+    render(<TagsView />);
+
+    expect(await screen.findByText("multi")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Used once/ }));
+    expect(screen.getByText("solo")).toBeInTheDocument();
+    expect(screen.queryByText("multi")).not.toBeInTheDocument();
+  });
+
+  it("shows the folder when two notes share a file name", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("ideas", 2)];
+      if (channel === "get_tag_notes") return ["notes/a/Note.md", "notes/b/Note.md"];
+      return [];
+    }) as typeof invoke);
+    render(<TagsView />);
+
+    fireEvent.click(await screen.findByText("ideas"));
+    await screen.findByText("notes/a");
+    expect(screen.getAllByText("Note")).toHaveLength(2);
+    expect(screen.getByText("notes/b")).toBeInTheDocument();
+  });
+
+  it("opens the clicked note through the view services", async () => {
+    const openNote = vi.fn().mockResolvedValue("tab-1");
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("ideas", 1)];
+      if (channel === "get_tag_notes") return ["notes/a.md"];
+      return [];
+    }) as typeof invoke);
+    render(
+      <ViewServicesProvider services={services(openNote)}>
+        <TagsView />
+      </ViewServicesProvider>,
+    );
+
+    fireEvent.click(await screen.findByText("ideas"));
+    fireEvent.click(await screen.findByText("a"));
+    expect(openNote).toHaveBeenCalledWith("notes/a.md");
   });
 });

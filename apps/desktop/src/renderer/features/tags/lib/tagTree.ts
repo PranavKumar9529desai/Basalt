@@ -6,6 +6,23 @@ export type TagTreeSortOrder =
   | "name-asc"
   | "name-desc";
 
+/** The one ordering definition for tag rows (flat lists and tree siblings). */
+export function sortTagEntries(
+  entries: TagEntry[],
+  sortOrder: TagTreeSortOrder,
+): TagEntry[] {
+  return [...entries].sort((a, b) => {
+    if (sortOrder === "count-desc") {
+      return b.recursive - a.recursive || a.tag.localeCompare(b.tag);
+    }
+    if (sortOrder === "count-asc") {
+      return a.recursive - b.recursive || a.tag.localeCompare(b.tag);
+    }
+    const order = a.tag.localeCompare(b.tag);
+    return sortOrder === "name-asc" ? order : -order;
+  });
+}
+
 export interface TagNode {
   full: string;
   leaf: string;
@@ -29,11 +46,8 @@ export interface FlatTagRow {
 export function buildTagTree(
   tags: TagEntry[],
   sortOrder: TagTreeSortOrder = "count-desc",
-  isPinned: (key: string) => boolean = () => false,
 ): TagNode[] {
   const compare = (a: TagNode, b: TagNode) => {
-    const pinDelta = Number(isPinned(b.full)) - Number(isPinned(a.full));
-    if (pinDelta !== 0) return pinDelta;
     if (sortOrder === "count-desc") return b.count - a.count || a.leaf.localeCompare(b.leaf);
     if (sortOrder === "count-asc") return a.count - b.count || a.leaf.localeCompare(b.leaf);
     const order = a.leaf.localeCompare(b.leaf);
