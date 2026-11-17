@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { IconPencil, IconTag, IconTrash } from "@tabler/icons-react";
+import { IconListSearch, IconPencil, IconTag, IconTrash } from "@tabler/icons-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -28,10 +28,11 @@ interface TagRowContextMenuProps {
   onDelete: () => void;
   onColor: (color: string | null) => void;
   onTogglePinned: () => void;
+  onBrowse: () => void;
   children: ReactNode;
 }
 
-/** Row menu for one tag: rename, delete, color, pin. */
+/** Row menu for one tag: rename, delete, browse, color, pin. */
 export function TagRowContextMenu({
   canRename,
   pinned,
@@ -39,6 +40,7 @@ export function TagRowContextMenu({
   onDelete,
   onColor,
   onTogglePinned,
+  onBrowse,
   children,
 }: TagRowContextMenuProps) {
   return (
@@ -63,6 +65,13 @@ export function TagRowContextMenu({
             <span>Delete Tag</span>
           </ContextMenuItem>
         )}
+        <ContextMenuItem
+          onClick={onBrowse}
+          className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
+        >
+          <IconListSearch size={13} />
+          <span>Browse notes</span>
+        </ContextMenuItem>
         <ContextMenuSub>
           <ContextMenuSubTrigger className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]">
             <IconTag size={13} />

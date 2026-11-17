@@ -36,11 +36,14 @@ export type QueryEndpoint =
   | "get_file_memento"
   | "get_system_fonts"
   | "get_tag_counts"
+  | "get_tag_hygiene"
+  | "get_tag_notes"
   | "get_tag_records"
   | "get_task_line"
   | "get_tasks"
   | "get_unlinked_mentions"
   | "get_unresolved_links"
+  | "get_untagged_notes"
   | "get_vault_revision"
   | "get_workspace_snapshot"
   | "list_all_deleted_file_paths"
@@ -166,11 +169,14 @@ export const ENDPOINT_IDS = {
   get_file_memento: 97,
   get_system_fonts: 31,
   get_tag_counts: 32,
+  get_tag_hygiene: 1012,
+  get_tag_notes: 1013,
   get_tag_records: 1008,
   get_task_line: 33,
   get_tasks: 34,
   get_unlinked_mentions: 36,
   get_unresolved_links: 37,
+  get_untagged_notes: 1014,
   get_vault_revision: 1007,
   get_workspace_snapshot: 38,
   list_all_deleted_file_paths: 39,

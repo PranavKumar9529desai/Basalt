@@ -244,6 +244,20 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_tag_counts,
     },
     EndpointSpec {
+        name: "get_tag_hygiene",
+        id: 1012,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_tag_hygiene,
+    },
+    EndpointSpec {
+        name: "get_tag_notes",
+        id: 1013,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_tag_notes,
+    },
+    EndpointSpec {
         name: "get_tag_records",
         id: 1008,
         kind: EndpointKind::Query,
@@ -277,6 +291,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_get_unresolved_links,
+    },
+    EndpointSpec {
+        name: "get_untagged_notes",
+        id: 1014,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_untagged_notes,
     },
     EndpointSpec {
         name: "get_vault_revision",

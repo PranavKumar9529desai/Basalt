@@ -1,18 +1,10 @@
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
-import { useVaultQuery } from "@workspace/views";
-import { useMemo, useRef, useState, type FC } from "react";
 import {
-  IconArrowBackUp,
-  IconArrowsSort,
-  IconChevronRight,
-  IconFold,
-  IconFoldDown,
-  IconListTree,
-  IconPin,
-  IconSearch,
-  IconTag,
-} from "@tabler/icons-react";
+  useVaultQuery,
+  useViewServices,
+  type ViewServices,
+} from "@workspace/views";
+import { useEffect, useMemo, useState, type FC } from "react";
 import type { TagEntry } from "../types";
 import {
   buildTagTree,
@@ -21,35 +13,25 @@ import {
   type TagTreeSortOrder,
 } from "../lib/tagTree";
 import { useTagRecordsStore } from "../store";
-import { TagRowContextMenu } from "./TagRowContextMenu";
 import { Button } from "@workspace/ui/components/ui/button";
-import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import { Input } from "@workspace/ui/components/ui/input";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu";
+import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
 import { TagFilterInput } from "./TagFilterInput";
-import { cn } from "@workspace/ui/lib/utils";
+import { TagToolbar } from "./TagToolbar";
+import { TagTreeView } from "./TagTreeView";
 
 interface TagsViewProps {
   /** Click a tag — opens search with `tag:<tag>`. */
   onOpenTag: (tag: string) => void;
 }
 
-
 /**
  * Right-dock Tags pane. `get_tag_counts` returns canonical keys with direct
  * and subtree note counts; rows render the subtree count and collapse by
- * path segment. Filter input and rename/merge/delete ops are Basalt
- * additions on top of Obsidian's pane.
+ * path segment. The browse scope lists the notes behind a tag (or the notes
+ * with none), and the toolbar carries undo for the last rename/delete.
  */
 export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
-  const parentRef = useRef<HTMLDivElement>(null);
   const query = useVaultQuery<TagEntry[]>("tags", "tag-counts", () =>
     invoke<TagEntry[]>("get_tag_counts"),
   );
@@ -57,6 +39,21 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const records = useTagRecordsStore((s) => s.records);
   const setTagColor = useTagRecordsStore((s) => s.setColor);
   const toggleTagPinned = useTagRecordsStore((s) => s.togglePinned);
+
+  let viewServices: ViewServices | null = null;
+  try {
+    viewServices = useViewServices();
+  } catch {
+    // Unit tests mount the pane without the shell provider.
+  }
+
+  const [browse, setBrowse] = useState<{ label: string; notes: string[] } | null>(
+    null,
+  );
+  const [untaggedCount, setUntaggedCount] = useState(0);
+  const [hygiene, setHygiene] = useState<{ tags: number; singletons: number } | null>(
+    null,
+  );
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const shownError = error ?? (query.error ? "Could not load tags." : null);
@@ -82,6 +79,23 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
 
   const refreshTags = () => query.refetch();
 
+  useEffect(() => {
+    let cancelled = false;
+    void invoke<string[]>("get_untagged_notes")
+      .then((notes) => {
+        if (!cancelled) setUntaggedCount(notes.length);
+      })
+      .catch(() => undefined);
+    void invoke<{ tags: number; singletons: number }>("get_tag_hygiene")
+      .then((value) => {
+        if (!cancelled) setHygiene(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleStartRename = (tag: string) => {
     setRenamingTag(tag);
     setRenameValue(tag);
@@ -97,8 +111,8 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     // Clash check (willMergeTags rule): renaming onto an existing tag
     // requires explicit confirmation before merging.
     const clash = tags?.find(
-      (t) =>
-        t.tag.toLowerCase() === clean.toLowerCase() && t.tag !== renamingTag,
+      (entry) =>
+        entry.tag.toLowerCase() === clean.toLowerCase() && entry.tag !== renamingTag,
     );
     if (clash) {
       setClashModal({ source: renamingTag, target: clash.tag });
@@ -188,6 +202,23 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     }
   };
 
+  const openBrowse = async (label: string, load: () => Promise<string[]>) => {
+    try {
+      setBrowse({ label, notes: await load() });
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const toggleCollapse = (full: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(full)) next.delete(full);
+      else next.add(full);
+      return next;
+    });
+  };
+
   const sortedTags = useMemo(() => {
     if (!tags) return [];
     return [...tags].sort((a, b) => {
@@ -206,12 +237,12 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const q = filter.trim().toLowerCase();
   const visibleRoots = useMemo(() => {
     if (!q) return roots;
-    const matches = sortedTags.filter((t) => t.tag.toLowerCase().includes(q));
+    const matches = sortedTags.filter((entry) => entry.tag.toLowerCase().includes(q));
     return buildTagTree(matches, sortOrder);
   }, [roots, sortedTags, sortOrder, q]);
   const rows = useMemo(() => {
     if (showNested) return flattenTree(visibleRoots, collapsed, q);
-    const matchingTags = sortedTags.filter((t) => !q || t.tag.toLowerCase().includes(q));
+    const matchingTags = sortedTags.filter((entry) => !q || entry.tag.toLowerCase().includes(q));
     return matchingTags.map((entry) => ({
       node: {
         full: entry.tag,
@@ -226,23 +257,6 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     }));
   }, [showNested, visibleRoots, collapsed, q, sortedTags]);
 
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 26,
-    overscan: 10,
-    paddingStart: 4,
-    paddingEnd: 8,
-  });
-
-  const toggleCollapse = (full: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(full)) next.delete(full);
-      else next.add(full);
-      return next;
-    });
-  };
   const expandableTags: string[] = [];
   const collectExpandable = (nodes: TagNode[]) => {
     for (const node of nodes) {
@@ -257,67 +271,36 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     ? "Collapse all"
     : "Expand all";
 
+  if (browse) {
+    return (
+      <TagBrowseView
+        label={browse.label}
+        notes={browse.notes}
+        onBack={() => setBrowse(null)}
+        onOpen={(path) => void viewServices?.openNote(path)}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
-      <div className="flex items-center justify-center gap-1 px-3 pt-2 shrink-0">
-        <DropdownMenu>
-          <ToolbarIconButton
-            label="Change sort order"
-            render={
-              <DropdownMenuTrigger
-                render={
-                  <Button type="button" variant="ghost" size="icon-sm" aria-label="Change sort order">
-                    <IconArrowsSort size={16} stroke={1.5} />
-                  </Button>
-                }
-              />
-            }
-          />
-          <DropdownMenuContent align="center" side="bottom">
-            <DropdownMenuRadioGroup
-              value={sortOrder}
-              onValueChange={(value) => setSortOrder(value as typeof sortOrder)}
-            >
-              <DropdownMenuRadioItem value="count-desc">Count (high to low)</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="count-asc">Count (low to high)</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="name-asc">Name (A to Z)</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="name-desc">Name (Z to A)</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <ToolbarIconButton
-          label={showNested ? "Hide nested tags" : "Show nested tags"}
-          icon={<IconListTree size={16} stroke={1.5} />}
-          active={showNested}
-          onClick={() => setShowNested((value) => !value)}
-        />
-        <ToolbarIconButton
-          label={expandLabel}
-          icon={
-            expandLabel === "Collapse all"
-              ? <IconFold size={16} stroke={1.5} />
-              : <IconFoldDown size={16} stroke={1.5} />
-          }
-          onClick={() => {
-            if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
-            else setCollapsed(new Set());
-          }}
-        />
-        <ToolbarIconButton
-          label="Undo last tag operation"
-          icon={<IconArrowBackUp size={16} stroke={1.5} />}
-          onClick={() => void handleUndoRename()}
-        />
-        <ToolbarIconButton
-          label={searchOpen ? "Close tag search" : "Search tags"}
-          icon={<IconSearch size={16} stroke={1.5} />}
-          active={searchOpen}
-          onClick={() => {
-            setSearchOpen((open) => !open);
-            setFilter("");
-          }}
-        />
-      </div>
+      <TagToolbar
+        sortOrder={sortOrder}
+        onSortChange={setSortOrder}
+        showNested={showNested}
+        onToggleNested={() => setShowNested((value) => !value)}
+        expandLabel={expandLabel}
+        onToggleExpand={() => {
+          if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
+          else setCollapsed(new Set());
+        }}
+        searchOpen={searchOpen}
+        onToggleSearch={() => {
+          setSearchOpen((open) => !open);
+          setFilter("");
+        }}
+        onUndo={() => void handleUndoRename()}
+      />
       {searchOpen && tags && tags.length > 0 && (
         <TagFilterInput
           value={filter}
@@ -326,162 +309,51 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
         />
       )}
 
-      {/* Tag tree */}
-      <div ref={parentRef} className="flex-1 overflow-auto px-3 py-2">
-        {shownError ? (
-          <p className="px-1 py-3 sat-type-compact text-[var(--sat-state-danger)]">
-            {shownError}
-          </p>
-        ) : tags === null ? (
-          <p className="px-1 py-3 sat-type-compact text-[var(--sat-text-muted)]">
-            Loading…
-          </p>
-        ) : tags.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
-            <p className="sat-type-compact text-[var(--sat-text-muted)] text-center">
-              No tags yet. Tag a note with{" "}
-              <code className="text-[var(--sat-text-secondary)]">#tag</code>.
-            </p>
-          </div>
-        ) : rows.length === 0 ? (
-          <p className="px-1 py-3 sat-type-compact text-[var(--sat-text-muted)]">
-            No matches for “{filter}”.
-          </p>
-        ) : (
-          <div
-            style={{
-              height: rowVirtualizer.getTotalSize(),
-              position: "relative",
-            }}
+      <TagTreeView
+        rows={rows}
+        hasTags={Boolean(tags && tags.length > 0)}
+        shownError={shownError}
+        filter={filter}
+        sortOrder={sortOrder}
+        records={records}
+        renamingTag={renamingTag}
+        renameValue={renameValue}
+        onRenameValueChange={setRenameValue}
+        onRenameCommit={() => void handleCommitRename()}
+        onRenameCancel={() => setRenamingTag(null)}
+        onToggleCollapse={toggleCollapse}
+        onOpenTag={onOpenTag}
+        onStartRename={handleStartRename}
+        onDelete={setDeletingTag}
+        onColor={(full, color) => void setTagColor(full, color)}
+        onTogglePinned={(full) => void toggleTagPinned(full)}
+        onBrowse={(full) =>
+          void openBrowse(`#${full}`, () =>
+            invoke<string[]>("get_tag_notes", { tag: full }),
+          )
+        }
+      />
+
+      {untaggedCount > 0 && (
+        <div className="px-3 pb-1 shrink-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              void openBrowse("Untagged", () => invoke<string[]>("get_untagged_notes"))
+            }
+            className="w-full justify-start sat-type-compact text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
           >
-            {rowVirtualizer.getVirtualItems().map((vItem) => {
-              const row = rows[vItem.index];
-              const { node, depth, collapsible, collapsed: isCollapsed } = row;
-              const isRenaming = renamingTag === node.full;
-              const record = records[node.full];
-              const color = record?.color ?? undefined;
-              const pinned = record?.pinned === true;
-              const isLeaf = node.children.length === 0;
-              return (
-                <div
-                  key={node.full}
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    width: "100%",
-                    transform: `translateY(${vItem.start}px)`,
-                  }}
-                >
-                  {isRenaming ? (
-                    <div className="flex items-center h-[26px]">
-                      <Input
-                        type="text"
-                        value={renameValue}
-                        onChange={(e) => setRenameValue(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") void handleCommitRename();
-                          if (e.key === "Escape") setRenamingTag(null);
-                        }}
-                        onBlur={() => setRenamingTag(null)}
-                        ref={(el) => el?.focus()}
-                        aria-label="Rename tag"
-                        className="h-6 w-full sat-type-compact px-1.5 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus:border-[var(--sat-accent-primary)]"
-                      />
-                    </div>
-                  ) : (
-                    <TagRowContextMenu
-                      full={node.full}
-                      canRename={Boolean(node.entry)}
-                      pinned={records[node.full]?.pinned === true}
-                      onRename={() => handleStartRename(node.full)}
-                      onDelete={() => setDeletingTag(node.full)}
-                      onColor={(color) => void setTagColor(node.full, color)}
-                      onTogglePinned={() => void toggleTagPinned(node.full)}
-                    >
-                        <div
-                          role="treeitem"
-                          data-tag-key={node.full}
-                          aria-expanded={collapsible ? !isCollapsed : undefined}
-                          tabIndex={0}
-                          onClick={() => {
-                            if (node.entry) onOpenTag(node.full);
-                            else if (collapsible) toggleCollapse(node.full);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                              e.preventDefault();
-                              if (node.entry) onOpenTag(node.full);
-                              else if (collapsible) toggleCollapse(node.full);
-                            }
-                            if (e.key === "ArrowRight" && collapsible && isCollapsed) toggleCollapse(node.full);
-                            if (e.key === "ArrowLeft" && collapsible && !isCollapsed) toggleCollapse(node.full);
-                          }}
-                          title={node.entry ? `Show notes tagged #${node.full}` : node.full}
-                          style={{ paddingLeft: depth * 16 }}
-                          className={cn(
-                            "group flex items-center w-full h-[26px] gap-1 rounded-md px-1 text-left sat-type-body font-normal cursor-pointer select-none outline-hidden",
-                            "transform-gpu transition-colors duration-75",
-                            "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-                          )}
-                        >
-                          {collapsible ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={isCollapsed ? `Expand ${node.full}` : `Collapse ${node.full}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleCollapse(node.full);
-                              }}
-                              className="flex size-4 shrink-0 items-center justify-center rounded p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                            >
-                              <IconChevronRight
-                                size={13}
-                                className={cn(
-                                  "transition-transform duration-100",
-                                  !isCollapsed && "rotate-90",
-                                )}
-                              />
-                            </Button>
-                          ) : (
-                            <span
-                              className="flex size-4 shrink-0 items-center justify-center"
-                              style={{ color: color ?? "var(--sat-text-muted)" }}
-                            >
-                              <IconTag size={12} stroke={1.75} />
-                            </span>
-                          )}
-                          {/* Parent rows read as groups (plain segment); leaves
-                              read as tags (#leaf) and take the record color. */}
-                          <span
-                            className="truncate"
-                            style={{
-                              color: color ?? (isLeaf ? "var(--sat-accent-primary)" : undefined),
-                            }}
-                          >
-                            {isLeaf ? `#${node.leaf}` : node.leaf}
-                          </span>
-                          {pinned && (
-                            <IconPin
-                              size={11}
-                              className="shrink-0 text-[var(--sat-text-muted)]"
-                              aria-label="Pinned tag"
-                            />
-                          )}
-                          <span className="ml-auto shrink-0 pl-2 sat-type-label tabular-nums text-[var(--sat-text-muted)]">
-                            {node.count}
-                          </span>
-                        </div>
-                    </TagRowContextMenu>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+            Untagged ({untaggedCount})
+          </Button>
+        </div>
+      )}
+      {hygiene && hygiene.tags > 0 && (
+        <p className="px-3 pb-2 sat-type-micro text-[var(--sat-text-muted)]">
+          {hygiene.tags} tags · {hygiene.singletons} used once
+        </p>
+      )}
 
       <TagDialogs
         clash={clashModal}

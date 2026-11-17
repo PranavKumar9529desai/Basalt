@@ -184,6 +184,21 @@ describe("TagsView", () => {
     expect(invoke).toHaveBeenCalledWith("undo_tag_rename");
   });
 
+  it("lists untagged notes from the pane footer", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("ideas", 3)];
+      if (channel === "get_untagged_notes") return ["loose.md"];
+      if (channel === "get_tag_hygiene") return { tags: 1, singletons: 1 };
+      return [];
+    }) as typeof invoke);
+    render(<TagsView onOpenTag={() => {}} />);
+
+    fireEvent.click(await screen.findByText("Untagged (1)"));
+    expect(await screen.findByText("loose.md")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Back to tags"));
+    expect(await screen.findByText("#ideas")).toBeInTheDocument();
+  });
+
   it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {
     vi.mocked(invoke).mockResolvedValue([
       tag("ideas", 3),

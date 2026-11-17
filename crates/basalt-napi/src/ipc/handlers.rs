@@ -348,6 +348,37 @@ pub fn h_get_tag_counts<'a>(
     })
 }
 
+pub fn h_get_tag_notes<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::TagDeleteArgs = args::parse(payload)?;
+        let res = get_tag_notes(args.tag, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_untagged_notes<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_untagged_notes(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_tag_hygiene<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_tag_hygiene(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
 pub fn h_get_tag_records<'a>(
     st: State<'a, crate::AppState>,
     _payload: Value,

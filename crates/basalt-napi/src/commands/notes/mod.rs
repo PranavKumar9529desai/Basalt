@@ -15,9 +15,11 @@ use basalt_types::path_utils::resolve_creation_path;
 use basalt_vault::BacklinkContext;
 mod rename;
 mod rename_attachments;
+mod tag_browse;
 mod tag_records;
 mod tags;
 pub use rename::rename_note;
+pub use tag_browse::{get_tag_hygiene, get_tag_notes, get_untagged_notes};
 pub use tag_records::{get_tag_records, set_tag_record};
 pub use tags::{
     autocomplete_tags, get_tag_counts, plan_tag_rename, tag_delete, tag_rename, undo_tag_rename,

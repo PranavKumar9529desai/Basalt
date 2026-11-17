@@ -7,3 +7,4 @@
 | [110](110-tag-records-in-workspace-db.md) | Per-tag records (color, display, description, pin) live in `WorkspaceDb` schema v4 as one row per canonical key, patched field by field |
 | [111](111-derived-tag-index-and-counts.md) | Derived `TagIndex` in the vault: direct/subtree counts and a tag→note map, rebuilt from metadata and never persisted |
 | [112](112-previewed-tag-rename-and-undo.md) | Rename previews note/subtag counts from the tag index; one bounded in-memory snapshot restores the previous bytes once |
+| [113](113-tag-browsing-untagged-and-hygiene.md) | The pane gains a notes scope, an Untagged row, and one hygiene line, all served by the derived tag index |

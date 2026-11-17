@@ -354,6 +354,29 @@ impl Vault {
         self.metadata.get(&self.arena.get_id(path)?)
     }
 
+    /// Notes carrying no tag at all. A note whose only tags are rejected by
+    /// the identity layer counts as untagged, because no surface can show it.
+    pub fn untagged_notes(&self) -> Vec<String> {
+        self.metadata
+            .iter()
+            .filter(|(_, meta)| crate::tag_index::tag_keys(&meta.tags).is_empty())
+            .filter_map(|(id, _)| self.arena.get_string(*id).cloned())
+            .collect()
+    }
+
+    /// `(distinct tags, tags used by exactly one note)` for the hygiene view.
+    pub fn tag_hygiene(&self) -> (u64, u64) {
+        let mut total = 0u64;
+        let mut singletons = 0u64;
+        for (_, direct, _) in self.tag_index.counts() {
+            total += 1;
+            if direct == 1 {
+                singletons += 1;
+            }
+        }
+        (total, singletons)
+    }
+
     /// Note names + paths whose filename starts with `prefix`, ranked by usage
     /// (most-backlinked first, then name) — feeds the wikilink autocomplete.
     /// Usage = number of notes that link to the target (Obsidian's "linked"
