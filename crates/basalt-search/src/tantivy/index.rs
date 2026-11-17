@@ -3,12 +3,12 @@ use std::path::Path;
 use super::schema::build_schema;
 use crate::error::SearchError;
 use tantivy::directory::MmapDirectory;
-use tantivy::{doc, Index, IndexWriter, ReloadPolicy};
+use tantivy::{Index, IndexWriter, ReloadPolicy};
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
 
-/// Wraps a tantivy index storing five fields per note: `path`, `title`,
-/// `body`, `tags`, and `leaf_kind`. `body` and `leaf_kind` are stored so
+/// Wraps a tantivy index storing `path`, `title`, `body`, `tag_path`,
+/// `tag_leaf`, and `leaf_kind` per note. `body` and `leaf_kind` are stored so
 /// snippets and result classification come straight from the index — the
 /// caller never has to re-read the file to answer a query.
 pub struct TantivyIndex {
@@ -18,7 +18,9 @@ pub struct TantivyIndex {
     pub(crate) path_field: tantivy::schema::Field,
     pub(crate) title_field: tantivy::schema::Field,
     pub(crate) body_field: tantivy::schema::Field,
-    pub(crate) tags_field: tantivy::schema::Field,
+    pub(crate) tag_path_field: tantivy::schema::Field,
+    pub(crate) tag_leaf_field: tantivy::schema::Field,
+    pub(crate) tag_text_field: tantivy::schema::Field,
     pub(crate) leaf_kind_field: tantivy::schema::Field,
 }
 
@@ -46,8 +48,8 @@ impl TantivyIndex {
     fn try_open_or_create(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
 
-        let (schema, path_field, title_field, body_field, tags_field, leaf_kind_field) =
-            build_schema();
+        let fields = build_schema();
+        let schema = fields.schema.clone();
 
         let mmap_dir =
             MmapDirectory::open(dir).map_err(|e| SearchError::Io(std::io::Error::other(e)))?;
@@ -67,18 +69,16 @@ impl TantivyIndex {
             index = Index::create_in_dir(dir, schema)?;
         }
 
-        // Tags fields reference "basalt_tag" by name — must be registered on the
-        // FINAL index instance (the schema-mismatch path above recreates the
-        // Index, which has its own tokenizer manager) before any doc is
-        // added/searched. Whitespace-only split, no stemming: tag identity
-        // survives (`project/2026` stays one token, `ideas` stays `ideas`) so
-        // the `tag:` operator matches what the author wrote.
+        // `tag_text` is tokenized by name; register the analyzer on the final
+        // index instance (the mismatch path above recreates the Index, which
+        // has its own tokenizer manager).
         if index.tokenizers().get("basalt_tag").is_none() {
             index.tokenizers().register(
                 "basalt_tag",
                 tantivy::tokenizer::TextAnalyzer::builder(
                     tantivy::tokenizer::SimpleTokenizer::default(),
                 )
+                .filter(tantivy::tokenizer::LowerCaser)
                 .build(),
             );
         }
@@ -114,11 +114,13 @@ impl TantivyIndex {
             index,
             writer,
             reader,
-            path_field,
-            title_field,
-            body_field,
-            tags_field,
-            leaf_kind_field,
+            path_field: fields.path,
+            title_field: fields.title,
+            body_field: fields.body,
+            tag_path_field: fields.tag_path,
+            tag_leaf_field: fields.tag_leaf,
+            tag_text_field: fields.tag_text,
+            leaf_kind_field: fields.leaf_kind,
         })
     }
 
@@ -141,13 +143,26 @@ impl TantivyIndex {
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
         self.writer.delete_term(path_term);
 
-        self.writer.add_document(doc!(
-            self.path_field     => path,
-            self.title_field    => title,
-            self.body_field     => body,
-            self.tags_field     => tags,
-            self.leaf_kind_field => leaf_kind.map_or("", |k| k.as_str()),
-        ))?;
+        let mut document = tantivy::TantivyDocument::new();
+        document.add_text(self.path_field, path);
+        document.add_text(self.title_field, title);
+        document.add_text(self.body_field, body);
+        document.add_text(self.leaf_kind_field, leaf_kind.map_or("", |k| k.as_str()));
+        document.add_text(self.tag_text_field, tags);
+        // One term per ancestor path plus the tag itself makes subtree lookup
+        // an exact term and descendant lookup a `a/b/` prefix (ADR-109). A
+        // token that cannot be a tag is skipped, matching the scanner's rules.
+        for raw in tags.split_whitespace() {
+            let Ok(key) = basalt_types::TagKey::parse(raw) else {
+                continue;
+            };
+            for ancestor in key.ancestors() {
+                document.add_text(self.tag_path_field, ancestor);
+            }
+            document.add_text(self.tag_path_field, key.as_str());
+            document.add_text(self.tag_leaf_field, key.last_segment());
+        }
+        self.writer.add_document(document)?;
 
         Ok(())
     }
@@ -238,7 +253,7 @@ impl TantivyIndex {
             for word in words {
                 let lowered = word.to_lowercase();
                 let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-                for &field in &[self.title_field, self.body_field, self.tags_field] {
+                for &field in &[self.title_field, self.body_field, self.tag_text_field] {
                     let term_obj = Term::from_field_text(field, &lowered);
                     field_clauses.push((
                         Occur::Should,

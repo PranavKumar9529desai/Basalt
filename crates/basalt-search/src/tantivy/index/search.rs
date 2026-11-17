@@ -84,7 +84,9 @@ impl TantivyIndex {
         let fields = crate::tantivy::scoring::SchemaFields {
             title: self.title_field,
             body: self.body_field,
-            tags: self.tags_field,
+            tag_path: self.tag_path_field,
+            tag_leaf: self.tag_leaf_field,
+            tag_text: self.tag_text_field,
             leaf_kind: self.leaf_kind_field,
         };
 
@@ -98,11 +100,13 @@ impl TantivyIndex {
         ) else {
             return Ok((vec![], 0));
         };
-        // Exact scoped counts require filtering all broad Tantivy candidates.
+        // Only line/block/section/task clauses need the stored body re-read.
+        // Tag patterns and leaf-kind filters are index-exact, so they keep
+        // `limit` retrieval and the Count collector's total.
         // ponytail: exact counts read every broad candidate; add unit-level
         // postings if 25k-vault measurements warrant it.
-        let scoped = parsed.has_scopes();
-        let retrieval_limit = if scoped {
+        let needs_body_scan = parsed.has_body_scopes();
+        let retrieval_limit = if needs_body_scan {
             searcher.num_docs() as usize
         } else {
             limit
@@ -154,14 +158,14 @@ impl TantivyIndex {
             opts.case_sensitive,
             opts.whole_word,
             !word_pairs.is_empty(),
-            if scoped {
+            if needs_body_scan {
                 Some(&body_filter as &dyn Fn(&str) -> bool)
             } else {
                 None
             },
         )?;
 
-        if scoped {
+        if needs_body_scan {
             let total = results.len() as u64;
             Ok((results.into_iter().take(limit).collect(), total))
         } else {
@@ -325,8 +329,8 @@ impl TantivyIndex {
         let query_pattern = format!("(?i){effective_pattern}");
         let title_q = RegexQuery::from_pattern(&query_pattern, self.title_field);
         let body_q = RegexQuery::from_pattern(&query_pattern, self.body_field);
-        let tags_q = RegexQuery::from_pattern(&query_pattern, self.tags_field);
-        let (Ok(title_q), Ok(body_q), Ok(tags_q)) = (title_q, body_q, tags_q) else {
+        let tag_q = RegexQuery::from_pattern(&query_pattern, self.tag_text_field);
+        let (Ok(title_q), Ok(body_q), Ok(tag_q)) = (title_q, body_q, tag_q) else {
             return Ok((vec![], 0));
         };
         let query = BooleanQuery::new(vec![
@@ -335,7 +339,7 @@ impl TantivyIndex {
                 Box::new(BoostQuery::new(Box::new(title_q), 3.0)),
             ),
             (Occur::Should, Box::new(body_q)),
-            (Occur::Should, Box::new(tags_q)),
+            (Occur::Should, Box::new(tag_q)),
         ]);
 
         let (top_docs, total_docs) =

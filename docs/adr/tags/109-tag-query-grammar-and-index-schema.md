@@ -38,19 +38,19 @@ Explicitly rejected: a second operator (`tag=`), regex inside `tag:`, and mid-pa
 
 A `*` is legal only as the first segment of a leaf pattern (`*/leaf`); anywhere else the operand is invalid and the query yields no results. A trailing `/` on a leaf pattern is invalid for now.
 
-### 2. Four index fields replace one
+### 2. Three tag fields replace one
 
 For a tag `a/b/c`, `TagKey` drives:
 
 | Field | Tokenizer | Terms emitted | Answers |
 |---|---|---|---|
-| `tag_path` | `TagPathTokenizer` (cumulative ancestors) | `a`, `a/b`, `a/b/c` | subtree in one exact term lookup |
-| `tag_exact` | `STRING` (one term per full path) | `a/b/c` | exactness (as the `MustNot` half of a composition) |
-| `tag_segment` | lowercased `SimpleTokenizer` per segment, positions kept | `a`, `b`, `c` | leaf lookups and adjacency |
-| `tag_leaf` | `STRING` | `c` | `tag:*/leaf` without a term-dictionary scan |
-| `tags` | stored only | raw list | snippets and display; no longer indexed |
+| `tag_path` | `STRING` (multi-valued, one value per ancestor) | `a`, `a/b`, `a/b/c` | subtree = exact term plus `a/b/` prefix; descendants = prefix only |
+| `tag_leaf` | `STRING` (multi-valued) | `c` | `tag:*/leaf` without a term-dictionary scan |
+| `tag_text` | `SimpleTokenizer` + `LowerCaser` | `a`, `b`, `c` | plain words and regex still match tag text (`architecture` finds `#architecture`) |
 
-Cumulative ancestors cost one term per path level per tag: at 25k notes × 16 tags × depth 2 that is ~800k postings, measured against the body index before the change lands. Every tag operand compiles to exact `TermQuery` clauses; no range scans, no regex, no postings walking.
+`STRING` fields take one raw term per value, so `update_document` adds each ancestor path and each leaf explicitly; no tokenizer can split the `/` away. Cumulative ancestors cost one term per path level per tag: at 25k notes × 16 tags × depth 2 that is ~800k postings, measured against the body index before the change lands.
+
+Operands match whole segments: `tag:a/b` covers `a/b` and its children but not `a/bc`, and partial tags are not matched by the operator (operand completion belongs to the tag picker, not to a fuzzy term). Every tag operand compiles to exact `TermQuery`/zero-distance prefix clauses; no range scans over the whole dictionary, no regex.
 
 ### 3. `TagPattern` is the operand abstraction
 
@@ -86,8 +86,10 @@ The compiler maps each variant to clauses; non-index consumers (tag index, futur
 ### Negative
 
 - Index schema change wipes and rebuilds the Tantivy index on first open. That path already exists (`index.rs`), but the rebuild cost at 25k must be measured and reported with the change.
-- Regex search no longer searches the `tags` field. Inline `#tag` occurrences still live in the body text; tags that exist only in frontmatter stop matching a raw regex, which is the same blind spot Obsidian already documents for property tags.
-- `tag_path` duplicates ancestors in the index; the delta is measured, not assumed.
+- Tag text is indexed twice (identity fields plus `tag_text`), because plain-word and regex search must keep finding tags while the operator stays segment-exact. The duplication is measured, not assumed.
+- `tag_path` duplicates ancestor paths in the index; the delta is measured, not assumed.
+- Partial operands (`tag:proj`) no longer match by prefix; completing the tag is the picker's job. Obsidian's own docs only specify full-tag operands, so parity is preserved at the cost of type-ahead inside the operator.
+- Negation and boolean grouping are parser work in the next slice; until it lands, operands are AND-only, exactly as before.
 
 ### Deliberately deferred
 

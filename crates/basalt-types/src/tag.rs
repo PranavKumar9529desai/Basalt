@@ -11,6 +11,12 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::CompactString;
 
+mod pattern;
+mod segment;
+
+pub use pattern::TagPattern;
+pub use segment::TagSegment;
+
 /// Whether a byte can be part of a tag name. Nested tags (`#a/b`) keep the
 /// slash, and every non-ASCII byte passes so emoji and non-Latin tags
 /// survive. Whether a token *is* a tag rather than a hex color or a bare
@@ -64,6 +70,8 @@ pub enum TagError {
     AllDigits,
     #[error("tag looks like a hex color")]
     HexColor,
+    #[error("tag wildcard is only allowed as the first segment of a leaf")]
+    Wildcard,
 }
 
 /// Canonical tag identity: NFC-normalized, lowercase, `/`-separated.
@@ -150,7 +158,7 @@ impl fmt::Display for TagKey {
     }
 }
 
-fn is_tag_name_char(c: char) -> bool {
+pub(crate) fn is_tag_name_char(c: char) -> bool {
     if c.is_ascii() {
         is_tag_name_byte(c as u8)
     } else {

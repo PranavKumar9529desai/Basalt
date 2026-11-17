@@ -48,7 +48,7 @@ pub fn build_search_query(
     }
 
     // 2. Scoped tag clauses
-    let tag_clauses = clauses::build_tag_clauses(fields.tags, &tag_words, opts.whole_word);
+    let tag_clauses = clauses::build_tag_clauses(fields, &tag_words)?;
     clauses.extend(tag_clauses);
     // 2. Full-text word clauses: AND each word, OR across fields (with exact + prefix tiers)
     let mut words_for_phrase: Vec<&str> = Vec::new();
@@ -58,12 +58,7 @@ pub fn build_search_query(
         words_for_phrase.push(word);
 
         let stemmed = stem_fn(word);
-        let word_query = clauses::build_word_clauses(
-            fields,
-            word,
-            opts,
-            stemmed.as_deref(),
-        );
+        let word_query = clauses::build_word_clauses(fields, word, opts, stemmed.as_deref());
 
         clauses.push((Occur::Must, word_query));
     }

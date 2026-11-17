@@ -31,7 +31,7 @@ pub use metadata::{FileMetadata, Span};
 pub use search::{
     ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,
 };
-pub use tag::{TagError, TagKey};
+pub use tag::{TagError, TagKey, TagPattern, TagSegment};
 pub use task::{
     is_task_marker_start, is_valid_task_marker, TaskData, TaskPriority, TaskStatus, TaskViewData,
     DATE_CANCELLED, DATE_CREATED, DATE_DONE, DATE_DUE, DATE_SCHEDULED, DATE_START, DEPENDS_ON,

@@ -155,6 +155,13 @@ impl ParsedQuery {
         !self.clauses.is_empty() || self.leaf_filter.is_some()
     }
 
+    /// Only line/block/section/task clauses need the stored body re-read;
+    /// tag patterns and leaf filters are index-exact.
+    #[must_use]
+    pub fn has_body_scopes(&self) -> bool {
+        !self.clauses.is_empty()
+    }
+
     pub fn matches(&self, body: &str, case_sensitive: bool, whole_word: bool) -> bool {
         let flags = MatchFlags {
             case_sensitive,

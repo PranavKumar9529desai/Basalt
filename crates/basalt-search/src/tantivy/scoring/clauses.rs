@@ -1,9 +1,7 @@
 //! Clause builders for exact, prefix, phrase, and tag query tiers.
 
 use basalt_types::SearchOptions;
-use tantivy::query::{
-    BoostQuery, FuzzyTermQuery, Occur, PhraseQuery, Query, TermQuery,
-};
+use tantivy::query::{BoostQuery, FuzzyTermQuery, Occur, PhraseQuery, Query, TermQuery};
 use tantivy::schema::{Field, IndexRecordOption};
 use tantivy::Term;
 
@@ -17,7 +15,9 @@ use super::weights::{
 pub struct SchemaFields {
     pub title: Field,
     pub body: Field,
-    pub tags: Field,
+    pub tag_path: Field,
+    pub tag_leaf: Field,
+    pub tag_text: Field,
     pub leaf_kind: Field,
 }
 
@@ -33,7 +33,7 @@ pub fn build_word_clauses(
 ) -> Box<dyn Query> {
     let title_term = Term::from_field_text(fields.title, word);
     let body_term = Term::from_field_text(fields.body, word);
-    let tags_term = Term::from_field_text(fields.tags, word);
+    let tag_text_term = Term::from_field_text(fields.tag_text, word);
 
     let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
 
@@ -63,7 +63,7 @@ pub fn build_word_clauses(
         field_clauses.push((
             Occur::Should,
             Box::new(TermQuery::new(
-                tags_term,
+                tag_text_term,
                 IndexRecordOption::WithFreqsAndPositions,
             )),
         ));
@@ -110,7 +110,7 @@ pub fn build_word_clauses(
         ));
         field_clauses.push((
             Occur::Should,
-            Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true)),
+            Box::new(FuzzyTermQuery::new_prefix(tag_text_term, dist, true)),
         ));
 
         // TIER 3: Stemmed root matching if word stems to a shorter or different root
@@ -184,31 +184,45 @@ pub fn build_phrase_clauses(
     ]
 }
 
-/// Build scoped tag query clauses for `tag:xyz` terms.
+/// Build scoped tag clauses for `tag:` operands.
+///
+/// Returns `None` when an operand is not a valid tag pattern: the caller
+/// turns that into an empty result set rather than searching for the literal
+/// text. Operands match whole segments — `tag:a/b` covers `a/b` and its
+/// children but not `a/bc` (ADR-109).
 pub fn build_tag_clauses(
-    tags_field: Field,
+    fields: SchemaFields,
     tag_words: &[&(String, String)],
-    whole_word: bool,
-) -> Vec<(Occur, Box<dyn Query>)> {
-    let mut clauses = Vec::new();
+) -> Option<Vec<(Occur, Box<dyn Query>)>> {
+    let mut clauses = Vec::with_capacity(tag_words.len());
     for tag_word in tag_words {
-        let Some(tag) = tag_word.0.strip_prefix("tag:") else {
-            continue;
+        let operand = tag_word.0.strip_prefix("tag:").unwrap_or(&tag_word.0);
+        let pattern = basalt_types::TagPattern::parse(operand).ok()?;
+        let query: Box<dyn Query> = match pattern {
+            basalt_types::TagPattern::Subtree(key) => {
+                let exact = Term::from_field_text(fields.tag_path, key.as_str());
+                let child_prefix = Term::from_field_text(fields.tag_path, &format!("{key}/"));
+                Box::new(tantivy::query::BooleanQuery::new(vec![
+                    (
+                        Occur::Should,
+                        Box::new(TermQuery::new(exact, IndexRecordOption::Basic)),
+                    ),
+                    (
+                        Occur::Should,
+                        Box::new(FuzzyTermQuery::new_prefix(child_prefix, 0, false)),
+                    ),
+                ]))
+            }
+            basalt_types::TagPattern::Descendants(key) => {
+                let child_prefix = Term::from_field_text(fields.tag_path, &format!("{key}/"));
+                Box::new(FuzzyTermQuery::new_prefix(child_prefix, 0, false))
+            }
+            basalt_types::TagPattern::Leaf(leaf) => {
+                let term = Term::from_field_text(fields.tag_leaf, leaf.as_str());
+                Box::new(TermQuery::new(term, IndexRecordOption::Basic))
+            }
         };
-        if tag.is_empty() {
-            continue;
-        }
-        let tags_term = Term::from_field_text(tags_field, tag);
-        let tag_q: Box<dyn Query> = if whole_word || tag.chars().count() < 2 {
-            Box::new(TermQuery::new(
-                tags_term,
-                IndexRecordOption::WithFreqsAndPositions,
-            ))
-        } else {
-            let dist = if tag.chars().count() >= 4 { 1 } else { 0 };
-            Box::new(FuzzyTermQuery::new_prefix(tags_term, dist, true))
-        };
-        clauses.push((Occur::Must, tag_q));
+        clauses.push((Occur::Must, query));
     }
-    clauses
+    Some(clauses)
 }

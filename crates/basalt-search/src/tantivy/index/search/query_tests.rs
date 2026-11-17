@@ -122,16 +122,91 @@ mod query {
         let _ = dir;
     }
 
-    #[test]
-    fn test_tag_operator_prefix_and_case() {
-        let (dir, idx) = indexed_tag_fixture();
-        let (results, _) = idx
-            .search_with_options("TAG:Proj", 10, basalt_types::SearchOptions::default())
+    /// Five notes across one tag tree plus a sibling whose name shares a
+    /// prefix (`mainframe/testing`), which is what the old split-by-punctuation
+    /// index confused with `mainframe/test`.
+    fn indexed_hierarchy_fixture() -> (tempfile::TempDir, TantivyIndex) {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        for (path, tag) in [
+            ("root.md", "MainFrame"),
+            ("test.md", "mainframe/test"),
+            ("deep.md", "mainframe/test/ascii"),
+            ("sibling.md", "mainframe/testing"),
+            ("other.md", "other"),
+        ] {
+            idx.update_document(
+                path,
+                path,
+                "body",
+                tag,
+                Some(basalt_types::DocumentKind::Markdown),
+            )
             .unwrap();
-        let mut paths: Vec<&str> = results.iter().map(|r| r.path.as_str()).collect();
+        }
+        idx.commit().unwrap();
+        (dir, idx)
+    }
+
+    fn tag_paths(idx: &TantivyIndex, query: &str) -> Vec<String> {
+        let (results, _) = idx
+            .search_with_options(query, 10, basalt_types::SearchOptions::default())
+            .unwrap();
+        let mut paths: Vec<String> = results.into_iter().map(|r| r.path).collect();
         paths.sort_unstable();
-        assert_eq!(paths, vec!["ideas.md", "project.md"]);
-        let _ = dir;
+        paths
+    }
+
+    #[test]
+    fn test_tag_operator_matches_subtree_descendants_and_leaf() {
+        let (_dir, idx) = indexed_hierarchy_fixture();
+
+        assert_eq!(
+            tag_paths(&idx, "tag:mainframe"),
+            vec!["deep.md", "root.md", "sibling.md", "test.md"],
+            "subtree covers self and children"
+        );
+        assert_eq!(
+            tag_paths(&idx, "tag:mainframe/"),
+            vec!["deep.md", "sibling.md", "test.md"],
+            "trailing slash drops the named tag"
+        );
+        assert_eq!(
+            tag_paths(&idx, "tag:mainframe/test"),
+            vec!["deep.md", "test.md"],
+            "path match stays on segment boundaries"
+        );
+        assert_eq!(
+            tag_paths(&idx, "tag:mainframe/test/"),
+            vec!["deep.md"],
+            "descendants of a path"
+        );
+        assert_eq!(tag_paths(&idx, "tag:*/test"), vec!["test.md"]);
+        assert_eq!(tag_paths(&idx, "tag:*/ascii"), vec!["deep.md"]);
+        assert_eq!(
+            tag_paths(&idx, "tag:#mainframe/test"),
+            vec!["deep.md", "test.md"],
+            "Obsidian's # operand spelling"
+        );
+    }
+
+    #[test]
+    fn test_tag_operator_is_case_insensitive_and_rejects_bad_wildcards() {
+        let (_dir, idx) = indexed_hierarchy_fixture();
+
+        assert_eq!(
+            tag_paths(&idx, "TAG:MainFrame"),
+            vec!["deep.md", "root.md", "sibling.md", "test.md"],
+            "operator and operand casing both fold"
+        );
+        assert!(
+            tag_paths(&idx, "tag:mainframe/*/ascii").is_empty(),
+            "mid-path wildcards are invalid, not a literal search"
+        );
+        assert!(
+            tag_paths(&idx, "tag:1984").is_empty(),
+            "a bare number never names a tag"
+        );
     }
     #[test]
     fn test_single_char_query_no_prefix_explosion() {
@@ -202,8 +277,14 @@ mod query {
             ("done-task.md", "done", "- [x] release build"),
             ("plain.md", "plain", "release build without checkbox"),
         ] {
-            idx.update_document(path, title, body, "", Some(basalt_types::DocumentKind::Markdown))
-                .unwrap();
+            idx.update_document(
+                path,
+                title,
+                body,
+                "",
+                Some(basalt_types::DocumentKind::Markdown),
+            )
+            .unwrap();
         }
         idx.commit().unwrap();
 
@@ -332,7 +413,11 @@ mod query {
         idx.commit().unwrap();
 
         let (results, _) = idx
-            .search_with_options("server dispatch requests", 10, basalt_types::SearchOptions::default())
+            .search_with_options(
+                "server dispatch requests",
+                10,
+                basalt_types::SearchOptions::default(),
+            )
             .unwrap();
 
         assert_eq!(results.len(), 2);
@@ -512,7 +597,10 @@ Token gamma_hit is in storage.
         assert_eq!(d_total, 1);
         assert_eq!(drawings.len(), 1);
         assert_eq!(drawings[0].path, "arch.drawing");
-        assert_eq!(drawings[0].leaf_kind, Some(basalt_types::DocumentKind::Drawing));
+        assert_eq!(
+            drawings[0].leaf_kind,
+            Some(basalt_types::DocumentKind::Drawing)
+        );
 
         // 3. Scoped query :c architecture matches ONLY canvas
         let (canvases, c_total) = idx
@@ -521,7 +609,10 @@ Token gamma_hit is in storage.
         assert_eq!(c_total, 1);
         assert_eq!(canvases.len(), 1);
         assert_eq!(canvases[0].path, "arch.canvas");
-        assert_eq!(canvases[0].leaf_kind, Some(basalt_types::DocumentKind::Canvas));
+        assert_eq!(
+            canvases[0].leaf_kind,
+            Some(basalt_types::DocumentKind::Canvas)
+        );
 
         // 4. Scoped query :m matches ONLY markdown note
         let (notes, m_total) = idx
@@ -530,7 +621,10 @@ Token gamma_hit is in storage.
         assert_eq!(m_total, 1);
         assert_eq!(notes.len(), 1);
         assert_eq!(notes[0].path, "arch.md");
-        assert_eq!(notes[0].leaf_kind, Some(basalt_types::DocumentKind::Markdown));
+        assert_eq!(
+            notes[0].leaf_kind,
+            Some(basalt_types::DocumentKind::Markdown)
+        );
     }
 
     #[test]
@@ -556,7 +650,10 @@ Token gamma_hit is in storage.
         assert_eq!(results.len(), 1);
         let doc = &results[0];
         assert_eq!(doc.title, "CroPia new Agent Architecture");
-        assert!(doc.matches.len() >= 2, "expected title match and body match");
+        assert!(
+            doc.matches.len() >= 2,
+            "expected title match and body match"
+        );
 
         // Match 0 MUST be the Title match
         assert_eq!(doc.matches[0].heading.as_deref(), Some("Title"));

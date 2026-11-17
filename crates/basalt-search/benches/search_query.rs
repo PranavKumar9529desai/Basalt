@@ -21,6 +21,8 @@ const QUERIES: &[&str] = &[
     "not",
 ];
 
+const TAG_QUERIES: &[&str] = &["tag:project", "tag:project/", "tag:*/project", "tag:nope"];
+
 fn generate_doc(index: usize, total: usize) -> (String, String, String, String) {
     let t1 = TAGS[index % TAGS.len()];
     let t2 = TAGS[(index * 3) % TAGS.len()];
@@ -65,6 +67,23 @@ fn bench_search_query(c: &mut Criterion) {
         group.bench_function(BenchmarkId::new("search", size), |b| {
             b.iter(|| {
                 for q in QUERIES {
+                    black_box(
+                        index
+                            .search_with_options(
+                                black_box(q),
+                                10,
+                                basalt_types::SearchOptions::default(),
+                            )
+                            .unwrap(),
+                    );
+                }
+            })
+        });
+
+        group.throughput(Throughput::Elements(TAG_QUERIES.len() as u64));
+        group.bench_function(BenchmarkId::new("tag", size), |b| {
+            b.iter(|| {
+                for q in TAG_QUERIES {
                     black_box(
                         index
                             .search_with_options(
