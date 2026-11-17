@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { IconTag, IconCopy } from "@tabler/icons-react";
+import { IconCopy, IconPhoto, IconSearch, IconTag } from "@tabler/icons-react";
+import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
+import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import {
   Tooltip,
-  TooltipTrigger,
   TooltipContent,
+  TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 import { useAssetsStore, useFilteredAssets, useAssetsActions } from "../store";
 import type { AssetFilter } from "../types";
@@ -20,6 +23,8 @@ const FILTER_TABS: { key: AssetFilter; label: string }[] = [
   { key: "document", label: "Docs" },
   { key: "other", label: "Other" },
 ];
+
+const ROW_HEIGHT = 26;
 
 export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
   const filter = useAssetsStore((s) => s.filter);
@@ -42,113 +47,123 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
   const rowVirtualizer = useVirtualizer({
     count: filteredAssets.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 36,
-    overscan: 10,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 12,
   });
 
-  return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
-      {/* Audit summary bar */}
-      {auditReport && (
-        <div className="flex items-center gap-3 px-3 py-1.5 border-b border-[var(--sat-layout-border)] sat-type-micro text-[var(--sat-text-muted)] shrink-0">
-          <span>{filteredAssets.length} assets</span>
-          {auditReport.orphan_count > 0 && (
-            <span className="text-[var(--sat-state-warning)]">
-              {auditReport.orphan_count} orphan
-              {auditReport.orphan_count !== 1 && "s"}
-            </span>
-          )}
-          {auditReport.duplicate_count > 0 && (
-            <span className="text-[var(--sat-state-danger)]">
-              {auditReport.duplicate_count} dup
-              {auditReport.duplicate_count !== 1 && "s"}
-            </span>
-          )}
-          {auditReport.orphan_count > 0 || auditReport.duplicate_count > 0 ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={runCleanup}
-                    aria-label="Delete orphaned assets and consolidate duplicates"
-                    className="ml-auto px-2 py-0.5 sat-type-micro bg-[var(--sat-state-danger)]/15 text-[var(--sat-state-danger)] hover:bg-[var(--sat-state-danger)]/25"
-                  >
-                    Clean up
-                  </Button>
-                }
-              />
-              <TooltipContent>
-                Delete orphaned assets and consolidate duplicates
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={runReorganize}
-                    aria-label="Apply current organization/naming rules to every attachment"
-                    className="ml-auto px-2 py-0.5 sat-type-micro bg-[var(--sat-accent-primary)]/15 text-[var(--sat-accent-primary)] hover:bg-[var(--sat-accent-primary)]/25"
-                  >
-                    Reorganize
-                  </Button>
-                }
-              />
-              <TooltipContent>
-                Apply current organization/naming rules to every attachment
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
-      )}
+  const orphans = auditReport?.orphan_count ?? 0;
+  const duplicates = auditReport?.duplicate_count ?? 0;
+  const hasIssues = orphans > 0 || duplicates > 0;
 
-      {/* Filter tabs */}
-      <div className="flex gap-1 px-2 py-1.5 border-b border-[var(--sat-layout-border)] shrink-0 overflow-x-auto">
-        {FILTER_TABS.map((tab) => (
-          <Button
-            key={tab.key}
-            type="button"
-            variant={filter === tab.key ? "sat-primary" : "ghost"}
-            onClick={() => setFilter(tab.key)}
-            className={`px-2 py-0.5 sat-type-label h-6 rounded ${
-              filter !== tab.key &&
-              "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-            }`}
-          >
-            {tab.label}
-          </Button>
-        ))}
+  const toggleClass = (active: boolean, state: string) =>
+    `size-7 rounded-[var(--sat-radius-sm)] ${
+      active
+        ? `bg-[var(--${state})]/15 text-[var(--${state})] hover:bg-[var(--${state})]/20`
+        : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+    }`;
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--sat-surface-2)]">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] px-2">
+        <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
+          Assets
+        </span>
+        <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+          {filteredAssets.length}
+        </span>
+        <div className="ml-auto flex items-center gap-1.5">
+          {orphans > 0 && (
+            <Badge
+              variant="outline"
+              className="h-4 rounded-full border-[var(--sat-state-warning)]/35 bg-[var(--sat-state-warning)]/10 px-1.5 sat-type-micro text-[var(--sat-state-warning)]"
+            >
+              {orphans} orphan{orphans === 1 ? "" : "s"}
+            </Badge>
+          )}
+          {duplicates > 0 && (
+            <Badge
+              variant="outline"
+              className="h-4 rounded-full border-[var(--sat-state-danger)]/35 bg-[var(--sat-state-danger)]/10 px-1.5 sat-type-micro text-[var(--sat-state-danger)]"
+            >
+              {duplicates} dup{duplicates === 1 ? "" : "s"}
+            </Badge>
+          )}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant={hasIssues ? "ghost" : "outline"}
+                  size="xs"
+                  onClick={hasIssues ? runCleanup : runReorganize}
+                  className={
+                    hasIssues
+                      ? "h-6 px-2 text-[var(--sat-state-danger)] hover:bg-[var(--sat-state-danger)]/10 hover:text-[var(--sat-state-danger)]"
+                      : "h-6 px-2"
+                  }
+                >
+                  {hasIssues ? "Clean up" : "Reorganize"}
+                </Button>
+              }
+            />
+            <TooltipContent>
+              {hasIssues
+                ? "Delete orphaned assets and consolidate duplicates"
+                : "Apply current organization and naming rules to every attachment"}
+            </TooltipContent>
+          </Tooltip>
+        </div>
       </div>
 
-      {/* Search + toggles */}
-      <div className="flex items-center gap-1.5 px-2 py-1.5 shrink-0">
-        <Input
-          type="text"
-          placeholder="Filter…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="h-7 flex-1 rounded bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
-        />
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as AssetFilter)}>
+        <TabsList
+          variant="line"
+          className="h-7 w-full shrink-0 justify-start gap-3 overflow-x-auto rounded-none border-b border-[var(--sat-layout-border)] px-2 group-data-horizontal/tabs:h-7"
+        >
+          {FILTER_TABS.map((tab) => (
+            <TabsTrigger
+              key={tab.key}
+              value={tab.key}
+              className="h-7 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent px-0 sat-type-compact font-normal text-[var(--sat-text-muted)] data-active:font-medium data-active:text-[var(--sat-text-primary)]"
+              style={
+                filter === tab.key
+                  ? { borderBottomColor: "var(--sat-accent-primary)" }
+                  : undefined
+              }
+            >
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
+      <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <IconSearch
+            size={12}
+            className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
+          />
+          <Input
+            type="text"
+            placeholder="Filter assets…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-7 w-full rounded-[var(--sat-radius-sm)] border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] py-0 pl-6 pr-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)] focus:outline-hidden"
+          />
+        </div>
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
                 onClick={() => setShowOrphansOnly(!showOrphansOnly)}
-                className={`size-7 rounded ${
-                  showOrphansOnly
-                    ? "bg-[var(--sat-state-warning)]/20 text-[var(--sat-state-warning)]"
-                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-                }`}
                 aria-label="Show only orphaned assets"
+                aria-pressed={showOrphansOnly}
+                className={toggleClass(showOrphansOnly, "sat-state-warning")}
               >
-                <IconTag size={13} />
+                <IconTag size={14} />
               </Button>
             }
           />
@@ -160,16 +175,13 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
                 onClick={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
-                className={`size-7 rounded ${
-                  showDuplicatesOnly
-                    ? "bg-[var(--sat-state-danger)]/20 text-[var(--sat-state-danger)]"
-                    : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-                }`}
                 aria-label="Show only duplicates"
+                aria-pressed={showDuplicatesOnly}
+                className={toggleClass(showDuplicatesOnly, "sat-state-danger")}
               >
-                <IconCopy size={13} />
+                <IconCopy size={14} />
               </Button>
             }
           />
@@ -177,15 +189,22 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         </Tooltip>
       </div>
 
-      {/* Virtualized list */}
-      <div ref={parentRef} className="flex-1 overflow-auto">
+      <div ref={parentRef} className="flex-1 overflow-auto px-1 pb-8">
         {loading ? (
-          <div className="p-4 sat-type-compact text-[var(--sat-text-muted)] text-center">
-            Loading…
+          <div className="px-1 pt-1">
+            <FileTreeSkeleton label="Loading assets…" />
           </div>
         ) : filteredAssets.length === 0 ? (
-          <div className="p-4 sat-type-compact text-[var(--sat-text-muted)] text-center">
-            No assets found
+          <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+            <IconPhoto size={22} stroke={1.5} className="text-[var(--sat-text-faint)]" />
+            <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
+              No assets
+            </p>
+            <p className="max-w-44 sat-type-label leading-relaxed text-[var(--sat-text-muted)]">
+              {search || filter !== "all" || showOrphansOnly || showDuplicatesOnly
+                ? "Nothing matches this filter."
+                : "Paste or drop a file into a note to add one."}
+            </p>
           </div>
         ) : (
           <div
