@@ -12,6 +12,7 @@ pub struct IndexFields {
     pub tag_leaf: Field,
     pub tag_text: Field,
     pub leaf_kind: Field,
+    pub has_task: Field,
 }
 
 pub fn build_schema() -> IndexFields {
@@ -51,6 +52,8 @@ pub fn build_schema() -> IndexFields {
     // Leaf kind is indexed as an exact STRING token and STORED, enabling
     // instant type-scoped queries (e.g. `:d` for drawings, `:c` for canvas, `:b` for boards).
     let leaf_kind = builder.add_text_field("leaf_kind", STRING | STORED);
+    // `:t` scope: "1" when the note body has at least one checkbox line.
+    let has_task = builder.add_text_field("has_task", STRING);
 
     IndexFields {
         schema: builder.build(),
@@ -61,5 +64,6 @@ pub fn build_schema() -> IndexFields {
         tag_leaf,
         tag_text,
         leaf_kind,
+        has_task,
     }
 }

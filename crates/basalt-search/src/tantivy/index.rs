@@ -22,6 +22,7 @@ pub struct TantivyIndex {
     pub(crate) tag_leaf_field: tantivy::schema::Field,
     pub(crate) tag_text_field: tantivy::schema::Field,
     pub(crate) leaf_kind_field: tantivy::schema::Field,
+    pub(crate) has_task_field: tantivy::schema::Field,
 }
 
 impl TantivyIndex {
@@ -121,6 +122,7 @@ impl TantivyIndex {
             tag_leaf_field: fields.tag_leaf,
             tag_text_field: fields.tag_text,
             leaf_kind_field: fields.leaf_kind,
+            has_task_field: fields.has_task,
         })
     }
 
@@ -149,6 +151,10 @@ impl TantivyIndex {
         document.add_text(self.body_field, body);
         document.add_text(self.leaf_kind_field, leaf_kind.map_or("", |k| k.as_str()));
         document.add_text(self.tag_text_field, tags);
+        document.add_text(
+            self.has_task_field,
+            if body_has_task(body) { "1" } else { "0" },
+        );
         // One term per ancestor path plus the tag itself makes subtree lookup
         // an exact term and descendant lookup a `a/b/` prefix (ADR-109). A
         // token that cannot be a tag is skipped, matching the scanner's rules.
@@ -278,6 +284,26 @@ impl TantivyIndex {
         list.sort_unstable();
         Ok(list)
     }
+}
+
+fn body_has_task(body: &str) -> bool {
+    body.lines().any(|line| {
+        let trimmed = line.trim_start();
+        let rest = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+            .or_else(|| trimmed.strip_prefix("+ "))
+            .or_else(|| {
+                let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+                let after = trimmed.get(digits..)?;
+                (digits > 0)
+                    .then(|| after.strip_prefix(". ").or_else(|| after.strip_prefix(") ")))
+                    .flatten()
+            });
+        rest.is_some_and(|value| {
+            value.starts_with("[ ]") || value.starts_with("[x]") || value.starts_with("[X]")
+        })
+    })
 }
 
 mod search;

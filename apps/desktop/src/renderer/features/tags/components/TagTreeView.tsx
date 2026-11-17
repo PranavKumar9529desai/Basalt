@@ -115,7 +115,6 @@ export function TagTreeView({
                   </div>
                 ) : (
                   <TagRowContextMenu
-                    full={node.full}
                     canRename={Boolean(node.entry)}
                     pinned={pinned}
                     onRename={() => onStartRename(node.full)}

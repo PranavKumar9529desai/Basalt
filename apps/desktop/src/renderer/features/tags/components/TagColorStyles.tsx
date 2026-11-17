@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { useTagRecordsStore } from "../store";
 
+/** Must match the Rust write-time whitelist: hex literal or `--sat-*` token. */
+const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|var\(--sat-[a-z0-9-]+\))$/;
+
 /**
  * One stylesheet for every colored tag. Surfaces opt in by emitting
  * `data-tag-key`; the rule overrides the tag CSS vars they already read, so
@@ -16,9 +19,13 @@ export function TagColorStyles() {
   }, [load]);
 
   const rules = Object.values(records)
-    .filter((record) => record.color)
+    .filter((record) => record.color && SAFE_COLOR.test(record.color))
     .map((record) => {
-      const key = record.key.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      // Newlines would end the declaration and let the rest parse as rules.
+      const key = record.key
+        .replace(/[\r\n]/g, "")
+        .replace(/\\/g, "\\\\")
+        .replace(/"/g, '\\"');
       const color = record.color;
       return `[data-tag-key="${key}"]{--sat-tag-color:${color};--sat-tag-bg:color-mix(in srgb, ${color} 16%, transparent);--sat-tag-hover-bg:color-mix(in srgb, ${color} 26%, transparent);}`;
     })

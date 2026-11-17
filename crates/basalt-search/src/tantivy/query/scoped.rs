@@ -60,6 +60,7 @@ pub(crate) const LEAF_PREFIXES: &[(&str, DocumentKind)] = &[
     (":d", DocumentKind::Drawing),
     (":c", DocumentKind::Canvas),
     (":b", DocumentKind::Kanban),
+    (":k", DocumentKind::Calendar),
     (":m", DocumentKind::Markdown),
 ];
 
@@ -67,6 +68,8 @@ pub(crate) const LEAF_PREFIXES: &[(&str, DocumentKind)] = &[
 pub(crate) struct ParsedQuery {
     pub expr: QueryExpr,
     pub leaf_filter: Option<DocumentKind>,
+    /// `:t` — notes whose body contains at least one checkbox line.
+    pub has_task_filter: bool,
     /// Terms in document order for snippet highlighting: plain words, phrase
     /// words, and scoped-clause terms. Tag operands are excluded because the
     /// tag itself is what should highlight in the body.
@@ -81,7 +84,25 @@ impl ParsedQuery {
 
     pub fn is_empty(&self) -> bool {
         self.leaf_filter.is_none()
+            && !self.has_task_filter
             && matches!(&self.expr, QueryExpr::And(items) if items.is_empty())
+    }
+
+    /// True when a term or phrase survives outside any negation. Only those
+    /// leaves have body snippets, so the `Aa`/whole-word snippet filter must
+    /// not run for tag-only or negation-only queries.
+    pub fn has_positive_terms(&self) -> bool {
+        fn positive(expr: &QueryExpr, negated: bool) -> bool {
+            match expr {
+                QueryExpr::Term { .. } | QueryExpr::Phrase(_) => !negated,
+                QueryExpr::Tag(_) | QueryExpr::Scope(_) => false,
+                QueryExpr::And(items) | QueryExpr::Or(items) => {
+                    items.iter().any(|item| positive(item, negated))
+                }
+                QueryExpr::Not(inner) => positive(inner, !negated),
+            }
+        }
+        positive(&self.expr, false)
     }
 
     pub fn has_body_scopes(&self) -> bool {
@@ -108,20 +129,6 @@ impl ParsedQuery {
             }
         });
         ok
-    }
-
-    /// True when any leaf is decided by the index (term, phrase, tag).
-    pub fn has_index_terms(&self) -> bool {
-        let mut found = false;
-        walk(&self.expr, &mut |expr| {
-            if matches!(
-                expr,
-                QueryExpr::Term { .. } | QueryExpr::Phrase(_) | QueryExpr::Tag(_)
-            ) {
-                found = true;
-            }
-        });
-        found
     }
 }
 

@@ -24,7 +24,11 @@ struct TagNode {
 
 impl TagIndex {
     fn node_mut(&mut self, key: &str) -> &mut TagNode {
-        self.nodes.entry(CompactString::from(key)).or_default()
+        if !self.nodes.contains_key(key) {
+            self.nodes
+                .insert(CompactString::from(key), TagNode::default());
+        }
+        self.nodes.get_mut(key).expect("just inserted")
     }
 
     /// Add one note's full tag set. A note carrying both `a` and `a/b` counts
@@ -103,11 +107,16 @@ impl TagIndex {
 }
 
 /// Parse the tag list a note carries into canonical keys, skipping tokens the
-/// identity layer rejects (the scanner already filters most of them).
+/// identity layer rejects and collapsing spellings that canonicalize together
+/// (`#Ideas` + `#ideas`) so per-note counts stay exact.
 pub(crate) fn tag_keys(tags: &StringList) -> Vec<TagKey> {
-    tags.iter()
+    let mut keys: Vec<TagKey> = tags
+        .iter()
         .filter_map(|tag| TagKey::parse(tag.as_str()).ok())
-        .collect()
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys
 }
 
 #[cfg(test)]
@@ -169,6 +178,28 @@ mod tests {
             .iter()
             .map(|key| key.as_str().to_string())
             .collect();
-        assert_eq!(keys, vec!["project", "a/b"]);
+        assert_eq!(keys, vec!["a/b", "project"]);
+    }
+
+    #[test]
+    fn canonical_duplicate_spellings_count_once() {
+        let tags: StringList = vec![
+            CompactString::from("Idea"),
+            CompactString::from("idea"),
+        ]
+        .into();
+        let keys = tag_keys(&tags);
+        assert_eq!(keys.len(), 1, "one canonical key per note");
+
+        let mut index = TagIndex::default();
+        index.add_note(&keys, NodeId(1));
+        assert_eq!(
+            index.counts().collect::<Vec<_>>(),
+            vec![("idea", 1, 1)],
+            "direct counts the note, not the spelling"
+        );
+
+        index.remove_note(&keys, NodeId(1));
+        assert_eq!(index.counts().count(), 0, "remove clears the same key");
     }
 }

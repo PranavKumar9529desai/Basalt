@@ -21,7 +21,6 @@ const TAG_COLOR_CHOICES = [
 ] as const;
 
 interface TagRowContextMenuProps {
-  full: string;
   canRename: boolean;
   pinned: boolean;
   onRename: () => void;

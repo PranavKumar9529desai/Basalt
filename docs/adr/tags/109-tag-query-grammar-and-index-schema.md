@@ -70,8 +70,8 @@ The compiler maps each variant to clauses; non-index consumers (tag index, futur
 
 ### 5. Scope honesty
 
-- `:t` is advertised in the search UI but absent from the parser. It becomes a `has_task` fast field set from `FileMetadata::tasks`, so `:t` filters instead of degrading to a text search for `t`.
-- `DocumentKind::Calendar` has no scope prefix. It gains `:k`, matching the existing `:d`/`:c`/`:b`/`:m` shape.
+- `:t` is advertised in the search UI and filters on a `has_task` index term written when the body has a checkbox line.
+- `DocumentKind::Calendar` has a scope prefix (`:k`), matching the existing `:d`/`:c`/`:b`/`:m` shape.
 
 ### 6. Parser ownership
 

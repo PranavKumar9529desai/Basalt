@@ -736,4 +736,141 @@ Token gamma_hit is in storage.
         // Match 1 is the secondary body match
         assert_eq!(doc.matches[1].text, "visualSeverity == \"critical\"");
     }
+
+    #[test]
+    fn tag_compiler_agrees_with_pattern_ground_truth() {
+        use basalt_types::{TagKey, TagPattern};
+
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let fixture = [
+            ("a.md", "a"),
+            ("ab.md", "a/b"),
+            ("abc.md", "a/b/c"),
+            ("abd.md", "a/bd"),
+            ("xb.md", "x/b"),
+            ("y.md", "y"),
+        ];
+        for (path, tag) in fixture {
+            idx.update_document(
+                path,
+                path,
+                "body",
+                tag,
+                Some(basalt_types::DocumentKind::Markdown),
+            )
+            .unwrap();
+        }
+        idx.commit().unwrap();
+
+        for operand in ["a", "a/b", "a/b/", "*/b", "a/b/c"] {
+            let pattern = TagPattern::parse(operand).expect("valid operand");
+            let mut expected: Vec<String> = fixture
+                .iter()
+                .filter(|(_, tag)| {
+                    pattern.matches(&TagKey::parse(tag).expect("valid fixture tag"))
+                })
+                .map(|(path, _)| path.to_string())
+                .collect();
+            expected.sort_unstable();
+            assert_eq!(
+                tag_paths(&idx, &format!("tag:{operand}")),
+                expected,
+                "compiler diverged from TagPattern for {operand}"
+            );
+        }
+    }
+
+    #[test]
+    fn conjunction_of_negations_still_matches() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        for (path, tag) in [("a.md", "a"), ("b.md", "b"), ("c.md", "c")] {
+            idx.update_document(
+                path,
+                path,
+                "body",
+                tag,
+                Some(basalt_types::DocumentKind::Markdown),
+            )
+            .unwrap();
+        }
+        idx.commit().unwrap();
+        assert_eq!(tag_paths(&idx, "-tag:a -tag:b"), vec!["c.md"]);
+    }
+
+    #[test]
+    fn bare_scope_query_lists_the_kind() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "board.md",
+            "board",
+            "cards",
+            "",
+            Some(basalt_types::DocumentKind::Canvas),
+        )
+        .unwrap();
+        idx.update_document(
+            "note.md",
+            "note",
+            "text",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        assert_eq!(tag_paths(&idx, ":c"), vec!["board.md"]);
+        assert_eq!(tag_paths(&idx, ":m"), vec!["note.md"]);
+    }
+
+    #[test]
+    fn task_scope_filters_checkbox_notes() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "tasks.md",
+            "tasks",
+            "- [ ] ship it\n- [x] done it",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.update_document(
+            "plain.md",
+            "plain",
+            "no checkboxes",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        assert_eq!(tag_paths(&idx, ":t"), vec!["tasks.md"]);
+    }
+
+    #[test]
+    fn tag_only_query_survives_text_toggles() {
+        let dir = tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "tagged.md",
+            "tagged",
+            "property-only hit",
+            "ideas",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        let (results, _) = idx
+            .search_with_options(
+                "tag:ideas",
+                10,
+                basalt_types::SearchOptions {
+                    whole_word: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(results.len(), 1, "toggles must not filter a tag-only hit");
+    }
 }

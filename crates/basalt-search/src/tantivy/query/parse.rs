@@ -34,7 +34,17 @@ enum Token {
 }
 
 pub(super) fn parse_query(input: &str) -> ParsedQuery {
-    let (leaf_filter, body) = split_leaf_filter(input);
+    let (leaf_filter, has_task_filter, body) = split_leaf_filter(input);
+    if body.trim().is_empty() {
+        let has_filter = leaf_filter.is_some() || has_task_filter;
+        return ParsedQuery {
+            expr: QueryExpr::And(Vec::new()),
+            leaf_filter,
+            has_task_filter,
+            terms: Vec::new(),
+            valid: has_filter,
+        };
+    }
     let mut state = Parser {
         tokens: tokenize(body),
         pos: 0,
@@ -52,24 +62,35 @@ pub(super) fn parse_query(input: &str) -> ParsedQuery {
     ParsedQuery {
         expr,
         leaf_filter,
+        has_task_filter,
         terms,
         valid: state.valid,
     }
 }
 
-fn split_leaf_filter(input: &str) -> (Option<basalt_types::DocumentKind>, &str) {
+fn split_leaf_filter(
+    input: &str,
+) -> (Option<basalt_types::DocumentKind>, bool, &str) {
     let trimmed = input.trim_start();
+    if trimmed == ":t" {
+        return (None, true, "");
+    }
+    if let Some(rest) = trimmed.strip_prefix(":t") {
+        if rest.starts_with(' ') {
+            return (None, true, rest.trim_start());
+        }
+    }
     for &(prefix, kind) in LEAF_PREFIXES {
         if trimmed == prefix {
-            return (Some(kind), "");
+            return (Some(kind), false, "");
         }
         if let Some(rest) = trimmed.strip_prefix(prefix) {
             if rest.starts_with(' ') {
-                return (Some(kind), rest.trim_start());
+                return (Some(kind), false, rest.trim_start());
             }
         }
     }
-    (None, trimmed)
+    (None, false, trimmed)
 }
 
 fn tokenize(input: &str) -> Vec<Token> {

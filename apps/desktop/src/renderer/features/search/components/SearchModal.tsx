@@ -38,6 +38,7 @@ const SEARCH_SCOPES: readonly SearchScopeDefinition[] = [
   { prefix: ":c", singular: "canvas", plural: "canvases" },
   { prefix: ":b", singular: "board", plural: "boards" },
   { prefix: ":t", singular: "task", plural: "tasks" },
+  { prefix: ":k", singular: "calendar", plural: "calendars" },
   { prefix: ":m", singular: "note", plural: "notes" },
 ] as const;
 

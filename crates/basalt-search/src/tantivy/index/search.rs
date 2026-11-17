@@ -83,6 +83,7 @@ impl TantivyIndex {
             tag_leaf: self.tag_leaf_field,
             tag_text: self.tag_text_field,
             leaf_kind: self.leaf_kind_field,
+            has_task: self.has_task_field,
         };
 
         let Some(query) =
@@ -146,7 +147,7 @@ impl TantivyIndex {
             matches_fn,
             opts.case_sensitive,
             opts.whole_word,
-            parsed.has_index_terms(),
+            parsed.has_positive_terms(),
             if needs_body_scan {
                 Some(&body_filter as &dyn Fn(&str) -> bool)
             } else {

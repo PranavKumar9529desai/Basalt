@@ -406,7 +406,23 @@ function FileResultSection({
       {/* Match Snippets */}
       {!collapsed && (
         <div className="ml-4 pl-1.5 border-l border-[var(--sat-layout-border)] space-y-0.5 mt-0.5">
-          {file.matches.map((match) => (
+          {file.matches.length === 0 ? (
+            <Button
+              key="property-only"
+              type="button"
+              variant="ghost"
+              onClick={() => onOpenNote(file.path, 0)}
+              className="w-full text-left px-2 py-1 h-auto rounded sat-type-label leading-snug hover:bg-[var(--sat-surface-1)] hover:text-[var(--sat-text-primary)] text-[var(--sat-text-muted)] group/match transition-colors block justify-start font-normal"
+            >
+              <div className="flex items-center gap-1 sat-type-micro tabular-nums text-[var(--sat-text-muted)] opacity-70">
+                <span>•</span>
+              </div>
+              <div className="truncate text-[var(--sat-text-primary)] sat-type-label">
+                Matched by tag or property
+              </div>
+            </Button>
+          ) : (
+            file.matches.map((match) => (
             <Button
               key={`${match.lineNumber}-${match.text}`}
               type="button"
@@ -442,7 +458,8 @@ function FileResultSection({
                 </div>
               )}
             </Button>
-          ))}
+            ))
+          )}
         </div>
       )}
     </div>

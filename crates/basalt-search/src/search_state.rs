@@ -173,8 +173,10 @@ fn index_paths_from_disk(
         };
 
         let (body, kind) = prepare_document_search_body(path_ref, &content);
+        // Canvas tags live in card text, which the extracted body already
+        // holds; scanning the raw JSON would only see escaped strings.
         let tags = if is_canvas {
-            String::new()
+            basalt_parser::extract_metadata(&body).tags.join(" ")
         } else {
             tags_for_index(vault, path, &content)
         };

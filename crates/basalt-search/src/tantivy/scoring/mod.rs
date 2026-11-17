@@ -54,6 +54,16 @@ pub(crate) fn build_search_query(
             )),
         ));
     }
+    if parsed.has_task_filter {
+        let task_term = tantivy::Term::from_field_text(fields.has_task, "1");
+        clauses.push((
+            Occur::Must,
+            Box::new(tantivy::query::TermQuery::new(
+                task_term,
+                tantivy::schema::IndexRecordOption::Basic,
+            )),
+        ));
+    }
 
     match compile(&parsed.expr, fields, opts, &stem_fn) {
         Compiled::Pos(query) => clauses.push((Occur::Must, query)),
@@ -102,12 +112,26 @@ fn compile(
         QueryExpr::Tag(pattern) => Compiled::Pos(clauses::build_tag_query(fields, pattern)),
         QueryExpr::Scope(_) => Compiled::Pos(Box::new(AllQuery)),
         QueryExpr::And(items) => {
+            if items.is_empty() {
+                // Filter-only query (`:c`, `:t`): the filter clauses are the
+                // whole query, so the body contributes no constraint.
+                return Compiled::Pos(Box::new(AllQuery));
+            }
             let mut inner = Vec::with_capacity(items.len());
+            let mut has_positive = false;
             for item in items {
                 match compile(item, fields, opts, stem_fn) {
-                    Compiled::Pos(query) => inner.push((Occur::Must, query)),
+                    Compiled::Pos(query) => {
+                        has_positive = true;
+                        inner.push((Occur::Must, query));
+                    }
                     Compiled::Neg(query) => inner.push((Occur::MustNot, query)),
                 }
+            }
+            if !has_positive {
+                // A conjunction of only negations has no positive scorer, and
+                // Tantivy's BooleanWeight matches nothing in that shape.
+                inner.push((Occur::Must, Box::new(AllQuery)));
             }
             Compiled::Pos(Box::new(BooleanQuery::new(inner)))
         }

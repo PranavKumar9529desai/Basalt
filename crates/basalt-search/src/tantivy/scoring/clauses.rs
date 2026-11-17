@@ -19,6 +19,7 @@ pub struct SchemaFields {
     pub tag_leaf: Field,
     pub tag_text: Field,
     pub leaf_kind: Field,
+    pub has_task: Field,
 }
 
 /// Build multi-tiered clauses for a single full-text query word:

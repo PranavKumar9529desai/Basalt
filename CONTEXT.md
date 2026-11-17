@@ -134,9 +134,7 @@ tag→note reverse index rebuilt from vault metadata. _Avoid_: tag cache, tag
 registry
 
 **tag record**: User-owned per-tag data — display casing, color, description,
-pinned, hidden. _Avoid_: tag metadata, tag settings
-
-**tag alias**: An alternate spelling that resolves to a canonical tag key.
+pinned. _Avoid_: tag metadata, tag settings
 
 **tag view**: The dock view listing tags (`TagsView`).
 

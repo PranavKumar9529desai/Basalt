@@ -222,8 +222,8 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
   const sortedTags = useMemo(() => {
     if (!tags) return [];
     return [...tags].sort((a, b) => {
-      if (sortOrder === "count-desc") return b.count - a.count || a.tag.localeCompare(b.tag);
-      if (sortOrder === "count-asc") return a.count - b.count || a.tag.localeCompare(b.tag);
+      if (sortOrder === "count-desc") return b.recursive - a.recursive || a.tag.localeCompare(b.tag);
+      if (sortOrder === "count-asc") return a.recursive - b.recursive || a.tag.localeCompare(b.tag);
       const order = a.tag.localeCompare(b.tag);
       return sortOrder === "name-asc" ? order : -order;
     });
@@ -247,7 +247,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
       node: {
         full: entry.tag,
         leaf: entry.tag,
-        count: entry.count,
+        count: entry.recursive,
         entry,
         children: [],
       },

@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use crate::host::State;
-use regex::Regex;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -276,6 +275,9 @@ fn tag_delete_impl(tag: &str, state: &AppState) -> AppResult<u64> {
 ///
 /// Returns `content` unchanged when nothing matched.
 fn transform_note_content(content: &str, tag: &str, replacement: &str) -> String {
+    let Some(operand) = TagOperand::new(tag, replacement) else {
+        return content.to_string();
+    };
     let lines: Vec<String> = content.lines().map(String::from).collect();
     let mut frontmatter_end = None;
 
@@ -288,34 +290,9 @@ fn transform_note_content(content: &str, tag: &str, replacement: &str) -> String
         }
     }
 
-    let repl_tag = |raw_body: &str| -> String {
-        let tag_re = Regex::new(r"#([a-zA-Z0-9_\-]+(?:/[a-zA-Z0-9_\-]+)*)").unwrap();
-        tag_re
-            .replace_all(raw_body, |caps: &regex::Captures| {
-                let matched_tag = &caps[1];
-                if matched_tag == tag {
-                    if replacement.is_empty() {
-                        String::new()
-                    } else {
-                        format!("#{replacement}")
-                    }
-                } else if matched_tag.starts_with(&format!("{tag}/")) {
-                    if replacement.is_empty() {
-                        String::new()
-                    } else {
-                        let suffix = &matched_tag[tag.len()..];
-                        format!("#{replacement}{suffix}")
-                    }
-                } else {
-                    caps[0].to_string()
-                }
-            })
-            .to_string()
-    };
-
     let mut out = String::new();
     if let Some(fm_end) = frontmatter_end {
-        let fm_lines = rewrite_frontmatter_tags(&lines[1..fm_end], tag, replacement);
+        let fm_lines = rewrite_frontmatter_tags(&lines[1..fm_end], &operand);
         out.push_str(&lines[0]);
         for l in fm_lines {
             out.push('\n');
@@ -327,13 +304,13 @@ fn transform_note_content(content: &str, tag: &str, replacement: &str) -> String
         if lines.len() > fm_end + 1 {
             let body_lines = &lines[fm_end + 1..];
             let body_text = body_lines.join("\n");
-            let new_body = repl_tag(&body_text);
+            let new_body = rewrite_inline_tags(&body_text, &operand);
             out.push('\n');
             out.push_str(&new_body);
         }
     } else {
         let body_text = lines.join("\n");
-        let new_body = repl_tag(&body_text);
+        let new_body = rewrite_inline_tags(&body_text, &operand);
         out.push_str(&new_body);
     }
 
@@ -345,7 +322,7 @@ fn transform_note_content(content: &str, tag: &str, replacement: &str) -> String
 
 /// Rewrite the frontmatter `tags:` list to `replacement`, preserving nested
 /// children (`foo/bar` → `replacement/bar`). Returns the rewritten lines.
-fn rewrite_frontmatter_tags(lines: &[String], tag: &str, replacement: &str) -> Vec<String> {
+fn rewrite_frontmatter_tags(lines: &[String], operand: &TagOperand) -> Vec<String> {
     let mut i = 0;
     while i < lines.len() {
         let trimmed = lines[i].trim_start();
@@ -383,14 +360,17 @@ fn rewrite_frontmatter_tags(lines: &[String], tag: &str, replacement: &str) -> V
 
         let mut out_entries: Vec<String> = Vec::new();
         for entry in entries {
-            if entry == tag {
-                if !replacement.is_empty() {
-                    out_entries.push(replacement.to_string());
+            if operand.matches(&entry) {
+                if !operand.replacement.is_empty() {
+                    out_entries.push(operand.replacement.clone());
                 }
-            } else if entry.starts_with(&format!("{tag}/")) {
-                if !replacement.is_empty() {
-                    let suffix = &entry[tag.len()..];
-                    out_entries.push(format!("{replacement}{suffix}"));
+            } else if operand.is_child(&entry) {
+                if !operand.replacement.is_empty() {
+                    out_entries.push(format!(
+                        "{}{}",
+                        operand.replacement,
+                        operand.suffix(&entry)
+                    ));
                 }
             } else {
                 out_entries.push(entry);
@@ -412,6 +392,85 @@ fn rewrite_frontmatter_tags(lines: &[String], tag: &str, replacement: &str) -> V
         return result;
     }
     lines.iter().map(|s| s.to_string()).collect()
+}
+
+/// One rewrite operand: canonical identity for matching, the user's typed
+/// casing for the replacement. Child suffixes keep their original spelling.
+struct TagOperand {
+    key: basalt_types::TagKey,
+    segments: usize,
+    replacement: String,
+}
+
+impl TagOperand {
+    fn new(tag: &str, replacement: &str) -> Option<Self> {
+        let raw = tag.trim().trim_start_matches('#');
+        let key = basalt_types::TagKey::parse(raw).ok()?;
+        let segments = key.depth();
+        Some(Self {
+            key,
+            segments,
+            replacement: replacement.to_string(),
+        })
+    }
+
+    fn matches(&self, raw: &str) -> bool {
+        basalt_types::TagKey::parse(raw).is_ok_and(|key| key == self.key)
+    }
+
+    fn is_child(&self, raw: &str) -> bool {
+        basalt_types::TagKey::parse(raw).is_ok_and(|key| key.is_descendant_of(&self.key))
+    }
+
+    fn suffix(&self, raw: &str) -> String {
+        let rest: Vec<&str> = raw.split('/').skip(self.segments).collect();
+        if rest.is_empty() {
+            String::new()
+        } else {
+            format!("/{}", rest.join("/"))
+        }
+    }
+}
+
+/// Rewrite `#tag` occurrences with the same byte class the parser scans, so
+/// `#Ideas`, `#ideas`, and non-ASCII tags all match the canonical operand.
+fn rewrite_inline_tags(text: &str, operand: &TagOperand) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'#' && (i == 0 || bytes[i - 1].is_ascii_whitespace()) {
+            let start = i + 1;
+            let mut end = start;
+            while end < bytes.len() && basalt_types::tag::is_tag_name_byte(bytes[end]) {
+                end += 1;
+            }
+            if end > start {
+                let raw = &text[start..end];
+                if operand.matches(raw) {
+                    if !operand.replacement.is_empty() {
+                        out.push('#');
+                        out.push_str(&operand.replacement);
+                    }
+                    i = end;
+                    continue;
+                }
+                if operand.is_child(raw) {
+                    if !operand.replacement.is_empty() {
+                        out.push('#');
+                        out.push_str(&operand.replacement);
+                        out.push_str(&operand.suffix(raw));
+                    }
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        let ch = text[i..].chars().next().expect("non-empty remainder");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
 }
 
 #[path = "tags_tests.rs"]
