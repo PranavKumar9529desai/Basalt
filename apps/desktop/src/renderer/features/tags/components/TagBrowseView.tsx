@@ -35,12 +35,12 @@ export function TagBrowseView({
         </Button>
         <nav
           aria-label="Tag path"
-          className="flex min-w-0 flex-1 items-center gap-0.5 sat-type-compact"
+          className="flex min-w-0 flex-1 items-center gap-0.5 sat-type-body"
         >
           <IconHash
             size={11}
             stroke={2}
-            className="mr-0.5 shrink-0 text-[var(--sat-accent-primary-muted)]"
+            className="mr-0.5 shrink-0 text-[var(--sat-text-muted)]"
           />
           {tag === null ? (
             <span className="truncate text-[var(--sat-text-primary)]">Untagged</span>
@@ -63,7 +63,7 @@ export function TagBrowseView({
                       variant="ghost"
                       size="sm"
                       onClick={() => onOpenScope(path)}
-                      className="h-5 min-w-0 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-compact text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                      className="h-5 min-w-0 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-body text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
                     >
                       <span className="truncate">{segment}</span>
                     </Button>

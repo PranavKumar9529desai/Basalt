@@ -441,20 +441,23 @@ export const TagsView: FC = () => {
         }}
       />
 
-      <div className="flex shrink-0 items-center gap-1 px-2 pt-1 pb-2">
+      <div className="flex shrink-0 items-center gap-2 px-2.5 pb-1 pt-1 mb-[calc(var(--sat-chrome-status-bar-height)+4px)] sat-type-label text-[var(--sat-text-faint)]">
         {untaggedCount > 0 && (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => void openScope(null)}
-            className="h-6 gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+            className="h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-text-faint)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
           >
             Untagged
-            <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+            <span className="tabular-nums text-[var(--sat-text-muted)]">
               {untaggedCount}
             </span>
           </Button>
+        )}
+        {untaggedCount > 0 && Boolean(hygiene?.singletons) && (
+          <span aria-hidden="true">·</span>
         )}
         {Boolean(hygiene?.singletons) && (
           <Button
@@ -465,17 +468,17 @@ export const TagsView: FC = () => {
             onClick={() => setSingletonOnly((value) => !value)}
             className={
               singletonOnly
-                ? "h-6 gap-1 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-1.5 sat-type-label text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
-                : "h-6 gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                ? "h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-accent-primary)]"
+                : "h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-text-faint)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
             }
           >
             Used once
-            <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+            <span className="tabular-nums text-[var(--sat-text-muted)]">
               {hygiene?.singletons}
             </span>
           </Button>
         )}
-        <span className="ml-auto sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+        <span className="ml-auto tabular-nums text-[var(--sat-text-muted)]">
           {hygiene?.tags ?? tags?.length ?? 0} tags
         </span>
       </div>

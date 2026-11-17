@@ -355,7 +355,7 @@ export function TagTreeView({
                         size={12}
                         stroke={2}
                         className={
-                          color ? undefined : "text-[var(--sat-accent-primary-muted)]"
+                          color ? undefined : "text-[var(--sat-text-muted)]"
                         }
                       />
                     )}
