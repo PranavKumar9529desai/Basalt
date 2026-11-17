@@ -3,6 +3,7 @@ import { invoke } from "@workspace/platform";
 import { useVaultQuery } from "@workspace/views";
 import { useMemo, useRef, useState, type FC } from "react";
 import {
+  IconArrowBackUp,
   IconArrowsSort,
   IconChevronRight,
   IconFold,
@@ -11,7 +12,6 @@ import {
   IconPin,
   IconSearch,
   IconTag,
-  IconX,
 } from "@tabler/icons-react";
 import type { TagEntry } from "../types";
 import {
@@ -32,7 +32,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { TagDialogs } from "./TagDialogs";
+import { TagFilterInput } from "./TagFilterInput";
 import { cn } from "@workspace/ui/lib/utils";
 
 interface TagsViewProps {
@@ -71,6 +72,12 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     target: string;
   } | null>(null);
   const [deletingTag, setDeletingTag] = useState<string | null>(null);
+  const [renamePlan, setRenamePlan] = useState<{
+    source: string;
+    target: string;
+    notes: number;
+    subtags: number;
+  } | null>(null);
   const [isOperating, setIsOperating] = useState(false);
 
   const refreshTags = () => query.refetch();
@@ -101,13 +108,52 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
 
     setIsOperating(true);
     try {
-      await invoke("tag_rename", { oldTag: renamingTag, newTag: clean });
+      const plan = await invoke<{
+        oldTag: string;
+        newTag: string;
+        notes: number;
+        subtags: number;
+      }>("plan_tag_rename", { oldTag: renamingTag, newTag: clean });
+      setRenamePlan({
+        source: renamingTag,
+        target: plan.newTag,
+        notes: plan.notes,
+        subtags: plan.subtags,
+      });
+      setRenamingTag(null);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  const handleApplyRename = async () => {
+    if (!renamePlan) return;
+    setIsOperating(true);
+    try {
+      await invoke("tag_rename", {
+        oldTag: renamePlan.source,
+        newTag: renamePlan.target,
+      });
+      refreshTags();
+      setRenamePlan(null);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setIsOperating(false);
+    }
+  };
+
+  const handleUndoRename = async () => {
+    setIsOperating(true);
+    try {
+      await invoke("undo_tag_rename");
       refreshTags();
     } catch (err) {
       setError(String(err));
     } finally {
       setIsOperating(false);
-      setRenamingTag(null);
     }
   };
 
@@ -258,6 +304,11 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
           }}
         />
         <ToolbarIconButton
+          label="Undo last tag operation"
+          icon={<IconArrowBackUp size={16} stroke={1.5} />}
+          onClick={() => void handleUndoRename()}
+        />
+        <ToolbarIconButton
           label={searchOpen ? "Close tag search" : "Search tags"}
           icon={<IconSearch size={16} stroke={1.5} />}
           active={searchOpen}
@@ -267,38 +318,12 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
           }}
         />
       </div>
-      {/* Filter input — Basalt addition (Obsidian has none, but it earns its
-          keep on large vaults); no in-pane "Tags" header, the dock strip
-          already labels the view. */}
       {searchOpen && tags && tags.length > 0 && (
-        <div className="px-3 pt-3 pb-1 shrink-0">
-          <div className="relative flex items-center">
-            <IconSearch
-              size={12}
-              className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
-            />
-            <Input
-              type="text"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder="Search tags…"
-              aria-label="Search tags"
-              className="h-7 w-full rounded bg-[var(--sat-surface-1)] pl-6 pr-6 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
-            />
-            {filter && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setFilter("")}
-                aria-label="Clear filter"
-                className="absolute right-1 size-5 rounded-full text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
-              >
-                <IconX size={11} />
-              </Button>
-            )}
-          </div>
-        </div>
+        <TagFilterInput
+          value={filter}
+          onChange={setFilter}
+          onClear={() => setFilter("")}
+        />
       )}
 
       {/* Tag tree */}
@@ -358,7 +383,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                           if (e.key === "Enter") void handleCommitRename();
                           if (e.key === "Escape") setRenamingTag(null);
                         }}
-                        onBlur={() => void handleCommitRename()}
+                        onBlur={() => setRenamingTag(null)}
                         ref={(el) => el?.focus()}
                         aria-label="Rename tag"
                         className="h-6 w-full sat-type-compact px-1.5 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus:border-[var(--sat-accent-primary)]"
@@ -458,30 +483,18 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
         )}
       </div>
 
-      {clashModal && (
-        <ConfirmDialog
-          open={Boolean(clashModal)}
-          onOpenChange={(open) => !open && setClashModal(null)}
-          title="Merge tags"
-          description={`Tag #${clashModal.target} already exists. Renaming #${clashModal.source} to #${clashModal.target} will merge all notes carrying both tags. Do you want to continue?`}
-          confirmLabel="Merge"
-          isLoading={isOperating}
-          onConfirm={handleConfirmMerge}
-        />
-      )}
-
-      {deletingTag && (
-        <ConfirmDialog
-          open={Boolean(deletingTag)}
-          onOpenChange={(open) => !open && setDeletingTag(null)}
-          title={`Delete #${deletingTag}?`}
-          description={`Are you sure you want to delete #${deletingTag}? It will be removed from all notes across the vault.`}
-          confirmLabel="Delete"
-          variant="destructive"
-          isLoading={isOperating}
-          onConfirm={handleConfirmDelete}
-        />
-      )}
+      <TagDialogs
+        clash={clashModal}
+        onClashOpenChange={(open) => !open && setClashModal(null)}
+        onMerge={handleConfirmMerge}
+        renamePlan={renamePlan}
+        onRenameOpenChange={(open) => !open && setRenamePlan(null)}
+        onRenameConfirm={handleApplyRename}
+        deletingTag={deletingTag}
+        onDeleteOpenChange={(open) => !open && setDeletingTag(null)}
+        onDeleteConfirm={handleConfirmDelete}
+        isLoading={isOperating}
+      />
     </div>
   );
 };

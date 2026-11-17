@@ -91,4 +91,4 @@ reader; mutations refresh only the affected key from the returned record.
 
 ## Non-goals
 
-- Tag pages, per-tag icons, alias relations (ADR-112 is the next slice).
+- Tag pages, per-tag icons, alias relations (not implemented).

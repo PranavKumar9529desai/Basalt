@@ -25,6 +25,22 @@ export function flattenMatchRows(results: FileMatch[]): MatchRow[] {
   const seen = new Set<string>();
 
   for (const file of results) {
+    // A tag/property-only hit has no body line; give it one synthetic row so
+    // the file is selectable and the preview can load (line 0 = no line).
+    if (file.matches.length === 0) {
+      rows.push({
+        file,
+        match: {
+          lineNumber: 0,
+          text: "",
+          highlights: [],
+          contextBefore: [],
+          contextAfter: [],
+        },
+        gi: rows.length,
+      });
+      continue;
+    }
     for (const match of file.matches) {
       const key = rowKey(file.path, match.lineNumber);
       if (seen.has(key)) continue;

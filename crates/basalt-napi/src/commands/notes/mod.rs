@@ -19,7 +19,9 @@ mod tag_records;
 mod tags;
 pub use rename::rename_note;
 pub use tag_records::{get_tag_records, set_tag_record};
-pub use tags::{autocomplete_tags, get_tag_counts, tag_delete, tag_rename};
+pub use tags::{
+    autocomplete_tags, get_tag_counts, plan_tag_rename, tag_delete, tag_rename, undo_tag_rename,
+};
 
 /// Result of renaming a note.
 #[derive(Debug, Serialize)]

@@ -116,6 +116,16 @@ pub struct AppState {
     pub boot_stage: Arc<RwLock<BootStage>>,
     /// In-memory configuration cache eliminating autosave disk reads (ADR-067).
     pub config: RwLock<crate::config::AppConfig>,
+    /// Pre-write contents of the last tag operation, for undo. Bounded; a
+    /// larger operation clears it rather than half-restoring.
+    pub tag_undo: RwLock<Option<TagUndoSnapshot>>,
+}
+
+/// One restorable tag operation: the vault it belongs to and the previous
+/// bytes of every rewritten note.
+pub struct TagUndoSnapshot {
+    pub vault_root: std::path::PathBuf,
+    pub entries: Vec<(String, String)>,
 }
 
 impl AppState {
@@ -394,6 +404,7 @@ impl Default for AppState {
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
             vault_settings: RwLock::new(std::collections::HashMap::new()),
             config: RwLock::new(crate::config::AppConfig::default()),
+            tag_undo: RwLock::new(None),
         }
     }
 }

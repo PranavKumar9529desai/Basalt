@@ -65,6 +65,7 @@ export type QueryEndpoint =
   | "parse_drawing"
   | "parse_kanban_content"
   | "plan_obsidian_import"
+  | "plan_tag_rename"
   | "plugin_ui_prompt_result"
   | "purge_expired_deleted_files"
   | "read_calendar"
@@ -104,6 +105,7 @@ export type QueryEndpoint =
   | "tag_delete"
   | "tag_rename"
   | "toggle_task"
+  | "undo_tag_rename"
   | "update_task"
   | "write_dev_report"
   | "write_file";
@@ -193,6 +195,7 @@ export const ENDPOINT_IDS = {
   parse_drawing: 55,
   parse_kanban_content: 56,
   plan_obsidian_import: 57,
+  plan_tag_rename: 1010,
   plugin_ui_prompt_result: 58,
   purge_expired_deleted_files: 59,
   read_calendar: 60,
@@ -232,6 +235,7 @@ export const ENDPOINT_IDS = {
   tag_delete: 91,
   tag_rename: 92,
   toggle_task: 93,
+  undo_tag_rename: 1011,
   update_task: 94,
   write_dev_report: 95,
   write_file: 96,

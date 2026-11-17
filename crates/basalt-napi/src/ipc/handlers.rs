@@ -390,6 +390,27 @@ pub fn h_tag_rename<'a>(
     })
 }
 
+pub fn h_plan_tag_rename<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::TagRenameArgs = args::parse(payload)?;
+        let plan = plan_tag_rename(args.old_tag, args.new_tag, st)?;
+        Ok(serde_json::to_value(plan)?)
+    })
+}
+
+pub fn h_undo_tag_rename<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let count = undo_tag_rename(st)?;
+        Ok(serde_json::json!({ "count": count }))
+    })
+}
+
 pub fn h_tag_delete<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,

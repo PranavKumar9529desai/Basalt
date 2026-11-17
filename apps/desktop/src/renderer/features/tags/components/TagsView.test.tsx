@@ -135,10 +135,16 @@ describe("TagsView", () => {
     expect(await screen.findByText("Could not load tags.")).toBeInTheDocument();
   });
 
-  it("renames tag directly when there is no clash", async () => {
-    vi.mocked(invoke).mockResolvedValue([tag("ideas", 3)]);
-    const onOpenTag = vi.fn();
-    render(<TagsView onOpenTag={onOpenTag} />);
+  it("previews the affected notes before renaming", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("ideas", 3)];
+      if (channel === "plan_tag_rename") {
+        return { oldTag: "ideas", newTag: "thoughts", notes: 3, subtags: 1 };
+      }
+      if (channel === "tag_rename") return { count: 3 };
+      return [];
+    }) as typeof invoke);
+    render(<TagsView onOpenTag={() => {}} />);
 
     fireEvent.contextMenu(await screen.findByText("#ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -149,10 +155,33 @@ describe("TagsView", () => {
     fireEvent.change(input, { target: { value: "thoughts" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
+    expect(await screen.findByText("Rename tag")).toBeInTheDocument();
+    expect(screen.getByText(/3 notes will be rewritten/i)).toBeInTheDocument();
+    expect(screen.getByText(/including 1 subtag/i)).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith("plan_tag_rename", {
+      oldTag: "ideas",
+      newTag: "thoughts",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     expect(invoke).toHaveBeenCalledWith("tag_rename", {
       oldTag: "ideas",
       newTag: "thoughts",
     });
+  });
+
+  it("undoes the last tag operation from the toolbar", async () => {
+    vi.mocked(invoke).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_counts") return [tag("ideas", 3)];
+      if (channel === "undo_tag_rename") return { count: 1 };
+      return [];
+    }) as typeof invoke);
+    render(<TagsView onOpenTag={() => {}} />);
+
+    await screen.findByText("#ideas");
+    fireEvent.click(screen.getByRole("button", { name: "Undo last tag operation" }));
+
+    expect(invoke).toHaveBeenCalledWith("undo_tag_rename");
   });
 
   it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {

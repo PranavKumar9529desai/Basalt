@@ -151,3 +151,48 @@ fn deleting_the_only_frontmatter_tag_leaves_a_valid_empty_list() {
     let written = fs::read_to_string(root.join("a.md")).unwrap();
     assert_eq!(written, "---\ntags: []\n---\nbody\n");
 }
+
+#[test]
+fn plan_counts_exact_holders_and_subtags_without_writing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(
+        root,
+        &[
+            ("a.md", "---\ntags: [alpha, alpha/one]\n---\nbody\n"),
+            ("b.md", "---\ntags: [alpha/two]\n---\nbody\n"),
+        ],
+    );
+
+    let plan = plan_tag_rename_impl("alpha", "beta", &state).unwrap();
+    assert_eq!(plan.notes, 2);
+    assert_eq!(plan.subtags, 2, "alpha/one and alpha/two");
+    assert_eq!(plan.files.len(), 2);
+    assert!(plan.files[0].ends_with("a.md"), "{:?}", plan.files);
+    assert!(plan.files[1].ends_with("b.md"), "{:?}", plan.files);
+    assert_eq!(
+        fs::read_to_string(root.join("a.md")).unwrap(),
+        "---\ntags: [alpha, alpha/one]\n---\nbody\n",
+        "preview never writes"
+    );
+}
+
+#[test]
+fn undo_restores_the_previous_bytes_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(root, &[("a.md", "#old\nbody\n")]);
+
+    let n = tag_rename_impl("old", "new", &state).unwrap();
+    assert_eq!(n, 1);
+    assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "#new\nbody\n");
+
+    let restored = undo_tag_rename_impl(&state).unwrap();
+    assert_eq!(restored, 1);
+    assert_eq!(fs::read_to_string(root.join("a.md")).unwrap(), "#old\nbody\n");
+
+    assert!(
+        undo_tag_rename_impl(&state).is_err(),
+        "a second undo finds no snapshot"
+    );
+}

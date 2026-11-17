@@ -8,6 +8,10 @@ use crate::app_state::AppState;
 use crate::commands::common::{index_upsert_on, register_self_writes_on};
 use crate::error::{AppError, AppResult};
 
+/// Undo keeps the previous bytes in memory; past this the operation simply has
+/// no undo rather than a partial restore.
+const UNDO_MAX_BYTES: usize = 64 * 1024 * 1024;
+
 /// Tags starting with `prefix`, most-used first — feeds editor and property
 /// autocomplete. Keys are canonical (lowercase); display casing is a tag
 /// record concern (ADR-110).
@@ -78,7 +82,7 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     // Scan (read lock): candidate notes from the indexed paths — no disk
     // write happens while the read guard is alive; every mutation below
     // needs a write guard and would self-deadlock on it.
-    let mut changed: Vec<(String, PathBuf, String)> = Vec::new();
+    let mut changed: Vec<(String, PathBuf, String, String)> = Vec::new();
     {
         let vault = session.vault.read();
         for path in vault.note_paths() {
@@ -93,7 +97,7 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
             };
             let next = transform_note_content(&content, old_tag, new_tag);
             if next != content {
-                changed.push((path, fs_path, next));
+                changed.push((path, fs_path, content, next));
             }
         }
     }
@@ -105,12 +109,12 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     // 1. Self-write markers BEFORE the disk I/O.
     let paths: Vec<PathBuf> = changed
         .iter()
-        .map(|(_, fs_path, _)| fs_path.clone())
+        .map(|(_, fs_path, _, _)| fs_path.clone())
         .collect();
     register_self_writes_on(&session.self_writes, &paths);
 
     // 2. Disk writes; roll back markers on any failure.
-    for (path, fs_path, content) in &changed {
+    for (path, fs_path, _, content) in &changed {
         if let Err(e) = std::fs::write(fs_path, content) {
             for p in &paths {
                 crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
@@ -122,16 +126,136 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
     // 3. Vault cache + search index (same authority as the indexing layer).
     {
         let mut vault = session.vault.write();
-        for (path, _, content) in &changed {
+        for (path, _, _, content) in &changed {
             vault.add_note(path, content);
         }
         drop(vault);
-        for (path, _, content) in &changed {
+        for (path, _, _, content) in &changed {
             index_upsert_on(&session.search, path, content);
         }
     }
 
+    // 4. Undo snapshot: the previous bytes of every rewritten note. Over the
+    // cap the slot is cleared rather than offering a partial restore.
+    let total: usize = changed
+        .iter()
+        .map(|(path, _, previous, _)| path.len() + previous.len())
+        .sum();
+    let snapshot = (total <= UNDO_MAX_BYTES).then(|| crate::app_state::TagUndoSnapshot {
+        vault_root: vault_root.clone(),
+        entries: changed
+            .iter()
+            .map(|(path, _, previous, _)| (path.clone(), previous.clone()))
+            .collect(),
+    });
+    *state.tag_undo.write() = snapshot;
+
     Ok(changed.len() as u64)
+}
+
+/// What a rename would touch, without writing anything.
+#[derive(Serialize)]
+pub struct TagRenamePlan {
+    pub old_tag: String,
+    pub new_tag: String,
+    pub notes: u64,
+    pub subtags: u64,
+    pub files: Vec<String>,
+}
+
+/// Preview a rename from the derived tag index: exact holders plus every
+/// descendant, deduplicated. The apply step still scans disk, so this is the
+/// count the user confirms, not a guarantee of identical byte output.
+pub fn plan_tag_rename(
+    old_tag: String,
+    new_tag: String,
+    state: State<AppState>,
+) -> AppResult<TagRenamePlan> {
+    let new_tag = if new_tag.trim().is_empty() {
+        String::new()
+    } else {
+        validate_tag_name(&new_tag)?
+    };
+    plan_tag_rename_impl(&old_tag, &new_tag, &state)
+}
+
+/// Testable core of [`plan_tag_rename`].
+fn plan_tag_rename_impl(
+    old_tag: &str,
+    new_tag: &str,
+    state: &AppState,
+) -> AppResult<TagRenamePlan> {
+    let old = basalt_types::TagKey::parse(old_tag.trim())
+        .map_err(|error| AppError::Validation(error.to_string()))?;
+    let session = state.session()?;
+    let vault = session.vault.read();
+    let prefix = format!("{}/", old.as_str());
+    let mut files = vault.tag_notes(old.as_str());
+    let mut subtags = 0u64;
+    for (key, _, _) in vault.tag_counts() {
+        if key.starts_with(&prefix) {
+            subtags += 1;
+            files.extend(vault.tag_notes(&key));
+        }
+    }
+    files.sort();
+    files.dedup();
+    let notes = files.len() as u64;
+    files.truncate(50);
+    Ok(TagRenamePlan {
+        old_tag: old.as_str().to_string(),
+        new_tag: new_tag.to_string(),
+        notes,
+        subtags,
+        files,
+    })
+}
+
+/// Undo the last tag rename/delete from the in-memory snapshot.
+pub fn undo_tag_rename(state: State<AppState>) -> AppResult<u64> {
+    undo_tag_rename_impl(&state)
+}
+
+fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
+    let session = state.session()?;
+    let snapshot = state.tag_undo.write().take();
+    let Some(snapshot) = snapshot else {
+        return Err(AppError::Validation("nothing to undo".to_string()));
+    };
+    if snapshot.vault_root != session.path {
+        return Err(AppError::Validation(
+            "the vault changed; the last tag operation was not restored".to_string(),
+        ));
+    }
+
+    let paths: Vec<PathBuf> = snapshot
+        .entries
+        .iter()
+        .map(|(path, _)| match basalt_types::VaultPath::new(path) {
+            Ok(vp) => vp.to_fs_path(&session.path),
+            Err(_) => PathBuf::from(path),
+        })
+        .collect();
+    register_self_writes_on(&session.self_writes, &paths);
+    for ((path, content), fs_path) in snapshot.entries.iter().zip(&paths) {
+        if let Err(error) = std::fs::write(fs_path, content) {
+            for p in &paths {
+                crate::core::write_choke::rollback_self_write_on(&session.self_writes, p);
+            }
+            return Err(AppError::Io(format!("failed to restore '{path}': {error}")));
+        }
+    }
+    {
+        let mut vault = session.vault.write();
+        for (path, content) in &snapshot.entries {
+            vault.add_note(path, content);
+        }
+        drop(vault);
+        for (path, content) in &snapshot.entries {
+            index_upsert_on(&session.search, path, content);
+        }
+    }
+    Ok(snapshot.entries.len() as u64)
 }
 
 /// Delete `tag` from every note in the vault (inline + frontmatter).

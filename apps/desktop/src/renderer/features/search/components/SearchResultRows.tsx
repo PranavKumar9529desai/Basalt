@@ -105,6 +105,7 @@ export const MatchRow = memo(function MatchRow({
   query?: string;
 }) {
   const cleaned = useMemo(() => cleanMarkdownSnippet(match.text), [match.text]);
+  const propertyOnly = match.lineNumber === 0;
   return (
     <div
       id={optionId}
@@ -132,7 +133,7 @@ export const MatchRow = memo(function MatchRow({
       )}
     >
       <span className="w-7 shrink-0 text-right sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
-        {match.lineNumber}
+        {propertyOnly ? "•" : match.lineNumber}
       </span>
       <span
         className={cn(
@@ -142,7 +143,10 @@ export const MatchRow = memo(function MatchRow({
             : "text-[var(--sat-text-muted)]",
         )}
       >
-        <HighlightedText text={cleaned || match.text} query={query} />
+        <HighlightedText
+          text={propertyOnly ? "Matched by tag or property" : cleaned || match.text}
+          query={query}
+        />
       </span>
     </div>
   );

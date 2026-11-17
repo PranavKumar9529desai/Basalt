@@ -447,6 +447,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_plan_obsidian_import,
     },
     EndpointSpec {
+        name: "plan_tag_rename",
+        id: 1010,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_plan_tag_rename,
+    },
+    EndpointSpec {
         name: "plugin_ui_prompt_result",
         id: 58,
         kind: EndpointKind::Query,
@@ -712,6 +719,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_toggle_task,
+    },
+    EndpointSpec {
+        name: "undo_tag_rename",
+        id: 1011,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_undo_tag_rename,
     },
     EndpointSpec {
         name: "update_task",

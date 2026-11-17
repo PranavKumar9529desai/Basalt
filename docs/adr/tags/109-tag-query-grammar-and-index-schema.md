@@ -97,7 +97,7 @@ The compiler maps each variant to clauses; non-index consumers (tag index, futur
 
 - `tag:a/*/b` (mid-path wildcard).
 - Toggle semantics (`tag:a AND tag:b` already works by juxtaposition).
-- Alias expansion at query time (ADR-112) and tag records (ADR-110).
+- Alias expansion at query time and saved queries (neither is implemented).
 
 ## Validation
 
