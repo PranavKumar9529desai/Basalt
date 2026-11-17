@@ -10,7 +10,7 @@
 // Off-screen nodes/edges/arrows then cost one vertex shader invocation but no
 // fragment work — the 25k-node zoomed-in case stops shading everything.
 
-import { COLLISION_GAIN } from "./renderer/sim-params";
+import { COLLISION_STRENGTH } from "./renderer/sim-params";
 
 // Push target for culled vertices (x,y outside clip, z inside, w=1 keeps NDC).
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
@@ -546,9 +546,9 @@ void main() {
   frag = a + b + c + d;
 }`;
 
-// Collision splat: quadtree.rs's short-range term — for bodies closer than
-// `uRadius`, add `delta * ((R - d) / d) * 8`. Linear in the neighbour set, so
-// additive blending reproduces the exact sum.
+// Collision splat: `collision.rs`'s short-range term — for bodies closer than
+// `uRadius`, add `delta * ((R - d) / d) * 0.25`. Linear in the neighbour set,
+// so additive blending reproduces the exact sum.
 export const VERT_SIM_COLLIDE = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 uniform sampler2D uState;
@@ -576,16 +576,19 @@ in vec2 vCenter;
 out vec4 frag;
 void main() {
   vec2 delta = vWorld - vCenter;
-  float dist = max(length(delta), 1e-4);
+  float dist = max(length(delta), 1.0);
   if (dist > uRadius) discard;
   float overlap = (uRadius - dist) / dist;
-  frag = vec4(delta * overlap * ${COLLISION_GAIN.toFixed(1)}, 0.0, 1.0);
+  frag = vec4(delta * overlap * ${COLLISION_STRENGTH.toFixed(2)}, 0.0, 1.0);
 }`;
 
-// Integrate pass: springs (CSR) + ring-walk repulsion + collision field +
-// center gravity, divided by nothing (all body masses are 1, as in
-// ForceGraph), damped, speed-capped, and stepped — same order of operations
-// as ForceGraph::integrate.
+// Integrate pass, matching the reference worker's tick: repulsion + centre
+// (alpha-scaled velocity impulses), then the separation field (position-only,
+// not alpha-scaled), then link springs from predicted endpoint positions
+// (`position + velocity`, alpha-scaled, degree split by the other endpoint's
+// share), then velocity damping and the position step. The CPU engine runs
+// the link pass sequentially; this pass evaluates every incident edge from the
+// same pre-link state, which is the parallel form of the same impulses.
 export const FRAG_SIM_INTEGRATE = `#version 300 es
 precision highp float;
 precision highp sampler2DArray;
@@ -608,7 +611,6 @@ uniform float uSpringLength;
 uniform float uSpringStrength;
 uniform float uGravity;
 uniform float uDamping;
-uniform float uMaxV;
 uniform float uDt;
 uniform float uAlpha;
 uniform vec2 uCenter;
@@ -633,7 +635,8 @@ void main() {
   vec2 bboxSize = max(bb.zw, vec2(1.0));
   float deg = max(texelFetch(uMeta, st, 0).r, 1.0);
 
-  // Spring force along every incident edge, weighted by the degree split.
+  // Link impulse along every incident edge, weighted by the degree split and
+  // measured from predicted endpoints (position + velocity).
   vec2 force = vec2(0.0);
   int offA = int(texelFetch(uOff, ivec2(i % int(uOffTW), i / int(uOffTW)), 0).x);
   int i1 = i + 1;
@@ -641,9 +644,9 @@ void main() {
   for (int k = offA; k < offB; k++) {
     int d = int(texelFetch(uNbr, ivec2(k % int(uNbrTW), k / int(uNbrTW)), 0).x);
     ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
-    vec2 pv = texelFetch(uState, dt2, 0).xy;
+    vec4 sn = texelFetch(uState, dt2, 0);
     float ddeg = max(texelFetch(uMeta, dt2, 0).r, 1.0);
-    vec2 delta = p - pv;
+    vec2 delta = (p + s.zw) - (sn.xy + sn.zw);
     float dist = max(length(delta), 1e-4);
     float bias = ddeg / (deg + ddeg);
     float linkS = uSpringStrength / min(deg, ddeg);
@@ -719,11 +722,11 @@ void main() {
 
   vec2 uv = (p - bboxMin) / bboxSize;
   vec2 collide = texture(uCollide, uv).xy;
-  vec2 acc = force + rep + collide + (uCenter - p) * uGravity;
 
-  vec2 v = (s.zw + acc * (uDt * uAlpha)) * uDamping;
-  float sp2 = dot(v, v);
-  if (sp2 > uMaxV * uMaxV) v *= uMaxV * inversesqrt(sp2);
+  // Reference order: repulsion + centre, separation, then link springs.
+  vec2 v = s.zw + (rep + (uCenter - p) * uGravity) * uAlpha + collide;
+  v += force * uAlpha;
+  v *= uDamping;
   frag = vec4(p + v * uDt, v);
 }`;
 

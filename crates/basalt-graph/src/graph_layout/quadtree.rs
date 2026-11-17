@@ -305,12 +305,6 @@ impl QuadTree {
                 let inv_d2 = repulsion * q.mass / dist2.max(1.0);
                 fx += inv_d2 * dx;
                 fy += inv_d2 * dy;
-                if is_leaf && dist2 < 3600.0 {
-                    let dist = dist2.sqrt();
-                    let overlap = (60.0 - dist) / dist;
-                    fx += dx * overlap * 8.0;
-                    fy += dy * overlap * 8.0;
-                }
             } else {
                 let start = q.first_child;
                 let count = q.child_count as u32;

@@ -133,3 +133,119 @@ fn layout_graph_tags_marked_as_tag_nodes() {
 fn default_theta_matches_large_graph_frame_budget_configuration() {
     assert_eq!(GraphParams::default().theta, 2.0);
 }
+
+/// Run one step from a fixed fixture and return the simulator.
+///
+/// The recorded oracle values below are the pre-`complete` velocities from
+/// Obsidian 1.14.4's graph kernel for the same positions, edges, and slider
+/// defaults. They were recorded with the worker's post-decay alpha
+/// (`0.9772372`) and `damping: 1.0` keeps our post-step velocities comparable
+/// to that pre-`complete` state.
+fn reference_step(
+    degrees: Vec<u32>,
+    edges: Vec<(u32, u32)>,
+    positions: &[(f32, f32)],
+    params: GraphParams,
+) -> ForceGraph {
+    let n = positions.len();
+    let layout = LayoutGraph::new(n, edges, degrees, vec![0u8; n]);
+    let mut graph = ForceGraph::new(&layout, params);
+    for (i, &(x, y)) in positions.iter().enumerate() {
+        graph.set_position(i, x, y);
+    }
+    graph.unpin();
+    graph.step();
+    graph
+}
+
+#[test]
+fn link_impulse_matches_reference_worker() {
+    let graph = reference_step(
+        vec![2, 1, 1],
+        vec![(0, 1), (0, 2)],
+        &[(0.0, 0.0), (500.0, 0.0), (-500.0, 0.0)],
+        GraphParams {
+            repulsion: 0.0,
+            gravity: 0.0,
+            damping: 1.0,
+            ..GraphParams::default()
+        },
+    );
+    let expected = [-26.52757f32, -162.872_9, 215.92804];
+    for (i, &value) in expected.iter().enumerate() {
+        let (vx, _) = graph.velocity(i);
+        assert!((vx - value).abs() < 0.02, "node {i}: {vx} vs {value}");
+    }
+}
+
+#[test]
+fn link_stiffness_halves_between_degree_two_hubs() {
+    let graph = reference_step(
+        vec![2, 2, 1, 1],
+        vec![(0, 1), (0, 2), (1, 3)],
+        &[(0.0, 0.0), (500.0, 0.0), (0.0, 250.0), (500.0, 250.0)],
+        GraphParams {
+            repulsion: 0.0,
+            gravity: 0.0,
+            damping: 1.0,
+            ..GraphParams::default()
+        },
+    );
+    let (vx, vy) = graph.velocity(0);
+    assert!((vx - 60.50979).abs() < 0.05, "vx {vx}");
+    assert!((vy - 2.33515).abs() < 0.05, "vy {vy}");
+}
+
+#[test]
+fn collision_impulse_matches_reference_worker() {
+    let graph = reference_step(
+        vec![0, 0],
+        vec![],
+        &[(0.0, 0.0), (10.0, 0.0)],
+        GraphParams {
+            repulsion: 0.0,
+            gravity: 0.0,
+            damping: 1.0,
+            ..GraphParams::default()
+        },
+    );
+    // The reference separates by radius 60 + 60 at strength 0.5, split 0.5:
+    // (120 - 10) / 10 * 0.25 * 10 = 27.5. Separation is not alpha-scaled.
+    assert!((graph.velocity(0).0 + 27.5).abs() < 0.02);
+    assert!((graph.velocity(1).0 - 27.5).abs() < 0.02);
+}
+
+#[test]
+fn centre_impulse_matches_reference_worker() {
+    let graph = reference_step(
+        vec![0],
+        vec![],
+        &[(100.0, 0.0)],
+        GraphParams {
+            repulsion: 0.0,
+            gravity: 0.1,
+            damping: 1.0,
+            ..GraphParams::default()
+        },
+    );
+    let alpha = graph.alpha();
+    assert!((graph.velocity(0).0 + 10.0 * alpha).abs() < 0.02);
+}
+
+#[test]
+fn repulsion_impulse_matches_reference_worker() {
+    let graph = reference_step(
+        vec![0, 0],
+        vec![],
+        &[(0.0, 0.0), (200.0, 0.0)],
+        GraphParams {
+            repulsion: 1000.0,
+            gravity: 0.0,
+            damping: 1.0,
+            ..GraphParams::default()
+        },
+    );
+    let alpha = graph.alpha();
+    assert!((graph.velocity(0).0 + 5.0 * alpha).abs() < 0.02);
+    assert!((graph.velocity(1).0 - 5.0 * alpha).abs() < 0.02);
+}

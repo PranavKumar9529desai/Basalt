@@ -17,6 +17,7 @@
 //! with ~2x headroom, leaving room in the same frame budget for WebGL rendering.
 //! Lower it (≈1.0–1.2) for higher-quality local clusters on smaller graphs.
 
+mod collision;
 mod force_graph;
 mod layout_graph;
 mod params;

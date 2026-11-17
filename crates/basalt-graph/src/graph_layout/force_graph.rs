@@ -1,10 +1,12 @@
+use super::collision::CollisionGrid;
 use super::layout_graph::LayoutGraph;
 use super::params::GraphParams;
 use super::quadtree::QuadTree;
 
 /// Cooling: layout force is scaled by `alpha`, which decays each step so the
 /// graph settles and the render worker can stop ticking (Obsidian-style).
-const ALPHA_DECAY: f32 = 0.9772;
+/// Exact reference decay: `1 - 0.001^(1/300)`.
+const ALPHA_DECAY: f32 = 0.9772372;
 const ALPHA_MIN: f32 = 0.001;
 
 /// Force-directed simulator over a `LayoutGraph`.
@@ -25,6 +27,8 @@ pub struct ForceGraph {
     acc: Vec<f32>,
     /// Barnes-Hut quadtree, rebuilt + BFS-reordered each step.
     tree: QuadTree,
+    /// Short-range separation pass (position-only, not alpha-scaled).
+    collision: CollisionGrid,
     params: GraphParams,
     /// Cooling factor: 1.0 at full force, decays toward ALPHA_MIN as it settles.
     alpha: f32,
@@ -73,6 +77,7 @@ impl ForceGraph {
             edge_strength,
             acc,
             tree: QuadTree::with_capacity(n),
+            collision: CollisionGrid::with_capacity(n),
             params,
             alpha: 1.0,
             drag_pin: None,
@@ -134,11 +139,18 @@ impl ForceGraph {
     }
 
     /// Advance the simulation by one fixed timestep.
+    ///
+    /// Order matches the reference worker: cool, then repulsion + centre,
+    /// then separation, then the sequential link pass (which reads the
+    /// velocities the earlier passes wrote), then damping + position.
     pub fn step(&mut self) {
-        self.build_tree();
-        self.compute_forces();
-        self.integrate();
         self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
+        self.build_tree();
+        self.compute_repulsion_and_center();
+        self.apply_linear_forces();
+        self.collision.apply(&self.pos, &mut self.vel);
+        self.apply_links();
+        self.integrate();
     }
 
     /// Rebuild the Barnes-Hut quadtree from current positions.
@@ -147,7 +159,10 @@ impl ForceGraph {
         self.tree.build(&self.pos, &self.mass, theta2);
     }
 
-    fn compute_forces(&mut self) {
+    /// Repulsion and centre, written into `acc`. The reference applies both
+    /// before the link pass, so a link's predicted endpoint positions include
+    /// their velocity impulse.
+    fn compute_repulsion_and_center(&mut self) {
         let repulsion = self.params.repulsion;
 
         // Repulsion first (Barnes-Hut), written into `acc`.
@@ -159,31 +174,6 @@ impl ForceGraph {
                 .repulsion_at(i as u32, self.pos[ix], self.pos[iy], repulsion);
             self.acc[ix] = fx;
             self.acc[iy] = fy;
-        }
-
-        // Springs: degree-weighted link bias pulls child leaves tightly around their parent hub (e.g. #excalidraw).
-        let spring_length = self.params.spring_length;
-        let spring_strength = self.params.spring_strength;
-        for (idx, &(u, v)) in self.edges.iter().enumerate() {
-            let ui = u as usize * 2;
-            let vi = v as usize * 2;
-            let dx = self.pos[ui] - self.pos[vi];
-            let dy = self.pos[ui + 1] - self.pos[vi + 1];
-            let dist2 = dx * dx + dy * dy + 1e-6;
-            let dist = dist2.sqrt();
-            let (bias_u, bias_v) = self.edge_bias[idx];
-            let link_s = spring_strength * self.edge_strength[idx];
-            let f = link_s * (dist - spring_length) / dist;
-            let sfx = f * dx;
-            let sfy = f * dy;
-            let fu = sfx * bias_u;
-            let fv = sfx * bias_v;
-            let fuy = sfy * bias_u;
-            let fvy = sfy * bias_v;
-            self.acc[ui] -= fu;
-            self.acc[ui + 1] -= fuy;
-            self.acc[vi] += fv;
-            self.acc[vi + 1] += fvy;
         }
 
         // Center gravity: linear restoring pull toward (gx, gy) proportional to distance.
@@ -201,32 +191,54 @@ impl ForceGraph {
         }
     }
 
+    /// Apply the alpha-scaled repulsion + centre acceleration to velocities.
+    fn apply_linear_forces(&mut self) {
+        let dt_alpha = self.params.dt * self.alpha;
+        let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
+        let (acc_chunks, _) = self.acc.as_chunks::<2>();
+        for (v, a) in vel_chunks.iter_mut().zip(acc_chunks) {
+            v[0] += a[0] * dt_alpha;
+            v[1] += a[1] * dt_alpha;
+        }
+    }
+
+    /// Sequential edge springs, matching the reference link force: predicted
+    /// endpoint positions (`position + velocity`), degree split by the other
+    /// endpoint's share, and stiffness `1 / min(degree)`.
+    fn apply_links(&mut self) {
+        let spring_length = self.params.spring_length;
+        let spring_strength = self.params.spring_strength;
+        let alpha = self.alpha;
+        for idx in 0..self.edges.len() {
+            let (u, v) = self.edges[idx];
+            let ui = u as usize * 2;
+            let vi = v as usize * 2;
+            let dx = (self.pos[vi] + self.vel[vi]) - (self.pos[ui] + self.vel[ui]);
+            let dy = (self.pos[vi + 1] + self.vel[vi + 1]) - (self.pos[ui + 1] + self.vel[ui + 1]);
+            let dist = (dx * dx + dy * dy).sqrt().max(1e-4);
+            let stretch = (dist - spring_length) / dist * spring_strength * alpha;
+            let strength = stretch * self.edge_strength[idx];
+            let fx = dx * strength;
+            let fy = dy * strength;
+            let (bias_u, bias_v) = self.edge_bias[idx];
+            self.vel[ui] += fx * bias_u;
+            self.vel[ui + 1] += fy * bias_u;
+            self.vel[vi] -= fx * bias_v;
+            self.vel[vi + 1] -= fy * bias_v;
+        }
+    }
+
     fn integrate(&mut self) {
         let dt = self.params.dt;
         let damping = self.params.damping;
-        let max_v = self.params.max_velocity;
-        let max_v2 = max_v * max_v;
-        let dt_alpha = dt * self.alpha;
         let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
         let (pos_chunks, _) = self.pos.as_chunks_mut::<2>();
-        let (acc_chunks, _) = self.acc.as_chunks::<2>();
-        for (v, (p, a)) in vel_chunks
-            .iter_mut()
-            .zip(pos_chunks.iter_mut().zip(acc_chunks))
-        {
-            let mut vx = (v[0] + a[0] * dt_alpha) * damping;
-            let mut vy = (v[1] + a[1] * dt_alpha) * damping;
-            // Clamp speed to keep the integrator stable on close contacts.
-            let speed2 = vx * vx + vy * vy;
-            if speed2 > max_v2 {
-                let s = max_v / speed2.sqrt();
-                vx *= s;
-                vy *= s;
-            }
-            v[0] = vx;
-            v[1] = vy;
-            p[0] += vx * dt;
-            p[1] += vy * dt;
+        for (v, p) in vel_chunks.iter_mut().zip(pos_chunks.iter_mut()) {
+            // The reference's `complete` decays velocity first, then moves.
+            v[0] *= damping;
+            v[1] *= damping;
+            p[0] += v[0] * dt;
+            p[1] += v[1] * dt;
         }
 
         // Enforce drag pin: keep pinned node exactly at cursor without cursor fighting
@@ -238,6 +250,12 @@ impl ForceGraph {
                 self.vel[i * 2 + 1] = 0.0;
             }
         }
+    }
+
+    /// Velocity of one node — used by the reference-law fixtures.
+    #[cfg(test)]
+    pub(super) fn velocity(&self, i: usize) -> (f32, f32) {
+        (self.vel[i * 2], self.vel[i * 2 + 1])
     }
 
     /// Mean speed across all nodes — a cheap settling metric for tests/tuning.

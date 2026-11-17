@@ -11,11 +11,10 @@ pub struct GraphParams {
     /// Pull toward `center` (keeps the cloud from drifting off-screen).
     pub gravity: f32,
     /// Velocity retained per step (1.0 = frictionless). Lower = faster settle.
+    /// 0.6 is the reference worker's `complete(..., 0.6)` decay.
     pub damping: f32,
     /// Barnes-Hut opening criterion: larger = faster but less accurate locally.
     pub theta: f32,
-    /// Per-step speed cap to keep the integrator from exploding on collisions.
-    pub max_velocity: f32,
     /// Fixed integration timestep.
     pub dt: f32,
     /// World-space point the graph is pulled toward.
@@ -29,9 +28,8 @@ impl Default for GraphParams {
             spring_length: 250.0,
             spring_strength: 1.0,
             gravity: 0.1,
-            damping: 0.54,
+            damping: 0.6,
             theta: 2.0,
-            max_velocity: 15.0,
             dt: 1.0,
             center: [0.0, 0.0],
         }

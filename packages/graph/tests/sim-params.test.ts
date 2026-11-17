@@ -2,12 +2,9 @@
 //
 // The CPU engine (`crates/basalt-graph`) is the reference layout: the GPU
 // simulation exists only to run it at vaults the CPU worker cannot carry. Both
-// must therefore use identical physics constants. Rather than trust a comment,
-// this test parses the Rust sources and pins every constant the GPU engine
-// mirrors. If someone retunes one engine and forgets the other, this fails —
-// which is exactly what happened to `DEFAULT_SIM_PARAMS` during the last
-// physics pass (the CPU side was retuned, the GPU side kept pre-parity values
-// for gravity, damping, max velocity, dt and the cooling schedule).
+// engines share the same constants and force laws; the CPU evaluates the link
+// pass sequentially, the GPU in parallel. Rather than trust a comment, this
+// test parses the Rust sources and pins every constant the GPU engine mirrors.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,8 +13,8 @@ import { describe, expect, it } from "vitest";
 import {
   ALPHA_DECAY,
   ALPHA_MIN,
-  COLLISION_GAIN,
   COLLISION_RADIUS,
+  COLLISION_STRENGTH,
   DEFAULT_SIM_PARAMS,
   SEED_RADIUS_STEP,
 } from "../src/renderer/sim-params";
@@ -52,7 +49,6 @@ describe("GPU sim constants match the CPU engine", () => {
     expect(DEFAULT_SIM_PARAMS.springStrength).toBe(rustField(params, "spring_strength"));
     expect(DEFAULT_SIM_PARAMS.gravity).toBe(rustField(params, "gravity"));
     expect(DEFAULT_SIM_PARAMS.damping).toBe(rustField(params, "damping"));
-    expect(DEFAULT_SIM_PARAMS.maxVelocity).toBe(rustField(params, "max_velocity"));
     expect(DEFAULT_SIM_PARAMS.dt).toBe(rustField(params, "dt"));
   });
 
@@ -67,11 +63,9 @@ describe("GPU sim constants match the CPU engine", () => {
   });
 
   it("mirrors the short-range separation term", () => {
-    const quadtree = readRust("quadtree.rs");
-    // Leaf bodies closer than 60 world units get `delta * (60 - d) / d * 8`.
-    expect(quadtree).toContain(`(60.0 - dist) / dist`);
-    expect(quadtree).toContain(`overlap * 8.0`);
-    expect(COLLISION_RADIUS).toBe(60);
-    expect(COLLISION_GAIN).toBe(8);
+    const collision = readRust("collision.rs");
+    expect(COLLISION_RADIUS).toBe(rustConst(collision, "COLLISION_RADIUS"));
+    expect(COLLISION_STRENGTH).toBe(rustConst(collision, "COLLISION_STRENGTH"));
+    expect(collision).toContain("overlap / dist * COLLISION_STRENGTH");
   });
 });
