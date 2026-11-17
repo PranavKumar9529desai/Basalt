@@ -15,10 +15,18 @@ pub struct TagHygiene {
     pub singletons: u64,
 }
 
-pub fn get_tag_notes(tag: String, state: State<AppState>) -> AppResult<Vec<String>> {
+pub fn get_tag_notes(
+    tag: String,
+    include_descendants: bool,
+    state: State<AppState>,
+) -> AppResult<Vec<String>> {
     let session = state.session()?;
     let vault = session.vault.read();
-    Ok(vault.tag_notes(&tag))
+    Ok(if include_descendants {
+        vault.tag_notes_including_children(&tag)
+    } else {
+        vault.tag_notes(&tag)
+    })
 }
 
 pub fn get_untagged_notes(state: State<AppState>) -> AppResult<Vec<String>> {

@@ -189,14 +189,12 @@ fn plan_tag_rename_impl(
     let session = state.session()?;
     let vault = session.vault.read();
     let prefix = format!("{}/", old.as_str());
-    let mut files = vault.tag_notes(old.as_str());
-    let mut subtags = 0u64;
-    for (key, _, _) in vault.tag_counts() {
-        if key.starts_with(&prefix) {
-            subtags += 1;
-            files.extend(vault.tag_notes(&key));
-        }
-    }
+    let subtags = vault
+        .tag_counts()
+        .iter()
+        .filter(|(key, _, _)| key.starts_with(&prefix))
+        .count() as u64;
+    let mut files = vault.tag_notes_including_children(old.as_str());
     files.sort();
     files.dedup();
     let notes = files.len() as u64;

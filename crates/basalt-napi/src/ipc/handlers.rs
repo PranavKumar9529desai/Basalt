@@ -353,8 +353,8 @@ pub fn h_get_tag_notes<'a>(
     payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let args: args::TagDeleteArgs = args::parse(payload)?;
-        let res = get_tag_notes(args.tag, st)?;
+        let args: args::TagNotesArgs = args::parse(payload)?;
+        let res = get_tag_notes(args.tag, args.include_descendants, st)?;
         Ok(serde_json::to_value(res)?)
     })
 }

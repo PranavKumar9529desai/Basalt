@@ -350,6 +350,19 @@ impl Vault {
             .collect()
     }
 
+    /// Note paths carrying `key` or any child tag, for a group's browse scope.
+    /// Unknown or invalid keys yield an empty list.
+    pub fn tag_notes_including_children(&self, key: &str) -> Vec<String> {
+        let Ok(key) = TagKey::parse(key) else {
+            return Vec::new();
+        };
+        self.tag_index
+            .subtree_notes(key.as_str())
+            .iter()
+            .filter_map(|id| self.arena.get_string(*id).cloned())
+            .collect()
+    }
+
     pub fn metadata(&self, path: &str) -> Option<&FileMetadata> {
         self.metadata.get(&self.arena.get_id(path)?)
     }
@@ -558,6 +571,11 @@ mod tests {
         assert_eq!(count(&vault, "mainframe/test"), Some((1, 2)));
         assert_eq!(count(&vault, "mainframe/test/ascii"), Some((1, 1)));
         assert_eq!(vault.tag_notes("mainframe"), vec!["a.md".to_string()]);
+        assert_eq!(
+            vault.tag_notes_including_children("mainframe"),
+            vec!["a.md".to_string(), "b.md".to_string()],
+            "a group browse includes the child tag's notes"
+        );
         assert_eq!(
             vault.tag_suggestions("mainframe/t", 10),
             vec![

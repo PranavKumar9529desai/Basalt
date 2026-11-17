@@ -92,6 +92,23 @@ impl TagIndex {
             .map_or(&[], |node| node.notes.as_slice())
     }
 
+    /// Notes carrying `key`, any descendant, or both — a group row's scope.
+    ///
+    /// Descendants are a contiguous prefix range (`key/…`), so this is one
+    /// BTreeMap walk, not a scan of every tag.
+    pub fn subtree_notes(&self, key: &str) -> Vec<NodeId> {
+        let mut out: BTreeSet<NodeId> = self.notes(key).iter().copied().collect();
+        let prefix = format!("{key}/");
+        for (_, node) in self
+            .nodes
+            .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
+            .take_while(|(path, _)| path.starts_with(&prefix))
+        {
+            out.extend(node.notes.iter().copied());
+        }
+        out.into_iter().collect()
+    }
+
     /// Keys starting with `prefix`, most-used first, then alphabetical.
     pub fn prefix(&self, prefix: &str, limit: usize) -> Vec<(&str, u64)> {
         let mut hits: Vec<(&str, u64)> = self
@@ -151,6 +168,23 @@ mod tests {
 
         index.remove_note(&[key("a/b")], NodeId(2));
         assert_eq!(index.counts().count(), 0, "empty nodes are pruned");
+    }
+
+    #[test]
+    fn subtree_notes_unions_the_key_and_every_descendant() {
+        let mut index = TagIndex::default();
+        index.add_note(&[key("a"), key("a/b")], NodeId(1));
+        index.add_note(&[key("a/b/c")], NodeId(2));
+        index.add_note(&[key("other")], NodeId(3));
+
+        assert_eq!(index.subtree_notes("a"), vec![NodeId(1), NodeId(2)]);
+        assert_eq!(
+            index.subtree_notes("a/b"),
+            vec![NodeId(1), NodeId(2)],
+            "a note carrying both parent and child is listed once"
+        );
+        assert_eq!(index.subtree_notes("a/b/c"), vec![NodeId(2)]);
+        assert!(index.subtree_notes("missing").is_empty());
     }
 
     #[test]

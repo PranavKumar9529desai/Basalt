@@ -3,6 +3,8 @@ import { cn } from "@workspace/ui/lib/utils";
 export interface FileTreeSkeletonProps {
   className?: string;
   rowCount?: number;
+  /** Accessible busy label; defaults to the file-tree wording. */
+  label?: string;
 }
 
 const DEFAULT_WIDTHS = [65, 80, 50, 75, 60, 45, 70, 55];
@@ -10,12 +12,13 @@ const DEFAULT_WIDTHS = [65, 80, 50, 75, 60, 45, 70, 55];
 export function FileTreeSkeleton({
   className,
   rowCount = 8,
+  label = "Loading files…",
 }: FileTreeSkeletonProps) {
   return (
     <div
       className={cn("flex flex-col gap-0.5 p-1.5 select-none", className)}
       aria-busy="true"
-      aria-label="Loading files…"
+      aria-label={label}
       data-testid="file-tree-skeleton"
     >
       {Array.from({ length: rowCount }).map((_, i) => {

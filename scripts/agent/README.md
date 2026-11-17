@@ -70,8 +70,11 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 (`context_menu_open`), assert the rows, capture, then close it again.
 `scenarios/tag-search-shot.ts` does the same for the search modal and asserts it
 rendered rows instead of the error state (`--query "tag:mainframe/jcl"`).
-`scenarios/tags-pane-shot.ts` opens the Tags dock view, asserts its rows, and
-captures the window; the view stays open afterwards.
+`scenarios/tags-pane-shot.ts` opens the Tags dock view, asserts its controls and
+rows, captures the pane, asserts a group row folds on click, browses that group
+from its action and asserts the scope lists its subtree notes (`get_tag_notes` +
+`includeDescendants`), then clicks a note row to assert it opens through the
+shared view services; the view stays open afterwards.
 `scenarios/tag-color-shot.ts` sets a tag color through the row menu, asserts the
 injected stylesheet rule, captures, and clears it again.
 

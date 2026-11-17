@@ -196,3 +196,25 @@ fn undo_restores_the_previous_bytes_once() {
         "a second undo finds no snapshot"
     );
 }
+
+#[test]
+fn rename_matches_the_written_casing_of_the_same_tag() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let state = state_with_notes(
+        root,
+        &[(
+            "a.md",
+            "---\ntags:\n  - Ideas\n  - Ideas/Child\n---\n#Ideas and #ideas/Child\n",
+        )],
+    );
+
+    let n = tag_rename_impl("ideas", "thoughts", &state).unwrap();
+    assert_eq!(n, 1);
+    let written = fs::read_to_string(root.join("a.md")).unwrap();
+    assert_eq!(
+        written,
+        "---\ntags:\n  - thoughts\n  - thoughts/Child\n---\n#thoughts and #thoughts/Child\n",
+        "casing in the note does not block the rename, child suffix keeps its spelling"
+    );
+}
