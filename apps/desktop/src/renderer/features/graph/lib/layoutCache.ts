@@ -24,13 +24,17 @@
 //! against a 1.3k-note vault — and those stale coordinates were then replayed
 //! as the seed. Anything outside the current vault is dropped.
 
-const STORAGE_KEY = "basalt_graph_layout:v4";
+// v5: the force model changed (reference collision radius/strength, link
+// predicted positions, damping). Positions settled under v4 are a different
+// layout and cannot seed this engine.
+const STORAGE_KEY = "basalt_graph_layout:v5";
 const LEGACY_STORAGE_KEYS = [
+  "basalt_graph_layout:v4",
   "basalt_graph_layout:v3",
   "basalt_graph_layout:v2",
   "basalt_graph_layout:v1",
 ];
-const FORMAT_VERSION = 4;
+const FORMAT_VERSION = 5;
 
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;

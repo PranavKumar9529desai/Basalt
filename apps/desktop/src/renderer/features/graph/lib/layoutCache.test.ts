@@ -60,7 +60,7 @@ class MemoryStorage {
   }
 }
 
-const STORAGE_KEY = "basalt_graph_layout:v4";
+const STORAGE_KEY = "basalt_graph_layout:v5";
 
 function save(
   entries: Map<string, [number, number]>,
