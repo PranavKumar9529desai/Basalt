@@ -144,6 +144,18 @@ describe("handleCodeBlockNode — FencedCode (js)", () => {
     expect(points[0].widget).toBeInstanceOf(CodeFlairWidget);
   });
 
+  it("shows the language name as the flair and the icon only for an untagged fence", () => {
+    const tagged = new CodeFlairWidget("js", 0, 5, "").toDOM(undefined as never);
+    expect(tagged.textContent).toBe("js");
+    expect(tagged.querySelector(".cm-code-flair-icon")).toBeNull();
+
+    const untagged = new CodeFlairWidget("", 0, 5, "").toDOM(
+      undefined as never,
+    );
+    expect(untagged.textContent).toBe("");
+    expect(untagged.querySelector(".cm-code-flair-icon")).not.toBeNull();
+  });
+
   it("leaves the container prefix to its own owner inside a blockquote", () => {
     // `> ```js` — the QuoteMark conceals `> ` on the opening line and the code
     // chrome conceals it on the closing one, so the fence replaces start after

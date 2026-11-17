@@ -1,0 +1,104 @@
+/**
+ * Reading-mode code card. Live preview paints the fence as CodeMirror lines;
+ * reading view replaces it with the padded `<pre>` card Obsidian renders, so
+ * the block owns one box (padding, radius, border, overflow) instead of a
+ * stack of line strips.
+ */
+import { EditorState, type Extension } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEditorExtensions, readingExtensions } from "../../src/editor";
+import type { EditorConfig } from "../../src/types";
+
+const DOC = "before\n\n```js\nconst answer = 42;\n```\n\nafter";
+
+const mounted: EditorView[] = [];
+
+function config(overrides: Partial<EditorConfig> = {}): EditorConfig {
+  return {
+    onFetchLinks: async () => [],
+    onFetchTags: async () => [],
+    onOpenLink: () => {},
+    ...overrides,
+  };
+}
+
+function mount(doc: string, extensions: Extension[]) {
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({
+    state: EditorState.create({ doc, extensions }),
+    parent,
+  });
+  mounted.push(view);
+  return view;
+}
+
+afterEach(() => {
+  for (const view of mounted.splice(0)) {
+    const parent = view.dom.parentElement;
+    view.destroy();
+    parent?.remove();
+  }
+});
+
+function clipboardSpy() {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  return writeText;
+}
+
+describe("reading-mode code card", () => {
+  it("mounts one pre card with the code and no fence lines", () => {
+    const view = mount(DOC, readingExtensions({}));
+    const card = view.dom.querySelector<HTMLElement>("pre.cm-code-card");
+    expect(card).not.toBeNull();
+    expect(card!.querySelector("code")?.className).toBe("language-js");
+    expect(card!.textContent).toContain("const answer = 42;");
+    expect(card!.textContent).not.toContain("```");
+    expect(card!.querySelector(".cm-code-card-copy")).not.toBeNull();
+  });
+
+  it("highlights the code with the editor's syntax classes", async () => {
+    const view = mount(DOC, readingExtensions({}));
+    const card = view.dom.querySelector<HTMLElement>("pre.cm-code-card");
+    expect(card).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(card!.querySelector("span.sat-syntax-keyword")).not.toBeNull();
+    });
+  });
+
+  it("copies the code body without the trailing newline", async () => {
+    const writeText = clipboardSpy();
+    const view = mount(DOC, readingExtensions({}));
+    const copy = view.dom.querySelector<HTMLElement>(".cm-code-card-copy");
+    expect(copy).not.toBeNull();
+    copy!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("const answer = 42;");
+    });
+  });
+
+  it("keeps a trailing blank line in the card, out of the copy payload", async () => {
+    const writeText = clipboardSpy();
+    const doc = "before\n\n```js\nconst answer = 42;\n\n```\n\nafter";
+    const view = mount(doc, readingExtensions({}));
+    const card = view.dom.querySelector<HTMLElement>("pre.cm-code-card");
+    expect(card!.textContent).toContain("const answer = 42;\n");
+    card!.querySelector<HTMLElement>(".cm-code-card-copy")!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith("const answer = 42;");
+    });
+  });
+
+  it("keeps the line-based chrome in live preview", () => {
+    const view = mount(DOC, createEditorExtensions(config()));
+    expect(view.dom.querySelector("pre.cm-code-card")).toBeNull();
+    expect(view.dom.querySelector(".cm-line.cm-live-code")).not.toBeNull();
+  });
+});

@@ -42,17 +42,18 @@ export class CodeFlairWidget extends WidgetType {
     flair.contentEditable = "false";
     flair.title = "Copy";
 
-    const icon = document.createElement("span");
-    icon.className = "cm-code-flair-icon";
-    const copyIcon = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
-    icon.innerHTML = copyIcon;
-    flair.appendChild(icon);
-
+    // Obsidian's live-preview flair is the language name when the fence has
+    // one, and the copy icon only for an untagged fence (entry.js:183426).
     if (this.lang) {
       const label = document.createElement("span");
       label.className = "cm-code-flair-lang";
       label.textContent = this.lang;
       flair.appendChild(label);
+    } else {
+      const icon = document.createElement("span");
+      icon.className = "cm-code-flair-icon";
+      icon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`;
+      flair.appendChild(icon);
     }
 
     flair.addEventListener("mousedown", (event) => event.preventDefault());
@@ -82,7 +83,6 @@ export class CodeFlairWidget extends WidgetType {
       const body = lines.length >= 2 ? lines.slice(1, -1).join("\n") : fullText;
       const restore = () => {
         flair.classList.remove("is-copied", "is-failed");
-        icon.innerHTML = copyIcon;
       };
       navigator.clipboard
         .writeText(body)
@@ -104,6 +104,23 @@ export class CodeFlairWidget extends WidgetType {
   }
 }
 
+/**
+ * Obsidian's code-block token names are the compatibility seam: a vault theme
+ * that sets `--code-background` / `--code-normal` / `--code-radius` /
+ * `--code-border-*` restyles the block, and the SAT code tokens are the
+ * fallback when no Obsidian theme is loaded.
+ */
+const CODE_BACKGROUND =
+  "var(--code-background, var(--sat-editor-code-bg, var(--sat-surface-2)))";
+const CODE_FOREGROUND =
+  "var(--code-normal, var(--sat-editor-code-fg, var(--sat-text-primary)))";
+const CODE_RADIUS =
+  "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))";
+const CODE_BORDER_WIDTH =
+  "var(--code-border-width, var(--sat-editor-code-border-width, 0px))";
+const CODE_BORDER_COLOR =
+  "var(--code-border-color, var(--sat-editor-code-border-color, transparent))";
+
 export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // The block is painted per line; only the outer corners are rounded. No rule
   // here reserves height, so the block is the same size whether the fence text
@@ -111,10 +128,18 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   ".cm-line.cm-live-code": {
     fontFamily:
       "var(--sat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace)",
-    fontSize: "0.875em",
-    lineHeight: "1.5",
-    paddingInlineStart: "16px",
+    fontSize: "var(--code-size, var(--sat-editor-code-font-size, 0.875em))",
+    lineHeight: "var(--sat-editor-code-line-height, 1.5)",
+    color: CODE_FOREGROUND,
+    paddingInlineStart: "var(--sat-editor-code-padding-inline, 16px)",
     paddingInlineEnd: "0",
+    // Obsidian's line box: side borders on every code line, the closing
+    // top/bottom border on the fence's end lines (`--code-border-width` is 0
+    // by default, so this is invisible until a theme opts in).
+    borderStyle: "solid",
+    borderWidth: `0 ${CODE_BORDER_WIDTH}`,
+    borderColor: CODE_BORDER_COLOR,
+    boxSizing: "border-box",
     direction: "ltr",
     tabSize: 4,
     // A fence line whose text is concealed has no content left; without a
@@ -125,42 +150,49 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
   // line keeps the callout background and the card is a nested, inset inset
   // (see CALLOUTS_THEME).
   ".cm-line.cm-live-code:not(.cm-callout)": {
-    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
+    backgroundColor: CODE_BACKGROUND,
   },
   ".cm-line.cm-live-code-begin": {
     position: "relative",
-    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
-    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
+    borderTopWidth: CODE_BORDER_WIDTH,
+    borderTopLeftRadius: CODE_RADIUS,
+    borderTopRightRadius: CODE_RADIUS,
   },
   ".cm-line.cm-live-code-end": {
-    borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
-    borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
+    borderBottomWidth: CODE_BORDER_WIDTH,
+    borderBottomLeftRadius: CODE_RADIUS,
+    borderBottomRightRadius: CODE_RADIUS,
   },
   ".cm-line.cm-live-code-begin.cm-line.cm-live-code-end": {
-    borderRadius: "var(--sat-radius-sm, 4px)",
+    borderRadius: CODE_RADIUS,
   },
   // Copy flair: a floating span on the opening fence line. Absolute positioning
   // keeps it out of layout, so it can neither change the block's height nor be
-  // pushed against the block's edge.
+  // pushed against the block's edge. Geometry is Obsidian's `.code-block-flair`
+  // (`right/top: 6px`, 4/8 padding, 12px interface type).
   ".cm-code-flair": {
     position: "absolute",
-    top: "4px",
-    right: "8px",
+    top: "var(--sat-editor-code-flair-inset, 6px)",
+    right: "var(--sat-editor-code-flair-inset, 6px)",
     display: "inline-flex",
     alignItems: "center",
     gap: "4px",
-    padding: "3px 8px",
-    borderRadius: "var(--sat-radius-sm, 4px)",
-    fontFamily: "var(--sat-font-sans)",
-    fontSize: "0.75em",
+    padding:
+      "var(--sat-editor-code-flair-padding-block, 4px) var(--sat-editor-code-flair-padding-inline, 8px)",
+    borderRadius: CODE_RADIUS,
+    fontFamily: "var(--font-interface, var(--sat-font-sans))",
+    fontSize:
+      "var(--font-ui-smaller, var(--sat-editor-code-flair-font-size, 12px))",
     lineHeight: "1",
-    color: "var(--sat-editor-code-muted, var(--sat-text-muted))",
+    color:
+      "var(--text-muted, var(--sat-editor-code-muted, var(--sat-text-muted)))",
     cursor: "pointer",
     userSelect: "none",
     transition: "background-color 120ms ease, color 120ms ease",
   },
   ".cm-code-flair:hover": {
-    backgroundColor: "var(--sat-editor-code-hover-bg, var(--sat-surface-3))",
+    backgroundColor:
+      "var(--background-modifier-hover, var(--sat-editor-code-hover-bg, var(--sat-surface-3)))",
     color: "var(--sat-editor-code-hover-text, var(--sat-text-primary))",
   },
   ".cm-code-flair.is-copied": {
@@ -174,8 +206,7 @@ export const CODE_BLOCKS_THEME = EditorView.baseTheme({
     alignItems: "center",
   },
   ".cm-code-flair-lang": {
-    letterSpacing: "0.04em",
-    textTransform: "lowercase",
+    lineHeight: "1",
   },
 });
 

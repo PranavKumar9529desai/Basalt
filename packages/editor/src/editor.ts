@@ -7,6 +7,8 @@ import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
+import { codeCardSpec, CODE_CARD_THEME } from "./block-widgets/code-card-widget";
+import { blockWidgetSpecsFacet } from "./block-widgets/registry";
 import { readingLinkHandler } from "./preview/links";
 import { renderModeReading } from "./preview/render-mode";
 import type { EditorConfig } from "./types";
@@ -86,6 +88,10 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       resolveLinkTargetKind: config.resolveLinkTargetKind,
       isIndexing: config.isIndexing,
     }),
+    // Reading view renders a fenced block as a padded `<pre>` card (Obsidian's
+    // reading surface); live preview keeps the line-based code chrome.
+    blockWidgetSpecsFacet.of(codeCardSpec),
+    CODE_CARD_THEME,
     resolveAssetFacet.of(config.resolveAsset),
     linkTargetKindFacet.of(config.resolveLinkTargetKind),
     openLinkFacet.of(config.onOpenLink),

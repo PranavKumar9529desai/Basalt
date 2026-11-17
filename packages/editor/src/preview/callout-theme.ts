@@ -29,9 +29,11 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-line.cm-callout.cm-live-code": {
     position: "relative",
     zIndex: "0",
-    // 16px container inset + 16px card padding on each side.
-    paddingLeft: "32px",
-    paddingRight: "32px",
+    // 16px container inset + the shared code-card padding on each side.
+    paddingLeft:
+      "calc(16px + var(--sat-editor-code-padding-inline, 16px))",
+    paddingRight:
+      "calc(16px + var(--sat-editor-code-padding-inline, 16px))",
   },
   ".cm-line.cm-callout.cm-live-code::before": {
     content: '""',
@@ -41,26 +43,34 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     left: "16px",
     right: "16px",
     zIndex: "-1",
-    backgroundColor: "var(--sat-editor-code-bg, var(--sat-surface-2))",
+    backgroundColor:
+      "var(--code-background, var(--sat-editor-code-bg, var(--sat-surface-2)))",
+    border:
+      "var(--code-border-width, var(--sat-editor-code-border-width, 0px)) solid var(--code-border-color, var(--sat-editor-code-border-color, transparent))",
   },
   ".cm-line.cm-callout.cm-live-code-begin": {
     paddingTop: "8px",
   },
   ".cm-line.cm-callout.cm-live-code-begin::before": {
     top: "6px",
-    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
-    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
+    borderTopLeftRadius:
+      "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
+    borderTopRightRadius:
+      "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
   },
   ".cm-line.cm-callout.cm-live-code-end": {
     paddingBottom: "8px",
   },
   ".cm-line.cm-callout.cm-live-code-end::before": {
     bottom: "6px",
-    borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
-    borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
+    borderBottomLeftRadius:
+      "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
+    borderBottomRightRadius:
+      "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
   },
   ".cm-line.cm-callout.cm-live-code-begin.cm-live-code-end::before": {
-    borderRadius: "var(--sat-radius-sm, 4px)",
+    borderRadius:
+      "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
   },
   // The copy flair floats on the fence line; keep it inside the card.
   ".cm-line.cm-callout .cm-code-flair": {

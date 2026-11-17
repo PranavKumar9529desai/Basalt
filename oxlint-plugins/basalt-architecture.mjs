@@ -1306,6 +1306,7 @@ const noVerticalMarginInEditorTheme = {
  */
 const EDITOR_SRC = "/packages/editor/src/";
 const INNER_HTML_ALLOWLIST = new Map([
+  ["/block-widgets/code-card-widget.ts", "static copy icon SVG"],
   ["/block-widgets/code-toggle-button.ts", "static icon SVG"],
   ["/block-widgets/dql-widget.ts", "query-result HTML from dql-html"],
   ["/block-widgets/drawing-widget.ts", "host-provided drawing SVG"],

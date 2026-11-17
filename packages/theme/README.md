@@ -125,6 +125,37 @@ their casing):
 enumerates the base-layer families (`palette`, `radius`, `spacing`, `shadow`,
 `font`) — it lags the semantic/component families.
 
+### Code-block tokens
+
+Fenced code is the one component with a published compatibility surface. The
+editor reads Obsidian's `--code-*` names first and falls back to the SAT roles,
+so a vault theme that sets `--code-background`, `--code-normal`,
+`--code-radius`, `--code-border-width`, `--code-border-color`, `--code-size` or
+`--code-white-space` restyles both the live-preview lines and the reading card.
+
+| SAT token                          | Obsidian name          | Default                 | Use |
+| ---------------------------------- | ---------------------- | ----------------------- | --- |
+| `--sat-editor-code-bg`             | `--code-background`    | palette `codeBg`        | Block fill |
+| `--sat-editor-code-fg`             | `--code-normal`        | `text.primary`          | Code text (untagged fences) |
+| `--sat-editor-code-radius`         | `--code-radius`        | `radius.sm` (4px)       | Card and fence corners |
+| `--sat-editor-code-border-width`   | `--code-border-width`  | `0px`                   | Card and line border |
+| `--sat-editor-code-border-color`   | `--code-border-color`  | `layout.border`         | Border ink |
+| `--sat-editor-code-font-size`      | `--code-size`          | `0.875em`               | Code type size |
+| `--sat-editor-code-line-height`    | —                      | `type.leadingNormal`    | Row height |
+| `--sat-editor-code-padding-inline` | —                      | `16px`                  | Live-preview line inset |
+| `--sat-editor-code-card-padding-block` | —                  | `12px`                  | Reading card vertical padding |
+| `--sat-editor-code-card-padding-inline`| —                  | `16px`                  | Reading card horizontal padding |
+| `--sat-editor-code-card-min-height`| —                      | `38px`                  | Reading card floor |
+| `--sat-editor-code-card-white-space`| `--code-white-space`  | `pre-wrap`              | Card wrapping |
+| `--sat-editor-code-flair-inset`    | —                      | `6px`                   | Copy chip inset |
+| `--sat-editor-code-flair-padding-block` | —                 | `4px`                   | Copy chip padding |
+| `--sat-editor-code-flair-padding-inline`| —                 | `8px`                   | Copy chip padding |
+| `--sat-editor-code-flair-font-size`| —                      | `type.compact` (12px)   | Copy chip type |
+
+The live editor paints code lines (`packages/editor/src/preview/code-blocks.ts`);
+reading view mounts a `<pre>` card (`code-card-widget.ts`). Both consume the
+same roles, so a theme change lands in both surfaces.
+
 ## Themes
 
 A theme is a **seed**, not a palette. Hue identity is the only thing a theme
