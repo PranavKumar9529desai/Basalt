@@ -38,8 +38,8 @@ pub use query::run_query;
 
 pub use files::{open_note, save_note};
 pub use notes::{
-    autocomplete_tags, create_note, create_untitled_note, get_backlinks,
-    get_tag_counts, rename_note, tag_delete, tag_rename,
+    autocomplete_tags, create_note, create_untitled_note, get_backlinks, get_tag_counts,
+    get_tag_records, rename_note, set_tag_record, tag_delete, tag_rename,
 };
 pub use onboarding::{
     apply_obsidian_import, dismiss_obsidian_import, plan_obsidian_import,

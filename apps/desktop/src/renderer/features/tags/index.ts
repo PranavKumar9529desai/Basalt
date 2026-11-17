@@ -1,2 +1,3 @@
 export { TagsView } from "./components/TagsView";
-export type { TagEntry } from "./types";
+export { TagColorStyles } from "./components/TagColorStyles";
+export type { TagEntry, TagRecord } from "./types";

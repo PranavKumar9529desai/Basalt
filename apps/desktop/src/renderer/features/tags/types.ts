@@ -7,3 +7,12 @@ export interface TagEntry {
   /** Notes carrying this tag or any child; what the pane renders. */
   recursive: number;
 }
+
+/** Persisted per-tag data (`tag_records` in WorkspaceDb). */
+export interface TagRecord {
+  key: string;
+  color?: string | null;
+  display?: string | null;
+  description?: string | null;
+  pinned?: boolean;
+}

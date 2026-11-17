@@ -24,7 +24,7 @@ await api.call("frame_probe", { surface: "app", action: "press:dock:open-tags", 
 await sleep(350);
 
 const rows = await api.cdp.evaluate<number>(
-  `document.querySelectorAll('[role="treeitem"]').length`,
+  `document.querySelectorAll('[role="treeitem"][data-tag-key]').length`,
 );
 check("tag rows rendered", rows > 0, `${rows} rows`);
 

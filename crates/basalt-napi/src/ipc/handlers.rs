@@ -348,6 +348,27 @@ pub fn h_get_tag_counts<'a>(
     })
 }
 
+pub fn h_get_tag_records<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = get_tag_records(st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_set_tag_record<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let patch: crate::workspace::TagRecordPatch = args::parse(payload)?;
+        let res = set_tag_record(patch, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
 pub fn h_get_vault_revision<'a>(
     st: State<'a, crate::AppState>,
     _payload: Value,

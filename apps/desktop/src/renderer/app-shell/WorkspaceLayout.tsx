@@ -52,6 +52,7 @@ import { setTaskContext } from "../features/tasks";
 import { RenderProbe } from "../shared/benchmarks/reactProfile";
 import { Ribbon } from "./Ribbon";
 import { SideDock } from "./SideDock";
+import { TagColorStyles } from "../features/tags";
 import { StatusBar } from "./StatusBar";
 import { WindowControls } from "./WindowControls";
 import { Overlays } from "./Overlays";
@@ -320,6 +321,7 @@ export function WorkspaceLayout({
       }
       statusBar={<StatusBar />}
     >
+      <TagColorStyles />
       {mountOverlays && (
         <Overlays
           contextMenu={ws.contextMenu}

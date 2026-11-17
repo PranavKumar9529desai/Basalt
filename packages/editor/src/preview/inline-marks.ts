@@ -328,6 +328,8 @@ export function handleTagsInLine(
     // Must be preceded by whitespace or start of line
     if (match.index > 0 && !/\s/.test(lineText[match.index - 1])) continue;
 
-    collector.addMark(from, to, "cm-live-tag");
+    collector.addMark(from, to, "cm-live-tag", {
+      "data-tag-key": match[0].slice(1).toLowerCase(),
+    });
   }
 }

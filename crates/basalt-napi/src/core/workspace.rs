@@ -7,7 +7,7 @@ use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
 
-const WORKSPACE_DB_VERSION: u64 = 3;
+const WORKSPACE_DB_VERSION: u64 = 4;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
@@ -22,11 +22,16 @@ pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("theme_bundle");
 pub const FILE_MEMENTO_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("file_memento");
+/// Per-tag user data (color, display, description, pin). One row per tag
+/// (ADR-056 §2.7: no sidecar, no whole-map rewrite).
+pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("tag_records");
 mod named;
 mod onboarding_state;
 mod paths;
 mod persistence;
 mod recovery;
+mod tag_records;
 mod theme;
 mod vault_settings;
 
@@ -36,6 +41,7 @@ pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
 pub use vault_settings::VaultSettingsError;
+pub use tag_records::{TagRecord, TagRecordPatch};
 pub use theme::{SnippetMeta, ThemeBundle};
 
 #[derive(Debug, Error)]
@@ -158,6 +164,10 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .open_table(FILE_MEMENTO_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        // v3 → v4 (ADR-110): per-tag records; older databases upgrade in place.
+        write_txn
+            .open_table(TAG_RECORDS_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .commit()

@@ -244,6 +244,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_tag_counts,
     },
     EndpointSpec {
+        name: "get_tag_records",
+        id: 1008,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_tag_records,
+    },
+    EndpointSpec {
         name: "get_task_line",
         id: 33,
         kind: EndpointKind::Query,
@@ -669,6 +676,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_set_snippet_enabled,
+    },
+    EndpointSpec {
+        name: "set_tag_record",
+        id: 1009,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_set_tag_record,
     },
     EndpointSpec {
         name: "set_vault",

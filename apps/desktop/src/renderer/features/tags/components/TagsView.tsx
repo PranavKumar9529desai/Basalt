@@ -8,10 +8,8 @@ import {
   IconFold,
   IconFoldDown,
   IconListTree,
-  IconPencil,
   IconSearch,
   IconTag,
-  IconTrash,
   IconX,
 } from "@tabler/icons-react";
 import type { TagEntry } from "../types";
@@ -21,15 +19,11 @@ import {
   type TagNode,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
+import { useTagRecordsStore } from "../store";
+import { TagRowContextMenu } from "./TagRowContextMenu";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { Input } from "@workspace/ui/components/ui/input";
-import {
-  ContextMenu,
-  ContextMenuTrigger,
-  ContextMenuContent,
-  ContextMenuItem,
-} from "@workspace/ui/components/ui/context-menu";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,6 +52,9 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
     invoke<TagEntry[]>("get_tag_counts"),
   );
   const tags = query.data;
+  const records = useTagRecordsStore((s) => s.records);
+  const setTagColor = useTagRecordsStore((s) => s.setColor);
+  const toggleTagPinned = useTagRecordsStore((s) => s.togglePinned);
   const [filter, setFilter] = useState("");
   const [error, setError] = useState<string | null>(null);
   const shownError = error ?? (query.error ? "Could not load tags." : null);
@@ -153,7 +150,11 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
       return sortOrder === "name-asc" ? order : -order;
     });
   }, [tags, sortOrder]);
-  const roots = useMemo(() => buildTagTree(sortedTags, sortOrder), [sortedTags, sortOrder]);
+  const roots = useMemo(
+    () =>
+      buildTagTree(sortedTags, sortOrder, (key) => records[key]?.pinned === true),
+    [sortedTags, sortOrder, records],
+  );
 
   const q = filter.trim().toLowerCase();
   const visibleRoots = useMemo(() => {
@@ -359,10 +360,18 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                       />
                     </div>
                   ) : (
-                    <ContextMenu>
-                      <ContextMenuTrigger className="w-full block">
+                    <TagRowContextMenu
+                      full={node.full}
+                      canRename={Boolean(node.entry)}
+                      pinned={records[node.full]?.pinned === true}
+                      onRename={() => handleStartRename(node.full)}
+                      onDelete={() => setDeletingTag(node.full)}
+                      onColor={(color) => void setTagColor(node.full, color)}
+                      onTogglePinned={() => void toggleTagPinned(node.full)}
+                    >
                         <div
                           role="treeitem"
+                          data-tag-key={node.full}
                           aria-expanded={collapsible ? !isCollapsed : undefined}
                           tabIndex={0}
                           onClick={() => {
@@ -414,7 +423,10 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                           {/* Parent rows show the plain segment; leaves show
                               #path at root or the leaf segment when nested
                               (Obsidian `.tag-pane-tag-parent` rule). */}
-                          <span className="truncate">
+                          <span
+                            className="truncate"
+                            style={{ color: records[node.full]?.color ?? undefined }}
+                          >
                             {node.children.length > 0
                               ? node.leaf
                               : depth > 0
@@ -425,28 +437,7 @@ export const TagsView: FC<TagsViewProps> = ({ onOpenTag }) => {
                             {node.count}
                           </span>
                         </div>
-                      </ContextMenuTrigger>
-                      <ContextMenuContent className="w-36 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
-                        {node.entry && (
-                          <ContextMenuItem
-                            onClick={() => handleStartRename(node.full)}
-                            className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
-                          >
-                            <IconPencil size={13} />
-                            <span>Rename Tag</span>
-                          </ContextMenuItem>
-                        )}
-                        {node.entry && (
-                          <ContextMenuItem
-                            onClick={() => setDeletingTag(node.full)}
-                            className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)] focus:text-[var(--sat-state-danger)]"
-                          >
-                            <IconTrash size={13} />
-                            <span>Delete Tag</span>
-                          </ContextMenuItem>
-                        )}
-                      </ContextMenuContent>
-                    </ContextMenu>
+                    </TagRowContextMenu>
                   )}
                 </div>
               );

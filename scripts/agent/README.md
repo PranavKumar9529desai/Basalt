@@ -72,6 +72,8 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 rendered rows instead of the error state (`--query "tag:mainframe/jcl"`).
 `scenarios/tags-pane-shot.ts` opens the Tags dock view, asserts its rows, and
 captures the window; the view stays open afterwards.
+`scenarios/tag-color-shot.ts` sets a tag color through the row menu, asserts the
+injected stylesheet rule, captures, and clears it again.
 
 
 ## Tools
