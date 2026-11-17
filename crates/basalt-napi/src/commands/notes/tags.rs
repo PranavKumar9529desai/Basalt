@@ -8,32 +8,27 @@ use crate::app_state::AppState;
 use crate::commands::common::{index_upsert_on, register_self_writes_on};
 use crate::error::{AppError, AppResult};
 
-/// Return all tags in the vault that start with `prefix`.
+/// Tags starting with `prefix`, most-used first — feeds editor and property
+/// autocomplete. Keys are canonical (lowercase); display casing is a tag
+/// record concern (ADR-110).
 pub fn autocomplete_tags(prefix: String, state: State<AppState>) -> AppResult<Vec<String>> {
     let session = state.session()?;
     let vault = session.vault.read();
-
-    let prefix_lower = prefix.to_lowercase();
-    let mut out: Vec<String> = vault
-        .all_tags()
-        .into_iter()
-        .filter(|tag| tag.to_lowercase().starts_with(&prefix_lower))
-        .collect();
-
-    out.sort();
-    Ok(out)
+    Ok(vault.tag_suggestions(&prefix, 100))
 }
 
 #[derive(Serialize)]
 pub struct TagCount {
-    /// Tag name as written in notes (no leading `#`).
+    /// Canonical tag key (no leading `#`).
     pub tag: String,
-    /// Number of notes carrying this tag.
+    /// Notes carrying exactly this tag.
     pub count: u64,
+    /// Notes carrying this tag or any child — what the pane tree shows.
+    pub recursive: u64,
 }
 
-/// Every tag in the vault with its note count, sorted by count descending
-/// then name — feeds the Tags pane.
+/// Every tag in the vault with its direct and subtree note counts, sorted by
+/// subtree count descending then name — feeds the Tags pane.
 pub fn get_tag_counts(state: State<AppState>) -> AppResult<Vec<TagCount>> {
     let session = state.session()?;
     let vault = session.vault.read();
@@ -41,7 +36,11 @@ pub fn get_tag_counts(state: State<AppState>) -> AppResult<Vec<TagCount>> {
     Ok(vault
         .tag_counts()
         .into_iter()
-        .map(|(tag, count)| TagCount { tag, count })
+        .map(|(tag, count, recursive)| TagCount {
+            tag,
+            count,
+            recursive,
+        })
         .collect())
 }
 

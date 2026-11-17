@@ -6,7 +6,7 @@ use basalt_graph::StringArena;
 use basalt_parser::extract_metadata_with_frontmatter;
 use basalt_types::{
     decode_frontmatter_pairs, encode_typed_pairs, validate_blob, FileMetadata, FrontmatterBlob,
-    FrontmatterPool, TypedValue,
+    FrontmatterPool, TagKey, TypedValue,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -55,6 +55,10 @@ pub struct Vault {
     metadata: HashMap<NodeId, FileMetadata>,
     #[serde(default)]
     timestamps: HashMap<NodeId, (Option<u64>, Option<u64>)>,
+    /// Derived from `metadata` on every add/remove; never serialized so it
+    /// cannot disagree with the notes after a restore.
+    #[serde(skip)]
+    tag_index: crate::tag_index::TagIndex,
 }
 
 impl Vault {
@@ -69,6 +73,7 @@ impl Vault {
             structure_revision: 0,
             link_revision: 0,
             journal: crate::journal::ChangeJournal::default(),
+            tag_index: crate::tag_index::TagIndex::default(),
         }
     }
 
@@ -102,14 +107,12 @@ impl Vault {
     /// Record an attachment add/update and its invalidation family.
     pub fn upsert_asset(&mut self, info: basalt_types::AssetInfo) {
         self.asset_index.upsert(info);
-        self.journal
-            .record(crate::journal::FamilyMask::ASSETS, "");
+        self.journal.record(crate::journal::FamilyMask::ASSETS, "");
     }
 
     pub fn remove_asset(&mut self, path: &str) {
         self.asset_index.remove(path);
-        self.journal
-            .record(crate::journal::FamilyMask::ASSETS, "");
+        self.journal.record(crate::journal::FamilyMask::ASSETS, "");
     }
     pub fn add_note_metadata(&mut self, path: &str, meta: FileMetadata) {
         debug_assert!(meta.frontmatter.as_ref().is_none_or(|blob| validate_blob(
@@ -126,8 +129,14 @@ impl Vault {
             old.links != meta.links || old.embeds != meta.embeds || old.tags != meta.tags
         });
         let structure_changed = previous.is_none_or(|old| old.leaf_kind != meta.leaf_kind);
+        let previous_tags = previous
+            .map(|old| crate::tag_index::tag_keys(&old.tags))
+            .unwrap_or_default();
+        let tags = crate::tag_index::tag_keys(&meta.tags);
         let id = self.graph.add_note(path, &meta, &mut self.arena);
         self.metadata.insert(id, meta);
+        self.tag_index.remove_note(&previous_tags, id);
+        self.tag_index.add_note(&tags, id);
         if links_changed || !existed {
             self.link_revision = self.link_revision.wrapping_add(1);
             self.journal.record(crate::journal::FamilyMask::TAGS, path);
@@ -152,8 +161,7 @@ impl Vault {
             .filter_map(|(&id, meta)| self.arena.get_string(id).map(|path| (path.as_str(), meta)))
             .collect();
         self.asset_index.rebuild_relationships(&notes);
-        self.journal
-            .record(crate::journal::FamilyMask::ASSETS, "");
+        self.journal.record(crate::journal::FamilyMask::ASSETS, "");
     }
 
     pub fn add_note(&mut self, path: &str, content: &str) {
@@ -179,11 +187,22 @@ impl Vault {
     }
     pub fn remove_note(&mut self, path: &str) {
         self.asset_index.remove_note_references(path);
-        if let Some(id) = self.arena.get_id(path) {
-            self.metadata.remove(&id);
-            self.timestamps.remove(&id);
+        let removed = self.arena.get_id(path).map(|id| {
+            let tags = self
+                .metadata
+                .get(&id)
+                .map(|meta| crate::tag_index::tag_keys(&meta.tags))
+                .unwrap_or_default();
+            (id, tags)
+        });
+        if let Some((id, _)) = &removed {
+            self.metadata.remove(id);
+            self.timestamps.remove(id);
         }
         self.graph.remove_note(path, &mut self.arena);
+        if let Some((id, tags)) = removed {
+            self.tag_index.remove_note(&tags, id);
+        }
         self.structure_revision = self.structure_revision.wrapping_add(1);
         self.link_revision = self.link_revision.wrapping_add(1);
         self.journal.record(crate::journal::FamilyMask::TREE, path);
@@ -290,31 +309,45 @@ impl Vault {
     }
 
     pub fn all_tags(&self) -> Vec<String> {
-        let mut tags: Vec<String> = self
-            .metadata
-            .values()
-            .flat_map(|meta| meta.tags.iter().map(|s| s.to_string()))
-            .collect();
-        tags.sort();
-        tags.dedup();
-        tags
+        self.tag_index
+            .counts()
+            .map(|(key, _, _)| key.to_string())
+            .collect()
     }
 
-    /// Every tag with the number of notes carrying it, sorted by count
-    /// descending then name — feeds the Tags pane.
-    pub fn tag_counts(&self) -> Vec<(String, u64)> {
-        let mut counts: HashMap<&str, u64> = HashMap::new();
-        for meta in self.metadata.values() {
-            for tag in &meta.tags {
-                *counts.entry(tag.as_str()).or_insert(0) += 1;
-            }
-        }
-        let mut out: Vec<(String, u64)> = counts
-            .into_iter()
-            .map(|(tag, count)| (tag.to_string(), count))
+    /// Every canonical tag with its direct and subtree note counts, most-used
+    /// first (`recursive`), then by key — feeds the Tags pane.
+    pub fn tag_counts(&self) -> Vec<(String, u64, u64)> {
+        let mut out: Vec<(String, u64, u64)> = self
+            .tag_index
+            .counts()
+            .map(|(key, direct, recursive)| (key.to_string(), direct, recursive))
             .collect();
-        out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
         out
+    }
+
+    /// Canonical keys starting with `prefix`, most-used first — autocomplete.
+    pub fn tag_suggestions(&self, prefix: &str, limit: usize) -> Vec<String> {
+        let canonical = prefix.trim().to_lowercase();
+        self.tag_index
+            .prefix(&canonical, limit)
+            .into_iter()
+            .map(|(key, _)| key.to_string())
+            .collect()
+    }
+
+    /// Note paths carrying exactly `key` (no children), for rename and the
+    /// tag browser. Unknown or invalid keys yield an empty list.
+    pub fn tag_notes(&self, key: &str) -> Vec<String> {
+        let Ok(key) = TagKey::parse(key) else {
+            return Vec::new();
+        };
+        self.tag_index
+            .notes(key.as_str())
+            .iter()
+            .filter_map(|id| self.arena.get_string(*id).cloned())
+            .collect()
     }
 
     pub fn metadata(&self, path: &str) -> Option<&FileMetadata> {
@@ -475,6 +508,47 @@ mod tests {
                 "unused.md"
             ],
             "usage (backlink count) desc, then name asc"
+        );
+    }
+
+    #[test]
+    fn tag_index_tracks_children_and_prunes_on_remove() {
+        let mut vault = Vault::new();
+        vault.add_note(
+            "a.md",
+            "---\ntags: [mainframe, mainframe/test]\n---\n#topic\n",
+        );
+        vault.add_note("b.md", "---\ntags: [mainframe/test/ascii]\n---\nbody\n");
+
+        fn count(vault: &Vault, key: &str) -> Option<(u64, u64)> {
+            vault
+                .tag_counts()
+                .into_iter()
+                .find(|(tag, _, _)| tag == key)
+                .map(|(_, direct, recursive)| (direct, recursive))
+        }
+        assert_eq!(
+            count(&vault, "mainframe"),
+            Some((1, 2)),
+            "parent counts the child note"
+        );
+        assert_eq!(count(&vault, "mainframe/test"), Some((1, 2)));
+        assert_eq!(count(&vault, "mainframe/test/ascii"), Some((1, 1)));
+        assert_eq!(vault.tag_notes("mainframe"), vec!["a.md".to_string()]);
+        assert_eq!(
+            vault.tag_suggestions("mainframe/t", 10),
+            vec![
+                "mainframe/test".to_string(),
+                "mainframe/test/ascii".to_string()
+            ]
+        );
+
+        vault.remove_note("b.md");
+        assert_eq!(count(&vault, "mainframe"), Some((1, 1)));
+        assert_eq!(
+            count(&vault, "mainframe/test/ascii"),
+            None,
+            "pruned with its last holder"
         );
     }
 

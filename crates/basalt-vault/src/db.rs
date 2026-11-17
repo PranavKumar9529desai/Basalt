@@ -620,8 +620,8 @@ mod tests {
         let mut restored = crate::Vault::new();
         db.populate_vault(&mut restored).expect("hydrate vault");
         assert_eq!(restored.backlink_sources("note2.md"), vec!["note1.md"]);
-        assert!(restored.tag_counts().iter().any(|(t, _)| t == "tag1"));
-        assert!(restored.tag_counts().iter().any(|(t, _)| t == "tag2"));
+        assert!(restored.tag_counts().iter().any(|(t, _, _)| t == "tag1"));
+        assert!(restored.tag_counts().iter().any(|(t, _, _)| t == "tag2"));
         // Remove note1 from in-memory vault and re-persist: note1 must be pruned from db
         vault.remove_note("note1.md");
         db.persist_vault(&vault, dir.path())

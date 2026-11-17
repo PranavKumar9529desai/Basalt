@@ -1,0 +1,174 @@
+//! Derived tag tree: canonical counts per key and the exact-tag → note map.
+//!
+//! Rebuilt from `FileMetadata` on every add/remove, never persisted: the note
+//! metadata is the authority, so the index cannot drift from it. `direct`
+//! counts notes carrying exactly that key; `recursive` adds every child.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound;
+
+use basalt_graph::NodeId;
+use basalt_types::{CompactString, StringList, TagKey};
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TagIndex {
+    nodes: BTreeMap<CompactString, TagNode>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct TagNode {
+    direct: u64,
+    recursive: u64,
+    notes: Vec<NodeId>,
+}
+
+impl TagIndex {
+    fn node_mut(&mut self, key: &str) -> &mut TagNode {
+        self.nodes.entry(CompactString::from(key)).or_default()
+    }
+
+    /// Add one note's full tag set. A note carrying both `a` and `a/b` counts
+    /// once for `a`'s subtree, so `recursive` is a note count, not a path count.
+    pub fn add_note(&mut self, keys: &[TagKey], note: NodeId) {
+        for key in keys {
+            let node = self.node_mut(key.as_str());
+            node.direct += 1;
+            if !node.notes.contains(&note) {
+                node.notes.push(note);
+            }
+        }
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for key in keys {
+            for path in key.ancestors().chain(std::iter::once(key.as_str())) {
+                if seen.insert(path) {
+                    self.node_mut(path).recursive += 1;
+                }
+            }
+        }
+    }
+
+    /// Remove one note's full tag set, pruning branches nothing else holds.
+    pub fn remove_note(&mut self, keys: &[TagKey], note: NodeId) {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for key in keys {
+            for path in key.ancestors().chain(std::iter::once(key.as_str())) {
+                if !seen.insert(path) {
+                    continue;
+                }
+                let leaf = keys.iter().any(|key| key.as_str() == path);
+                self.release(path, note, leaf);
+            }
+        }
+    }
+
+    fn release(&mut self, key: &str, note: NodeId, leaf: bool) {
+        let Some(node) = self.nodes.get_mut(key) else {
+            return;
+        };
+        node.recursive = node.recursive.saturating_sub(1);
+        if leaf {
+            node.direct = node.direct.saturating_sub(1);
+            node.notes.retain(|id| *id != note);
+        }
+        let empty = node.recursive == 0;
+        if empty {
+            self.nodes.remove(key);
+        }
+    }
+
+    pub fn counts(&self) -> impl Iterator<Item = (&str, u64, u64)> + '_ {
+        self.nodes
+            .iter()
+            .map(|(key, node)| (key.as_str(), node.direct, node.recursive))
+    }
+
+    pub fn notes(&self, key: &str) -> &[NodeId] {
+        self.nodes
+            .get(key)
+            .map_or(&[], |node| node.notes.as_slice())
+    }
+
+    /// Keys starting with `prefix`, most-used first, then alphabetical.
+    pub fn prefix(&self, prefix: &str, limit: usize) -> Vec<(&str, u64)> {
+        let mut hits: Vec<(&str, u64)> = self
+            .nodes
+            .range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
+            .take_while(|(key, _)| key.starts_with(prefix))
+            .map(|(key, node)| (key.as_str(), node.recursive))
+            .collect();
+        hits.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        hits.truncate(limit);
+        hits
+    }
+}
+
+/// Parse the tag list a note carries into canonical keys, skipping tokens the
+/// identity layer rejects (the scanner already filters most of them).
+pub(crate) fn tag_keys(tags: &StringList) -> Vec<TagKey> {
+    tags.iter()
+        .filter_map(|tag| TagKey::parse(tag.as_str()).ok())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(raw: &str) -> TagKey {
+        TagKey::parse(raw).expect("valid tag")
+    }
+
+    #[test]
+    fn ancestors_count_recursively_and_leaves_count_directly() {
+        let mut index = TagIndex::default();
+        index.add_note(&[key("a/b/c")], NodeId(1));
+        let counts: Vec<(&str, u64, u64)> = index.counts().collect();
+        assert_eq!(counts, vec![("a", 0, 1), ("a/b", 0, 1), ("a/b/c", 1, 1)]);
+    }
+
+    #[test]
+    fn removing_the_last_holder_prunes_the_branch() {
+        let mut index = TagIndex::default();
+        index.add_note(&[key("a/b")], NodeId(1));
+        index.add_note(&[key("a/b")], NodeId(2));
+        assert_eq!(index.notes("a/b").len(), 2);
+
+        index.remove_note(&[key("a/b")], NodeId(1));
+        assert_eq!(index.notes("a/b"), &[NodeId(2)]);
+        assert_eq!(
+            index.counts().collect::<Vec<_>>(),
+            vec![("a", 0, 1), ("a/b", 1, 1)]
+        );
+
+        index.remove_note(&[key("a/b")], NodeId(2));
+        assert_eq!(index.counts().count(), 0, "empty nodes are pruned");
+    }
+
+    #[test]
+    fn prefix_prefers_the_most_used_key() {
+        let mut index = TagIndex::default();
+        index.add_note(&[key("mainframe/test")], NodeId(1));
+        index.add_note(&[key("mainframe")], NodeId(2));
+        index.add_note(&[key("mainframe")], NodeId(3));
+        assert_eq!(
+            index.prefix("mainframe", 10),
+            vec![("mainframe", 3), ("mainframe/test", 1)]
+        );
+        assert!(index.prefix("nope", 10).is_empty());
+    }
+
+    #[test]
+    fn tag_keys_skips_tokens_that_are_not_tags() {
+        let tags: StringList = vec![
+            CompactString::from("Project"),
+            CompactString::from("fff"),
+            CompactString::from("a/b"),
+        ]
+        .into();
+        let keys: Vec<String> = tag_keys(&tags)
+            .iter()
+            .map(|key| key.as_str().to_string())
+            .collect();
+        assert_eq!(keys, vec!["project", "a/b"]);
+    }
+}

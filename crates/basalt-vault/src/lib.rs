@@ -8,6 +8,7 @@ pub mod linter;
 pub use leaf::classify_document;
 pub mod links;
 pub mod snapshot;
+mod tag_index;
 pub mod tree;
 pub mod vault;
 pub mod watcher;

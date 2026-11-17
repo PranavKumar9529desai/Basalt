@@ -39,7 +39,8 @@ crate.
 - **`Vault`** — `new`, `add_note(path, content)`, `add_note_metadata`,
   `remove_note`, `notes()` (zero-copy `(NodeId, path, metadata)` iterator),
   `note_path(id)`, `note_paths()`, `paths_under(prefix)`, `note_count`,
-  `metadata(path)`, `all_tags`, `tag_counts`, `link_suggestions(prefix)`,
+  `metadata(path)`, `all_tags`, `tag_counts` (direct + subtree),
+  `tag_suggestions(prefix, limit)`, `tag_notes(key)`, `link_suggestions(prefix)`,
   `prune_orphan_tags`. The arena + graph fields are `pub(crate)` — consumers go
   through the accessors so the graph representation can evolve.
 - **`indexer`** — `prepare_note_batch(&[path]) -> Vec<PreparedNote>` (parallel
