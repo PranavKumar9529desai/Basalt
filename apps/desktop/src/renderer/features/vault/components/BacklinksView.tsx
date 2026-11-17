@@ -1,18 +1,23 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState, type CSSProperties, type FC } from "react";
-import type { BacklinkEntry, BacklinkMention } from "../types";
-import { LinkIcon } from "@workspace/ui/components/icons";
-import { Badge } from "@workspace/ui/components/ui/badge";
+import { IconSearch } from "@tabler/icons-react";
+import { useMemo, useRef, useState, type FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
-import { Separator } from "@workspace/ui/components/ui/separator";
+import type { BacklinkEntry, BacklinkMention } from "../types";
+import {
+  buildBacklinksRows,
+  unlinkedMentionCount,
+  type BacklinksRow,
+} from "../lib/backlinkRows";
+import {
+  BacklinkHintRow,
+  BacklinkMentionRow,
+  BacklinkNoteRow,
+  BacklinkSectionRow,
+  BacklinkUnlinkedRow,
+} from "./BacklinksRow";
 
-const SECTION_TITLE_STYLE: CSSProperties = {
-  fontSize: "var(--sat-type-label)",
-  fontWeight: 600,
-  letterSpacing: "0.05em",
-  textTransform: "uppercase",
-};
+const ROW_HEIGHT = 26;
 
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
@@ -25,11 +30,9 @@ interface BacklinksViewProps {
 }
 
 /**
- * Right-dock backlinks panel. Mirrors Obsidian's shape: one row per
- * backlinking note, with each mention's excerpt below it. Entries that link
- * only via frontmatter (graph edges with no prose mentions) render a muted
- * hint instead of excerpts. List is virtualized; mentions per entry are
- * capped at 5 by the Rust side, so they render flat.
+ * Right-dock backlinks panel: linked notes with their mention lines, then
+ * unlinked mentions with a link action. One virtualized scroll owns both
+ * sections; each section folds from its header.
  */
 export const BacklinksView: FC<BacklinksViewProps> = ({
   backlinks,
@@ -40,288 +43,216 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   onLinkMention,
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
-  const unlinkedParentRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState("");
-  const [linking, setLinking] = useState(false);
+  const [linkedCollapsed, setLinkedCollapsed] = useState(false);
+  const [fallbackUnlinkedExpanded, setFallbackUnlinkedExpanded] = useState(
+    unlinkedExpanded,
+  );
+  const [linkingKeys, setLinkingKeys] = useState<Set<string>>(new Set());
   const [linkError, setLinkError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    return q
-      ? backlinks.filter((e) => e.name.toLowerCase().includes(q))
-      : backlinks;
-  }, [backlinks, filter]);
+  const unlinkedOpen = onToggleUnlinked
+    ? unlinkedExpanded
+    : fallbackUnlinkedExpanded;
+  const toggleUnlinked = () => {
+    if (onToggleUnlinked) onToggleUnlinked();
+    else setFallbackUnlinkedExpanded((open) => !open);
+  };
 
-  const filteredUnlinked = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    return q
-      ? unlinkedMentions.filter(
-          (entry) =>
-            entry.name.toLowerCase().includes(q) ||
-            entry.mentions.some((mention) =>
-              mention.excerpt.toLowerCase().includes(q),
-            ),
-        )
-      : unlinkedMentions;
-  }, [unlinkedMentions, filter]);
-
-  const unlinkedRows = useMemo(
+  const rows = useMemo(
     () =>
-      filteredUnlinked.flatMap((entry) =>
-        entry.mentions.map((mention) => ({ entry, mention })),
-      ),
-    [filteredUnlinked],
+      buildBacklinksRows({
+        backlinks,
+        unlinkedMentions,
+        filter,
+        linkedCollapsed,
+        unlinkedCollapsed: !unlinkedOpen,
+      }),
+    [backlinks, unlinkedMentions, filter, linkedCollapsed, unlinkedOpen],
   );
 
-  // An entry's height: heading (~28px) + one ~24px row per mention + padding.
-  const estimateSize = (index: number) =>
-    28 + Math.max(1, filtered[index].mentions.length) * 24 + 6;
-
   const rowVirtualizer = useVirtualizer({
-    count: filtered.length,
+    count: rows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize,
-    overscan: 6,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 12,
     paddingStart: 4,
-    paddingEnd: 4,
+    paddingEnd: 32,
   });
-  const unlinkedVirtualizer = useVirtualizer({
-    count: unlinkedRows.length,
-    getScrollElement: () => unlinkedParentRef.current,
-    estimateSize: () => 48,
-    overscan: 6,
-  });
+
+  const hasAnyMentions =
+    backlinks.length > 0 || unlinkedMentions.length > 0;
+  const unlinkedTotal = unlinkedMentionCount(unlinkedMentions);
+  const showUnlinkedCount = unlinkedOpen || unlinkedTotal > 0;
 
   async function handleLinkMention(
-    path: string,
+    entry: BacklinkEntry,
     mention: BacklinkMention,
   ): Promise<void> {
+    const key = `${entry.path}:${mention.line}`;
     setLinkError(null);
-    setLinking(true);
+    setLinkingKeys((keys) => new Set(keys).add(key));
     try {
-      if (!(await onLinkMention(path, mention))) {
-        setLinkError(
-          "Mention changed or editor unavailable. Reopen and retry.",
-        );
+      if (!(await onLinkMention(entry.path, mention))) {
+        setLinkError("Mention changed or editor unavailable. Reopen and retry.");
       }
     } catch (error) {
       setLinkError(String(error));
     } finally {
-      setLinking(false);
+      setLinkingKeys((keys) => {
+        const next = new Set(keys);
+        next.delete(key);
+        return next;
+      });
     }
   }
-  return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-1.5 shrink-0">
-        <div className="flex items-center gap-2">
-          <LinkIcon
-            size={13}
-            className="text-[var(--sat-text-muted)] shrink-0"
+
+  const renderRow = (row: BacklinksRow) => {
+    switch (row.kind) {
+      case "section":
+        return (
+          <BacklinkSectionRow
+            row={row}
+            onToggle={() => {
+              if (row.id === "linked") setLinkedCollapsed((collapsed) => !collapsed);
+              else toggleUnlinked();
+            }}
           />
-          <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)] uppercase tracking-wide">
-            Backlinks
+        );
+      case "note":
+        return (
+          <BacklinkNoteRow
+            row={row}
+            onOpen={() => onOpenNote(row.entry.path)}
+          />
+        );
+      case "mention":
+        return (
+          <BacklinkMentionRow
+            row={row}
+            onOpen={() => onOpenNote(row.entry.path, row.mention.line)}
+          />
+        );
+      case "hint":
+        return <BacklinkHintRow />;
+      case "empty":
+        return (
+          <p className="flex h-full items-center pl-5 sat-type-label text-[var(--sat-text-muted)]">
+            {row.message}
+          </p>
+        );
+      case "unlinked": {
+        const key = `${row.entry.path}:${row.mention.line}`;
+        return (
+          <BacklinkUnlinkedRow
+            row={row}
+            linking={linkingKeys.has(key)}
+            onOpen={() => onOpenNote(row.entry.path, row.mention.line)}
+            onLink={() => void handleLinkMention(row.entry, row.mention)}
+          />
+        );
+      }
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--sat-surface-2)]">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] px-2">
+        <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
+          Backlinks
+        </span>
+        {hasAnyMentions && (
+          <span className="ml-auto sat-type-label tabular-nums text-[var(--sat-text-muted)]">
+            {backlinks.length} linked
+            {showUnlinkedCount && (
+              <>
+                <span className="px-1 text-[var(--sat-text-faint)]">·</span>
+                {unlinkedTotal} unlinked
+              </>
+            )}
           </span>
-        </div>
-        {(backlinks.length > 0 || unlinkedMentions.length > 0) && (
-          <Badge
-            variant="outline"
-            className="px-1.5 sat-type-label font-normal text-[var(--sat-text-muted)] tabular-nums border-[var(--sat-layout-border)]"
-          >
-            {backlinks.length + unlinkedMentions.length}
-          </Badge>
         )}
       </div>
 
-      {(backlinks.length > 1 || unlinkedMentions.length > 1) && (
-        <div className="px-2 pb-1.5 shrink-0">
-          <Input
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder="Filter mentions…"
-            aria-label="Filter backlinks"
-            className="h-7 w-full rounded bg-[var(--sat-surface-1)] px-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] border border-[var(--sat-layout-border)] focus:outline-hidden focus:border-[var(--sat-accent-primary)]"
-          />
+      {hasAnyMentions && (
+        <div className="shrink-0 px-2 py-1.5">
+          <div className="relative flex items-center">
+            <IconSearch
+              size={12}
+              className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
+            />
+            <Input
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              placeholder="Filter mentions…"
+              aria-label="Filter backlinks"
+              className="h-7 w-full rounded-[var(--sat-radius-sm)] border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] py-0 pl-6 pr-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)] focus:outline-hidden"
+            />
+          </div>
         </div>
       )}
-      <Separator className="bg-[var(--sat-layout-border)]" />
-      <p
-        className="px-3 py-1 shrink-0 text-[var(--sat-text-muted)]"
-        style={SECTION_TITLE_STYLE}
-      >
-        Linked Mentions
-      </p>
 
-      {/* List */}
-      <div
-        ref={parentRef}
-        className="min-h-0 flex-1 overflow-auto px-1 py-1"
-        data-testid="backlinks-list"
-      >
-        {backlinks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-8 px-4">
-            <LinkIcon size={24} className="text-[var(--sat-text-muted)]" />
-            <p className="sat-type-compact text-[var(--sat-text-muted)] text-center">
-              No notes link here yet.
-            </p>
-          </div>
-        ) : filtered.length === 0 ? (
-          <p className="px-4 py-3 sat-type-compact text-[var(--sat-text-muted)]">
-            No matches for “{filter}”.
-          </p>
-        ) : (
-          <div
-            style={{
-              height: rowVirtualizer.getTotalSize(),
-              position: "relative",
-            }}
-          >
-            {rowVirtualizer.getVirtualItems().map((vItem) => {
-              const entry = filtered[vItem.index];
-              return (
-                <div
-                  key={entry.path}
-                  style={{
-                    position: "absolute",
-                    top: 0,
-                    left: 0,
-                    width: "100%",
-                    transform: `translateY(${vItem.start}px)`,
-                  }}
-                >
-                  <div className="px-1.5 pb-1">
-                    {/* Note heading — opens the note itself */}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      title={entry.path}
-                      onClick={() => onOpenNote(entry.path)}
-                      className="group flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] h-7"
-                    >
-                      <span className="truncate flex-1 text-left">
-                        {entry.name}
-                      </span>
-                      <span className="sat-type-label font-normal text-[var(--sat-text-muted)] tabular-nums shrink-0">
-                        {entry.mentions.length}
-                      </span>
-                    </Button>
-
-                    {entry.mentions.length === 0 ? (
-                      <p className="border-l border-[var(--sat-layout-border)] ml-3 pl-2 py-0.5 sat-type-label italic text-[var(--sat-text-muted)] leading-5">
-                        Linked in frontmatter
-                      </p>
-                    ) : (
-                      <ul className="border-l border-[var(--sat-layout-border)] ml-3 pl-2 my-0.5 space-y-0.5">
-                        {entry.mentions.map((m) => (
-                          <li key={m.line}>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="xs"
-                              title={`Line ${m.line}`}
-                              onClick={() =>
-                                onOpenNote(entry.path, m.line)
-                              }
-                              className="w-full justify-start text-left sat-type-compact font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-6 leading-normal truncate"
-                            >
-                              <span className="truncate">
-                                {m.excerpt}
-                              </span>
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      <Separator className="bg-[var(--sat-layout-border)]" />
-      <Button
-        type="button"
-        variant="sat-ghost"
-        size="sm"
-        onClick={onToggleUnlinked}
-        className="flex w-full items-center justify-between px-3 py-1 h-7 text-left sat-type-label font-semibold text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] transition-colors select-none rounded-none"
-        style={SECTION_TITLE_STYLE}
-      >
-        <span>Unlinked Mentions</span>
-        {onToggleUnlinked && (
-          <span className="sat-type-micro font-normal lowercase opacity-70">
-            {unlinkedExpanded ? "collapse" : "expand"}
-          </span>
-        )}
-      </Button>
       {linkError && (
         <p
           role="alert"
-          className="px-3 py-1 sat-type-compact text-[var(--sat-state-danger)]"
+          className="shrink-0 px-3 pb-1 sat-type-label text-[var(--sat-state-danger)]"
         >
           {linkError}
         </p>
       )}
-      {unlinkedExpanded && (
+
+      {rows.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-8 text-center">
+          <p className="sat-type-compact text-[var(--sat-text-muted)]">
+            No matches for “{filter}”.
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setFilter("")}
+          >
+            Clear filter
+          </Button>
+        </div>
+      ) : (
         <div
-          ref={unlinkedParentRef}
-          className="min-h-0 flex-1 overflow-auto px-1 py-1"
-          data-testid="unlinked-mentions-list"
+          ref={parentRef}
+          className="min-h-0 flex-1 overflow-auto px-1 pb-2"
+          data-testid="backlinks-list"
         >
-          {unlinkedRows.length === 0 ? (
-            <p className="px-3 py-3 sat-type-compact text-[var(--sat-text-muted)]">
-              No unlinked mentions.
-            </p>
-          ) : (
-            <div
-              style={{
-                height: unlinkedVirtualizer.getTotalSize(),
-                position: "relative",
-              }}
-            >
-              {unlinkedVirtualizer.getVirtualItems().map((vItem) => {
-                const { entry, mention } = unlinkedRows[vItem.index];
-                return (
-                  <div
-                    key={`${entry.path}:${mention.line}`}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      height: vItem.size,
-                      transform: `translateY(${vItem.start}px)`,
-                    }}
-                    className="flex items-center gap-1 px-1.5"
-                  >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      title={`${entry.name} · Line ${mention.line}`}
-                      onClick={() => onOpenNote(entry.path, mention.line)}
-                      className="min-w-0 flex-1 justify-start text-left sat-type-compact font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] rounded px-1.5 py-0.5 h-7 leading-normal"
-                    >
-                      <span className="truncate">{mention.excerpt}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={!mention.matchText || linking}
-                      aria-label={`Link mention in ${entry.name}`}
-                      onClick={() => void handleLinkMention(entry.path, mention)}
-                      className="h-7 shrink-0 px-2 sat-type-compact text-[var(--sat-accent-primary)]"
-                    >
-                      Link
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <div
+            className="relative w-full"
+            style={{ height: rowVirtualizer.getTotalSize() }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const row = rows[virtualRow.index];
+              return (
+                <div
+                  key={
+                    row.kind === "section"
+                      ? `section:${row.id}`
+                      : row.kind === "note"
+                        ? `note:${row.entry.path}`
+                        : row.kind === "hint"
+                          ? `hint:${row.entry.path}`
+                          : row.kind === "empty"
+                            ? "empty:linked"
+                            : `${row.kind}:${row.entry.path}:${row.mention.line}`
+                  }
+                  className="absolute w-full"
+                  style={{
+                    top: 0,
+                    left: 0,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    height: ROW_HEIGHT,
+                  }}
+                >
+                  {renderRow(row)}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
