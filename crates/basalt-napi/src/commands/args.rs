@@ -100,6 +100,16 @@ pub struct TagDeleteArgs {
     pub tag: String,
 }
 
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
+pub struct TagNotesArgs {
+    pub tag: String,
+    /// Group rows browse the tag and its children; leaf rows browse exactly.
+    #[serde(default)]
+    pub include_descendants: bool,
+}
+
 #[cfg(test)]
 mod export_bindings {
     use super::*;
@@ -117,6 +127,7 @@ mod export_bindings {
         ToggleTaskArgs::export().unwrap();
         TagRenameArgs::export().unwrap();
         TagDeleteArgs::export().unwrap();
+        TagNotesArgs::export().unwrap();
     }
 }
 
