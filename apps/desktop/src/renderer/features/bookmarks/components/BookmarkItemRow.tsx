@@ -15,13 +15,14 @@ import {
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
 import { useCallback, useState } from "react";
+import type { LeafMode } from "@workspace/utils";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
 import { BookmarkIcon } from "./BookmarkIcon";
 
 interface BookmarkItemRowProps {
   item: BookmarkItem;
-  onOpen: (item: BookmarkItem, options?: { split?: boolean }) => void;
+  onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
 }
 
 export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
@@ -110,7 +111,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           <span>Open</span>
         </ContextMenuItem>
         <ContextMenuItem
-          onClick={() => onOpen(item, { split: true })}
+          onClick={() => onOpen(item, { mode: "split" })}
           className="flex items-center gap-2 sat-type-compact"
         >
           <IconArrowRight size={13} />

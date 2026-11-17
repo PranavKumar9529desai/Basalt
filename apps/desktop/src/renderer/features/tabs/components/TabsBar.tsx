@@ -20,7 +20,6 @@ export interface TabsBarProps {
   paneId?: PaneId;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
-  onPinToggle: (tabId: string) => void;
   onTabPointerDown?: (tabId: string) => void;
   /** Extra content rendered at the far left of the tab bar (e.g. platform traffic light spacer). */
   leftSlot?: ReactNode;
@@ -40,7 +39,6 @@ export function TabsBar({
   paneId,
   onSelectTab,
   onCloseTab,
-  onPinToggle,
   onTabPointerDown: onTabPointerDownProp,
   leftSlot,
   rightSlot,
@@ -101,7 +99,6 @@ export function TabsBar({
           menuIcon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
           isDirty: tab.isDirty,
           isPinned: tab.isPinned,
-          isPreview: tab.isPreview,
           canClose: true,
           dropEdge:
             hoverTarget?.kind === "tab" &&
@@ -127,10 +124,6 @@ export function TabsBar({
   const onClose = useCallback(
     (tabId: string) => onCloseTab(tabId),
     [onCloseTab],
-  );
-  const onPin = useCallback(
-    (tabId: string) => onPinToggle(tabId),
-    [onPinToggle],
   );
   const onTabDragStart = useCallback(
     (tabId: string, event: DragEvent<HTMLElement>) =>
@@ -159,7 +152,6 @@ export function TabsBar({
       tabs={tabsBarTabs}
       onSelectTab={onSelect}
       onCloseTab={onClose}
-      onPinToggle={onPin}
       onTabDragStart={onTabDragStart}
       onTabDragOver={onTabDragOver}
       onTabDrop={onTabDrop}

@@ -6,7 +6,11 @@ import {
   type EditorConfig,
 } from "@workspace/editor";
 import type { KeybindingService, Scope } from "@workspace/keybindings";
-import { DisposableStore } from "@workspace/utils";
+import {
+  DisposableStore,
+  leafModeOrDefault,
+  type LeafMode,
+} from "@workspace/utils";
 import { createFolderLabel } from "./folderLabel";
 
 export interface HoverPopoverDeps {
@@ -16,7 +20,7 @@ export interface HoverPopoverDeps {
   readFile: (path: string) => Promise<string>;
   onOpenLink: (
     link: string,
-    options?: { split?: boolean; subpath?: string },
+    options?: { mode?: LeafMode; subpath?: string },
   ) => void;
   onOpenTag?: (tag: string) => void;
   openExternalLink?: (url: string) => void;
@@ -288,9 +292,9 @@ export class HoverPopoverManager {
     const handleOpen = (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      const split = e.ctrlKey || e.metaKey || e.button === 1;
+      const mode = leafModeOrDefault(e);
       this.dismiss();
-      this.deps.onOpenLink(target, { split, subpath });
+      this.deps.onOpenLink(target, { mode, subpath });
     };
 
     openBtn.addEventListener("click", handleOpen);

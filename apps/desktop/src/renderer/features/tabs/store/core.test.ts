@@ -5,7 +5,7 @@ import type { TabsState } from "./types";
 
 import { createCoreSlice } from "./core";
 import { createPersistenceSlice } from "./persistence";
-import { createLeaf, findLeaf } from "../lib/layoutTree";
+import { collectLeaves, createLeaf, findLeaf } from "../lib/layoutTree";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
@@ -42,145 +42,171 @@ describe("tabs core slice", () => {
     store = createTestStore();
   });
 
-  describe("openInPreview", () => {
-    it("creates a preview tab with the correct shape", () => {
-      const id = store.getState().openInPreview({ path: "docs/intro.md" });
+  describe("openTab", () => {
+    it("creates a durable, unpinned tab with the correct shape", () => {
+      const id = store.getState().openTab({ path: "docs/intro.md" });
       const tab = store.getState().tabs[id];
       expect(tab).toMatchObject({
         id,
         path: "docs/intro.md",
         title: "intro",
         viewType: "markdown",
-        isPreview: true,
+        isPinned: false,
         isDirty: false,
       });
-      expect(activeGroup(store)?.previewTabId).toBe(id);
       expect(activeGroup(store)?.activeTabId).toBe(id);
     });
 
     it("uses an explicit title when provided", () => {
       const id = store
         .getState()
-        .openInPreview({ path: "docs/intro.md", title: "Introduction" });
+        .openTab({ path: "docs/intro.md", title: "Introduction" });
       expect(store.getState().tabs[id].title).toBe("Introduction");
     });
 
     it("carries the transient renameOnOpen flag set by note creation", () => {
-      const id = store.getState().openPinned({
+      const id = store.getState().openTab({
         path: "dir/new.md",
         renameOnOpen: true,
       });
       expect(store.getState().tabs[id].renameOnOpen).toBe(true);
     });
 
-    it("re-applies renameOnOpen when an existing tab is reopened with the flag", () => {
-      const id = store.getState().openPinned({ path: "new.md" });
-      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
-      store.getState().openPinned({ path: "new.md", renameOnOpen: true });
-      expect(store.getState().tabs[id].renameOnOpen).toBe(true);
+    it("inserts the new tab immediately after the active tab", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const c = store.getState().openTab({ path: "c.md" });
+      const b = store.getState().openTab({ path: "b.md" });
+      expect(activeGroup(store)?.tabIds).toEqual([a, c, b]);
     });
 
-    it("replaces a non-dirty preview tab instead of duplicating", () => {
-      store.getState().openInPreview({ path: "a.md" });
-      store.getState().openInPreview({ path: "b.md" });
-      expect(Object.keys(store.getState().tabs)).toHaveLength(1);
-      expect(Object.values(store.getState().tabs)[0].path).toBe("b.md");
+    it("keeps tabs durable: opening B does not evict A", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
+      expect(store.getState().tabs[a].path).toBe("a.md");
+      expect(store.getState().tabs[b].path).toBe("b.md");
+      expect(Object.keys(store.getState().tabs)).toHaveLength(2);
     });
 
-    it("replaces a preview tab in-place preserving its position in tabIds", () => {
-      const p1 = store.getState().openPinned({ path: "pin1.md" });
-      const v1 = store.getState().openInPreview({ path: "prev1.md" });
-      const p2 = store.getState().openPinned({ path: "pin2.md" });
-      expect(activeGroup(store)?.tabIds).toEqual([p1, v1, p2]);
-
-      const v2 = store.getState().openInPreview({ path: "prev2.md" });
-      expect(activeGroup(store)?.tabIds).toEqual([p1, v2, p2]);
-      expect(activeGroup(store)?.previewTabId).toBe(v2);
-      expect(store.getState().tabs[v1]).toBeUndefined();
+    it("allows the same note in two tabs (no global dedupe)", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "a.md" });
+      expect(a).not.toBe(b);
+      expect(Object.keys(store.getState().tabs)).toHaveLength(2);
     });
 
-    it("promotes a dirty preview tab to pinned rather than discarding it", () => {
-      const id1 = store.getState().openInPreview({ path: "a.md" });
-      store.getState().markTabDirty(id1, true);
-      store.getState().openInPreview({ path: "b.md" });
-      const ids = Object.keys(store.getState().tabs);
-      expect(ids).toHaveLength(2);
-      expect(store.getState().tabs[id1].isPinned).toBe(true);
-      expect(store.getState().tabs[id1].isPreview).toBe(false);
-      const preview = Object.values(store.getState().tabs).find(
-        (t) => t.isPreview,
-      );
-      expect(preview?.path).toBe("b.md");
-    });
-
-    it("is idempotent for an already-open path (no duplicate tab)", () => {
-      const id1 = store.getState().openInPreview({ path: "a.md" });
-      const id2 = store.getState().openInPreview({ path: "a.md" });
-      expect(id2).toBe(id1);
+    it("reuses the active empty placeholder instead of stacking another", () => {
+      const empty = store.getState().newEmptyTab();
+      const id = store.getState().openTab({ path: "a.md" });
+      expect(id).toBe(empty);
+      expect(store.getState().tabs[empty].path).toBe("a.md");
       expect(Object.keys(store.getState().tabs)).toHaveLength(1);
     });
 
-    it("reconciles a stale viewType when the index lands after first open", () => {
-      const id = store
-        .getState()
-        .openInPreview({ path: "scene.excalidraw.md", viewType: "markdown" });
-      expect(store.getState().tabs[id].viewType).toBe("markdown");
-      const id2 = store
-        .getState()
-        .openInPreview({ path: "scene.excalidraw.md", viewType: "drawing" });
+    it("does not change activeTabId when activate is false", () => {
+      const first = store.getState().openTab({ path: "a.md" });
+      store.getState().openTab({ path: "b.md" }, { activate: false });
+      expect(activeGroup(store)?.activeTabId).toBe(first);
+    });
+  });
+
+  describe("openInNewPane", () => {
+    it("opens in a fresh pane without cloning the active tab", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openInNewPane({ path: "b.md" });
+
+      const leaves = collectLeaves(store.getState().root);
+      expect(leaves).toHaveLength(2);
+      expect(leaves[0].tabGroup.tabIds).toEqual([a]);
+      expect(leaves[1].tabGroup.tabIds).toEqual([b]);
+      expect(store.getState().tabs[a].path).toBe("a.md");
+      expect(store.getState().tabs[b].path).toBe("b.md");
+      expect(store.getState().activePaneId).toBe(leaves[1].id);
+    });
+  });
+
+  describe("navigateActiveTab", () => {
+    it("replaces the active tab and records the outgoing document", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const id = store.getState().navigateActiveTab({ path: "b.md" });
+      expect(id).toBe(a);
+      const tab = store.getState().tabs[id];
+      expect(tab.path).toBe("b.md");
+      expect(tab.history?.map((entry) => entry.path)).toEqual([
+        "a.md",
+        "b.md",
+      ]);
+      expect(tab.historyIndex).toBe(1);
+
+      store.getState().navigateBack(id);
+      expect(store.getState().tabs[id].path).toBe("a.md");
+      store.getState().navigateForward(id);
+      expect(store.getState().tabs[id].path).toBe("b.md");
+    });
+
+    it("activates an already-open path in the group instead of duplicating", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
+      const id = store.getState().navigateActiveTab({ path: "a.md" });
+      expect(id).toBe(a);
+      expect(activeGroup(store)?.activeTabId).toBe(a);
+      expect(store.getState().tabs[b].path).toBe("b.md");
+      expect(Object.keys(store.getState().tabs)).toHaveLength(2);
+    });
+
+    it("skips a pinned active tab and targets the most recent unpinned leaf", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      store.getState().pinTab(a);
+      store.getState().splitActivePane("vertical");
+      const b = store.getState().openTab({ path: "b.md" });
+      const rightPane = store.getState().activePaneId;
+      store.getState().activateTab(a);
+
+      const id = store.getState().navigateActiveTab({ path: "c.md" });
+      expect(id).toBe(b);
+      expect(store.getState().tabs[a].path).toBe("a.md");
+      expect(store.getState().tabs[b].path).toBe("c.md");
+      expect(store.getState().activePaneId).toBe(rightPane);
+    });
+
+    it("creates a new tab when every visible tab is pinned", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      store.getState().pinTab(a);
+      const b = store.getState().navigateActiveTab({ path: "b.md" });
+      expect(b).not.toBe(a);
+      expect(store.getState().tabs[a].path).toBe("a.md");
+      expect(store.getState().tabs[b].path).toBe("b.md");
+      expect(activeGroup(store)?.tabIds).toEqual([a, b]);
+    });
+
+    it("reconciles transient viewType when the path is already open", () => {
+      const id = store.getState().openTab({
+        path: "scene.excalidraw.md",
+        viewType: "markdown",
+      });
+      const id2 = store.getState().navigateActiveTab({
+        path: "scene.excalidraw.md",
+        viewType: "drawing",
+      });
       expect(id2).toBe(id);
       expect(store.getState().tabs[id].viewType).toBe("drawing");
     });
 
-    it("reconciles a stale viewType on pinned reopen", () => {
-      const id = store
-        .getState()
-        .openPinned({ path: "board.canvas", viewType: "markdown" });
-      const id2 = store
-        .getState()
-        .openPinned({ path: "board.canvas", viewType: "canvas" });
-      expect(id2).toBe(id);
-      expect(store.getState().tabs[id].viewType).toBe("canvas");
+    it("re-applies renameOnOpen when an existing tab is reopened with the flag", () => {
+      const id = store.getState().openTab({ path: "new.md" });
+      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
+      store.getState().navigateActiveTab({ path: "new.md", renameOnOpen: true });
+      expect(store.getState().tabs[id].renameOnOpen).toBe(true);
     });
 
     it("re-finds a moved tab by path and keeps its original id (stranding guard)", () => {
-      const id1 = store.getState().openInPreview({ path: "docs/old.md" });
+      const id1 = store.getState().openTab({ path: "docs/old.md" });
       store
         .getState()
         .updateTabPaths([{ from: "docs/old.md", to: "docs/new.md" }]);
       expect(store.getState().tabs[id1].path).toBe("docs/new.md");
 
-      // Opening the note at its new path must resolve to the SAME tab id,
-      // not create a second `tab:docs/new.md`.
-      const id2 = store.getState().openInPreview({ path: "docs/new.md" });
+      const id2 = store.getState().navigateActiveTab({ path: "docs/new.md" });
       expect(id2).toBe(id1);
-      expect(Object.keys(store.getState().tabs)).toHaveLength(1);
-    });
-
-    it("does not change activeTabId when activate is false", () => {
-      const id = store
-        .getState()
-        .openInPreview({ path: "a.md" }, { activate: false });
-      expect(activeGroup(store)?.activeTabId).toBe(null);
-      expect(activeGroup(store)?.previewTabId).toBe(id);
-    });
-  });
-
-  describe("openPinned", () => {
-    it("creates a pinned, non-preview tab", () => {
-      const id = store.getState().openPinned({ path: "a.md" });
-      const tab = store.getState().tabs[id];
-      expect(tab.isPinned).toBe(true);
-      expect(tab.isPreview).toBe(false);
-      expect(activeGroup(store)?.activeTabId).toBe(id);
-      expect(activeGroup(store)?.previewTabId).toBe(null);
-    });
-
-    it("promotes an existing tab to pinned instead of duplicating", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
-      store.getState().openPinned({ path: "a.md" });
-      expect(store.getState().tabs[id].isPinned).toBe(true);
-      expect(store.getState().tabs[id].isPreview).toBe(false);
       expect(Object.keys(store.getState().tabs)).toHaveLength(1);
     });
   });
@@ -192,19 +218,19 @@ describe("tabs core slice", () => {
     });
 
     it("sets activeTabId for an open tab", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       expect(activeGroup(store)?.activeTabId).toBe(id);
     });
 
     it("no-ops when the tab is already active", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       store.getState().activateTab(id);
       expect(activeGroup(store)?.activeTabId).toBe(id);
     });
 
     it("no-ops for a tab no longer in the pane", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
       store.getState().closeTab(a);
       store.getState().activateTab(a);
       expect(activeGroup(store)?.activeTabId).toBe(b);
@@ -213,32 +239,43 @@ describe("tabs core slice", () => {
 
   describe("closeTab", () => {
     it("preserves a dirty tab when force is false", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       store.getState().markTabDirty(id, true);
       store.getState().closeTab(id, { force: false });
       expect(store.getState().tabs[id]).toBeDefined();
     });
 
     it("closes a dirty tab when force is true (the default)", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       store.getState().markTabDirty(id, true);
       store.getState().closeTab(id);
       expect(store.getState().tabs[id]).toBeUndefined();
     });
 
     it("repoints activeTabId to the remaining tab after close", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openInPreview({ path: "b.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
       store.getState().activateTab(b);
       store.getState().closeTab(b);
       expect(store.getState().tabs[b]).toBeUndefined();
       expect(activeGroup(store)?.activeTabId).toBe(a);
     });
 
+    it("replaces the last tab with an empty placeholder", () => {
+      const id = store.getState().openTab({ path: "a.md" });
+      store.getState().closeTab(id);
+
+      const tabs = Object.values(store.getState().tabs);
+      expect(tabs).toHaveLength(1);
+      expect(tabs[0].viewType).toBe("empty");
+      expect(activeGroup(store)?.tabIds).toEqual([tabs[0].id]);
+      expect(activeGroup(store)?.activeTabId).toBe(tabs[0].id);
+    });
+
     it("selects the next tab to the right when closing the active middle tab", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
-      const c = store.getState().openPinned({ path: "c.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
+      const c = store.getState().openTab({ path: "c.md" });
       store.getState().activateTab(b);
       store.getState().closeTab(b);
       expect(activeGroup(store)?.tabIds).toEqual([a, c]);
@@ -246,8 +283,8 @@ describe("tabs core slice", () => {
     });
 
     it("selects the previous tab when closing the active last tab", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
       store.getState().activateTab(b);
       store.getState().closeTab(b);
       expect(activeGroup(store)?.activeTabId).toBe(a);
@@ -256,9 +293,9 @@ describe("tabs core slice", () => {
 
   describe("closeOtherTabs", () => {
     it("keeps only the target tab and activates it", () => {
-      store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
-      store.getState().openPinned({ path: "c.md" });
+      store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
+      store.getState().openTab({ path: "c.md" });
       store.getState().closeOtherTabs(b);
       expect(Object.keys(store.getState().tabs)).toEqual([b]);
       expect(activeGroup(store)?.activeTabId).toBe(b);
@@ -267,9 +304,9 @@ describe("tabs core slice", () => {
 
   describe("closeTabsToRight", () => {
     it("closes every tab after the target index", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      store.getState().openPinned({ path: "b.md" });
-      store.getState().openPinned({ path: "c.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      store.getState().openTab({ path: "b.md" });
+      store.getState().openTab({ path: "c.md" });
       store.getState().closeTabsToRight(a);
       expect(Object.keys(store.getState().tabs)).toEqual([a]);
       expect(activeGroup(store)?.activeTabId).toBe(a);
@@ -278,7 +315,7 @@ describe("tabs core slice", () => {
 
   describe("markTabDirty", () => {
     it("flips dirty state", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       store.getState().markTabDirty(id, true);
       expect(store.getState().tabs[id].isDirty).toBe(true);
       store.getState().markTabDirty(id, false);
@@ -286,7 +323,7 @@ describe("tabs core slice", () => {
     });
 
     it("synchronizes dirty state across tabs sharing the same path (ADR-066)", () => {
-      const id1 = store.getState().openPinned({ path: "shared.md" });
+      const id1 = store.getState().openTab({ path: "shared.md" });
       store.getState().splitActivePane("vertical");
       const tabs = store.getState().tabs;
       const matching = Object.values(tabs).filter(
@@ -306,7 +343,7 @@ describe("tabs core slice", () => {
 
   describe("setTabTitle", () => {
     it("updates the title and bumps persistVersion", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       const v0 = store.getState().persistVersion;
       store.getState().setTabTitle(id, "Renamed");
       expect(store.getState().tabs[id].title).toBe("Renamed");
@@ -314,7 +351,7 @@ describe("tabs core slice", () => {
     });
 
     it("is a no-op when the title is unchanged", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       store.getState().setTabTitle(id, "a");
       const v1 = store.getState().persistVersion;
       store.getState().setTabTitle(id, "a");
@@ -324,11 +361,9 @@ describe("tabs core slice", () => {
 
   describe("pin / unpin / togglePinTab", () => {
     it("pins, unpins, and toggles", () => {
-      const id = store.getState().openInPreview({ path: "a.md" });
+      const id = store.getState().openTab({ path: "a.md" });
       store.getState().pinTab(id);
       expect(store.getState().tabs[id].isPinned).toBe(true);
-      expect(store.getState().tabs[id].isPreview).toBe(false);
-      expect(activeGroup(store)?.previewTabId).toBe(null);
       store.getState().unpinTab(id);
       expect(store.getState().tabs[id].isPinned).toBe(false);
       store.getState().togglePinTab(id);
@@ -340,9 +375,9 @@ describe("tabs core slice", () => {
 
   describe("moveTabWithinPane", () => {
     it("reorders tabIds and ignores invalid / no-op moves", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
-      const c = store.getState().openPinned({ path: "c.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
+      const c = store.getState().openTab({ path: "c.md" });
       store.getState().moveTabWithinPane(0, 2);
       expect(activeGroup(store)?.tabIds).toEqual([b, c, a]);
       store.getState().moveTabWithinPane(0, 0);
@@ -356,7 +391,7 @@ describe("tabs core slice", () => {
 
   describe("updateTabPaths", () => {
     it("repoints path + title while preserving the tab id and bumps version", () => {
-      const id = store.getState().openInPreview({ path: "docs/old.md" });
+      const id = store.getState().openTab({ path: "docs/old.md" });
       const v0 = store.getState().persistVersion;
       store
         .getState()
@@ -368,7 +403,7 @@ describe("tabs core slice", () => {
     });
 
     it("is a no-op (no version bump) when nothing matches", () => {
-      store.getState().openInPreview({ path: "docs/old.md" });
+      store.getState().openTab({ path: "docs/old.md" });
       const v1 = store.getState().persistVersion;
       store.getState().updateTabPaths([{ from: "nope.md", to: "x.md" }]);
       expect(store.getState().persistVersion).toBe(v1);
@@ -376,20 +411,21 @@ describe("tabs core slice", () => {
   });
 
   describe("reset", () => {
-    it("returns to the empty initial state", () => {
-      store.getState().openPinned({ path: "a.md" });
+    it("returns to a single empty tab", () => {
+      store.getState().openTab({ path: "a.md" });
       store.getState().reset();
-      expect(Object.keys(store.getState().tabs)).toHaveLength(0);
-      expect(activeGroup(store)?.tabIds).toEqual([]);
-      store.getState().moveTabWithinPane(0, 99);
-      expect(activeGroup(store)?.previewTabId).toBe(null);
+      const tabs = Object.values(store.getState().tabs);
+      expect(tabs).toHaveLength(1);
+      expect(tabs[0].viewType).toBe("empty");
+      expect(activeGroup(store)?.tabIds).toEqual([tabs[0].id]);
+      expect(activeGroup(store)?.activeTabId).toBe(tabs[0].id);
     });
   });
 
   describe("applyLayoutPreset", () => {
     it("applies split layout and reorganizes the tree into 2 panes", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
       expect(store.getState().root.type).toBe("leaf");
 
       store.getState().applyLayoutPreset("split");
@@ -400,8 +436,8 @@ describe("tabs core slice", () => {
     });
 
     it("applies writing layout, collapsing docks and keeping 1 central pane", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
-      const b = store.getState().openPinned({ path: "b.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
       store.getState().splitActivePane("vertical");
 
       store.getState().applyLayoutPreset("writing");

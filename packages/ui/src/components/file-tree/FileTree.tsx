@@ -42,6 +42,7 @@ export function FileTree<T extends FileNode = FileNode>({
   renamingName,
   onSelect,
   onToggleExpand,
+  onAuxClick,
   onContextMenu,
   onBackgroundContextMenu,
   onCommitEdit,
@@ -134,6 +135,11 @@ export function FileTree<T extends FileNode = FileNode>({
                   }
                   onFolderToggle={
                     onToggleExpand as (node: FileNode, e: React.UIEvent) => void
+                  }
+                  onAuxClick={
+                    onAuxClick as
+                      | ((node: FileNode, e: React.MouseEvent) => void)
+                      | undefined
                   }
                   onContextMenu={
                     onContextMenu as

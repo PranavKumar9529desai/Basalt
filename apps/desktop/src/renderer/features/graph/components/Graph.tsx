@@ -192,7 +192,7 @@ export function Graph({ tab }: ViewProps) {
   const handleMenuOpenInNewTab = (full: number) => {
     if (isFolderRef.current[full]) return;
     const path = pathsRef.current[full];
-    if (path) void services.openNote(path, { mode: "pinned" });
+    if (path) void services.openNote(path, { mode: "tab" });
     closeMenu();
   };
   const handleMenuCenter = (full: number) => {

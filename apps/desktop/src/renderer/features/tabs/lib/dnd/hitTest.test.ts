@@ -19,6 +19,7 @@ import {
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 describe("hitTest", () => {
@@ -87,8 +88,8 @@ describe("hitTest", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
-        s.openPinned({ path: "b.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
         s.splitActivePane("vertical"); // right pane = clone of active "b"
       });
       const leaves = collectLeaves(useTabsStore.getState().root);
@@ -125,7 +126,8 @@ describe("hitTest", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
@@ -159,8 +161,8 @@ describe("hitTest", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
-        s.openPinned({ path: "b.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 

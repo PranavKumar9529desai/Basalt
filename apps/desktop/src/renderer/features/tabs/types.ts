@@ -22,6 +22,9 @@ export interface OpenableTabInput {
   renameOnOpen?: boolean;
   /** Optional initial viewstate to hydrate into the tab (e.g. from file memento). */
   viewState?: LeafViewState;
+  /** Whether the target document is dirty in the editor cache. Computed by the
+   * shared open action because tabs cannot read the editor feature. */
+  isDirty?: boolean;
 }
 
 export interface NavigationHistoryEntry {
@@ -30,6 +33,9 @@ export interface NavigationHistoryEntry {
   viewType: string;
   viewMode?: NoteViewMode;
   line?: number;
+  subpath?: string;
+  /** The view state the document had when it was left, replayed on back/forward. */
+  viewState?: LeafViewState;
   timestamp: number;
 }
 export interface MarkdownTabViewState {
@@ -92,7 +98,6 @@ export interface TabModel {
   /** Presentation mode for Markdown leaves; ignored by non-Markdown leaves. */
   viewMode?: NoteViewMode;
   isPinned: boolean;
-  isPreview: boolean;
   isDirty: boolean;
   createdAt: number;
   lastAccessedAt: number;
@@ -124,8 +129,6 @@ export interface TabModel {
   focusOnOpen?: boolean;
   /** Transient: rename title once on first show. Not persisted. */
   renameOnOpen?: boolean;
-  /** Optional group id for linked views synchronized across panes. */
-  linkedGroup?: string;
   /** Whether this tab view is currently deferred until focused (Obsidian parity). */
   isDeferred?: boolean;
   /** Opaque viewstate persisted across sessions (scroll, cursor, folds, viewport). */
@@ -136,7 +139,6 @@ export interface LegacyFlatPane {
   id: LegacyFlatPaneId;
   tabIds: TabId[];
   activeTabId: TabId | null;
-  previewTabId: TabId | null;
 }
 
 // Split-pane layout tree (ADR-025).
@@ -144,7 +146,6 @@ export interface TabGroup {
   id: TabGroupId;
   tabIds: TabId[];
   activeTabId: TabId | null;
-  previewTabId: TabId | null;
   /** Whether this group uses sliding stacked tabs. */
   isStacked?: boolean;
 }
@@ -177,14 +178,11 @@ export interface SerializedTab {
   /** Persisted presentation mode for Markdown leaves. */
   viewMode?: NoteViewMode;
   isPinned: boolean;
-  isPreview: boolean;
   isDirty: boolean;
   createdAt: number;
   lastAccessedAt: number;
   history?: NavigationHistoryEntry[];
   historyIndex?: number;
-  /** Optional group id for linked views synchronized across panes. */
-  linkedGroup?: string;
   /** Opaque viewstate persisted across sessions. */
   viewState?: LeafViewState;
 }
@@ -192,7 +190,6 @@ interface SerializedLegacyFlatPane {
   id: LegacyFlatPaneId;
   tabIds: TabId[];
   activeTabId: TabId | null;
-  previewTabId: TabId | null;
 }
 
 // Serialized layout tree (ADR-025).
@@ -200,7 +197,6 @@ interface SerializedTabGroup {
   id: TabGroupId;
   tabIds: TabId[];
   activeTabId: TabId | null;
-  previewTabId: TabId | null;
   /** Whether this group uses sliding stacked tabs. */
   isStacked?: boolean;
 }
@@ -287,17 +283,54 @@ interface TabsWorkspaceSnapshotV1 {
   groupOrder?: string[];
 }
 
-/** Version 2: split pane layout tree (ADR-025). */
+/** Version 2: split pane layout tree (ADR-025), with preview-tab fields that
+ *  v3 migration drops. Kept only so persisted v2 snapshots can be read. */
+interface SerializedTabGroupV2 {
+  id: TabGroupId;
+  tabIds: TabId[];
+  activeTabId: TabId | null;
+  previewTabId?: TabId | null;
+  isStacked?: boolean;
+}
+
+interface SerializedLeafNodeV2 {
+  id: PaneId;
+  type: "leaf";
+  tabGroup: SerializedTabGroupV2;
+  size?: number;
+}
+
+interface SerializedSplitNodeV2 {
+  id: PaneId;
+  type: "split";
+  orientation: "horizontal" | "vertical";
+  children: SerializedLayoutNodeV2[];
+  size?: number;
+}
+
+export type SerializedLayoutNodeV2 = SerializedSplitNodeV2 | SerializedLeafNodeV2;
+
 export interface TabsWorkspaceSnapshotV2 {
   version: 2;
-  root: SerializedLayoutNode;
+  root: SerializedLayoutNodeV2;
   activePaneId: PaneId;
-  tabs: SerializedTab[];
+  tabs: Array<SerializedTab & { isPreview?: boolean; linkedGroup?: string }>;
   /** Dock layout per side (ADR-043). Absent sides are rebuilt from the
    * view registry defaults on hydrate. */
   docks?: Partial<Record<"left" | "right", SerializedDockState>>;
 }
 
+/** Version 3: one durable tab model (ADR-114) — no preview or linked-group
+ *  fields; `isPinned` only guards in-place navigation. */
+export interface TabsWorkspaceSnapshotV3 {
+  version: 3;
+  root: SerializedLayoutNode;
+  activePaneId: PaneId;
+  tabs: SerializedTab[];
+  docks?: Partial<Record<"left" | "right", SerializedDockState>>;
+}
+
 export type TabsWorkspaceSnapshot =
   | TabsWorkspaceSnapshotV1
-  | TabsWorkspaceSnapshotV2;
+  | TabsWorkspaceSnapshotV2
+  | TabsWorkspaceSnapshotV3;

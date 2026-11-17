@@ -1,6 +1,7 @@
 import { dirname } from "@workspace/ui";
+import type { LeafMode } from "@workspace/utils";
 import type { FileNode } from "@workspace/ui/components/file-tree";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { FlatTreeNode } from "../types";
 import type { UseVaultMutationsReturn } from "./useVaultMutations";
 import { useVaultClipboardState } from "./useVaultClipboard";
@@ -34,7 +35,7 @@ export interface UseVaultControllerOptions {
   openFolder: (relPath: string) => void;
   toggleFolder: (relPath: string) => void;
   refreshTree: () => Promise<void>;
-  onFileOpen?: (node: FlatTreeNode, mode: "preview" | "pinned") => void;
+  onFileOpen?: (node: FlatTreeNode, mode: LeafMode) => void;
   /**
    * Fired after a successful move/paste with the sources and destination.
    * Cross-feature wiring (e.g. repointing open tabs) belongs to the caller
@@ -73,6 +74,7 @@ export interface UseVaultControllerReturn {
   handleConfirmDelete: () => Promise<void>;
   handleDeleteFromCommands: () => void;
   onTreeFileClick: (node: FlatTreeNode, e: React.UIEvent) => void;
+  onTreeFileAuxClick: (node: FlatTreeNode, e: React.MouseEvent) => void;
   onTreeFolderToggle: (node: FlatTreeNode, e: React.UIEvent) => void;
   onTreeContextMenu: (node: FlatTreeNode, e: React.MouseEvent) => void;
   onTreeBackgroundContextMenu: (e: React.MouseEvent) => void;
@@ -117,7 +119,6 @@ export function useVaultController(
   } = options;
 
   const [focusedNode, setFocusedNode] = useState<FlatTreeNode | null>(null);
-  const lastFileClickRef = useRef<{ path: string; atMs: number } | null>(null);
   const indexedNode = useVaultNode(editor.selected?.path);
   const selectedNode = useMemo(
     () =>
@@ -262,6 +263,7 @@ export function useVaultController(
 
   const {
     onTreeFileClick,
+    onTreeFileAuxClick,
     onTreeFolderToggle,
     onTreeContextMenu,
     onTreeBackgroundContextMenu,
@@ -275,7 +277,6 @@ export function useVaultController(
         toggleFolder,
         contextMenu,
         setFocusedNode,
-        lastFileClickRef,
       }),
     [
       editor,
@@ -285,7 +286,6 @@ export function useVaultController(
       toggleFolder,
       contextMenu,
       setFocusedNode,
-      lastFileClickRef,
     ],
   );
   // Stable identity: views close over these methods; a new object per render
@@ -308,6 +308,7 @@ export function useVaultController(
       handleConfirmDelete,
       handleDeleteFromCommands,
       onTreeFileClick,
+      onTreeFileAuxClick,
       onTreeFolderToggle,
       onTreeContextMenu,
       onTreeBackgroundContextMenu,
@@ -340,6 +341,7 @@ export function useVaultController(
       handleConfirmDelete,
       handleDeleteFromCommands,
       onTreeFileClick,
+      onTreeFileAuxClick,
       onTreeFolderToggle,
       onTreeContextMenu,
       onTreeBackgroundContextMenu,

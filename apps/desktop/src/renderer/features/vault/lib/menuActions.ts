@@ -136,6 +136,7 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
         name: result.name,
         path: result.path,
         renameOnOpen: true,
+        mode: "tab",
       });
       await refreshTree();
     }, 0);

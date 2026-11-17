@@ -19,6 +19,7 @@ import {
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 describe("dropExec", () => {
@@ -74,7 +75,7 @@ describe("dropExec", () => {
     let a = "" as TabId;
     act(() => {
       const s = useTabsStore.getState();
-      a = s.openPinned({ path: "a.md" }); // active leaf gets [a]
+      a = s.openTab({ path: "a.md" }); // active leaf gets [a]
       s.splitActivePane("vertical"); // clones a into the new (right) pane
     });
 
@@ -88,12 +89,13 @@ describe("dropExec", () => {
       result.current.handleTabDropOnTab(a, dragEvent(), "left"),
     );
 
+    // Moving the right pane's only tab out removes that pane, so the split
+    // unwraps to the surviving left leaf.
     const after = collectLeaves(useTabsStore.getState().root);
-    const afterLeft = after.find((l) => l.id === left.id)!;
-    const afterRight = after.find((l) => l.id === right.id)!;
-    expect(afterLeft.tabGroup.tabIds).toContain(cloneId);
-    expect(afterLeft.tabGroup.activeTabId).toBe(cloneId);
-    expect(afterRight.tabGroup.tabIds).not.toContain(cloneId);
+    expect(after).toHaveLength(1);
+    expect(after[0].id).toBe(left.id);
+    expect(after[0].tabGroup.tabIds).toEqual([cloneId, a]);
+    expect(after[0].tabGroup.activeTabId).toBe(cloneId);
     expect(useTabsStore.getState().activePaneId).toBe(left.id);
   });
 
@@ -101,7 +103,7 @@ describe("dropExec", () => {
     let a = "" as TabId;
     act(() => {
       const s = useTabsStore.getState();
-      a = s.openPinned({ path: "a.md" });
+      a = s.openTab({ path: "a.md" });
       s.splitActivePane("vertical"); // right pane active, holds clone of a
     });
 
@@ -120,8 +122,7 @@ describe("dropExec", () => {
     expect(afterRight.tabGroup.activeTabId).toBe(a);
     expect(useTabsStore.getState().activePaneId).toBe(right.id);
     expect(useTabsStore.getState().tabs[a]).toMatchObject({
-      isPinned: true,
-      isPreview: false,
+      isPinned: false,
     });
   });
 
@@ -130,7 +131,8 @@ describe("dropExec", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
@@ -154,7 +156,8 @@ describe("dropExec", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
@@ -175,7 +178,8 @@ describe("dropExec", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
@@ -195,7 +199,8 @@ describe("dropExec", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
@@ -214,7 +219,7 @@ describe("dropExec", () => {
     it("does nothing when the dropped tab is not in the target pane", () => {
       act(() => {
         const s = useTabsStore.getState();
-        s.openPinned({ path: "a.md" });
+        s.openTab({ path: "a.md" });
       });
       const paneId = useTabsStore.getState().activePaneId;
 
@@ -252,8 +257,8 @@ describe("dropExec", () => {
       let a = "" as TabId;
       act(() => {
         const s = useTabsStore.getState();
-        a = s.openPinned({ path: "a.md" });
-        s.openPinned({ path: "b.md" });
+        a = s.openTab({ path: "a.md" });
+        s.openTab({ path: "b.md" });
         s.splitActivePane("vertical"); // right pane = clone of active "b"
       });
       const leaves = collectLeaves(useTabsStore.getState().root);

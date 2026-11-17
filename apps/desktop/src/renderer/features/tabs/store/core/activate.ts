@@ -11,7 +11,6 @@ export interface ActivateSlice {
   loadIfDeferred: TabsState["loadIfDeferred"];
   markTabDirty: TabsState["markTabDirty"];
   setTabTitle: TabsState["setTabTitle"];
-  setLinkedGroup: TabsState["setLinkedGroup"];
   setTabViewMode: TabsState["setTabViewMode"];
 }
 
@@ -32,7 +31,16 @@ export const createActivateSlice: StateCreator<
         leaf.tabGroup.activeTabId === tabId &&
         !tab.isDeferred
       ) {
-        return state;
+        // Re-selecting the active tab still refreshes its MRU timestamp, at
+        // most once a second so a click does not rewrite the workspace.
+        const timestamp = nowMs();
+        if (timestamp - tab.lastAccessedAt < 1000) return state;
+        return {
+          tabs: {
+            ...state.tabs,
+            [tabId]: { ...tab, lastAccessedAt: timestamp },
+          },
+        };
       }
       return {
         root: mapLeaf(state.root, leaf.id, (l) => ({
@@ -60,7 +68,6 @@ export const createActivateSlice: StateCreator<
       };
     });
   },
-
 
   markTabDirty: (tabId, isDirty) => {
     set((state) => {
@@ -116,20 +123,6 @@ export const createActivateSlice: StateCreator<
         : state;
     });
   },
-  setLinkedGroup: (tabId, group) => {
-    set((state) => {
-      const tab = state.tabs[tabId];
-      if (!tab || tab.linkedGroup === group) return state;
-      return {
-        tabs: {
-          ...state.tabs,
-          [tabId]: { ...tab, linkedGroup: group },
-        },
-        persistVersion: state.persistVersion + 1,
-      };
-    });
-  },
-
 
   setTabViewMode: (tabId, mode) => {
     set((state) => {

@@ -9,8 +9,7 @@ export interface VaultSelectionApi {
   handleSelect: (
     node: FileNode,
     modifiers: {
-      metaKey?: boolean;
-      ctrlKey?: boolean;
+      altKey?: boolean;
       shiftKey?: boolean;
     },
     visibleNodes: FlatTreeNode[],
@@ -49,13 +48,14 @@ export function useVaultSelectionState(): VaultSelectionApi {
     (
       node: FileNode,
       modifiers: {
-        metaKey?: boolean;
-        ctrlKey?: boolean;
+        altKey?: boolean;
         shiftKey?: boolean;
       },
       visibleNodes: FlatTreeNode[],
     ) => {
-      const isMeta = Boolean(modifiers.metaKey || modifiers.ctrlKey);
+      // Alt/Shift are the tree's multi-select gestures; Mod is reserved for
+      // opening a new tab (Obsidian parity).
+      const isToggle = Boolean(modifiers.altKey);
       const isShift = Boolean(modifiers.shiftKey);
       const clickedId = node.id ?? node.path ?? "";
       let next: Set<string>;
@@ -76,7 +76,7 @@ export function useVaultSelectionState(): VaultSelectionApi {
         } else {
           next.add(clickedId);
         }
-      } else if (isMeta) {
+      } else if (isToggle) {
         next = new Set(selectedIds);
         if (next.has(clickedId)) next.delete(clickedId);
         else next.add(clickedId);
@@ -87,7 +87,7 @@ export function useVaultSelectionState(): VaultSelectionApi {
 
       setFocusedId(clickedId);
       setSelectedIds(next);
-      if (!isShift && !isMeta) setAnchorId(clickedId);
+      if (!isShift && !isToggle) setAnchorId(clickedId);
     },
     [anchorId, selectedIds],
   );

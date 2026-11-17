@@ -39,6 +39,7 @@ export function FileTreeContainer() {
         selectedIds={selectedIds}
         cutIds={controller.cutIds}
         onFileClick={controller.onTreeFileClick}
+        onFileAuxClick={controller.onTreeFileAuxClick}
         onFolderToggle={controller.onTreeFolderToggle}
         onContextMenu={controller.onTreeContextMenu}
         onBackgroundContextMenu={controller.onTreeBackgroundContextMenu}

@@ -148,7 +148,7 @@ describe("mermaidBlockSpec", () => {
     anchor!.dispatchEvent(
       new MouseEvent("click", { bubbles: true, cancelable: true }),
     );
-    expect(openLink).toHaveBeenCalledWith("Target Note");
+    expect(openLink).toHaveBeenCalledWith("Target Note", { mode: "current" });
     mounted.el.remove();
   });
 

@@ -10,7 +10,7 @@
 import { invoke } from "@workspace/platform";
 import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import type { BenchServices } from "@workspace/benchmarks";
-import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
+import { collectLeaves, useTabsStore } from "../../features/tabs";
 import { routeEntry } from "../actions/openEntry";
 
 /** View type a bench fixture opens as; bench targets must have an in-app view. */
@@ -30,12 +30,6 @@ async function viewTypeFor(path: string): Promise<string> {
 // restored) when the run finishes.
 let benchPaneId: string | null = null;
 let originalPane: string | null = null;
-// Fresh-app bootstrap: splitActivePane is a no-op with no active tab, so a
-// bench run from an empty editor first seeds a throwaway scratch note to
-// split from; its tab is closed right after the split and its file is
-// deleted with the pane (never visible to the user's workspace).
-let scratchSeed: { tabId: string; path: string } | null = null;
-
 function benchPaneAlive(id: string | null): boolean {
   return (
     id !== null &&
@@ -52,48 +46,21 @@ async function ensureBenchPane(): Promise<void> {
   }
   const before = store.activePaneId;
   originalPane = before;
-  // splitActivePane no-ops without an active tab (panes.ts) — a fresh app
-  // has none, so seed a scratch note the split can clone. Stale seeds from a
-  // crashed prior run block create_note (existing name), so clear first.
-  const leaf = findLeaf(store.root, store.activePaneId);
-  if (leaf?.tabGroup.activeTabId == null) {
-    await removeStaleFixture("bench-seed.md");
-    const created = await invoke<{ path: string; name: string }>(
-      "create_note",
-      { name: "bench-seed.md", parent: null },
-    );
-    await invoke("save_note", { path: created.path, content: "" });
-    const viewType = await viewTypeFor(created.path);
-    const tabId = useTabsStore.getState().openPinned({
-      path: created.path,
-      title: "bench-seed",
-      viewType,
-    });
-    scratchSeed = { tabId, path: created.path };
-  }
+  // Every workspace owns at least one tab (the empty placeholder), so the
+  // split has a real leaf to clone into a dedicated bench pane.
   store.splitActivePane("vertical");
   const after = useTabsStore.getState().activePaneId;
-  // The seed was only scaffolding for the split — drop its tab from the
-  // USER's pane on success (the bench pane holds the clone) and on the
-  // no-op path below, so no tab dangles after a split failure either.
-  // disposeBenchPane deletes the seed file regardless.
-  if (scratchSeed) {
-    useTabsStore.getState().closeTab(scratchSeed.tabId, { force: true });
-  }
   if (after === before) {
-    // splitActivePane no-ops without an active tab (panes.ts) — without this
-    // guard benchPaneId would alias the user's own pane and disposeBenchPane
-    // would close it.
+    // Without this guard benchPaneId would alias the user's own pane and
+    // disposeBenchPane would close it.
     originalPane = null;
-    throw new Error("[benchmarks] no active tab to split the bench pane into");
+    throw new Error("[benchmarks] no active pane to split the bench pane into");
   }
   benchPaneId = after;
 }
 
 /** Tear down the bench pane and restore the user's pre-run focus. */
 export function disposeBenchPane(): void {
-  const seed = scratchSeed;
-  scratchSeed = null;
   const store = useTabsStore.getState();
   if (benchPaneId !== null && benchPaneAlive(benchPaneId)) {
     store.closePane(benchPaneId);
@@ -103,12 +70,6 @@ export function disposeBenchPane(): void {
   }
   benchPaneId = null;
   originalPane = null;
-  if (seed) {
-    // The seed's tab already closed with the split; delete its file.
-    void invoke<boolean>("delete_paths", { paths: [seed.path] }).catch(
-      () => {},
-    );
-  }
 }
 
 /** Delete a fixture file leaked by a crashed prior run — create_note rejects
@@ -141,7 +102,7 @@ export const benchServices: BenchServices = {
       );
       await invoke("save_canvas", { path: created.path, content });
       const viewType = await viewTypeFor(created.path);
-      useTabsStore.getState().openPinned({
+      useTabsStore.getState().openTab({
         path: created.path,
         title: name, // fixture name in the tab strip, not "Untitled-N"
         viewType,
@@ -156,7 +117,7 @@ export const benchServices: BenchServices = {
     );
     await invoke("save_note", { path: created.path, content });
     const viewType = await viewTypeFor(created.path);
-    useTabsStore.getState().openPinned({
+    useTabsStore.getState().openTab({
       path: created.path,
       title: name,
       viewType,
@@ -195,7 +156,7 @@ export const benchServices: BenchServices = {
   async openStored(path, opts) {
     await ensureBenchPane();
     const viewType = opts?.viewType ?? (await viewTypeFor(path));
-    return useTabsStore.getState().openPinned({
+    return useTabsStore.getState().openTab({
       path,
       title: opts?.title,
       viewType,

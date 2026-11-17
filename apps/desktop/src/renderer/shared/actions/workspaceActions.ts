@@ -17,7 +17,7 @@ import {
 import type { CreateNoteResult } from "../../features/vault";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
-import { prefetchNote } from "../../features/editor";
+import { editorControllerRegistry, prefetchNote } from "../../features/editor";
 import { useVaultUiStore } from "../../features/vault";
 
 /**
@@ -25,8 +25,9 @@ import { useVaultUiStore } from "../../features/vault";
  * search, tree clicks, and any view that needs "open this note".
  *
  * Dispatch: facts → registry route → registered view in a tab, or the OS
- * default app. Nothing defaults to markdown. Resolves to the tab id, or null
- * when the OS handled the file.
+ * default app. Nothing defaults to markdown. `mode` is Obsidian's leaf
+ * resolution: replace the active unpinned tab (default), open a new tab, or
+ * split right. Resolves to the tab id, or null when the OS handled the file.
  */
 export async function openNote(
   path: string,
@@ -37,7 +38,7 @@ export async function openNote(
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }
       : (lineOrOptions ?? {});
-  const { line, subpath, split = false, mode = "preview" } = opts;
+  const { line, subpath, mode = "current", renameOnOpen } = opts;
   const { treeIndex } = useVaultTreeStore.getState();
   const route = await routeEntry(path, treeIndex.byPath);
   if (route.kind === "system") {
@@ -46,12 +47,19 @@ export async function openNote(
   }
 
   const tabs = useTabsStore.getState();
-  if (split) tabs.splitActivePane("vertical");
-
   const title = label(path);
+  // The tab flag is a projection of the editor's dirty cache, which this
+  // layer owns; the tabs feature cannot read editor state.
+  const isDirty = editorControllerRegistry.isPathDirty(path);
   const existingTab = Object.values(tabs.tabs).find((t) => t.path === path);
   let viewState = existingTab?.viewState;
-  if (!viewState && !line && !subpath && !path.startsWith("view://")) {
+  if (
+    !viewState &&
+    !isDirty &&
+    !line &&
+    !subpath &&
+    !path.startsWith("view://")
+  ) {
     try {
       const memento = await invoke<unknown>("get_file_memento", { path });
       if (
@@ -75,11 +83,15 @@ export async function openNote(
     focusOnOpen: true,
     viewType: route.type,
     viewState,
-    renameOnOpen:
-      typeof lineOrOptions === "object" ? lineOrOptions.renameOnOpen : undefined,
+    isDirty,
+    renameOnOpen,
   };
   const tabId =
-    mode === "pinned" ? tabs.openPinned(input) : tabs.openInPreview(input);
+    mode === "tab"
+      ? tabs.openTab(input)
+      : mode === "split"
+        ? tabs.openInNewPane(input)
+        : tabs.navigateActiveTab(input);
   tabs.setTabTitle(tabId, title);
   return tabId;
 }

@@ -1,38 +1,37 @@
 import { viewRegistry } from "@workspace/views";
 import type { StateCreator } from "zustand";
-import type { PaneId, LayoutNode, TabId, TabModel, OpenableTabInput } from "../../types";
+import type {
+  PaneId,
+  LayoutNode,
+  TabId,
+  TabModel,
+  OpenableTabInput,
+} from "../../types";
 import type { TabsState } from "../types";
 import {
   collectLeaves,
   findLeaf,
   findLeafByTab,
   mapLeaf,
+  splitLeaf,
 } from "../../lib/layoutTree";
-import { label, newTabId } from "../../lib/ids";
+import { newTabId } from "../../lib/ids";
+import { createEmptyTabModel, isEmptyTab } from "../../lib/emptyTab";
+import {
+  historyEntryFor,
+  newTabModel,
+  repointedTab,
+} from "../../lib/tabEntry";
 
 function nowMs() {
   return Date.now();
 }
 
 /**
- * The view for an open. Entry routing (`openNote` → `routeEntry`) always
- * supplies one; a direct store open with no explicit view and no registry
- * claim is a bug, so it throws instead of defaulting to markdown.
- */
-function requiredViewType(note: OpenableTabInput): string {
-  const viewType = note.viewType ?? viewRegistry.viewTypeForPath(note.path);
-  if (!viewType) {
-    throw new Error(`No view claims ${note.path}; open it through openNote`);
-  }
-  return viewType;
-}
-
-/**
  * Resolve the pane a new tab is inserted into. Falls back to the first leaf
  * when `activePaneId` is stale (references a pane no longer in the tree), so
  * `mapLeaf` can never silently no-op and strand a tab in `tabs` without a
- * group (the graph-open orphan regression). Returns null only when the tree
- * has no leaf at all, which cannot happen (root is always a leaf or split).
+ * group (the graph-open orphan regression).
  */
 function resolveInsertPaneId(
   root: LayoutNode,
@@ -43,37 +42,11 @@ function resolveInsertPaneId(
   return leaves[0]?.id ?? null;
 }
 
-/** Resolve an open tab by `path`, the only join key: ids are opaque handles
- *  that survive renames (ADR-018). Null when the path is not open. */
-function findExistingTab(tabs: Record<string, TabModel>, notePath: string): TabModel | null {
-  return Object.values(tabs).find((tab) => tab.path === notePath) ?? null;
-}
-
-/**
- * Self-heal for an orphaned tab: a tab in `tabs` that no leaf's tabGroup
- * references is invisible to every pane, causing `activateTab` to silently
- * no-op. Drop the orphan from `tabs` so the caller can fall through to
- * creating and attaching a fresh tab.
- * Returns true if the tab was an orphan (and was dropped), false if it is healthy.
- */
-function dropOrphanTab(
-  get: () => TabsState,
-  set: (fn: (s: TabsState) => Partial<TabsState>) => void,
-  tab: TabModel,
-  context: string,
-): boolean {
-  if (findLeafByTab(get().root, tab.id)) return false;
-  console.warn(`[${context}] tab exists but is in NO pane`, {
-    id: tab.id,
-    path: tab.path,
-    activePaneId: get().activePaneId,
-  });
-  set((state) => {
-    const tabs = { ...state.tabs };
-    delete tabs[tab.id];
-    return { tabs, persistVersion: state.persistVersion + 1 };
-  });
-  return true;
+/** Index that puts a new tab immediately after the group's active tab
+ *  (Obsidian's createLeafInTabGroup), not at the end of the strip. */
+function insertAfterActive(tabIds: TabId[], activeTabId: TabId | null): number {
+  const activeIndex = activeTabId ? tabIds.indexOf(activeTabId) : -1;
+  return activeIndex >= 0 ? activeIndex + 1 : tabIds.length;
 }
 
 /**
@@ -117,10 +90,58 @@ function reconcileIncoming(
   });
 }
 
+/**
+ * The leaf an in-place open targets (Obsidian's `getUnpinnedLeaf`): the active
+ * leaf while its active tab is navigable, else the most recently active
+ * visible leaf whose active tab is not pinned. Background tabs are never
+ * candidates — only the tab a group actually shows.
+ */
+function resolveNavigationLeaf(state: TabsState): {
+  leafId: PaneId;
+  tabId: TabId;
+} | null {
+  const leaves = collectLeaves(state.root);
+  const activeLeaf = findLeaf(state.root, state.activePaneId) ?? leaves[0];
+  const activeTabId = activeLeaf?.tabGroup.activeTabId ?? null;
+  const activeTab = activeTabId ? state.tabs[activeTabId] : undefined;
+  if (activeLeaf && activeTab && !activeTab.isPinned) {
+    return { leafId: activeLeaf.id, tabId: activeTab.id };
+  }
+
+  const candidates = leaves
+    .map((leaf) => {
+      const tabId = leaf.tabGroup.activeTabId;
+      return { leafId: leaf.id, tab: tabId ? state.tabs[tabId] : undefined };
+    })
+    .filter(
+      (candidate) => candidate.tab !== undefined && !candidate.tab.isPinned,
+    )
+    .sort(
+      (a, b) =>
+        (b.tab?.lastAccessedAt ?? 0) - (a.tab?.lastAccessedAt ?? 0),
+    );
+  const winner = candidates[0];
+  if (!winner?.tab) return null;
+  return { leafId: winner.leafId, tabId: winner.tab.id };
+}
+
+/** The group's most recent tab when it is the empty placeholder. */
+function reusableEmptyTab(
+  state: TabsState,
+  paneId: PaneId,
+): TabModel | null {
+  const leaf = findLeaf(state.root, paneId);
+  const activeId = leaf?.tabGroup.activeTabId;
+  if (!activeId) return null;
+  const tab = state.tabs[activeId];
+  return tab && isEmptyTab(tab) ? tab : null;
+}
 
 export interface OpenSlice {
-  openInPreview: TabsState["openInPreview"];
-  openPinned: TabsState["openPinned"];
+  openTab: TabsState["openTab"];
+  navigateActiveTab: TabsState["navigateActiveTab"];
+  openInNewPane: TabsState["openInNewPane"];
+  newEmptyTab: TabsState["newEmptyTab"];
   openView: TabsState["openView"];
 }
 
@@ -128,266 +149,224 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
   set,
   get,
 ) => ({
-  openInPreview: (note, options) => {
+  openTab: (note, options) => {
     const activate = options?.activate ?? true;
+    const timestamp = nowMs();
+    const state = get();
+    const paneId =
+      resolveInsertPaneId(state.root, state.activePaneId) ??
+      state.activePaneId;
 
-    let existingTab = findExistingTab(get().tabs, note.path);
-    if (existingTab) {
-      if (dropOrphanTab(get, set, existingTab, "openInPreview")) {
-        // Orphan dropped; fall through to create and attach fresh tab
-      } else {
-        reconcileIncoming(set, existingTab.id, note);
-        if (activate) get().activateTab(existingTab.id);
-        return existingTab.id;
-      }
+    // Obsidian's createLeafInTabGroup reuses the most recent empty leaf
+    // instead of stacking another placeholder beside it.
+    const empty = reusableEmptyTab(state, paneId);
+    if (empty) {
+      const entry = historyEntryFor(note, timestamp, empty, false);
+      set((s) => {
+        const current = s.tabs[empty.id];
+        if (!current) return s;
+        return {
+          tabs: {
+            ...s.tabs,
+            [empty.id]: repointedTab(current, entry, note, timestamp),
+          },
+          root: activate
+            ? mapLeaf(s.root, paneId, (leaf) => ({
+                ...leaf,
+                tabGroup: { ...leaf.tabGroup, activeTabId: empty.id },
+              }))
+            : s.root,
+          activePaneId: paneId,
+          persistVersion: s.persistVersion + 1,
+        };
+      });
+      return empty.id;
     }
 
-    const incomingTabId = newTabId();
-    set((state) => {
-      const tabs = { ...state.tabs };
-      const timestamp = nowMs();
-
-      // Preview eviction happens within the ACTIVE leaf's tab group.
-      const paneId =
-        resolveInsertPaneId(state.root, state.activePaneId) ??
-        state.activePaneId;
-      let inheritedHistory:
-        | import("../../types").NavigationHistoryEntry[]
-        | undefined;
-      const root = mapLeaf(state.root, paneId, (leaf) => {
+    const tabId = newTabId();
+    set((s) => {
+      const tabs = { ...s.tabs, [tabId]: newTabModel(tabId, note, timestamp) };
+      const root = mapLeaf(s.root, paneId, (leaf) => {
         const group = leaf.tabGroup;
-        let tabIds = group.tabIds;
-        let previewTabId = group.previewTabId;
-        let activeTabId = group.activeTabId;
-
-        if (previewTabId && tabs[previewTabId]) {
-          const preview = tabs[previewTabId];
-          if (!preview.isDirty) {
-            if (preview.history) {
-              const prevIdx =
-                preview.historyIndex ?? preview.history.length - 1;
-              inheritedHistory = preview.history.slice(0, prevIdx + 1);
-            }
-            delete tabs[preview.id];
-            const idx = tabIds.indexOf(previewTabId);
-            if (idx !== -1) {
-              tabIds = [...tabIds];
-              tabIds[idx] = incomingTabId;
-            } else {
-              tabIds = [...tabIds.filter((id) => id !== previewTabId), incomingTabId];
-            }
-            previewTabId = null;
-          } else {
-            tabs[previewTabId] = {
-              ...preview,
-              isPreview: false,
-              isPinned: true,
-            };
-            previewTabId = null;
-            tabIds = [...tabIds, incomingTabId];
-          }
-        } else {
-          tabIds = [...tabIds.filter((id) => id !== previewTabId), incomingTabId];
-          previewTabId = null;
-        }
-
-        if (activate) activeTabId = incomingTabId;
-
+        const index = insertAfterActive(group.tabIds, group.activeTabId);
+        const tabIds = [
+          ...group.tabIds.slice(0, index),
+          tabId,
+          ...group.tabIds.slice(index),
+        ];
         return {
           ...leaf,
           tabGroup: {
             ...group,
             tabIds,
-            activeTabId,
-            previewTabId: incomingTabId,
+            activeTabId: activate ? tabId : group.activeTabId,
           },
         };
       });
-
-      const viewType = requiredViewType(note);
-      const title = note.title ?? label(note.path);
-      const newEntry = {
-        path: note.path,
-        title,
-        viewType,
-        viewMode: "edit" as const,
-        line: note.line,
-        timestamp,
-      };
-      const history = inheritedHistory
-        ? [...inheritedHistory, newEntry]
-        : [newEntry];
-      const historyIndex = history.length - 1;
-
-      tabs[incomingTabId] = {
-        id: incomingTabId,
-        path: note.path,
-        title,
-        viewType,
-        viewMode: "edit",
-        isPinned: false,
-        isPreview: true,
-        isDirty: false,
-        createdAt: timestamp,
-        lastAccessedAt: timestamp,
-        history,
-        historyIndex,
-        docEpoch: 0,
-        line: note.line,
-        subpath: note.subpath,
-        focusOnOpen: note.focusOnOpen,
-        renameOnOpen: note.renameOnOpen,
-        viewState: note.viewState,
-      };
-
       return {
         tabs,
         root,
         activePaneId: paneId,
-        persistVersion: get().persistVersion + 1,
+        persistVersion: s.persistVersion + 1,
       };
     });
-
-    return incomingTabId;
+    return tabId;
   },
 
-  openPinned: (note, options) => {
-    const activate = options?.activate ?? true;
+  navigateActiveTab: (note) => {
+    const state = get();
+    const target = resolveNavigationLeaf(state);
+    if (!target) return get().openTab(note);
 
-    let existingTab = findExistingTab(get().tabs, note.path);
-    if (existingTab) {
-      if (dropOrphanTab(get, set, existingTab, "openPinned")) {
-        // Orphan dropped; fall through to create and attach fresh tab
-      } else {
-        reconcileIncoming(set, existingTab.id, note);
-        get().pinTab(existingTab.id);
-        if (activate) get().activateTab(existingTab.id);
-        return existingTab.id;
-      }
+    const leaf = findLeaf(state.root, target.leafId);
+    if (!leaf) return get().openTab(note);
+
+    // A path already open in this group is activated, not duplicated.
+    const existing = leaf.tabGroup.tabIds
+      .map((id) => state.tabs[id])
+      .find(
+        (tab) => tab && tab.id !== target.tabId && tab.path === note.path,
+      );
+    if (existing) {
+      reconcileIncoming(set, existing.id, note);
+      get().activateTab(existing.id);
+      return existing.id;
     }
 
-    const incomingTabId = newTabId();
+    const timestamp = nowMs();
+    const tab = state.tabs[target.tabId];
+    if (!tab) return get().openTab(note);
+    // Clicking the document already shown only reconciles transient fields,
+    // so no duplicate history entry is pushed.
+    if (tab.path === note.path) {
+      reconcileIncoming(set, tab.id, note);
+      if (state.activePaneId !== leaf.id) get().activateTab(tab.id);
+      return tab.id;
+    }
+    const entry = historyEntryFor(note, timestamp, tab, false);
+    set((s) => {
+      const current = s.tabs[target.tabId];
+      if (!current) return s;
+      return {
+        tabs: {
+          ...s.tabs,
+          [target.tabId]: repointedTab(current, entry, note, timestamp),
+        },
+        activePaneId: leaf.id,
+        persistVersion: s.persistVersion + 1,
+      };
+    });
+    return target.tabId;
+  },
+
+  openInNewPane: (note, direction = "horizontal") => {
+    const tabId = newTabId();
     set((state) => {
-      const tabs = { ...state.tabs };
       const timestamp = nowMs();
-      const viewType = requiredViewType(note);
-      const title = note.title ?? label(note.path);
-      const initialEntry = {
-        path: note.path,
-        title,
-        viewType,
-        viewMode: "edit" as const,
-        line: note.line,
-        timestamp,
-      };
-
-      tabs[incomingTabId] = {
-        id: incomingTabId,
-        path: note.path,
-        title,
-        viewType,
-        viewMode: "edit",
-        isPinned: true,
-        isPreview: false,
-        isDirty: false,
-        createdAt: timestamp,
-        lastAccessedAt: timestamp,
-        history: [initialEntry],
-        historyIndex: 0,
-        docEpoch: 0,
-        line: note.line,
-        subpath: note.subpath,
-        focusOnOpen: note.focusOnOpen,
-        renameOnOpen: note.renameOnOpen,
-        viewState: note.viewState,
-      };
-
       const paneId =
         resolveInsertPaneId(state.root, state.activePaneId) ??
         state.activePaneId;
-      const root = mapLeaf(state.root, paneId, (leaf) => ({
+      if (!findLeaf(state.root, paneId)) return state;
+      // A fresh empty leaf, not a clone of the active tab: cloning belongs
+      // only to the explicit "Split right/down" command.
+      const split = splitLeaf(state.root, paneId, direction, [], "after");
+      const root = mapLeaf(split.root, split.newLeafId, (leaf) => ({
         ...leaf,
         tabGroup: {
           ...leaf.tabGroup,
-          tabIds: [...leaf.tabGroup.tabIds, incomingTabId],
-          activeTabId: activate ? incomingTabId : leaf.tabGroup.activeTabId,
+          tabIds: [tabId],
+          activeTabId: tabId,
         },
       }));
-
       return {
-        tabs,
+        tabs: {
+          ...state.tabs,
+          [tabId]: newTabModel(tabId, note, timestamp),
+        },
         root,
-        activePaneId: paneId,
-        persistVersion: get().persistVersion + 1,
+        activePaneId: split.newLeafId,
+        persistVersion: state.persistVersion + 1,
       };
     });
+    return tabId;
+  },
 
-    return incomingTabId;
+  newEmptyTab: (paneId) => {
+    const state = get();
+    const targetPane =
+      paneId ??
+      resolveInsertPaneId(state.root, state.activePaneId) ??
+      state.activePaneId;
+    const leaf = findLeaf(state.root, targetPane);
+    const existing = leaf?.tabGroup.tabIds
+      .map((id) => state.tabs[id])
+      .find((tab) => tab && isEmptyTab(tab));
+    if (existing) {
+      get().activateTab(existing.id);
+      return existing.id;
+    }
+
+    const tabId = newTabId();
+    set((s) => {
+      const timestamp = nowMs();
+      const target = findLeaf(s.root, targetPane);
+      if (!target) return s;
+      const group = target.tabGroup;
+      const index = insertAfterActive(group.tabIds, group.activeTabId);
+      const tabIds = [
+        ...group.tabIds.slice(0, index),
+        tabId,
+        ...group.tabIds.slice(index),
+      ];
+      return {
+        tabs: {
+          ...s.tabs,
+          [tabId]: createEmptyTabModel(tabId, timestamp),
+        },
+        root: mapLeaf(s.root, targetPane, (current) => ({
+          ...current,
+          tabGroup: {
+            ...current.tabGroup,
+            tabIds,
+            activeTabId: tabId,
+          },
+        })),
+        activePaneId: targetPane,
+        persistVersion: s.persistVersion + 1,
+      };
+    });
+    return tabId;
   },
 
   openView: (viewType, options) => {
+    if (viewType === "empty") return get().newEmptyTab();
     const activate = options?.activate ?? true;
     const path = options?.path ?? `view://${viewType}`;
-    const existing = findExistingTab(get().tabs, path);
+    const existing = Object.values(get().tabs).find((tab) => tab.path === path);
     if (existing) {
-      if (dropOrphanTab(get, set, existing, `openView:${viewType}`)) {
-        // Orphan dropped; fall through to create fresh tab
-      } else if (activate) {
-        get().activateTab(existing.id);
-        return existing.id;
+      // A tab the tree no longer references is invisible to every pane;
+      // drop it so this open can attach a fresh one (graph-open regression).
+      if (!findLeafByTab(get().root, existing.id)) {
+        set((state) => {
+          const tabs = { ...state.tabs };
+          delete tabs[existing.id];
+          return { tabs, persistVersion: state.persistVersion + 1 };
+        });
       } else {
+        if (activate) get().activateTab(existing.id);
         return existing.id;
       }
     }
 
-    const incomingTabId = newTabId();
-    set((state) => {
-      const tabs = { ...state.tabs };
-      const timestamp = nowMs();
-      const title = options?.title ?? viewType;
-      const initialEntry = {
+    const title = options?.title ?? viewRegistry.get(viewType)?.name ?? viewType;
+    return get().openTab(
+      {
         path,
         title,
         viewType,
-        viewMode: "edit" as const,
-        timestamp,
-      };
-
-      tabs[incomingTabId] = {
-        id: incomingTabId,
-        path,
-        title,
-        viewType,
-        viewMode: "edit",
-        isPinned: true,
-        isPreview: false,
-        isDirty: false,
-        createdAt: timestamp,
-        lastAccessedAt: timestamp,
-        history: [initialEntry],
-        historyIndex: 0,
-        docEpoch: 0,
-      };
-
-      const paneId =
-        resolveInsertPaneId(state.root, state.activePaneId) ??
-        state.activePaneId;
-      const root = mapLeaf(state.root, paneId, (leaf) => ({
-        ...leaf,
-        tabGroup: {
-          ...leaf.tabGroup,
-          tabIds: [...leaf.tabGroup.tabIds, incomingTabId],
-          activeTabId: activate ? incomingTabId : leaf.tabGroup.activeTabId,
-        },
-      }));
-
-      return {
-        tabs,
-        root,
-        activePaneId: paneId,
-        persistVersion: get().persistVersion + 1,
-      };
-    });
-    return incomingTabId;
+        focusOnOpen: false,
+      },
+      { activate },
+    );
   },
 });

@@ -1,0 +1,209 @@
+import { viewRegistry, viewStateRegistry } from "@workspace/views";
+import type {
+  LeafViewState,
+  MarkdownTabViewState,
+  NavigationHistoryEntry,
+  NoteViewMode,
+  OpenableTabInput,
+  TabId,
+  TabModel,
+} from "../types";
+import { label } from "./ids";
+
+const HISTORY_LIMIT = 20;
+
+/**
+ * The view for an open. Entry routing (`openNote` → `routeEntry`) supplies
+ * one; a direct store open with no explicit view and no registry claim throws
+ * instead of defaulting to markdown.
+ */
+function requiredViewType(note: OpenableTabInput): string {
+  if (note.viewType) return note.viewType;
+  const viewType = viewRegistry.viewTypeForPath(note.path);
+  if (!viewType) {
+    throw new Error(`No view claims ${note.path}; open it through openNote`);
+  }
+  return viewType;
+}
+
+function titleFor(note: OpenableTabInput): string {
+  return note.title ?? label(note.path);
+}
+
+function markdownModeOf(state?: LeafViewState): NoteViewMode | undefined {
+  if (state?.type !== "markdown") return undefined;
+  return (state as MarkdownTabViewState).mode;
+}
+
+function viewModeFor(
+  input: OpenableTabInput,
+  previous: TabModel | undefined,
+  samePath: boolean,
+): "edit" | "reading" {
+  return (
+    markdownModeOf(input.viewState) ??
+    (samePath ? previous?.viewMode : undefined) ??
+    "edit"
+  );
+}
+
+export function historyEntryFor(
+  input: OpenableTabInput,
+  timestamp: number,
+  previous: TabModel | undefined,
+  samePath: boolean,
+): NavigationHistoryEntry {
+  return {
+    path: input.path,
+    title: titleFor(input),
+    viewType: requiredViewType(input),
+    viewMode: viewModeFor(input, previous, samePath),
+    line: input.line,
+    subpath: input.subpath,
+    timestamp,
+  };
+}
+
+function historyTruncated(
+  history: NavigationHistoryEntry[],
+  index: number,
+): { history: NavigationHistoryEntry[]; index: number } {
+  if (history.length <= HISTORY_LIMIT) return { history, index };
+  const drop = history.length - HISTORY_LIMIT;
+  return {
+    history: history.slice(drop),
+    index: Math.max(0, index - drop),
+  };
+}
+
+function docEpochFor(tab: TabModel, nextPath: string): number {
+  const current = tab.docEpoch ?? 0;
+  return nextPath === tab.path ? current : current + 1;
+}
+
+function harvestViewState(tabId: TabId): LeafViewState | undefined {
+  const state = viewStateRegistry.harvest(tabId);
+  if (
+    state &&
+    typeof state === "object" &&
+    "type" in state &&
+    typeof state.type === "string"
+  ) {
+    return state as LeafViewState;
+  }
+  return undefined;
+}
+
+/**
+ * Repoint a tab to the entry of a new open in one transition.
+ *
+ * The outgoing document's view state is captured into the history entry that
+ * names it, so back/forward replays the right scroll/selection instead of the
+ * incoming document's state. Path-independent transient fields (line, subpath,
+ * focus, rename) are replaced rather than inherited.
+ */
+export function repointedTab(
+  tab: TabModel,
+  entry: NavigationHistoryEntry,
+  input: OpenableTabInput,
+  timestamp: number,
+): TabModel {
+  const outgoingViewState = harvestViewState(tab.id) ?? tab.viewState;
+  const history = tab.history ? [...tab.history] : [];
+  const currentIndex = tab.historyIndex ?? Math.max(0, history.length - 1);
+  if (history[currentIndex]) {
+    history[currentIndex] = {
+      ...history[currentIndex],
+      viewState: outgoingViewState,
+    };
+  }
+  const samePath = entry.path === tab.path;
+  const next = [
+    ...history.slice(0, currentIndex + 1),
+    { ...entry, viewMode: viewModeFor(input, tab, samePath), timestamp },
+  ];
+  const trimmed = historyTruncated(next, next.length - 1);
+  return {
+    ...tab,
+    path: entry.path,
+    title: entry.title,
+    viewType: entry.viewType,
+    viewMode: viewModeFor(input, tab, samePath),
+    line: entry.line,
+    subpath: entry.subpath,
+    focusOnOpen: input.focusOnOpen,
+    renameOnOpen: input.renameOnOpen,
+    isDirty: input.isDirty ?? (samePath ? tab.isDirty : false),
+    viewState: input.viewState ?? entry.viewState,
+    history: trimmed.history,
+    historyIndex: trimmed.index,
+    docEpoch: docEpochFor(tab, entry.path),
+    lastAccessedAt: timestamp,
+  };
+}
+
+/** Apply an existing history entry (back/forward) without pushing a new one. */
+export function appliedHistoryEntry(
+  tab: TabModel,
+  index: number,
+  timestamp: number,
+): TabModel {
+  const history = tab.history;
+  const entry = history?.[index];
+  if (!history || !entry) return tab;
+  const outgoingViewState = harvestViewState(tab.id) ?? tab.viewState;
+  const currentIndex = tab.historyIndex ?? Math.max(0, history.length - 1);
+  const outgoing = [...history];
+  if (outgoing[currentIndex]) {
+    outgoing[currentIndex] = {
+      ...outgoing[currentIndex],
+      viewState: outgoingViewState,
+    };
+  }
+  const samePath = entry.path === tab.path;
+  const trimmed = historyTruncated(outgoing, index);
+  return {
+    ...tab,
+    path: entry.path,
+    title: entry.title,
+    viewType: entry.viewType,
+    viewMode: entry.viewMode ?? (samePath ? tab.viewMode : "edit"),
+    line: entry.line,
+    subpath: entry.subpath,
+    focusOnOpen: undefined,
+    renameOnOpen: undefined,
+    isDirty: samePath ? tab.isDirty : false,
+    viewState: entry.viewState,
+    history: trimmed.history,
+    historyIndex: trimmed.index,
+    docEpoch: docEpochFor(tab, entry.path),
+    lastAccessedAt: timestamp,
+  };
+}
+
+export function newTabModel(
+  id: TabId,
+  input: OpenableTabInput,
+  timestamp: number,
+): TabModel {
+  const entry = historyEntryFor(input, timestamp, undefined, false);
+  return {
+    id,
+    path: input.path,
+    title: titleFor(input),
+    viewType: entry.viewType,
+    viewMode: entry.viewMode ?? "edit",
+    isPinned: false,
+    isDirty: input.isDirty ?? false,
+    createdAt: timestamp,
+    lastAccessedAt: timestamp,
+    history: [entry],
+    historyIndex: 0,
+    docEpoch: 0,
+    line: input.line,
+    subpath: input.subpath,
+    focusOnOpen: input.focusOnOpen,
+    renameOnOpen: input.renameOnOpen,
+    viewState: input.viewState,
+  };
+}

@@ -23,16 +23,18 @@ import type { TabModel } from "../../features/tabs";
 import { useTabsStore, findLeaf, getTabByPath } from "../../features/tabs";
 import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
 import type { FlatTreeNode } from "../../features/vault";
+import type { LeafMode } from "@workspace/utils";
 import { useVaultController } from "../../features/vault";
 import type { UseVaultMutationsReturn } from "../../features/vault";
 import { basename, isMarkdownPath } from "@workspace/ui";
-import { useSetting } from "../../features/settings";
 
 interface NoteSelection {
   path: string;
   name: string;
   /** Transient: enter the note's title-rename flow on open (note creation). */
   renameOnOpen?: boolean;
+  /** Where the open lands; instant-creates ask for a new tab. */
+  mode?: LeafMode;
 }
 
 interface EditorInterface {
@@ -86,13 +88,15 @@ export function useWorkspace({
     activeNote,
   } = editor;
 
-  const tabClickOpenBehavior = useSetting("tabClickOpenBehavior");
 
   // loadNote goes through the same openNote dispatch as tree clicks, so no vault
   // open path can reach a tab without facts → route.
   const loadNote = useCallback(
     async (note: NoteSelection) => {
-      await openNote(note.path, { renameOnOpen: note.renameOnOpen });
+      await openNote(note.path, {
+        renameOnOpen: note.renameOnOpen,
+        mode: note.mode,
+      });
     },
     [openNote],
   );
@@ -116,14 +120,12 @@ export function useWorkspace({
 
   // onFileOpen only forwards to the single openNote dispatch (tree clicks).
   const onFileOpen = useCallback(
-    (node: FlatTreeNode, mode: "preview" | "pinned") => {
-      const effectiveMode =
-        tabClickOpenBehavior === "vscode" ? mode : tabClickOpenBehavior;
-      void openNote(node.path, {
-        mode: effectiveMode === "pinned" ? "pinned" : "preview",
-      }).catch((err) => console.error("[open] failed:", err));
+    (node: FlatTreeNode, mode: LeafMode) => {
+      void openNote(node.path, { mode }).catch((err) =>
+        console.error("[open] failed:", err),
+      );
     },
-    [openNote, tabClickOpenBehavior],
+    [openNote],
   );
 
   // Memoize the editor object so it doesn't cause useVaultController to

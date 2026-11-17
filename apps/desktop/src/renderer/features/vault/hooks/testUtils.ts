@@ -10,6 +10,7 @@ export function mouse(
     clientY: number;
     metaKey: boolean;
     ctrlKey: boolean;
+    altKey: boolean;
     shiftKey: boolean;
   }> = {},
 ): ReactMouseEvent {
@@ -18,6 +19,7 @@ export function mouse(
     clientY: 0,
     metaKey: false,
     ctrlKey: false,
+    altKey: false,
     shiftKey: false,
     ...overrides,
   } as unknown as ReactMouseEvent;

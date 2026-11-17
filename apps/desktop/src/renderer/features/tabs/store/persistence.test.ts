@@ -5,7 +5,7 @@ import { createCoreSlice } from "./core";
 import { createPersistenceSlice } from "./persistence";
 import { ROOT_PANE_ID } from "../lib/constants";
 import type { TabId, TabModel, LayoutNode } from "../types";
-import type { TabsWorkspaceSnapshotV2 } from "../types";
+import type { TabsWorkspaceSnapshotV3 } from "../types";
 import type { TabsState } from "./types";
 import { createLeaf, findLeaf } from "../lib/layoutTree";
 
@@ -20,6 +20,7 @@ vi.mock("@workspace/views", () => ({
     register: vi.fn(),
     unregister: vi.fn(),
   },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 function createTestStore(): TestStore {
@@ -52,26 +53,31 @@ describe("tabs persistence", () => {
     store = createTestStore();
   });
 
-  it("serializes open tabs + layout tree into a v2 snapshot", () => {
+  it("serializes open tabs + layout tree into a v3 snapshot", () => {
     const a = store
       .getState()
-      .openPinned({ path: "a.md" }, { activate: false });
+      .openTab({ path: "a.md" }, { activate: false });
     const b = store
       .getState()
-      .openPinned({ path: "b.md" }, { activate: false });
+      .openTab({ path: "b.md" }, { activate: false });
     store.getState().activateTab(a);
     const snap = store.getState().toWorkspaceSnapshot();
-    expect(snap.version).toBe(2);
+    expect(snap.version).toBe(3);
     expect(snap.tabs).toHaveLength(2);
     expect("root" in snap && snap.root).toBeDefined();
-    const root = (snap as TabsWorkspaceSnapshotV2).root;
+    const root = (snap as TabsWorkspaceSnapshotV3).root;
     expect(root.type).toBe("leaf");
     expect(root.type === "leaf" ? root.tabGroup.tabIds : []).toEqual([a, b]);
     expect(root.type === "leaf" ? root.tabGroup.activeTabId : null).toBe(a);
+    expect(snap.tabs[0]).not.toHaveProperty("isPreview");
+    expect(snap.tabs[0]).not.toHaveProperty("linkedGroup");
+    expect(
+      root.type === "leaf" ? root.tabGroup : {},
+    ).not.toHaveProperty("previewTabId");
   });
 
   it("never serializes transient fields (line, renameOnOpen)", () => {
-    store.getState().openPinned({ path: "a.md", line: 12, renameOnOpen: true });
+    store.getState().openTab({ path: "a.md", line: 12, renameOnOpen: true });
     const snap = store.getState().toWorkspaceSnapshot();
     const serialized = snap.tabs[0];
     expect(serialized).not.toHaveProperty("line");
@@ -81,10 +87,10 @@ describe("tabs persistence", () => {
   });
 
   it("persists stacked mode in the layout tree", () => {
-    store.getState().openPinned({ path: "stacked.md" });
+    store.getState().openTab({ path: "stacked.md" });
     store.getState().toggleStackedTabs();
     const snapshot = store.getState().toWorkspaceSnapshot();
-    if (snapshot.version !== 2) throw new Error("Expected v2 workspace snapshot");
+    if (snapshot.version !== 3) throw new Error("Expected v3 workspace snapshot");
     expect(snapshot.root.type).toBe("leaf");
     if (snapshot.root.type === "leaf") {
       expect(snapshot.root.tabGroup.isStacked).toBe(true);
@@ -94,7 +100,7 @@ describe("tabs persistence", () => {
     expect(activeGroup(store)?.isStacked).toBe(true);
   });
   it("persists and restores tab viewState across snapshots", () => {
-    const id = store.getState().openPinned({ path: "note.md" });
+    const id = store.getState().openTab({ path: "note.md" });
     const viewState = {
       type: "markdown" as const,
       scroll: { top: 320, anchorLine: 18, anchorOffset: 6 },
@@ -117,10 +123,10 @@ describe("tabs persistence", () => {
   it("round-trips: snapshot -> reset -> hydrate restores state", () => {
     const a = store
       .getState()
-      .openPinned({ path: "a.md" }, { activate: false });
+      .openTab({ path: "a.md" }, { activate: false });
     const b = store
       .getState()
-      .openPinned({ path: "b.md" }, { activate: false });
+      .openTab({ path: "b.md" }, { activate: false });
     // open-order is [a, b]; make a active, then hydrate.
     store.getState().activateTab(a);
     store.getState().markTabDirty(a, true);
@@ -128,7 +134,7 @@ describe("tabs persistence", () => {
     const snap = store.getState().toWorkspaceSnapshot();
 
     store.getState().reset();
-    expect(activeGroup(store)?.tabIds).toEqual([]);
+    expect(activeGroup(store)?.tabIds).toHaveLength(1);
 
     store.getState().hydrateFromWorkspaceSnapshot(snap);
     const s = store.getState();
@@ -142,7 +148,7 @@ describe("tabs persistence", () => {
   });
 
   it("ignores snapshots with an unknown version (no-op hydrate)", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
+    const a = store.getState().openTab({ path: "a.md" });
     const before = activeGroup(store)?.tabIds;
     store
       .getState()

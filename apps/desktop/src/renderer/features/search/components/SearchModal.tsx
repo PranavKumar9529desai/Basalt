@@ -6,50 +6,23 @@ import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { previewRegistry, viewRegistry } from "@workspace/views";
+import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
 
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
+import { SearchEmptyPane } from "./SearchEmptyPane";
 import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRows";
+import { resolveSearchScope } from "../lib/searchScopes";
 import type {
   FileMatch,
   PreviewDeps,
 } from "../types";
 
-/** Centered placeholder for an empty pane. */
-function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
-  return (
-    <div className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center text-[var(--sat-text-muted)]">
-      <div className="opacity-60">{icon}</div>
-      <p className="sat-type-body">{text}</p>
-    </div>
-  );
-}
-
-interface SearchScopeDefinition {
-  prefix: string;
-  singular: string;
-  plural: string;
-}
-
-const SEARCH_SCOPES: readonly SearchScopeDefinition[] = [
-  { prefix: ":d", singular: "drawing", plural: "drawings" },
-  { prefix: ":c", singular: "canvas", plural: "canvases" },
-  { prefix: ":b", singular: "board", plural: "boards" },
-  { prefix: ":t", singular: "task", plural: "tasks" },
-  { prefix: ":k", singular: "calendar", plural: "calendars" },
-  { prefix: ":m", singular: "note", plural: "notes" },
-] as const;
-
-function resolveScope(query: string): SearchScopeDefinition | undefined {
-  const trimmed = query.trimStart();
-  return SEARCH_SCOPES.find((s) => trimmed.startsWith(s.prefix));
-}
-
 interface SearchModalProps {
   /** Called with the matched file path and target (1-based line, split intent). */
-  onOpen: (path: string, target?: { line?: number; split?: boolean }) => void;
+  onOpen: (path: string, target?: { line?: number; mode?: LeafMode }) => void;
   /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
 }
@@ -200,11 +173,11 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   );
 
   const openSelected = useCallback(
-    (split = false) => {
+    (mode: LeafMode = "current") => {
       if (!selectedMatch) return;
       onOpen(selectedMatch.file.path, {
         line: selectedMatch.match.lineNumber,
-        split,
+        mode,
       });
       closeSearch();
     },
@@ -238,7 +211,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
       }
     } else if (e.key === "Enter") {
       e.preventDefault();
-      openSelected(e.ctrlKey || e.metaKey);
+      openSelected(leafModeOrDefault(e.nativeEvent));
     } else if (e.key === "Tab") {
       e.preventDefault();
       const stops = [inputRef, scrollRef, previewRef];
@@ -274,7 +247,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               <span className="shrink-0 pr-3 sat-type-label tabular-nums text-[var(--sat-text-muted)]">
                 {searchTotalHits}{" "}
                 {(() => {
-                  const scope = resolveScope(activeQuery);
+                  const scope = resolveSearchScope(activeQuery);
                   return scope
                     ? searchTotalHits === 1
                       ? scope.singular
@@ -314,12 +287,12 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             className="overflow-y-auto min-h-0 border-r border-[var(--sat-layout-border)] basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
           >
             {searchError ? (
-              <EmptyPane
+              <SearchEmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text={searchError}
               />
             ) : listRows.length === 0 ? (
-              <EmptyPane
+              <SearchEmptyPane
                 icon={<IconFileSearch className="size-8" />}
                 text={
                   isSearchLoading
@@ -395,7 +368,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => openSelected(false)}
+                    onClick={() => openSelected("current")}
                     className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
                   >
                     Open ↵
@@ -404,10 +377,19 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => openSelected(true)}
+                    onClick={() => openSelected("tab")}
                     className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
                   >
-                    Split ⌘↵
+                    New tab
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openSelected("split")}
+                    className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
+                  >
+                    Split
                   </Button>
                 </div>
               )}
@@ -426,19 +408,19 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               className="overflow-y-auto flex-1 min-h-0 relative basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
             >
               {previewError ? (
-                <EmptyPane
+                <SearchEmptyPane
                   icon={<IconFileSearch className="size-8" />}
                   text={previewError}
                 />
               ) : !selectedMatch ? (
-                <EmptyPane
+                <SearchEmptyPane
                   icon={<IconFileSearch className="size-8" />}
                   text="Select a match to preview"
                 />
               ) : isPreviewLoading ||
                 previewPath !== selectedMatch.file.path ||
                 previewText === null ? (
-                <EmptyPane
+                <SearchEmptyPane
                   icon={<IconFileSearch className="size-8" />}
                   text="Loading preview…"
                 />
@@ -447,7 +429,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                   {customPreview ? (
                     <Suspense
                       fallback={
-                        <EmptyPane
+                        <SearchEmptyPane
                           icon={<IconFileSearch className="size-8" />}
                           text="Rendering preview…"
                         />

@@ -65,7 +65,7 @@ We adopt a **Push-Targeted Event/Observer Dataflow Model** backed by a **Single 
 ### 2. Unified Normalized Workspace Store with `transact()`
 Instead of splitting state across independent stores, state is consolidated in `useWorkspaceStore` with relational slices:
 - `layout`: Structural splits and panes.
-- `tabs`: Flat per-tab metadata (`id`, `paneId`, `path`, `viewType`, `isPinned`, `isPreview`).
+- `tabs`: Flat per-tab metadata (`id`, `paneId`, `path`, `viewType`, `isPinned`).
 - `docs`: Canonical document authority (`isDirty`, `title`, `mtime`).
 - `active`: Current logical focus (`activePaneId`, `activeTabId`, `activePath`).
 

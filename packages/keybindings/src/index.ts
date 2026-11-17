@@ -1,6 +1,7 @@
 export { KeybindingService, keybindingService } from "./keybinding-service";
 export type { ContextValue, Hotkey, Keybinding, ParsedHotkey, WhenContext } from "./types";
-export { parseHotkey, isMacUserAgent } from "./hotkey-parser";
+export { parseHotkey } from "./hotkey-parser";
+export { isMacUserAgent } from "@workspace/utils";
 export {
   isAltGraphActive,
   isEditorTextFocused,

@@ -9,6 +9,8 @@ import {
   healLayoutTree,
   removeLeaf,
 } from "../../lib/layoutTree";
+import { newTabId } from "../../lib/ids";
+import { createEmptyTabModel } from "../../lib/emptyTab";
 
 export interface CloseSlice {
   closeTab: TabsState["closeTab"];
@@ -46,9 +48,28 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       const isLastInPane = remaining.length === 0;
       const onlyPane = leaves.length === 1;
 
+      // A pane keeps a leaf: closing its last tab replaces the tab with the
+      // empty placeholder instead of leaving a tab-less pane.
+      if (isLastInPane && onlyPane) {
+        const emptyId = newTabId();
+        tabs[emptyId] = createEmptyTabModel(emptyId);
+        return {
+          tabs,
+          root: mapLeaf(state.root, leaf.id, (l) => ({
+            ...l,
+            tabGroup: {
+              ...l.tabGroup,
+              tabIds: [emptyId],
+              activeTabId: emptyId,
+            },
+          })),
+          persistVersion: state.persistVersion + 1,
+        };
+      }
+
       // Closing the last tab of a pane closes the pane itself (ADR-025
       // validation), unless it is the only pane left.
-      if (isLastInPane && !onlyPane) {
+      if (isLastInPane) {
         const unprunedRoot = removeLeaf(state.root, leaf.id);
         if (!unprunedRoot) return { ...state, tabs };
         const newRoot = healLayoutTree(unprunedRoot);
@@ -79,10 +100,6 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
             ...l.tabGroup,
             tabIds: remaining,
             activeTabId,
-            previewTabId:
-              l.tabGroup.previewTabId === tabId
-                ? null
-                : l.tabGroup.previewTabId,
           },
         })),
         persistVersion: state.persistVersion + 1,
@@ -95,9 +112,16 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       const leaf = findLeafByTab(state.root, tabId);
       if (!leaf) return state;
 
+      const group = leaf.tabGroup;
+      // Pinned tabs survive "close others": pinning is the user's opt-out
+      // from bulk closes (Obsidian's close-others behavior).
+      const keepIds = group.tabIds.filter(
+        (id) => id === tabId || state.tabs[id]?.isPinned,
+      );
+      const keepSet = new Set(keepIds);
       const tabs = { ...state.tabs };
-      for (const candidateId of leaf.tabGroup.tabIds) {
-        if (candidateId !== tabId) delete tabs[candidateId];
+      for (const candidateId of group.tabIds) {
+        if (!keepSet.has(candidateId)) delete tabs[candidateId];
       }
 
       return {
@@ -106,9 +130,10 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
           ...l,
           tabGroup: {
             ...l.tabGroup,
-            tabIds: [tabId],
-            activeTabId: tabId,
-            previewTabId: l.tabGroup.previewTabId === tabId ? tabId : null,
+            tabIds: keepIds,
+            activeTabId: keepSet.has(tabId)
+              ? tabId
+              : (keepIds[0] ?? null),
           },
         })),
         activePaneId: leaf.id,
@@ -124,7 +149,9 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
 
       const currentIndex = leaf.tabGroup.tabIds.indexOf(tabId);
       if (currentIndex === -1) return state;
-      const keepIds = leaf.tabGroup.tabIds.slice(0, currentIndex + 1);
+      const keepIds = leaf.tabGroup.tabIds.filter(
+        (id, index) => index <= currentIndex || state.tabs[id]?.isPinned,
+      );
       const keepSet = new Set(keepIds);
 
       const tabs = { ...state.tabs };
@@ -143,10 +170,6 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
               l.tabGroup.activeTabId && keepSet.has(l.tabGroup.activeTabId)
                 ? l.tabGroup.activeTabId
                 : tabId,
-            previewTabId:
-              l.tabGroup.previewTabId && keepSet.has(l.tabGroup.previewTabId)
-                ? l.tabGroup.previewTabId
-                : null,
           },
         })),
         activePaneId: leaf.id,

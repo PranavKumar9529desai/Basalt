@@ -43,6 +43,7 @@ const { viewMap } = vi.hoisted(() => ({
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: {
+    viewTypeForPath: () => "markdown",
     register: (view: {
       type: string;
       icon: () => null;
@@ -57,6 +58,10 @@ vi.mock("@workspace/views", () => ({
     getBySide: (side: "left" | "right") =>
       [...viewMap.values()].filter((view) => view.side === side),
     getAll: () => [...viewMap.values()],
+  },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
   },
 }));
 

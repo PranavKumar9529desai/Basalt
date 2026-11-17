@@ -1,4 +1,5 @@
 import { isDrawingPath } from "@workspace/ui";
+import { leafModeOrDefault } from "@workspace/utils";
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "../lib/cache";
@@ -61,15 +62,16 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
     holder.className = "cm-embed-drawing-svg";
     holder.style.display = "none";
     holder.addEventListener("click", (e) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
+      const mode = leafModeOrDefault(e);
+      if (mode === "current") return;
       e.preventDefault();
       e.stopPropagation();
-      ui.host.openLink?.(path, { split: true });
+      ui.host.openLink?.(path, { mode });
     });
     holder.addEventListener("dblclick", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      ui.host.openLink?.(path, { split: false });
+      ui.host.openLink?.(path, { mode: "current" });
     });
 
     const placeholder = document.createElement("div");

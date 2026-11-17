@@ -6,6 +6,7 @@ import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 describe("panes slice", () => {
@@ -15,7 +16,7 @@ describe("panes slice", () => {
   });
 
   it("splitActivePane creates two leaves in a split node", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     const before = store.getState().root;
     expect(before.type).toBe("leaf");
 
@@ -32,7 +33,7 @@ describe("panes slice", () => {
   });
 
   it("splitActivePane activates the new leaf", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     const beforeId = store.getState().activePaneId;
     store.getState().splitActivePane("horizontal");
     const afterId = store.getState().activePaneId;
@@ -40,7 +41,7 @@ describe("panes slice", () => {
   });
 
   it("splitActivePane duplicates the active tab into the new pane (distinct id)", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
+    const a = store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
 
     const leaves = collectLeaves(store.getState().root);
@@ -57,7 +58,6 @@ describe("panes slice", () => {
       path: "a.md",
       title: "a",
       isDirty: false,
-      isPreview: false,
     });
   });
 
@@ -69,9 +69,9 @@ describe("panes slice", () => {
   });
 
   it("tab activation in one pane does not leak into another pane (Bug 1)", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
-    const b = store.getState().openPinned({ path: "b.md" });
-    store.getState().openPinned({ path: "c.md" });
+    const a = store.getState().openTab({ path: "a.md" });
+    const b = store.getState().openTab({ path: "b.md" });
+    store.getState().openTab({ path: "c.md" });
     const leavesBefore = collectLeaves(store.getState().root);
     store.getState().activateTab(leavesBefore[0].tabGroup.tabIds[2] as TabId);
     store.getState().splitActivePane("vertical");
@@ -93,7 +93,7 @@ describe("panes slice", () => {
   });
 
   it("closePane removes a leaf and unwraps single-child split", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     const root = store.getState().root;
     expect(root.type).toBe("split");
@@ -119,7 +119,7 @@ describe("panes slice", () => {
   });
 
   it("activatePane changes active pane", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     const leaves = collectLeaves(store.getState().root);
     expect(leaves).toHaveLength(2);
@@ -138,7 +138,7 @@ describe("panes slice", () => {
   });
 
   it("deep splits: split twice creates nested tree", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     const leaves1 = collectLeaves(store.getState().root);
     expect(leaves1).toHaveLength(2);
@@ -159,8 +159,8 @@ describe("panes slice", () => {
   });
 
   it("moveTabToPane moves a tab into another pane and pins it (ADR-025)", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
-    const b = store.getState().openPinned({ path: "b.md" });
+    const a = store.getState().openTab({ path: "a.md" });
+    const b = store.getState().openTab({ path: "b.md" });
     store.getState().splitActivePane("horizontal"); // clones b into new pane
     const leaves = collectLeaves(store.getState().root);
     const [left, right] = leaves;
@@ -176,14 +176,13 @@ describe("panes slice", () => {
     expect(afterRight.tabGroup.activeTabId).toBe(a);
     expect(store.getState().activePaneId).toBe(right.id);
     expect(store.getState().tabs[a]).toMatchObject({
-      isPinned: true,
-      isPreview: false,
+      isPinned: false,
     });
   });
 
   it("moveTabToPane is a no-op within the same pane", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
-    store.getState().openPinned({ path: "b.md" });
+    const a = store.getState().openTab({ path: "a.md" });
+    store.getState().openTab({ path: "b.md" });
     const before = store.getState().root;
     const paneId = store.getState().activePaneId;
     store.getState().moveTabToPane(a, paneId, 1);
@@ -191,8 +190,8 @@ describe("panes slice", () => {
   });
 
   it("moveTabToNewPane splits a new pane and moves the tab into it", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
-    const b = store.getState().openPinned({ path: "b.md" });
+    const a = store.getState().openTab({ path: "a.md" });
+    const b = store.getState().openTab({ path: "b.md" });
 
     store
       .getState()
@@ -206,13 +205,12 @@ describe("panes slice", () => {
     expect(oldLeaf.tabGroup.tabIds).toEqual([b]);
     expect(store.getState().activePaneId).toBe(newLeaf.id);
     expect(store.getState().tabs[a]).toMatchObject({
-      isPinned: true,
-      isPreview: false,
+      isPinned: false,
     });
   });
   it("moveTabToNewPane splits against a different target pane than the source tab pane", () => {
-    store.getState().openPinned({ path: "a.md" });
-    const b = store.getState().openPinned({ path: "b.md" });
+    store.getState().openTab({ path: "a.md" });
+    const b = store.getState().openTab({ path: "b.md" });
     const pane1 = store.getState().activePaneId;
 
     // First split: a and b into separate panes
@@ -223,7 +221,7 @@ describe("panes slice", () => {
 
     // Add a third tab c to pane 1
     store.getState().activatePane(pane1);
-    const c = store.getState().openPinned({ path: "c.md" });
+    const c = store.getState().openTab({ path: "c.md" });
 
     // Move c (in pane 1) to split pane 2
     store.getState().moveTabToNewPane(c, pane2, "horizontal", "after");
@@ -238,7 +236,7 @@ describe("panes slice", () => {
 
   describe("resize sashes (ADR-025 Phase 6)", () => {
     it("split children start with equal 0.5 sizes", () => {
-      store.getState().openPinned({ path: "a.md" });
+      store.getState().openTab({ path: "a.md" });
       store.getState().splitActivePane("vertical");
 
       const root = store.getState().root;
@@ -250,7 +248,7 @@ describe("panes slice", () => {
     });
 
     it("resizeSplit writes normalized sizes onto the split children", () => {
-      store.getState().openPinned({ path: "a.md" });
+      store.getState().openTab({ path: "a.md" });
       store.getState().splitActivePane("vertical");
       const root = store.getState().root;
       expect(root.type).toBe("split");
@@ -269,7 +267,7 @@ describe("panes slice", () => {
     });
 
     it("resizeSplit is a no-op for an unknown split or wrong child count", () => {
-      store.getState().openPinned({ path: "a.md" });
+      store.getState().openTab({ path: "a.md" });
       store.getState().splitActivePane("vertical");
       const before = store.getState().root;
 
@@ -284,7 +282,8 @@ describe("panes slice", () => {
     });
 
     it("moveTabToNewPane placement 'before' puts the fresh pane first", () => {
-      const a = store.getState().openPinned({ path: "a.md" });
+      const a = store.getState().openTab({ path: "a.md" });
+      const b = store.getState().openTab({ path: "b.md" });
       const paneId = store.getState().activePaneId;
 
       store
@@ -300,15 +299,15 @@ describe("panes slice", () => {
         if (first.type === "leaf") {
           expect(first.tabGroup.tabIds).toEqual([a]);
         }
-        // The original (now empty) leaf trails behind.
-        expect(collectLeaves(store.getState().root)[1].tabGroup.tabIds).toEqual(
-          [],
-        );
+        // The original pane keeps its remaining tab behind the fresh one.
+        expect(collectLeaves(store.getState().root)[1].tabGroup.tabIds).toEqual([
+          b,
+        ]);
       }
     });
   });
   it("keeps stacked mode independent per pane and inherits it on split", () => {
-    const firstTab = store.getState().openPinned({ path: "a.md" });
+    const firstTab = store.getState().openTab({ path: "a.md" });
     const firstPane = store.getState().activePaneId;
     store.getState().toggleStackedTabs();
     store.getState().splitActivePane("horizontal");

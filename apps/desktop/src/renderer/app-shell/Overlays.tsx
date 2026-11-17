@@ -5,6 +5,7 @@ import {
   type FileTreeContextTargetKind,
 } from "@workspace/ui/components/file-tree";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import type { OpenNoteOptions } from "@workspace/views";
 import type { PreviewDeps } from "../features/search";
 import { useSearchStore } from "../features/search";
 import {
@@ -153,7 +154,7 @@ interface OverlaysProps {
   onConfirmDelete: () => void;
   onSearchOpen: (
     path: string,
-    lineOrOptions?: number | { line?: number; split?: boolean },
+    lineOrOptions?: number | OpenNoteOptions,
   ) => void;
   onCreateNote: (name: string) => Promise<boolean>;
   previewDeps: PreviewDeps;

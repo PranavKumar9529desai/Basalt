@@ -48,8 +48,20 @@ export interface TabsState {
   root: LayoutNode;
   activePaneId: PaneId;
 
-  openInPreview: (note: OpenableTabInput, options?: OpenTabOptions) => TabId;
-  openPinned: (note: OpenableTabInput, options?: OpenTabOptions) => TabId;
+  /** Durable tab. Reuses an empty placeholder tab in the target group and
+   *  inserts after the group's active tab. */
+  openTab: (note: OpenableTabInput, options?: OpenTabOptions) => TabId;
+  /** In-place navigation (Obsidian's getUnpinnedLeaf): replace the active
+   *  unpinned tab, falling back to the most recently active unpinned leaf. */
+  navigateActiveTab: (note: OpenableTabInput) => TabId;
+  /** Open to the side in a fresh pane, not a clone of the active tab. */
+  openInNewPane: (
+    note: OpenableTabInput,
+    direction?: "horizontal" | "vertical",
+  ) => TabId;
+  /** Obsidian's "New tab": a real empty view, reused when the active tab is
+   *  already empty. */
+  newEmptyTab: (paneId?: PaneId) => TabId;
   openView: (
     viewType: string,
     options?: { title?: string; path?: string; activate?: boolean },
@@ -58,7 +70,6 @@ export interface TabsState {
   loadIfDeferred: (tabId: TabId) => void;
   markTabDirty: (tabId: TabId, isDirty: boolean) => void;
   setTabTitle: (tabId: TabId, title: string) => void;
-  setLinkedGroup: (tabId: TabId, group?: string) => void;
   setTabViewMode: (tabId: TabId, mode: NoteViewMode) => void;
   pinTab: (tabId: TabId) => void;
   unpinTab: (tabId: TabId) => void;
@@ -73,8 +84,7 @@ export interface TabsState {
     paneId?: PaneId,
   ) => void;
   /** Move a tab into another pane's group (cross-pane drag & drop). The
-   * tab is pinned on drop so preview eviction can't claim it, the target
-   * pane becomes active, and the dropped tab is focused. `insertIndex`
+   * target pane becomes active and the dropped tab is focused. `insertIndex`
    * defaults to appending at the end of the target group. */
   moveTabToPane: (
     tabId: TabId,
@@ -110,10 +120,6 @@ export interface TabsState {
   navigateBack: (tabId?: TabId) => void;
   navigateForward: (tabId?: TabId) => void;
   navigateToHistoryIndex: (tabId: TabId, index: number) => void;
-  pushTabHistory: (
-    tabId: TabId,
-    entry: Omit<import("../types").NavigationHistoryEntry, "timestamp">,
-  ) => void;
 
   // Split Pane Layout Tree actions (ADR-025 Phase 3)
   splitActivePane: (direction: "horizontal" | "vertical") => void;

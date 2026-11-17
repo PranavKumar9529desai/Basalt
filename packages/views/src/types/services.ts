@@ -3,6 +3,7 @@ import type {
   RemoteImageSaveOutcome,
   TaskRowActionFn,
 } from "@workspace/editor";
+import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
 export interface FileChangeItem {
   path: string;
@@ -33,13 +34,14 @@ export interface PastePolicy {
   pasteShowProvenance: boolean;
 }
 
-/** Options accepted by `openNote`; `mode` picks a preview (default) or pinned tab. */
+/** Options accepted by `openNote`; `mode` picks the leaf the open lands in. */
 export interface OpenNoteOptions {
   line?: number;
   /** `#Heading` or `#^block-id` part of a wiki link, without the `#`. */
   subpath?: string;
-  split?: boolean;
-  mode?: "preview" | "pinned";
+  /** Obsidian leaf resolution: replace the active unpinned tab (default),
+   *  open a new tab, or split to the right. */
+  mode?: LeafMode;
   /** Transient: enter the title-rename flow on open (note creation). */
   renameOnOpen?: boolean;
 }
@@ -102,11 +104,6 @@ export interface ViewServices {
    *  queryable. Surfaces that deferred a data request while it was building
    *  retry here; nothing else signals the change. */
   onIndexingSettled?: (handler: () => void) => () => void;
-  /** Open a note as a pinned (non-preview) tab — graph node "open in new tab". */
-  openPinned: (
-    note: { path: string; title?: string; viewType?: string },
-    options?: { activate?: boolean },
-  ) => string;
   /** Rename the open note behind a tab (inline-title commit). */
   renameNote: (
     tab: { id: string; path: string },

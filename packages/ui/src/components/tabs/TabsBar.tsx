@@ -20,7 +20,6 @@ export interface TabsBarProps {
   tabs: TabItemData[];
   onSelectTab?: (tabId: string) => void;
   onCloseTab?: (tabId: string) => void;
-  onPinToggle?: (tabId: string) => void;
   onTabContextMenu?: (tabId: string, event: MouseEvent<HTMLDivElement>) => void;
   /** Pane id stamped on every pill (`data-tab-pane-id`) for pointer drag hit-testing. */
   dataPaneId?: string;
@@ -54,7 +53,6 @@ interface TabItemCellProps {
   setTabRef: (id: string, el: HTMLDivElement | null) => void;
   onSelect?: (tabId: string) => void;
   onClose?: (tabId: string) => void;
-  onPinToggle?: (tabId: string) => void;
   onContextMenu?: (tabId: string, event: MouseEvent<HTMLDivElement>) => void;
   dataPaneId?: string;
   onPointerDown?: (tabId: string, event: PointerEvent<HTMLElement>) => void;
@@ -71,7 +69,6 @@ const TabItemCell = memo(function TabItemCell({
   setTabRef,
   onSelect,
   onClose,
-  onPinToggle,
   onContextMenu,
   dataPaneId,
   onPointerDown,
@@ -93,7 +90,6 @@ const TabItemCell = memo(function TabItemCell({
       elementRef={elementRef}
       onSelect={onSelect}
       onClose={onClose}
-      onPinToggle={onPinToggle}
       onContextMenu={onContextMenu}
       dataPaneId={dataPaneId}
       onPointerDown={onPointerDown}
@@ -111,7 +107,6 @@ export function TabsBar({
   tabs,
   onSelectTab,
   onCloseTab,
-  onPinToggle,
   onTabContextMenu,
   dataPaneId,
   onTabPointerDown,
@@ -223,8 +218,7 @@ export function TabsBar({
                   setTabRef={setTabRef}
                   onSelect={onSelectTab}
                   onClose={onCloseTab}
-                  onPinToggle={onPinToggle}
-                  onContextMenu={onTabContextMenu}
+                              onContextMenu={onTabContextMenu}
                   dataPaneId={dataPaneId}
                   onPointerDown={onTabPointerDown}
                   onDragStart={onTabDragStart}
@@ -286,7 +280,7 @@ export function TabsBar({
                 type="button"
                 variant="sat-ghost"
                 size="icon-sm"
-                aria-label="New note"
+                aria-label="New tab"
                 data-header-slot="new-tab"
                 onClick={onCreateTab}
                 className="basalt-no-drag-region ml-2 mr-1 h-7 w-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
@@ -296,7 +290,7 @@ export function TabsBar({
             }
           />
           <TooltipContent side="bottom">
-            <span>New note</span>
+            <span>New tab</span>
           </TooltipContent>
         </Tooltip>
       ) : null}

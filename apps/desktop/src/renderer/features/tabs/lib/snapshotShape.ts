@@ -26,14 +26,15 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
-/** `TabGroup` as serialized: ids are strings, active/preview may be null. */
+/** `TabGroup` as serialized: ids are strings and the active tab may be null.
+ *  v2 snapshots also carry `previewTabId`; v3 does not. */
 function isTabGroup(value: unknown): boolean {
   if (!isObjectRecord(value)) return false;
   return (
     typeof value.id === "string" &&
     isStringArray(value.tabIds) &&
     isNullableString(value.activeTabId) &&
-    isNullableString(value.previewTabId)
+    (value.previewTabId === undefined || isNullableString(value.previewTabId))
   );
 }
 
@@ -103,7 +104,7 @@ export function isRestorableTabSnapshot(
     return false;
   }
 
-  if (value.version === 2) {
+  if (value.version === 2 || value.version === 3) {
     return isLayoutNode(value.root, 0) && isSerializedDocks(value.docks);
   }
 

@@ -1,11 +1,12 @@
 import { openUrl } from "@workspace/platform";
 import type { ViewServices } from "@workspace/views";
+import type { LeafMode } from "@workspace/utils";
 
 export function openLinkedNote(
   linkName: string,
   services: Pick<ViewServices, "findLinkTarget" | "openNote" | "revealFolder">,
   setStatus: (status: string | null) => void,
-  options?: { split?: boolean; subpath?: string },
+  options?: { mode?: LeafMode; subpath?: string },
 ): void {
   const target = services.findLinkTarget(linkName);
   if (!target) {
@@ -15,7 +16,7 @@ export function openLinkedNote(
   if (target.type === "folder") services.revealFolder(target.path);
   else
     services.openNote(target.path, {
-      split: options?.split,
+      mode: options?.mode,
       subpath: options?.subpath,
     });
 }

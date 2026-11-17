@@ -144,8 +144,7 @@ describe("LeafHeader", () => {
           title: "B.md",
           viewType: "markdown",
           isPinned: true,
-          isPreview: false,
-          isDirty: false,
+              isDirty: false,
           createdAt: 100,
           lastAccessedAt: 100,
           history: [

@@ -48,14 +48,31 @@ function activateViewInDock(dock: DockState, viewType: string): DockState {
 
 function cloneTabForSplit(sourceTab: TabModel): TabModel {
   const cloneId = newTabId();
+  const timestamp = Date.now();
   return {
     ...sourceTab,
     id: cloneId,
     isPinned: false,
-    isPreview: false,
     isDirty: false,
-    createdAt: Date.now(),
-    lastAccessedAt: Date.now(),
+    createdAt: timestamp,
+    lastAccessedAt: timestamp,
+    history: sourceTab.history
+      ? sourceTab.history.map((entry) => ({ ...entry }))
+      : [
+          {
+            path: sourceTab.path,
+            title: sourceTab.title,
+            viewType: sourceTab.viewType,
+            viewMode: sourceTab.viewMode ?? "edit",
+            timestamp,
+          },
+        ],
+    historyIndex: sourceTab.historyIndex ?? 0,
+    docEpoch: 0,
+    line: undefined,
+    subpath: undefined,
+    focusOnOpen: undefined,
+    renameOnOpen: undefined,
   };
 }
 

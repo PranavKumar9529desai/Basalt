@@ -8,11 +8,12 @@ import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button"
 import { useCallback, useEffect, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
+import type { LeafMode } from "@workspace/utils";
 import { BookmarkTree } from "./BookmarkTree";
 
 import { useShallow } from "zustand/react/shallow";
 interface DockBookmarksProps {
-  onOpenNote: (path: string, options?: { line?: number; split?: boolean }) => void;
+  onOpenNote: (path: string, options?: { line?: number; mode?: LeafMode }) => void;
   onOpenSearch?: (query: string) => void;
   onRevealFolder?: (path: string) => void;
 }
@@ -58,11 +59,11 @@ export function DockBookmarks({
   }, [allCollapsed, expandAllGroups, collapseAllGroups]);
 
   const handleOpenItem = useCallback(
-    (item: BookmarkItem, options?: { split?: boolean }) => {
+    (item: BookmarkItem, options?: { mode?: LeafMode }) => {
       if (item.type === "file") {
-        onOpenNote(item.path, { split: options?.split });
+        onOpenNote(item.path, { mode: options?.mode });
       } else if (item.type === "heading") {
-        onOpenNote(item.path, { split: options?.split });
+        onOpenNote(item.path, { mode: options?.mode });
       } else if (item.type === "search") {
         if (onOpenSearch) {
           onOpenSearch(item.query);

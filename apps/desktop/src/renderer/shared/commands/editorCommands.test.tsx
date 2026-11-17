@@ -107,8 +107,7 @@ describe("editor:find / editor:replace", () => {
           viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
-          isPreview: false,
-          isDirty: false,
+              isDirty: false,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
         },
@@ -120,8 +119,7 @@ describe("editor:find / editor:replace", () => {
           id: "g1",
           tabIds: ["tab-1"],
           activeTabId: "tab-1",
-          previewTabId: null,
-        },
+            },
       },
       activePaneId: "search-test-pane",
     });
@@ -149,8 +147,7 @@ describe("editor:find / editor:replace", () => {
           viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
-          isPreview: false,
-          isDirty: false,
+              isDirty: false,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
         },
@@ -162,8 +159,7 @@ describe("editor:find / editor:replace", () => {
           id: "g1",
           tabIds: ["tab-1"],
           activeTabId: "tab-1",
-          previewTabId: null,
-        },
+            },
       },
       activePaneId: "search-test-pane",
     });
@@ -212,10 +208,12 @@ describe("editor:find / editor:replace", () => {
     view.focus();
     view.dispatch({ selection: { anchor: 10, head: 10 } });
     commandService.execute("editor:follow-link");
-    expect(handleOpenLink).toHaveBeenCalledWith("MyTargetNote", { split: false });
+    expect(handleOpenLink).toHaveBeenCalledWith("MyTargetNote", {
+      mode: "current",
+    });
   });
 
-  it("editor:open-link-in-new-split triggers handleOpenLink with split: true", () => {
+  it("editor:open-link-in-new-split triggers handleOpenLink in split mode", () => {
     const handleOpenLink = vi.fn();
     editorControllerRegistry.unregister("search-test-pane");
     view.destroy();
@@ -229,7 +227,9 @@ describe("editor:find / editor:replace", () => {
     view.focus();
     view.dispatch({ selection: { anchor: 10, head: 10 } });
     commandService.execute("editor:open-link-in-new-split");
-    expect(handleOpenLink).toHaveBeenCalledWith("MyTargetNote", { split: true });
+    expect(handleOpenLink).toHaveBeenCalledWith("MyTargetNote", {
+      mode: "split",
+    });
   });
 
   it("keybinding manifest: Alt+Enter → follow-link, CmdOrCtrl+Alt+Enter → split", () => {

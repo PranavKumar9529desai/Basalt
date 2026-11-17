@@ -10,7 +10,6 @@ function makeTab(id: string, path: string): TabModel {
     title: path,
     viewType: "markdown",
     isPinned: false,
-    isPreview: false,
     isDirty: false,
     createdAt: 1000,
     lastAccessedAt: 1000,

@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { InlineContext, MarkdownConfig } from "@lezer/markdown";
+import { leafModeForEvent, type LeafMode } from "@workspace/utils";
 
 /** Syntax node for the `!` prefix of an `![[embed]]` (sibling of its `WikiLink`). */
 export const EMBED_MARK = "EmbedMark";
@@ -139,72 +140,77 @@ export function targetFromWikiLinkNode(
 export function clickableLinksPlugin(
   onOpenLink?: (
     link: string,
-    options?: { split?: boolean; subpath?: string },
+    options?: { mode?: LeafMode; subpath?: string },
   ) => void,
 ) {
+  const activate = (
+    view: EditorView,
+    event: MouseEvent,
+    mode: LeafMode,
+  ): boolean => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return false;
+    if (target.closest?.("video, audio, input, textarea")) return false;
+
+    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    if (pos === null) return false;
+
+    const tree = syntaxTree(view.state);
+    // Resolve the innermost specific node at the click position.
+    let node = tree.resolveInner(pos, 1);
+    if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
+      node = node.parent;
+    }
+    if (node.name !== "WikiLink") return false;
+
+    // Slice the `[[`/`]]` off via the syntax span.
+    let parsed = wikiLinkTargetFromNode(view.state, node);
+    if (!parsed) {
+      const raw = target.textContent ?? "";
+      parsed = parseWikiLinkTarget(
+        raw.replace(/^\[\[/, "").replace(/\]\]$/, ""),
+      );
+    }
+    if (!parsed) return false;
+    if (!parsed.path && !parsed.subpath) return false;
+
+    if (parsed.path) {
+      // Keep the injected opener in charge of note opens; the shared
+      // navigator handles same-note subpath jumps.
+      onOpenLink?.(parsed.path, { mode, subpath: parsed.subpath });
+    } else {
+      navigateWikiTarget(view, parsed, mode);
+    }
+    return true;
+  };
+
   return EditorView.domEventHandlers({
     click(event, view) {
       if (!onOpenLink) return false;
 
-      // Navigation requires primary click with collapsed selection (detail > 1 is double-click)
+      // Navigation requires the primary button with a collapsed selection
+      // (detail > 1 is double-click).
       if (event.button !== 0) return false;
       if (!view.state.selection.main.empty || event.detail > 1) return false;
 
       const target = event.target as HTMLElement | null;
       if (!target) return false;
-      if (target.closest?.("video, audio, input, textarea")) return false;
+      const rendered = Boolean(target.closest?.(".cm-live-wikilink"));
+      const mode = leafModeForEvent(event);
 
-      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
-      if (pos === null) return false;
-
-      const tree = syntaxTree(view.state);
-      // Resolve the innermost specific node at the click position
-      let node = tree.resolveInner(pos, 1);
-
-      // If we clicked exactly on the text inside the link, the node might be the parent WikiLink
-      if (node.name !== "WikiLink" && node.parent?.name === "WikiLink") {
-        node = node.parent;
-      }
-
-      if (node.name === "WikiLink") {
-        const isModifier = event.ctrlKey || event.metaKey;
-        const isRendered = Boolean(target.closest?.(".cm-live-wikilink"));
-
-        // Live Preview link navigation (Obsidian parity):
-        // - Rendered link (hidden brackets): plain click navigates, modifier navigates in split.
-        // - Raw link (caret inside, brackets visible): plain click allows caret positioning for editing;
-        //   Ctrl/Cmd+Click navigates.
-        if (!isRendered && !isModifier) {
-          return false;
-        }
-
-        // Slice the `[[`/`]]` off via the syntax span
-        let parsed = wikiLinkTargetFromNode(view.state, node);
-        if (!parsed) {
-          const raw = target.textContent ?? "";
-          parsed = parseWikiLinkTarget(
-            raw.replace(/^\[\[/, "").replace(/\]\]$/, ""),
-          );
-        }
-        if (!parsed) return false;
-
-        if (!parsed.path && !parsed.subpath) return false;
-        if (parsed.path) {
-          // Keep the injected opener in charge of note opens; the shared
-          // navigator handles same-note subpath jumps.
-          onOpenLink(parsed.path, {
-            split: isModifier,
-            subpath: parsed.subpath,
-          });
-        } else {
-          navigateWikiTarget(view, parsed, isModifier);
-        }
-        // Prevent default cursor movement if we are actually navigating
-        event.preventDefault();
-        return true;
-      }
-
-      return false;
+      // A raw link (caret inside, brackets visible) keeps plain click for
+      // caret placement; Mod-click navigates. A rendered link navigates on
+      // every click, with Mod opening a new tab.
+      if (!rendered && mode === null) return false;
+      if (!activate(view, event, mode ?? "current")) return false;
+      event.preventDefault();
+      return true;
+    },
+    auxclick(event, view) {
+      if (!onOpenLink || event.button !== 1) return false;
+      if (!activate(view, event, "tab")) return false;
+      event.preventDefault();
+      return true;
     },
   });
 }

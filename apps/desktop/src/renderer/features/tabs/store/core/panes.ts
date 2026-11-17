@@ -6,6 +6,7 @@ import {
   findLeaf,
   findLeafByTab,
   findSplit,
+  healLayoutTree,
   mapLeaf,
   mapSplit,
   removeLeaf,
@@ -106,12 +107,13 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
             ...l.tabGroup,
             tabIds: remaining,
             activeTabId,
-            previewTabId:
-              l.tabGroup.previewTabId === tabId
-                ? null
-                : l.tabGroup.previewTabId,
           },
         }));
+        // A pane never stays tab-less: moving its last tab out closes it.
+        if (remaining.length === 0) {
+          const pruned = removeLeaf(root, sourceLeaf.id);
+          if (pruned) root = healLayoutTree(pruned);
+        }
       }
 
       // Insert into the target group at the requested slot.
@@ -126,18 +128,11 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
         ...l,
         tabGroup: { ...l.tabGroup, tabIds: targetNext, activeTabId: tabId },
       }));
-      // A dropped tab becomes a persistent tab in the new pane — never a
-      // preview that preview-eviction could silently reclaim.
       return {
         root,
         tabs: {
           ...state.tabs,
-          [tabId]: {
-            ...tab,
-            isPinned: true,
-            isPreview: false,
-            lastAccessedAt: nowMs(),
-          },
+          [tabId]: { ...tab, lastAccessedAt: nowMs() },
         },
         activePaneId: targetLeaf.id,
         persistVersion: state.persistVersion + 1,
@@ -160,30 +155,33 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
         sourceLeaf.tabGroup.activeTabId === tabId
           ? (remaining[removedIndex] ?? remaining[removedIndex - 1] ?? null)
           : sourceLeaf.tabGroup.activeTabId;
-      const root = mapLeaf(state.root, sourceLeaf.id, (l) => ({
+      // Split first, then empty the source group: the new leaf owns the tab,
+      // and a source pane left with no tabs is removed rather than rendered
+      // as a dead pane.
+      const split = splitLeaf(
+        state.root,
+        targetLeaf.id,
+        direction,
+        [tabId],
+        placement,
+      );
+      let root = mapLeaf(split.root, sourceLeaf.id, (l) => ({
         ...l,
         tabGroup: {
           ...l.tabGroup,
           tabIds: remaining,
           activeTabId,
-          previewTabId:
-            l.tabGroup.previewTabId === tabId ? null : l.tabGroup.previewTabId,
         },
       }));
-
-      // Split the source pane and drop the tab into the fresh pane. Focus
-      // follows the tab (ADR-025: drag out of a pane to create a new one).
-      const split = splitLeaf(root, targetLeaf.id, direction, [tabId], placement);
+      if (remaining.length === 0 && sourceLeaf.id !== split.newLeafId) {
+        const pruned = removeLeaf(root, sourceLeaf.id);
+        if (pruned) root = healLayoutTree(pruned);
+      }
       return {
-        root: split.root,
+        root,
         tabs: {
           ...state.tabs,
-          [tabId]: {
-            ...tab,
-            isPinned: true,
-            isPreview: false,
-            lastAccessedAt: nowMs(),
-          },
+          [tabId]: { ...tab, lastAccessedAt: nowMs() },
         },
         activePaneId: split.newLeafId,
         persistVersion: state.persistVersion + 1,
@@ -210,20 +208,35 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
         // Duplicate the active tab into the new pane (Obsidian behavior,
         // ADR-025 validation): same path, fresh id, clean state. The clone
         // needs its own id or two controllers would mount over one document.
+        const timestamp = nowMs();
         const cloneId = newTabId();
+        const history = sourceTab.history
+          ? sourceTab.history.map((entry) => ({ ...entry }))
+          : [
+              {
+                path: sourceTab.path,
+                title: sourceTab.title,
+                viewType: sourceTab.viewType,
+                viewMode: sourceTab.viewMode ?? "edit",
+                timestamp,
+              },
+            ];
         tabs = {
           ...state.tabs,
           [cloneId]: {
+            ...sourceTab,
             id: cloneId,
-            path: sourceTab.path,
-            title: sourceTab.title,
-            viewType: sourceTab.viewType,
-            viewMode: sourceTab.viewMode ?? "edit",
             isPinned: false,
-            isPreview: false,
             isDirty: false,
-            createdAt: nowMs(),
-            lastAccessedAt: nowMs(),
+            createdAt: timestamp,
+            lastAccessedAt: timestamp,
+            history,
+            historyIndex: sourceTab.historyIndex ?? 0,
+            docEpoch: 0,
+            line: undefined,
+            subpath: undefined,
+            focusOnOpen: undefined,
+            renameOnOpen: undefined,
           },
         };
         newTabIds = [cloneId];
@@ -278,8 +291,24 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
   activatePane: (paneId) => {
     set((state) => {
-      if (state.activePaneId === paneId) return state;
-      return { activePaneId: paneId };
+      const leaf = findLeaf(state.root, paneId);
+      const activeTabId = leaf?.tabGroup.activeTabId;
+      const activeTab = activeTabId ? state.tabs[activeTabId] : undefined;
+      const timestamp = nowMs();
+      // Focusing a pane makes its active tab the most recent navigation
+      // candidate (Obsidian updates activeTime on setActiveLeaf).
+      const touch =
+        activeTab && timestamp - activeTab.lastAccessedAt >= 1000
+          ? {
+              ...state.tabs,
+              [activeTab.id]: { ...activeTab, lastAccessedAt: timestamp },
+            }
+          : state.tabs;
+      if (state.activePaneId === paneId && touch === state.tabs) return state;
+      return {
+        activePaneId: paneId,
+        ...(touch !== state.tabs ? { tabs: touch } : {}),
+      };
     });
   },
 

@@ -82,12 +82,13 @@ import { useRenameSignalStore } from "../../features/editor";
 import { getSetting, setSetting } from "../../features/settings";
 import { resolveActiveController, resolveActiveTab } from "../actions/activeEditor";
 import { clipboardService } from "../services/clipboardService";
+import type { LeafMode } from "@workspace/utils";
 
 /** The active pane's live CodeMirror view, or null when no editor is active. */
 export function getActiveView(): EditorView | null {
   return resolveActiveController()?.getView() ?? null;
 }
-function followLinkUnderCursor(split = false): boolean {
+function followLinkUnderCursor(mode: LeafMode = "current"): boolean {
   const controller = resolveActiveController();
   const view = controller?.getView();
   if (!controller || !view) return false;
@@ -100,7 +101,7 @@ function followLinkUnderCursor(split = false): boolean {
     if (node.name === "WikiLink") {
       const text = targetFromWikiLinkNode(view.state, node);
       if (text) {
-        controller.handleOpenLink(text, { split });
+        controller.handleOpenLink(text, { mode });
         return true;
       }
       break;
@@ -112,7 +113,7 @@ function followLinkUnderCursor(split = false): boolean {
         if (url.startsWith("http://") || url.startsWith("https://")) {
           controller.openExternalLink(url);
         } else {
-          controller.handleOpenLink(url, { split });
+          controller.handleOpenLink(url, { mode });
         }
         return true;
       }
@@ -124,7 +125,7 @@ function followLinkUnderCursor(split = false): boolean {
         if (url.startsWith("http://") || url.startsWith("https://")) {
           controller.openExternalLink(url);
         } else {
-          controller.handleOpenLink(url, { split });
+          controller.handleOpenLink(url, { mode });
         }
         return true;
       }
@@ -514,11 +515,26 @@ const editorCommands: EditorCommandDef[] = [
     category: "Editor",
     icon: <IconLink size={16} />,
     callback: () => {
-      followLinkUnderCursor(false);
+      followLinkUnderCursor();
     },
     contextMenu: {
       group: "navigation",
       order: 1,
+      when: (ctx: ContextMenuState) => Boolean(ctx.link),
+    },
+  },
+  {
+    id: "editor:open-link-in-new-tab",
+    allowPreview: true,
+    name: "Open link under cursor in new tab",
+    category: "Editor",
+    icon: <IconExternalLink size={16} />,
+    callback: () => {
+      followLinkUnderCursor("tab");
+    },
+    contextMenu: {
+      group: "navigation",
+      order: 2,
       when: (ctx: ContextMenuState) => Boolean(ctx.link),
     },
   },
@@ -529,11 +545,11 @@ const editorCommands: EditorCommandDef[] = [
     category: "Editor",
     icon: <IconExternalLink size={16} />,
     callback: () => {
-      followLinkUnderCursor(true);
+      followLinkUnderCursor("split");
     },
     contextMenu: {
       group: "navigation",
-      order: 2,
+      order: 3,
       when: (ctx: ContextMenuState) => Boolean(ctx.link),
     },
   },

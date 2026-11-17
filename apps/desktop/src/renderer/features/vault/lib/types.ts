@@ -1,3 +1,5 @@
+import type { LeafMode } from "@workspace/utils";
+
 /** A tree note chosen for opening (or instant-create, which flags a one-time
  * title-rename flow). */
 interface NoteSelection {
@@ -5,6 +7,8 @@ interface NoteSelection {
   path: string;
   /** Transient: enter the note's title-rename flow once on open (note creation). */
   renameOnOpen?: boolean;
+  /** Obsidian leaf resolution; instant-creates open a new tab. */
+  mode?: LeafMode;
   /**
    * Explicit view type. Instant-creators pass what they just created
    * ("kanban" / "canvas" / "drawing" / "calendar").

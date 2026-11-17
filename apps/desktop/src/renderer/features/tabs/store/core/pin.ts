@@ -1,6 +1,5 @@
 import type { StateCreator } from "zustand";
 import type { TabsState } from "../types";
-import { findLeafByTab, mapLeaf } from "../../lib/layoutTree";
 
 export interface PinSlice {
   pinTab: TabsState["pinTab"];
@@ -15,20 +14,12 @@ export const createPinSlice: StateCreator<TabsState, [], [], PinSlice> = (
   pinTab: (tabId) => {
     set((state) => {
       const tab = state.tabs[tabId];
-      if (!tab) return state;
-      const leaf = findLeafByTab(state.root, tabId);
+      if (!tab || tab.isPinned) return state;
       return {
         tabs: {
           ...state.tabs,
-          [tabId]: { ...tab, isPinned: true, isPreview: false },
+          [tabId]: { ...tab, isPinned: true },
         },
-        root:
-          leaf && leaf.tabGroup.previewTabId === tabId
-            ? mapLeaf(state.root, leaf.id, (l) => ({
-                ...l,
-                tabGroup: { ...l.tabGroup, previewTabId: null },
-              }))
-            : state.root,
         persistVersion: state.persistVersion + 1,
       };
     });
@@ -37,7 +28,7 @@ export const createPinSlice: StateCreator<TabsState, [], [], PinSlice> = (
   unpinTab: (tabId) => {
     set((state) => {
       const tab = state.tabs[tabId];
-      if (!tab) return state;
+      if (!tab || !tab.isPinned) return state;
       return {
         tabs: {
           ...state.tabs,

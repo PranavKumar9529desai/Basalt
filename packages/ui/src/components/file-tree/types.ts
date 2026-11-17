@@ -25,6 +25,8 @@ export interface FileTreeProps<T extends FileNode = FileNode> {
   renamingName?: string | null;
   onSelect: (node: T, e: React.UIEvent) => void;
   onToggleExpand: (node: T, e: React.UIEvent) => void;
+  /** Middle-click on a file row: open in a new tab. */
+  onAuxClick?: (node: T, e: React.MouseEvent) => void;
   onContextMenu?: (node: T, e: React.MouseEvent) => void;
   onBackgroundContextMenu?: (e: React.MouseEvent) => void;
   /** Called when the user confirms an inline edit (Enter or blur with text). */

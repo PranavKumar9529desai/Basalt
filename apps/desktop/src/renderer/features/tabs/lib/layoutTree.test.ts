@@ -171,7 +171,6 @@ describe("layoutTree: pane ids survive a restored workspace", () => {
       id: `group-${id}` as LeafNode["tabGroup"]["id"],
       tabIds: [],
       activeTabId: null,
-      previewTabId: null,
     },
   });
 

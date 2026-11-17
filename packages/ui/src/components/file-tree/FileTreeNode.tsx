@@ -35,6 +35,8 @@ interface FileTreeNodeProps<T extends FileNode = FileNode> {
   isCut?: boolean;
   onFileClick: (node: T, e: React.UIEvent) => void;
   onFolderToggle: (node: T, e: React.UIEvent) => void;
+  /** Middle-click on a file row: open in a new tab without selecting. */
+  onAuxClick?: (node: T, e: React.MouseEvent) => void;
   onContextMenu?: (node: T, e: React.MouseEvent) => void;
   onCommitEdit?: (node: T, newName: string) => void;
   onCancelEdit?: (node: T) => void;
@@ -55,6 +57,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     isCut: isCutProp,
     onFileClick,
     onFolderToggle,
+    onAuxClick,
     onContextMenu,
     onCommitEdit,
     onCancelEdit,
@@ -162,6 +165,12 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
                 aria-expanded={isFolder ? isOpen : undefined}
                 data-leaf-kind={leafKind}
                 onClick={handleClick}
+                onAuxClick={(e) => {
+                  if (isFolder || e.button !== 1) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onAuxClick?.(node, e);
+                }}
                 onContextMenu={handleContextMenu}
                 onPointerDown={handlePointerDown}
                 onKeyDown={(e) => {

@@ -1,4 +1,5 @@
 import { glyphSvg } from "@workspace/ui/components/icons";
+import { leafModeOrDefault } from "@workspace/utils";
 import type { OpenLinkFn } from "./query-types";
 import type { BlockUi } from "./registry";
 
@@ -50,7 +51,7 @@ export function bindLinkClicks(
       anchor.textContent ??
       ""
     ).trim();
-    if (name) openLink(name);
+    if (name) openLink(name, { mode: leafModeOrDefault(event) });
   };
   el.addEventListener("click", onClick);
   return () => el.removeEventListener("click", onClick);

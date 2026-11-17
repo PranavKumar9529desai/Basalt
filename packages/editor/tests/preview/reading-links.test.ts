@@ -168,7 +168,7 @@ describe("reading-mode link clicks (ADR-027 part D)", () => {
       span.className = "cm-live-wikilink";
       span.textContent = "[[Rust]]";
       clickOn(view, span);
-      expect(onOpenLink).toHaveBeenCalledWith("Rust", { split: false });
+      expect(onOpenLink).toHaveBeenCalledWith("Rust", { mode: "current" });
       expect(onOpenLink.mock.calls[0][0]).not.toContain("[");
     } finally {
       view.destroy();
@@ -185,7 +185,7 @@ describe("reading-mode link clicks (ADR-027 part D)", () => {
       span.setAttribute("data-name", "Photos");
       span.textContent = "Photos";
       clickOn(view, span);
-      expect(onOpenLink).toHaveBeenCalledWith("Photos");
+      expect(onOpenLink).toHaveBeenCalledWith("Photos", { mode: "current" });
     } finally {
       view.destroy();
       parent.remove();
@@ -215,7 +215,7 @@ describe("reading-mode link clicks (ADR-027 part D)", () => {
       img.className = "cm-table-link cm-table-media";
       img.setAttribute("data-name", "photo.png");
       clickOn(view, img);
-      expect(onOpenLink).toHaveBeenCalledWith("photo.png");
+      expect(onOpenLink).toHaveBeenCalledWith("photo.png", { mode: "current" });
     } finally {
       view.destroy();
       parent.remove();
