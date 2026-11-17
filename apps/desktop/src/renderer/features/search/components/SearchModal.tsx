@@ -1,4 +1,3 @@
-import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { PaletteShellHeader } from "@workspace/ui/components/palette-shell";
 import { basename } from "@workspace/ui";
@@ -389,28 +388,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     : "Preview"}
                 </span>
               </div>
-              {selectedMatch && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openSelected(false)}
-                    className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
-                  >
-                    Open ↵
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openSelected(true)}
-                    className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
-                  >
-                    Split ⌘↵
-                  </Button>
-                </div>
-              )}
             </div>
 
             {/* Preview Document View */}
