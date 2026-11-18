@@ -127,6 +127,7 @@ self.onmessage = async (
         linkDistance: number;
         linkStrength: number;
         centerStrength: number;
+        settled?: boolean;
       }
     | { action: "recycle"; buffer: ArrayBuffer }
   >,
@@ -192,7 +193,9 @@ self.onmessage = async (
       const strength = linkStrength(data.linkStrength);
       const gravity = centerGravity(data.centerStrength);
       ex!.graph_set_params(repel, dist, strength, gravity);
-      start();
+      // The exact cached view stays at rest; update_params reheats alpha,
+      // so only an explicit settled=false starts the cooling loop.
+      if (!data.settled) start();
     }
   } catch (err) {
     failed = true;

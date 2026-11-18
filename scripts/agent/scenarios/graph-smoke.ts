@@ -7,7 +7,9 @@
  * screenshots are tied to measured state.
  *
  *   PORT=1465 BASALT_CDP_PORT=9333 bun run agent:run \
- *     scripts/agent/scenarios/graph-smoke.ts --out /tmp/basalt-graph-smoke
+ *     scripts/agent/scenarios/graph-smoke.ts \
+ *     --vault1k /path/to/vault --vault25k /path/to/large-vault \
+ *     --out /tmp/basalt-graph-smoke
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -153,6 +155,34 @@ for (const vault of vaults) {
 
 const reportPath = join(out, "report.json");
 writeFileSync(reportPath, JSON.stringify(results, null, 2));
+
+// Same-vault reopen: the 25k layout was saved on settle. A page reload restores
+// the graph tab; the exact cached view comes back at rest (alpha 0), not
+// cooling from the reference spiral again.
+await api.cdp.send("Page.reload", { ignoreCache: true });
+await call("graph_open", {}, 120_000);
+let cached: GraphState = { open: false };
+const cacheDeadline = Date.now() + 30_000;
+for (;;) {
+  cached = await call<GraphState>("graph_state");
+  if (cached.open && cached.settled === true) break;
+  if (Date.now() > cacheDeadline) break;
+  await delay(250);
+}
+check(
+  "cache: 25k reopened",
+  cached.open === true && (cached.nodeCount ?? 0) >= 20_000,
+  JSON.stringify(cached),
+);
+check(
+  "cache: exact settled frame",
+  cached.settled === true && cached.alpha === 0,
+  JSON.stringify(cached),
+);
+console.log(
+  `cache: 25k reopened ${cached.nodeCount ?? "?"} nodes · alpha ${cached.alpha ?? "?"}`,
+);
+
 for (const result of results) {
   console.log(
     `${result.vault}: ${result.state.nodeCount ?? "?"} graph nodes · ` +

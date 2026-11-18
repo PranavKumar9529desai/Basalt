@@ -313,7 +313,7 @@ impl QuadTree {
             let is_leaf = q.body >= 0;
             if is_leaf || q.size2_theta2 < dist2 {
                 // Treat the whole subtree as a single point mass.
-                let inv_d2 = repulsion * q.mass / dist2.max(DISTANCE_MIN_SQUARED);
+                let inv_d2 = repulsion * q.mass / l;
                 fx += inv_d2 * dx;
                 fy += inv_d2 * dy;
             } else {

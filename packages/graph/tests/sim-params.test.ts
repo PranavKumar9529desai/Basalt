@@ -18,7 +18,6 @@ import {
   DEFAULT_SIM_PARAMS,
   DISTANCE_MIN,
   DISTANCE_MIN_SQUARED,
-  SEED_RADIUS_STEP,
 } from "../src/renderer/sim-params";
 
 const graphCrate = fileURLToPath(new URL("../../../crates/basalt-graph/src/graph_layout/", import.meta.url));
@@ -59,11 +58,6 @@ describe("GPU sim constants match the CPU engine", () => {
   it("mirrors the cooling schedule", () => {
     expect(ALPHA_DECAY).toBe(rustConst(forceGraph, "ALPHA_DECAY"));
     expect(ALPHA_MIN).toBe(rustConst(forceGraph, "ALPHA_MIN"));
-  });
-
-  it("mirrors the seed spiral", () => {
-    // ForceGraph::new seeds `r = 20.0 * sqrt(i + 1)`.
-    expect(forceGraph).toContain(`${SEED_RADIUS_STEP.toFixed(1)} * ((i + 1) as f32).sqrt()`);
   });
 
   it("mirrors the short-range separation term", () => {

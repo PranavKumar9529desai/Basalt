@@ -93,8 +93,8 @@ describe("layoutKey", () => {
   it("pins the force-model identity in both cache keys", () => {
     // A force-law change fails this test, so the cache is invalidated
     // deliberately rather than silently reused.
-    expect(VIEW).toBe("67b706c0");
-    expect(topologyKey(PATHS, EDGES)).toBe("acec250c");
+    expect(VIEW).toBe("1b767a45");
+    expect(topologyKey(PATHS, EDGES)).toBe("b9ced6a1");
   });
 
   it("ignores node and edge ordering of the same path graph", () => {

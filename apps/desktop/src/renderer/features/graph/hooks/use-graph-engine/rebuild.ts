@@ -227,6 +227,7 @@ export function initRebuild(ctx: EngineContext): void {
           linkDistance: c.linkDistance ?? 250,
           linkStrength: c.linkStrength ?? 1,
           centerStrength: c.centerStrength ?? 0.52,
+          settled: trust.settledAlready,
         });
       }
     } else if (map.length === 0) {
