@@ -49,6 +49,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
   let lastCpuReadAt = 0;
   let lastReadSettled = false;
   let lastShowArrows = false;
+  let lastMasked = false;
   // Obsidian eases each label's fade and focused offset across frames; the
   // state survives rebuilds so hover/zoom do not snap.
   const labelMotions = new Map<number, LabelMotion>();
@@ -224,6 +225,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       // Quantize zoom updates so continuous camera easing does not upload
       // 480KB via gl.bufferSubData on every micro-fraction of scale change.
       const showArrows = !!ctx.controls.current.showArrows;
+      const masked = !!ctx.timelapseRevealRef.current;
       const arrowsToggledOn = showArrows && !lastShowArrows;
       lastShowArrows = showArrows;
       renderer.setShowArrows(showArrows);
@@ -234,7 +236,9 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         if (
           f !== ctx.lastArrowFrameRef.current ||
           scaleDelta > ARROW_SCALE_DELTA_THRESHOLD ||
-          arrowsToggledOn
+          arrowsToggledOn ||
+          masked ||
+          masked !== lastMasked
         ) {
           const n = Math.min(
             ctx.activeEdgesRef.current.length / 2,
@@ -251,12 +255,14 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
             ctx.arrowOutRef.current,
             ctx.sizesRef.current,
             ctx.controls.current.nodeSizeMult ?? 1,
+            ctx.timelapseRevealRef.current,
           );
           renderer.setArrows(ctx.arrowOutRef.current);
           ctx.lastArrowFrameRef.current = f;
           ctx.lastArrowScaleRef.current = v.scale;
         }
       }
+      lastMasked = masked;
       renderer.render();
     }
     // Labels on the transparent 2D overlay. Density and visibility mirror

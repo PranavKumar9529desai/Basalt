@@ -132,6 +132,12 @@ export class BufferSet {
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
       gl.vertexAttribDivisor(1, 1);
+
+      // Per-instance timelapse reveal, shared with the edge pass.
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeRevealBuf);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(2, 1);
     } else {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.arrowBuf);
       gl.enableVertexAttribArray(0);

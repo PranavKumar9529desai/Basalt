@@ -17,7 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
 import { captureWindow } from "../screenshot";
-import { session } from "../session";
+import { retryingCall, session } from "../session";
 
 interface GraphState {
   open: boolean;
@@ -73,35 +73,20 @@ const vaults = [
   { id: "25k", path: vault25k },
 ];
 
-/** Retry a registry call while a vault switch rehydrates the workspace. */
-async function call<T>(
-  name: string,
-  args: Record<string, unknown> = {},
-  timeoutMs = 30_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      return await api.call<T>(name, args);
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await delay(250);
-    }
-  }
-}
-
 const results: ScaleResult[] = [];
 
 for (const vault of vaults) {
   await api.cdp.send("Page.bringToFront");
-  const switched = await call<{ path: string; switched: boolean }>(
+  const switched = await retryingCall<{ path: string; switched: boolean }>(
+    api,
     "vault_switch",
     { path: vault.path },
     90_000,
   );
   check(`${vault.id}: vault switched`, switched.switched, JSON.stringify(switched));
 
-  const opened = await call<{ tabId: string; viewType: string }>(
+  const opened = await retryingCall<{ tabId: string; viewType: string }>(
+    api,
     "graph_open",
   );
   check(
@@ -116,7 +101,7 @@ for (const vault of vaults) {
   const minNodes = vault.id === "25k" ? 20_000 : 500;
   const deadline = Date.now() + (vault.id === "25k" ? 240_000 : 120_000);
   for (;;) {
-    state = await call<GraphState>("graph_state");
+    state = await retryingCall<GraphState>(api, "graph_state");
     if (
       state.open &&
       (state.nodeCount ?? 0) >= minNodes &&
@@ -151,7 +136,7 @@ for (const vault of vaults) {
     JSON.stringify(state),
   );
 
-  const refit = await call<{ refit: boolean }>("graph_refit");
+  const refit = await retryingCall<{ refit: boolean }>(api, "graph_refit");
   check(`${vault.id}: graph refit`, refit.refit === true, JSON.stringify(refit));
   await delay(300);
   const shot = await captureWindow(api.cdp, join(out, `${vault.id}.png`), 1);
@@ -174,11 +159,11 @@ writeFileSync(reportPath, JSON.stringify(results, null, 2));
 // the graph tab; the exact cached view comes back at rest (alpha 0), not
 // cooling from the reference spiral again.
 await api.cdp.send("Page.reload", { ignoreCache: true });
-await call("graph_open", {}, 120_000);
+await retryingCall(api, "graph_open", {}, 120_000);
 let cached: GraphState = { open: false };
 const cacheDeadline = Date.now() + 30_000;
 for (;;) {
-  cached = await call<GraphState>("graph_state");
+  cached = await retryingCall<GraphState>(api, "graph_state");
   if (cached.open && cached.settled === true) break;
   if (Date.now() > cacheDeadline) break;
   await delay(250);

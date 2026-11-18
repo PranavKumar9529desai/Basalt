@@ -152,8 +152,6 @@ export interface EngineContext {
   edgeRevealScratchRef: Ref<Float32Array>;
   /** Per-node timelapse reveal time (Unix seconds). */
   revealRef: Ref<Float64Array>;
-  /** Restricted node set while the timelapse is running; `null` = full view. */
-  timelapseSetRef: Ref<Set<number> | null>;
   timelapseTimerRef: Ref<number | null>;
   arrowOutRef: Ref<Float32Array>;
   lastArrowFrameRef: Ref<GraphFrame | null>;
@@ -271,7 +269,6 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const nodeAlphaBaseRef = useRef<Float32Array>(new Float32Array(0));
   const nodeAlphaScratchRef = useRef<Float32Array>(new Float32Array(0));
   const edgeRevealScratchRef = useRef<Float32Array>(new Float32Array(0));
-  const timelapseSetRef = useRef<Set<number> | null>(null);
   const timelapseTimerRef = useRef<number | null>(null);
   const arrowOutRef = useRef(new Float32Array(0));
   const lastWheelRef = useRef(Number.NEGATIVE_INFINITY);
@@ -346,7 +343,6 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     nodeAlphaBaseRef,
     nodeAlphaScratchRef,
     edgeRevealScratchRef,
-    timelapseSetRef,
     timelapseTimerRef,
     arrowOutRef,
     lastArrowFrameRef,

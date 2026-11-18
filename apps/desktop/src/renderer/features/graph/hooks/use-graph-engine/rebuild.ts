@@ -16,8 +16,8 @@ import {
 } from "../../lib/layoutCache";
 import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 import { buildLayoutSeed, trustStoredLayout } from "../../lib/layoutSeed";
-import { buildColorContext } from "./theme";
-import { applyTimelapseReveal } from "./timelapse";
+import { buildColorContext } from "./colorContext";
+import { applyTimelapseReveal } from "./reveal";
 
 /**
  * Rebuild the active subset from the current controls and re-seed the

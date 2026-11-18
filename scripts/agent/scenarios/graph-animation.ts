@@ -4,8 +4,8 @@
  * The acceptance for a smooth timelapse is measured, not eyeballed: the camera
  * must not move, the nodes sampled right after `graph:animate` must keep their
  * screen positions as the animation advances, and every tracked path must stay
- * in the active map. The current per-tick subset rebuild fails this because it
- * re-sorts the active map and re-runs the layout.
+ * in the active map. The per-tick subset rebuild this replaced failed all
+ * three: it re-sorted the active map and re-ran the layout on every tick.
  *
  *   PORT=1465 BASALT_CDP_PORT=9333 bun run agent:run \
  *     scripts/agent/scenarios/graph-animation.ts \
@@ -17,7 +17,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
 import { captureWindow } from "../screenshot";
-import { session } from "../session";
+import { retryingCall, session } from "../session";
 
 interface GraphSample {
   path: string;
@@ -54,24 +54,8 @@ mkdirSync(out, { recursive: true });
 const vault = arg("vault") || process.env.BASALT_VAULT_1K;
 if (!vault) throw new Error("graph-animation requires --vault <path>");
 
-/** Retry a registry call while a vault switch rehydrates the workspace. */
-async function call<T>(
-  name: string,
-  args: Record<string, unknown> = {},
-  timeoutMs = 30_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    try {
-      return await api.call<T>(name, args);
-    } catch (error) {
-      if (Date.now() > deadline) throw error;
-      await delay(250);
-    }
-  }
-}
-
-const switched = await call<{ path: string; switched: boolean }>(
+const switched = await retryingCall<{ path: string; switched: boolean }>(
+  api,
   "vault_switch",
   { path: vault },
   90_000,
@@ -82,19 +66,24 @@ check(
   JSON.stringify(switched),
 );
 
-const opened = await call<{ tabId: string; viewType: string }>("graph_open");
+const opened = await retryingCall<{ tabId: string; viewType: string }>(
+  api,
+  "graph_open",
+);
 check(
   "graph opened",
   typeof opened.tabId === "string" && opened.tabId.length > 0,
   JSON.stringify(opened),
 );
 
+// Settle twice: the sim's alpha and a stable node count, so a data load that
+// lands after the first settle cannot mask the animation's own node growth.
 let settled: GraphState = { open: false };
 let lastCount = -1;
 let stableSince = Date.now();
 const settleDeadline = Date.now() + 120_000;
 for (;;) {
-  settled = await call<GraphState>("graph_state");
+  settled = await retryingCall<GraphState>(api, "graph_state");
   const valid =
     settled.open &&
     (settled.nodeCount ?? 0) >= 500 &&
@@ -121,11 +110,13 @@ check(
   JSON.stringify(settled.view),
 );
 
-const refit = await call<{ refit: boolean }>("graph_refit");
+const refit = await retryingCall<{ refit: boolean }>(api, "graph_refit");
 check("camera refit", refit.refit === true, JSON.stringify(refit));
 await delay(300);
 
-const before = await call<GraphState>("graph_state", { sample: SAMPLE });
+const before = await retryingCall<GraphState>(api, "graph_state", {
+  sample: SAMPLE,
+});
 check(
   "pre-animation sample",
   (before.sample?.length ?? 0) > 0,
@@ -136,12 +127,15 @@ const startedShot = await captureWindow(api.cdp, join(out, "before.png"), 1);
 check("before screenshot", startedShot.bytes > 10_000, `${startedShot.bytes} B`);
 
 // `frame_probe`'s press action runs the command without opening a palette.
-await call("frame_probe", {
+await retryingCall(api, "frame_probe", {
   surface: "app",
   action: "press:graph:animate",
   ms: 120,
 });
-const first = await call<GraphState>("graph_state", { sample: 500, revealed: true });
+const first = await retryingCall<GraphState>(api, "graph_state", {
+  sample: 500,
+  revealed: true,
+});
 const revealed = (first.sample ?? []).filter((node) => node.alpha > 0);
 const paths = revealed.map((node) => node.path);
 check(
@@ -158,7 +152,7 @@ check(
 const samples = [first];
 for (const wait of [250, 500, 1000]) {
   await delay(wait);
-  samples.push(await call<GraphState>("graph_state", { paths }));
+  samples.push(await retryingCall<GraphState>(api, "graph_state", { paths }));
 }
 
 await delay(8_000);

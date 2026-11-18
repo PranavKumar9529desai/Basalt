@@ -41,6 +41,8 @@ export function toWorld(
 // Build a triangle (3 verts) at the target end of each edge for arrowheads.
 // `r`/`w` are the tip offset and half-width in world units (so they shrink
 // with zoom, staying proportional to the constant-size node glyph).
+// `reveal` drops edges the timelapse mask still hides; revealed arrows pack
+// from the front and the tail is zeroed (degenerate triangles draw nothing).
 export function buildArrows(
   positions: Float32Array,
   edges: Uint32Array,
@@ -49,12 +51,18 @@ export function buildArrows(
   out: Float32Array,
   sizes?: Float32Array,
   nodeSizeMult = 1,
+  reveal?: Float32Array | null,
 ): Float32Array {
   const n = Math.min(edgeCount, ARROW_EDGE_CAP);
   let o = 0;
   for (let e = 0; e < n * 2; e += 2) {
     const u = edges[e];
     const v = edges[e + 1];
+    if (reveal) {
+      const ru = reveal[u] ?? 1;
+      const rv = reveal[v] ?? 1;
+      if (Math.min(ru, rv) < 0.001) continue;
+    }
     const ux = positions[u * 2];
     const uy = positions[u * 2 + 1];
     const vx = positions[v * 2];
@@ -88,6 +96,7 @@ export function buildArrows(
     out[o++] = rx;
     out[o++] = ry;
   }
+  out.fill(0, o);
   return out;
 }
 

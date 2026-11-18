@@ -316,7 +316,10 @@ layout(location = 0) in vec2 aPos;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
+out float vEdgeReveal;
 void main() {
+  // CPU-baked arrowheads already skip unrevealed edges at build time.
+  vEdgeReveal = 1.0;
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
@@ -329,6 +332,7 @@ void main() {
 export const VERT_ARROW_TEX = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec2 aEdgeNodes;
+layout(location = 2) in float aReveal;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
@@ -336,7 +340,9 @@ uniform float uDpr;
 uniform float uNodeSizeMult;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
+out float vEdgeReveal;
 void main() {
+  vEdgeReveal = aReveal;
   int w = max(int(uPositionsW), 1);
   int ia = int(aEdgeNodes.x);
   int ib = int(aEdgeNodes.y);
@@ -373,10 +379,12 @@ void main() {
 
 export const FRAG_ARROW = `#version 300 es
 precision mediump float;
+in float vEdgeReveal;
 uniform vec4 uArrowColor;
 out vec4 frag;
 void main() {
-  frag = vec4(uArrowColor.rgb * uArrowColor.a, uArrowColor.a);
+  float a = uArrowColor.a * clamp(vEdgeReveal, 0.0, 1.0);
+  frag = vec4(uArrowColor.rgb * a, a);
 }`;
 
 // GPU picking (sigma PICKING_MODE): nodes render to an offscreen FBO with the
