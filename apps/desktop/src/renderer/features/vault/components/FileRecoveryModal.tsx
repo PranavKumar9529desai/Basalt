@@ -65,7 +65,6 @@ export function FileRecoveryModal({
     diff,
     isRestoring,
     restoreError,
-    restoredAt,
     restoreSelected,
   } = useFileRecovery(open, initialPath);
 
@@ -138,6 +137,7 @@ export function FileRecoveryModal({
             selectedPath={selectedPath}
             onSelect={setSelectedPath}
             onRetry={retryFiles}
+            onClose={() => onOpenChange(false)}
             vaultName={vaultName}
           />
 
@@ -155,16 +155,11 @@ export function FileRecoveryModal({
             data-status={preview.status}
             className="flex min-w-0 flex-1 flex-col"
           >
-            {(restoreError || restoredAt) && (
+            {restoreError && (
               <output
-                className={`block shrink-0 truncate border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact ${
-                  restoreError
-                    ? "text-destructive"
-                    : "text-[var(--sat-text-secondary)]"
-                }`}
+                className="block shrink-0 truncate border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact text-destructive"
               >
-                {restoreError ??
-                  (selectedPath ? `Restored to ${selectedPath}.` : "Restored.")}
+                {restoreError}
               </output>
             )}
 
@@ -201,7 +196,10 @@ export function FileRecoveryModal({
           onConfirm={async () => {
             const ok = await restoreSelected();
             setConfirmRestore(false);
-            if (ok) onRestored?.(selectedPath);
+            if (ok) {
+              onRestored?.(selectedPath);
+              onOpenChange(false);
+            }
           }}
         />
       </DialogContent>

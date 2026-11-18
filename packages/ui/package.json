@@ -24,6 +24,7 @@
     "./components/empty-state": "./src/components/empty-state/index.ts",
     "./components/view-header": "./src/components/view-header/index.ts",
     "./components/obsidian-import-toast": "./src/components/obsidian-import-toast/index.ts",
+    "./components/recovery-toast": "./src/components/recovery-toast/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./styles/globals.css": "./src/styles/globals.css",

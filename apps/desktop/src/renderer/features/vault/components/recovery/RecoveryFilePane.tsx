@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { IconSearch } from "@tabler/icons-react";
+import { IconHistory, IconSearch } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { EmptyState } from "@workspace/ui/components/empty-state";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { basename, dirname } from "@workspace/ui";
@@ -20,6 +21,7 @@ interface RecoveryFilePaneProps {
   selectedPath: string;
   onSelect: (path: string) => void;
   onRetry: () => void;
+  onClose: () => void;
   vaultName?: string | null;
 }
 
@@ -34,6 +36,7 @@ export function RecoveryFilePane({
   selectedPath,
   onSelect,
   onRetry,
+  onClose,
   vaultName,
 }: RecoveryFilePaneProps) {
   const searchRef = useRef<HTMLInputElement>(null);
@@ -87,11 +90,22 @@ export function RecoveryFilePane({
 
   return (
     <aside
-      aria-label="Notes with snapshots"
+      aria-label="Notes with recovery history"
       data-recovery-pane="files"
       data-status={status}
       className="flex w-[260px] shrink-0 flex-col border-r border-[var(--sat-layout-border)]"
     >
+      <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1">
+        <span className="sat-type-label font-medium text-[var(--sat-text-muted)]">
+          Notes
+        </span>
+        {status === "ready" && (
+          <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+            {filteredFiles.length}
+          </span>
+        )}
+      </div>
+
       <div className="border-b border-[var(--sat-layout-border)] p-2">
         <div className="relative">
           <IconSearch
@@ -111,8 +125,8 @@ export function RecoveryFilePane({
                 onSearchQueryChange("");
               }
             }}
-            placeholder="Search files"
-            aria-label="Search files with snapshots"
+            placeholder="Search notes"
+            aria-label="Search notes with recovery history"
             className="h-8 pl-8 sat-type-compact"
           />
         </div>
@@ -121,8 +135,8 @@ export function RecoveryFilePane({
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1 basalt-slim-scroll">
         {status === "loading" && (
           <div className="flex items-center gap-2 p-2 text-[var(--sat-text-muted)]">
-            <Spinner size="sm" label="Loading files" />
-            <span className="sat-type-compact">Loading files…</span>
+            <Spinner size="sm" label="Loading notes" />
+            <span className="sat-type-compact">Loading notes…</span>
           </div>
         )}
         {status === "error" && (
@@ -134,13 +148,24 @@ export function RecoveryFilePane({
           </div>
         )}
         {status === "ready" && filteredFiles.length === 0 && (
-          <p className="p-2 sat-type-compact text-[var(--sat-text-muted)]">
-            {searchQuery.trim() === ""
-              ? vaultName
-                ? `No notes in “${vaultName}” have snapshots yet.`
-                : "No notes have snapshots yet."
-              : "No files match your search."}
-          </p>
+          <EmptyState
+            icon={<IconHistory size={22} />}
+            title={searchQuery.trim() === "" ? "No history yet" : "No matches"}
+            description={
+              searchQuery.trim() === ""
+                ? vaultName
+                  ? `Versions of notes in “${vaultName}” appear here after you edit or delete one.`
+                  : "Versions appear here after you edit or delete a note."
+                : `No note matches “${searchQuery.trim()}”.`
+            }
+            actions={
+              searchQuery.trim() === "" ? (
+                <Button variant="outline" size="sm" onClick={onClose}>
+                  Close
+                </Button>
+              ) : undefined
+            }
+          />
         )}
         {status === "ready" && filteredFiles.length > 0 && (
           <div

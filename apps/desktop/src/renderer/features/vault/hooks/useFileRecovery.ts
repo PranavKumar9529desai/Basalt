@@ -29,11 +29,9 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
 
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [restoredAt, setRestoredAt] = useState<number | null>(null);
 
   const clearRestoreMessage = useCallback(() => {
     setRestoreError(null);
-    setRestoredAt(null);
   }, []);
 
   const setSelectedPath = useCallback(
@@ -61,7 +59,6 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
         path: selectedPath,
         timestamp: selectedTimestamp,
       });
-      setRestoredAt(Date.now());
       reloadTimeline();
       return true;
     } catch (caught) {
@@ -98,7 +95,6 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     diff: previewState.diff,
     isRestoring,
     restoreError,
-    restoredAt,
     restoreSelected,
   };
 }

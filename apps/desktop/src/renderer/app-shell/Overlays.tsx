@@ -1,5 +1,6 @@
 import { basename } from "@workspace/ui";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
 import {
   FileTreeContextMenu,
   type CopyAsFormat,
@@ -230,10 +231,17 @@ export function Overlays({
   const closeFileRecovery = useCallback((open: boolean) => {
     if (!open) useVaultModalStore.getState().closeRecovery();
   }, []);
+  const [recoveredPath, setRecoveredPath] = useState<string | null>(null);
   const handleRecoveryRestored = useCallback((path: string) => {
     editorControllerRegistry.reloadPath(path);
     void refreshTree();
+    setRecoveredPath(path);
   }, []);
+  useEffect(() => {
+    if (!recoveredPath) return;
+    const timer = window.setTimeout(() => setRecoveredPath(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [recoveredPath]);
   return (
     <>
       <FileTreeContextMenu
@@ -330,6 +338,17 @@ export function Overlays({
       </Suspense>
 
       <IndexingProgressToast />
+      {recoveredPath && (
+        <RecoveryToast
+          fileName={basename(recoveredPath)}
+          onOpen={() => {
+            const path = recoveredPath;
+            setRecoveredPath(null);
+            onSearchOpen(path);
+          }}
+          onDismiss={() => setRecoveredPath(null)}
+        />
+      )}
       <ObsidianImportPrompt
         vaultPath={vaultPath}
         ready={vaultPath !== undefined}

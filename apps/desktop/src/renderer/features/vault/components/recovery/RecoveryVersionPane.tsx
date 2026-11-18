@@ -53,6 +53,17 @@ export function RecoveryVersionPane({
       data-status={status}
       className="flex w-[190px] shrink-0 flex-col border-r border-[var(--sat-layout-border)]"
     >
+      <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1">
+        <span className="sat-type-label font-medium text-[var(--sat-text-muted)]">
+          Versions
+        </span>
+        {status === "ready" && (
+          <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+            {versions.length}
+          </span>
+        )}
+      </div>
+
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1 basalt-slim-scroll">
         {status === "loading" && (
           <div className="flex items-center gap-2 p-2 text-[var(--sat-text-muted)]">

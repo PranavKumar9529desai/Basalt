@@ -165,14 +165,14 @@ export function FileRecoveryPreview({
       return centered(
         <EmptyState
           title="This version is empty"
-          description="Nothing was saved in this snapshot."
+          description="Nothing was saved in this version."
         />,
       );
     case "missing":
       return centered(
         <EmptyState
           title="This version is no longer available"
-          description="It may have expired from the recovery store."
+          description="It may have been cleaned up from recovery history."
           actions={
             <Button variant="outline" size="sm" onClick={onRetry}>
               Try again
@@ -205,8 +205,8 @@ export function FileRecoveryPreview({
             title="Select a note"
             description={
               vaultName
-                ? `Snapshots of every note in “${vaultName}”. Versions appear after edits and are cleaned up automatically.`
-                : "Snapshots of every note in this vault. Versions appear after edits and are cleaned up automatically."
+                ? `Recovery history for every note in “${vaultName}”. Versions appear after edits and are cleaned up automatically.`
+                : "Recovery history for every note in this vault. Versions appear after edits and are cleaned up automatically."
             }
           />
         ),
