@@ -649,14 +649,26 @@ export interface TabModel {
 export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 ```
 
-### 7.3 Virtualize lists over ~100 items & Keep Rows Dumb
+### 7.3 Virtualize lists over ~100 items & Keep Rows Light
 
 Use `@tanstack/react-virtual` for file trees, search results, backlinks.
 
-**🚫 NEVER put Radix UI primitives inside virtualized item rows:**
+**🚫 NEVER mount portal-heavy primitives per row** (`DropdownMenu`, `ContextMenu`,
+`ScrollArea`, `Dialog`, …). They attach portals, window listeners, and
+ResizeObservers; per-row copies cause DOM-node explosions and forced reflow
+during scroll.
 
-- Radix components (`<Tooltip>`, `<DropdownMenu>`, `<ScrollArea>`) attach DOM portal containers, window listeners, and ResizeObservers. Mounting them in virtualized loops causes severe DOM node explosions (thousands of elements) and forced layout reflows during scroll.
-- In virtualized lists, rows MUST be 100% dumb HTML tags. Use native browser `title="..."` for tooltips and native CSS `overflow-y: auto` for scroll viewports.
+**Tooltips follow the shell rule (§5.3):**
+
+- Icon-only controls get a `Tooltip` carrying the accessible label
+  (`ToolbarIconButton`).
+- A row gets at most one `Tooltip`, only for information the row cannot show
+  (full path, truncated name). Never restate visible text, counts, or the row
+  label.
+- Use the shell provider delay (`routes/__root.tsx`, 400 ms) and disable the
+  tooltip while inline-editing. Never use native `title=` for tooltips.
+- Row markup otherwise stays plain HTML; scroll viewports use native
+  `overflow-y: auto`.
 
 ### 7.4 Batch IPC calls
 
