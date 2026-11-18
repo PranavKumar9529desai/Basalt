@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { GraphColorGroup, GraphColorMode } from "./types";
+import type { GraphColorGroup } from "./types";
 
 export interface GraphControlsData {
   query: string;
@@ -16,7 +16,6 @@ export interface GraphControlsData {
   centerStrength: number;
   localDepth: number;
   localRoot: string | null;
-  colorMode: GraphColorMode;
   controlsOpen: boolean;
   colorGroups: GraphColorGroup[];
   localForelinks: boolean;
@@ -42,7 +41,6 @@ interface GraphControlsActions {
   setCenterStrength: (centerStrength: number) => void;
   setLocalDepth: (localDepth: number) => void;
   setLocalRoot: (localRoot: string | null) => void;
-  setColorMode: (colorMode: GraphColorMode) => void;
   setControlsOpen: (controlsOpen: boolean) => void;
   setColorGroups: (colorGroups: GraphColorGroup[]) => void;
   setLocalForelinks: (localForelinks: boolean) => void;
@@ -74,7 +72,6 @@ const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   centerStrength: 0.52,
   localDepth: 1,
   localRoot: null,
-  colorMode: "single",
   controlsOpen: true,
   colorGroups: [],
   localForelinks: true,
@@ -101,7 +98,6 @@ export const useGraphControlsStore = create<GraphControlsState>((set) => ({
   setCenterStrength: (centerStrength) => set({ centerStrength }),
   setLocalDepth: (localDepth) => set({ localDepth }),
   setLocalRoot: (localRoot) => set({ localRoot }),
-  setColorMode: (colorMode) => set({ colorMode }),
   setControlsOpen: (controlsOpen) => set({ controlsOpen }),
   setColorGroups: (colorGroups) => set({ colorGroups }),
   setLocalForelinks: (localForelinks) => set({ localForelinks }),

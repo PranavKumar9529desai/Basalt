@@ -15,15 +15,11 @@ import {
 export function buildColorContext(ctx: EngineContext): ColorContext {
   return {
     colors: ctx.themeColorsRef.current,
-    mode: ctx.controls.current.colorMode,
     isTag: ctx.isTagRef.current,
-    isFolder: ctx.isFolderRef.current,
     isUnresolved: ctx.isUnresolvedRef.current,
     focusedPath: ctx.controls.current.activeNotePath,
     paths: ctx.pathsRef.current,
     attach: ctx.attachRef.current,
-    cluster: ctx.clusterRef.current,
-    clusterCount: ctx.clusterCountRef.current,
     tags: ctx.tagsRef.current,
     colorGroups: ctx.controls.current.colorGroups,
   };

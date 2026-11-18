@@ -14,7 +14,6 @@ const mockValues: PersistenceValues = {
   showAttach: false,
   hideUnresolved: true,
   showArrows: false,
-  colorMode: "single",
   controlsOpen: true,
   colorGroups: [],
   localForelinks: true,

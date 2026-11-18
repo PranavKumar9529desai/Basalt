@@ -26,7 +26,6 @@ export function buildPersistedState(
     showAttach: values.showAttach,
     hideUnresolved: values.hideUnresolved,
     showArrows: values.showArrows,
-    colorMode: values.colorMode,
     colorGroups: values.colorGroups,
     controlsOpen: values.controlsOpen,
     camera:

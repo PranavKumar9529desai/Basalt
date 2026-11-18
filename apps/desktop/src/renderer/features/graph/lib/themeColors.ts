@@ -7,10 +7,8 @@
 // accent). Every type is a disc, so hue never competes with the degree-based
 // size. Graph colors resolve from tokens, so a theme swap repaints the whole
 // graph in the new palette.
-import type { GraphColorMode } from "../types";
 import type { GraphColorGroup } from "../types";
 import { evaluateColorGroups } from "./colorGroups";
-import { segmentsOf } from "@workspace/ui";
 
 type Rgb = [number, number, number];
 
@@ -114,27 +112,13 @@ export function readThemeColors(): ThemeColors {
 
 export interface ColorContext {
   colors: ThemeColors;
-  mode: GraphColorMode;
   isTag: boolean[];
-  isFolder: boolean[];
   isUnresolved?: boolean[];
   focusedPath?: string | null;
   paths: string[];
   attach: boolean[];
-  cluster: Uint32Array;
-  clusterCount: number;
   tags: string[][];
   colorGroups?: GraphColorGroup[];
-}
-
-/** Stable bucket hash for categorical modes. Indexed: a 25k-node rebuild must
- * not allocate one single-character string per path character. */
-function hashString(value: string): number {
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) {
-    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
-  }
-  return hash;
 }
 
 interface NodePaint {
@@ -145,10 +129,9 @@ interface NodePaint {
 
 /**
  * Node paint in Obsidian's `getFillColor()` priority: focused path, explicit
- * colour group, tag, unresolved, attachment, note fill. Type hues apply in every
- * colour mode; only note-like nodes are bucketed by the categorical series.
- * Colour and alpha come from the same priority, so a colour-group override is
- * opaque even on an unresolved node (as Obsidian's explicit color is).
+ * colour group, tag, unresolved, attachment, note fill. Colour and alpha come
+ * from the same priority, so a colour-group override is opaque even on an
+ * unresolved node (as Obsidian's explicit color is).
  */
 function paintFor(full: number, ctx: ColorContext): NodePaint {
   const tc = ctx.colors;
@@ -169,49 +152,7 @@ function paintFor(full: number, ctx: ColorContext): NodePaint {
   // separately so links behind the ghost stay visible.
   if (ctx.isUnresolved?.[full]) return { color: tc.unresolved, alpha: 0.5 };
   if (ctx.attach[full]) return { color: tc.attachment, alpha: 1 };
-  // Folders have no Obsidian type; they take the note ink and are a bucket only
-  // in the folder colour mode.
-  if (ctx.isFolder[full]) {
-    return {
-      color:
-        ctx.mode === "folder"
-          ? tc.series[hashString(ctx.paths[full] ?? "") % tc.series.length]
-          : tc.note,
-      alpha: 1,
-    };
-  }
-  const series = tc.series;
-  switch (ctx.mode) {
-    case "cluster":
-      return {
-        color:
-          ctx.clusterCount > 1
-            ? series[(ctx.cluster[full] ?? 0) % series.length]
-            : tc.note,
-        alpha: 1,
-      };
-    case "tag": {
-      const tags = ctx.tags[full];
-      return {
-        color: tags?.length
-          ? series[hashString(tags[0]) % series.length]
-          : tc.note,
-        alpha: 1,
-      };
-    }
-    case "folder": {
-      const segments = segmentsOf(ctx.paths[full] ?? "");
-      const folder = segments.length > 1 ? segments[0] : "";
-      return {
-        color: folder
-          ? series[hashString(folder) % series.length]
-          : tc.note,
-        alpha: 1,
-      };
-    }
-    default:
-      return { color: tc.note, alpha: 1 };
-  }
+  return { color: tc.note, alpha: 1 };
 }
 
 /** Drawn RGB triples for every node in a (subset) index map — the shared
