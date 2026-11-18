@@ -6,7 +6,7 @@
 
 ---
 
-## 1. Dual-Engine Architecture (GPU Primary, WASM Fallback)
+## 1. Dual-Engine Architecture (GPU Primary; CPU Reference Above 10k)
 
 The graph layout computation has two engines designed as a runtime fallback pair:
 
@@ -21,16 +21,16 @@ flowchart TD
 
 1. **Primary: `GraphSim` (GPU Barnes-Hut on a cell hierarchy)**:
    - When WebGL2 supports `EXT_color_buffer_float` and `EXT_float_blend`, `renderer.createSim()` returns a `GraphSim` instance.
-   - **`GraphSim` is a port of `basalt_graph::ForceGraph`, not a second physics model.** Same forces, same constants, same order of operations, same seed, same stopping rule. Every constant is pinned to the Rust source by `packages/graph/tests/sim-params.test.ts` — retuning one engine without the other fails that test.
+   - **`GraphSim` mirrors the CPU constants and force laws; the CPU is the reference.** The GPU evaluates all incident links from raw positions in one parallel pass; the CPU evaluates predicted endpoints sequentially. Every shared constant is pinned to the Rust source by `packages/graph/tests/sim-params.test.ts`.
    - WebGL2 has no compute shaders, SSBOs or atomics, so the CPU engine's data-dependent quadtree is replaced by a uniform cell hierarchy: 256×256 base cells holding `(mass, sumX, sumY)`, downsampled by 2×2 per level (8 levels), ping-ponged between two texture arrays. Per step: bounds reduction → base grid splat → pyramid downsample → collision field → integrate.
-   - `FRAG_SIM_INTEGRATE` descends the hierarchy depth-first per body, accepting a cell as one point mass when `size² < θ²·d²` (θ = 0.9) and refining into its four children otherwise, so every other body is visited exactly once. Springs come from the CSR neighbour list and the 60 u separation term is an additive field (linear kernel ⇒ exact sum).
+   - `FRAG_SIM_INTEGRATE` descends the hierarchy depth-first per body, accepting a cell as one point mass when `size² < θ²·d²` (θ = 0.9) and refining into its four children otherwise, so every other body is visited exactly once. Springs come from the CSR neighbour list; the 120 u pairwise separation term is an additive field (linear kernel ⇒ exact sum), scaled by the cooling alpha.
    - Bounds are reduced **on the GPU** every step. Do not reintroduce a host-side bounding box: the CPU mirror is throttled to label/drag cadence, and at 25k nodes positions are sampled from VRAM, so a host bbox is never refreshed.
-   - Measured parity against the worker (600 / 5k / 25k nodes, radius percentiles r50/r95/rmax): −3.0/+2.3/+0.1 %, −1.9/+0.9/−0.1 %, −2.1/+0.9/+0.0 %. Cost at 25k: 0.12 ms/step on an Intel UHD 620, versus 31 ms/step for the worker.
-2. **Fallback: `graph_sim.wasm` (Rust WASM Worker)**:
-   - When float textures are unsupported or in fallback environments, the Rust WASM worker runs the reference Barnes-Hut quadtree on a background CPU thread.
+2. **CPU reference: `graph_sim.wasm` (Rust WASM Worker)**:
+   - The worker runs the reference Barnes-Hut quadtree and d3-force laws on a background CPU thread.
+   - The loader uses it when float textures are unsupported **or the full graph exceeds 10,000 nodes**. The parallel GPU link step diverges at 25k; the CPU reference is stable and is the parity engine.
    - Positions are uploaded via `renderer.setPositions(positions)` to `this.buffers.positionsTex`.
 
-🚫 **NEVER** disable `renderer.createSim()` to "prefer" the worker, or delete the worker fallback. Both engines MUST remain supported.
+🚫 **NEVER** remove the GPU path, globally prefer the worker, or delete the worker fallback. The loader's >10k-node stability guard is the one measured exception.
 
 ---
 

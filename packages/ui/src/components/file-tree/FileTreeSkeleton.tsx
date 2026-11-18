@@ -3,7 +3,7 @@ import { cn } from "@workspace/ui/lib/utils";
 export interface FileTreeSkeletonProps {
   className?: string;
   rowCount?: number;
-  /** Accessible busy label; defaults to the file-tree wording. */
+  /** Announced loading text; each caller names its own surface. */
   label?: string;
 }
 

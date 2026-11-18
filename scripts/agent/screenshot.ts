@@ -75,3 +75,24 @@ export async function captureElement(
   writeFileSync(outPath, bytes);
   return { path: outPath, bytes: bytes.byteLength, clip };
 }
+
+/** Capture the whole app viewport (the graph smoke test uses this). */
+export async function captureWindow(
+  cdp: Cdp,
+  outPath: string,
+  scale = 1,
+): Promise<CaptureResult> {
+  const sizeJson = await cdp.evaluate<string>(
+    "JSON.stringify({ w: window.innerWidth, h: window.innerHeight })",
+  );
+  const { w, h } = JSON.parse(sizeJson) as { w: number; h: number };
+  const clip = { x: 0, y: 0, width: w, height: h };
+  const shot = await cdp.send<{ data: string }>("Page.captureScreenshot", {
+    format: "png",
+    clip: { ...clip, scale },
+    captureBeyondViewport: false,
+  });
+  const bytes = Buffer.from(shot.data, "base64");
+  writeFileSync(outPath, bytes);
+  return { path: outPath, bytes: bytes.byteLength, clip };
+}

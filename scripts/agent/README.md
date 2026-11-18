@@ -77,6 +77,9 @@ from its action and asserts the scope lists its subtree notes (`get_tag_notes` +
 shared view services; the view stays open afterwards.
 `scenarios/tag-color-shot.ts` sets a tag color through the row menu, asserts the
 injected stylesheet rule, captures, and clears it again.
+`scenarios/graph-parity-shot.ts` opens the dev-only frozen graph page in a
+separate target, captures two WebGL runs, writes `baseline.png`, and reports the
+pixel/SSIM diff (`diff.json`).
 
 
 ## Tools
@@ -103,6 +106,9 @@ injected stylesheet rule, captures, and clears it again.
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 | `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |
+| `graph_open` | renderer | yes | open/activate the Graph leaf through the tab store |
+| `graph_state` | renderer | no | mounted graph: node count, alpha, settled, camera, render stats |
+| `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity |
 | `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
 | `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |

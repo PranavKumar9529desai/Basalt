@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   COLLISION_RADIUS,
+  DISTANCE_MIN_SQUARED,
   GRID_WIDTH,
   PYRAMID_LEVELS,
   THETA_SQUARED,
@@ -38,7 +39,11 @@ function exactRepulsion(pos: Vec2[]): Vec2[] {
       if (i === j) continue;
       const dx = pos[i].x - pos[j].x;
       const dy = pos[i].y - pos[j].y;
-      const d2 = Math.max(dx * dx + dy * dy, 1);
+      const rawD2 = dx * dx + dy * dy;
+      const d2 =
+        rawD2 < DISTANCE_MIN_SQUARED
+          ? Math.sqrt(DISTANCE_MIN_SQUARED * Math.max(rawD2, 1e-6))
+          : rawD2;
       const inv = REPULSION / d2;
       fx += inv * dx;
       fy += inv * dy;
@@ -155,9 +160,13 @@ function gridRepulsion(pos: Vec2[], countedMass?: Float64Array): Vec2[] {
       if (m <= 0) continue;
       const ddx = p.x - sx / m;
       const ddy = p.y - sy / m;
-      const d2 = Math.max(ddx * ddx + ddy * ddy, 1);
+      const rawD2 = ddx * ddx + ddy * ddy;
+      const d2 =
+        rawD2 < DISTANCE_MIN_SQUARED
+          ? Math.sqrt(DISTANCE_MIN_SQUARED * Math.max(rawD2, 1e-6))
+          : rawD2;
       const size = Math.max(cw, ch);
-      if (level === 0 || size * size < THETA_SQUARED * d2) {
+      if (level === 0 || size * size < THETA_SQUARED * rawD2) {
         counted += m;
         const inv = (REPULSION * m) / d2;
         fx += inv * ddx;

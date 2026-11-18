@@ -11,6 +11,7 @@ import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
 import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRows";
+import { resolveScope } from "../lib/scopes";
 import type {
   FileMatch,
   PreviewDeps,
@@ -24,26 +25,6 @@ function EmptyPane({ icon, text }: { icon: React.ReactNode; text: string }) {
       <p className="sat-type-body">{text}</p>
     </div>
   );
-}
-
-interface SearchScopeDefinition {
-  prefix: string;
-  singular: string;
-  plural: string;
-}
-
-const SEARCH_SCOPES: readonly SearchScopeDefinition[] = [
-  { prefix: ":d", singular: "drawing", plural: "drawings" },
-  { prefix: ":c", singular: "canvas", plural: "canvases" },
-  { prefix: ":b", singular: "board", plural: "boards" },
-  { prefix: ":t", singular: "task", plural: "tasks" },
-  { prefix: ":k", singular: "calendar", plural: "calendars" },
-  { prefix: ":m", singular: "note", plural: "notes" },
-] as const;
-
-function resolveScope(query: string): SearchScopeDefinition | undefined {
-  const trimmed = query.trimStart();
-  return SEARCH_SCOPES.find((s) => trimmed.startsWith(s.prefix));
 }
 
 interface SearchModalProps {

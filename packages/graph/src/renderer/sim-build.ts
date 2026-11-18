@@ -37,8 +37,8 @@ export function goldenSpiralSeed(
  * Incident-edge count per node (both endpoints of every undirected edge).
  *
  * Drives the spring split in the integrate shader: `ForceGraph` precomputes
- * `bias = deg_other / (deg_u + deg_v)` and `strength = 1 / min(deg_u, deg_v)`
- * per edge, so the degree — not the mass — decides how hard a link pulls.
+ * `bias = deg_other / (deg_u + deg_v)`. The link strength itself is global
+ * (`spring_strength * alpha`); there is no per-edge `1 / min(degree)` divisor.
  */
 export function nodeDegrees(
   edges: ArrayLike<number>,

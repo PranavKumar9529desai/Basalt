@@ -6,16 +6,15 @@ pub struct GraphParams {
     pub repulsion: f32,
     /// Rest length of an edge spring.
     pub spring_length: f32,
-    /// Stiffness of an edge spring.
+    /// Global edge-spring strength; degree bias is applied separately.
     pub spring_strength: f32,
-    /// Pull toward `center` (keeps the cloud from drifting off-screen).
+    /// `forceCenter` position-shift strength (0.1 at the default slider).
     pub gravity: f32,
-    /// Velocity retained per step (1.0 = frictionless). Lower = faster settle.
-    pub damping: f32,
+    /// d3-force `velocityDecay`: the share of velocity removed each step.
+    /// 0.6 is the d3 default; the retained factor is `1 - velocity_decay`.
+    pub velocity_decay: f32,
     /// Barnes-Hut opening criterion: larger = faster but less accurate locally.
     pub theta: f32,
-    /// Per-step speed cap to keep the integrator from exploding on collisions.
-    pub max_velocity: f32,
     /// Fixed integration timestep.
     pub dt: f32,
     /// World-space point the graph is pulled toward.
@@ -29,9 +28,8 @@ impl Default for GraphParams {
             spring_length: 250.0,
             spring_strength: 1.0,
             gravity: 0.1,
-            damping: 0.54,
+            velocity_decay: 0.6,
             theta: 2.0,
-            max_velocity: 15.0,
             dt: 1.0,
             center: [0.0, 0.0],
         }

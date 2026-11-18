@@ -60,7 +60,7 @@ class MemoryStorage {
   }
 }
 
-const STORAGE_KEY = "basalt_graph_layout:v4";
+const STORAGE_KEY = "basalt_graph_layout:v6";
 
 function save(
   entries: Map<string, [number, number]>,
@@ -88,6 +88,13 @@ describe("layoutKey", () => {
   it("is stable for the same inputs", () => {
     expect(layoutKey(PATHS, EDGES, signature())).toBe(VIEW);
     expect(layoutKey([...PATHS], EDGES.slice(), signature())).toBe(VIEW);
+  });
+
+  it("pins the force-model identity in both cache keys", () => {
+    // A force-law change fails this test, so the cache is invalidated
+    // deliberately rather than silently reused.
+    expect(VIEW).toBe("1b767a45");
+    expect(topologyKey(PATHS, EDGES)).toBe("b9ced6a1");
   });
 
   it("ignores node and edge ordering of the same path graph", () => {

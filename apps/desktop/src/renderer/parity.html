@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Basalt graph parity harness</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      #parity-fixture {
+        position: relative;
+        overflow: hidden;
+      }
+      #parity-fixture canvas {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .parity-labels {
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="parity-fixture"></div>
+    <script type="module" src="/features/graph/parity/harness.ts"></script>
+  </body>
+</html>

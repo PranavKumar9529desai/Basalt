@@ -301,6 +301,8 @@ export class GraphSim {
 
   step(): boolean {
     if (this.settled || this.nodeCount === 0) return false;
+    // The reference worker decays alpha before it ticks the forces.
+    this.alpha = Math.max(this.alpha * ALPHA_DECAY, ALPHA_MIN);
     const gl = this.gl;
     const p = this.params;
     const timer = this.timer;
@@ -403,8 +405,7 @@ export class GraphSim {
     gl.uniform1f(u("uSpringLength"), p.springLength);
     gl.uniform1f(u("uSpringStrength"), p.springStrength);
     gl.uniform1f(u("uGravity"), p.gravity);
-    gl.uniform1f(u("uDamping"), p.damping);
-    gl.uniform1f(u("uMaxV"), p.maxVelocity);
+    gl.uniform1f(u("uVelocityDecay"), p.velocityDecay);
     gl.uniform1f(u("uDt"), p.dt);
     gl.uniform1f(u("uAlpha"), this.alpha);
     gl.uniform2f(u("uCenter"), p.center[0], p.center[1]);
@@ -438,7 +439,6 @@ export class GraphSim {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     this.front = 1 - this.front;
-    this.alpha = Math.max(this.alpha * ALPHA_DECAY, ALPHA_MIN);
     return true;
   }
 
