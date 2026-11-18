@@ -4,9 +4,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { EmptyState } from "@workspace/ui/components/empty-state";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
-import {
-  formatAbsoluteTimestamp,
-} from "@workspace/ui";
+import { formatRelativeTimestamp } from "@workspace/ui";
 import type {
   RecoveryDiffState,
   RecoveryPreview,
@@ -17,6 +15,7 @@ export interface FileRecoveryPreviewProps {
   showDiff: boolean;
   diff: RecoveryDiffState;
   hasSelection: boolean;
+  vaultName?: string | null;
   /** Timestamp of the version the diff is compared against. */
   diffFrom: string | null;
   /** Timestamp of the version being previewed. */
@@ -39,6 +38,7 @@ export function FileRecoveryPreview({
   showDiff,
   diff,
   hasSelection,
+  vaultName,
   diffFrom,
   diffTo,
   onRetry,
@@ -66,7 +66,8 @@ export function FileRecoveryPreview({
       );
     }
     if (diff.status === "ready") {
-      if (diff.diff.lines.length === 0 && !diff.diff.truncated) {
+      const changed = diff.diff.lines.some((line) => line.kind !== "equal");
+      if (!changed && !diff.diff.truncated) {
         return centered(
           <EmptyState
             title="No changes from the previous version."
@@ -74,12 +75,20 @@ export function FileRecoveryPreview({
           />,
         );
       }
+      // Two versions captured in the same second would otherwise render the
+      // same label twice; name the older one instead of repeating the time.
+      const fromLabel = diffFrom
+        ? formatRelativeTimestamp(Number(diffFrom), { includeSeconds: true })
+        : "—";
+      const toLabel = diffTo
+        ? formatRelativeTimestamp(Number(diffTo), { includeSeconds: true })
+        : "—";
       return (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact text-[var(--sat-text-muted)]">
-            Changes from{" "}
-            {diffFrom ? formatAbsoluteTimestamp(Number(diffFrom)) : "—"} to{" "}
-            {diffTo ? formatAbsoluteTimestamp(Number(diffTo)) : "—"}
+            {fromLabel === toLabel
+              ? `Changes from the previous version to ${toLabel}`
+              : `Changes from ${fromLabel} to ${toLabel}`}
           </div>
           <ScrollArea className="min-h-0 flex-1">
             <div className="py-2 select-text">
@@ -193,8 +202,12 @@ export function FileRecoveryPreview({
         ) : (
           <EmptyState
             icon={<IconHistory size={28} />}
-            title="File recovery"
-            description="Please select a file on the left to view snapshots."
+            title="Select a note"
+            description={
+              vaultName
+                ? `Snapshots of every note in “${vaultName}”. Versions appear after edits and are cleaned up automatically.`
+                : "Snapshots of every note in this vault. Versions appear after edits and are cleaned up automatically."
+            }
           />
         ),
       );

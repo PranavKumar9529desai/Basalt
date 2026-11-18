@@ -1,3 +1,4 @@
+import { basename } from "@workspace/ui";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import {
   FileTreeContextMenu,
@@ -306,6 +307,7 @@ export function Overlays({
             onOpenChange={closeFileRecovery}
             initialPath={fileRecoveryPath}
             onRestored={handleRecoveryRestored}
+            vaultName={vaultPath ? basename(vaultPath) : null}
           />
         )}
         {isLightboxOpen && (
