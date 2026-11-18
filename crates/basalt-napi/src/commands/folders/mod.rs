@@ -158,6 +158,10 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
             db.record_deleted_files(&deleted_notes)
                 .map_err(|error| AppError::Other(error.to_string()))?;
         }
+        let mut pending = state.recovery_pending.write();
+        for (path, _) in &deleted_notes {
+            pending.remove(path);
+        }
     }
     if !self_write_paths.is_empty() {
         register_self_writes(state, &self_write_paths);

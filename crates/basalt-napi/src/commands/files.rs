@@ -59,43 +59,54 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
 ///     `vault://file-changed` therefore means "changed by something OTHER
 ///     than the app" — the contract graph view and plugins will rely on.
 pub fn save_note(path: String, content: String, state: State<AppState>) -> AppResult<String> {
-    write_note(&path, &content, &state, false)
+    write_note(&path, &content, &state)
 }
 
-pub(crate) fn write_note(
+/// Overwrite an existing note (or create it at a resolved path).
+pub(crate) fn write_note(path: &str, content: &str, state: &AppState) -> AppResult<String> {
+    let abs = resolve_md_path(path, state)?;
+    write_note_resolved(abs, content, state, Some(super::recovery::REASON_EDITED))
+}
+
+/// Restore a recovery version over the note at `path`, creating any missing
+/// parent folders first. The restore itself is recorded by the caller.
+pub(crate) fn write_recovery_version(
     path: &str,
     content: &str,
     state: &AppState,
-    create_new: bool,
 ) -> AppResult<String> {
-    let abs = if create_new {
-        let abs = super::common::resolve_vault_path(path, state)?;
-        if abs
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .map(str::to_ascii_lowercase)
-            .as_deref()
-            != Some("md")
-        {
-            return Err(AppError::Validation(
-                "only markdown files can be restored".to_string(),
-            ));
+    let abs = super::common::resolve_vault_path(path, state)?;
+    if abs
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+        != Some("md")
+    {
+        return Err(AppError::Validation(
+            "only markdown files can be restored".to_string(),
+        ));
+    }
+    let vault_root = super::common::canonical_vault_path(state)?;
+    super::common::ensure_inside_vault(&abs, &vault_root)?;
+    let created_parents = missing_restore_parents(&abs, &vault_root)?;
+    if !created_parents.is_empty() {
+        register_self_writes(state, &created_parents);
+        for parent in &created_parents {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                AppError::Io(format!("failed to create recovery folder: {error}"))
+            })?;
         }
-        let vault_root = super::common::canonical_vault_path(state)?;
-        super::common::ensure_inside_vault(&abs, &vault_root)?;
-        let created_parents = missing_restore_parents(&abs, &vault_root)?;
-        if !created_parents.is_empty() {
-            register_self_writes(state, &created_parents);
-            for parent in &created_parents {
-                std::fs::create_dir_all(parent).map_err(|error| {
-                    AppError::Io(format!("failed to create recovery folder: {error}"))
-                })?;
-            }
-        }
-        abs
-    } else {
-        resolve_md_path(path, state)?
-    };
+    }
+    write_note_resolved(abs, content, state, None)
+}
+
+fn write_note_resolved(
+    abs: std::path::PathBuf,
+    content: &str,
+    state: &AppState,
+    recovery_reason: Option<&str>,
+) -> AppResult<String> {
     let relative_path = relative_vault_path(&abs, &canonical_vault_path(state)?)?;
 
     register_self_write(state, &abs);
@@ -113,26 +124,10 @@ pub(crate) fn write_note(
     };
     let written = lint_note(content, &opts);
 
-    let write_result = if create_new {
-        use std::io::Write;
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&abs)
-        {
-            Ok(mut file) => file
-                .write_all(written.as_ref().as_bytes())
-                .inspect_err(|_error| {
-                    let _ = std::fs::remove_file(&abs);
-                }),
-            Err(error) => Err(error),
-        }
-    } else {
-        // Autosave path: write via a temp file in the same directory and rename.
-        // `std::fs::write` truncates in place, so a crash or ENOSPC mid-write
-        // would leave the note empty or half-written.
-        super::common::atomic_write_file(&abs, written.as_ref())
-    };
+    // Autosave path: write via a temp file in the same directory and rename.
+    // `std::fs::write` truncates in place, so a crash or ENOSPC mid-write
+    // would leave the note empty or half-written.
+    let write_result = super::common::atomic_write_file(&abs, written.as_ref());
     let session = state.session()?;
     if let Err(error) = write_result {
         session.self_writes.lock().remove(&abs);
@@ -153,6 +148,11 @@ pub(crate) fn write_note(
     index_upsert(state, &relative_path, &written);
     if let Some(meta) = saved_meta {
         state.sync_note_to_db(&relative_path, &abs, &meta);
+    }
+    if let Some(reason) = recovery_reason {
+        crate::commands::recovery::capture_recovery_version(state, &relative_path, written.as_ref(), reason)
+            .err()
+            .map(|error| eprintln!("[recovery] failed to capture {relative_path}: {error}"));
     }
     session.cache_note(relative_path, written.as_ref());
 
@@ -209,7 +209,7 @@ mod tests {
         let (_root, state) = crate::commands::common::tests::temp_vault();
 
         // Default: no save-time edits at all.
-        let written = write_note("a.md", "hello \nworld", &state, false).expect("write note");
+        let written = write_note("a.md", "hello \nworld", &state).expect("write note");
         assert_eq!(written, "hello \nworld");
 
         // Explicit opt-in: 1 trailing space stripped (2+ is a hard break).
@@ -219,7 +219,7 @@ mod tests {
             .settings
             .insert("lintTrailingWhitespace".into(), serde_json::json!(true));
 
-        let written = write_note("a.md", "hello \nworld", &state, false).expect("write note");
+        let written = write_note("a.md", "hello \nworld", &state).expect("write note");
         assert_eq!(written, "hello\nworld");
     }
 }

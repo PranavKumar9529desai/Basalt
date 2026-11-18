@@ -25,15 +25,17 @@ export type QueryEndpoint =
   | "delete_named_workspace"
   | "delete_paths"
   | "dev_console"
+  | "diff_recovery_versions"
   | "dismiss_obsidian_import"
   | "dispatch_plugin_event"
+  | "flush_recovery_snapshots"
   | "get_asset_audit"
   | "get_assets"
   | "get_backlinks"
   | "get_clock_anchor"
   | "get_default_vault_parent"
-  | "get_deleted_file"
   | "get_file_memento"
+  | "get_recovery_version"
   | "get_system_fonts"
   | "get_tag_counts"
   | "get_tag_hygiene"
@@ -46,10 +48,10 @@ export type QueryEndpoint =
   | "get_untagged_notes"
   | "get_vault_revision"
   | "get_workspace_snapshot"
-  | "list_all_deleted_file_paths"
-  | "list_deleted_files"
   | "list_named_workspaces"
   | "list_plugins"
+  | "list_recovery_files"
+  | "list_recovery_versions"
   | "list_snippets"
   | "list_templates"
   | "list_vaults"
@@ -70,7 +72,7 @@ export type QueryEndpoint =
   | "plan_obsidian_import"
   | "plan_tag_rename"
   | "plugin_ui_prompt_result"
-  | "purge_expired_deleted_files"
+  | "purge_expired_versions"
   | "read_calendar"
   | "read_drawing"
   | "read_file"
@@ -82,7 +84,7 @@ export type QueryEndpoint =
   | "rename_note"
   | "rename_path"
   | "reorganize_assets"
-  | "restore_deleted_file"
+  | "restore_recovery_version"
   | "revert_obsidian_import"
   | "run_plugin_command"
   | "run_query"
@@ -158,15 +160,17 @@ export const ENDPOINT_IDS = {
   delete_named_workspace: 19,
   delete_paths: 20,
   dev_console: 21,
+  diff_recovery_versions: 1015,
   dismiss_obsidian_import: 22,
   dispatch_plugin_event: 23,
+  flush_recovery_snapshots: 1016,
   get_asset_audit: 24,
   get_assets: 25,
   get_backlinks: 26,
   get_clock_anchor: 27,
   get_default_vault_parent: 28,
-  get_deleted_file: 29,
   get_file_memento: 97,
+  get_recovery_version: 29,
   get_system_fonts: 31,
   get_tag_counts: 32,
   get_tag_hygiene: 1012,
@@ -179,10 +183,10 @@ export const ENDPOINT_IDS = {
   get_untagged_notes: 1014,
   get_vault_revision: 1007,
   get_workspace_snapshot: 38,
-  list_all_deleted_file_paths: 39,
-  list_deleted_files: 40,
   list_named_workspaces: 41,
   list_plugins: 42,
+  list_recovery_files: 39,
+  list_recovery_versions: 40,
   list_snippets: 43,
   list_templates: 44,
   list_vaults: 45,
@@ -203,7 +207,7 @@ export const ENDPOINT_IDS = {
   plan_obsidian_import: 57,
   plan_tag_rename: 1010,
   plugin_ui_prompt_result: 58,
-  purge_expired_deleted_files: 59,
+  purge_expired_versions: 59,
   read_calendar: 60,
   read_drawing: 61,
   read_file: 62,
@@ -215,7 +219,7 @@ export const ENDPOINT_IDS = {
   rename_note: 68,
   rename_path: 69,
   reorganize_assets: 70,
-  restore_deleted_file: 71,
+  restore_recovery_version: 71,
   revert_obsidian_import: 72,
   run_plugin_command: 73,
   run_query: 74,

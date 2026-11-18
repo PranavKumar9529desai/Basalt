@@ -167,6 +167,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_dev_console,
     },
     EndpointSpec {
+        name: "diff_recovery_versions",
+        id: 1015,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_diff_recovery_versions,
+    },
+    EndpointSpec {
         name: "dismiss_obsidian_import",
         id: 22,
         kind: EndpointKind::Query,
@@ -179,6 +186,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_dispatch_plugin_event,
+    },
+    EndpointSpec {
+        name: "flush_recovery_snapshots",
+        id: 1016,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_flush_recovery_snapshots,
     },
     EndpointSpec {
         name: "get_asset_audit",
@@ -216,18 +230,18 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_default_vault_parent,
     },
     EndpointSpec {
-        name: "get_deleted_file",
-        id: 29,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_deleted_file,
-    },
-    EndpointSpec {
         name: "get_file_memento",
         id: 97,
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_get_file_memento,
+    },
+    EndpointSpec {
+        name: "get_recovery_version",
+        id: 29,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_recovery_version,
     },
     EndpointSpec {
         name: "get_system_fonts",
@@ -314,20 +328,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_workspace_snapshot,
     },
     EndpointSpec {
-        name: "list_all_deleted_file_paths",
-        id: 39,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_all_deleted_file_paths,
-    },
-    EndpointSpec {
-        name: "list_deleted_files",
-        id: 40,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_deleted_files,
-    },
-    EndpointSpec {
         name: "list_named_workspaces",
         id: 41,
         kind: EndpointKind::Query,
@@ -340,6 +340,20 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_list_plugins,
+    },
+    EndpointSpec {
+        name: "list_recovery_files",
+        id: 39,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_list_recovery_files,
+    },
+    EndpointSpec {
+        name: "list_recovery_versions",
+        id: 40,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_list_recovery_versions,
     },
     EndpointSpec {
         name: "list_snippets",
@@ -482,11 +496,11 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_plugin_ui_prompt_result,
     },
     EndpointSpec {
-        name: "purge_expired_deleted_files",
+        name: "purge_expired_versions",
         id: 59,
         kind: EndpointKind::Query,
         args: "Value",
-        handler: handlers::h_purge_expired_deleted_files,
+        handler: handlers::h_purge_expired_versions,
     },
     EndpointSpec {
         name: "read_calendar",
@@ -566,11 +580,11 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_reorganize_assets,
     },
     EndpointSpec {
-        name: "restore_deleted_file",
+        name: "restore_recovery_version",
         id: 71,
         kind: EndpointKind::Query,
         args: "Value",
-        handler: handlers::h_restore_deleted_file,
+        handler: handlers::h_restore_recovery_version,
     },
     EndpointSpec {
         name: "revert_obsidian_import",

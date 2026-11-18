@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatRelativeTimestamp, formatSize } from "./format";
+import {
+  formatAbsoluteTimestamp,
+  formatRelativeTimestamp,
+  formatSize,
+} from "./format";
 
 describe("formatSize", () => {
   it("formats bytes, kilobytes, and megabytes", () => {
@@ -40,5 +44,20 @@ describe("formatRelativeTimestamp", () => {
     const seconds = Math.floor(ref.getTime() / 1000);
     const result = formatRelativeTimestamp(seconds, { referenceDate: ref });
     expect(result).toMatch(/^Today at /);
+  });
+});
+
+describe("formatAbsoluteTimestamp", () => {
+  it("formats an absolute date with weekday, year and time", () => {
+    const stamp = new Date(2026, 10, 18, 18, 54).getTime();
+    expect(formatAbsoluteTimestamp(stamp)).toMatch(
+      /Wed.*Nov.*18.*2026.*6:54/i,
+    );
+  });
+
+  it("accepts seconds and falls back for empty values", () => {
+    const seconds = Math.floor(new Date(2026, 10, 18, 18, 54).getTime() / 1000);
+    expect(formatAbsoluteTimestamp(seconds)).toMatch(/2026/);
+    expect(formatAbsoluteTimestamp(0, { fallback: "Unknown" })).toBe("Unknown");
   });
 });

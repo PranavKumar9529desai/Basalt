@@ -35,7 +35,9 @@ pub use named::NAMED_WORKSPACES_TABLE;
 pub use onboarding_state::OnboardingStateError;
 pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
-pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
+pub use recovery::{
+    RecoveryVersion, FILE_RECOVERY_TABLE, REASON_DELETED, REASON_EDITED, REASON_RESTORED,
+};
 pub use tag_records::{TagRecord, TagRecordPatch};
 pub use theme::{SnippetMeta, ThemeBundle};
 pub use vault_settings::VaultSettingsError;

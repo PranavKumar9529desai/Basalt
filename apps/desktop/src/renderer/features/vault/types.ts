@@ -218,10 +218,36 @@ export interface IndexingCompletePayload {
   duration_ms: number;
 }
 
-export interface DeletedFileMeta {
+/**
+ * One entry in a note's recovery timeline. `timestamp` is epoch milliseconds
+ * carried as a decimal string because the Rust side stores u64 and JS numbers
+ * above `u32::MAX` lose their integer form at the napi boundary.
+ */
+export interface RecoveryVersion {
   path: string;
-  timestamp: number;
+  timestamp: string;
   size_bytes: number;
+  reason: "edited" | "deleted" | "restored";
+}
+
+export type RecoveryDiffKind = "equal" | "insert" | "delete";
+
+export interface RecoveryDiffSegment {
+  kind: RecoveryDiffKind;
+  text: string;
+}
+
+export interface RecoveryDiffLine {
+  kind: RecoveryDiffKind;
+  old_line: number | null;
+  new_line: number | null;
+  text: string;
+  segments: RecoveryDiffSegment[] | null;
+}
+
+export interface RecoveryDiff {
+  lines: RecoveryDiffLine[];
+  truncated: boolean;
 }
 
 export interface VaultRegistryEntry {

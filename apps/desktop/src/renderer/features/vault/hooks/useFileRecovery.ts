@@ -1,122 +1,293 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
-import type { DeletedFileMeta } from "../types";
+import type { RecoveryDiff, RecoveryVersion } from "../types";
+
+export type RecoveryPreview =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; content: string }
+  | { status: "empty" }
+  | { status: "missing" }
+  | { status: "error"; message: string };
+
+export type RecoveryDiffState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; diff: RecoveryDiff }
+  | { status: "error"; message: string };
+
+export type RecoveryListStatus = "idle" | "loading" | "ready" | "error";
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The note at the end of the timeline has nothing older to diff against. */
+function olderVersion(
+  versions: RecoveryVersion[],
+  timestamp: string | null,
+): RecoveryVersion | null {
+  if (!timestamp) return null;
+  const index = versions.findIndex((version) => version.timestamp === timestamp);
+  return index >= 0 ? (versions[index + 1] ?? null) : null;
+}
 
 export function useFileRecovery(open: boolean, initialPath?: string | null) {
-  const [paths, setPaths] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string>("");
+  const [files, setFiles] = useState<string[]>([]);
+  const [filesStatus, setFilesStatus] = useState<RecoveryListStatus>("idle");
+  const [filesError, setFilesError] = useState<string | null>(null);
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [files, setFiles] = useState<DeletedFileMeta[]>([]);
-  const [selectedFile, setSelectedFile] = useState<DeletedFileMeta | null>(null);
-  const [previewContent, setPreviewContent] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [selectedPath, setSelectedPath] = useState("");
+
+  const [versions, setVersions] = useState<RecoveryVersion[]>([]);
+  const [versionsStatus, setVersionsStatus] =
+    useState<RecoveryListStatus>("idle");
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [selectedTimestamp, setSelectedTimestamp] = useState<string | null>(
+    null,
+  );
+
+  const [preview, setPreview] = useState<RecoveryPreview>({ status: "idle" });
+  const [previewNonce, setPreviewNonce] = useState(0);
+  const [showDiff, setShowDiff] = useState(false);
+  const [diff, setDiff] = useState<RecoveryDiffState>({ status: "idle" });
+
   const [isRestoring, setIsRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    invoke<string[]>("list_all_deleted_file_paths")
-      .then((all) => {
-        if (cancelled) return;
-        setPaths(all);
-        const resolved =
-          initialPath && all.includes(initialPath)
-            ? initialPath
-            : all.length > 0
-              ? all[0]
-              : "";
-        setSelectedPath(resolved);
-      })
-      .catch((error) => {
-        console.error("[useFileRecovery] Failed to list deleted files:", error);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, initialPath]);
+  const [listsNonce, setListsNonce] = useState(0);
+  const initialPathRef = useRef(initialPath);
+  initialPathRef.current = initialPath;
 
-  useEffect(() => {
-    if (!open || !selectedPath) {
-      setFiles([]);
-      setSelectedFile(null);
-      setPreviewContent(null);
-      return;
-    }
-    let cancelled = false;
-    setIsLoading(true);
-    invoke<DeletedFileMeta[]>("list_deleted_files", { path: selectedPath })
-      .then((list) => {
-        if (cancelled) return;
-        setFiles(list);
-        setSelectedFile(list[0] ?? null);
-      })
-      .catch((error) => {
-        console.error("[useFileRecovery] Failed to load deleted files:", error);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, selectedPath]);
+  const selectedVersion = useMemo(
+    () =>
+      versions.find((version) => version.timestamp === selectedTimestamp) ??
+      null,
+    [versions, selectedTimestamp],
+  );
+  const previousVersion = useMemo(
+    () => olderVersion(versions, selectedTimestamp),
+    [versions, selectedTimestamp],
+  );
 
-  useEffect(() => {
-    if (!open || !selectedPath || !selectedFile) {
-      setPreviewContent(null);
-      return;
-    }
-    let cancelled = false;
-    invoke<string | null>("get_deleted_file", {
-      path: selectedPath,
-      timestamp: selectedFile.timestamp,
-    })
-      .then((content) => {
-        if (!cancelled) setPreviewContent(content);
-      })
-      .catch((error) => {
-        console.error("[useFileRecovery] Failed to preview deleted file:", error);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, selectedPath, selectedFile]);
-
-  const filteredPaths = useMemo(() => {
-    if (!searchQuery) return paths;
+  const filteredFiles = useMemo(() => {
+    if (!searchQuery) return files;
     const query = searchQuery.toLowerCase();
-    return paths.filter((path) => path.toLowerCase().includes(query));
-  }, [paths, searchQuery]);
+    return files.filter((path) => path.toLowerCase().includes(query));
+  }, [files, searchQuery]);
 
-  const restoreDeletedFile = useCallback(
-    async (path: string, timestamp: number): Promise<boolean> => {
-      setIsRestoring(true);
-      try {
-        await invoke("restore_deleted_file", { path, timestamp });
-        return true;
-      } catch (error) {
-        console.error("[useFileRecovery] Restore failed:", error);
-        return false;
-      } finally {
-        setIsRestoring(false);
-      }
+  // Open: flush notes waiting on the throttle window, reclaim expired versions,
+  // then list the files that have history.
+  useEffect(() => {
+    if (!open) {
+      setFiles([]);
+      setFilesStatus("idle");
+      setFilesError(null);
+      setSelectedPath("");
+      setSearchQuery("");
+      setVersions([]);
+      setSelectedTimestamp(null);
+      setPreview({ status: "idle" });
+      setDiff({ status: "idle" });
+      setShowDiff(false);
+      setRestoreError(null);
+      setRestoredAt(null);
+      return;
+    }
+    let cancelled = false;
+    setFilesStatus("loading");
+    setFilesError(null);
+    void (async () => {
+      await Promise.allSettled([
+        invoke("flush_recovery_snapshots"),
+        invoke("purge_expired_versions", { maxAgeSecs: null }),
+      ]);
+      const paths = await invoke<string[]>("list_recovery_files");
+      if (cancelled) return;
+      setFiles(paths);
+      setFilesStatus("ready");
+      const wanted = initialPathRef.current;
+      setSelectedPath(
+        wanted && paths.includes(wanted) ? wanted : (paths[0] ?? ""),
+      );
+    })().catch((error: unknown) => {
+      if (cancelled) return;
+      setFilesStatus("error");
+      setFilesError(errorMessage(error));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, listsNonce]);
+
+  const loadVersions = useCallback(
+    async (path: string): Promise<RecoveryVersion[]> => {
+      const list = await invoke<RecoveryVersion[]>("list_recovery_versions", {
+        path,
+      });
+      setVersions(list);
+      setSelectedTimestamp(list[0]?.timestamp ?? null);
+      return list;
     },
     [],
   );
 
+  // Path selected: load its timeline and select the newest version.
+  useEffect(() => {
+    if (!open || !selectedPath) {
+      setVersions([]);
+      setVersionsStatus(selectedPath ? "loading" : "idle");
+      setSelectedTimestamp(null);
+      setPreview({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setVersionsStatus("loading");
+    setVersionsError(null);
+    setRestoreError(null);
+    setRestoredAt(null);
+    setVersions([]);
+    setSelectedTimestamp(null);
+    setPreview({ status: "loading" });
+    void loadVersions(selectedPath)
+      .then(() => {
+        if (!cancelled) setVersionsStatus("ready");
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setVersionsStatus("error");
+        setVersionsError(errorMessage(error));
+        setPreview({ status: "idle" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedPath, loadVersions, listsNonce]);
+
+  // Selected version: fetch its content. `null` is a missing row, not a load in
+  // progress; the union keeps those states distinct.
+  useEffect(() => {
+    if (!open || !selectedPath || !selectedTimestamp) {
+      setPreview({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setPreview({ status: "loading" });
+    void invoke<string | null>("get_recovery_version", {
+      path: selectedPath,
+      timestamp: selectedTimestamp,
+    })
+      .then((content) => {
+        if (cancelled) return;
+        if (content === null) setPreview({ status: "missing" });
+        else if (content === "") setPreview({ status: "empty" });
+        else setPreview({ status: "ready", content });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setPreview({ status: "error", message: errorMessage(error) });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, selectedPath, selectedTimestamp, previewNonce]);
+
+  // Diff: the selected version against the next older one, matching the
+  // Obsidian timeline semantics.
+  useEffect(() => {
+    if (
+      !open ||
+      !showDiff ||
+      !selectedPath ||
+      !selectedTimestamp ||
+      !previousVersion
+    ) {
+      setDiff({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setDiff({ status: "loading" });
+    void invoke<RecoveryDiff>("diff_recovery_versions", {
+      path: selectedPath,
+      olderTimestamp: previousVersion.timestamp,
+      newerTimestamp: selectedTimestamp,
+    })
+      .then((result) => {
+        if (!cancelled) setDiff({ status: "ready", diff: result });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setDiff({ status: "error", message: errorMessage(error) });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, showDiff, selectedPath, selectedTimestamp, previousVersion]);
+
+  const selectVersion = useCallback((timestamp: string) => {
+    setSelectedTimestamp(timestamp);
+    setRestoreError(null);
+    setRestoredAt(null);
+  }, []);
+
+  const restoreSelected = useCallback(async (): Promise<boolean> => {
+    if (!selectedPath || !selectedTimestamp) return false;
+    setIsRestoring(true);
+    setRestoreError(null);
+    try {
+      await invoke("restore_recovery_version", {
+        path: selectedPath,
+        timestamp: selectedTimestamp,
+      });
+      setRestoredAt(Date.now());
+      await loadVersions(selectedPath);
+      return true;
+    } catch (error) {
+      setRestoreError(errorMessage(error));
+      return false;
+    } finally {
+      setIsRestoring(false);
+    }
+  }, [selectedPath, selectedTimestamp, loadVersions]);
+
+  const reloadPreview = useCallback(() => {
+    setPreviewNonce((nonce) => nonce + 1);
+  }, []);
+
+  const retryLists = useCallback(() => {
+    setListsNonce((nonce) => nonce + 1);
+  }, []);
+
   return {
-    paths,
-    filteredPaths,
-    selectedPath,
-    setSelectedPath,
+    files,
+    filesStatus,
+    filesError,
+    filteredFiles,
     searchQuery,
     setSearchQuery,
-    files,
-    selectedFile,
-    setSelectedFile,
-    previewContent,
-    isLoading,
+    selectedPath,
+    setSelectedPath,
+    versions,
+    versionsStatus,
+    versionsError,
+    selectedVersion,
+    selectedTimestamp,
+    selectVersion,
+    previousVersion,
+    hasOlderVersion: previousVersion !== null,
+    preview,
+    reloadPreview,
+    showDiff,
+    setShowDiff,
+    diff,
     isRestoring,
-    restoreDeletedFile,
+    restoreError,
+    restoredAt,
+    restoreSelected,
+    retryLists,
   };
 }

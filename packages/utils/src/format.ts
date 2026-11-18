@@ -58,3 +58,28 @@ export function formatRelativeTimestamp(
 
   return `${dateStr} • ${timeStr}`;
 }
+
+/**
+ * Format a unix timestamp (milliseconds or seconds) as an absolute date.
+ * E.g. "Wed, Nov 18, 2026, 6:54 PM" — keeps a timeline readable across days
+ * instead of collapsing to "Today".
+ */
+export function formatAbsoluteTimestamp(
+  timestamp: number | Date | null | undefined,
+  options: { fallback?: string } = {},
+): string {
+  if (!timestamp) return options.fallback ?? "Never";
+
+  const rawMs = typeof timestamp === "number"
+    ? (timestamp < 1e11 ? timestamp * 1000 : timestamp)
+    : timestamp.getTime();
+
+  return new Date(rawMs).toLocaleString([], {
+    weekday: "short",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}

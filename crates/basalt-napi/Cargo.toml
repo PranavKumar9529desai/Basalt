@@ -27,6 +27,8 @@ mimalloc = { version = "0.1", default-features = false, features = ["local_dynam
 # surplus (measured: 1776 B vs ~1.6 KB surplus).
 libmimalloc-sys = { version = "0.1.49", features = ["extended", "local_dynamic_tls"] }
 regex = "1"
+# Line and word diff for the File recovery timeline.
+similar = "2"
 parking_lot = { version = "0.12", features = ["deadlock_detection"] }
 thiserror = "2"
 chrono = "0.4"

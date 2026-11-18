@@ -133,6 +133,9 @@ async fn perform_set_vault(
     if let Err(error) = new_session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
+    if let Some(db) = new_session.current_workspace_db() {
+        let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
+    }
     // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read them into a
     // local map; failure degrades to app-tier values. Written to the
     // process-wide cache only after the swap wins — a superseded switch must

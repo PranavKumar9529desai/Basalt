@@ -30,6 +30,7 @@ export {
 } from "./paths";
 
 export {
+  formatAbsoluteTimestamp,
   formatSize,
   formatRelativeTimestamp,
   type FormatTimestampOptions,

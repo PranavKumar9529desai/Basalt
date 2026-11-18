@@ -292,6 +292,10 @@
   --sat-callout-failure-bg: color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background));
   --sat-callout-failure-border: var(--sat-state-danger);
   --sat-callout-failure-icon: var(--sat-state-danger);
+  --sat-diff-insert-bg: color-mix(in srgb, var(--sat-state-success) 14%, transparent);
+  --sat-diff-delete-bg: color-mix(in srgb, var(--sat-state-danger) 14%, transparent);
+  --sat-diff-insert-token: color-mix(in srgb, var(--sat-state-success) 34%, transparent);
+  --sat-diff-delete-token: color-mix(in srgb, var(--sat-state-danger) 34%, transparent);
   --sat-callout-danger-bg: color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background));
   --sat-callout-danger-border: var(--sat-state-danger);
   --sat-callout-danger-icon: var(--sat-state-danger);

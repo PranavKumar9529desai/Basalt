@@ -117,6 +117,9 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     if let Err(error) = session.install_workspace_db() {
         eprintln!("[workspace] database unavailable: {error}");
     }
+    if let Some(db) = session.current_workspace_db() {
+        let _ = db.purge_expired_versions(crate::commands::recovery::RECOVERY_KEEP_SECS);
+    }
     // Vault-tier settings (ADR-030 §6 Tier 2, ADR-083 §2.1): read them into a
     // local map for the new session; a failure degrades to app-tier values,
     // never to an error boot. The process-wide cache is written only after the

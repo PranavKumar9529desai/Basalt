@@ -71,8 +71,8 @@ pub use fonts::get_system_fonts;
 pub use kanban::{create_untitled_kanban, parse_kanban_content, read_kanban, save_kanban};
 pub use links::{get_unlinked_mentions, get_unresolved_links};
 pub use recovery::{
-    get_deleted_file, list_all_deleted_file_paths, list_deleted_files, purge_expired_deleted_files,
-    restore_deleted_file,
+    diff_recovery_versions, flush_recovery_snapshots, get_recovery_version, list_recovery_files,
+    list_recovery_versions, purge_expired_versions, restore_recovery_version,
 };
 pub use router::{cached_binary, route_invoke, route_invoke_binary};
 pub use search::{search_content, search_files};

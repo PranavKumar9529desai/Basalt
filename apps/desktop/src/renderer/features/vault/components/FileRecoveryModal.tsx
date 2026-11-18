@@ -1,24 +1,27 @@
-import type { FC } from "react";
-import {
-  IconHistory,
-  IconSearch,
-  IconX,
-  IconRotate,
-  IconFileText,
-  IconClock,
-} from "@tabler/icons-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { IconCopy, IconRotate, IconSearch, IconX } from "@tabler/icons-react";
+import { clipboard } from "@workspace/platform";
 import { Button } from "@workspace/ui/components/ui/button";
-import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
-import { Badge } from "@workspace/ui/components/ui/badge";
+import { Spinner } from "@workspace/ui/components/ui/spinner";
+import { Switch } from "@workspace/ui/components/ui/switch";
 import {
   basename,
   dirname,
-  formatRelativeTimestamp,
+  formatAbsoluteTimestamp,
   formatSize,
 } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
+import { FileRecoveryPreview } from "./FileRecoveryPreview";
 
 export interface FileRecoveryModalProps {
   open: boolean;
@@ -27,274 +30,341 @@ export interface FileRecoveryModalProps {
   onRestored?: (path: string) => void;
 }
 
-export const FileRecoveryModal: FC<FileRecoveryModalProps> = ({
+export function FileRecoveryModal({
   open,
   onOpenChange,
   initialPath,
   onRestored,
-}) => {
+}: FileRecoveryModalProps) {
   const {
-    filteredPaths,
-    selectedPath,
-    setSelectedPath,
+    filteredFiles,
     searchQuery,
     setSearchQuery,
-    files,
-    selectedFile,
-    setSelectedFile,
-    previewContent,
-    isLoading,
+    selectedPath,
+    setSelectedPath,
+    filesStatus,
+    filesError,
+    versions,
+    versionsStatus,
+    versionsError,
+    selectedVersion,
+    selectedTimestamp,
+    selectVersion,
+    hasOlderVersion,
+    preview,
+    reloadPreview,
+    showDiff,
+    setShowDiff,
+    diff,
     isRestoring,
-    restoreDeletedFile,
+    restoreError,
+    restoredAt,
+    restoreSelected,
+    retryLists,
   } = useFileRecovery(open, initialPath);
 
-  const handleRestore = async () => {
-    if (!selectedPath || !selectedFile || previewContent === null) return;
-    const ok = await restoreDeletedFile(selectedPath, selectedFile.timestamp);
-    if (ok) {
-      onRestored?.(selectedPath);
-      onOpenChange(false);
+  const [copied, setCopied] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const fileListRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const pickerOpen = searchQuery.length > 0;
+  const selectedName = selectedPath ? basename(selectedPath) : null;
+  const selectedDir = selectedPath ? dirname(selectedPath) : "";
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const focusFileRow = useCallback((index: number) => {
+    const rows =
+      fileListRef.current?.querySelectorAll<HTMLButtonElement>(
+        "[data-file-row]",
+      ) ?? [];
+    rows[index]?.focus();
+  }, []);
+
+  const handleCopy = useCallback(async () => {
+    if (preview.status !== "ready") return;
+    try {
+      await clipboard.writeText(preview.content);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
-  };
+  }, [preview]);
 
-  const formatTimestamp = (ts: number) =>
-    formatRelativeTimestamp(ts, { includeSeconds: true });
-
-  const formatPathDisplay = (fullPath: string) => ({
-    name: basename(fullPath),
-    dir: dirname(fullPath),
-  });
+  const restoreDisabled =
+    preview.status !== "ready" || isRestoring || !selectedTimestamp;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        overlayClassName="bg-[color-mix(in_srgb,var(--sat-text-inverse)_40%,transparent)]"
         showCloseButton={false}
-        aria-label="File Recovery"
-        className="flex h-[82vh] w-[88vw] min-h-[520px] min-w-[780px] max-w-[1140px] flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-none"
+        className="flex h-[82vh] max-h-[820px] min-h-[420px] w-[min(1100px,96vw)] max-w-none sm:max-w-none flex-col gap-0 overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-shadow-lg)]"
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--sat-surface-2)] text-[var(--sat-text-primary)] border border-[var(--sat-layout-border)]">
-              <IconHistory size={18} />
-            </div>
-            <div>
-              <h2 className="sat-type-body font-semibold text-[var(--sat-text-primary)]">
-                File Recovery
-              </h2>
-              <p className="sat-type-compact text-[var(--sat-text-secondary)]">
-                Recover deleted notes from this vault
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onOpenChange(false)}
-            aria-label="Close"
-            className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-          >
-            <IconX size={16} />
-          </Button>
-        </div>
+        <DialogHeader className="sr-only">
+          <DialogTitle>File recovery</DialogTitle>
+          <DialogDescription>
+            Restore an earlier version of a note from this vault.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* 3-Column Content Body */}
-        <div className="flex flex-1 min-h-0 bg-[var(--sat-surface-1)]">
-          {/* Column 1: Notes List */}
-          <div className="w-64 border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex flex-col shrink-0">
-            <div className="p-3 border-b border-[var(--sat-layout-border)]">
-              <div className="relative">
-                <IconSearch
-                  size={14}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--sat-text-muted)] pointer-events-none"
-                />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter notes..."
-                  className="h-8 pl-8 sat-type-compact bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] focus-visible:ring-1"
-                />
-              </div>
-            </div>
-            <div className="px-3 py-2 sat-type-micro font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]/50">
-              <span>Deleted notes</span>
-              <span className="text-[var(--sat-text-muted)] font-mono">
-                {filteredPaths.length}
-              </span>
-            </div>
-            <ScrollArea className="flex-1 min-h-0">
-              <div className="p-1.5 space-y-0.5">
-                {filteredPaths.map((p) => {
-                  const { name, dir } = formatPathDisplay(p);
-                  const isSelected = selectedPath === p;
-                  return (
-                    <Button
-                      key={p}
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setSelectedPath(p)}
-                      className={`w-full justify-start h-auto py-2 px-2.5 sat-type-compact flex flex-col items-start gap-0.5 rounded-md transition-all text-left ${
-                        isSelected
-                          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] font-medium border-l-2 border-[var(--sat-accent-primary)] shadow-xs"
-                          : "text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 w-full">
-                        <IconFileText
-                          size={13}
-                          className="shrink-0 opacity-70"
-                        />
-                        <span className="truncate flex-1 font-medium">
-                          {name}
-                        </span>
-                      </div>
-                      {dir && (
-                        <span className="sat-type-micro text-[var(--sat-text-muted)] truncate w-full pl-5">
-                          {dir}
-                        </span>
-                      )}
-                    </Button>
-                  );
-                })}
-                {filteredPaths.length === 0 && (
-                  <div className="p-4 sat-type-compact text-[var(--sat-text-muted)] italic text-center">
-                    No deleted notes available.
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
+        <div className="flex shrink-0 items-stretch border-b border-[var(--sat-layout-border)]">
+          <div className="relative w-[280px] shrink-0 border-r border-[var(--sat-layout-border)] p-2">
+              <IconSearch
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-[var(--sat-text-muted)]"
+              />
+              <Input
+                ref={searchRef}
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    focusFileRow(0);
+                  }
+                }}
+                placeholder="Search files"
+                aria-label="Search files with versions"
+                className="h-8 pl-8 sat-type-compact"
+              />
           </div>
 
-          {/* Column 2: Deletion Records */}
-          <div className="w-72 border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex flex-col shrink-0">
-            <div className="px-3 py-2.5 sat-type-micro font-semibold text-[var(--sat-text-secondary)] uppercase tracking-wider flex items-center justify-between border-b border-[var(--sat-layout-border)]">
-              <span>Deletion records</span>
-              <span className="text-[var(--sat-text-muted)] font-mono">
-                {files.length}
-              </span>
+          <div className="min-w-0 flex-1 px-3 py-1.5">
+            <div className="truncate sat-type-body font-medium text-[var(--sat-text-primary)]">
+              {selectedName ?? "File recovery"}
             </div>
-            <ScrollArea className="flex-1 min-h-0">
-              <div className="p-2 space-y-1">
-                {files.map((file) => {
-                  const isSelected = selectedFile?.timestamp === file.timestamp;
-                  return (
-                    <Button
-                      key={file.timestamp}
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setSelectedFile(file)}
-                      className={`w-full justify-start h-auto py-2 px-2.5 sat-type-compact flex flex-col items-start gap-1 rounded-md transition-all text-left border ${
-                        isSelected
-                          ? "bg-[var(--sat-surface-3)] border-[var(--sat-accent-primary)]/50 shadow-xs ring-1 ring-[var(--sat-accent-primary)]/30 text-[var(--sat-text-primary)]"
-                          : "border-transparent text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <span className="font-medium text-[var(--sat-text-primary)] flex items-center gap-1">
-                          <IconClock size={12} className="opacity-60" />
-                          {formatTimestamp(file.timestamp)}
-                        </span>
-                        <Badge
-                          variant="outline"
-                          className="sat-type-micro px-1 py-0 uppercase tracking-wider font-mono text-[var(--sat-text-muted)]"
-                        >
-                          Deleted
-                        </Badge>
-                      </div>
-                      <span className="sat-type-micro text-[var(--sat-text-muted)] pl-4">
-                        {formatSize(file.size_bytes)}
-                      </span>
-                    </Button>
-                  );
-                })}
-                {files.length === 0 && (
-                  <div className="p-6 sat-type-compact text-[var(--sat-text-muted)] italic text-center">
-                    {isLoading ? "Loading deleted files..." : "No deleted files yet."}
-                  </div>
-                )}
+            {selectedDir && (
+              <div className="truncate sat-type-micro text-[var(--sat-text-muted)]">
+                {selectedDir}
               </div>
-            </ScrollArea>
-          </div>
-
-          {/* Column 3: Deleted Note Preview */}
-          <div className="flex-1 flex flex-col min-w-0 bg-[var(--sat-surface-1)]">
-            <div className="px-5 py-2.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)] truncate">
-                  {selectedPath ? basename(selectedPath) : "Preview"}
-                </span>
-                {selectedFile && (
-                  <Badge
-                    variant="secondary"
-                    className="sat-type-micro px-1.5 py-0"
-                  >
-                    Deleted
-                  </Badge>
-                )}
-              </div>
-              {selectedFile && (
-                <span className="sat-type-compact text-[var(--sat-text-muted)] shrink-0 font-mono">
-                  {new Date(selectedFile.timestamp).toLocaleString()}
-                </span>
-              )}
-            </div>
-            <ScrollArea className="flex-1 min-h-0">
-              {previewContent !== null ? (
-                <div className="p-5 font-mono sat-type-compact leading-relaxed whitespace-pre-wrap break-words text-[var(--sat-text-primary)] select-text">
-                  {previewContent}
-                </div>
-              ) : (
-                <div className="h-full flex flex-col items-center justify-center gap-2 p-8 text-center text-[var(--sat-text-muted)]">
-                  <IconFileText size={32} className="opacity-40" />
-                  <p className="sat-type-compact italic">
-                    {selectedFile
-                      ? "Loading preview..."
-                      : "Select a deleted note to preview contents"}
-                  </p>
-                </div>
-              )}
-            </ScrollArea>
-          </div>
-        </div>
-
-        {/* Modal Footer */}
-        <div className="px-6 py-3.5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between shrink-0">
-          <div className="sat-type-compact text-[var(--sat-text-muted)] flex items-center gap-2">
-            {selectedFile && (
-              <span>
-                Deleted file size:{" "}
-                <strong className="text-[var(--sat-text-primary)] font-medium">
-                  {formatSize(selectedFile.size_bytes)}
-                </strong>
-              </span>
             )}
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2 px-3">
+            <div className="flex items-center gap-1.5 sat-type-compact text-[var(--sat-text-secondary)]">
+              <span id="recovery-show-changes" className="hidden lg:inline">Show changes</span>
+              <Switch.Root
+                checked={showDiff}
+                onCheckedChange={setShowDiff}
+                disabled={!hasOlderVersion}
+                aria-labelledby="recovery-show-changes"
+                aria-label="Show changes"
+              >
+                <Switch.Thumb />
+              </Switch.Root>
+            </div>
             <Button
-              type="button"
               variant="outline"
               size="sm"
-              onClick={() => onOpenChange(false)}
+              disabled={preview.status !== "ready"}
+              onClick={handleCopy}
+              className="gap-1.5"
             >
-              Cancel
+              <IconCopy size={14} />
+              {copied ? "Copied" : "Copy"}
             </Button>
             <Button
-              type="button"
-              variant="default"
+              variant="sat-primary"
               size="sm"
-              disabled={
-                !selectedFile || previewContent === null || isRestoring
-              }
-              onClick={handleRestore}
+              disabled={restoreDisabled}
+              onClick={() => setConfirmRestore(true)}
               className="gap-1.5"
             >
               <IconRotate size={14} />
-              {isRestoring ? "Restoring..." : "Restore File"}
+              {isRestoring ? "Restoring…" : "Restore"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onOpenChange(false)}
+              aria-label="Close"
+            >
+              <IconX size={16} />
             </Button>
           </div>
         </div>
+
+        <div className="flex min-h-0 flex-1">
+          <aside className="flex w-[280px] shrink-0 flex-col border-r border-[var(--sat-layout-border)]">
+            {pickerOpen && (
+              <div className="max-h-[220px] shrink-0 border-b border-[var(--sat-layout-border)]">
+                <ScrollArea className="h-full max-h-[220px]">
+                  <div ref={fileListRef} className="p-1">
+                    {filesStatus === "error" && (
+                      <div className="space-y-2 p-2">
+                        <p className="sat-type-compact text-destructive">
+                          {filesError}
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={retryLists}
+                        >
+                          Try again
+                        </Button>
+                      </div>
+                    )}
+                    {filesStatus !== "error" &&
+                      filteredFiles.map((path, index) => (
+                        <Button
+                          key={path}
+                          type="button"
+                          data-file-row
+                          variant="ghost"
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setSelectedPath(path);
+                            setSearchQuery("");
+                            searchRef.current?.blur();
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "ArrowDown") {
+                              event.preventDefault();
+                              focusFileRow(index + 1);
+                            } else if (event.key === "ArrowUp") {
+                              event.preventDefault();
+                              if (index === 0) {
+                                searchRef.current?.focus();
+                              } else {
+                                focusFileRow(index - 1);
+                              }
+                            } else if (event.key === "Escape") {
+                              event.currentTarget.blur();
+                            }
+                          }}
+                          aria-current={
+                            path === selectedPath ? "true" : undefined
+                          }
+                          className={`h-auto w-full justify-start rounded-[var(--sat-radius-sm)] px-2 py-1.5 text-left sat-type-compact ${
+                            path === selectedPath
+                              ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+                              : "text-[var(--sat-text-secondary)]"
+                          }`}
+                        >
+                          <span className="truncate">{basename(path)}</span>
+                          {dirname(path) && (
+                            <span className="truncate pl-4 sat-type-micro text-[var(--sat-text-muted)]">
+                              {dirname(path)}
+                            </span>
+                          )}
+                        </Button>
+                      ))}
+                    {filesStatus === "loading" && (
+                      <div className="flex items-center gap-2 p-2 text-[var(--sat-text-muted)]">
+                        <Spinner size="sm" label="Loading files" />
+                        <span className="sat-type-compact">Loading files…</span>
+                      </div>
+                    )}
+                    {filesStatus === "ready" && filteredFiles.length === 0 && (
+                      <p className="p-2 sat-type-compact text-[var(--sat-text-muted)]">
+                        No files with versions.
+                      </p>
+                    )}
+                  </div>
+                </ScrollArea>
+              </div>
+            )}
+
+            <ScrollArea className="min-h-0 flex-1">
+              <div className="p-1">
+                {versionsStatus === "loading" && (
+                  <div className="flex items-center gap-2 p-2 text-[var(--sat-text-muted)]">
+                    <Spinner size="sm" label="Loading versions" />
+                    <span className="sat-type-compact">Loading versions…</span>
+                  </div>
+                )}
+                {versionsStatus === "error" && (
+                  <div className="space-y-2 p-2">
+                    <p className="sat-type-compact text-destructive">
+                      {versionsError}
+                    </p>
+                    <Button variant="outline" size="sm" onClick={retryLists}>
+                      Try again
+                    </Button>
+                  </div>
+                )}
+                {versionsStatus === "ready" && versions.length === 0 && (
+                  <p className="p-2 sat-type-compact text-[var(--sat-text-muted)]">
+                    No versions for this note.
+                  </p>
+                )}
+                {versions.map((version) => (
+                  <Button
+                    key={version.timestamp}
+                    type="button"
+                    variant="ghost"
+                    aria-current={
+                      version.timestamp === selectedTimestamp ? "true" : undefined
+                    }
+                    onClick={() => selectVersion(version.timestamp)}
+                    className={`h-auto w-full flex-col items-start gap-0.5 rounded-[var(--sat-radius-sm)] px-2 py-1.5 text-left ${
+                      version.timestamp === selectedTimestamp
+                        ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+                        : "text-[var(--sat-text-secondary)]"
+                    }`}
+                  >
+                    <span className="sat-type-compact">
+                      {formatAbsoluteTimestamp(Number(version.timestamp))}
+                    </span>
+                    <span className="flex items-center gap-1.5 sat-type-micro text-[var(--sat-text-muted)]">
+                      {formatSize(version.size_bytes)}
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </ScrollArea>
+          </aside>
+
+          <section className="flex min-w-0 flex-1 flex-col">
+            {(restoreError || restoredAt) && (
+              <output
+                className={`block shrink-0 border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact ${
+                  restoreError
+                    ? "text-destructive"
+                    : "text-[var(--sat-text-secondary)]"
+                }`}
+              >
+                {restoreError ??
+                  "Restored. A new version was added to the timeline."}
+              </output>
+            )}
+
+            <ScrollArea className="min-h-0 flex-1">
+              <FileRecoveryPreview
+                preview={preview}
+                showDiff={showDiff}
+                diff={diff}
+                hasSelection={Boolean(selectedPath)}
+                onRetry={reloadPreview}
+              />
+            </ScrollArea>
+          </section>
+        </div>
+
+        <ConfirmDialog
+          open={confirmRestore}
+          onOpenChange={setConfirmRestore}
+          title="Restore this version?"
+          description={
+            selectedVersion
+              ? `This replaces the current content of ${selectedPath} with the version from ${formatAbsoluteTimestamp(
+                  Number(selectedVersion.timestamp),
+                )}.`
+              : ""
+          }
+          confirmLabel="Restore"
+          isLoading={isRestoring}
+          onConfirm={async () => {
+            const ok = await restoreSelected();
+            setConfirmRestore(false);
+            if (ok) onRestored?.(selectedPath);
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
-};
+}

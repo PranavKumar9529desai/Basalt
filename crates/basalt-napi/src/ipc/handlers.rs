@@ -121,6 +121,22 @@ pub fn h_save_note<'a>(
     })
 }
 
+/// Read an unsigned integer that may arrive as a decimal string or a number.
+///
+/// JS numbers above `u32::MAX` cross into napi as `serde_json::Number` floats,
+/// where `as_u64()` is `None`; callers send large ids (recovery timestamps are
+/// epoch milliseconds) as strings to stay exact.
+fn payload_u64(payload: &Value, key: &str) -> Option<u64> {
+    match payload.get(key)? {
+        Value::String(text) => text.parse().ok(),
+        Value::Number(number) => number.as_u64().or_else(|| {
+            let value = number.as_f64()?;
+            (value >= 0.0 && value.fract() == 0.0).then_some(value as u64)
+        }),
+        _ => None,
+    }
+}
+
 /// Extract `{ path, content }` from a `save_note` / `write_file` payload.
 ///
 /// `content` is required: defaulting it to `""` turned a malformed payload
@@ -1208,63 +1224,52 @@ pub fn h_copy_attachment_from_path<'a>(
     })
 }
 
-pub fn h_list_deleted_files<'a>(
-    st: State<'a, crate::AppState>,
-    payload: Value,
-) -> BoxFuture<'a, napi::Result<Value>> {
-    Box::pin(async move {
-        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        let res = list_deleted_files(path.to_string(), st)?;
-        Ok(serde_json::to_value(res)?)
-    })
-}
-
-pub fn h_get_deleted_file<'a>(
-    st: State<'a, crate::AppState>,
-    payload: Value,
-) -> BoxFuture<'a, napi::Result<Value>> {
-    Box::pin(async move {
-        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        let timestamp = payload
-            .get("timestamp")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0);
-        let res = get_deleted_file(path.to_string(), timestamp, st)?;
-        Ok(serde_json::to_value(res)?)
-    })
-}
-
-pub fn h_restore_deleted_file<'a>(
-    st: State<'a, crate::AppState>,
-    payload: Value,
-) -> BoxFuture<'a, napi::Result<Value>> {
-    Box::pin(async move {
-        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        let timestamp = payload
-            .get("timestamp")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0);
-        restore_deleted_file(
-            crate::host::AppHandle::default(),
-            path.to_string(),
-            timestamp,
-            st,
-        )?;
-        Ok(serde_json::json!({ "success": true }))
-    })
-}
-
-pub fn h_list_all_deleted_file_paths<'a>(
+pub fn h_list_recovery_files<'a>(
     st: State<'a, crate::AppState>,
     _payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let res = list_all_deleted_file_paths(st)?;
+        let res = list_recovery_files(&st)?;
         Ok(serde_json::to_value(res)?)
     })
 }
 
-pub fn h_purge_expired_deleted_files<'a>(
+pub fn h_list_recovery_versions<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let res = list_recovery_versions(path.to_string(), &st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_recovery_version<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let timestamp = payload_u64(&payload, "timestamp").unwrap_or(0);
+        let res = get_recovery_version(path.to_string(), timestamp, &st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_restore_recovery_version<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let timestamp = payload_u64(&payload, "timestamp").unwrap_or(0);
+        restore_recovery_version(path.to_string(), timestamp, &st)?;
+        Ok(serde_json::json!({ "success": true }))
+    })
+}
+
+pub fn h_purge_expired_versions<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
@@ -1273,7 +1278,30 @@ pub fn h_purge_expired_deleted_files<'a>(
             .get("maxAgeSecs")
             .or_else(|| payload.get("max_age_secs"))
             .and_then(|v| v.as_u64());
-        let res = purge_expired_deleted_files(max_age_secs, st)?;
+        let res = purge_expired_versions(max_age_secs, &st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_flush_recovery_snapshots<'a>(
+    st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let res = flush_recovery_snapshots(&st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_diff_recovery_versions<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let older = payload_u64(&payload, "olderTimestamp").unwrap_or(0);
+        let newer = payload_u64(&payload, "newerTimestamp").unwrap_or(0);
+        let res = diff_recovery_versions(path.to_string(), older, newer, &st)?;
         Ok(serde_json::to_value(res)?)
     })
 }
@@ -1597,6 +1625,21 @@ mod tests {
     use super::*;
     use crate::commands::common::tests::temp_vault;
     use std::time::SystemTime;
+
+    #[test]
+    fn payload_u64_reads_strings_numbers_and_float_coercions() {
+        let payload = serde_json::json!({
+            "text": "1763489946123",
+            "integer": 42,
+            "float": 1763489946123.0,
+            "bad": "nope",
+        });
+        assert_eq!(payload_u64(&payload, "text"), Some(1_763_489_946_123));
+        assert_eq!(payload_u64(&payload, "integer"), Some(42));
+        assert_eq!(payload_u64(&payload, "float"), Some(1_763_489_946_123));
+        assert_eq!(payload_u64(&payload, "bad"), None);
+        assert_eq!(payload_u64(&payload, "missing"), None);
+    }
 
     /// Byte content, mtime, and vault metadata for a note autosave would touch.
     /// A rejected save must leave all three identical.
