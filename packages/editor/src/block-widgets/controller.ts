@@ -238,11 +238,9 @@ export class Controller implements BlockUi<unknown> {
     const span = this.descriptor.span;
     const text = this.view.state.doc.sliceString(span.from, span.to);
     const reset = resetEmbedSyntaxWidth(text);
-    const info = this.descriptor.source.info;
     const embed: ContextMenuEmbedTarget = {
       from: span.from,
       to: span.to,
-      target: info.startsWith("!") ? info.slice(1) : info,
       kind:
         kind === "image" || kind === "audio" || kind === "video" || kind === "pdf"
           ? kind

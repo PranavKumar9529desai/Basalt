@@ -301,7 +301,6 @@ describe("embed pointer interaction", () => {
     expect(state.embed).toMatchObject({
       from: 5,
       to: 21,
-      target: "pic.png",
       kind: "image",
     });
     expect(state.embed.resetText).toBe("![[pic.png]]");

@@ -23,8 +23,6 @@ export interface ContextMenuEmbedTarget {
   /** Absolute span of the embed source, delimiters included. */
   from: number;
   to: number;
-  /** Link target the embed points at (`pic.png`). */
-  target: string;
   /** Present when the widget is rendered media. */
   kind?: "image" | "audio" | "video" | "pdf";
   /** Source with the size suffix removed; present only when resettable. */
