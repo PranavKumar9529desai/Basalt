@@ -100,10 +100,18 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     setFilesStatus("loading");
     setFilesError(null);
     void (async () => {
-      await Promise.allSettled([
+      const maintenance = await Promise.allSettled([
         invoke("flush_recovery_snapshots"),
         invoke("purge_expired_versions", { maxAgeSecs: null }),
       ]);
+      maintenance.forEach((outcome, index) => {
+        if (outcome.status === "rejected") {
+          console.error(
+            `[useFileRecovery] ${index === 0 ? "flush" : "purge"} failed:`,
+            outcome.reason,
+          );
+        }
+      });
       const paths = await invoke<string[]>("list_recovery_files");
       if (cancelled) return;
       setFiles(paths);

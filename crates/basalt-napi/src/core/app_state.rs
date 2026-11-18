@@ -121,9 +121,8 @@ pub struct AppState {
     /// larger operation clears it rather than half-restoring.
     pub tag_undo: RwLock<Option<TagUndoSnapshot>>,
     /// Notes edited inside the recovery throttle window, keyed by vault path.
-    /// The value is the first change timestamp; the next write after the
-    /// window (or a flush) stores the version.
-    pub recovery_pending: RwLock<std::collections::HashMap<String, u64>>,
+    /// The next write after the window (or a flush) stores the version.
+    pub recovery_pending: RwLock<std::collections::HashSet<String>>,
 }
 
 /// One restorable tag operation: the vault it belongs to and the previous
@@ -414,7 +413,7 @@ impl Default for AppState {
             vault_settings: RwLock::new(std::collections::HashMap::new()),
             config: RwLock::new(crate::config::AppConfig::default()),
             tag_undo: RwLock::new(None),
-            recovery_pending: RwLock::new(std::collections::HashMap::new()),
+            recovery_pending: RwLock::new(std::collections::HashSet::new()),
         }
     }
 }

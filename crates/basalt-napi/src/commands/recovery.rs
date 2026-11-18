@@ -91,11 +91,7 @@ pub fn capture_recovery_version(
             return Ok(None);
         }
         if now.saturating_sub(latest.timestamp) < RECOVERY_INTERVAL_MS {
-            state
-                .recovery_pending
-                .write()
-                .entry(path.to_string())
-                .or_insert(now);
+            state.recovery_pending.write().insert(path.to_string());
             return Ok(None);
         }
     }
@@ -115,12 +111,7 @@ pub fn capture_edited_version(state: &AppState, path: &str, content: &str) {
 
 /// Record whatever the notes edited inside the throttle window look like now.
 pub fn flush_recovery_snapshots(state: &AppState) -> AppResult<usize> {
-    let pending: Vec<String> = state
-        .recovery_pending
-        .write()
-        .drain()
-        .map(|(path, _)| path)
-        .collect();
+    let pending: Vec<String> = state.recovery_pending.write().drain().collect();
     let mut written = 0;
     for path in pending {
         let Ok(abs) = resolve_vault_path(&path, state) else {
@@ -327,7 +318,7 @@ mod tests {
         assert!(capture_recovery_version(&state, "a.md", "two", REASON_EDITED)
             .unwrap()
             .is_none());
-        assert!(state.recovery_pending.read().contains_key("a.md"));
+        assert!(state.recovery_pending.read().contains("a.md"));
 
         let db = state.current_workspace_db().unwrap();
         assert_eq!(db.list_recovery_versions("a.md").unwrap().len(), 1);
@@ -341,7 +332,7 @@ mod tests {
         db.record_recovery_version("a.md", "old", REASON_EDITED, old)
             .unwrap();
         std::fs::write(root.join("a.md"), "fresh content\n").unwrap();
-        state.recovery_pending.write().insert("a.md".to_string(), old);
+        state.recovery_pending.write().insert("a.md".to_string());
 
         assert_eq!(flush_recovery_snapshots(&state).unwrap(), 1);
         let versions = db.list_recovery_versions("a.md").unwrap();

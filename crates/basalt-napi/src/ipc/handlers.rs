@@ -131,7 +131,8 @@ fn payload_u64(payload: &Value, key: &str) -> Option<u64> {
         Value::String(text) => text.parse().ok(),
         Value::Number(number) => number.as_u64().or_else(|| {
             let value = number.as_f64()?;
-            (value >= 0.0 && value.fract() == 0.0).then_some(value as u64)
+            (value >= 0.0 && value.fract() == 0.0 && (value as u64) as f64 == value)
+                .then_some(value as u64)
         }),
         _ => None,
     }
@@ -1632,11 +1633,13 @@ mod tests {
             "text": "1763489946123",
             "integer": 42,
             "float": 1763489946123.0,
+            "lossy": 9_007_199_254_740_993.0,
             "bad": "nope",
         });
         assert_eq!(payload_u64(&payload, "text"), Some(1_763_489_946_123));
         assert_eq!(payload_u64(&payload, "integer"), Some(42));
         assert_eq!(payload_u64(&payload, "float"), Some(1_763_489_946_123));
+        assert_eq!(payload_u64(&payload, "lossy"), None);
         assert_eq!(payload_u64(&payload, "bad"), None);
         assert_eq!(payload_u64(&payload, "missing"), None);
     }
