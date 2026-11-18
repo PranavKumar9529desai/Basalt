@@ -26,7 +26,9 @@ export async function refreshVaultTree(): Promise<void> {
     do {
       pending = false;
       try {
+        const epoch = useVaultTreeStore.getState().treeEpoch;
         const raw = await coreBulk("get_vault_tree");
+        if (useVaultTreeStore.getState().treeEpoch !== epoch) continue;
         useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(raw));
       } catch (err) {
         console.error("[vaultTree] get_vault_tree failed:", err);

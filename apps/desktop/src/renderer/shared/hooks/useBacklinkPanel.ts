@@ -13,14 +13,15 @@
  *    their accordion, and the flag resets on every note switch.
  */
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@workspace/platform";
-import { useVaultQuery } from "@workspace/views";
-import { useActiveNoteStore } from "../../features/editor";
+import { useActiveNote } from "./useActiveNote";
+import { useBacklinksStore } from "../../features/backlinks";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { useVaultTreeStore } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
 import { openNote } from "../actions/workspaceActions";
+
+const NO_BACKLINKS: BacklinkEntry[] = [];
 
 /** Freeze the panel on one note while its dock tab is pinned (ADR-043). */
 function usePinnedBacklinks(
@@ -48,6 +49,8 @@ function usePinnedBacklinks(
 
 export interface BacklinkPanel {
   backlinks: BacklinkEntry[];
+  loading: boolean;
+  loadError: boolean;
   unlinkedMentions: BacklinkEntry[];
   unlinkedExpanded: boolean;
   toggleUnlinked: () => void;
@@ -55,9 +58,12 @@ export interface BacklinkPanel {
 }
 
 export function useBacklinkPanel(): BacklinkPanel {
-  const activeNote = useActiveNoteStore((s) => s.activeNote);
-  const activeNoteBacklinks = useActiveNoteStore((s) => s.activeNoteBacklinks);
+  const activeNote = useActiveNote();
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
+  const byPath = useBacklinksStore((s) => s.byPath);
+  const pending = useBacklinksStore((s) => s.pending);
+  const failed = useBacklinksStore((s) => s.failed);
+  const ensure = useBacklinksStore((s) => s.ensure);
   const dockTab = useDockTabContext();
   const pinned = dockTab?.pinned ?? false;
 
@@ -73,28 +79,19 @@ export function useBacklinkPanel(): BacklinkPanel {
   });
   const isVisible = isDockOpen && isTabActive;
 
-  const backlinkQuery = useVaultQuery<BacklinkEntry[]>(
-    "links",
-    `backlinks:${activeNote?.path ?? ""}`,
-    () => invoke<BacklinkEntry[]>("get_backlinks", { path: activeNote?.path ?? "" }),
-    {
-      enabled:
-        isDockOpen &&
-        isTabActive &&
-        Boolean(activeNote?.path) &&
-        !activeNote?.path.startsWith("view://"),
-    },
-  );
-  const liveBacklinks = backlinkQuery.data ?? [];
-  const currentBacklinks =
-    activeNoteBacklinks.length > 0 ? activeNoteBacklinks : liveBacklinks;
+  const livePath = activeNote?.path ?? null;
+  const liveBacklinks = livePath
+    ? (byPath[livePath] ?? NO_BACKLINKS)
+    : NO_BACKLINKS;
 
-  const frozen = usePinnedBacklinks(
-    pinned,
-    currentBacklinks,
-    activeNote?.path ?? null,
-  );
-  const targetPath = frozen ? frozen.path : (activeNote?.path ?? null);
+  useEffect(() => {
+    if (!isVisible || !livePath || livePath.startsWith("view://")) return;
+    if (byPath[livePath]) return;
+    void ensure(livePath);
+  }, [byPath, ensure, isVisible, livePath]);
+
+  const frozen = usePinnedBacklinks(pinned, liveBacklinks, livePath);
+  const targetPath = frozen ? frozen.path : livePath;
 
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   useEffect(() => {
@@ -109,7 +106,9 @@ export function useBacklinkPanel(): BacklinkPanel {
   });
 
   return {
-    backlinks: frozen?.backlinks ?? currentBacklinks,
+    backlinks: frozen?.backlinks ?? liveBacklinks,
+    loading: livePath ? Boolean(pending[livePath]) : false,
+    loadError: livePath ? Boolean(failed[livePath]) : false,
     unlinkedMentions,
     unlinkedExpanded,
     toggleUnlinked: () => setUnlinkedExpanded((prev) => !prev),

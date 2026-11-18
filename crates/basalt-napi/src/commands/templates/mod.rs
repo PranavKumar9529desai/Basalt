@@ -91,10 +91,7 @@ pub fn list_templates(state: State<AppState>) -> AppResult<Vec<String>> {
     list_templates_impl(&settings, &vault_root)
 }
 
-pub fn read_template(
-    name: String,
-    state: State<AppState>,
-) -> AppResult<String> {
+pub fn read_template(name: String, state: State<AppState>) -> AppResult<String> {
     let settings = state.effective_settings();
     read_template_impl(&state, &settings, &name)
 }
@@ -116,7 +113,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("basalt-templates-test-{n}"));
         std::fs::create_dir_all(&root).unwrap();
         let state = AppState::default();
-        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
+        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+            root.clone(),
+            state.generation_token(),
+        ));
         *state.session.write() = Some(session);
         (root, state)
     }

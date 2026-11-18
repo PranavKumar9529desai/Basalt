@@ -153,26 +153,28 @@ impl QuickSwitcherIndex {
                         Utf32Str::new(candidate.title.as_str(), &mut char_buf)
                     };
 
-                    let byte_indices =
-                        if pattern.indices(haystack, &mut matcher, &mut match_indices).is_some() {
-                            match_indices.sort_unstable();
-                            match_indices.dedup();
-                            if candidate.title.is_ascii() {
-                                match_indices.clone()
-                            } else {
-                                let char_to_byte: Vec<u32> = candidate
-                                    .title
-                                    .char_indices()
-                                    .map(|(b, _)| b as u32)
-                                    .collect();
-                                match_indices
-                                    .iter()
-                                    .filter_map(|&i| char_to_byte.get(i as usize).copied())
-                                    .collect()
-                            }
+                    let byte_indices = if pattern
+                        .indices(haystack, &mut matcher, &mut match_indices)
+                        .is_some()
+                    {
+                        match_indices.sort_unstable();
+                        match_indices.dedup();
+                        if candidate.title.is_ascii() {
+                            match_indices.clone()
                         } else {
-                            Vec::new()
-                        };
+                            let char_to_byte: Vec<u32> = candidate
+                                .title
+                                .char_indices()
+                                .map(|(b, _)| b as u32)
+                                .collect();
+                            match_indices
+                                .iter()
+                                .filter_map(|&i| char_to_byte.get(i as usize).copied())
+                                .collect()
+                        }
+                    } else {
+                        Vec::new()
+                    };
 
                     let final_score = penalize_fuzzy_score(
                         raw_score,

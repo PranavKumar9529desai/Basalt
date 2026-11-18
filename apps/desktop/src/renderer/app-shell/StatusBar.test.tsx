@@ -1,20 +1,27 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { StatusBar } from "./StatusBar";
 import { usePluginsStore } from "../features/plugins";
-import { useActiveNoteStore } from "../features/editor";
+import { useEditorStatusStore } from "../features/editor";
+import { useTabsStore } from "../features/tabs";
+
+function openNote(path: string) {
+  useTabsStore.getState().openPinned({ path, viewType: "markdown" });
+}
 
 describe("<StatusBar />", () => {
+  beforeEach(() => {
+    useEditorStatusStore.setState({ docStats: null, selectionStats: null });
+  });
+
   it("renders without infinite loop and shows default ready state", () => {
     render(<StatusBar />);
     expect(screen.getByText("Ready")).toBeInTheDocument();
   });
 
   it("renders live word count and character count for active note", () => {
-    useActiveNoteStore
-      .getState()
-      .setActiveNote({ path: "test.md", name: "test.md" });
-    useActiveNoteStore
+    openNote("test.md");
+    useEditorStatusStore
       .getState()
       .setDocStats({ words: 1250, characters: 8400 });
 
@@ -24,11 +31,11 @@ describe("<StatusBar />", () => {
   });
 
   it("shows document totals when the selection is empty", () => {
-    useActiveNoteStore
+    openNote("test.md");
+    useEditorStatusStore
       .getState()
-      .setActiveNote({ path: "test.md", name: "test.md" });
-    useActiveNoteStore.getState().setDocStats({ words: 1250, characters: 8400 });
-    useActiveNoteStore.getState().setSelectionStats(null);
+      .setDocStats({ words: 1250, characters: 8400 });
+    useEditorStatusStore.getState().setSelectionStats(null);
 
     render(<StatusBar />);
     expect(screen.getByText("1,250 words")).toBeInTheDocument();
@@ -36,7 +43,8 @@ describe("<StatusBar />", () => {
   });
 
   it("shows selection counts when the selection is non-empty", () => {
-    useActiveNoteStore
+    openNote("test.md");
+    useEditorStatusStore
       .getState()
       .setSelectionStats({ words: 3, characters: 17 });
 

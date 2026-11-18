@@ -14,18 +14,14 @@ const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("works
 const SNAPSHOT_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_snapshot");
 const SNAPSHOT_RECOVERY_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("workspace_snapshot_recovery");
-const VAULT_SETTINGS_TABLE: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("vault_settings");
+const VAULT_SETTINGS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("vault_settings");
 const ONBOARDING_STATE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("onboarding_state");
-pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("theme_bundle");
-pub const FILE_MEMENTO_TABLE: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("file_memento");
+pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("theme_bundle");
+pub const FILE_MEMENTO_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("file_memento");
 /// Per-tag user data (color, display, description, pin). One row per tag
 /// (ADR-056 §2.7: no sidecar, no whole-map rewrite).
-pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("tag_records");
+pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("tag_records");
 mod named;
 mod onboarding_state;
 mod paths;
@@ -40,9 +36,9 @@ pub use onboarding_state::OnboardingStateError;
 pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{DeletedFileMeta, FILE_RECOVERY_TABLE};
-pub use vault_settings::VaultSettingsError;
 pub use tag_records::{TagRecord, TagRecordPatch};
 pub use theme::{SnippetMeta, ThemeBundle};
+pub use vault_settings::VaultSettingsError;
 
 #[derive(Debug, Error)]
 pub enum WorkspaceDbError {

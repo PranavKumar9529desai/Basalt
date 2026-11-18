@@ -30,13 +30,29 @@ pub const IMPORT_KEYS: &[&str] = &[
 
 pub fn scope_of(key: &str) -> Option<SettingScope> {
     Some(match key {
-        "theme" | "accentColor" | "fontSize" | "fontFamily" | "textFontFamily"
+        "theme"
+        | "accentColor"
+        | "fontSize"
+        | "fontFamily"
+        | "textFontFamily"
         | "monospaceFontFamily" => SettingScope::App,
-        "attachmentFolder" | "attachmentOrganization" | "newLinkFormat"
-        | "defaultNoteLocation" | "readableLineLength" | "strictLineBreaks"
-        | "showLineNumbers" | "foldHeading" | "autoPairBrackets" | "vimMode"
-        | "tabSize" | "defaultViewMode" | "dailyNotesFolder" | "dailyNoteDateFormat"
-        | "dailyNoteTemplate" | "templateFolder" | "enabledPlugins" => SettingScope::Vault,
+        "attachmentFolder"
+        | "attachmentOrganization"
+        | "newLinkFormat"
+        | "defaultNoteLocation"
+        | "readableLineLength"
+        | "strictLineBreaks"
+        | "showLineNumbers"
+        | "foldHeading"
+        | "autoPairBrackets"
+        | "vimMode"
+        | "tabSize"
+        | "defaultViewMode"
+        | "dailyNotesFolder"
+        | "dailyNoteDateFormat"
+        | "dailyNoteTemplate"
+        | "templateFolder"
+        | "enabledPlugins" => SettingScope::Vault,
         _ => return None,
     })
 }
@@ -99,15 +115,19 @@ pub fn validate_target(key: &str, value: &Value) -> Result<(), &'static str> {
         "tabSize" => enum_set(value, "tabSize"),
         "dailyNoteDateFormat" => bounded_text(value, 128),
         "readableLineLength" | "strictLineBreaks" | "showLineNumbers" | "foldHeading"
-        | "autoPairBrackets" | "vimMode" => value
-            .as_bool()
-            .map(|_| ())
-            .ok_or("expected boolean"),
+        | "autoPairBrackets" | "vimMode" => value.as_bool().map(|_| ()).ok_or("expected boolean"),
         "enabledPlugins" => {
             let map = value.as_object().ok_or("expected plugin toggle object")?;
             if map.iter().any(|(id, enabled)| {
-                !["backlinks", "canvas", "command-palette", "dailies", "graph", "templates"]
-                    .contains(&id.as_str())
+                ![
+                    "backlinks",
+                    "canvas",
+                    "command-palette",
+                    "dailies",
+                    "graph",
+                    "templates",
+                ]
+                .contains(&id.as_str())
                     || !enabled.is_boolean()
             }) {
                 return Err("unknown plugin id or non-boolean toggle");
@@ -137,7 +157,18 @@ fn enum_set(value: &Value, key: &str) -> Result<(), &'static str> {
 /// Declared value sets mirrored from the TypeScript settings unions.
 /// The `settings-import-contract` vitest asserts these match `settings-data.ts`.
 pub const DECLARED_SETS: &[(&str, &[&str])] = &[
-    ("attachmentOrganization", &["flat", "by_note", "by_type", "by_date", "vault_root", "same_folder", "subfolder"]),
+    (
+        "attachmentOrganization",
+        &[
+            "flat",
+            "by_note",
+            "by_type",
+            "by_date",
+            "vault_root",
+            "same_folder",
+            "subfolder",
+        ],
+    ),
     ("newLinkFormat", &["wikilink", "markdown"]),
     ("defaultNoteLocation", &["vault-root", "same-folder"]),
     ("defaultViewMode", &["live-preview", "reading"]),

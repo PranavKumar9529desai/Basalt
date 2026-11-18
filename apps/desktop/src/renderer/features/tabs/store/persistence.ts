@@ -110,7 +110,9 @@ function hydrateTab(tab: SerializedTab): TabModel {
     viewType,
     viewMode,
     isPinned: tab.isPinned === true,
-    isDirty: tab.isDirty === true,
+    // Dirty state lives in the working-copy registry (ADR-090), not the
+    // workspace snapshot; the controller replants it after hydration.
+    isDirty: false,
     createdAt: tab.createdAt,
     // MRU is session-only: a restored workspace starts with no active time
     // and the first tab/pane focus re-establishes it.
@@ -153,7 +155,6 @@ export const createPersistenceSlice: StateCreator<
       viewType: tab.viewType,
       viewMode: tab.viewMode,
       isPinned: tab.isPinned,
-      isDirty: tab.isDirty,
       createdAt: tab.createdAt,
       history: tab.history,
       historyIndex: tab.historyIndex,

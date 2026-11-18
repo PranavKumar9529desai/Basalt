@@ -1,8 +1,8 @@
 //! `EventsPort` adapter (T1): forwards outbound plugin events to the webview
 //! and dispatches to other subscribed WASM plugins on a blocking task.
 
-use basalt_plugin_host::{EventsPort, PluginId};
 use crate::host::Emitter;
+use basalt_plugin_host::{EventsPort, PluginId};
 
 use super::PluginPorts;
 

@@ -18,6 +18,7 @@ unicode-normalization = "0.1"
 # (tags, wikilinks) inline with no heap allocation.
 thin-vec = { version = "0.2", features = ["serde"] }
 compact_str = { version = "0.8", features = ["serde"] }
+ts-rs = { version = "10", features = ["serde-compat"] }
 
 [dev-dependencies]
 bincode = "1.3"

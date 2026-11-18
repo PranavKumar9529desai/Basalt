@@ -128,6 +128,29 @@ mod export_bindings {
         TagRenameArgs::export().unwrap();
         TagDeleteArgs::export().unwrap();
         TagNotesArgs::export().unwrap();
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/platform/src/generated/types");
+        std::fs::create_dir_all(&out).unwrap();
+        for (name, body) in [
+            (
+                "VaultChange.ts",
+                basalt_types::VaultChange::export_to_string().unwrap(),
+            ),
+            (
+                "VaultChangeBatch.ts",
+                basalt_types::VaultChangeBatch::export_to_string().unwrap(),
+            ),
+            (
+                "VaultChangeKind.ts",
+                basalt_types::VaultChangeKind::export_to_string().unwrap(),
+            ),
+            (
+                "VaultChangeOrigin.ts",
+                basalt_types::VaultChangeOrigin::export_to_string().unwrap(),
+            ),
+        ] {
+            std::fs::write(out.join(name), body).unwrap();
+        }
     }
 }
 
@@ -137,8 +160,7 @@ mod tests {
 
     #[test]
     fn camel_case_is_the_wire_casing() {
-        let args: LineArgs =
-            parse(serde_json::json!({ "path": "a.md", "lineNumber": 4 })).unwrap();
+        let args: LineArgs = parse(serde_json::json!({ "path": "a.md", "lineNumber": 4 })).unwrap();
         assert_eq!(args.path, "a.md");
         assert_eq!(args.line_number, 4);
     }

@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -76,7 +76,11 @@ fn is_target_dir(abs: &std::path::Path, rel: &str, vault: &basalt_vault::Vault) 
     }
     let prefix = format!("{rel}/");
     vault.note_paths().iter().any(|p| p.starts_with(&prefix))
-        || vault.asset_index.all().iter().any(|a| a.path.starts_with(&prefix))
+        || vault
+            .asset_index
+            .all()
+            .iter()
+            .any(|a| a.path.starts_with(&prefix))
 }
 
 pub fn delete_file(path: String, state: State<AppState>) -> AppResult<()> {
@@ -170,7 +174,10 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
             };
             if let Err(e) = res {
                 if e.kind() != std::io::ErrorKind::NotFound {
-                    return Err(AppError::Io(format!("failed to delete '{}': {e}", abs.display())));
+                    return Err(AppError::Io(format!(
+                        "failed to delete '{}': {e}",
+                        abs.display()
+                    )));
                 }
             }
         }
@@ -297,7 +304,13 @@ mod tests {
         assert!(!vault_root.join("bench-000.md").exists());
 
         let result = super::apply_delete_paths(vec!["bench-000.md".to_string()], &state);
-        assert!(result.is_ok(), "delete of ghost file must succeed idempotently");
-        assert!(session.vault.read().metadata("bench-000.md").is_none(), "in-memory vault must purge the ghost note");
+        assert!(
+            result.is_ok(),
+            "delete of ghost file must succeed idempotently"
+        );
+        assert!(
+            session.vault.read().metadata("bench-000.md").is_none(),
+            "in-memory vault must purge the ghost note"
+        );
     }
 }

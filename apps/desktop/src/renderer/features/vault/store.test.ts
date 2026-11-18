@@ -138,10 +138,4 @@ describe("useVaultTreeStore", () => {
     useVaultTreeStore.getState().openFolder("dir/nested");
     expect(useVaultTreeStore.getState()).toBe(opened);
   });
-
-  it("keeps state identity when setting the sort order it already has", () => {
-    const before = useVaultTreeStore.getState();
-    useVaultTreeStore.getState().setSortOrder(before.sortOrder);
-    expect(useVaultTreeStore.getState()).toBe(before);
-  });
 });

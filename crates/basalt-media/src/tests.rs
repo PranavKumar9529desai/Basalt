@@ -17,11 +17,10 @@ use crate::FetchError;
 const HOST: &str = "cdn.claudeusercontent.com";
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89";
-const SVG: &[u8] = br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"#;
-
+const SVG: &[u8] =
+    br#"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"#;
 
 // Mock HTTP server
-
 
 struct MockServer {
     port: u16,
@@ -101,19 +100,13 @@ fn respond(stream: &mut TcpStream, path: &str) {
         "/brotli" => send(
             stream,
             200,
-            &[
-                ("Content-Type", "image/png"),
-                ("Content-Encoding", "br"),
-            ],
+            &[("Content-Type", "image/png"), ("Content-Encoding", "br")],
             PNG,
         ),
         "/gzip-bomb" => send(
             stream,
             200,
-            &[
-                ("Content-Type", "image/png"),
-                ("Content-Encoding", "gzip"),
-            ],
+            &[("Content-Type", "image/png"), ("Content-Encoding", "gzip")],
             &gzip_bomb(),
         ),
         "/redirect-private" => send_redirect(stream, "http://private.claudeusercontent.com/png"),
@@ -171,9 +164,7 @@ fn gzip_bomb() -> Vec<u8> {
     encoder.finish().unwrap()
 }
 
-
 // Fetcher helpers
-
 
 /// A test seam: pinned DNS answers, plain HTTP and loopback allowed.
 fn loopback_seam(dns: Vec<(&str, Vec<IpAddr>)>) -> TestConfig {
@@ -210,9 +201,7 @@ fn assert_err(server: &MockServer, route: &str, check: impl Fn(&FetchError) -> b
     }
 }
 
-
 // Gate 1 — scheme
-
 
 #[test]
 fn non_https_schemes_are_rejected_before_any_socket() {
@@ -239,17 +228,16 @@ fn non_https_schemes_are_rejected_before_any_socket() {
     }
 }
 
-
 // Gate 2 — allowlist
-
 
 #[test]
 fn host_outside_the_allowlist_never_reaches_the_server() {
     let server = MockServer::start();
     let mut config = seam(&server);
-    config
-        .dns
-        .insert("evil-claudeusercontent.com".to_owned(), vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]);
+    config.dns.insert(
+        "evil-claudeusercontent.com".to_owned(),
+        vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+    );
 
     let url = format!("http://evil-claudeusercontent.com:{}/png", server.port);
     let err = MediaFetcher::for_tests(config)
@@ -259,16 +247,11 @@ fn host_outside_the_allowlist_never_reaches_the_server() {
     assert_eq!(server.hits(), 0);
 }
 
-
 // Gate 3 — resolved addresses
-
 
 #[test]
 fn private_dns_answer_rejects_the_request() {
-    let config = loopback_seam(vec![(
-        HOST,
-        vec![IpAddr::V4(Ipv4Addr::new(10, 1, 2, 3))],
-    )]);
+    let config = loopback_seam(vec![(HOST, vec![IpAddr::V4(Ipv4Addr::new(10, 1, 2, 3))])]);
 
     let url = format!("http://{HOST}/png");
     let err = MediaFetcher::for_tests(config)
@@ -302,10 +285,7 @@ fn one_forbidden_answer_rejects_the_whole_dns_response() {
 
 #[test]
 fn ipv4_mapped_ipv6_private_answer_is_rejected() {
-    let config = loopback_seam(vec![(
-        HOST,
-        vec!["::ffff:192.168.1.7".parse().unwrap()],
-    )]);
+    let config = loopback_seam(vec![(HOST, vec!["::ffff:192.168.1.7".parse().unwrap()])]);
 
     let url = format!("http://{HOST}/png");
     let err = MediaFetcher::for_tests(config)
@@ -314,9 +294,7 @@ fn ipv4_mapped_ipv6_private_answer_is_rejected() {
     assert!(matches!(err, FetchError::ForbiddenAddress(_)), "{err:?}");
 }
 
-
 // Gate 5 — redirects
-
 
 #[test]
 fn redirect_to_a_private_dns_host_is_rejected() {
@@ -329,10 +307,8 @@ fn redirect_to_a_private_dns_host_is_rejected() {
         ),
     ]);
 
-    let result = MediaFetcher::for_tests(config).fetch(
-        &server.url("redirect-private"),
-        &CancellationToken::new(),
-    );
+    let result = MediaFetcher::for_tests(config)
+        .fetch(&server.url("redirect-private"), &CancellationToken::new());
     assert!(
         matches!(result, Err(FetchError::ForbiddenAddress(_))),
         "{result:?}"
@@ -343,9 +319,11 @@ fn redirect_to_a_private_dns_host_is_rejected() {
 #[test]
 fn redirect_to_a_non_allowlisted_host_is_rejected() {
     let server = MockServer::start();
-    assert_err(&server, "redirect-evil", |err| {
-        matches!(err, FetchError::HostNotAllowed(host) if host == "evil.test")
-    });
+    assert_err(
+        &server,
+        "redirect-evil",
+        |err| matches!(err, FetchError::HostNotAllowed(host) if host == "evil.test"),
+    );
     assert_eq!(server.hits(), 1);
 }
 
@@ -359,9 +337,7 @@ fn redirect_chain_stops_at_two_hops() {
     assert_eq!(server.hits(), 3);
 }
 
-
 // Gate 7 — body cap
-
 
 #[test]
 fn oversized_decompressed_body_is_rejected() {
@@ -374,14 +350,14 @@ fn oversized_decompressed_body_is_rejected() {
 #[test]
 fn unknown_content_encoding_is_rejected() {
     let server = MockServer::start();
-    assert_err(&server, "brotli", |err| {
-        matches!(err, FetchError::UnsupportedContentEncoding(enc) if enc == "br")
-    });
+    assert_err(
+        &server,
+        "brotli",
+        |err| matches!(err, FetchError::UnsupportedContentEncoding(enc) if enc == "br"),
+    );
 }
 
-
 // Gate 8 — content type
-
 
 #[test]
 fn html_masquerading_as_png_is_rejected() {
@@ -407,9 +383,7 @@ fn missing_content_type_is_rejected() {
     });
 }
 
-
 // Gate 9 — timeouts
-
 
 #[test]
 fn slow_body_times_out_on_the_wall_clock() {
@@ -418,14 +392,13 @@ fn slow_body_times_out_on_the_wall_clock() {
     config.wall_clock = Some(Duration::from_millis(250));
 
     let started = Instant::now();
-    let result = MediaFetcher::for_tests(config).fetch(&server.url("slow"), &CancellationToken::new());
+    let result =
+        MediaFetcher::for_tests(config).fetch(&server.url("slow"), &CancellationToken::new());
     assert!(matches!(result, Err(FetchError::Timeout)), "{result:?}");
     assert!(started.elapsed() < Duration::from_secs(2));
 }
 
-
 // Gate 10 — cancellation
-
 
 #[test]
 fn cancelled_before_the_call_returns_cancelled() {
@@ -456,9 +429,7 @@ fn cancel_token_aborts_an_in_flight_fetch() {
     assert!(matches!(result, Err(FetchError::Cancelled)), "{result:?}");
 }
 
-
 // Happy paths (gates 1-8 together) and gate 6 headers
-
 
 #[test]
 fn png_is_fetched_byte_for_byte() {
@@ -494,7 +465,16 @@ fn request_carries_no_credentials_cookies_or_referer() {
     let log = server.request_log().to_ascii_lowercase();
     assert!(log.contains("accept: image/*"), "{log}");
     assert!(log.contains("accept-encoding: gzip"), "{log}");
-    for forbidden in ["cookie:", "referer:", "authorization:", "user:pass@", "proxy-"] {
-        assert!(!log.contains(forbidden), "request leaked `{forbidden}`:\n{log}");
+    for forbidden in [
+        "cookie:",
+        "referer:",
+        "authorization:",
+        "user:pass@",
+        "proxy-",
+    ] {
+        assert!(
+            !log.contains(forbidden),
+            "request leaked `{forbidden}`:\n{log}"
+        );
     }
 }

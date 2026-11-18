@@ -1,6 +1,6 @@
 export {
-  useActiveNoteStore,
+  useEditorStatusStore,
   useLightboxStore,
   useRenameSignalStore,
   useTableCursorStore,
-} from "./activeNote";
+} from "./editorStatus";

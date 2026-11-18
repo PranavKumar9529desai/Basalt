@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
 use crate::host::Manager;
+use serde::{Deserialize, Serialize};
 
 /// Three-tier storage:
 ///   Tier 1 – app_data_dir()/config.json    → global prefs, vault list (NOT portable)
@@ -27,7 +27,6 @@ pub struct AppConfig {
     pub settings: std::collections::HashMap<String, serde_json::Value>,
 }
 
-
 fn config_path(app: &crate::host::AppHandle) -> PathBuf {
     app.path()
         .app_data_dir()
@@ -39,7 +38,6 @@ pub fn load_config(app: &crate::host::AppHandle) -> AppConfig {
     let path = config_path(app);
     read_config_at(&path)
 }
-
 
 /// Must stay in sync with `appId` in `apps/desktop/electron-builder.yml`.
 pub(crate) const APP_IDENTIFIER: &str = "com.basalt.desktop";
@@ -106,10 +104,7 @@ fn read_config_at(path: &std::path::Path) -> AppConfig {
         .unwrap_or_default()
 }
 
-pub fn save_config_checked(
-    app: &crate::host::AppHandle,
-    config: &AppConfig,
-) -> Result<(), String> {
+pub fn save_config_checked(app: &crate::host::AppHandle, config: &AppConfig) -> Result<(), String> {
     save_config_at(&config_path(app), config)
 }
 
@@ -123,7 +118,9 @@ fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), Stri
     let json = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
     let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|error| error.to_string())?;
     temp.write_all(&json).map_err(|error| error.to_string())?;
-    temp.as_file().sync_all().map_err(|error| error.to_string())?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|error| error.to_string())?;
     temp.persist(path)
         .map_err(|error| error.error.to_string())?;
     Ok(())

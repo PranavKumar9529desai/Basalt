@@ -146,11 +146,7 @@ impl MediaFetcher {
         Self::build(limits, allow_http, Some(test))
     }
 
-    fn build(
-        limits: Limits,
-        allow_http: bool,
-        #[cfg(test)] test: Option<TestConfig>,
-    ) -> Self {
+    fn build(limits: Limits, allow_http: bool, #[cfg(test)] test: Option<TestConfig>) -> Self {
         let pins: PinTable = Arc::new(Mutex::new(HashMap::new()));
         let resolver = PinnedResolver::new(Arc::clone(&pins));
 
@@ -222,7 +218,8 @@ impl MediaFetcher {
                 if redirects == self.limits.max_redirects {
                     return Err(FetchError::TooManyRedirects);
                 }
-                let location = header(&response, LOCATION).ok_or(FetchError::RedirectWithoutLocation)?;
+                let location =
+                    header(&response, LOCATION).ok_or(FetchError::RedirectWithoutLocation)?;
                 target = target.join(&location, self.allow_http())?;
                 redirects += 1;
                 continue;
@@ -284,8 +281,8 @@ impl MediaFetcher {
             .ok_or(FetchError::MissingContentType)?
             .trim()
             .to_owned();
-        let encoding = header(&response, CONTENT_ENCODING)
-            .map(|value| value.trim().to_ascii_lowercase());
+        let encoding =
+            header(&response, CONTENT_ENCODING).map(|value| value.trim().to_ascii_lowercase());
 
         let body = response.into_body();
         let raw = body
@@ -298,9 +295,7 @@ impl MediaFetcher {
         let mut reader: Box<dyn Read> = match encoding.as_deref() {
             None | Some("") | Some("identity") => Box::new(raw),
             Some("gzip") | Some("x-gzip") => Box::new(MultiGzDecoder::new(raw)),
-            Some(other) => {
-                return Err(FetchError::UnsupportedContentEncoding(other.to_owned()))
-            }
+            Some(other) => return Err(FetchError::UnsupportedContentEncoding(other.to_owned())),
         };
 
         let bytes = read_capped(

@@ -83,35 +83,27 @@ canToggleMode={Boolean(leaf.canToggleMode)}
 
 ### 13.6 Vault-Derived Read State (ADR-107)
 
-Anything a view renders from vault state (`get_tag_counts`, backlinks, assets,
-tree data, graph payloads) goes through one path:
+Vault-derived data lives in one owner store per family, fed by
+`AppEventBridge` from the single `vault://batch-file-changed` batch:
 
-- **`RevisionStore<K>`** (`packages/utils/src/revision.ts`) — per-family
-  monotonic counters with one coalesced notification per microtask. A consumer
-  reads `revision(family)` before a load and compares after.
-- **`ConvergingQueries`** (`packages/utils/src/converging.ts`) — the bounded
-  "reload if the revision moved while loading" loop. `SingleFlight` has no
-  epoch and cannot close that hole.
-- **`useVaultQuery`** (`packages/views`) — the only hook a view uses for vault
-  reads. It subscribes to family changes, refetches on focus/visibility and on
-  `vault:stage`, and owns cancellation.
+- `features/vault/store` (tree), `features/tags/vaultTagsStore`,
+  `features/backlinks/store`, `features/assets/store`.
+- A store exposes `apply(batch)`, `ensure(key)`, `reset()`, and one coalesced
+  refresh. It captures an epoch before an await and discards a stale result.
+- The bridge rejects a batch from another generation; `vault::stage` owns the
+  generation and resets every store once.
 
 ```ts
 // ❌ WRONG — one-shot snapshot; the pane goes stale on every save
 const [tags, setTags] = useState(null);
-useEffect(() => { void invoke("get_tag_counts").then(setTags); }, []);
+useEffect(() => {
+  void invoke("get_tag_counts").then(setTags);
+}, []);
 
-// ✅ CORRECT — derived read keyed to the Tags family revision
-const { data: tags } = useVaultQuery(TagsFamily, "tags", () =>
-  viewServices.getTagCounts(),
-);
+// ✅ CORRECT — render the Tags store; the bridge applies batches
+const tags = useVaultTagsStore((s) => s.counts);
 ```
 
-A new derived surface picks one of the closed families (`Tree`, `Tags`,
-`Links`, `Assets`); it does not invent its own invalidation rule.
-
-The two binary data-plane loaders are the sanctioned exception: `refreshVaultTree`
-(`get_vault_tree`) and the graph loader (`get_graph`) read bytes through
-`coreBulk`, hydrate their own store/engine, and subscribe to their family
-revision instead of calling the hook. Everything else goes through
-`useVaultQuery`.
+A view never calls a derived read endpoint directly. `scripts/check-dataflow.mjs`
+owns the manifest of endpoints and their readers; `basalt/no-direct-vault-reads`
+catches new direct calls in lint.

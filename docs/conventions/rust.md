@@ -82,7 +82,6 @@ Rules that follow from this:
 - Testable helpers that don't need `State` take `&AppState` (or plain
   arguments), letting tests drive them with a real temp vault.
 
-
 ### 11.6 The Canonical Write Choke-Point Contract (`core::write_choke`)
 
 Every backend write operation touching notes or assets on disk (commands, background workers, or plugin port adapters) MUST follow the atomic write choke-point contract:
@@ -207,25 +206,25 @@ arrow pointing downward (`basalt-types` → heavier crates, never the reverse).
 
 Canonical locations for known shared utilities:
 
-| Utility                             | Canonical location           | Why                               |
-| ----------------------------------- | ---------------------------- | --------------------------------- |
-| `stem_of(path) → Option<&str>`      | `basalt-types`               | Used by vault, search, tables     |
-| `stem_lower(path) → Option<String>` | `basalt-types`               | Used by vault, search             |
-| `mtime_secs(path) → Option<u64>`    | `basalt-types`               | Used by vault, search             |
-| `is_md_path(path) → bool`           | `basalt-types`               | Used by vault (5 places), search  |
-| `is_canvas_path(path) → bool`       | `basalt-types`               | Used by vault (3 places), search  |
-| `is_drawing_path(path) → bool`      | `basalt-types`               | Drawing/excalidraw path detector  |
-| `is_kanban_path(path) → bool`       | `basalt-types`               | Kanban board path detector        |
-| `is_calendar_path(path) → bool`     | `basalt-types`               | Calendar note path detector       |
-| `is_note_path(path) → bool`         | `basalt-types`               | Union of all note types           |
-| Tag charset + identity (`is_tag_name_byte`, `tag_name_after_hash`, `is_pseudo_tag`, `TagKey`) | `basalt-types::tag` | Shared by the note scanner, the task parser, and rename validation (ADR-108) |
-| Frontmatter fence bounds            | `basalt-parser::frontmatter` | One detector, consumed by all     |
-| Wikilink `[[…]]` scanner            | `basalt-parser`              | One grammar, all consumers import |
-| TypedValue comparison               | `basalt-types::value`        | Type owns its operations (§12.9)  |
-| `AssetInfo`, `FileType` (the model) | `basalt-types::asset`        | Asset shape is a wire contract (vault, app, plugin host) |
-| `infer_file_type`/`infer_mime_type` | `basalt-vault::asset_index`  | Classification is engine policy; one consumer (§12.9.1) |
-| `by_type` placement folders         | `basalt-vault::attachment`   | Obsidian placement policy, not a property of the enum |
-| `compute_md5`                       | `basalt-vault::asset_index`  | Content hashing is I/O-adjacent engine work |
+| Utility                                                                                       | Canonical location           | Why                                                                          |
+| --------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------- |
+| `stem_of(path) → Option<&str>`                                                                | `basalt-types`               | Used by vault, search, tables                                                |
+| `stem_lower(path) → Option<String>`                                                           | `basalt-types`               | Used by vault, search                                                        |
+| `mtime_secs(path) → Option<u64>`                                                              | `basalt-types`               | Used by vault, search                                                        |
+| `is_md_path(path) → bool`                                                                     | `basalt-types`               | Used by vault (5 places), search                                             |
+| `is_canvas_path(path) → bool`                                                                 | `basalt-types`               | Used by vault (3 places), search                                             |
+| `is_drawing_path(path) → bool`                                                                | `basalt-types`               | Drawing/excalidraw path detector                                             |
+| `is_kanban_path(path) → bool`                                                                 | `basalt-types`               | Kanban board path detector                                                   |
+| `is_calendar_path(path) → bool`                                                               | `basalt-types`               | Calendar note path detector                                                  |
+| `is_note_path(path) → bool`                                                                   | `basalt-types`               | Union of all note types                                                      |
+| Tag charset + identity (`is_tag_name_byte`, `tag_name_after_hash`, `is_pseudo_tag`, `TagKey`) | `basalt-types::tag`          | Shared by the note scanner, the task parser, and rename validation (ADR-108) |
+| Frontmatter fence bounds                                                                      | `basalt-parser::frontmatter` | One detector, consumed by all                                                |
+| Wikilink `[[…]]` scanner                                                                      | `basalt-parser`              | One grammar, all consumers import                                            |
+| TypedValue comparison                                                                         | `basalt-types::value`        | Type owns its operations (§12.9)                                             |
+| `AssetInfo`, `FileType` (the model)                                                           | `basalt-types::asset`        | Asset shape is a wire contract (vault, app, plugin host)                     |
+| `infer_file_type`/`infer_mime_type`                                                           | `basalt-vault::asset_index`  | Classification is engine policy; one consumer (§12.9.1)                      |
+| `by_type` placement folders                                                                   | `basalt-vault::attachment`   | Obsidian placement policy, not a property of the enum                        |
+| `compute_md5`                                                                                 | `basalt-vault::asset_index`  | Content hashing is I/O-adjacent engine work                                  |
 
 **Rule:** if a utility appears in 2+ crates, it belongs in `basalt-types`
 (or `basalt-parser` for parsing-specific utilities). Create it there first.
@@ -266,7 +265,7 @@ It stays local when it is the **pair of a parser or engine in that crate**.
 Splitting a schema from its parser means every schema tweak touches two crates.
 
 **Split shape from derivation.** The shape goes to `basalt-types`; the functions
-that *produce* it stay in the engine that owns the rules:
+that _produce_ it stay in the engine that owns the rules:
 
 ```
 // ✅ CORRECT — shape in the leaf crate, policy next to the engine
@@ -282,7 +281,7 @@ fn type_dir(ext: &str) -> &'static str { … }                   // placement = 
 ```
 
 Do **not** put enforcement/policy helpers on the shared type just because they
-read nicely as methods (`FileType::dir_name()` moved *out* for this reason —
+read nicely as methods (`FileType::dir_name()` moved _out_ for this reason —
 `by_type` folders are Obsidian attachment policy, not a property of the enum).
 
 **Corollary — no deep-path imports of contract types.** A type that crosses a
@@ -347,25 +346,30 @@ Before writing new utility code in any `crates/` crate:
    pattern) rather than writing a copy.
 3. **If no → put it in the leaf crate** both callers depend on (`basalt-types`
    for path/collection utilities, `basalt-parser` for parsing utilities).
-4. **Crosses a crate or IPC boundary?** Put the *shape* in `basalt-types` and
+4. **Crosses a crate or IPC boundary?** Put the _shape_ in `basalt-types` and
    keep the derivation in the owning engine (§12.9.1). Never expose a contract
    type only through an internal module path.
 5. **After writing:** run `cargo clippy --workspace --all-targets -- -D warnings
 && cargo test --workspace` before committing.
 6. **Error messages:** lowercase, no double-prefix, no trailing period (§12.10).
 
-### 11.7 Vault Change Journal (ADR-107)
+### 11.7 Vault Change Publisher (ADR-107)
 
-`Vault` records which `DataFamily` set each mutation affects
-(`ChangeJournal`, `None` outside a live session). A batch guard around the
-dispatcher drains it into one `vault://data-changed` event carrying
-`{ generation, revision, families, paths }`.
+`Vault` reports one `VaultChange` per committed mutation through its injected
+`ChangeSink`. The host `ChangePublisher` coalesces app and external changes
+over a short window and emits a single `vault://batch-file-changed`
+`VaultChangeBatch` carrying `{ generation, revision, origin, changes, flags }`.
+`AppEventBridge` is the only renderer ingress and fans the batch out to the
+derived stores.
 
-- Record the delta where the mutation happens; emit only in the session
+- Report the delta where the mutation happens; emit only in the host
   (`basalt-vault` stays host-free).
-- A prose-only edit sets `Notes|Search` as well: field diffs alone record
-  nothing for the common autosave.
-- The revision is assigned where the event is emitted — never earlier — so two
+- Bulk loaders and external watcher applies suspend app-origin recording with
+  the RAII `suspend_app()` guard; the guard re-enables it even on panic.
+- The publisher drops a batch when its session token is stale, so a flush from
+  the vault just left can never reach the new session.
+- The revision is assigned where the batch is emitted — never earlier — so two
   concurrent batches cannot deliver out of order.
-- `vault://batch-file-changed` keeps meaning "external change only"; ADR-063
-  self-write suppression is untouched.
+- `vault://batch-file-changed` is the single topic for both origins; the
+  renderer splits `vault:notes-changed` (app) from `vault:files-changed`
+  (external). ADR-063 self-write suppression is untouched.

@@ -227,7 +227,8 @@ impl SuggestIndex {
                 // dispersion penalty needs — synthesising a span from the score
                 // (an earlier version did) crushed every fuzzy result to 0.
                 let mut match_indices = Vec::new();
-                if let Some(raw_score) = pattern.indices(haystack, &mut matcher, &mut match_indices) {
+                if let Some(raw_score) = pattern.indices(haystack, &mut matcher, &mut match_indices)
+                {
                     match_indices.sort_unstable();
                     match_indices.dedup();
                     let byte_indices: Vec<u32> = if indexed.candidate.title.is_ascii() {
@@ -281,14 +282,14 @@ impl SuggestIndex {
             .into_iter()
             .map(|(_, score, indices, indexed)| {
                 let folder = basalt_types::path_utils::VaultPath::new(&indexed.entry.path)
-                    .map_or_else(|_| parent_of(&indexed.entry.path), |path| path.parent().to_string());
+                    .map_or_else(
+                        |_| parent_of(&indexed.entry.path),
+                        |path| path.parent().to_string(),
+                    );
                 let ambiguous = mode == SuggestMode::InsertLink
                     && self
                         .title_counts
-                        .get(&(
-                            indexed.title_lower.clone(),
-                            indexed.entry.kind as u8,
-                        ))
+                        .get(&(indexed.title_lower.clone(), indexed.entry.kind as u8))
                         .is_some_and(|count| *count > 1);
                 Suggestion {
                     path: indexed.entry.path.clone(),
@@ -375,8 +376,14 @@ mod tests {
             SuggestEntry::from_path("DSA", SuggestKind::Folder, 0),
         ]);
         let out = index.suggest("DSA", SuggestMode::InsertLink, 5);
-        let note = out.iter().find(|s| s.kind == SuggestKind::Note).expect("note row");
-        assert!(!note.ambiguous, "folder name must not make the note ambiguous");
+        let note = out
+            .iter()
+            .find(|s| s.kind == SuggestKind::Note)
+            .expect("note row");
+        assert!(
+            !note.ambiguous,
+            "folder name must not make the note ambiguous"
+        );
     }
 
     #[test]
@@ -384,7 +391,9 @@ mod tests {
         // Pins the documented limit: Nucleo is a subsequence matcher, not an
         // edit-distance one. If this ever starts matching, someone changed the
         // algorithm and the docs above must change with it.
-        assert!(notes().suggest("mainfarme", SuggestMode::InsertLink, 5).is_empty());
+        assert!(notes()
+            .suggest("mainfarme", SuggestMode::InsertLink, 5)
+            .is_empty());
     }
 
     #[test]
@@ -392,7 +401,12 @@ mod tests {
         // Both start with "ma"; only one is linked from anywhere.
         let out = notes().suggest("ma", SuggestMode::InsertLink, 5);
         let first = out.first().map(|s| s.title.as_str());
-        assert_eq!(first, Some("Map"), "popular note should lead: {:?}", titles(&out));
+        assert_eq!(
+            first,
+            Some("Map"),
+            "popular note should lead: {:?}",
+            titles(&out)
+        );
 
         // Same query in OpenFile mode must not reorder by popularity.
         let open = notes().suggest("ma", SuggestMode::OpenFile, 5);
@@ -423,12 +437,18 @@ mod tests {
 
     #[test]
     fn unknown_query_returns_nothing() {
-        assert!(notes().suggest("zzzzzz", SuggestMode::InsertLink, 5).is_empty());
+        assert!(notes()
+            .suggest("zzzzzz", SuggestMode::InsertLink, 5)
+            .is_empty());
     }
 
     #[test]
     fn link_keys_come_from_the_resolver() {
-        let entry = SuggestEntry::from_path("Fleeing/Projects/Chatbot/Machine Learning.md", SuggestKind::Note, 0);
+        let entry = SuggestEntry::from_path(
+            "Fleeing/Projects/Chatbot/Machine Learning.md",
+            SuggestKind::Note,
+            0,
+        );
         assert!(entry.link_keys.iter().any(|k| k == "machine learning"));
         assert!(entry
             .link_keys

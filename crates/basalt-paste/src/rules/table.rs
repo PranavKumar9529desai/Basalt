@@ -84,9 +84,10 @@ fn needs_raw_html(node: &Node, in_cell: bool) -> bool {
         let tag = name.local.as_ref();
 
         if tag == "td" || tag == "th" {
-            let spans = attrs.borrow().iter().any(|attr| {
-                matches!(attr.name.local.as_ref(), "colspan" | "rowspan")
-            });
+            let spans = attrs
+                .borrow()
+                .iter()
+                .any(|attr| matches!(attr.name.local.as_ref(), "colspan" | "rowspan"));
             if spans || needs_raw_html(child, true) {
                 return true;
             }
@@ -177,7 +178,10 @@ mod tests {
         let html = "<table><tr><th>Name</th><th>Qty</th></tr>\
                     <tr><td>Apple</td><td>3</td></tr></table>";
 
-        assert_eq!(convert(html), "| Name  | Qty |\n| ----- | --- |\n| Apple | 3   |");
+        assert_eq!(
+            convert(html),
+            "| Name  | Qty |\n| ----- | --- |\n| Apple | 3   |"
+        );
     }
 
     #[test]

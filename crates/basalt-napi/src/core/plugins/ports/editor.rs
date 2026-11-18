@@ -1,7 +1,7 @@
 //! `EditorPort` adapter.
 
-use basalt_plugin_host::{EditorPort, PluginId};
 use crate::host::Emitter;
+use basalt_plugin_host::{EditorPort, PluginId};
 
 use super::PluginPorts;
 

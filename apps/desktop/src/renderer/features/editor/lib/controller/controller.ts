@@ -29,7 +29,11 @@ import {
 } from "@workspace/editor";
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
-import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import {
+  workingCopyRegistry,
+  type ViewServices,
+  type ViewTabInfo,
+} from "@workspace/views";
 import type { LeafMode } from "@workspace/utils";
 import type { FoldInfo } from "@workspace/editor";
 import { evictLruDocs } from "../pruneCache";
@@ -44,12 +48,15 @@ import { closeComposerStep, showComposerStep } from "../composerOverlay";
 import { EditorViewStateAdapter } from "../adapter/editorViewStateAdapter";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { invalidateNoteCache } from "../noteIO";
-import { useActiveNoteStore, useLightboxStore } from "../../store/activeNote";
-import { computeSelectionStats } from "../selectionStats";
+import {
+  useEditorStatusStore,
+  useLightboxStore,
+} from "../../store/editorStatus";
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 import { editorControllerRegistry } from "../registry";
 import { HoverPopoverManager } from "../popover/manager";
-
+import { paneIsActive, publishSelectionStats, publishStatusStats, queueDocStats, registerWorkingCopy } from "./paneStatus";
+let anonymousControllerSeq = 0;
 interface PendingMentionLink {
   line: number;
   startColumn?: number;
@@ -157,9 +164,22 @@ export class EditorController {
   /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
   private loadToken = 0;
   private hoverPopoverManager: HoverPopoverManager;
-
+  refreshStatusStats = (): void => { if (this.view) publishStatusStats(this.view.state, this.services, this.paneId, (state) => this.applySelectionStats(state)); };
+  /** Dirty/flush surface this pane exposes to the app-wide working-copy
+   *  registry (ADR-090). The registry — not the tabs store — is the authority
+   *  for unsaved changes; `markTabDirty` only mirrors them onto tab chrome. */
+  private readonly workingCopyRegistration: import("@workspace/ui").IDisposable;
   constructor(options: EditorControllerOptions) {
     this.paneId = options.paneId;
+    // The working-copy registry is the app-wide authority for unsaved changes
+    // (ADR-090); this pane contributes its dirty + flush surface.
+    this.workingCopyRegistration = registerWorkingCopy(workingCopyRegistry, {
+      paneId: this.paneId,
+      anonymousId: ++anonymousControllerSeq,
+      path: () => this.appliedDoc?.docKey ?? this.currentTab?.path ?? "",
+      isDirty: () => this.dirtyDocs.size > 0,
+      dirtyPaths: () => this.getDirtyDocPaths(),
+    });
     this.io = options.io;
     this.services = options.services;
     this.keybindingService = options.keybindingService;
@@ -184,12 +204,10 @@ export class EditorController {
     });
 
     this.statsScheduler = new RunOnceScheduler(() => {
-      if (this.view) {
-        useActiveNoteStore
-          .getState()
-          .setDocStats(computeSelectionStats(this.view.state.doc));
-        this.applySelectionStats(this.view.state);
-      }
+      if (!this.view) return;
+      publishStatusStats(this.view.state, this.services, this.paneId, (state) =>
+        this.applySelectionStats(state),
+      );
     }, 200);
 
     this.selectionStatsScheduler = new RunOnceScheduler(() => {
@@ -228,10 +246,7 @@ export class EditorController {
           if (!wasDirty) {
             editorControllerRegistry.notifyDirty(docKey, this.paneId);
           }
-          if (
-            this.paneId &&
-            editorControllerRegistry.has(this.paneId)
-          ) {
+          if (this.paneId && editorControllerRegistry.has(this.paneId)) {
             editorControllerRegistry.scheduleSave(docKey, this.paneId);
           } else {
             this.scheduleSave();
@@ -308,19 +323,14 @@ export class EditorController {
       onHoverLeave: (anchorEl) => this.hoverPopoverManager.onLeave(anchorEl),
       onDismissHover: () => this.hoverPopoverManager.dismiss(),
       onFetchNoteOutline: async (target) => {
-        const resolved = target
-          ? this.services.findLinkTarget(target)
-          : null;
-        const sameFile =
-          !target || resolved?.path === this.currentTab?.path;
+        const resolved = target ? this.services.findLinkTarget(target) : null;
+        const sameFile = !target || resolved?.path === this.currentTab?.path;
         const text = sameFile
           ? (this.view?.state.doc.toString() ?? null)
           : resolved?.type === "note" && resolved.path
             ? await this.io.readFile(resolved.path)
             : null;
-        return text
-          ? collectNoteOutline(text)
-          : { headings: [], blocks: [] };
+        return text ? collectNoteOutline(text) : { headings: [], blocks: [] };
       },
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
@@ -335,8 +345,7 @@ export class EditorController {
         this.services.getPastePolicy?.().defaultPasteMode ?? "smart",
       onAmbiguousPaste: (request, resolve) =>
         showPasteAsPicker(request, resolve),
-      onComposerStep: (request, resolve) =>
-        showComposerStep(request, resolve),
+      onComposerStep: (request, resolve) => showComposerStep(request, resolve),
       onComposerClose: (sessionId) => closeComposerStep(sessionId),
       onPasteFile: this.io.onPasteFile,
       urlLinkFormatter: (url, selected) => {
@@ -358,14 +367,16 @@ export class EditorController {
       ...linkSurfaceConfig(this.services, () => this.currentTab?.path ?? null),
       onTableCursorChange,
       openImageLightbox: (items, initialIndex, sourceRect) => {
-        useLightboxStore.getState().openLightbox(
-          items,
-          initialIndex,
-          sourceRect,
-          this.view
-            ? { view: this.view, selection: this.view.state.selection }
-            : undefined,
-        );
+        useLightboxStore
+          .getState()
+          .openLightbox(
+            items,
+            initialIndex,
+            sourceRect,
+            this.view
+              ? { view: this.view, selection: this.view.state.selection }
+              : undefined,
+          );
       },
     });
   }
@@ -434,17 +445,25 @@ export class EditorController {
               onOpenLink: this.handleOpenLink,
               onOpenTag: this.handleOpenTag,
               openExternalLink: this.openExternalLink,
-              ...linkSurfaceConfig(this.services, () => this.currentTab?.path ?? null),
+              ...linkSurfaceConfig(
+                this.services,
+                () => this.currentTab?.path ?? null,
+              ),
               parseFrontmatter: this.io.parseFrontmatter,
               openImageLightbox: (items, initialIndex, sourceRect) => {
-                useLightboxStore.getState().openLightbox(
-                  items,
-                  initialIndex,
-                  sourceRect,
-                  this.view
-                    ? { view: this.view, selection: this.view.state.selection }
-                    : undefined,
-                );
+                useLightboxStore
+                  .getState()
+                  .openLightbox(
+                    items,
+                    initialIndex,
+                    sourceRect,
+                    this.view
+                      ? {
+                          view: this.view,
+                          selection: this.view.state.selection,
+                        }
+                      : undefined,
+                  );
               },
             }),
           ),
@@ -454,14 +473,11 @@ export class EditorController {
     } else {
       // Revert to edit mode — rebuild edit extensions from the groups.
       view.dispatch({
-        effects: [
-          this.modeCompartment.reconfigure(this.editModeExtensions()),
-        ],
+        effects: [this.modeCompartment.reconfigure(this.editModeExtensions())],
       });
       requestPreviewRebuild(view);
     }
   }
-
 
   /** Reveal a tab's subpath once; a later link to the same tab with a new
    *  subpath still reveals (the stored value differs). */
@@ -585,15 +601,6 @@ export class EditorController {
    * exists for the status bar only, so a paint's worth of delay is invisible.
    * (The per-keystroke path keeps its synchronous stat via the 200ms debounce
    * in the doc-changed listener.) */
-  private queueDocStats(text: string) {
-    const update = () =>
-      useActiveNoteStore.getState().setDocStats(computeSelectionStats(text));
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(update, { timeout: 500 });
-    } else {
-      setTimeout(update, 0);
-    }
-  }
 
   /** Refresh selection counts with a 20ms debounce (better-word-count parity)
    * so a dragged selection updates live without per-mousemove store writes. */
@@ -605,17 +612,7 @@ export class EditorController {
   /** Publish the live state's selection counts — null when the selection is
    * empty. Skips stale states: a tab switch (setState) can land while a
    * debounce is pending, and only the live document may write stats. */
-  private applySelectionStats(state: EditorState) {
-    if (this.view?.state !== state) return;
-    const sel = state.selection.main;
-    useActiveNoteStore
-      .getState()
-      .setSelectionStats(
-        sel.empty
-          ? null
-          : computeSelectionStats(state.sliceDoc(sel.from, sel.to)),
-      );
-  }
+  private applySelectionStats(state: EditorState) { publishSelectionStats(state, this.view?.state, this.services, this.paneId); }
 
   /** Reconfigure dynamic plugin extensions in the editor without rebuilding the view. */
   updatePluginExtensions() {
@@ -660,7 +657,6 @@ export class EditorController {
       this.isSourceMode(),
     );
   }
-
 
   /** Document key a tab currently names (null before it has ever been shown). */
   private docKeyForTab(tabId: string): string | null {
@@ -905,6 +901,14 @@ export class EditorController {
     // Its cache entry stays — it is keyed by that document. Capturing the state before
     // the swap ensures the save persists the exact edits without blocking the incoming note.
     const outgoing = this.appliedDoc?.docKey;
+
+    // A different note is about to render: clear the counts the status bar
+    // showed for the outgoing one so they cannot describe the wrong note.
+    if (paneIsActive(this.services, this.paneId)) {
+      const status = useEditorStatusStore.getState();
+      status.setDocStats(null);
+      status.setSelectionStats(null);
+    }
     if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
       if (this.view) this.docs.set(outgoing, this.view.state);
       void this.executeSave(outgoing);
@@ -932,13 +936,9 @@ export class EditorController {
       this.applyTabViewState(t);
       this.docs.set(docKey, view.state);
       noteOpenTrace.mark("view.setState done");
-      this.queueDocStats(cached.doc.toString());
+      queueDocStats(this.services, this.paneId, cached.doc.toString());
       this.applySelectionStats(cached);
       this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
-      useActiveNoteStore.getState().setActiveNote({
-        path: t.path,
-        name: t.title,
-      });
       this.onDocumentReady?.();
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
@@ -989,9 +989,13 @@ export class EditorController {
       );
       let state = EditorState.create({
         doc: text,
-        selection: (!t.line && !t.subpath)
-          ? EditorSelection.single(validated.selection.anchor, validated.selection.head)
-          : undefined,
+        selection:
+          !t.line && !t.subpath
+            ? EditorSelection.single(
+                validated.selection.anchor,
+                validated.selection.head,
+              )
+            : undefined,
         extensions: this.extensions,
       });
       state = EditorViewStateAdapter.preapplyFolds(state, validated.folds);
@@ -1002,13 +1006,9 @@ export class EditorController {
       this.appliedDoc = { tabId: t.id, docKey };
       this.applyTabViewState(t);
       noteOpenTrace.mark("view.setState done");
-      this.queueDocStats(text);
+      queueDocStats(this.services, this.paneId, text);
       this.applySelectionStats(state);
       noteOpenTrace.mark("showTab ready");
-      useActiveNoteStore.getState().setActiveNote({
-        path: t.path,
-        name: t.title,
-      });
       this.onDocumentReady?.();
       // Notify active note changed after the note is loaded and ready
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
@@ -1058,7 +1058,8 @@ export class EditorController {
     if (this.pendingSave?.docKey === from) {
       this.pendingSave = { ...this.pendingSave, docKey: to };
     }
-    for (const id of this.tabsForDoc(to)) this.services.markTabDirty(id, this.dirtyDocs.has(to));
+    for (const id of this.tabsForDoc(to))
+      this.services.markTabDirty(id, this.dirtyDocs.has(to));
   }
 
   /** Apply tab-scoped view state to the live view. Never touches `docs`: the
@@ -1078,13 +1079,15 @@ export class EditorController {
       "type" in t.viewState &&
       t.viewState.type === "markdown"
     ) {
-      const validated = EditorViewStateAdapter.sanitize(view.state.doc, t.viewState);
+      const validated = EditorViewStateAdapter.sanitize(
+        view.state.doc,
+        t.viewState,
+      );
       EditorViewStateAdapter.restoreScroll(view, validated.scroll);
     } else {
       view.scrollDOM.scrollTop = 0;
     }
   }
-
 
   /** Reveal a 1-based line in the active editor (search jump-to-line). */
   revealLine(line: number) {
@@ -1164,7 +1167,8 @@ export class EditorController {
     //   status banner, the lint mirror-back and the backlink refresh (a
     //   background save must stay silent).
     const showing = this.appliedDoc?.docKey === path;
-    const state = (showing ? this.view?.state : undefined) ?? this.docs.get(path);
+    const state =
+      (showing ? this.view?.state : undefined) ?? this.docs.get(path);
     if (!state) return;
     const isActive = showing && this.currentTab?.path === path;
 
@@ -1489,6 +1493,7 @@ export class EditorController {
 
   /** Release the view and timers (unmount). */
   destroy() {
+    this.workingCopyRegistration.dispose();
     this.hoverPopoverManager.dismiss();
     for (const queued of this.pendingMentionLinks.values()) {
       queued.forEach((edit) => edit.resolve(false));

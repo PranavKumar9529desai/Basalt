@@ -16,8 +16,13 @@ vi.mock("../../features/vault/hooks/useVaultMutations", () => ({
 vi.mock("../../features/vault/hooks/useVaultController", () => ({
   useVaultController: vi.fn(),
 }));
+const tabState = vi.hoisted(() => ({
+  activeTab: null as TabModel | null,
+}));
+
 vi.mock("../../features/tabs", () => ({
-  useTabsStore: { getState: vi.fn() },
+  useTabsStore: Object.assign(() => tabState.activeTab, { getState: vi.fn() }),
+  selectActiveTab: () => tabState.activeTab,
 }));
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
@@ -74,6 +79,21 @@ interface SetupOpts {
 
 function setup(opts: SetupOpts = {}) {
   const editor = makeEditor(opts.editor);
+  tabState.activeTab =
+    opts.editor?.activeNoteTab ??
+    (opts.editor?.activeNote
+      ? ({
+          id: "tab-active",
+          path: opts.editor.activeNote.path,
+          title: opts.editor.activeNote.name,
+          viewType: "markdown",
+          isPinned: false,
+          isDirty: false,
+          createdAt: 0,
+          lastAccessedAt: 0,
+        } as TabModel)
+      : null);
+
   vi.mocked(useVaultMutations).mockReturnValue({
     pendingDeletePaths: opts.pendingDeletePaths ?? [],
   } as unknown as UseVaultMutationsReturn);

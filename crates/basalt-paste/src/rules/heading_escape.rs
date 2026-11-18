@@ -16,10 +16,8 @@ pub(crate) fn apply(markdown: &str) -> String {
         while let Some((index, ch)) = chars.next() {
             if ch == '\\' {
                 if let Some(&(next_index, next)) = chars.peek() {
-                    let prev_is_digit = out
-                        .chars()
-                        .last()
-                        .is_some_and(|prev| prev.is_ascii_digit());
+                    let prev_is_digit =
+                        out.chars().last().is_some_and(|prev| prev.is_ascii_digit());
                     if prev_is_digit && matches!(next, '.' | ')') {
                         out.push(next);
                         chars.next();

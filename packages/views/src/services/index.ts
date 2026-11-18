@@ -1,3 +1,6 @@
-export { ViewServicesContext } from "./ViewServicesContext";
-export { ViewServicesProvider } from "./ViewServicesProvider";
+export {
+  getViewServices,
+  installViewServices,
+  subscribeViewServices,
+} from "./viewServicesStore";
 export { useViewServices } from "./useViewServices";

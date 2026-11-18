@@ -17,10 +17,10 @@ use basalt_types::VaultPath;
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
+use crate::core::write_choke::rollback_self_write_on;
 pub(crate) use crate::core::write_choke::{
     index_remove_on, index_upsert_on, register_self_writes_on,
 };
-use crate::core::write_choke::rollback_self_write_on;
 
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
     if let Ok(session) = state.session() {
@@ -427,8 +427,7 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
     }
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     if let Ok(existing) = std::fs::metadata(path) {
-        temp.as_file()
-            .set_permissions(existing.permissions())?;
+        temp.as_file().set_permissions(existing.permissions())?;
     }
     temp.write_all(content.as_bytes())?;
     temp.as_file().sync_data()?;

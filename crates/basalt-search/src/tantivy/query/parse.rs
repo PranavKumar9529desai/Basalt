@@ -68,9 +68,7 @@ pub(super) fn parse_query(input: &str) -> ParsedQuery {
     }
 }
 
-fn split_leaf_filter(
-    input: &str,
-) -> (Option<basalt_types::DocumentKind>, bool, &str) {
+fn split_leaf_filter(input: &str) -> (Option<basalt_types::DocumentKind>, bool, &str) {
     let trimmed = input.trim_start();
     if trimmed == ":t" {
         return (None, true, "");

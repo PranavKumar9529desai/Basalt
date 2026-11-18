@@ -316,7 +316,7 @@ export function useVaultMutations({
     [],
   );
 
-  // Published into `useVaultUiStore`: stable identity keeps dock views asleep.
+  // Published into the vault workspace port: stable identity keeps dock views asleep.
   return useMemo(
     () => ({
       ghostNode,

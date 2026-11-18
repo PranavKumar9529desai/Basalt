@@ -123,9 +123,9 @@ fn write_note_inner(
 
 #[cfg(test)]
 mod tests {
+    use parking_lot::{Mutex, RwLock};
     use std::collections::HashSet;
     use std::path::Path;
-    use parking_lot::{Mutex, RwLock};
     use std::sync::Arc;
 
     use super::*;

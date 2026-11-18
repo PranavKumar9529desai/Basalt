@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useTagRecordsStore } from "../store";
+import { useVaultTagsStore } from "../vaultTagsStore";
 
 /** Must match the Rust write-time whitelist: hex literal or `--sat-*` token. */
 const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|var\(--sat-[a-z0-9-]+\))$/;
@@ -11,8 +11,8 @@ const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|var\(--sat-[a-z0-9-]+\))$/;
  * without per-surface logic. Mounted once from the workspace layout.
  */
 export function TagColorStyles() {
-  const records = useTagRecordsStore((s) => s.records);
-  const load = useTagRecordsStore((s) => s.load);
+  const records = useVaultTagsStore((s) => s.records);
+  const load = useVaultTagsStore((s) => s.loadRecords);
 
   useEffect(() => {
     void load();

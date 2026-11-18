@@ -82,45 +82,45 @@ features/tabs/hooks/useTabs.ts  ← internal, not imported cross-feature
 One concept = one word. These terms are reserved; do not introduce synonyms
 ("strip", "bar", "group", "session") for concepts that already have a name.
 
-| Term                     | Means                                                                     | Canonical examples                                  |
-| ------------------------ | ------------------------------------------------------------------------- | --------------------------------------------------- |
-| **workspace**            | The top-level desktop container governing the outer grid                  | `Workspace`                                         |
-| **split**                | A container dividing screen space along an axis using sashes (ADR-087)    | `WorkspaceSplit`                                    |
-| **tabs**                 | The canonical tab container pane (ADR-087)                                | `WorkspaceTabs`                                     |
-| **leaf**                 | The view host component rendering LeafHeader and active view (ADR-087)    | `WorkspaceLeaf`, `leafRegistry`                     |
-| **view**                 | A side-dock panel (ADR-011 / VS Code sense)                               | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
-| **tab**                  | An open item in the tab strip                                             | `TabModel`, `useTabsStore`                          |
-| **pane**                 | A tab container in the split-layout tree (`WorkspaceTabs`, ADR-087)       | `WorkspaceTabs`, `PaneId`                           |
-| **ribbon**               | Far-left quick-access bar                                                 | `Ribbon`, `RibbonItem`                              |
-| **dock**                 | Collapsible side panel host                                               | `SideDock`                                          |
-| **header band**          | The 40px top row of one region, owned by that region                       | `TabsBar`, `DockGroupStrip`                         |
-| **active note**          | The note open in the focused tab                                          | `useActiveNoteStore`                                |
-| **benchmark entry**      | A measurable leaf surface registered for the bench kernel                 | `registerBenchmark({ id: "graph", … })`             |
-| **surface**              | A leaf surface the bench kernel measures (modal/view/note/direct)         | `SurfaceSpec`, `SurfaceKind`                        |
-| **spec**                 | A surface's declarative benchmark definition                              | `searchBenchSpec`, `graphBenchSpec`                 |
-| **driver**               | The kernel's execution of one entry (rep pacing, gating, cleanup)         | `runSurface`, `runEntry`                            |
-| **kind**                 | Surface restoration class (modal/view/note/direct)                        | `kind: "view"` in a registration                    |
-| **tier**                 | One fixture scale a surface runs (one run each)                           | `tiers: [{ id: "vault", … }]`                       |
-| **fixture**              | The input a tier builds (real vault, synthetic doc, direct fn)            | `build: async () => ({ size: 2000 })`               |
-| **phase**                | One measured step of a spec (mount + interactions)                        | `{ id: "drag", run(ctx) }`                          |
-| **mount phase**          | The spec's first phase: open the leaf, resolve when interactive           | `{ kind: "mount", id: "open-cold" }`                |
-| **rep**                  | One measured iteration of a phase (warmup + reps per phase)               | `reps?: number`, `ctx.i` parity                     |
-| **step**                 | One kernel-measured commit/paint (sync or async)                          | `step(fn)`, `stepAsync(fn)`                         |
-| **stat row**             | Per-phase statistics (n, commitP50/mean/p50/p95/max)                      | `StatRow`, `formatBenchmarkReport`                  |
-| **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-046)                     | `.basalt/plugins/pomodoro/`, `PluginId`             |
-| **plugin host**          | The deep Rust module managing discovery & sandbox lifecycle               | `PluginHost::boot()`, `PluginHost`                  |
-| **WIT world**            | Versioned typed contract defining guest imports & exports                 | `basalt:plugin@0.2.0`, `plugin.wit`                 |
-| **capability**           | Manifest-declared permission token enforced at the host seam              | `"vault:read"`, `"editor:cm6"`, `"net:http"`        |
-| **guest SDK**            | Crate exporting WIT-generated bindings + author helpers                   | `basalt-plugin-sdk`, `generate_plugin!`             |
-| **plugin port**          | Host-side Rust trait seam decoupling host from app                        | `VaultPort`, `StoragePort`, `NetPort`               |
-| **plugin adapter**       | App-side concrete implementation of a plugin port                         | `AppVaultPort`, `AppStoragePort`                    |
-| **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions | `register_extension`, mode compartment              |
-| **VaultDb**              | Embedded transactional ACID key-value cache engine (`redb`, ADR-052)      | `VaultDb`, `open_or_create`, `batch_upsert_notes`   |
-| **BTRE**                 | Compact binary flat tree format for instant webview hydration (ADR-038)   | `encode_flat_tree_binary`, `decodeBinaryTree`       |
-| **data family**          | One of the closed vault-derived read groups (`Tree`, `Tags`, `Links`, `Assets`) that a view consumes (ADR-107) | `DataFamily`, `FamilyMask` |
-| **revision**             | Absolute, monotonic per-session counter for one data family (ADR-107)     | `RevisionStore`, `get_vault_revision`               |
-| **change journal**       | `Vault`'s record of which families a mutation touched, drained once per dispatch batch (ADR-107) | `ChangeJournal`, `vault://data-changed` |
-| **derived read**         | Vault state a view re-derives from the owner, never a private snapshot    | `useVaultQuery`, `TagsView`                         |
+| Term                     | Means                                                                                        | Canonical examples                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| **workspace**            | The top-level desktop container governing the outer grid                                     | `Workspace`                                         |
+| **split**                | A container dividing screen space along an axis using sashes (ADR-087)                       | `WorkspaceSplit`                                    |
+| **tabs**                 | The canonical tab container pane (ADR-087)                                                   | `WorkspaceTabs`                                     |
+| **leaf**                 | The view host component rendering LeafHeader and active view (ADR-087)                       | `WorkspaceLeaf`, `leafRegistry`                     |
+| **view**                 | A side-dock panel (ADR-011 / VS Code sense)                                                  | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
+| **tab**                  | An open item in the tab strip                                                                | `TabModel`, `useTabsStore`                          |
+| **pane**                 | A tab container in the split-layout tree (`WorkspaceTabs`, ADR-087)                          | `WorkspaceTabs`, `PaneId`                           |
+| **ribbon**               | Far-left quick-access bar                                                                    | `Ribbon`, `RibbonItem`                              |
+| **dock**                 | Collapsible side panel host                                                                  | `SideDock`                                          |
+| **header band**          | The 40px top row of one region, owned by that region                                         | `TabsBar`, `DockGroupStrip`                         |
+| **active note**          | The note open in the focused tab                                                             | `useActiveNoteStore`                                |
+| **benchmark entry**      | A measurable leaf surface registered for the bench kernel                                    | `registerBenchmark({ id: "graph", … })`             |
+| **surface**              | A leaf surface the bench kernel measures (modal/view/note/direct)                            | `SurfaceSpec`, `SurfaceKind`                        |
+| **spec**                 | A surface's declarative benchmark definition                                                 | `searchBenchSpec`, `graphBenchSpec`                 |
+| **driver**               | The kernel's execution of one entry (rep pacing, gating, cleanup)                            | `runSurface`, `runEntry`                            |
+| **kind**                 | Surface restoration class (modal/view/note/direct)                                           | `kind: "view"` in a registration                    |
+| **tier**                 | One fixture scale a surface runs (one run each)                                              | `tiers: [{ id: "vault", … }]`                       |
+| **fixture**              | The input a tier builds (real vault, synthetic doc, direct fn)                               | `build: async () => ({ size: 2000 })`               |
+| **phase**                | One measured step of a spec (mount + interactions)                                           | `{ id: "drag", run(ctx) }`                          |
+| **mount phase**          | The spec's first phase: open the leaf, resolve when interactive                              | `{ kind: "mount", id: "open-cold" }`                |
+| **rep**                  | One measured iteration of a phase (warmup + reps per phase)                                  | `reps?: number`, `ctx.i` parity                     |
+| **step**                 | One kernel-measured commit/paint (sync or async)                                             | `step(fn)`, `stepAsync(fn)`                         |
+| **stat row**             | Per-phase statistics (n, commitP50/mean/p50/p95/max)                                         | `StatRow`, `formatBenchmarkReport`                  |
+| **plugin**               | A WASM component in `.basalt/plugins/<id>/` (ADR-046)                                        | `.basalt/plugins/pomodoro/`, `PluginId`             |
+| **plugin host**          | The deep Rust module managing discovery & sandbox lifecycle                                  | `PluginHost::boot()`, `PluginHost`                  |
+| **WIT world**            | Versioned typed contract defining guest imports & exports                                    | `basalt:plugin@0.2.0`, `plugin.wit`                 |
+| **capability**           | Manifest-declared permission token enforced at the host seam                                 | `"vault:read"`, `"editor:cm6"`, `"net:http"`        |
+| **guest SDK**            | Crate exporting WIT-generated bindings + author helpers                                      | `basalt-plugin-sdk`, `generate_plugin!`             |
+| **plugin port**          | Host-side Rust trait seam decoupling host from app                                           | `VaultPort`, `StoragePort`, `NetPort`               |
+| **plugin adapter**       | App-side concrete implementation of a plugin port                                            | `AppVaultPort`, `AppStoragePort`                    |
+| **CM6 extension bridge** | Webview-side reconstruction of declarative JSON specs into CM6 extensions                    | `register_extension`, mode compartment              |
+| **VaultDb**              | Embedded transactional ACID key-value cache engine (`redb`, ADR-052)                         | `VaultDb`, `open_or_create`, `batch_upsert_notes`   |
+| **BTRE**                 | Compact binary flat tree format for instant webview hydration (ADR-038)                      | `encode_flat_tree_binary`, `decodeBinaryTree`       |
+| **vault change batch**   | Coalesced post-commit notification carrying changed paths and relevance flags (ADR-107)      | `VaultChangeBatch`, `vault://batch-file-changed`    |
+| **revision**             | Absolute, monotonic per-session batch counter used for the renderer's lossy-event pull check | `get_vault_revision`, `VaultChangeBatch.revision`   |
+| **change publisher**     | Host-side single ingress that coalesces `Vault` sink + watcher changes into one batch        | `ChangePublisher`, `record_app`                     |
+| **derived read**         | Vault state a view re-derives from the owner, never a private snapshot                       | `VaultChangeBatch` fan-out, `TagsView`              |
 
 Rules for every new component, hook, store, and file:
 
@@ -183,15 +183,15 @@ Rules:
 
 **File naming.** A file is named after the one thing it exports:
 
-| File kind | Convention | Example |
-| --- | --- | --- |
-| Component | `PascalCase.tsx` | `FileExplorer.tsx` |
-| Hook | `useThing.ts` exporting `useThing` | `useVaultTree.ts` |
-| Store module | `store.ts` / `store/index.ts` exporting `useXStore` | `store/index.ts` |
-| Command registrations | `lib/commands.ts` exporting `registerXCommands()` | `features/search/lib/commands.ts` |
-| Pure helper | `camelCase.ts`, one job | `lib/treeIndex.ts` |
-| Type-only module | `types.ts` | `features/vault/types.ts` |
-| Test | beside its subject, same name + `.test` | `useVaultTree.test.ts` |
+| File kind             | Convention                                          | Example                           |
+| --------------------- | --------------------------------------------------- | --------------------------------- |
+| Component             | `PascalCase.tsx`                                    | `FileExplorer.tsx`                |
+| Hook                  | `useThing.ts` exporting `useThing`                  | `useVaultTree.ts`                 |
+| Store module          | `store.ts` / `store/index.ts` exporting `useXStore` | `store/index.ts`                  |
+| Command registrations | `lib/commands.ts` exporting `registerXCommands()`   | `features/search/lib/commands.ts` |
+| Pure helper           | `camelCase.ts`, one job                             | `lib/treeIndex.ts`                |
+| Type-only module      | `types.ts`                                          | `features/vault/types.ts`         |
+| Test                  | beside its subject, same name + `.test`             | `useVaultTree.test.ts`            |
 
 Never name a file for a hook and export something else (`useWorkspaceToggleStore.ts` exporting `useWorkspaceToggle` was the violation): the importer cannot tell what it is getting, and the file drifts from its name.
 
@@ -315,31 +315,31 @@ An agent that drifts from the structure gets a hard error at lint time, not a
 code-review comment. This is deliberate — the structure is load-bearing for
 future agents, so it is enforced, not recommended.
 
-| Rule                                                   | What it catches                                                                                                          | When it fires                                                                                                                   |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `basalt/no-cross-feature-imports`                      | `features/A` importing `features/B` internals                                                                            | In any `features/<name>/` file whose relative import resolves into another feature (type-only `types.ts` exempt)                |
-| `basalt/no-upward-layer-imports`                       | `features/` importing `shared/`, `app-shell/`, `routes/`                                                                 | In any `features/<name>/` file whose relative import resolves upward                                                            |
-| `basalt/no-deep-feature-imports`                       | Consumers outside a feature importing its internals (`hooks/`, `lib/`, `components/`, `store/`, …) instead of its barrel | In any file outside `features/` whose relative import resolves into `features/<name>/<internal>/` (type-only `types.ts` exempt) |
-| `basalt/packages-no-host-imports`                      | `packages/*` importing `electron`                                                                                        | In any `packages/` file with an `electron` import                                                                               |
-| `basalt/no-base-ui-imports-in-apps`                    | Direct `@base-ui/react/*` in the app                                                                                     | In `apps/desktop/src/renderer/`                                                                                                            |
-| `basalt/no-raw-button-in-apps`                         | Raw `<button>` where shadcn `Button` is required                                                                         | In `apps/desktop/src/renderer/` (inline-disable comments for the documented exempt chrome)                                                 |
-| `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6)                                                                                           | Any identifier matching the banned patterns, minus data-compat exemptions                                                       |
-| `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes        | In `apps/desktop/src/renderer/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                              |
+| Rule                                                   | What it catches                                                                                                                                        | When it fires                                                                                                                                                                                                                        |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `basalt/no-cross-feature-imports`                      | `features/A` importing `features/B` internals                                                                                                          | In any `features/<name>/` file whose relative import resolves into another feature (type-only `types.ts` exempt)                                                                                                                     |
+| `basalt/no-upward-layer-imports`                       | `features/` importing `shared/`, `app-shell/`, `routes/`                                                                                               | In any `features/<name>/` file whose relative import resolves upward                                                                                                                                                                 |
+| `basalt/no-deep-feature-imports`                       | Consumers outside a feature importing its internals (`hooks/`, `lib/`, `components/`, `store/`, …) instead of its barrel                               | In any file outside `features/` whose relative import resolves into `features/<name>/<internal>/` (type-only `types.ts` exempt)                                                                                                      |
+| `basalt/packages-no-host-imports`                      | `packages/*` importing `electron`                                                                                                                      | In any `packages/` file with an `electron` import                                                                                                                                                                                    |
+| `basalt/no-base-ui-imports-in-apps`                    | Direct `@base-ui/react/*` in the app                                                                                                                   | In `apps/desktop/src/renderer/`                                                                                                                                                                                                      |
+| `basalt/no-raw-button-in-apps`                         | Raw `<button>` where shadcn `Button` is required                                                                                                       | In `apps/desktop/src/renderer/` (inline-disable comments for the documented exempt chrome)                                                                                                                                           |
+| `basalt/no-sidebar-vocabulary` / `no-strip-vocabulary` | Off-lexicon identifiers (§1.6)                                                                                                                         | Any identifier matching the banned patterns, minus data-compat exemptions                                                                                                                                                            |
+| `basalt/no-heavy-vendor-in-shell`                      | Static imports of heavy vendor runtimes (`@excalidraw/*`, `mermaid`, `@xyflow/*`, `katex`) in shell/shared/routes                                      | In `apps/desktop/src/renderer/shared/`, `app-shell/`, `routes/` (dynamic `import()` and `import type` exempt)                                                                                                                        |
 | `basalt/no-adhoc-path-parsing`                         | Manual path parsing — `.split("/").pop()`, `.lastIndexOf("/")`, leaf-extension checks (`.endsWith(".md")`), suffix stripping (`.replace(/\.md$/, "")`) | In `apps/desktop/src/renderer/**` and `packages/**` (use `basename`, `dirname`, `stemOf`, `basenameWithoutMd`, `pathWithoutExt`, `is<Kind>Path` from `@workspace/utils`; `packages/utils/src/paths.ts` is the exempt implementation) |
-| `basalt/no-adhoc-link-resolution`                       | Appending/stripping a document suffix in TypeScript (`+ ".md"`, `` `${x}.excalidraw` ``)  | In `apps/desktop/src/renderer/` — link identity is `basalt_types::link_key`; resolve through `VaultTreeIndex.findLinkTarget` / `ws.findLinkTarget` |
+| `basalt/no-adhoc-link-resolution`                      | Appending/stripping a document suffix in TypeScript (`+ ".md"`, `` `${x}.excalidraw` ``)                                                               | In `apps/desktop/src/renderer/` — link identity is `basalt_types::link_key`; resolve through `VaultTreeIndex.findLinkTarget` / `ws.findLinkTarget`                                                                                   |
 
-| `basalt/no-side-effects-in-barrels`                    | Bare `import "./x"` in an `index.ts` or a `routes/` entry                                                                | In `apps/desktop/src/renderer/**` (CSS and `*.contribution.ts` targets exempt)                                                  |
-| `basalt/no-getstate-in-getter`                         | A getter calling `store.getState()` (untracked read during render)                                                       | In `apps/desktop/src/renderer/**`                                                                                               |
-| `basalt/no-getstate-in-memo`                           | `getState()` in a `useMemo` factory body (nested callbacks exempt)                                                       | In `apps/desktop/src/renderer/**`. **`useCallback` is deliberately exempt** — that is the recommended pattern                  |
-| `basalt/no-unregistered-listeners`                     | A file that adds more `window`/`document` listeners than it removes (a leak)                                             | In `apps/desktop/src/renderer/**`                                                                                               |
-| `basalt/no-adhoc-markdown-renderer`                    | A new `innerHTML =` markdown sink in `packages/editor/src` outside the reviewed allowlist — inline markdown must go through `markdown/`, blocks through a block widget | In `packages/editor/src/**`; allowlist lives in the rule with per-entry reasons |
-| `basalt/no-vertical-margin-in-editor-theme`            | A vertical CSS margin in a CodeMirror theme (`margin`, `marginTop`, `marginBottom`, `marginBlock*`) — CM6's HeightMap measures border boxes and ignores margins, so clicks land one line low and arrow keys skip lines | In `packages/**` and `apps/desktop/src/renderer/**` `EditorView.theme`/`baseTheme` objects; inner-element margins need an allowlist entry with a reason |
-| `basalt/max-file-lines`                                | Non-test renderer file over 500 lines without a pinned ledger entry                                                      | `warn`; the shrink-only ledger is enforced by `scripts/check-file-budget.mjs` in `bun run lint`                                 |
-| `import/no-cycle`                                      | A dependency cycle in the module graph (verified: a 2-module cycle is reported; `maxDepth: 20` is traversal depth, not cycle length) | Project module graph, multi-file                                                                                                |
+| `basalt/no-side-effects-in-barrels` | Bare `import "./x"` in an `index.ts` or a `routes/` entry | In `apps/desktop/src/renderer/**` (CSS and `*.contribution.ts` targets exempt) |
+| `basalt/no-getstate-in-getter` | A getter calling `store.getState()` (untracked read during render) | In `apps/desktop/src/renderer/**` |
+| `basalt/no-getstate-in-memo` | `getState()` in a `useMemo` factory body (nested callbacks exempt) | In `apps/desktop/src/renderer/**`. **`useCallback` is deliberately exempt** — that is the recommended pattern |
+| `basalt/no-unregistered-listeners` | A file that adds more `window`/`document` listeners than it removes (a leak) | In `apps/desktop/src/renderer/**` |
+| `basalt/no-adhoc-markdown-renderer` | A new `innerHTML =` markdown sink in `packages/editor/src` outside the reviewed allowlist — inline markdown must go through `markdown/`, blocks through a block widget | In `packages/editor/src/**`; allowlist lives in the rule with per-entry reasons |
+| `basalt/no-vertical-margin-in-editor-theme` | A vertical CSS margin in a CodeMirror theme (`margin`, `marginTop`, `marginBottom`, `marginBlock*`) — CM6's HeightMap measures border boxes and ignores margins, so clicks land one line low and arrow keys skip lines | In `packages/**` and `apps/desktop/src/renderer/**` `EditorView.theme`/`baseTheme` objects; inner-element margins need an allowlist entry with a reason |
+| `basalt/max-file-lines` | Non-test renderer file over 500 lines without a pinned ledger entry | `warn`; the shrink-only ledger is enforced by `scripts/check-file-budget.mjs` in `bun run lint` |
+| `import/no-cycle` | A dependency cycle in the module graph (verified: a 2-module cycle is reported; `maxDepth: 20` is traversal depth, not cycle length) | Project module graph, multi-file |
 
-| Check script | Enforces | Runs in |
-|---|---|---|
-| `scripts/check-suppressions.mjs` | Every `eslint-disable*` / `oxlint-disable*` carries a reason after `--`; generated files exempt | `bun run lint` |
+| Check script                      | Enforces                                                                                                                                                                                       | Runs in        |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `scripts/check-suppressions.mjs`  | Every `eslint-disable*` / `oxlint-disable*` carries a reason after `--`; generated files exempt                                                                                                | `bun run lint` |
 | `scripts/check-comment-norms.mjs` | Normative comment lines (`must`, `never`, `always`, `should`, `prefer`, `avoid`, `do not`, `invariant`) against a shrink-only per-file ledger — a norm belongs in a rule or a doc, not in code | `bun run lint` |
 
 **Implication for agents:** never "fix" an architecture violation in code-only
@@ -364,17 +364,17 @@ the owning module, re-export it from that module's barrel, and list it in the
 manifest.
 
 **Listeners are disposable.** Every `window`/`document` listener must have a
-paired teardown. Which primitive depends on *what the key means*, not on where it
+paired teardown. Which primitive depends on _what the key means_, not on where it
 is handled:
 
-| Situation | Use |
-| --- | --- |
-| **App-level shortcut** — a command binding, or "close this layer on Escape" | `useKeybindingScope` from `@workspace/keybindings` (see `features/editor/components/CommandPalette.tsx`) |
+| Situation                                                                                  | Use                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **App-level shortcut** — a command binding, or "close this layer on Escape"                | `useKeybindingScope` from `@workspace/keybindings` (see `features/editor/components/CommandPalette.tsx`)                                                        |
 | **Leaf-local keymap** that must ignore typing and only act while the leaf's DOM owns focus | `useEventListener` with an explicit input-target guard (see `features/calendar/components/EventCalendarView.tsx`, `features/canvas/hooks/useCanvasKeyboard.ts`) |
-| React component subscribing to any other DOM event | `useEventListener` from `@workspace/utils` |
-| Imperative class / service | `DisposableStore#addEventListener` from `@workspace/utils` |
-| Dismissal of a popover, menu, select, or dialog | the `@workspace/ui` primitive — Base UI owns Escape precedence across nested layers |
-| Inline editing inside one focused input | a plain `onKeyDown` prop (do **not** promote it to a window listener) |
+| React component subscribing to any other DOM event                                         | `useEventListener` from `@workspace/utils`                                                                                                                      |
+| Imperative class / service                                                                 | `DisposableStore#addEventListener` from `@workspace/utils`                                                                                                      |
+| Dismissal of a popover, menu, select, or dialog                                            | the `@workspace/ui` primitive — Base UI owns Escape precedence across nested layers                                                                             |
+| Inline editing inside one focused input                                                    | a plain `onKeyDown` prop (do **not** promote it to a window listener)                                                                                           |
 
 The first two rows are the line to get right. A shortcut belongs to the keybinding
 system because only that system knows scope precedence and user rebinding; a
@@ -395,8 +395,7 @@ browser detaches them after the first dispatch, so they cannot accumulate —
 `hooks/` (React orchestration), `services/` (stateful singletons/ports),
 `components/` (shell-owned chrome), `types/` (contracts), plus the existing
 `commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`,
-and `vault-state/` (the only place vault revisions/families are mapped from
-host events, ADR-107).
+and `events/` (the single vault-batch ingress, ADR-107).
 Only `index.ts` sits at the root. Rule of thumb: a file's folder answers "what
 kind of thing is this", not "which feature mentioned it first".
 
@@ -410,7 +409,7 @@ kind of thing is this", not "which feature mentioned it first".
 Local UI state (accordion open, popover show) → useState
 Shared UI state (sidebar open, settings panel) → Zustand
 Server/data state (tree nodes, search results) → invoke() in hooks
-Vault-derived read state (tags, backlinks, assets, graph data) → useVaultQuery + family revision (ADR-107)
+Vault-derived read state (tags, backlinks, assets, graph data) → the owning feature store, fed by `AppEventBridge` (ADR-107)
 Heavy derived state → useMemo in the hook
 ```
 
@@ -584,14 +583,14 @@ nor a tracking value belongs in a component (ADR-095).
 <span style={{ fontSize: 12 }}>
 ```
 
-| role | size | tracking | used today (measured, not aspirational) |
-| --- | --- | --- | --- |
-| `sat-type-micro` | 10px | +0.3px | palette rows, badge counts, property icons/labels |
-| `sat-type-label` | 11px | +0.25px | palette section headers, metadata, helper text |
-| `sat-type-compact` | 12px | +0.15px | property rows, dialog body, secondary menu rows |
-| `sat-type-body` | 13px | 0 | file-tree rows, tab labels (`--sat-chrome-tab-font-size`), menus, buttons |
-| `sat-type-title` | 15px | −0.1px | settings section titles, dialog titles |
-| `sat-type-display` | 20px | −0.25px | empty states |
+| role               | size | tracking | used today (measured, not aspirational)                                   |
+| ------------------ | ---- | -------- | ------------------------------------------------------------------------- |
+| `sat-type-micro`   | 10px | +0.3px   | palette rows, badge counts, property icons/labels                         |
+| `sat-type-label`   | 11px | +0.25px  | palette section headers, metadata, helper text                            |
+| `sat-type-compact` | 12px | +0.15px  | property rows, dialog body, secondary menu rows                           |
+| `sat-type-body`    | 13px | 0        | file-tree rows, tab labels (`--sat-chrome-tab-font-size`), menus, buttons |
+| `sat-type-title`   | 15px | −0.1px   | settings section titles, dialog titles                                    |
+| `sat-type-display` | 20px | −0.25px  | empty states                                                              |
 
 Tracking follows size: small type gets air, large type gets tightened (Carbon
 ships +0.32px at 12px; Google Fonts: "track carefully or not at all"). Sizes live
@@ -655,8 +654,10 @@ export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 Use `@tanstack/react-virtual` for file trees, search results, backlinks.
 
 **🚫 NEVER put Radix UI primitives inside virtualized item rows:**
+
 - Radix components (`<Tooltip>`, `<DropdownMenu>`, `<ScrollArea>`) attach DOM portal containers, window listeners, and ResizeObservers. Mounting them in virtualized loops causes severe DOM node explosions (thousands of elements) and forced layout reflows during scroll.
 - In virtualized lists, rows MUST be 100% dumb HTML tags. Use native browser `title="..."` for tooltips and native CSS `overflow-y: auto` for scroll viewports.
+
 ### 7.4 Batch IPC calls
 
 Never call `invoke()` N times in a loop when one batched call works.
@@ -673,12 +674,14 @@ const SettingsPanel = lazy(() => import("./SettingsPanel"));
 ### 7.6 Bounded Analytical Queries in Rust
 
 Background analytical queries triggered by note navigation (e.g. `get_unlinked_mentions`, backlink excerpts):
+
 - MUST reject high-frequency stopword terms ($< 3$ characters, e.g. `A`, `to`, `1`).
 - MUST bound candidate disk scans (e.g. `take(100)` or `take(50)`) and parallelize reads via Rayon `par_iter()`. Never run unbounded sequential disk reads across the vault.
 
 ### 7.7 Non-Blocking Navigation (Write-Behind Cache)
 
 Note switching must be instantaneous memory-to-memory state transitions:
+
 - Tab switches in `EditorController.showTab` MUST NOT synchronously await file writes, Tantivy indexing, or `workspace.redb` transaction syncs.
 - Capture dirty state in the in-memory document cache and flush persistence asynchronously in the background.
 
@@ -753,7 +756,7 @@ bar. In committed code:
 
 - 🚫 No agent-mode markers (`ponytail:`, `TEMP diagnosis`, chat-log phrasing).
   A known ceiling is noted plainly: `NOTE: FIFO eviction caps memory; switch
-  to LRU if hit rate matters.` No prefix theater.
+to LRU if hit rate matters.` No prefix theater.
 - 🚫 No narration of the agent's process ("as discussed", "per request",
   "fixing T5"). Comments explain the code, never the conversation.
 - ✅ Short, declarative, why-first. See §8.2.

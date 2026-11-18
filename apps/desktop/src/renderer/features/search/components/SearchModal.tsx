@@ -6,7 +6,6 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { previewRegistry, viewRegistry } from "@workspace/views";
 import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
-
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
@@ -18,6 +17,7 @@ import type {
   FileMatch,
   PreviewDeps,
 } from "../types";
+
 
 interface SearchModalProps {
   /** Called with the matched file path and target (1-based line, split intent). */

@@ -6,6 +6,7 @@
 **Date:** 2026-09-04
 **Extends:** [ADR-011](../foundations/011-registry-driven-workbench.md) (registry-driven workbench), [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle and persistence)
 **Extended by:** [ADR-043](043-obsidian-style-side-dock.md) (Obsidian-style side docks), [ADR-056](../cache-storage/056-workspace-database-redb.md) (transactional workspace persistence with `redb`)
+
 ## Context
 
 Basalt currently uses a **single-pane tab model**: one `TabPane` object holds all open tabs, rendered as a single `<TabsBar>` + `<Tabs>` column in the workspace grid. This was intentional — ADR-011 Phase 3 explicitly deferred "Layout as serializable tree" until the registry and leaf systems were proven.
@@ -57,7 +58,7 @@ orientation === "horizontal"`) and of the edge-drop mapper `edgeToSplit`
 
 ### Data model
 
-```ts
+````ts
 type PaneId = string & { __brand: "PaneId" };
 type TabGroupId = string & { __brand: "TabGroupId" };
 
@@ -112,7 +113,7 @@ type LayoutNode = SplitNode | LeafNode;
     "right": { "collapsed": true, "width": 280, "groups": [...], "tabs": { ... } }
   }
 }
-```
+````
 
 > Under [ADR-056](../cache-storage/056-workspace-database-redb.md), workspace persistence is
 > transactionally committed through `WorkspaceDb` (`.basalt/workspace.redb`),
@@ -178,15 +179,17 @@ export function PaneRenderer({ node, renderView }: PaneRendererProps) {
 
 Inside `Shell.tsx`, `renderView` resolves the active tab's view component from
 `viewRegistry.get(tab.viewType || "markdown")` and composes:
+
 1. `TabsBar` with `paneId`, drag-and-drop support, and right dock toggle;
 2. `HeaderBandRule` hairline divider;
 3. `LeafHeader` with title and descriptor capabilities (`canRename`, `canToggleMode`);
-4. `ViewServicesProvider` providing decoupled workspace services to `ViewPaneComponent` (or `DeferredView`).
+4. `installViewServices` publishing decoupled workspace services to `ViewPaneComponent` (or `DeferredView`).
 
 Controlled `SplitPane` renders draggable sash dividers (`SASH_SIZE = 4px`) clamped to
 `MIN_SIZE_PERCENT = 0.15` (15%), normalizing sizes to fractions summing to 1.0.
 
 ### What we adopt from each
+
 **From VS Code:**
 
 - Declarative serialized layout: `{ orientation, children: [{size}] }` tree

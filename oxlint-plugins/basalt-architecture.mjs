@@ -1364,21 +1364,30 @@ const noAdhocMarkdownRenderer = {
  * no-direct-vault-reads (ADR-107)
  *
  * A view that calls a vault-derived read endpoint directly owns a snapshot it
- * has no way to invalidate — the original "tag pane needs a restart" bug. The
- * four derived reads go through `useVaultQuery(family, key, load)`, which
- * re-derives on the family revision; the loader callback is the one allowed
- * call site.
+ * has no way to invalidate — the original "tag pane needs a restart" bug.
+ * Reads belong to the family's owner store/module, which `AppEventBridge`
+ * invalidates; only those owners may call the endpoint.
  */
 const VAULT_READ_COMMANDS = new Set([
   "get_tag_counts",
   "get_backlinks",
   "get_graph",
   "get_vault_tree",
+  "get_assets",
+  "get_asset_audit",
 ]);
 
 const NO_DIRECT_READ_EXEMPT = [
   "/apps/desktop/src/renderer/routes/",
   "/apps/desktop/src/renderer/shared/agent/",
+  "/features/vault/lib/refreshTree.ts",
+  "/features/vault/store/index.ts",
+  "/features/tags/vaultTagsStore.ts",
+  "/features/backlinks/store.ts",
+  "/features/graph/hooks/use-graph-engine/loader.ts",
+  "/features/assets/lib/assetIPC.ts",
+  "/features/canvas/components/AssetPickerModal.tsx",
+  "/shared/hooks/usePeriodicNotes.ts",
 ];
 
 const noDirectVaultReads = {
@@ -1397,25 +1406,12 @@ const noDirectVaultReads = {
         if (command?.type !== "Literal" || !VAULT_READ_COMMANDS.has(command.value)) {
           return;
         }
-        // Oxlint exposes no ancestor stack here, so the allowance is
-        // file-scoped: the module must import the hook from `@workspace/views`
-        // and call it, not merely mention the name (a comment or an unrelated
-        // re-export used to exempt the whole file).
-        const source =
-          context.sourceCode?.getText?.() ??
-          context.getSourceCode?.().getText?.() ??
-          "";
-        const adopted =
-          /import\s*\{[\s\S]*?\buseVaultQuery\b[\s\S]*?\}\s*from\s*["']@workspace\/views["']/.test(
-            source,
-          ) && /\buseVaultQuery\s*(?:<[^>]*>)?\s*\(/.test(source);
-        if (adopted) return;
         context.report({
           node,
           message:
-            `Direct vault read "${command.value}" outside useVaultQuery. ` +
-            `Derived reads belong to a data family (ADR-107) so the view re-derives on ` +
-            `vault://data-changed instead of keeping a stale snapshot.`,
+            `Direct vault read "${command.value}" outside its owner. ` +
+            `Derived reads belong to a data family (ADR-107); the owner store ` +
+            `re-derives on AppEventBridge batches instead of keeping a snapshot.`,
         });
       },
     };

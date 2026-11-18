@@ -233,10 +233,22 @@ mod tests {
         assert_eq!(
             anchors,
             vec![
-                CanvasTextAnchor { line: "Signup".into(), node_id: Some("n1".into()) },
-                CanvasTextAnchor { line: "Log in".into(), node_id: Some("n1".into()) },
-                CanvasTextAnchor { line: "Notes/Roadmap.md".into(), node_id: Some("n2".into()) },
-                CanvasTextAnchor { line: "leads to".into(), node_id: None },
+                CanvasTextAnchor {
+                    line: "Signup".into(),
+                    node_id: Some("n1".into())
+                },
+                CanvasTextAnchor {
+                    line: "Log in".into(),
+                    node_id: Some("n1".into())
+                },
+                CanvasTextAnchor {
+                    line: "Notes/Roadmap.md".into(),
+                    node_id: Some("n2".into())
+                },
+                CanvasTextAnchor {
+                    line: "leads to".into(),
+                    node_id: None
+                },
             ]
         );
     }

@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use redb::ReadableTable;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    WorkspaceDb, WorkspaceDbError, THEME_BUNDLE_TABLE, VAULT_SETTINGS_TABLE,
-};
+use super::{WorkspaceDb, WorkspaceDbError, THEME_BUNDLE_TABLE, VAULT_SETTINGS_TABLE};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +84,9 @@ impl WorkspaceDb {
         let mut results = Vec::new();
 
         for dir in Self::snippets_dirs(vault_path) {
-            let Ok(entries) = fs::read_dir(dir) else { continue };
+            let Ok(entries) = fs::read_dir(dir) else {
+                continue;
+            };
             for entry in entries.flatten() {
                 let path = entry.path();
                 if path.extension().and_then(|s| s.to_str()) != Some("css") {
@@ -197,14 +197,17 @@ impl WorkspaceDb {
             let mut mtimes_match = true;
             let snippets_dirs = Self::snippets_dirs(vault_path);
             for snippet_id in &bundle.enabled_snippets {
-                let disk_mtime = snippets_dirs.iter().find_map(|dir| {
-                    let p = dir.join(snippet_id);
-                    p.metadata()
-                        .ok()
-                        .and_then(|m| m.modified().ok())
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map(|d| d.as_secs())
-                }).unwrap_or(0);
+                let disk_mtime = snippets_dirs
+                    .iter()
+                    .find_map(|dir| {
+                        let p = dir.join(snippet_id);
+                        p.metadata()
+                            .ok()
+                            .and_then(|m| m.modified().ok())
+                            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map(|d| d.as_secs())
+                    })
+                    .unwrap_or(0);
                 if bundle.mtimes.get(snippet_id).copied().unwrap_or(0) != disk_mtime {
                     mtimes_match = false;
                     break;
@@ -218,7 +221,10 @@ impl WorkspaceDb {
     }
 
     /// Reconcile enabled snippets and custom theme from disk, bundling into redb.
-    pub fn reconcile_theme_bundle(&self, vault_path: &Path) -> Result<ThemeBundle, WorkspaceDbError> {
+    pub fn reconcile_theme_bundle(
+        &self,
+        vault_path: &Path,
+    ) -> Result<ThemeBundle, WorkspaceDbError> {
         let enabled = self.get_enabled_snippets()?;
         let snippets_dirs = Self::snippets_dirs(vault_path);
 
@@ -253,7 +259,10 @@ impl WorkspaceDb {
                                     .unwrap_or(0);
                                 mtimes.insert(format!("theme:{}", name), mtime);
                                 let sanitized = sanitize_snippet_css(&theme_css);
-                                css_parts.push(format!("/* Custom Theme: {} */\n@layer basalt-theme {{\n{}\n}}", name, sanitized));
+                                css_parts.push(format!(
+                                    "/* Custom Theme: {} */\n@layer basalt-theme {{\n{}\n}}",
+                                    name, sanitized
+                                ));
                                 custom_theme_name = Some(name);
                                 break;
                             }
@@ -381,18 +390,25 @@ mod tests {
             .set_snippet_enabled("cards.css", true, vault_path)
             .expect("enable snippet");
         assert_eq!(bundle.enabled_snippets, vec!["cards.css"]);
-        assert!(bundle.compiled_css.contains(".card { border: 1px solid red; }"));
+        assert!(bundle
+            .compiled_css
+            .contains(".card { border: 1px solid red; }"));
         // Ensure @import was stripped
         assert!(!bundle.compiled_css.contains("@import"));
         assert!(bundle.compiled_css.contains("@layer basalt-snippets"));
 
         // Verify cached bundle can be retrieved
-        let cached = db.get_theme_bundle().expect("get cached bundle").expect("bundle exists");
+        let cached = db
+            .get_theme_bundle()
+            .expect("get cached bundle")
+            .expect("bundle exists");
         assert_eq!(cached.compiled_css, bundle.compiled_css);
         assert_eq!(cached.enabled_snippets, vec!["cards.css"]);
 
         // Verify get_or_reconcile returns cached bundle
-        let warm = db.get_or_reconcile_theme_bundle(vault_path).expect("warm lookup");
+        let warm = db
+            .get_or_reconcile_theme_bundle(vault_path)
+            .expect("warm lookup");
         assert_eq!(warm.compiled_css, bundle.compiled_css);
 
         // Disable cards.css

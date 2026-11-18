@@ -1,9 +1,8 @@
 //! Kanban board commands (ADR-042 Phase 2): marker-authoritative read/write
 //! of obsidian-kanban-format `.md` notes through the `basalt-kanban` crate.
 
-
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use basalt_kanban::{
     create_untitled_board, is_kanban_content, parse_kanban, serialize_kanban, KanbanBoard,

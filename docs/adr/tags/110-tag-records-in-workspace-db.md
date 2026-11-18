@@ -44,8 +44,8 @@ map.
 
 ### 3. Colors are rendered by one stylesheet
 
-The renderer loads records once into `useTagRecordsStore` and
-`TagColorStyles` emits `[data-tag-key="…"] { --sat-tag-color: … }` rules.
+The renderer loads records into the tags owner store
+(`useVaultTagsStore`) and `TagColorStyles` emits `[data-tag-key="…"] { --sat-tag-color: … }` rules.
 Surfaces opt in by emitting the attribute and reading the existing tag CSS
 variables:
 

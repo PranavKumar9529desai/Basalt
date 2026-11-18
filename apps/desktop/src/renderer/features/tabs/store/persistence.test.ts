@@ -129,6 +129,8 @@ describe("tabs persistence", () => {
     store.getState().markTabDirty(a, true);
 
     const snap = store.getState().toWorkspaceSnapshot();
+    // Dirty state is owned by the working-copy registry, not the snapshot.
+    expect(snap.tabs.find((tab) => tab.id === a)).not.toHaveProperty("isDirty");
 
     store.getState().reset();
     expect(activeGroup(store)?.tabIds).toHaveLength(1);
@@ -137,11 +139,43 @@ describe("tabs persistence", () => {
     const s = store.getState();
     expect(activeGroup(store)?.tabIds).toEqual([a, b]);
     expect(activeGroup(store)?.activeTabId).toBe(a);
-    expect(s.tabs[a]?.isDirty).toBe(true);
+    // Restored tabs start clean; the editor controller replants the flag.
+    expect(s.tabs[a]?.isDirty).toBe(false);
     expect(s.tabs[a]?.path).toBe("a.md");
     // Layout tree is restored
     expect(s.root).toBeDefined();
     expect(s.root.type).toBe("leaf");
+  });
+
+  it("restores a tab that was dirty in an old snapshot as clean", () => {
+    const snapshot = {
+      version: 1,
+      panes: [
+        {
+          id: ROOT_PANE_ID,
+          tabIds: ["tab:dirty.md"],
+          activeTabId: "tab:dirty.md",
+          previewTabId: null,
+        },
+      ],
+      tabs: [
+        {
+          id: "tab:dirty.md",
+          path: "dirty.md",
+          title: "dirty",
+          isPinned: false,
+          isPreview: false,
+          isDirty: true,
+          createdAt: 0,
+          lastAccessedAt: 0,
+        },
+      ],
+    } as never;
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    // Uncommitted bytes are flushed on quit (working-copy registry); the
+    // restored tab itself is clean because the buffer is not in the snapshot.
+    expect(store.getState().tabs["tab:dirty.md"]?.isDirty).toBe(false);
+    expect(store.getState().tabs["tab:dirty.md"]?.path).toBe("dirty.md");
   });
 
   it("ignores snapshots with an unknown version (no-op hydrate)", () => {
@@ -172,7 +206,6 @@ describe("tabs persistence", () => {
           title: "x",
           isPinned: false,
           isPreview: false,
-          isDirty: false,
           createdAt: 0,
           lastAccessedAt: 0,
         },
@@ -201,7 +234,6 @@ describe("tabs persistence", () => {
           title: "x",
           isPinned: false,
           isPreview: false,
-          isDirty: false,
           createdAt: 0,
           lastAccessedAt: 0,
           viewType: "canvas",
@@ -230,7 +262,6 @@ describe("tabs persistence", () => {
           title: "x",
           isPinned: false,
           isPreview: false,
-          isDirty: false,
           createdAt: 0,
           lastAccessedAt: 0,
           viewType: "markdown",
@@ -262,7 +293,6 @@ describe("tabs persistence", () => {
           title: "real",
           isPinned: false,
           isPreview: false,
-          isDirty: false,
           createdAt: 0,
           lastAccessedAt: 0,
         },

@@ -7,7 +7,6 @@ import {
 } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import type { PastePolicy } from "@workspace/views";
-import { useActiveNoteStore } from "../store";
 import { Transaction } from "@codemirror/state";
 import { isPasteCurrent } from "./pasteAsPicker";
 import type { LinkSuggestion, SaveStatus } from "../types";
@@ -148,7 +147,8 @@ export function assetEmbedChanges(
     const url = match[2];
     const path = url ? urlToPath.get(url) : undefined;
     if (!path || match.index === undefined) continue;
-    if (scope && (match.index < scope.from || match.index >= scope.to)) continue;
+    if (scope && (match.index < scope.from || match.index >= scope.to))
+      continue;
     changes.push({
       from: match.index,
       to: match.index + match[0].length,
@@ -213,6 +213,7 @@ interface NoteIOUi {
   /** Paste policy read at paste time (shell-injected; the feature never
    *  imports the settings feature). */
   getPastePolicy?: () => Pick<PastePolicy, "pasteMediaFetch"> | undefined;
+  getActiveNote?: () => { path: string; name: string } | null;
 }
 
 /** Build the full `NoteIO` contract with the UI setters wired in. */
@@ -221,6 +222,7 @@ export function createNoteIO({
   setSaveStatus,
   getPastePolicy,
   refreshTree,
+  getActiveNote,
 }: NoteIOUi): NoteIO {
   /**
    * Turn a paste's images into vault files, detached from the paste: the text
@@ -235,10 +237,8 @@ export function createNoteIO({
   ): Promise<void> {
     if (result.assets.length === 0) return;
     try {
-      const materialized: MaterializedPasteAsset[] = await materializePasteAssets(
-        notePath,
-        result.assets,
-      );
+      const materialized: MaterializedPasteAsset[] =
+        await materializePasteAssets(notePath, result.assets);
       const urlToPath = new Map<string, string>();
       let failed = 0;
       for (const asset of materialized) {
@@ -299,8 +299,7 @@ export function createNoteIO({
       }
     },
 
-    runQuery: (dql: string) =>
-      invoke<QueryResult>("run_query", { dql }),
+    runQuery: (dql: string) => invoke<QueryResult>("run_query", { dql }),
 
     runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query),
 
@@ -313,7 +312,7 @@ export function createNoteIO({
       // paste's provenance and warnings must not survive it.
       beginPaste(null);
       try {
-        const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
+        const notePath = getActiveNote?.()?.path ?? null;
         const result = await invoke<{
           path: string;
           name: string;
@@ -361,8 +360,7 @@ export function createNoteIO({
         // returned text in one dispatch, so each embed must already name the
         // file that was written (unlike images, there is no later rewrite).
         if (result.islands && result.islands.length > 0) {
-          const notePath =
-            useActiveNoteStore.getState().activeNote?.path ?? null;
+          const notePath = getActiveNote?.()?.path ?? null;
           const paths: (string | null)[] = [];
           for (const island of result.islands) {
             try {
@@ -403,11 +401,14 @@ export function createNoteIO({
         if (result.artifact) {
           try {
             const saved = await materializePasteArtifact(
-              useActiveNoteStore.getState().activeNote?.path ?? null,
+              getActiveNote?.()?.path ?? null,
               result.artifact,
             );
             void refreshTree?.();
-            recordPasteOutcome(token, { lane: result.lane, widgetUnsupported: false });
+            recordPasteOutcome(token, {
+              lane: result.lane,
+              widgetUnsupported: false,
+            });
             return `![[${saved.path}]]`;
           } catch (err) {
             console.error("[noteIO] materialize_paste_artifact failed:", err);
@@ -426,7 +427,7 @@ export function createNoteIO({
           void materializePastedAssets(
             token,
             result,
-            useActiveNoteStore.getState().activeNote?.path ?? null,
+            getActiveNote?.()?.path ?? null,
             at ?? Date.now(),
           );
         }
@@ -442,7 +443,7 @@ export function createNoteIO({
     async onPasteFile(uri: string, _filename: string): Promise<string | null> {
       beginPaste(null);
       try {
-        const notePath = useActiveNoteStore.getState().activeNote?.path ?? null;
+        const notePath = getActiveNote?.()?.path ?? null;
         const result = await invoke<{
           path: string;
           name: string;

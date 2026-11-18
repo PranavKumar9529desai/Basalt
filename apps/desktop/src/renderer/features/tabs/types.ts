@@ -88,7 +88,6 @@ export type LeafViewState =
   | DrawingTabViewState
   | GenericTabViewState;
 
-
 export interface TabModel {
   id: TabId;
   path: string;
@@ -178,7 +177,6 @@ export interface SerializedTab {
   /** Persisted presentation mode for Markdown leaves. */
   viewMode?: NoteViewMode;
   isPinned: boolean;
-  isDirty: boolean;
   createdAt: number;
   history?: NavigationHistoryEntry[];
   historyIndex?: number;

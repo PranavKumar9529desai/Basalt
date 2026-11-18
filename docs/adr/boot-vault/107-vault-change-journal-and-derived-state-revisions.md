@@ -1,186 +1,152 @@
-# ADR-107: Vault Change Journal and Derived-State Revisions
+# ADR-107: Vault Change Batches and Store-Owned Derived State
 
-- **Status:** Accepted (2026-11-16). Implementation staged; see “Status” below.
+- **Status:** Accepted (2026-11-16, revised 2026-11-17).
 - **Deciders:** Basalt Core
 - **Consulted:** ADR-015 (frontmatter engine), ADR-063 (write choke), ADR-065 (session primitives), ADR-078 (event bridge), ADR-079 (metadata layout), ADR-080 (frontmatter storage), ADR-088 (workspace store), ADR-090 (lifecycle primitives)
-- **Supersedes:** the implicit assumption that a pane may snapshot a vault-derived read once and keep it
+- **Supersedes:** one-shot pane snapshots of vault-derived data, the `ChangeJournal` dispatcher guard, and the per-family `RevisionStore`/`useVaultQuery` cache
 
 ---
 
 ## Context and Problem Statement
 
-Two observed failures, one cause:
+Two failures exposed one missing plane:
 
-1. A tag written through the properties panel never reached the tag pane. The
-   panel wrote `tags:["mainframe","mainframe/vsam"]` (no space after the colon),
-   which `serde_yaml_ng` rejects, so `consume_frontmatter` discarded every tag,
-   link, and alias in the block. The panel still rendered chips because it used
-   a different, line-oriented parser.
-2. A tag written in the note body reached `Vault` and Tantivy but the tag pane
-   still showed the old list until the app restarted. The pane fetches
-   `get_tag_counts` once on mount and nothing invalidates it.
+1. A property-panel edit wrote valid frontmatter, but the tag pane never saw
+   the new tag until a remount. The pane fetched `get_tag_counts` once.
+2. An external write reached Tantivy and `Vault`, but derived surfaces had no
+   single notification path and independently guessed when to re-read.
 
-Both are instances of one missing plane: **vault-derived read state has no
-owner, no revision, and no invalidation signal.** Every derived surface
-(tree, tags, backlinks, graph, assets, note metadata) independently remembers
-when to re-fetch, and there are 21 `invoke` read sites in `features/` with no
-shared contract.
-
-Obsidian answers this with one cache and one event family: `MetadataCache`
-watches every vault change (including its own writes), recomputes per file,
-emits `changed`/`finished`, and panes always pull fresh from the cache
-(`TagPane` subscribes to `finished` and calls `getTags()`). VS Code answers it
-with typed event ownership: `IFileService.onDidRunOperation` for app operations,
-`onDidFilesChange` for external ones, derived services batched behind
-`RunOnceScheduler`, and views refresh on visibility to compensate for dropped
-events. Both are “the data owner emits, consumers re-derive”; neither lets a
-pane own a stale private snapshot.
-
-Basalt already owns every other plane: ADR-088 (workspace state), ADR-090 +
-ADR-073 (working copies), ADR-066 (document sync), ADR-063 (vault mutation),
-ADR-070/078 (external change batches), ADR-065 (generation identity), and the
-lifecycle primitives in `@workspace/utils`. The missing piece is the read-side
-mirror of ADR-063.
+The first attempted fix (a journal drained by a dispatcher guard, plus
+renderer-side revision stores and `useVaultQuery`) made invalidation a second
+cache. This revision keeps the useful parts — one ingress, one batch, one
+result type — and removes the parallel revision/cache layer.
 
 ## Decision
 
-### 1. One closed data-family set
+### 1. One ingress: `ChangePublisher`
+
+`crates/basalt-napi/src/core/change.rs` owns one worker and one wire type:
+
+- Producers submit `App(VaultChange)` (the `Vault` sink installed by the
+  session) or `External(Vec<VaultChange>)` (the watcher).
+- One worker coalesces for 16 ms with a maximum-latency deadline, applies
+  `MAX_CHANGES` truncation, assigns the next absolute revision, and emits one
+  topic: `vault://batch-file-changed`.
+- Every emitted batch drops its token when the session is no longer current.
+  A late flush can never mutate the next vault's stores.
+- App recording is suspended with an RAII guard (`suspend_app`) during watcher
+  replay and bulk indexing. A panic cannot leave the session muted.
 
 ```rust
-pub enum DataFamily { Tree, Tags, Links, Assets }
-```
-
-Every vault-derived read belongs to exactly one family. A new surface picks a
-family instead of inventing an invalidation rule. `Search` and `Diagnostics`
-have no consumer today and are intentionally excluded.
-
-### 2. Rust: `Vault` journals mutations, the session drains once
-
-- `Vault` gains a `ChangeJournal` (`Option<Vec<FamilyMask>>`, `None` by
-  default so tests, benches, and `basalt-tables` pay nothing). It is enabled
-  only after boot publish.
-- `add_note` / `remove_note` / `upsert_asset` / `touch` record the families
-  their delta affects. Content-only edits also set `Notes|Search` because a
-  prose edit changes no `FileMetadata` field.
-- Drain happens in a **batch guard** wrapped around the dispatcher (and the
-  watcher batch, `reindex_vault`, plugin threads, quit flush), not once per
-  watcher batch — an app save can complete in a quiet vault with no watcher
-  event at all.
-- The guard emits exactly one event per drained batch:
-
-```
-vault://data-changed {
-  generation: u64,      // ADR-065 session identity
-  revision: u64,        // absolute, monotonic, assigned under the emit lock
-  families: u32,        // FamilyMask bits
-  paths: string[]       // capped; app note writes only
+VaultChangeBatch {
+  generation, revision, origin,           // generation is the stage authority
+  needs_tree_refresh, needs_link_refresh, needs_assets_refresh,
+  changes: Vec<VaultChange>, truncated,
 }
 ```
 
-`vault://batch-file-changed` keeps its current meaning: external changes only,
-consumed by the editor and graph reconciliation. ADR-063's self-write
-suppression is unchanged; `data-changed` is a separate app-level signal.
+`VaultChange` carries `path`, `kind` (`created|modified|deleted|metadata`),
+`mtime`, per-change `tags_changed|links_changed|assets_changed`, and
+`structural`. Per-change flags are computed before mutation, so one note's
+link edit does not mark every note in the batch.
 
-`origin` is deliberately absent. Self-write markers are inserted by the command
-and consumed by the watcher thread, so “app vs external” is not computable at
-the emit site; false origins would suppress real external edits.
+`vault://batch-file-changed` replaces the old `vault://data-changed` external
+topic. Self-write suppression still owns the app/external split; app writes
+are published from the sink even when the watcher drops its duplicate.
 
-### 3. Renderer: revisions, not snapshots
+### 2. One renderer ingress: `AppEventBridge`
 
-- `RevisionStore<K>` (`packages/utils/src/revision.ts`) is the single source of
-  “this datum changed”: per-key monotonic counters, one coalesced notification
-  per microtask, stable snapshot reference.
-- `ConvergingQueries` (`packages/utils/src/converging.ts`) closes the
-  bump-during-await hole that `SingleFlight` cannot see: capture the revision,
-  load, compare, reload once (bounded by `maxRounds`), cancel cleanly.
-- `get_vault_revision` is the pull path for dropped events: on window focus
-  (`app://instance-focus`) and on `visibilitychange` the renderer compares the
-  host revision with the last applied batch and re-derives every family when
-  the host is ahead (`vaultRevisionHub.sync`). Events remain a hint, not the
-  source of truth.
-- `useVaultQuery(family, key, load)` (`packages/views`) is the only hook a view
-  uses for vault-derived JSON data. Two binary data-plane loaders are
-  sanctioned as family owners instead: `refreshVaultTree` (`get_vault_tree`)
-  and the graph loader (`get_graph`). Both read through `coreBulk`, keep the
-  existing store/engine hydration, and subscribe to their family revision
-  (`tree` debounced 200 ms; `links`/`tags` through the loader scheduler).
-  Their payload is an `Arc<[u8]>` decoded into a store, which the
-  state-per-load hook cannot own without a second cache. It reads the family revision, subscribes to
-  `onVaultDataChanged`, refetches on `vault:stage` / focus / visibilitychange,
-  and consumes the convergence loop. No second cache, no feature store change
-  (ADR-088 stands).
-- `shared/vault-state/` is the only place mapping `vault://data-changed` to
-  families/revisions and resetting on `vault:stage`. Features reach it through
-  `ViewServices` and never import it directly.
+`AppEventBridge` is the only module that listens to the batch topic. It:
 
-### 4. Frontmatter: one validity decision, one write grammar
+- rejects a batch whose generation is not the generation set by
+  `vault::stage` (generation is monotonic and stage-owned);
+- fans the batch into the four owner stores before emitting any UI topic;
+- derives the editor-facing external files-changed topic from the same batch,
+  hiding `app`-origin batches from editor reconciliation;
+- pulls `get_vault_revision` on window focus and visibility change to recover
+  dropped events.
+
+`resetVaultStores` resets tags, backlinks, tree, assets, and indexing exactly
+once per stage. No view owns a private vault snapshot.
+
+### 3. Owner stores, not a query cache
+
+Each derived family has one store and one scheduler:
+
+| Family | Owner                          | Coalesced read                   |
+| ------ | ------------------------------ | -------------------------------- |
+| tree   | `features/vault/store`         | `refreshTree` (`get_vault_tree`) |
+| tags   | `features/tags/vaultTagsStore` | `get_tag_counts`                 |
+| links  | `features/backlinks/store`     | `get_backlinks`                  |
+| assets | `features/assets/store`        | `get_assets` + `get_asset_audit` |
+
+Stores expose `apply(batch)`, `ensure(key)`, `reset()`, and a load/refresh
+function. A store captures a per-store epoch before an await and discards a
+result if `reset()` ran meanwhile. A bump while loading schedules one trailing
+reload; there is no second cache and no `useVaultQuery`.
+
+### 4. View services are a module singleton
+
+The shell installs `ViewServices` once (`installViewServices`) before views
+render; `useViewServices` reads the installed object. There is no React
+provider and no application-data context. Active note and dirty state are
+selectors over the tabs store, not mirror fields.
+
+### 5. Frontmatter: one validity decision, one write grammar
 
 Amends ADR-015 rules 1 and 4:
 
-- The panel and the indexer share the same acceptance predicate. The panel's
-  parse (`parse_frontmatter`) first runs the same `serde_yaml_ng` parse the
-  indexer uses; a block that fails is reported as `InvalidYaml` with no
-  entries, and the editor renders the raw block (`frontmatter.wasm` returns no
-  model). Structured chip editing is offered only for blocks the indexer can
-  read.
-- A property edit replaces the **whole entry range** (key line through the last
-  continuation line) with `key: value`, replacing only the value bytes when the
-  key exists. `tags:` (empty template) therefore becomes `tags: ["a"]`, never
-  `tags:["a"]`. Renames are the same single change.
-- The block is never re-serialized as a whole (ADR-015 rule 4 still holds).
+- Panel and indexer share `parse_frontmatter`: an invalid YAML block yields no
+  structured model and renders as raw text.
+- A property edit replaces the whole entry range with `key: value`; `tags:`
+  becomes `tags: ["a"]`, never `tags:["a"]`.
+- The block is never re-serialized as a whole.
 
-### 5. Scale prerequisites (shipped with step 3)
+### 6. Scale prerequisites
 
-The journal makes refetching faithful; without these it would make the app slower:
-
-1. `prune_orphan_tags()` runs once per batch, not per `add_note` (currently
-   0.9–1.26 ms/note, ≈22–31 s for a 25k checkout).
-2. `structure_revision` (path set) is split from `graph_revision`
-   (tags/links/embeds); content-only saves no longer invalidate the 136 ms tree
-   projection and 150 ms graph snapshot.
-3. `rebuild_asset_relationships()` is gated on a link/embed diff instead of
-   running per watcher batch.
-
-## Status
-
-| Step | Scope | State |
-|---|---|---|
-| 1 | ADR-107, `RevisionStore`, `ConvergingQueries` (+ tests), frontmatter validity alignment, docs/vocabulary | shipped |
-| 2a | `DataFamily`, session revision, `vault://data-changed` wire | shipped |
-| 2b | `Vault`-owned `ChangeJournal` (family diff per mutation) + `ChangeGuard` drained at the dispatcher and watcher batch | shipped |
-| 3 | Scale prerequisites: batch tag prune (`begin/end_note_batch`), split `note_revision`/`link_revision`, gated asset rebuild | shipped |
-| 4a | `RevisionStore` + hub in `shared/vault-state/`, bridge topic, tag pane consumer | shipped |
-| 4b | `useVaultQuery` in `packages/views`; tags, backlinks, tree, and graph consumers; `basalt/no-direct-vault-reads` lint rule | shipped |
+1. `prune_orphan_tags()` runs once per batch, not per note.
+2. Link/graph revision is one counter; content-only saves do not invalidate
+   the tree projection.
+3. Asset relationship rebuild is gated on a link/embed diff.
 
 ## Invariants
 
-1. A derived view never renders data older than the revision it read; a bump
-   during a load produces one trailing reload (`ConvergingQueries`).
-2. Revision numbers are absolute and monotonic per session, assigned where the
-   event is emitted, never before.
-3. Events are droppable; convergence is guaranteed by the pull path
-   (`get_vault_revision`, refetch on focus/visibility) plus the generation
-   reset, not by delivery.
-4. Boot/bulk indexing does not emit `data-changed` (indexing owns its own
-   progress events).
-5. `basalt-vault` stays host-free: the journal records deltas; the session
-   emits.
-6. A module does not call the derived JSON read endpoints (`get_tag_counts`,
-   `get_backlinks`, `get_graph`, `get_vault_tree`) unless it imports and calls
-   `useVaultQuery`; the two binary loaders above own their family instead
-   (`basalt/no-direct-vault-reads`).
+1. There is exactly one vault batch ingress; a raw `vault://batch-file-changed`
+   listener outside the bridge is an error.
+2. A store never applies a batch from another generation and never applies a
+   read that started before `reset()`.
+3. Revision numbers are absolute and monotonic per session, assigned where the
+   batch is emitted.
+4. Events are hints; the generation reset plus the focus pull are the
+   convergence guarantee.
+5. `basalt-vault` stays host-free: `Vault` emits changes through a sink; the
+   session owns transport.
+6. No mirror store for `activeNote`, `activeNoteBacklinks`, `vaultPath`, or
+   `sortOrder`; their owners are tabs/settings.
+7. Machine checks: `scripts/check-dataflow.mjs` (manifest ownership, one
+   ingress, no application context, mirror fields) and
+   `basalt/no-direct-vault-reads` (direct derived reads) gate `bun run lint`.
+
+## Measurements (25k fixture, debug bench build)
+
+| Probe | Result |
+|---|---|
+| `get_tag_counts` p50 | 150.3 ms |
+| `get_backlinks` p50 | 63.8 ms |
+| 500 external paths → tags pane read | 633.7 ms end-to-end |
+
+Run `bun scripts/bench/dataflow.ts --port <cdp> --note <path> --vault <vault> --batch 500`.
 
 ## Non-goals
 
 - A generic query cache, a second event bus, or retries/backoff.
-- Re-enabling watcher events for self-writes.
+- Watcher events for self-writes.
 - Whole-block frontmatter re-serialization.
 
 ## Consequences
 
-- Tag, tree, backlink, and graph panes converge on any app or external write
-  without a restart.
-- Invalid frontmatter degrades to editable raw YAML instead of silently
-  vanishing from every index.
-- One plane to extend for future derived surfaces; the family list is the only
-  place a new surface registers its invalidation.
+- Property-panel and external tag/link edits reach mounted panes without a
+  remount; a vault switch cannot replay the old vault's batch.
+- One wire type and one fan-out point to extend for future derived surfaces.
+- Tests target the store contracts and the bridge's generation/flag handling,
+  not a revision cache that no longer exists.

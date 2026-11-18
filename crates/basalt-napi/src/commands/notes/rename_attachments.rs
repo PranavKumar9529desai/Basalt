@@ -37,8 +37,10 @@ pub(super) fn rename_attachments_for_note(
 
     let session = state.session()?;
     let vault_root = session.path.clone();
-    let old_note_rel = vault_relative_path(&vault_root, &old_note_abs.to_string_lossy()).to_string();
-    let new_note_rel = vault_relative_path(&vault_root, &new_note_abs.to_string_lossy()).to_string();
+    let old_note_rel =
+        vault_relative_path(&vault_root, &old_note_abs.to_string_lossy()).to_string();
+    let new_note_rel =
+        vault_relative_path(&vault_root, &new_note_abs.to_string_lossy()).to_string();
 
     // Collect assets the old note embeds whose resolved folder moves. The read
     // lock is held only for this scan; filesystem work happens outside it.
@@ -87,8 +89,7 @@ pub(super) fn rename_attachments_for_note(
                     .and_then(|p| p.to_str())
                     .unwrap_or("")
                     .trim_matches('/');
-                (parent == old_dir && new_dir != old_dir)
-                    .then(|| (asset.clone(), new_dir))
+                (parent == old_dir && new_dir != old_dir).then(|| (asset.clone(), new_dir))
             })
             .collect()
     };
@@ -140,4 +141,3 @@ pub(super) fn rename_attachments_for_note(
 
     Ok(())
 }
-

@@ -15,7 +15,7 @@ import type { CreateNoteResult } from "../../features/vault";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
 import { editorControllerRegistry, prefetchNote } from "../../features/editor";
-import { useVaultUiStore } from "../../features/vault";
+import { getVaultWorkspace } from "../../features/vault";
 
 /**
  * Monotonic intent counter: only the newest in-place open may repoint a tab
@@ -111,10 +111,8 @@ export function findLinkTarget(name: string, sourcePath?: string) {
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */
 export function revealFolder(relPath: string): void {
-  useVaultUiStore.getState().controller?.selectNode(relPath);
-  useTabsStore
-    .getState()
-    .dockOpenView("left", "file-explorer", { expand: true });
+  getVaultWorkspace()?.controller.selectNode(relPath);
+  useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true });
 }
 
 /** Re-fetch the vault tree from Rust (coalesced across callers). */

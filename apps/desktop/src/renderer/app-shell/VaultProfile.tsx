@@ -16,7 +16,7 @@ import {
 } from "@workspace/ui/components/ui/tooltip";
 import { useRef, useState } from "react";
 import { useVaultSwitcher } from "../features/vault";
-import { useVaultUiStore } from "../shared";
+import { useViewServices } from "@workspace/views";
 import { switchVaultOrchestrated } from "../shared/session";
 
 /**
@@ -26,7 +26,7 @@ import { switchVaultOrchestrated } from "../shared/session";
  * runs through the command palette rather than a dedicated modal.
  */
 export function VaultProfile() {
-  const vaultPath = useVaultUiStore((s) => s.vaultPath);
+  const vaultPath = useViewServices().vaultPath;
   const [open, setOpen] = useState(false);
   const footerRef = useRef<HTMLDivElement>(null);
   const { vaults, isSwitching, switchVault } = useVaultSwitcher(

@@ -7,6 +7,7 @@ import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
 export interface FileChangeItem {
   path: string;
+  oldPath?: string;
   kind: "created" | "modified" | "deleted";
   needsTreeRefresh: boolean;
 }
@@ -15,6 +16,8 @@ export interface FileChangeBatch {
   paths: Set<string>;
   changes: FileChangeItem[];
   needsTreeRefresh: boolean;
+  /** The host dropped changes; consumers re-read open documents. */
+  truncated?: boolean;
 }
 
 export interface ViewLinkTarget {
@@ -47,15 +50,10 @@ export interface OpenNoteOptions {
 }
 
 /**
- * Services a view may need from the workbench. Provided by the shell
- * (ViewServicesProvider) around view content.
+ * Services a view may need from the workbench. The shell installs them into
+ * the module store (`installViewServices`) before views render; consumers read
+ * them through `useViewServices()`.
  */
-/**
- * Closed set of vault-derived read groups (ADR-107). A view belongs to exactly
- * one; the host emits `vault://data-changed` with the families a batch touched.
- */
-export type VaultDataFamily = "tree" | "tags" | "links" | "assets";
-
 export interface ViewServices {
   /** Open a vault path through the single dispatch: registered view in a tab, or the OS. */
   openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
@@ -75,14 +73,8 @@ export interface ViewServices {
   onTabStructureChanged: (cb: () => void) => () => void;
   /** Fires when files change on disk (ADR-078 coalesced micro-batch). */
   onFileChanged?: (handler: (batch: FileChangeBatch) => void) => () => void;
-  /** Fires when the host reports a vault data family stale (ADR-107). */
-  onVaultDataChanged?: (
-    handler: (families: readonly VaultDataFamily[]) => void,
-  ) => () => void;
-  /** Current revision of one vault data family (ADR-107). */
-  getVaultRevision?: (family: VaultDataFamily) => number;
-  /** Pull the host revision and re-derive families if an event was dropped. */
-  syncVaultDataRevision?: () => Promise<void>;
+  /** Fires when the vault tree's link index is replaced. */
+  onVaultLinksChanged?: (cb: () => void) => () => void;
   /** Fires when the vault tree's link index is replaced (create/rename/move
    *  settled). Link resolution is read fresh from the tree, so surfaces that
    *  baked a resolution into a decoration must re-derive it. */
@@ -93,8 +85,14 @@ export interface ViewServices {
   getGraphState: (tabPath: string) => unknown;
   /** Update a tab's persisted view state (scroll, cursor, folds, viewport). */
   setTabViewState?: (tabId: string, state: unknown) => void;
-  /** Active note {path,name} (or null) — graph's local-graph root. */
-  activeNote: { path: string; name: string } | null;
+  /** Imperative active-note read for editor callbacks. */
+  getActiveNote?: () => { path: string; name: string } | null;
+  /** Subscribe to active-note changes (graph local root). */
+  onActiveNoteChanged?: (
+    cb: (note: { path: string; name: string } | null) => void,
+  ) => () => void;
+  /** True when the pane currently holds focus (editor event gating). */
+  isActiveEditorPane?: (paneId: string | undefined) => boolean;
   /** Absolute vault root, or null before a vault is open. Scopes per-vault caches. */
   vaultPath: string | null;
   /** True while the vault index is still being built. Data-backed surfaces

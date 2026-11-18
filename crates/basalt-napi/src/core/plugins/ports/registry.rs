@@ -1,9 +1,9 @@
 //! `RegistryAdapter` adapter (T9): routes WIT ui calls to the webview via
 //! host events.
 
+use crate::host::Emitter;
 use basalt_plugin_host::{PluginId, RegistryAdapter};
 use std::path::PathBuf;
-use crate::host::Emitter;
 
 use super::PluginPorts;
 #[derive(Clone, serde::Serialize)]

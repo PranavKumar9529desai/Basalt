@@ -6,7 +6,7 @@
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
 import { Spinner } from "@workspace/ui/components/ui/spinner";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -23,7 +23,15 @@ import type { LeafMode } from "@workspace/utils";
 
 export function Graph({ tab }: ViewProps) {
   const services = useViewServices();
-  const activeNotePath = services.activeNote?.path ?? null;
+  const [activeNotePath, setActiveNotePath] = useState(
+    () => services.getActiveNote?.()?.path ?? null,
+  );
+  useEffect(() => {
+    setActiveNotePath(services.getActiveNote?.()?.path ?? null);
+    return services.onActiveNoteChanged?.((note) =>
+      setActiveNotePath(note?.path ?? null),
+    );
+  }, [services]);
 
   const openNoteRef = useRef<(path: string, mode?: LeafMode) => void>(() => {});
   openNoteRef.current = (path, mode = "current") => {
@@ -74,8 +82,7 @@ export function Graph({ tab }: ViewProps) {
     setQuery,
     controls: controlsRef,
     vaultPath: services.vaultPath ?? "",
-    onFileChanged: services.onFileChanged,
-    onVaultDataChanged: services.onVaultDataChanged,
+    onFileChanged: services.onVaultLinksChanged,
   });
 
   usePersistedGraphState(

@@ -124,4 +124,3 @@ impl From<AppError> for napi::Error {
         napi::Error::from_reason(e.to_string())
     }
 }
-

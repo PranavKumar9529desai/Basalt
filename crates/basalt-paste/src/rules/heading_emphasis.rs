@@ -58,10 +58,7 @@ fn split_trailing_newline(line: &str) -> (&str, &str) {
 /// The text inside `**…**` / `__…__` when the emphasis wraps all of `text`.
 fn wrap_emphasis(text: &str) -> Option<&str> {
     for marker in ["**", "__"] {
-        if text.len() > 2 * marker.len()
-            && text.starts_with(marker)
-            && text.ends_with(marker)
-        {
+        if text.len() > 2 * marker.len() && text.starts_with(marker) && text.ends_with(marker) {
             let inner = &text[marker.len()..text.len() - marker.len()];
             if !inner.trim().is_empty() && !inner.contains(marker) {
                 return Some(inner);

@@ -15,10 +15,7 @@ const CHROME_TAGS: &[&str] = &[
     "script", "style", "title", "meta", "link", "template", "noscript", "base",
 ];
 
-pub(crate) fn handler(
-    handlers: &dyn Handlers,
-    element: Element,
-) -> Option<HandlerResult> {
+pub(crate) fn handler(handlers: &dyn Handlers, element: Element) -> Option<HandlerResult> {
     let Some(tag) = element_tag(&element) else {
         return handlers.fallback(element);
     };
@@ -33,9 +30,7 @@ pub(crate) fn handler(
 
 fn element_tag(element: &Element) -> Option<String> {
     match &element.node.data {
-        markup5ever_rcdom::NodeData::Element { name, .. } => {
-            Some(name.local.as_ref().to_string())
-        }
+        markup5ever_rcdom::NodeData::Element { name, .. } => Some(name.local.as_ref().to_string()),
         _ => None,
     }
 }

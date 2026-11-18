@@ -154,7 +154,9 @@ impl Settings {
     /// a `${date…}` token. The caller needs this before resolving: date-filed
     /// assets keep their own mtime instead of the current clock.
     pub fn uses_date_template(&self, note_path: Option<&str>, extension: &str) -> bool {
-        crate::attachment::naming::template_uses_date(&self.for_note(note_path, extension).path_template)
+        crate::attachment::naming::template_uses_date(
+            &self.for_note(note_path, extension).path_template,
+        )
     }
 
     /// Effective policy for a note path and the resolved extension.
@@ -400,8 +402,10 @@ mod tests {
         assert_eq!(placed(&settings, None, "png").dir, "_attachments");
 
         let exact = placed(&settings, Some("projects/report.md"), "png");
-        assert_eq!(exact.dir, "_attachments",
-            "exact override inherits the global path template");
+        assert_eq!(
+            exact.dir, "_attachments",
+            "exact override inherits the global path template"
+        );
         assert_eq!(exact.stem, "IMG-20261021");
 
         let folder = placed(&settings, Some("projects/other.md"), "png");
@@ -409,12 +413,19 @@ mod tests {
         assert_eq!(folder.stem, "photo");
 
         let deeper = placed(&settings, Some("projects/deep/x.md"), "png");
-        assert_eq!(deeper.stem, "DEEP-20261021",
-            "deepest ancestor wins over the shallower folder");
-        assert_eq!(deeper.dir, "_attachments",
-            "an override inherits unspecified fields from the global policy");
+        assert_eq!(
+            deeper.stem, "DEEP-20261021",
+            "deepest ancestor wins over the shallower folder"
+        );
+        assert_eq!(
+            deeper.dir, "_attachments",
+            "an override inherits unspecified fields from the global policy"
+        );
 
-        assert_eq!(placed(&settings, Some("notes/x.md"), "png").dir, "_attachments");
+        assert_eq!(
+            placed(&settings, Some("notes/x.md"), "png").dir,
+            "_attachments"
+        );
     }
 
     #[test]
@@ -461,10 +472,8 @@ mod tests {
 
     #[test]
     fn resolve_rejects_windows_absolute_directories() {
-        let settings = Settings::from_map(&map(&[(
-            "attachmentPathTemplate",
-            "${notepath}".into(),
-        )]));
+        let settings =
+            Settings::from_map(&map(&[("attachmentPathTemplate", "${notepath}".into())]));
 
         let err = resolve_at(
             &settings,

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-use basalt_vault::fast_scan_flat_tree;
 use crate::host::State;
+use basalt_vault::fast_scan_flat_tree;
 
 /// Full rebuild: walk the vault, then hand the paths to the fused indexer
 /// (parse once → NoteGraph + Tantivy), which owns the generation, the redb
@@ -136,11 +136,10 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Res
     Ok(crate::host::ipc::Response::new(bytes))
 }
 
-
 /// Current vault data revision for the renderer's pull path (ADR-107
-/// invariant 3). `vault://data-changed` is droppable by design; a focus or
-/// visibility pull compares this value against the last applied event and
-/// re-derives every family when a batch was lost.
+/// invariant 3). `vault://batch-file-changed` is coalesced, so a focus or
+/// visibility pull compares this value against the last applied batch and
+/// re-derives every owner when a batch was lost.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultRevision {
@@ -163,8 +162,10 @@ pub fn get_vault_revision(state: State<AppState>) -> AppResult<VaultRevision> {
 }
 
 /// Open the native folder-picker dialog and return the chosen path (or null).
-pub async fn open_vault_dialog(app: crate::host::AppHandle, title: Option<String>) -> Option<String> {
-
+pub async fn open_vault_dialog(
+    app: crate::host::AppHandle,
+    title: Option<String>,
+) -> Option<String> {
     let dialog_title = title.unwrap_or_else(|| "Choose your Basalt vault folder".to_string());
     app.dialog()
         .file()
@@ -183,11 +184,10 @@ pub async fn get_graph(state: State<'_, AppState>) -> AppResult<crate::host::ipc
 #[cfg(test)]
 mod revision_tests {
     use super::*;
-    use crate::core::change::ChangeGuard;
     use crate::core::session::VaultSession;
 
     #[test]
-    fn revision_pull_reports_the_drained_batch() {
+    fn revision_pull_reports_the_published_batch() {
         let state = AppState::default();
         let tmp = tempfile::tempdir().unwrap();
         let session = Arc::new(VaultSession::new(
@@ -197,13 +197,11 @@ mod revision_tests {
         *state.session.write() = Some(Arc::clone(&session));
 
         session.vault.write().add_note("a.md", "#topic");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        while get_vault_revision_impl(&state).unwrap().revision == 0
+            && std::time::Instant::now() < deadline
         {
-            let _guard = ChangeGuard::new(
-                Arc::clone(&session.vault),
-                crate::host::AppHandle::default(),
-                session.token.clone(),
-                Arc::clone(&session.data_revision),
-            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
         let first = get_vault_revision_impl(&state).unwrap();

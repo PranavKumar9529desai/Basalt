@@ -257,7 +257,10 @@ mod tests {
 
     #[test]
     fn pin_keys_ignore_case_and_default_the_port() {
-        assert_eq!(pin_key("CDN.ClaudeUserContent.com", 443), "cdn.claudeusercontent.com:443");
+        assert_eq!(
+            pin_key("CDN.ClaudeUserContent.com", 443),
+            "cdn.claudeusercontent.com:443"
+        );
         let uri: Uri = "https://cdn.claudeusercontent.com/a.png".parse().unwrap();
         assert_eq!(
             pin_key_from_uri(&uri).as_deref(),

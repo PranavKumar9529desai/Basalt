@@ -2,11 +2,26 @@ import { create } from "zustand";
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
 import { VaultTreeIndex } from "../lib/treeIndex";
 import type {
-  FileSortOrder,
   FlatTreeNode,
   IndexingCompletePayload,
   IndexingProgressPayload,
 } from "../types";
+
+/**
+ * The batch fields the tree reads. Structurally compatible with the shared
+ * `VaultChangeBatchView`; declared here because features may not import
+ * `shared/` (basalt/no-upward-layer-imports).
+ */
+export interface VaultTreeChangeBatch {
+  changes: readonly {
+    path: string;
+    kind: "created" | "modified" | "metadata" | "removed";
+    /** Present for `metadata` changes (and only those are patched). */
+    mtime?: number | null;
+  }[];
+  truncated: boolean;
+  needsTreeRefresh: boolean;
+}
 
 interface VaultModalState {
   isRecoveryOpen: boolean;
@@ -99,22 +114,36 @@ export interface VaultTreeState {
   treeNodes: FlatTreeNode[];
   treeIndex: VaultTreeIndex;
   openFolders: Set<string>;
-  /** User's file-tree ordering preference. Survives remounts, so any component
-   *  can read it without a provider owning it. */
-  sortOrder: FileSortOrder;
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
   setOpenFolders: (folders: string[] | Set<string>) => void;
   toggleFolder: (path: string) => void;
   openFolder: (path: string) => void;
-  setSortOrder: (order: FileSortOrder) => void;
+  /**
+   * Patch the held projection from one host change batch. Structural changes
+   * rescan; metadata-only changes patch each touched node's mtime in place,
+   * so a save keeps the 25k-node projection intact.
+   */
+  applyVaultChanges: (batch: VaultTreeChangeBatch) => void;
   resetTree: () => void;
+  /** Bumped by `reset`; an in-flight tree read from the old vault is dropped. */
+  treeEpoch: number;
+  reset: () => void;
 }
 
-export const useVaultTreeStore = create<VaultTreeState>((set) => ({
+const treeRefreshScheduler = new RunOnceScheduler(() => {
+  // Lazy import: `refreshTree` reads this store, so a static import would
+  // close an import cycle (import/no-cycle) for no benefit — the module is
+  // already in the graph wherever the tree is rendered.
+  void import("../lib/refreshTree").then(({ refreshVaultTree }) =>
+    refreshVaultTree(),
+  );
+}, 200);
+
+export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
   treeNodes: [],
   treeIndex: VaultTreeIndex.empty(),
+  treeEpoch: 0,
   openFolders: new Set<string>(),
-  sortOrder: "name-asc",
 
   setTreeNodes: (treeNodes) =>
     set({
@@ -164,14 +193,51 @@ export const useVaultTreeStore = create<VaultTreeState>((set) => ({
       return next ? { openFolders: next } : state;
     }),
 
-  setSortOrder: (sortOrder) =>
-    set((state) => (state.sortOrder === sortOrder ? state : { sortOrder })),
+  applyVaultChanges: (batch) => {
+    if (batch.truncated || batch.needsTreeRefresh) {
+      // A full scan supersedes any metadata patch in the same batch.
+      treeRefreshScheduler.schedule();
+      return;
+    }
+    if (batch.changes.length === 0) return;
+
+    // Collect metadata patches first, then touch nodes in one pass: a save
+    // batch carries a handful of paths, but the tree carries every node.
+    let patches: Map<string, number> | null = null;
+    for (const change of batch.changes) {
+      if (change.kind !== "metadata" || change.mtime == null) continue;
+      patches ??= new Map();
+      patches.set(change.path, Number(change.mtime));
+    }
+    if (!patches) return;
+
+    const nodes = get().treeNodes;
+    let next: FlatTreeNode[] | null = null;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]!;
+      const mtime = patches.get(node.path);
+      if (mtime === undefined || node.mtime === mtime) continue;
+      // Copy only the touched node; every other row keeps its identity so
+      // memoized rows keep their identity.
+      next ??= nodes.slice();
+      next[i] = { ...node, mtime };
+    }
+    if (next) set({ treeNodes: next });
+  },
+
+  reset: () => {
+    treeRefreshScheduler.cancel();
+    set((state) => ({
+      treeNodes: [],
+      treeIndex: VaultTreeIndex.empty(),
+      treeEpoch: state.treeEpoch + 1,
+    }));
+  },
 
   resetTree: () =>
     set({
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(),
       openFolders: new Set(),
-      sortOrder: "name-asc",
     }),
 }));

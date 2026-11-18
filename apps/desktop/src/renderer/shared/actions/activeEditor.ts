@@ -9,13 +9,16 @@
  *   - `editorControllerRegistry` — paneId → EditorController (set on mount)
  *
  * This file sits in shared/ because it wires features/editor + features/tabs
- * together; neither feature may import the other.
+ * together at the shell boundary: keybinding context and status-bar refresh
+ * follow the focused pane.
  */
 import { keybindingService } from "@workspace/keybindings";
-import { useActiveNoteStore } from "../../features/editor";
-import { editorControllerRegistry } from "../../features/editor";
+import {
+  editorControllerRegistry,
+  useEditorStatusStore,
+} from "../../features/editor";
 import type { EditorController } from "../../features/editor";
-import { findLeaf, useTabsStore, type TabModel } from "../../features/tabs";
+import { selectActiveTab, useTabsStore, type TabModel } from "../../features/tabs";
 
 /** The controller of the currently active pane, or null when it isn't an
  *  editor pane (or isn't mounted yet). */
@@ -27,12 +30,7 @@ export function resolveActiveController(): EditorController | null {
 
 /** The active pane's active tab, or null when there's no open note. */
 export function resolveActiveTab(): TabModel | null {
-  const { root, activePaneId, tabs } = useTabsStore.getState();
-  if (!root || !activePaneId) return null;
-  const leaf = findLeaf(root, activePaneId);
-  if (!leaf) return null;
-  const activeTabId = leaf.tabGroup.activeTabId;
-  return activeTabId ? (tabs[activeTabId] ?? null) : null;
+  return selectActiveTab(useTabsStore.getState());
 }
 
 /**
@@ -45,40 +43,44 @@ export function resolveActiveTab(): TabModel | null {
  * unsubscribe — call once from the shell.
  */
 export function startEditorContextSync(): () => void {
+  const clearStats = () => {
+    const status = useEditorStatusStore.getState();
+    status.setDocStats(null);
+    status.setSelectionStats(null);
+  };
+
   const sync = () => {
-    keybindingService.updateContext({
-      editorFocused: resolveActiveController() !== null,
-    });
-    const activeTab = resolveActiveTab();
-    if (activeTab) {
-      useActiveNoteStore.getState().setActiveNote({
-        path: activeTab.path,
-        name: activeTab.title,
-      });
-    } else {
-      useActiveNoteStore.getState().setActiveNote(null);
-    }
+    const controller = resolveActiveController();
+    keybindingService.updateContext({ editorFocused: controller !== null });
+    // The status bar follows the focused editor: ask it to republish its
+    // counts when focus or the active tab moves, clearing statistics from the
+    // pane that was focused before.
+    if (controller) controller.refreshStatusStats();
+    else clearStats();
   };
 
   const unsubRegistry = editorControllerRegistry.subscribe(sync);
 
   let lastPaneId = useTabsStore.getState().activePaneId;
-  let lastTab = resolveActiveTab();
-  let lastTabId = lastTab?.id;
-  let lastTabPath = lastTab?.path;
-  const unsubTabs = useTabsStore.subscribe((state) => {
-    const currentTab = resolveActiveTab();
-    const currentTabId = currentTab?.id;
-    const currentTabPath = currentTab?.path;
-    if (
-      state.activePaneId !== lastPaneId ||
-      currentTabId !== lastTabId ||
-      currentTabPath !== lastTabPath
-    ) {
-      lastPaneId = state.activePaneId;
-      lastTabId = currentTabId;
-      lastTabPath = currentTabPath;
+  let lastTabPath = resolveActiveTab()?.path;
+  const unsubTabs = useTabsStore.subscribe(() => {
+    const currentPath = resolveActiveTab()?.path;
+
+    if (useTabsStore.getState().activePaneId !== lastPaneId) {
+      // Pane focus moved: the old counts describe another note, and the
+      // newly focused controller republishes its own immediately.
+      lastPaneId = useTabsStore.getState().activePaneId;
+      lastTabPath = currentPath;
+      clearStats();
       sync();
+      return;
+    }
+
+    if (currentPath !== lastTabPath) {
+      // A different note is becoming active; the controller's showTab fills
+      // the counts once (and only when) that document is on screen.
+      lastTabPath = currentPath;
+      clearStats();
     }
   });
   sync();

@@ -1,8 +1,8 @@
 //! `PromptPort` adapter — forwards the guest's `ui::prompt` to a webview
 //! modal and resolves the WIT call when the frontend replies.
 
-use basalt_plugin_host::PromptPort;
 use crate::host::Emitter;
+use basalt_plugin_host::PromptPort;
 
 use super::PluginPorts;
 

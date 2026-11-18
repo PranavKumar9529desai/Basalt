@@ -27,17 +27,15 @@ import {
   type FileSortOrder,
 } from "../../features/settings";
 import { SORT_OPTIONS } from "../../features/vault";
-import { useVaultTree, useVaultUiStore } from "../../shared";
-import { useActiveNoteStore } from "../../features/editor";
+import { useVaultTree, useVaultWorkspace } from "../../shared";
+import { useActiveNote } from "../../shared/hooks/useActiveNote";
 
 export function FileExplorerToolbar() {
-  const controller = useVaultUiStore((s) => s.controller);
-  const activeNotePath = useActiveNoteStore((s) => s.activeNote?.path ?? null);
-  const { openFolders, expandAll, collapseAll, sortOrder, setSortOrder } =
-    useVaultTree();
+  const controller = useVaultWorkspace((s) => s?.controller);
+  const activeNotePath = useActiveNote()?.path ?? null;
+  const { openFolders, expandAll, collapseAll } = useVaultTree();
 
   const currentSortOrder = (useSetting("fileSortOrder") ??
-    sortOrder ??
     "name-asc") as FileSortOrder;
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
 
@@ -107,9 +105,7 @@ export function FileExplorerToolbar() {
           <DropdownMenuRadioGroup
             value={currentSortOrder}
             onValueChange={(val) => {
-              const next = val as FileSortOrder;
-              setSortOrder(next);
-              setSetting("fileSortOrder", next);
+              setSetting("fileSortOrder", val as FileSortOrder);
             }}
           >
             {SORT_OPTIONS.map((opt) => (

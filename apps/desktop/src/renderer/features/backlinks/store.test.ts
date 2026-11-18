@@ -1,0 +1,150 @@
+import { invoke } from "@workspace/platform";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BacklinkEntry } from "../vault/types";
+import { useBacklinksStore, type BacklinksChangeBatch } from "./store";
+
+vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
+
+const entry = (path: string): BacklinkEntry => ({
+  path,
+  name: path,
+  mentions: [],
+});
+
+function batch(
+  overrides: Partial<BacklinksChangeBatch> = {},
+): BacklinksChangeBatch {
+  return {
+    generation: 1,
+    truncated: false,
+    needsLinkRefresh: false,
+    ...overrides,
+  };
+}
+
+describe("useBacklinksStore", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(
+      async (_cmd: string, args?: Record<string, unknown>) => [
+        entry(String(args?.path)),
+      ],
+    );
+    useBacklinksStore.getState().reset();
+  });
+
+  it("caches backlinks per path", async () => {
+    await useBacklinksStore.getState().ensure("a.md");
+    await useBacklinksStore.getState().ensure("a.md");
+
+    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith("get_backlinks", {
+      path: "a.md",
+    });
+    expect(useBacklinksStore.getState().byPath["a.md"]).toEqual([
+      entry("a.md"),
+    ]);
+  });
+
+  it("keys the cache by note, not by call order", async () => {
+    await useBacklinksStore.getState().ensure("a.md");
+    await useBacklinksStore.getState().ensure("b.md");
+
+    const { byPath } = useBacklinksStore.getState();
+    expect(byPath["a.md"]).toEqual([entry("a.md")]);
+    expect(byPath["b.md"]).toEqual([entry("b.md")]);
+  });
+
+  it("coalesces concurrent ensures for the same path", async () => {
+    const { promise, resolve } = Promise.withResolvers<BacklinkEntry[]>();
+    vi.mocked(invoke).mockReturnValue(promise);
+
+    const first = useBacklinksStore.getState().ensure("a.md");
+    const second = useBacklinksStore.getState().ensure("a.md");
+    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+
+    resolve([entry("a.md")]);
+    await Promise.all([first, second]);
+
+    expect(useBacklinksStore.getState().byPath["a.md"]).toEqual([
+      entry("a.md"),
+    ]);
+  });
+
+  it("does not cache an empty path", async () => {
+    await useBacklinksStore.getState().ensure("");
+
+    expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+  });
+
+  it("drops every cached note on invalidateAll and refetches on demand", async () => {
+    await useBacklinksStore.getState().ensure("a.md");
+    useBacklinksStore.getState().invalidateAll();
+
+    expect(useBacklinksStore.getState().byPath).toEqual({});
+
+    await useBacklinksStore.getState().ensure("a.md");
+    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores a response that lands after invalidation", async () => {
+    let resolveBacklinks!: (value: BacklinkEntry[]) => void;
+    vi.mocked(invoke).mockReturnValue(
+      new Promise<BacklinkEntry[]>((resolve) => {
+        resolveBacklinks = resolve;
+      }),
+    );
+
+    const pending = useBacklinksStore.getState().ensure("a.md");
+    useBacklinksStore.getState().invalidateAll();
+    resolveBacklinks([entry("a.md")]);
+    await pending;
+
+    expect(useBacklinksStore.getState().byPath).toEqual({});
+  });
+
+  it("caps the cache at 64 notes, dropping the oldest", async () => {
+    for (let i = 0; i < 65; i += 1) {
+      await useBacklinksStore.getState().ensure(`note-${i}.md`);
+    }
+
+    const { byPath } = useBacklinksStore.getState();
+    expect(Object.keys(byPath)).toHaveLength(64);
+    expect(byPath["note-0.md"]).toBeUndefined();
+    expect(byPath["note-64.md"]).toEqual([entry("note-64.md")]);
+  });
+
+  it("resets the cache when the generation changes", async () => {
+    useBacklinksStore.getState().apply(batch({ generation: 1 }));
+    await useBacklinksStore.getState().ensure("a.md");
+
+    useBacklinksStore.getState().apply(batch({ generation: 2 }));
+
+    expect(useBacklinksStore.getState().byPath).toEqual({});
+  });
+
+  it("keeps the cache when only the origin changes", async () => {
+    useBacklinksStore.getState().apply(batch({ generation: 2 }));
+    await useBacklinksStore.getState().ensure("a.md");
+
+    useBacklinksStore.getState().apply(batch({ generation: 2 }));
+
+    expect(useBacklinksStore.getState().byPath["a.md"]).toBeDefined();
+  });
+
+  it("invalidates on a link-refresh batch or a truncated batch", async () => {
+    useBacklinksStore.getState().apply(batch({ generation: 3 }));
+    await useBacklinksStore.getState().ensure("a.md");
+
+    useBacklinksStore.getState().apply(
+      batch({ generation: 3, needsLinkRefresh: true }),
+    );
+    expect(useBacklinksStore.getState().byPath).toEqual({});
+
+    await useBacklinksStore.getState().ensure("a.md");
+    useBacklinksStore.getState().apply(
+      batch({ generation: 3, truncated: true }),
+    );
+    expect(useBacklinksStore.getState().byPath).toEqual({});
+  });
+});

@@ -6,6 +6,6 @@ pub mod suggest;
 pub mod tantivy;
 
 pub use error::SearchError;
-pub use switcher::QuickSwitcherIndex;
 pub use search_state::SearchState;
 pub use suggest::{SuggestEntry, SuggestIndex, SuggestKind, SuggestMode, Suggestion};
+pub use switcher::QuickSwitcherIndex;

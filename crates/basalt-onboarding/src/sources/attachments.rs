@@ -12,17 +12,32 @@ pub(super) fn append(files: &ObsidianFiles, out: &mut Vec<Candidate>) {
         return;
     };
     let Some(raw) = value.as_str() else {
-        out.push(Candidate::skip("app.json", "attachmentFolder", "expected string", SettingScope::Vault));
+        out.push(Candidate::skip(
+            "app.json",
+            "attachmentFolder",
+            "expected string",
+            SettingScope::Vault,
+        ));
         return;
     };
     let (folder, organization, lossy) = match decode(raw) {
         Some(decoded) => decoded,
         None => {
-            out.push(Candidate::skip("app.json", "attachmentFolder", "unsupported or unsafe attachment path", SettingScope::Vault));
+            out.push(Candidate::skip(
+                "app.json",
+                "attachmentFolder",
+                "unsupported or unsafe attachment path",
+                SettingScope::Vault,
+            ));
             return;
         }
     };
-    out.push(Candidate::new("app.json", "attachmentFolder", json!(folder), SettingScope::Vault));
+    out.push(Candidate::new(
+        "app.json",
+        "attachmentFolder",
+        json!(folder),
+        SettingScope::Vault,
+    ));
     if lossy {
         out.push(Candidate::skip(
             "app.json",
@@ -31,7 +46,12 @@ pub(super) fn append(files: &ObsidianFiles, out: &mut Vec<Candidate>) {
             SettingScope::Vault,
         ));
     } else {
-        out.push(Candidate::new("app.json", "attachmentOrganization", json!(organization), SettingScope::Vault));
+        out.push(Candidate::new(
+            "app.json",
+            "attachmentOrganization",
+            json!(organization),
+            SettingScope::Vault,
+        ));
     }
 }
 
@@ -50,10 +70,9 @@ fn decode(raw: &str) -> Option<(String, &'static str, bool)> {
         (raw, "flat", false)
     };
     let safe = path.is_empty()
-        || (path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != ".." && part != "$currentFolder")
-            && !path.starts_with('/')
+        || (path.split('/').all(|part| {
+            !part.is_empty() && part != "." && part != ".." && part != "$currentFolder"
+        }) && !path.starts_with('/')
             && !path.contains('\\')
             && !path.contains('\0'));
     safe.then(|| (path.to_owned(), organization, lossy))
@@ -67,10 +86,19 @@ mod tests {
     fn attachment_paths_decode_to_native_policy() {
         assert_eq!(decode(""), Some((String::new(), "vault_root", false)));
         assert_eq!(decode("./"), Some((String::new(), "same_folder", false)));
-        assert_eq!(decode("$currentFolder"), Some((String::new(), "same_folder", false)));
-        assert_eq!(decode("./assets"), Some(("assets".into(), "subfolder", false)));
+        assert_eq!(
+            decode("$currentFolder"),
+            Some((String::new(), "same_folder", false))
+        );
+        assert_eq!(
+            decode("./assets"),
+            Some(("assets".into(), "subfolder", false))
+        );
         assert_eq!(decode("assets"), Some(("assets".into(), "flat", false)));
-        assert_eq!(decode("$currentFolder/assets"), Some(("assets".into(), "flat", true)));
+        assert_eq!(
+            decode("$currentFolder/assets"),
+            Some(("assets".into(), "flat", true))
+        );
         assert_eq!(decode("../outside"), None);
         assert_eq!(decode("C:\\outside"), None);
     }

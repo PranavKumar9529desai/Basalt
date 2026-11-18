@@ -32,7 +32,8 @@ pub(crate) fn collect_from_markdown(markdown: &str) -> Vec<AssetRequest> {
             if !url.is_empty() && !out.iter().any(|asset| asset.url == url) {
                 out.push(AssetRequest {
                     url: url.to_string(),
-                    alt: Some(markdown[alt_start..alt_end].to_string()).filter(|alt| !alt.is_empty()),
+                    alt: Some(markdown[alt_start..alt_end].to_string())
+                        .filter(|alt| !alt.is_empty()),
                 });
             }
             cursor = url_end;

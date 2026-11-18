@@ -30,28 +30,37 @@ Scattered IPC Listeners (Current Architecture — Vulnerable to Leaks & Storms):
 This decentralized event consumption introduces five critical vulnerabilities and performance bottlenecks:
 
 ### 1. Unlisten Promise Race Leaks in React 19
+
 In the pre-Electron host, `listen()` returned `Promise<UnlistenFn>`. When components mount and unmount rapidly (e.g. React 19 StrictMode double-mounting effects in development, rapid tab closing, split-pane reorganization, or fast note navigation):
-- **Null Unlisten Drops:** Components like `PluginViewHost.tsx:44-50`, `PluginLeafHost.tsx:47-53`, and `PluginIframeLeaf.tsx:222-229` store `unlistenFn` in an outer variable inside `useEffect`. If the component unmounts *before* the asynchronous `listen()` Promise resolves, cleanup runs while `unlistenFn` is still `null`. When the promise subsequently settles, the listener remains registered indefinitely in the Chromium renderer IPC listener table, leaking memory and executing callbacks against dead DOM nodes.
-- **Dangling Promise Chains:** Hooks like `useEditor.ts:211-212` and `useVaultTree.ts:207-208` mitigate null drops via `unlistenPromise.then(u => u())`, but cannot prevent callbacks from firing *between* component unmount and promise resolution, triggering React unmounted-state warnings or accessing invalidated refs.
+
+- **Null Unlisten Drops:** Components like `PluginViewHost.tsx:44-50`, `PluginLeafHost.tsx:47-53`, and `PluginIframeLeaf.tsx:222-229` store `unlistenFn` in an outer variable inside `useEffect`. If the component unmounts _before_ the asynchronous `listen()` Promise resolves, cleanup runs while `unlistenFn` is still `null`. When the promise subsequently settles, the listener remains registered indefinitely in the Chromium renderer IPC listener table, leaking memory and executing callbacks against dead DOM nodes.
+- **Dangling Promise Chains:** Hooks like `useEditor.ts:211-212` and `useVaultTree.ts:207-208` mitigate null drops via `unlistenPromise.then(u => u())`, but cannot prevent callbacks from firing _between_ component unmount and promise resolution, triggering React unmounted-state warnings or accessing invalidated refs.
 
 ### 2. Duplicate IPC Queries & Thundering Herds
+
 Multiple split panes and side-dock views simultaneously register independent listeners for `vault://file-changed`. When a single file is saved on disk:
+
 - Every open editor instance (`useEditor.ts:158-208`) invokes `clearEditorCaches()`, `refreshBlockWidgets()`, and `requestPreviewRebuild()`.
 - If two or three split panes display the same note (e.g. Source Mode, Live Preview, and Side-by-Side Diff), each split pane independently invokes `ioRef.current.readFile(changedPath)` via host IPC. A single disk write causes 3–4 redundant IPC reads and multiple full decoration pipeline re-runs.
 - Concurrently, `loader.ts` (Graph Engine) and `useVaultTree.ts` (File Tree) trigger independent timers and re-evaluations.
 
 ### 3. Generation Token Desynchronization (ADR-065 Violation)
+
 In [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.md), `VaultSession` introduced an atomic `generation: u64` to prevent cross-vault data pollution during `set_vault` switches. However, the frontend event listeners carry no generation awareness:
+
 - Operating system file watchers (inotify on Linux, FSEvents on macOS, ReadDirectoryChangesW on Windows) buffer events in kernel queues.
-- During a vault switch, late events from the dying vault session arrive in the webview *after* the new vault has mounted.
+- During a vault switch, late events from the dying vault session arrive in the webview _after_ the new vault has mounted.
 - Without generation checks, stale events from Vault A trigger file reloads, tree invalidations, and indexing updates against Vault B, risking cross-vault corruption and ghost files.
 
 ### 4. Event Coalescing Deficit & React Render Thrashing
+
 External tools (`git checkout`, `git pull`, `npm install`, formatting scripts, or automated vault sync) can mutate hundreds of files in 20–50ms.
+
 - Although the Rust backend features a batch sink ([ADR-070](../boot-vault/070-coalesced-watcher-batch-sink-and-transaction-choke.md)), frontend events are received individually per file.
 - Disagreeing events arrive in rapid succession: 100 file changes trigger 100 cache purges and CM6 preview rebuild calls within a single frame, violating Basalt's `<16ms input latency` and `60fps` viewport invariants.
 
 ### 5. Architectural Entanglement Across Layers
+
 Current components mix **stateful store mutations** (updating file tree nodes, computing indexing percentages) with **transient view reactions** (reconciling active editor text, reloading graph layout). This violates CONVENTIONS §2: features directly import host IPC primitives rather than receiving clean domain events through the shared infrastructure layer.
 
 ---
@@ -109,7 +118,12 @@ We introduce **`AppEventBridge`** in `apps/desktop/src/renderer/shared/events/` 
 ### 1. Event Types & Interfaces (`apps/desktop/src/renderer/shared/events/types.ts`)
 
 ```ts
-import type { FileChangeEvent, IndexingProgressPayload, IndexingCompletePayload, BootStageEvent } from "../../features/vault/types";
+import type {
+  FileChangeEvent,
+  IndexingProgressPayload,
+  IndexingCompletePayload,
+  BootStageEvent,
+} from "../../features/vault/types";
 
 export type EventTopic =
   | "vault:files-changed"
@@ -135,15 +149,27 @@ export type EventPayloadMap = {
   "app:focus": void;
 };
 
-export type AppEventHandler<T extends EventTopic> = (payload: EventPayloadMap[T]) => void;
+export type AppEventHandler<T extends EventTopic> = (
+  payload: EventPayloadMap[T],
+) => void;
 ```
 
 ### 2. The `AppEventBridge` Engine (`apps/desktop/src/renderer/shared/events/AppEventBridge.ts`)
 
 ```ts
 import { listen, type UnlistenFn } from "@workspace/platform";
-import type { AppEventHandler, BatchedFileChangeEvent, EventPayloadMap, EventTopic } from "./types";
-import type { BootStageEvent, FileChangeEvent, IndexingCompletePayload, IndexingProgressPayload } from "../../features/vault/types";
+import type {
+  AppEventHandler,
+  BatchedFileChangeEvent,
+  EventPayloadMap,
+  EventTopic,
+} from "./types";
+import type {
+  BootStageEvent,
+  FileChangeEvent,
+  IndexingCompletePayload,
+  IndexingProgressPayload,
+} from "../../features/vault/types";
 import { useIndexingStore } from "./indexingStore";
 
 export class AppEventBridge {
@@ -182,7 +208,7 @@ export class AppEventBridge {
     this.hostUnlisteners.push(
       await listen<void>("app://instance-focus", () => {
         this.emit("app:focus", undefined);
-      })
+      }),
     );
 
     // 2. Boot Stage Readiness (ADR-054)
@@ -190,29 +216,35 @@ export class AppEventBridge {
       await listen<BootStageEvent>("vault::stage", (event) => {
         if (event.payload.generation < this.activeGeneration) return;
         this.emit("vault:stage", event.payload);
-      })
+      }),
     );
 
     // 3. File Watcher Events (ADR-070 Coalescing)
     this.hostUnlisteners.push(
       await listen<FileChangeEvent>("vault://file-changed", (event) => {
         this.queueFileChange(event.payload);
-      })
+      }),
     );
 
     // 4. Indexing Progress Sinks (ADR-038)
     this.hostUnlisteners.push(
-      await listen<IndexingProgressPayload>("vault://indexing-progress", (event) => {
-        useIndexingStore.getState().setProgress(event.payload);
-        this.emit("vault:indexing-progress", event.payload);
-      })
+      await listen<IndexingProgressPayload>(
+        "vault://indexing-progress",
+        (event) => {
+          useIndexingStore.getState().setProgress(event.payload);
+          this.emit("vault:indexing-progress", event.payload);
+        },
+      ),
     );
 
     this.hostUnlisteners.push(
-      await listen<IndexingCompletePayload>("vault://indexing-complete", (event) => {
-        useIndexingStore.getState().setComplete(event.payload);
-        this.emit("vault:indexing-complete", event.payload);
-      })
+      await listen<IndexingCompletePayload>(
+        "vault://indexing-complete",
+        (event) => {
+          useIndexingStore.getState().setComplete(event.payload);
+          this.emit("vault:indexing-complete", event.payload);
+        },
+      ),
     );
   }
 
@@ -229,7 +261,10 @@ export class AppEventBridge {
   /**
    * Synchronous, zero-leak in-memory subscription.
    */
-  subscribe<T extends EventTopic>(topic: T, handler: AppEventHandler<T>): () => void {
+  subscribe<T extends EventTopic>(
+    topic: T,
+    handler: AppEventHandler<T>,
+  ): () => void {
     let set = this.subscribers.get(topic);
     if (!set) {
       set = new Set();
@@ -242,7 +277,10 @@ export class AppEventBridge {
     };
   }
 
-  private emit<T extends EventTopic>(topic: T, payload: EventPayloadMap[T]): void {
+  private emit<T extends EventTopic>(
+    topic: T,
+    payload: EventPayloadMap[T],
+  ): void {
     const set = this.subscribers.get(topic);
     if (!set || set.size === 0) return;
     for (const handler of set) {
@@ -264,12 +302,14 @@ export class AppEventBridge {
         this.pendingFileChanges.set(change.path, {
           ...change,
           kind: "created",
-          needsTreeRefresh: existing.needsTreeRefresh || change.needsTreeRefresh,
+          needsTreeRefresh:
+            existing.needsTreeRefresh || change.needsTreeRefresh,
         });
       } else {
         this.pendingFileChanges.set(change.path, {
           ...change,
-          needsTreeRefresh: existing.needsTreeRefresh || change.needsTreeRefresh,
+          needsTreeRefresh:
+            existing.needsTreeRefresh || change.needsTreeRefresh,
         });
       }
     } else {
@@ -340,7 +380,7 @@ import type { AppEventHandler, EventTopic } from "./types";
  */
 export function useAppEvent<T extends EventTopic>(
   topic: T,
-  handler: AppEventHandler<T>
+  handler: AppEventHandler<T>,
 ): void {
   const stableHandler = useEffectEvent(handler);
 
@@ -354,7 +394,10 @@ export function useAppEvent<T extends EventTopic>(
 
 ```ts
 import { create } from "zustand";
-import type { IndexingCompletePayload, IndexingProgressPayload } from "../../features/vault/types";
+import type {
+  IndexingCompletePayload,
+  IndexingProgressPayload,
+} from "../../features/vault/types";
 
 interface IndexingState {
   isIndexing: boolean;
@@ -422,29 +465,30 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
 
 Every direct `listen()` call across `apps/desktop/src/renderer/` is migrated to `AppEventBridge`, `useAppEvent`, `useIndexingStore`, or the in-memory `pluginEventBus`:
 
-| Caller File | Original Event / Pattern | Migrated Pattern | Benefit |
-| :--- | :--- | :--- | :--- |
-| **`main.tsx`** | `listen("app://instance-focus")` | `appEventBridge.init()` at boot; subscribed via bridge | Centralized bridge lifecycle bootstrap |
-| **`useVaultTree.ts` (1)** | `listen("vault::stage")` | `useAppEvent("vault:stage")` | Generation validation; no leak on unmount |
-| **`useVaultTree.ts` (2)** | `listen("vault://file-changed")` | `useAppEvent("vault:files-changed")` | Consumes coalesced `needsTreeRefresh` flag |
-| **`useVaultTree.ts` (3)** | `listen("vault://indexing-complete")` | `useAppEvent("vault:indexing-complete")` | Zero promise leaks |
-| **`useIndexingProgress.ts` (1)** | `listen("vault://indexing-progress")` | Replaced by `useIndexingStore()` | Completely deletes local listener logic |
-| **`useIndexingProgress.ts` (2)** | `listen("vault://indexing-complete")` | Replaced by `useIndexingStore()` | Zero listener promise races |
-| **`useEditor.ts`** | `listen("vault://file-changed")` (per split pane) | `useAppEvent("vault:files-changed")` | Single cache invalidate; $O(1)$ path check; eliminates redundant file reads |
-| **`loader.ts` (Graph)** | `listen("vault://file-changed")` | `appEventBridge.subscribe("vault:files-changed")` | Coalesced reload; synchronous cleanup in `destroy()` |
-| **`usePluginBridge.tsx` (1–11)** | 11 direct `listen("plugin://*")` | Registered via bridge or unified in-memory bus | Synchronous teardown; structured registration |
-| **`PluginLeafHost.tsx`** | `listen("plugin://event")` | `pluginEventBus.on(...)` | Eliminates raw IPC; fixes null-cleanup race |
-| **`PluginIframeLeaf.tsx`** | `listen("plugin://event")` | `pluginEventBus.on(...)` | Synchronous frame relay; zero IPC listener leak |
-| **`PluginViewHost.tsx`** | `listen("plugin://event")` | `pluginEventBus.on(...)` | Eliminates raw IPC; fixes null-cleanup race |
-| **`WindowControls.tsx`** | `win.onResized()` | Wrapped with safe cancel ref | Prevents post-unmount maximized state updates |
-| **`useVaultTree.test.ts`** | Mocking `@workspace/platform` | Test utility `emitAppEvent(...)` | Deterministic unit tests without async microtask flushing |
-| **`useIndexingProgress.test.ts`** | Mocking `@workspace/platform` | Testing `useIndexingStore` directly | 100% synchronous, reliable tests without timers |
+| Caller File                       | Original Event / Pattern                          | Migrated Pattern                                       | Benefit                                                                     |
+| :-------------------------------- | :------------------------------------------------ | :----------------------------------------------------- | :-------------------------------------------------------------------------- |
+| **`main.tsx`**                    | `listen("app://instance-focus")`                  | `appEventBridge.init()` at boot; subscribed via bridge | Centralized bridge lifecycle bootstrap                                      |
+| **`useVaultTree.ts` (1)**         | `listen("vault::stage")`                          | `useAppEvent("vault:stage")`                           | Generation validation; no leak on unmount                                   |
+| **`useVaultTree.ts` (2)**         | `listen("vault://file-changed")`                  | `useAppEvent("vault:files-changed")`                   | Consumes coalesced `needsTreeRefresh` flag                                  |
+| **`useVaultTree.ts` (3)**         | `listen("vault://indexing-complete")`             | `useAppEvent("vault:indexing-complete")`               | Zero promise leaks                                                          |
+| **`useIndexingProgress.ts` (1)**  | `listen("vault://indexing-progress")`             | Replaced by `useIndexingStore()`                       | Completely deletes local listener logic                                     |
+| **`useIndexingProgress.ts` (2)**  | `listen("vault://indexing-complete")`             | Replaced by `useIndexingStore()`                       | Zero listener promise races                                                 |
+| **`useEditor.ts`**                | `listen("vault://file-changed")` (per split pane) | `useAppEvent("vault:files-changed")`                   | Single cache invalidate; $O(1)$ path check; eliminates redundant file reads |
+| **`loader.ts` (Graph)**           | `listen("vault://file-changed")`                  | `appEventBridge.subscribe("vault:files-changed")`      | Coalesced reload; synchronous cleanup in `destroy()`                        |
+| **`usePluginBridge.tsx` (1–11)**  | 11 direct `listen("plugin://*")`                  | Registered via bridge or unified in-memory bus         | Synchronous teardown; structured registration                               |
+| **`PluginLeafHost.tsx`**          | `listen("plugin://event")`                        | `pluginEventBus.on(...)`                               | Eliminates raw IPC; fixes null-cleanup race                                 |
+| **`PluginIframeLeaf.tsx`**        | `listen("plugin://event")`                        | `pluginEventBus.on(...)`                               | Synchronous frame relay; zero IPC listener leak                             |
+| **`PluginViewHost.tsx`**          | `listen("plugin://event")`                        | `pluginEventBus.on(...)`                               | Eliminates raw IPC; fixes null-cleanup race                                 |
+| **`WindowControls.tsx`**          | `win.onResized()`                                 | Wrapped with safe cancel ref                           | Prevents post-unmount maximized state updates                               |
+| **`useVaultTree.test.ts`**        | Mocking `@workspace/platform`                     | Test utility `emitAppEvent(...)`                       | Deterministic unit tests without async microtask flushing                   |
+| **`useIndexingProgress.test.ts`** | Mocking `@workspace/platform`                     | Testing `useIndexingStore` directly                    | 100% synchronous, reliable tests without timers                             |
 
 ---
 
 ### Concrete Code Transformations
 
 #### 1. `apps/desktop/src/renderer/main.tsx` & Session Hydration
+
 ```tsx
 // BEFORE (main.tsx:28-31)
 void listen<void>("app://instance-focus", () => {
@@ -462,6 +506,7 @@ appEventBridge.subscribe("app:focus", () => {
 ```
 
 #### 2. `apps/desktop/src/renderer/features/vault/hooks/useIndexingProgress.ts`
+
 ```tsx
 // BEFORE: 106 lines, 2 listen() calls, local timers, mounted flags, state duplication
 export function useIndexingProgress() {
@@ -484,6 +529,7 @@ export function useIndexingProgress() {
 ```
 
 #### 3. `apps/desktop/src/renderer/features/editor/hooks/useEditor.ts`
+
 ```tsx
 // BEFORE: Every split pane registers an IPC listener, redundantly reading files and clearing caches
 useEffect(() => {
@@ -533,6 +579,7 @@ useAppEvent("vault:files-changed", async (batch) => {
 ```
 
 #### 4. `apps/desktop/src/renderer/features/plugins/components/PluginViewHost.tsx` & Leaf Hosts
+
 ```tsx
 // BEFORE: Raw host listen() with null unlistenFn drop bug
 useEffect(() => {
@@ -565,13 +612,13 @@ useEffect(() => {
 
 ## Performance Impact & Invariant Verification
 
-| Metric | Before (Scattered Listeners) | After (`AppEventBridge`) | Target Invariant |
-| :--- | :--- | :--- | :--- |
-| **Chromium renderer IPC listeners** | 18+ active listeners across UI | Exactly 5 persistent root listeners | Constant $O(1)$ IPC registration |
-| **Unlisten Promise Leaks** | Frequent on rapid tab/pane churn | **0** (Synchronous $O(1)$ `Set` teardown) | Zero zombie listeners |
-| **File Event Burst (100 files in 50ms)** | 100 cache purges, 100 widget sweeps | **1–2 coalesced frame dispatches** | Sub-16ms render loop (<1 frame) |
-| **Multi-Pane Reconcile Read IPC** | 1 read per split pane ($N$ duplicate reads) | Deduplicated / single read per touched file | Zero redundant disk I/O |
-| **Vault Switch Latency** | Stale event pollution / race condition | Dropped immediately via generation guard | Clean RCU boundary (ADR-065) |
+| Metric                                   | Before (Scattered Listeners)                | After (`AppEventBridge`)                    | Target Invariant                 |
+| :--------------------------------------- | :------------------------------------------ | :------------------------------------------ | :------------------------------- |
+| **Chromium renderer IPC listeners**      | 18+ active listeners across UI              | Exactly 5 persistent root listeners         | Constant $O(1)$ IPC registration |
+| **Unlisten Promise Leaks**               | Frequent on rapid tab/pane churn            | **0** (Synchronous $O(1)$ `Set` teardown)   | Zero zombie listeners            |
+| **File Event Burst (100 files in 50ms)** | 100 cache purges, 100 widget sweeps         | **1–2 coalesced frame dispatches**          | Sub-16ms render loop (<1 frame)  |
+| **Multi-Pane Reconcile Read IPC**        | 1 read per split pane ($N$ duplicate reads) | Deduplicated / single read per touched file | Zero redundant disk I/O          |
+| **Vault Switch Latency**                 | Stale event pollution / race condition      | Dropped immediately via generation guard    | Clean RCU boundary (ADR-065)     |
 
 ---
 
@@ -588,7 +635,6 @@ useEffect(() => {
 
 ## Amendment (ADR-107, 2026-11-16)
 
-`vault://data-changed` joins the bridged host topics and feeds the renderer
-`RevisionStore` through `shared/vault-state/`. `vault://batch-file-changed`
-keeps its external-only meaning; the coalescer stays the single 16 ms choke
-point.
+`vault://batch-file-changed` joins the bridged host topics and feeds the owner
+stores through `shared/events/AppEventBridge`; the batch coalescer remains the
+single 16 ms choke point for both app and external origins.

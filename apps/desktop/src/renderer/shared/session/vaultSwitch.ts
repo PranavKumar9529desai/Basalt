@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@workspace/platform";
-import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
+import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { invalidateRouter } from "../services/routerInvalidator";
 import { workingCopyRegistry } from "@workspace/views";
@@ -20,7 +20,11 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
   targetVaultPath: null,
   statusMessage: "",
   startSwitch: (path: string) =>
-    set({ isSwitching: true, targetVaultPath: path, statusMessage: "Saving workspace…" }),
+    set({
+      isSwitching: true,
+      targetVaultPath: path,
+      statusMessage: "Saving workspace…",
+    }),
   setStatus: (statusMessage: string) => set({ statusMessage }),
   finishSwitch: () =>
     set({ isSwitching: false, targetVaultPath: null, statusMessage: "" }),
@@ -52,7 +56,8 @@ export async function switchVaultOrchestrated(
     // The overlay blocks pointer events but not the keyboard: a focused
     // CodeMirror would keep accepting keystrokes and re-arm autosave after the
     // drain, landing an edit in whichever vault the session points at by then.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
 
     store.setStatus("Saving workspace…");
     await Promise.all([
@@ -63,7 +68,6 @@ export async function switchVaultOrchestrated(
 
     store.setStatus("Loading vault cache…");
     await invoke<BootResult>("set_vault", { path: targetPath });
-    useActiveNoteStore.getState().setActiveNote(null);
 
     store.setStatus("Hydrating workspace…");
     await invalidateFn();

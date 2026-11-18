@@ -719,7 +719,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         args: "Value",
         handler: handlers::h_open_vault,
     },
-    EndpointSpec { name: "suggest", id: 1003, kind: EndpointKind::Query, args: "Value", handler: handlers::h_suggest },
+    EndpointSpec {
+        name: "suggest",
+        id: 1003,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_suggest,
+    },
     EndpointSpec {
         name: "tag_delete",
         id: 91,

@@ -2,7 +2,7 @@ import { use, useCallback } from "react";
 import { useLoaderData } from "@tanstack/react-router";
 import type { FlatTreeNode } from "../../features/vault";
 import { FileTree } from "../../features/vault";
-import { useVaultTree, useVaultUiStore } from "../../shared";
+import { useVaultTree, useVaultWorkspace } from "../../shared";
 import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../../features/editor";
@@ -17,9 +17,9 @@ export function FileTreeContainer() {
   }
 
   const { visibleNodes, openFolders } = useVaultTree();
-  const controller = useVaultUiStore((s) => s.controller);
-  const mutations = useVaultUiStore((s) => s.mutations);
-  const selectedIds = useVaultUiStore((s) => s.selection?.selectedIds);
+  const controller = useVaultWorkspace((s) => s?.controller);
+  const mutations = useVaultWorkspace((s) => s?.mutations);
+  const selectedIds = useVaultWorkspace((s) => s?.selection.selectedIds);
   const { isDraggingFile, handleFilePointerDown } = useFileDrag();
   const handleDragStart = useCallback(
     (node: FlatTreeNode, e: React.PointerEvent) => {

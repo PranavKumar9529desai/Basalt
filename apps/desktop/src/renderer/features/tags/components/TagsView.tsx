@@ -1,11 +1,6 @@
 import { invoke } from "@workspace/platform";
-import {
-  useVaultQuery,
-  useViewServices,
-  type ViewServices,
-} from "@workspace/views";
+import { useViewServices, type ViewServices } from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
-import type { TagEntry } from "../types";
 import {
   buildTagTree,
   flattenTree,
@@ -13,7 +8,7 @@ import {
   type TagNode,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
-import { useTagRecordsStore } from "../store";
+import { useVaultTagsStore } from "../vaultTagsStore";
 import { Button } from "@workspace/ui/components/ui/button";
 import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
@@ -41,13 +36,18 @@ interface BrowseState {
  * belong to the keybinding service, not a pane listener.
  */
 export const TagsView: FC = () => {
-  const query = useVaultQuery<TagEntry[]>("tags", "tag-counts", () =>
-    invoke<TagEntry[]>("get_tag_counts"),
-  );
-  const tags = query.data;
-  const records = useTagRecordsStore((s) => s.records);
-  const setTagColor = useTagRecordsStore((s) => s.setColor);
-  const toggleTagPinned = useTagRecordsStore((s) => s.togglePinned);
+  const tags = useVaultTagsStore((s) => s.counts);
+  const loading = useVaultTagsStore((s) => s.loading);
+  const stale = useVaultTagsStore((s) => s.stale);
+  const loadError = useVaultTagsStore((s) => s.error);
+  const load = useVaultTagsStore((s) => s.load);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const records = useVaultTagsStore((s) => s.records);
+  const setTagColor = useVaultTagsStore((s) => s.setColor);
+  const toggleTagPinned = useVaultTagsStore((s) => s.togglePinned);
 
   let viewServices: ViewServices | null = null;
   try {
@@ -58,13 +58,13 @@ export const TagsView: FC = () => {
 
   const [browse, setBrowse] = useState<BrowseState | null>(null);
   const [untaggedCount, setUntaggedCount] = useState(0);
-  const [hygiene, setHygiene] = useState<{ tags: number; singletons: number } | null>(
-    null,
-  );
+  const [hygiene, setHygiene] = useState<{
+    tags: number;
+    singletons: number;
+  } | null>(null);
   const [filter, setFilter] = useState("");
   const [singletonOnly, setSingletonOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shownError = error ?? (query.error ? "Could not load tags." : null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [sortOrder, setSortOrder] = useState<TagTreeSortOrder>("count-desc");
   const [showNested, setShowNested] = useState(true);
@@ -86,7 +86,7 @@ export const TagsView: FC = () => {
   const [isOperating, setIsOperating] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
 
-  const refreshTags = () => query.refetch();
+  const refreshTags = () => void load();
 
   useEffect(() => {
     let cancelled = false;
@@ -121,7 +121,8 @@ export const TagsView: FC = () => {
     // requires explicit confirmation before merging.
     const clash = tags?.find(
       (entry) =>
-        entry.tag.toLowerCase() === clean.toLowerCase() && entry.tag !== renamingTag,
+        entry.tag.toLowerCase() === clean.toLowerCase() &&
+        entry.tag !== renamingTag,
     );
     if (clash) {
       setClashModal({ source: renamingTag, target: clash.tag });
@@ -293,6 +294,7 @@ export const TagsView: FC = () => {
   const rows = useMemo<TagRow[]>(() => {
     const pinnedRows: TagItemRow[] = pinnedEntries.map((entry) => ({
       kind: "tag",
+
       node: {
         full: entry.tag,
         leaf: entry.tag,
@@ -384,7 +386,10 @@ export const TagsView: FC = () => {
   }
 
   return (
-    <div className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden">
+    <div
+      className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden"
+      aria-busy={loading || stale}
+    >
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] px-2">
         <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
           Tags
@@ -401,6 +406,7 @@ export const TagsView: FC = () => {
           }}
           onUndo={() => void handleUndoRename()}
           canUndo={canUndo}
+
         />
       </div>
 
@@ -416,9 +422,9 @@ export const TagsView: FC = () => {
 
       <TagTreeView
         rows={rows}
-        isLoading={query.isLoading}
+        isLoading={loading}
         hasTags={Boolean(tags && tags.length > 0)}
-        shownError={shownError}
+        shownError={error ?? loadError}
         filter={filter}
         sortOrder={sortOrder}
         records={records}

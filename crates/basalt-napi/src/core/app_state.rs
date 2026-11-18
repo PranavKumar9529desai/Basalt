@@ -1,14 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::host::Emitter;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
-use crate::host::Emitter;
 
 use crate::commands::boot::BootResult;
 use crate::core::session::VaultSession;
 use crate::error::AppError;
-
 
 /// Pre-fill the folder-suggestion cache from a tree already in hand (the boot /
 /// vault-switch publish paths build one anyway).
@@ -47,8 +46,11 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
 
 /// Generation-keyed pre-encoded binary flat tree and the vault graph revision
 /// from which its file/folder inventory was derived.
-pub type CachedTree =
-    basalt_types::GenerationKeyed<(String, std::sync::Arc<[u8]>, basalt_vault::VaultGraphRevision)>;
+pub type CachedTree = basalt_types::GenerationKeyed<(
+    String,
+    std::sync::Arc<[u8]>,
+    basalt_vault::VaultGraphRevision,
+)>;
 
 /// Boot readiness (ADR-054): one generation-stamped state replacing the
 /// `PREBOOT` slot, the one-shot `cached_tree`, the `vault://cache-ready`
@@ -99,8 +101,7 @@ pub struct AppState {
     /// Filled at vault open, cleared on root switch, written by `set_setting`
     /// for vault-scoped keys — the vault-tier mirror of the `config` cache.
     /// Read through [`AppState::effective_setting`]; never a snapshot field.
-    pub vault_settings:
-        RwLock<std::collections::HashMap<String, serde_json::Value>>,
+    pub vault_settings: RwLock<std::collections::HashMap<String, serde_json::Value>>,
     /// Revision-keyed cache of the unified suggester. Rebuilt only when the
     /// note graph revision changes, so typing never scans under the vault lock.
     pub link_suggest: RwLock<
@@ -373,7 +374,11 @@ impl AppState {
         }
         *guard = Some(basalt_types::GenerationKeyed::new(
             token,
-            (vault_path.to_string(), bytes.into(), source_graph_revision.into()),
+            (
+                vault_path.to_string(),
+                bytes.into(),
+                source_graph_revision.into(),
+            ),
         ));
     }
 

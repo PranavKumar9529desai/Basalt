@@ -9,7 +9,6 @@ use std::path::Path;
 
 use crate::host::{AppHandle, State};
 
-
 use basalt_types::{is_md_path, sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
 use basalt_vault::classify_document;
 
@@ -74,13 +73,11 @@ fn read_prefix(path: &Path) -> std::io::Result<Vec<u8>> {
 }
 
 fn is_executable_capable(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| {
-            EXECUTABLE_EXTENSIONS
-                .iter()
-                .any(|x| x.eq_ignore_ascii_case(e))
-        })
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        EXECUTABLE_EXTENSIONS
+            .iter()
+            .any(|x| x.eq_ignore_ascii_case(e))
+    })
 }
 
 #[cfg(test)]

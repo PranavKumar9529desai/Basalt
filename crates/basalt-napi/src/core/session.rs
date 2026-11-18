@@ -62,8 +62,9 @@ pub struct VaultSession {
     pub content_search: CancelSeq,
     pub unlinked_search: CancelSeq,
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
-    /// Absolute revision for `vault://data-changed` (ADR-107).
+    /// Absolute revision for `vault://batch-file-changed` (ADR-107).
     pub data_revision: Arc<AtomicU64>,
+    pub change_publisher: Arc<crate::core::change::ChangePublisher>,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Arc<[u8]>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
@@ -71,14 +72,21 @@ pub struct VaultSession {
 }
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
+        let data_revision = Arc::new(AtomicU64::new(0));
+        let change_publisher = Arc::new(crate::core::change::ChangePublisher::new(
+            token.clone(),
+            Arc::clone(&data_revision),
+        ));
+        let vault = {
+            let mut vault = Vault::new();
+            let publisher = Arc::clone(&change_publisher);
+            vault.set_change_sink(Arc::new(move |change| publisher.record_app(change)));
+            vault
+        };
         Self {
             token,
             path,
-            vault: Arc::new(RwLock::new({
-                let mut vault = Vault::new();
-                vault.enable_journal();
-                vault
-            })),
+            vault: Arc::new(RwLock::new(vault)),
             search: Arc::new(RwLock::new(None)),
             watcher: RwLock::new(None),
             vault_db: Arc::new(RwLock::new(None)),
@@ -90,7 +98,8 @@ impl VaultSession {
             content_search: CancelSeq::default(),
             unlinked_search: CancelSeq::default(),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
-            data_revision: Arc::new(AtomicU64::new(0)),
+            data_revision,
+            change_publisher,
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
             body_cache: moka::sync::Cache::builder()
@@ -118,7 +127,10 @@ impl VaultSession {
     pub(crate) fn invalidate_cached_note(&self, path: &str) {
         self.body_cache.invalidate(path);
     }
-    pub(crate) fn cached_graph_snapshot(&self, revision: GraphSnapshotRevision) -> Option<Arc<[u8]>> {
+    pub(crate) fn cached_graph_snapshot(
+        &self,
+        revision: GraphSnapshotRevision,
+    ) -> Option<Arc<[u8]>> {
         let cache = self.graph_snapshot_cache.lock();
         let (cached_revision, bytes) = cache.as_ref()?;
         (*cached_revision == revision).then(|| Arc::clone(bytes))

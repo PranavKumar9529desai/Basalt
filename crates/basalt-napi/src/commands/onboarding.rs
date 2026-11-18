@@ -3,13 +3,13 @@ use std::io::Read;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::host::State;
 use basalt_onboarding::{
     files::{insert_file, FileError, MAX_FILE_BYTES, OBSIDIAN_FILES},
     plan_import, EntryStatus, ObsidianFiles, Plan, PlanCounts, PlanEntry, SettingScope,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -86,12 +86,12 @@ pub async fn apply_obsidian_import(
         .unwrap_or_default();
     let status = plan_obsidian_import_impl(state.inner(), force, &fonts)?;
     let ObsidianImportStatus::Pending {
-        generation,
-        plan,
-        ..
+        generation, plan, ..
     } = status
     else {
-        return Err(AppError::Validation("no pending Obsidian settings to apply".into()));
+        return Err(AppError::Validation(
+            "no pending Obsidian settings to apply".into(),
+        ));
     };
     ensure_generation(state.inner(), generation)?;
     let db = session
@@ -182,8 +182,8 @@ fn plan_obsidian_import_impl(
 }
 
 fn read_obsidian_files(vault_root: &Path) -> AppResult<ObsidianFiles> {
-    let vault_root = basalt_types::path_utils::canonicalize(vault_root)
-        .map_err(AppError::InvalidVaultPath)?;
+    let vault_root =
+        basalt_types::path_utils::canonicalize(vault_root).map_err(AppError::InvalidVaultPath)?;
     let obsidian_dir = vault_root.join(".obsidian");
     if obsidian_dir.exists() {
         super::common::ensure_inside_vault(&obsidian_dir, &vault_root)?;
@@ -288,7 +288,9 @@ fn apply_plan_impl(
     next_config.settings.extend(app_values.clone());
     if !app_values.is_empty() {
         if let Err(error) = save_config(&next_config) {
-            return Err(AppError::Io(format!("failed to persist imported app settings: {error}")));
+            return Err(AppError::Io(format!(
+                "failed to persist imported app settings: {error}"
+            )));
         }
     }
     if !vault_values.is_empty() {
@@ -324,7 +326,10 @@ fn revert_import_impl(
 ) -> AppResult<RevertReport> {
     let previous_record = load_record_optional(db)?;
     let Some(mut record) = previous_record.clone() else {
-        return Ok(RevertReport { removed: Vec::new(), preserved: Vec::new() });
+        return Ok(RevertReport {
+            removed: Vec::new(),
+            preserved: Vec::new(),
+        });
     };
     let previous_config = state.config.read().clone();
     let mut next_config = previous_config.clone();
@@ -395,7 +400,9 @@ fn ensure_generation(state: &AppState, expected: u64) -> AppResult<()> {
     if state.current_generation() == expected {
         Ok(())
     } else {
-        Err(AppError::Validation("vault changed; reload the import plan".into()))
+        Err(AppError::Validation(
+            "vault changed; reload the import plan".into(),
+        ))
     }
 }
 
@@ -414,8 +421,8 @@ fn load_record_optional(db: &WorkspaceDb) -> AppResult<Option<ImportRecord>> {
 }
 
 fn save_record(db: &WorkspaceDb, record: &ImportRecord) -> AppResult<()> {
-    let value = serde_json::to_value(record)
-        .map_err(|error| AppError::Workspace(error.to_string()))?;
+    let value =
+        serde_json::to_value(record).map_err(|error| AppError::Workspace(error.to_string()))?;
     db.save_onboarding_state(RECORD_KEY, &value)
         .map_err(|error| AppError::Workspace(error.to_string()))
 }
@@ -450,7 +457,12 @@ mod tests {
                 status: EntryStatus::Ready,
                 reason: None,
             }],
-            counts: PlanCounts { app_settings: 0, vault_settings: 1, conflicts: 0, skipped: 0 },
+            counts: PlanCounts {
+                app_settings: 0,
+                vault_settings: 1,
+                conflicts: 0,
+                skipped: 0,
+            },
         }
     }
 
@@ -470,15 +482,24 @@ mod tests {
         let (directory, db) = make_db();
         let state = state_for(&db, directory.path());
         let report = apply_plan_impl(&state, &db, &ready_plan(), |_| Ok(())).expect("apply");
-        assert_eq!(report.applied.get("templateFolder"), Some(&serde_json::json!("Snippets")));
-        assert_eq!(db.load_vault_settings().unwrap().get("templateFolder"), Some(&serde_json::json!("Snippets")));
+        assert_eq!(
+            report.applied.get("templateFolder"),
+            Some(&serde_json::json!("Snippets"))
+        );
+        assert_eq!(
+            db.load_vault_settings().unwrap().get("templateFolder"),
+            Some(&serde_json::json!("Snippets"))
+        );
 
         db.set_vault_setting("templateFolder", &serde_json::json!("My templates"))
             .unwrap();
         let revert = revert_import_impl(&state, &db, |_| Ok(())).expect("revert");
         assert!(revert.removed.is_empty());
         assert_eq!(revert.preserved, vec!["templateFolder"]);
-        assert_eq!(db.load_vault_settings().unwrap().get("templateFolder"), Some(&serde_json::json!("My templates")));
+        assert_eq!(
+            db.load_vault_settings().unwrap().get("templateFolder"),
+            Some(&serde_json::json!("My templates"))
+        );
     }
     #[test]
     fn failed_write_leaves_no_applied_record() {
@@ -493,11 +514,14 @@ mod tests {
                 status: EntryStatus::Ready,
                 reason: None,
             }],
-            counts: PlanCounts { app_settings: 1, vault_settings: 0, conflicts: 0, skipped: 0 },
+            counts: PlanCounts {
+                app_settings: 1,
+                vault_settings: 0,
+                conflicts: 0,
+                skipped: 0,
+            },
         };
-        let result = apply_plan_impl(&state, &db, &app_plan, |_| {
-            Err("disk full".to_string())
-        });
+        let result = apply_plan_impl(&state, &db, &app_plan, |_| Err("disk full".to_string()));
         assert!(result.is_err());
         assert!(load_record_optional(&db).expect("record read").is_none());
     }
@@ -509,7 +533,9 @@ mod tests {
         apply_plan_impl(&state, &db, &ready_plan(), |_| Ok(())).expect("apply");
         let revert = revert_import_impl(&state, &db, |_| Ok(())).expect("revert");
         assert_eq!(revert.removed, vec!["templateFolder"]);
-        let record = load_record_optional(&db).expect("record read").expect("record");
+        let record = load_record_optional(&db)
+            .expect("record read")
+            .expect("record");
         assert!(!record.dismissed);
         assert!(record.applied_at.is_none());
     }
@@ -520,9 +546,17 @@ mod tests {
         let outside = tempdir().expect("outside directory");
         std::fs::create_dir_all(outside.path().join(".obsidian")).unwrap();
         #[cfg(unix)]
-        std::os::unix::fs::symlink(outside.path().join(".obsidian"), directory.path().join(".obsidian")).unwrap();
+        std::os::unix::fs::symlink(
+            outside.path().join(".obsidian"),
+            directory.path().join(".obsidian"),
+        )
+        .unwrap();
         #[cfg(windows)]
-        std::os::windows::fs::symlink_dir(outside.path().join(".obsidian"), directory.path().join(".obsidian")).unwrap();
+        std::os::windows::fs::symlink_dir(
+            outside.path().join(".obsidian"),
+            directory.path().join(".obsidian"),
+        )
+        .unwrap();
         assert!(read_obsidian_files(directory.path()).is_err());
     }
 }

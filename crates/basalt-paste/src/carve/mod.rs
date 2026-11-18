@@ -236,7 +236,8 @@ table{border-collapse:collapse}td,th{border:1px solid currentColor;padding:4px 8
 ";
 
 fn island_document(styles: &[String], body: &str) -> String {
-    let mut doc = String::with_capacity(body.len() + 512 + styles.iter().map(|s| s.len()).sum::<usize>());
+    let mut doc =
+        String::with_capacity(body.len() + 512 + styles.iter().map(|s| s.len()).sum::<usize>());
     doc.push_str("<!doctype html><html><head><meta charset=\"utf-8\"><style>");
     doc.push_str(ISLAND_BASE_CSS);
     doc.push_str("</style>");

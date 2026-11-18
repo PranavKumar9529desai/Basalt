@@ -20,13 +20,15 @@ import { useCallback, useMemo } from "react";
 import { invoke } from "@workspace/platform";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
 import type { TabModel } from "../../features/tabs";
-import { useTabsStore, findLeaf, getTabByPath } from "../../features/tabs";
-import { editorControllerRegistry, useActiveNoteStore } from "../../features/editor";
+import { useTabsStore } from "../../features/tabs";
+import { editorControllerRegistry } from "../../features/editor";
+import { resolveActiveTab } from "../actions/activeEditor";
 import type { FlatTreeNode } from "../../features/vault";
 import type { LeafMode } from "@workspace/utils";
 import { useVaultController } from "../../features/vault";
 import type { UseVaultMutationsReturn } from "../../features/vault";
 import { basename, isMarkdownPath } from "@workspace/ui";
+import { useActiveNote } from "./useActiveNote";
 
 interface NoteSelection {
   path: string;
@@ -38,7 +40,6 @@ interface NoteSelection {
 }
 
 interface EditorInterface {
-  activeNote: NoteSelection | null;
   activeNoteTab?: TabModel | null;
   closeTab: (tabId: string, opts: { force: boolean }) => void;
 }
@@ -82,11 +83,8 @@ export function useWorkspace({
   mutations,
 }: Props) {
   // Destructure stable action references so inline callbacks stay stable.
-  const {
-    closeTab,
-    activeNoteTab,
-    activeNote,
-  } = editor;
+  const { closeTab, activeNoteTab } = editor;
+  const activeNote = useActiveNote();
 
 
   // loadNote goes through the same openNote dispatch as tree clicks, so no vault
@@ -103,17 +101,7 @@ export function useWorkspace({
 
   // closeNote — single pane, just close the tab directly.
   const closeNote = useCallback(() => {
-    const tab =
-      activeNoteTab ??
-      (() => {
-        const activePath = useActiveNoteStore.getState().activeNote?.path;
-        if (!activePath) return null;
-        const s = useTabsStore.getState();
-        const leaf = findLeaf(s.root, s.activePaneId);
-        return leaf
-          ? getTabByPath(leaf.tabGroup.tabIds, s.tabs, activePath)
-          : null;
-      })();
+    const tab = activeNoteTab ?? resolveActiveTab();
     if (!tab) return;
     closeTab(tab.id, { force: true });
   }, [activeNoteTab, closeTab]);
@@ -156,8 +144,7 @@ export function useWorkspace({
           (path) => tab.path === path || tab.path.startsWith(`${path}/`),
         );
         if (!source) continue;
-        const suffix =
-          tab.path.slice(source.length) || `/${basename(source)}`;
+        const suffix = tab.path.slice(source.length) || `/${basename(source)}`;
         moves.push({
           from: tab.path,
           to: `${destinationPath}${suffix}`.replace(/^\/+/, ""),
@@ -231,18 +218,16 @@ export function useWorkspace({
       newName: string,
     ): Promise<RenameResult> => {
       const isNote = !target.isFolder && isMarkdownPath(target.name);
-      const result = await renameAndRepoint(
-        target.path,
-        () =>
-          isNote
-            ? invoke<RenameNodeResult>("rename_note", {
-                path: target.path,
-                newName,
-              })
-            : invoke<RenameNodeResult>("rename_path", {
-                path: target.path,
-                newName,
-              }),
+      const result = await renameAndRepoint(target.path, () =>
+        isNote
+          ? invoke<RenameNodeResult>("rename_note", {
+              path: target.path,
+              newName,
+            })
+          : invoke<RenameNodeResult>("rename_path", {
+              path: target.path,
+              newName,
+            }),
       );
       if (result.ok && target.isFolder) openFolder(result.path);
       return result;
@@ -290,13 +275,11 @@ export function useWorkspace({
       tab: { id: string; path: string },
       newName: string,
     ): Promise<RenameResult> => {
-      return renameAndRepoint(
-        tab.path,
-        () =>
-          invoke<RenameNodeResult>("rename_note", {
-            path: tab.path,
-            newName,
-          }),
+      return renameAndRepoint(tab.path, () =>
+        invoke<RenameNodeResult>("rename_note", {
+          path: tab.path,
+          newName,
+        }),
       );
     },
     [renameAndRepoint],

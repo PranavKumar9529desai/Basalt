@@ -52,8 +52,10 @@ fn fence_language_gap_is_closed() {
     // `class="lang-rust"` and `data-language="rust"` are the gaps: htmd only
     // reads `language-*`, so before this rule both became a bare fence.
     let lang_class = convert_html("<pre><code class=\"lang-rust\">fn main() {}\n</code></pre>");
-    let data_language = convert_html("<pre><code data-language=\"rust\">fn main() {}\n</code></pre>");
-    let htmd_native = convert_html("<pre><code class=\"language-rust\">fn main() {}\n</code></pre>");
+    let data_language =
+        convert_html("<pre><code data-language=\"rust\">fn main() {}\n</code></pre>");
+    let htmd_native =
+        convert_html("<pre><code class=\"language-rust\">fn main() {}\n</code></pre>");
 
     assert_eq!(lang_class.markdown, "```rust\nfn main() {}\n```");
     assert_eq!(data_language.markdown, "```rust\nfn main() {}\n```");
@@ -105,8 +107,16 @@ fn math_inside_code_is_untouched() {
          <p>Prose \\(x\\)</p>",
     );
 
-    assert!(pasting.markdown.contains("let m = \\(x\\);"), "{}", pasting.markdown);
-    assert!(pasting.markdown.contains("Prose $x$"), "{}", pasting.markdown);
+    assert!(
+        pasting.markdown.contains("let m = \\(x\\);"),
+        "{}",
+        pasting.markdown
+    );
+    assert!(
+        pasting.markdown.contains("Prose $x$"),
+        "{}",
+        pasting.markdown
+    );
 }
 
 #[test]
@@ -148,22 +158,15 @@ fn vendor_nested_list_stays_tight() {
          <li><p>Sibling</p></li></ul>",
     );
 
-    assert_eq!(
-        pasting.markdown,
-        "-   Parent\n    -   Child\n-   Sibling"
-    );
+    assert_eq!(pasting.markdown, "-   Parent\n    -   Child\n-   Sibling");
 }
 
 #[test]
 fn multi_paragraph_list_item_keeps_its_blank_line() {
-    let pasting = convert_html(
-        "<ul><li><p>para one</p><p>para two</p></li><li><p>next</p></li></ul>",
-    );
+    let pasting =
+        convert_html("<ul><li><p>para one</p><p>para two</p></li><li><p>next</p></li></ul>");
 
-    assert_eq!(
-        pasting.markdown,
-        "-   para one\n\n    para two\n\n-   next"
-    );
+    assert_eq!(pasting.markdown, "-   para one\n\n    para two\n\n-   next");
 }
 
 #[test]
@@ -202,9 +205,8 @@ fn a_plain_text_paste_keeps_its_loose_list() {
 fn a_task_checkbox_paste_stays_markdown() {
     // The checkbox is Markdown (`- [x]`), not an interactive widget; treating
     // it as executable made every pasted checklist a whole-document widget.
-    let pasting = convert_html(
-        "<ul><li><input type=\"checkbox\" checked> done</li></ul><p>prose</p>",
-    );
+    let pasting =
+        convert_html("<ul><li><input type=\"checkbox\" checked> done</li></ul><p>prose</p>");
 
     assert_eq!(pasting.lane, basalt_paste::Lane::Markdown);
     assert!(pasting.artifact.is_none());
@@ -213,15 +215,17 @@ fn a_task_checkbox_paste_stays_markdown() {
 
 #[test]
 fn a_plain_image_link_becomes_an_image_and_is_planned() {
-    let pasting = convert_markdown(
-        "Text\n\n[Abstract 3D](https://images.openai.com/x.png?purpose=inline)\n",
-    );
+    let pasting =
+        convert_markdown("Text\n\n[Abstract 3D](https://images.openai.com/x.png?purpose=inline)\n");
 
     assert!(pasting
         .markdown
         .contains("![Abstract 3D](https://images.openai.com/x.png?purpose=inline)"));
     assert_eq!(pasting.assets.len(), 1);
-    assert_eq!(pasting.assets[0].url, "https://images.openai.com/x.png?purpose=inline");
+    assert_eq!(
+        pasting.assets[0].url,
+        "https://images.openai.com/x.png?purpose=inline"
+    );
 }
 
 #[test]
@@ -271,9 +275,8 @@ fn a_code_sample_that_is_a_mermaid_fence_renders_as_mermaid() {
     // ChatGPT wrapped the diagram in a code block to show it literally: the
     // clipboard HTML carries the fence as code text. Once converted, the outer
     // fence only quotes the inner one, so it is unwrapped and Basalt renders it.
-    let pasting = convert_html(
-        "<pre><code>```mermaid\nflowchart TD\n    A --> B\n```</code></pre>",
-    );
+    let pasting =
+        convert_html("<pre><code>```mermaid\nflowchart TD\n    A --> B\n```</code></pre>");
 
     assert_eq!(
         pasting.markdown,

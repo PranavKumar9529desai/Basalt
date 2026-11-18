@@ -1,11 +1,17 @@
-import { useContext } from "react";
+import { useSyncExternalStore } from "react";
 import type { ViewServices } from "../types/index";
-import { ViewServicesContext } from "./ViewServicesContext";
+import { getViewServices, subscribeViewServices } from "./viewServicesStore";
 
 export function useViewServices(): ViewServices {
-  const services = useContext(ViewServicesContext);
+  const services = useSyncExternalStore(
+    subscribeViewServices,
+    getViewServices,
+    getViewServices,
+  );
   if (!services) {
-    throw new Error("useViewServices must be used within ViewServicesProvider");
+    throw new Error(
+      "useViewServices: no view services installed — the shell must call installViewServices() before rendering views",
+    );
   }
   return services;
 }

@@ -22,6 +22,8 @@ const ROW_HEIGHT = 26;
 interface BacklinksViewProps {
   /** Notes that link to the active note, each with its mention lines. */
   backlinks: BacklinkEntry[];
+  loading?: boolean;
+  loadError?: boolean;
   unlinkedMentions: BacklinkEntry[];
   unlinkedExpanded?: boolean;
   onToggleUnlinked?: () => void;
@@ -36,6 +38,8 @@ interface BacklinksViewProps {
  */
 export const BacklinksView: FC<BacklinksViewProps> = ({
   backlinks,
+  loading = false,
+  loadError = false,
   unlinkedMentions,
   unlinkedExpanded = true,
   onToggleUnlinked,
@@ -201,7 +205,18 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {loading ? (
+        <p className="px-4 py-3 sat-type-compact text-[var(--sat-text-muted)]">
+          Loading backlinks…
+        </p>
+      ) : loadError ? (
+        <p
+          role="alert"
+          className="px-4 py-3 sat-type-compact text-[var(--sat-state-danger)]"
+        >
+          Could not load backlinks.
+        </p>
+      ) : rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-8 text-center">
           <p className="sat-type-compact text-[var(--sat-text-muted)]">
             No matches for “{filter}”.

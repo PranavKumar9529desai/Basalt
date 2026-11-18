@@ -372,6 +372,4 @@ mod tests {
         let m = model("\u{feff}---\na: 1\n---\nbody");
         assert_eq!(m.entries.len(), 1);
     }
-
 }
-

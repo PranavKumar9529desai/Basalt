@@ -18,7 +18,7 @@ apps/desktop/src/renderer/
 │   └── views/                     # Registered dock views (FileExplorer, Search, Bookmarks,
 │                                  #   Backlinks, Tags, CalendarView, AssetsView)
 ├── shared/                        # Cross-feature orchestration (imports 2+ features)
-│   ├── vault-state/               # Families + RevisionStore wiring; the only host-event → revision mapper (ADR-107)
+│   ├── events/                     # AppEventBridge: the single vault-batch ingress (ADR-107)
 │   ├── useWorkspace.ts            # useWorkspace — the single cross-feature orchestrator
 │   ├── AppProvider.tsx            # useWorkspace + app context for views (ADR-011)
 │   ├── useLeafServices.ts         # LeafProps services bag consumed by feature hooks

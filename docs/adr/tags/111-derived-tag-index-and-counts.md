@@ -41,7 +41,7 @@ The field is `#[serde(skip)]`. Warm boot already replays every note through `add
 
 ### 4. Invalidation stays in the existing family
 
-`add_note_metadata` and `remove_note` already record `FamilyMask::TAGS`; the index updates inside that same mutation, under the same write lock. Views keep converging through `useVaultQuery`/revisions — this ADR adds no event.
+`add_note_metadata` and `remove_note` already record `FamilyMask::TAGS`; the index updates inside that same mutation, under the same write lock. Views re-derive through the tags owner store fed by `AppEventBridge` — this ADR adds no event.
 
 ### 5. Empty branches are pruned
 

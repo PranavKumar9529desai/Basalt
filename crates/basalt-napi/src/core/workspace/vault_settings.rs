@@ -65,7 +65,10 @@ impl WorkspaceDb {
 
     /// Write one vault-scoped setting.
     pub fn set_vault_setting(&self, key: &str, value: &Value) -> Result<(), VaultSettingsError> {
-        self.set_vault_settings(&std::collections::HashMap::from([(key.to_owned(), value.clone())]))
+        self.set_vault_settings(&std::collections::HashMap::from([(
+            key.to_owned(),
+            value.clone(),
+        )]))
     }
 
     /// Commit a set of imported settings in one redb transaction.
@@ -150,7 +153,8 @@ mod tests {
         let db = open(dir.path());
         db.set_vault_setting("templateFolder", &json!("Templates"))
             .expect("set");
-        db.remove_vault_settings(&["templateFolder".to_owned()]).expect("remove");
+        db.remove_vault_settings(&["templateFolder".to_owned()])
+            .expect("remove");
         assert!(db.load_vault_settings().expect("load").is_empty());
     }
 
@@ -173,7 +177,9 @@ mod tests {
             txn.commit().expect("commit");
         }
         let reopened = WorkspaceDb::open_or_create(&path).expect("reopen migrates");
-        let settings = reopened.load_vault_settings().expect("load after migration");
+        let settings = reopened
+            .load_vault_settings()
+            .expect("load after migration");
         assert_eq!(settings.get("dailyNotesFolder"), Some(&json!("Daily")));
     }
 
@@ -188,7 +194,9 @@ mod tests {
                 let mut table = txn
                     .open_table(super::super::VAULT_SETTINGS_TABLE)
                     .expect("table");
-                table.insert("bad", b"\xff\xfe not json".as_slice()).expect("insert");
+                table
+                    .insert("bad", b"\xff\xfe not json".as_slice())
+                    .expect("insert");
             }
             txn.commit().expect("commit");
         }

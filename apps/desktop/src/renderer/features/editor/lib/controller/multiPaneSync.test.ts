@@ -35,7 +35,6 @@ function makeStubServices(
     onTabStructureChanged: () => () => {},
     persistGraphState: () => {},
     getGraphState: () => undefined,
-    activeNote: null,
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
     ...overrides,

@@ -18,11 +18,7 @@ pub enum FileError {
 }
 
 /// Add one bounded `.obsidian` file to the pure import input.
-pub fn insert_file(
-    files: &mut ObsidianFiles,
-    name: &str,
-    bytes: Vec<u8>,
-) -> Result<(), FileError> {
+pub fn insert_file(files: &mut ObsidianFiles, name: &str, bytes: Vec<u8>) -> Result<(), FileError> {
     if !OBSIDIAN_FILES.contains(&name) {
         return Ok(());
     }

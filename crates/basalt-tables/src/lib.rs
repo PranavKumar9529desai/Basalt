@@ -3,10 +3,10 @@ mod expr;
 mod grouping;
 mod output;
 mod page_row;
-mod source_resolve;
-mod task_row;
 mod query;
+mod source_resolve;
 mod task_query;
+mod task_row;
 
 pub use page_row::PageRowError;
 

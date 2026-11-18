@@ -1,8 +1,8 @@
 //! Plugin manager IPC (ADR-046). The frontend's plugin-manager settings
 //! section lists plugins, toggles them, and routes palette commands back.
 
-use basalt_plugin_host::PluginId;
 use crate::host::State;
+use basalt_plugin_host::PluginId;
 
 use crate::app_state::AppState;
 use crate::core::plugins::{

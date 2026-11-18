@@ -674,7 +674,7 @@ pub fn h_save_workspace_snapshot<'a>(
             (snapshot, imm)
         } else {
             let snapshot: basalt_types::WorkspaceSnapshot = serde_json::from_value(payload)
-                    .map_err(|e| napi::Error::from_reason(e.to_string()))?;
+                .map_err(|e| napi::Error::from_reason(e.to_string()))?;
             (snapshot, false)
         };
         save_workspace_snapshot_with_durability(snapshot, immediate, st)?;
@@ -1520,7 +1520,14 @@ pub fn h_materialize_paste_artifact<'a>(
                 "paste artifact must be svg or html".to_string(),
             ));
         }
-        let name = format!("pasted-{}.{extension}", if extension == "svg" { "chart" } else { "widget" });
+        let name = format!(
+            "pasted-{}.{extension}",
+            if extension == "svg" {
+                "chart"
+            } else {
+                "widget"
+            }
+        );
         let result = crate::commands::paste::materialize_artifact(
             &name,
             content.as_bytes(),

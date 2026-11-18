@@ -16,6 +16,7 @@ import { extensionOf, isInAppAsset } from "@workspace/ui";
 
 import { usePluginsStore, pluginEventBus } from "../../features/plugins";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
+import { getActiveNote, isActiveEditorPane } from "./useActiveNote";
 import { useSearchStore } from "../../features/search";
 import { getSetting, useSettingsStore } from "../../features/settings";
 import { editTaskRow, toggleTaskRow } from "../../features/tasks";
@@ -26,7 +27,6 @@ import {
 } from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
-import { syncVaultRevision, vaultRevisionHub } from "../vault-state";
 import {
   getWorkspaceGraphState,
   setWorkspaceGraphState,
@@ -103,6 +103,41 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     return useVaultTreeStore.subscribe((state, prev) => {
       if (state.treeIndex !== prev.treeIndex) cb();
     });
+  }, []);
+
+  // The graph re-derives its link projection from one signal. Both origins
+  // are relevant (an app write and a watcher replay both can move links), but
+  // a batch with no link flag leaves the graph untouched.
+  const onActiveNoteChanged = useCallback(
+    (cb: (note: { path: string; name: string } | null) => void) => {
+      let last = getActiveNote();
+      return useTabsStore.subscribe(() => {
+        const next = getActiveNote();
+        if (next?.path === last?.path && next?.name === last?.name) return;
+        last = next;
+        cb(next);
+      });
+    },
+    [],
+  );
+
+  const onVaultLinksChanged = useCallback((cb: () => void) => {
+    const offFiles = appEventBridge.subscribe(
+      "vault:files-changed",
+      (batch) => {
+        if (batch.needsLinkRefresh || batch.truncated) cb();
+      },
+    );
+    const offNotes = appEventBridge.subscribe(
+      "vault:notes-changed",
+      (batch) => {
+        if (batch.needsLinkRefresh || batch.truncated) cb();
+      },
+    );
+    return () => {
+      offFiles();
+      offNotes();
+    };
   }, []);
 
   // The usable-index transition is a store event, not an IPC event: the
@@ -183,7 +218,9 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     () => ({
       openNote: ws.openNote,
       markTabDirty,
-      activeNote: ws.activeNote,
+      getActiveNote,
+      onActiveNoteChanged,
+      isActiveEditorPane,
       vaultPath: ws.vaultPath,
       isIndexing: () => useIndexingStore.getState().isIndexing,
       refreshVaultTree: () => refreshVaultTree(),
@@ -194,13 +231,8 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       onTabStructureChanged,
       onFileChanged: (handler) =>
         appEventBridge.subscribe("vault:files-changed", handler),
+      onVaultLinksChanged,
       onVaultTreeChanged,
-      onVaultDataChanged: (handler) => {
-        const subscription = vaultRevisionHub.onDidChange(handler);
-        return () => subscription.dispose();
-      },
-      getVaultRevision: (family) => vaultRevisionHub.revision(family),
-      syncVaultDataRevision: () => syncVaultRevision(),
       getGraphState: getWorkspaceGraphState,
       persistGraphState: setWorkspaceGraphState,
       setTabViewState: (tabId: string, state: unknown) => {
@@ -317,11 +349,12 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     [
       ws.openNote,
       markTabDirty,
-      ws.activeNote,
       getOpenTabIds,
       getOpenTabPaths,
       getTabInfo,
+      onActiveNoteChanged,
       onTabStructureChanged,
+      onVaultLinksChanged,
       onVaultTreeChanged,
       onIndexingSettled,
       onToggleTask,

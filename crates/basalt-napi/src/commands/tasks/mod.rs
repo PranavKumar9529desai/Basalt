@@ -7,6 +7,7 @@
 //! (`task_query`). Both surfaces share the wire shapes defined here.
 
 use crate::core::write_choke::WriteState;
+use crate::host::State;
 use basalt_tables::QueryResult;
 use basalt_tables::{collect_matching_tasks, execute_collected_tasks, TaskPlan, TaskQuery};
 use basalt_task::{
@@ -18,7 +19,6 @@ use basalt_types::TaskStatus;
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};

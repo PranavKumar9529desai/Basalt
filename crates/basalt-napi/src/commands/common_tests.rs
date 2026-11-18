@@ -22,7 +22,10 @@ pub fn temp_vault() -> (std::path::PathBuf, AppState) {
     std::fs::write(&c, "Unrelated.\n").unwrap();
 
     let state = AppState::default();
-    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(root.clone(), state.generation_token()));
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
     for p in [&a, &b, &c] {
         let str = p.to_string_lossy().to_string();
         let content = std::fs::read_to_string(p).unwrap();

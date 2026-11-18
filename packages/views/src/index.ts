@@ -18,7 +18,6 @@ export type {
   ViewProps,
   OpenNoteOptions,
   PastePolicy,
-  VaultDataFamily,
   ViewServices,
   ViewSide,
   ViewTabInfo,
@@ -46,8 +45,9 @@ export {
 } from "./registry/index";
 
 export {
-  ViewServicesContext,
-  ViewServicesProvider,
+  getViewServices,
+  installViewServices,
+  subscribeViewServices,
   useViewServices,
 } from "./services/index";
 
@@ -56,10 +56,7 @@ export {
   useDebouncedDocument,
   useDocumentModel,
   useParsedPreview,
-  useVaultQuery,
   type ParsedPreviewState,
-  type VaultQueryOptions,
-  type VaultQueryState,
   type CachedPreviewOptions,
   type CachedPreviewResult,
   type UseDebouncedDocumentOptions,

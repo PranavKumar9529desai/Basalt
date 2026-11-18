@@ -143,8 +143,8 @@ async fn perform_set_vault(
             Err(error) => {
                 eprintln!("[vault_settings] load failed: {error}");
                 Default::default()
+            }
         }
-    }
     } else {
         Default::default()
     };

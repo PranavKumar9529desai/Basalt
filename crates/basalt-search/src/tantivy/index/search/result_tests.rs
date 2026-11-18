@@ -96,7 +96,10 @@ mod result {
             .search_with_options("camera", 10, basalt_types::SearchOptions::default())
             .unwrap();
         assert_eq!(results.len(), 1);
-        assert_eq!(results[0].leaf_kind, Some(basalt_types::DocumentKind::Drawing));
+        assert_eq!(
+            results[0].leaf_kind,
+            Some(basalt_types::DocumentKind::Drawing)
+        );
     }
     #[test]
     fn test_whole_word_excludes_prefix_and_stem_matches() {

@@ -23,10 +23,7 @@ use markup5ever_rcdom::NodeData;
 /// HTML stage: `<input type="checkbox">` inside a list item becomes the task
 /// marker. Any other `input` (or one outside a list) defers to htmd, which
 /// drops it as before.
-pub(crate) fn checkbox_handler(
-    handlers: &dyn Handlers,
-    element: Element,
-) -> Option<HandlerResult> {
+pub(crate) fn checkbox_handler(handlers: &dyn Handlers, element: Element) -> Option<HandlerResult> {
     let Some(checked) = checkbox_state(&element) else {
         return handlers.fallback(element);
     };
@@ -204,16 +201,11 @@ fn close_task_marker(raw: &str) -> std::borrow::Cow<'_, str> {
         return Cow::Borrowed(raw);
     }
     let body = &line[indent..];
-    let marker_len = if body.starts_with("- ")
-        || body.starts_with("* ")
-        || body.starts_with("+ ")
-    {
+    let marker_len = if body.starts_with("- ") || body.starts_with("* ") || body.starts_with("+ ") {
         1
     } else {
         let digits = body.bytes().take_while(u8::is_ascii_digit).count();
-        if digits == 0
-            || !matches!(body.as_bytes().get(digits), Some(b'.') | Some(b')'))
-        {
+        if digits == 0 || !matches!(body.as_bytes().get(digits), Some(b'.') | Some(b')')) {
             return Cow::Borrowed(raw);
         }
         digits + 1

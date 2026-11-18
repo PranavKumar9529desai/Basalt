@@ -1,9 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
 
 import {
-  ViewServicesProvider,
+  installViewServices,
   useDebouncedDocument,
   type ViewServices,
 } from "@workspace/views";
@@ -27,23 +26,20 @@ const makeServices = (): ViewServices => {
     onTabStructureChanged: () => () => {},
     persistGraphState: () => {},
     getGraphState: () => undefined,
-    activeNote: null,
     vaultPath: null,
     renameNote: async () => ({ ok: true, path: "n.md" }),
   };
   return services;
 };
 
-const wrapper =
-  (services: ViewServices) =>
-  ({ children }: { children: ReactNode }) => (
-    <ViewServicesProvider services={services}>{children}</ViewServicesProvider>
-  );
-
 const TAB = { id: "tab-1", path: "notes/n.md", title: "n" };
+
+let services: ViewServices;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  services = makeServices();
+  installViewServices(services);
 });
 
 afterEach(() => {
@@ -52,16 +48,13 @@ afterEach(() => {
 
 describe("useDebouncedDocument", () => {
   it("never saves before the first load resolves", async () => {
-    const services = makeServices();
     const persist = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          serialize: () => ({ board: [] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        serialize: () => ({ board: [] }),
+        persist,
+      }),
     );
 
     act(() => result.current.triggerSave());
@@ -74,17 +67,14 @@ describe("useDebouncedDocument", () => {
   });
 
   it("debounces: repeated triggerSave coalesces into one persist", async () => {
-    const services = makeServices();
     const persist = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          debounceMs: 450,
-          serialize: () => ({ board: [] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        debounceMs: 450,
+        serialize: () => ({ board: [] }),
+        persist,
+      }),
     );
 
     act(() => result.current.markLoaded(TAB.path));
@@ -109,16 +99,13 @@ describe("useDebouncedDocument", () => {
   });
 
   it("clears the dirty flag after a successful save", async () => {
-    const services = makeServices();
     const persist = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          serialize: () => ({ board: [] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        serialize: () => ({ board: [] }),
+        persist,
+      }),
     );
 
     act(() => result.current.markLoaded(TAB.path));
@@ -131,16 +118,13 @@ describe("useDebouncedDocument", () => {
   });
 
   it("flushes on unmount only when loaded AND dirty", async () => {
-    const services = makeServices();
     const persist = vi.fn().mockResolvedValue(undefined);
-    const { result, unmount } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          serialize: () => ({ board: ["dirty"] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result, unmount } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        serialize: () => ({ board: ["dirty"] }),
+        persist,
+      }),
     );
 
     // Clean loaded tab closes without touching the disk.
@@ -149,14 +133,12 @@ describe("useDebouncedDocument", () => {
     expect(persist).not.toHaveBeenCalled();
 
     // Loaded + dirty flushes the freshest serialized state.
-    const { result: dirty, unmount: unmountDirty } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          serialize: () => ({ board: ["dirty"] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result: dirty, unmount: unmountDirty } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        serialize: () => ({ board: ["dirty"] }),
+        persist,
+      }),
     );
     act(() => dirty.current.markLoaded(TAB.path));
     act(() => dirty.current.triggerSave());
@@ -169,16 +151,13 @@ describe("useDebouncedDocument", () => {
   });
 
   it("never flushes an unloaded tab", async () => {
-    const services = makeServices();
     const persist = vi.fn().mockResolvedValue(undefined);
-    const { result, unmount } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          serialize: () => ({ board: ["never-loaded"] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result, unmount } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        serialize: () => ({ board: ["never-loaded"] }),
+        persist,
+      }),
     );
 
     // triggerSave before load is a no-op; unmount must not write a fallback.
@@ -188,17 +167,14 @@ describe("useDebouncedDocument", () => {
   });
 
   it("flush on unmount happens even with a pending debounce (no lost edits)", async () => {
-    const services = makeServices();
     const persist = vi.fn().mockResolvedValue(undefined);
-    const { result, unmount } = renderHook(
-      () =>
-        useDebouncedDocument({
-          tab: TAB,
-          debounceMs: 400,
-          serialize: () => ({ board: ["pending"] }),
-          persist,
-        }),
-      { wrapper: wrapper(services) },
+    const { result, unmount } = renderHook(() =>
+      useDebouncedDocument({
+        tab: TAB,
+        debounceMs: 400,
+        serialize: () => ({ board: ["pending"] }),
+        persist,
+      }),
     );
 
     act(() => result.current.markLoaded(TAB.path));
@@ -215,7 +191,6 @@ describe("useDebouncedDocument", () => {
     // closure sees the NEW path in its refs but still holds the OLD payload —
     // persisting through the incoming path's closure writes one document's
     // bytes over another document's file.
-    const services = makeServices();
     const writes: Array<{ path: string; doc: { doc: string } }> = [];
     const { result, rerender, unmount } = renderHook(
       ({ tab }: { tab: typeof TAB }) =>
@@ -227,7 +202,7 @@ describe("useDebouncedDocument", () => {
             writes.push({ path: tab.path, doc: doc as { doc: string } });
           },
         }),
-      { wrapper: wrapper(services), initialProps: { tab: TAB } },
+      { initialProps: { tab: TAB } },
     );
 
     act(() => result.current.markLoaded(TAB.path));
@@ -238,9 +213,7 @@ describe("useDebouncedDocument", () => {
       rerender({ tab: { ...TAB, path: "notes/other.md" } });
     });
 
-    expect(writes).toEqual([
-      { path: TAB.path, doc: { doc: "notes/n.md" } },
-    ]);
+    expect(writes).toEqual([{ path: TAB.path, doc: { doc: "notes/n.md" } }]);
 
     // The incoming document loads and, once clean, unmount writes nothing.
     act(() => result.current.markLoaded("notes/other.md"));

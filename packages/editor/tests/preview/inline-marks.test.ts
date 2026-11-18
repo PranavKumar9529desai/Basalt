@@ -299,7 +299,11 @@ describe("handleInlineNode", () => {
     const node = firstNode(tree, "Highlight");
     expect(node).not.toBeNull();
     const collector = makeCollector();
-    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
     expect(collector.lines).toEqual([
       { pos: 0, className: "cm-live-highlight-start" },
       { pos: 6, className: "cm-live-highlight-end" },
@@ -311,7 +315,11 @@ describe("handleInlineNode", () => {
     const node = firstNode(tree, "Highlight");
     expect(node).not.toBeNull();
     const collector = makeCollector();
-    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
     expect(collector.lines).toEqual([
       { pos: 0, className: "cm-live-highlight-start" },
       { pos: 6, className: "cm-live-highlight-end" },
@@ -323,7 +331,11 @@ describe("handleInlineNode", () => {
     const node = firstNode(tree, "Highlight");
     expect(node).not.toBeNull();
     const collector = makeCollector();
-    handleInlineNode(nodeRef(node!.from, node!.to, "Highlight"), collector, state);
+    handleInlineNode(
+      nodeRef(node!.from, node!.to, "Highlight"),
+      collector,
+      state,
+    );
     expect(collector.lines).toEqual([]);
   });
 

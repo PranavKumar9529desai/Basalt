@@ -2,9 +2,7 @@ use std::path::Path;
 
 use crate::app_state::AppState;
 use crate::commands::assets::infer::{infer_ext_from_data, infer_ext_from_name};
-use crate::commands::assets::{
-    Request, SaveAttachmentResult, Settings, resolve_at,
-};
+use crate::commands::assets::{resolve_at, Request, SaveAttachmentResult, Settings};
 use crate::commands::common::register_self_writes;
 use crate::error::{AppError, AppResult};
 
@@ -131,11 +129,17 @@ pub(crate) fn save_attachment_impl(
             format!("{}-{counter}.{ext}", target.stem)
         };
         let path = sub_dir.join(&candidate);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
             Ok(_) => break (candidate, path),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => counter += 1,
             Err(e) => {
-                return Err(AppError::Io(format!("failed to reserve attachment name: {e}")))
+                return Err(AppError::Io(format!(
+                    "failed to reserve attachment name: {e}"
+                )))
             }
         }
     };

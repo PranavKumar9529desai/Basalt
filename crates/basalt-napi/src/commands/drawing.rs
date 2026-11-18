@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::core::write_choke::WriteState;
-use serde::Serialize;
 use crate::host::State;
+use serde::Serialize;
 
 use super::common::{
     canonical_vault_path, first_available_untitled_name, index_upsert, index_upsert_on,
@@ -11,18 +11,17 @@ use super::common::{
 };
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-use basalt_types::is_drawing_path;
 use basalt_drawing::{
     create_drawing_file, is_drawing_content, parse_drawing_content, serialize_drawing_content,
     DrawingPayload, EMPTY_DRAWING_JSON,
 };
+use basalt_types::is_drawing_path;
 
 /// Atomically write content to disk via a temporary file in the same directory,
 /// preventing file corruption or partial writes.
 fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
     super::common::atomic_write_file(path, content)
 }
-
 
 #[derive(Serialize)]
 pub struct CreateDrawingResult {
@@ -39,7 +38,6 @@ fn may_write_drawing(abs: &Path, existing: Option<&str>) -> bool {
         None => is_drawing_path(abs),
     }
 }
-
 
 /// Read a drawing file from disk and return its structured DrawingPayload.
 /// Parse drawing content (`.excalidraw.md` plugin shell or raw `.excalidraw`
@@ -243,14 +241,20 @@ mod tests {
     #[test]
     fn existing_prose_excalidraw_md_is_never_overwritten() {
         let prose = "# Meeting notes\n\nNot a drawing.\n";
-        assert!(!may_write_drawing(Path::new("foo.excalidraw.md"), Some(prose)));
+        assert!(!may_write_drawing(
+            Path::new("foo.excalidraw.md"),
+            Some(prose)
+        ));
     }
 
     #[test]
     fn existing_marked_drawing_is_writable_under_any_name() {
         let shell = "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n";
         assert!(may_write_drawing(Path::new("board.md"), Some(shell)));
-        assert!(may_write_drawing(Path::new("foo.excalidraw.md"), Some(shell)));
+        assert!(may_write_drawing(
+            Path::new("foo.excalidraw.md"),
+            Some(shell)
+        ));
     }
 
     #[test]

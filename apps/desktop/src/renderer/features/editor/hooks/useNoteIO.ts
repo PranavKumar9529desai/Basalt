@@ -15,6 +15,7 @@ import { useLatestRef } from "./useLatestRef";
 export function useNoteIO(
   getPastePolicy?: () => Pick<PastePolicy, "pasteMediaFetch">,
   refreshTree?: () => Promise<void>,
+  getActiveNote?: () => { path: string; name: string } | null,
 ) {
   const [status, setStatus] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
@@ -30,8 +31,9 @@ export function useNoteIO(
         setSaveStatus,
         getPastePolicy: () => policyRef.current?.(),
         refreshTree,
+        getActiveNote,
       }),
-    [policyRef, refreshTree],
+    [getActiveNote, policyRef, refreshTree],
   );
 
   return { ...io, status, saveStatus };

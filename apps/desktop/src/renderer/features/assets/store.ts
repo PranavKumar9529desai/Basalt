@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from "react";
+import { RunOnceScheduler } from "@workspace/utils";
 import { create } from "zustand";
 import type { AssetFilter, AssetInfo, AuditReport } from "./types";
 import {
@@ -7,6 +8,16 @@ import {
   fetchAssets,
   reorganizeAssets,
 } from "./lib/assetIPC";
+
+/**
+ * The batch fields this store reads. Structurally compatible with the shared
+ * `VaultChangeBatchView`; declared here because features may not import
+ * `shared/` (basalt/no-upward-layer-imports).
+ */
+export interface AssetsChangeBatch {
+  truncated: boolean;
+  needsAssetsRefresh: boolean;
+}
 
 interface AssetsStore {
   assets: AssetInfo[];
@@ -24,7 +35,14 @@ interface AssetsStore {
   setAssets: (a: AssetInfo[]) => void;
   setAuditReport: (r: AuditReport | null) => void;
   setLoading: (v: boolean) => void;
+  /** Re-derive the asset rows when a change batch says attachments moved. */
+  applyVaultChanges: (batch: AssetsChangeBatch) => void;
+  reset: () => void;
 }
+
+const assetsRefreshScheduler = new RunOnceScheduler(() => {
+  void refreshAssets();
+}, 200);
 
 export const useAssetsStore = create<AssetsStore>()((set) => ({
   assets: [],
@@ -42,6 +60,22 @@ export const useAssetsStore = create<AssetsStore>()((set) => ({
   setAssets: (assets) => set({ assets }),
   setAuditReport: (auditReport) => set({ auditReport }),
   setLoading: (loading) => set({ loading }),
+
+  applyVaultChanges: (batch) => {
+    // Filters and search stay exactly where the user left them; only the
+    // authoritative rows are re-read.
+    if (batch.truncated || batch.needsAssetsRefresh) {
+      assetsRefreshScheduler.schedule();
+    }
+  },
+
+  reset: () => {
+    assetsRefreshScheduler.cancel();
+    storeEpoch += 1;
+    refreshInFlight = null;
+    refreshPending = false;
+    set({ assets: [], auditReport: null, loading: false });
+  },
 }));
 
 /**
@@ -113,45 +147,77 @@ export function filterAssets(
 
 /**
  * Load assets and audit report from the Rust backend.
- * Call from the AssetsBrowser component on mount / refresh.
+ *
+ * Module-level so the change-batch debounce and the AssetsBrowser share one
+ * coalesced request: a watcher burst produces one read, not one per caller.
  */
-export function useAssetsActions() {
-  const { setAssets, setAuditReport, setLoading } = useAssetsStore.getState();
+let refreshInFlight: Promise<void> | null = null;
+let refreshPending = false;
+/** Bumped by `reset`; a read from the previous vault is discarded. */
+let storeEpoch = 0;
 
-  const refresh = useCallback(async () => {
+export async function refreshAssets(): Promise<void> {
+  if (refreshInFlight) {
+    refreshPending = true;
+    return refreshInFlight;
+  }
+
+  const epoch = storeEpoch;
+  const run = async () => {
+    const { setAssets, setAuditReport, setLoading } = useAssetsStore.getState();
     setLoading(true);
     try {
-      const [assets, audit] = await Promise.all([
-        fetchAssets(),
-        fetchAssetAudit(),
-      ]);
-      setAssets(assets);
-      setAuditReport(audit);
+      do {
+        refreshPending = false;
+        const [assets, audit] = await Promise.all([
+          fetchAssets(),
+          fetchAssetAudit(),
+        ]);
+        if (epoch !== storeEpoch) return;
+        setAssets(assets);
+        setAuditReport(audit);
+      } while (refreshPending && epoch === storeEpoch);
     } catch (err) {
       console.error("[assets] refresh failed:", err);
     } finally {
-      setLoading(false);
+      if (epoch === storeEpoch) setLoading(false);
     }
-  }, [setAssets, setAuditReport, setLoading]);
+  };
+
+  const request = run();
+  refreshInFlight = request;
+  try {
+    await request;
+  } finally {
+    if (refreshInFlight === request) refreshInFlight = null;
+  }
+}
+
+/**
+ * Actions for the AssetsBrowser. The read itself lives in `refreshAssets` so
+ * non-React callers (change batches, the focus pull) use the same path.
+ */
+export function useAssetsActions() {
+  const refresh = useCallback(() => refreshAssets(), []);
 
   const runCleanup = useCallback(async () => {
     try {
       await cleanupAssets();
       // Refresh after cleanup to update the list.
-      await refresh();
+      await refreshAssets();
     } catch (err) {
       console.error("[assets] cleanup failed:", err);
     }
-  }, [refresh]);
+  }, []);
 
   const runReorganize = useCallback(async () => {
     try {
       await reorganizeAssets();
       // Refresh after reorganize to update paths + embeds.
-      await refresh();
+      await refreshAssets();
     } catch (err) {
       console.error("[assets] reorganize failed:", err);
     }
-  }, [refresh]);
+  }, []);
   return { refresh, runCleanup, runReorganize };
 }
