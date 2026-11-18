@@ -102,7 +102,7 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     void (async () => {
       const maintenance = await Promise.allSettled([
         invoke("flush_recovery_snapshots"),
-        invoke("purge_expired_versions", { maxAgeSecs: null }),
+        invoke("purge_expired_versions"),
       ]);
       maintenance.forEach((outcome, index) => {
         if (outcome.status === "rejected") {
@@ -130,11 +130,16 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     };
   }, [open, listsNonce]);
 
+  const versionsEpoch = useRef(0);
   const loadVersions = useCallback(
     async (path: string): Promise<RecoveryVersion[]> => {
+      const epoch = ++versionsEpoch.current;
       const list = await invoke<RecoveryVersion[]>("list_recovery_versions", {
         path,
       });
+      // A slower request for a previously selected file loses to the file the
+      // user has since chosen.
+      if (epoch !== versionsEpoch.current) return list;
       setVersions(list);
       setSelectedTimestamp(list[0]?.timestamp ?? null);
       return list;

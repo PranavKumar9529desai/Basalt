@@ -97,7 +97,9 @@ export function FileRecoveryModal({
   }, [preview]);
 
   const restoreDisabled =
-    preview.status !== "ready" || isRestoring || !selectedTimestamp;
+    (preview.status !== "ready" && preview.status !== "empty") ||
+    isRestoring ||
+    !selectedTimestamp;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -190,24 +192,24 @@ export function FileRecoveryModal({
 
         <div className="flex min-h-0 flex-1">
           <aside className="flex w-[280px] shrink-0 flex-col border-r border-[var(--sat-layout-border)]">
+            {filesStatus === "error" && (
+              <div className="space-y-2 border-b border-[var(--sat-layout-border)] p-2">
+                <p className="sat-type-compact text-destructive">{filesError}</p>
+                <Button variant="outline" size="sm" onClick={retryLists}>
+                  Try again
+                </Button>
+              </div>
+            )}
+            {filesStatus === "loading" && (
+              <div className="flex items-center gap-2 border-b border-[var(--sat-layout-border)] p-2 text-[var(--sat-text-muted)]">
+                <Spinner size="sm" label="Loading files" />
+                <span className="sat-type-compact">Loading files…</span>
+              </div>
+            )}
             {pickerOpen && (
               <div className="max-h-[220px] shrink-0 border-b border-[var(--sat-layout-border)]">
                 <ScrollArea className="h-full max-h-[220px]">
                   <div ref={fileListRef} className="p-1">
-                    {filesStatus === "error" && (
-                      <div className="space-y-2 p-2">
-                        <p className="sat-type-compact text-destructive">
-                          {filesError}
-                        </p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={retryLists}
-                        >
-                          Try again
-                        </Button>
-                      </div>
-                    )}
                     {filesStatus !== "error" &&
                       filteredFiles.map((path, index) => (
                         <Button
@@ -253,12 +255,6 @@ export function FileRecoveryModal({
                           )}
                         </Button>
                       ))}
-                    {filesStatus === "loading" && (
-                      <div className="flex items-center gap-2 p-2 text-[var(--sat-text-muted)]">
-                        <Spinner size="sm" label="Loading files" />
-                        <span className="sat-type-compact">Loading files…</span>
-                      </div>
-                    )}
                     {filesStatus === "ready" && filteredFiles.length === 0 && (
                       <p className="p-2 sat-type-compact text-[var(--sat-text-muted)]">
                         No files with versions.

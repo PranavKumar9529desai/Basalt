@@ -1272,14 +1272,10 @@ pub fn h_restore_recovery_version<'a>(
 
 pub fn h_purge_expired_versions<'a>(
     st: State<'a, crate::AppState>,
-    payload: Value,
+    _payload: Value,
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
-        let max_age_secs = payload
-            .get("maxAgeSecs")
-            .or_else(|| payload.get("max_age_secs"))
-            .and_then(|v| v.as_u64());
-        let res = purge_expired_versions(max_age_secs, &st)?;
+        let res = purge_expired_versions(&st)?;
         Ok(serde_json::to_value(res)?)
     })
 }

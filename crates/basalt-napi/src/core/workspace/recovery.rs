@@ -72,6 +72,37 @@ struct RecoveryRecord {
     timestamp: u64,
     content: String,
     reason: String,
+    /// Content length, stored at write time so listings decode a header only.
+    /// Rows written before this field existed deserialize to 0.
+    #[serde(default)]
+    size_bytes: usize,
+}
+
+/// Everything the timeline needs; serde skips the `content` value without
+/// allocating it. Rows predating the stored size fall back to a full decode.
+#[derive(Deserialize)]
+struct RecoveryHeader {
+    path: String,
+    timestamp: u64,
+    reason: String,
+    #[serde(default)]
+    size_bytes: usize,
+}
+
+fn header_version(header: RecoveryHeader, db_value: &[u8]) -> RecoveryVersion {
+    let size_bytes = if header.size_bytes == 0 {
+        serde_json::from_slice::<RecoveryRecord>(db_value)
+            .map(|record| record.content.len())
+            .unwrap_or(0)
+    } else {
+        header.size_bytes
+    };
+    RecoveryVersion {
+        path: header.path,
+        timestamp: header.timestamp,
+        size_bytes,
+        reason: header.reason,
+    }
 }
 
 fn is_timeline_reason(reason: &str) -> bool {
@@ -119,6 +150,7 @@ impl WorkspaceDb {
                 timestamp: written,
                 content: content.to_string(),
                 reason: reason.to_string(),
+                size_bytes: content.len(),
             };
             let encoded = serde_json::to_vec(&record)?;
             table
@@ -131,16 +163,50 @@ impl WorkspaceDb {
         Ok(written)
     }
 
-    /// Capture the content of notes removed by a delete, newest first.
+    /// Capture the content of notes removed by a delete, in one transaction:
+    /// a folder delete must not pay a durable commit per note.
     pub fn record_deleted_files(&self, files: &[(String, String)]) -> Result<(), WorkspaceDbError> {
         if files.is_empty() {
             return Ok(());
         }
         let base_timestamp = crate::commands::recovery::now_ms();
-        for (path, content) in files {
-            self.record_recovery_version(path, content, REASON_DELETED, base_timestamp)?;
+        let write_txn = self
+            .db
+            .begin_write()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        {
+            let mut table = write_txn
+                .open_table(FILE_RECOVERY_TABLE)
+                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+            for (path, content) in files {
+                let mut timestamp = base_timestamp;
+                let record = RecoveryRecord {
+                    path: path.clone(),
+                    timestamp: 0,
+                    content: content.clone(),
+                    reason: REASON_DELETED.to_string(),
+                    size_bytes: content.len(),
+                };
+                let encoded = serde_json::to_vec(&record)?;
+                loop {
+                    let key = version_key(path, timestamp);
+                    if table
+                        .get(key.as_str())
+                        .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+                        .is_none()
+                    {
+                        table
+                            .insert(key.as_str(), encoded.as_slice())
+                            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+                        break;
+                    }
+                    timestamp += 1;
+                }
+            }
         }
-        Ok(())
+        write_txn
+            .commit()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))
     }
 
     /// Every timeline version for one note, newest first.
@@ -166,14 +232,9 @@ impl WorkspaceDb {
             if !key.value().starts_with(&prefix) {
                 break;
             }
-            if let Ok(record) = serde_json::from_slice::<RecoveryRecord>(value.value()) {
-                if is_timeline_reason(&record.reason) {
-                    list.push(RecoveryVersion {
-                        path: record.path,
-                        timestamp: record.timestamp,
-                        size_bytes: record.content.len(),
-                        reason: record.reason,
-                    });
+            if let Ok(header) = serde_json::from_slice::<RecoveryHeader>(value.value()) {
+                if is_timeline_reason(&header.reason) {
+                    list.push(header_version(header, value.value()));
                 }
             }
         }
@@ -194,25 +255,19 @@ impl WorkspaceDb {
             .open_table(FILE_RECOVERY_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         let prefix = format!("{path}:");
-        let mut range = table
-            .range(prefix.as_str()..)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         let mut latest = None;
-        while let Some(entry) = range.next_back() {
+        for entry in table
+            .range(prefix.as_str()..)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
+        {
             let (key, value) =
                 entry.map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
             if !key.value().starts_with(&prefix) {
-                continue;
+                break;
             }
-            if let Ok(record) = serde_json::from_slice::<RecoveryRecord>(value.value()) {
-                if is_timeline_reason(&record.reason) {
-                    latest = Some(RecoveryVersion {
-                        path: record.path,
-                        timestamp: record.timestamp,
-                        size_bytes: record.content.len(),
-                        reason: record.reason,
-                    });
-                    break;
+            if let Ok(header) = serde_json::from_slice::<RecoveryHeader>(value.value()) {
+                if is_timeline_reason(&header.reason) {
+                    latest = Some(header_version(header, value.value()));
                 }
             }
         }
@@ -257,9 +312,9 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
         {
             let (_, value) = entry.map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-            if let Ok(record) = serde_json::from_slice::<RecoveryRecord>(value.value()) {
-                if is_timeline_reason(&record.reason) {
-                    paths.insert(record.path);
+            if let Ok(header) = serde_json::from_slice::<RecoveryHeader>(value.value()) {
+                if is_timeline_reason(&header.reason) {
+                    paths.insert(header.path);
                 }
             }
         }
@@ -412,6 +467,29 @@ mod tests {
         assert_eq!(a.len(), 1);
         assert_eq!(b.len(), 1);
         assert_eq!(a[0].reason, REASON_DELETED);
+    }
+
+    #[test]
+    fn legacy_rows_without_a_stored_size_still_report_content_length() {
+        let (_dir, db) = open();
+        let legacy = serde_json::to_vec(&serde_json::json!({
+            "path": "a.md",
+            "timestamp": 1_000,
+            "content": "12345",
+            "reason": "edited"
+        }))
+        .unwrap();
+        let write_txn = db.db.begin_write().unwrap();
+        {
+            let mut table = write_txn.open_table(FILE_RECOVERY_TABLE).unwrap();
+            table.insert("a.md:1000", legacy.as_slice()).unwrap();
+        }
+        write_txn.commit().unwrap();
+
+        let list = db.list_recovery_versions("a.md").unwrap();
+        assert_eq!(list[0].size_bytes, 5);
+        let latest = db.latest_recovery_version("a.md").unwrap().unwrap();
+        assert_eq!(latest.size_bytes, 5);
     }
 
     #[test]

@@ -58,12 +58,9 @@ pub fn get_recovery_version(
         .map_err(|error| AppError::Other(error.to_string()))
 }
 
-pub fn purge_expired_versions(
-    max_age_secs: Option<u64>,
-    state: &AppState,
-) -> AppResult<usize> {
+pub fn purge_expired_versions(state: &AppState) -> AppResult<usize> {
     let db = workspace_db(state)?;
-    db.purge_expired_versions(max_age_secs.unwrap_or(RECOVERY_KEEP_SECS))
+    db.purge_expired_versions(RECOVERY_KEEP_SECS)
         .map_err(|error| AppError::Other(error.to_string()))
 }
 
@@ -83,10 +80,15 @@ pub fn capture_recovery_version(
         .latest_recovery_version(path)
         .map_err(|error| AppError::Other(error.to_string()))?
     {
-        let latest_content = db
-            .get_recovery_version(path, latest.timestamp)
-            .map_err(|error| AppError::Other(error.to_string()))?;
-        if latest_content.as_deref() == Some(content) {
+        // Different sizes cannot be identical content; only equal sizes pay
+        // for the full body read on the save path.
+        let content_differs = latest.size_bytes != content.len() || {
+            let latest_content = db
+                .get_recovery_version(path, latest.timestamp)
+                .map_err(|error| AppError::Other(error.to_string()))?;
+            latest_content.as_deref() != Some(content)
+        };
+        if !content_differs {
             state.recovery_pending.write().remove(path);
             return Ok(None);
         }
@@ -100,13 +102,6 @@ pub fn capture_recovery_version(
         .map_err(|error| AppError::Other(error.to_string()))?;
     state.recovery_pending.write().remove(path);
     Ok(Some(timestamp))
-}
-
-/// Write-path hook: a recovery failure never fails the note save.
-pub fn capture_edited_version(state: &AppState, path: &str, content: &str) {
-    if let Err(error) = capture_recovery_version(state, path, content, REASON_EDITED) {
-        eprintln!("[recovery] failed to capture {path}: {error}");
-    }
 }
 
 /// Record whatever the notes edited inside the throttle window look like now.
@@ -208,7 +203,17 @@ fn word_segments(
     (old_segments, new_segments)
 }
 
+/// Above this size a line diff can take longer than a click should wait; the
+/// renderer gets an empty (truncated) result instead of a frozen dialog.
+const DIFF_INPUT_LIMIT: usize = 256 * 1024;
+
 fn build_diff(older: &str, newer: &str) -> RecoveryDiff {
+    if older.len() > DIFF_INPUT_LIMIT || newer.len() > DIFF_INPUT_LIMIT {
+        return RecoveryDiff {
+            lines: Vec::new(),
+            truncated: true,
+        };
+    }
     let diff = TextDiff::from_lines(older, newer);
     let changes: Vec<_> = diff.iter_all_changes().collect();
     let mut lines = Vec::new();
@@ -427,6 +432,14 @@ mod tests {
             "extra"
         );
         assert!(!diff.truncated);
+    }
+
+    #[test]
+    fn diff_refuses_oversized_inputs_instead_of_freezing() {
+        let huge = "x\n".repeat(DIFF_INPUT_LIMIT);
+        let diff = build_diff(&huge, &huge);
+        assert!(diff.truncated);
+        assert!(diff.lines.is_empty());
     }
 
     #[test]

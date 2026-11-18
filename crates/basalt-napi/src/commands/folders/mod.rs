@@ -153,16 +153,6 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
             }
         }
     }
-    if !deleted_notes.is_empty() {
-        if let Some(db) = state.current_workspace_db() {
-            db.record_deleted_files(&deleted_notes)
-                .map_err(|error| AppError::Other(error.to_string()))?;
-        }
-        let mut pending = state.recovery_pending.write();
-        for (path, _) in &deleted_notes {
-            pending.remove(path);
-        }
-    }
     if !self_write_paths.is_empty() {
         register_self_writes(state, &self_write_paths);
     }
@@ -184,6 +174,21 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
                     )));
                 }
             }
+        }
+    }
+
+    // Record only after the files are actually gone: a recovery-store failure
+    // costs history, but a failed delete with a recorded "deleted" row would
+    // lie about what happened. The contents were read before the removals.
+    if !deleted_notes.is_empty() {
+        if let Some(db) = state.current_workspace_db() {
+            if let Err(error) = db.record_deleted_files(&deleted_notes) {
+                eprintln!("[recovery] failed to record deletions: {error}");
+            }
+        }
+        let mut pending = state.recovery_pending.write();
+        for (path, _) in &deleted_notes {
+            pending.remove(path);
         }
     }
 
