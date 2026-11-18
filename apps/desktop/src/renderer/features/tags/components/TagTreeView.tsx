@@ -10,11 +10,6 @@ import { useRef } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 import { Input } from "@workspace/ui/components/ui/input";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import type { TagNode, TagTreeSortOrder } from "../lib/tagTree";
 import type { TagRecord } from "../types";
@@ -359,28 +354,17 @@ export function TagTreeView({
                     )}
                   </span>
 
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span
-                          className={cn(
-                            "ml-0.5 min-w-0 flex-1 truncate sat-type-body",
-                            collapsible && !pinned
-                              ? "text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]"
-                              : "text-[var(--sat-text-primary)]",
-                          )}
-                          style={{ color }}
-                        >
-                          {pinned ? node.full : node.leaf}
-                        </span>
-                      }
-                    />
-                    <TooltipContent side="bottom">
-                      {isNamespace
-                        ? `${node.count} notes in #${node.full} and its subtags`
-                        : `${node.count} ${node.count === 1 ? "note" : "notes"} tagged #${node.full}`}
-                    </TooltipContent>
-                  </Tooltip>
+                  <span
+                    className={cn(
+                      "ml-0.5 min-w-0 flex-1 truncate sat-type-body",
+                      collapsible && !pinned
+                        ? "text-[var(--sat-text-secondary)] group-hover:text-[var(--sat-text-primary)]"
+                        : "text-[var(--sat-text-primary)]",
+                    )}
+                    style={{ color }}
+                  >
+                    {pinned ? node.full : node.leaf}
+                  </span>
 
                   {collapsible && (
                     <Button

@@ -68,7 +68,7 @@ export const Route = createRootRoute({
   component: () => (
     <KeybindingProvider>
       <KeybindingListener />
-      <TooltipProvider>
+      <TooltipProvider delay={500}>
         <div className="flex flex-col h-screen bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] overflow-hidden">
           {/* Main workspace area — fills all space */}
           <div className="flex flex-1 min-h-0">

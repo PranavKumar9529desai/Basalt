@@ -350,6 +350,15 @@ describe("TagsView", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders tag rows without a hover tooltip", async () => {
+    tagsState.counts = [tag("ideas", 3)];
+    render(<TagsView />);
+
+    const name = await screen.findByText("ideas");
+    expect(name.closest('[data-slot="tooltip-trigger"]')).toBeNull();
+    expect(name.closest("[title]")).toBeNull();
+  });
+
   it("folds and expands the pinned shelf", async () => {
     tagsState.records = {
       "dsa/array": { key: "dsa/array", pinned: true },
