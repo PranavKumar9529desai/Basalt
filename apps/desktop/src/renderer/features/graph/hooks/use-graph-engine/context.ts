@@ -69,6 +69,7 @@ export interface GraphEngine {
   refreshDisplay: () => void;
   rebuild: () => void;
   startProgression: () => void;
+  startRadialProgression: () => void;
   stopProgression: () => void;
   centerOn: (full: number) => void;
   refit: () => void;

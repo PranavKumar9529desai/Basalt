@@ -354,6 +354,12 @@
     "icon": "IconWand"
   },
   {
+    "id": "graph:animate:radial",
+    "name": "Start graph radial ripple",
+    "category": "View",
+    "icon": "IconCircleDot"
+  },
+  {
     "id": "editor:toggle-view-mode",
     "name": "Toggle Reading View",
     "category": "Editor",

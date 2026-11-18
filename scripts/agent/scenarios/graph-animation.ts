@@ -54,6 +54,11 @@ mkdirSync(out, { recursive: true });
 const vault = arg("vault") || process.env.BASALT_VAULT_1K;
 if (!vault) throw new Error("graph-animation requires --vault <path>");
 
+const mode = (arg("mode") || "time").toLowerCase();
+if (mode !== "time" && mode !== "radial") {
+  throw new Error("graph-animation --mode must be time or radial");
+}
+
 const switched = await retryingCall<{ path: string; switched: boolean }>(
   api,
   "vault_switch",
@@ -129,7 +134,7 @@ check("before screenshot", startedShot.bytes > 10_000, `${startedShot.bytes} B`)
 // `frame_probe`'s press action runs the command without opening a palette.
 await retryingCall(api, "frame_probe", {
   surface: "app",
-  action: "press:graph:animate",
+  action: mode === "radial" ? "press:graph:animate:radial" : "press:graph:animate",
   ms: 120,
 });
 const first = await retryingCall<GraphState>(api, "graph_state", {
@@ -148,11 +153,51 @@ check(
   (first.progression?.total ?? 0) > 500,
   JSON.stringify(first.progression),
 );
+check(
+  "progression mode matches the request",
+  first.progression?.mode === mode,
+  JSON.stringify(first.progression),
+);
 
 const samples = [first];
 for (const wait of [250, 500, 1000]) {
   await delay(wait);
   samples.push(await retryingCall<GraphState>(api, "graph_state", { paths }));
+}
+
+if (mode === "radial") {
+  const seed = first.progression?.seed;
+  check(
+    "radial seed reported",
+    !!seed && seed.every(Number.isFinite),
+    JSON.stringify(first.progression),
+  );
+  let lastRadius = -1;
+  for (let index = 0; index < samples.length; index++) {
+    const progress = samples[index].progression;
+    const radius = progress?.radius ?? -1;
+    check(
+      `radial sample ${index}: wavefront advances monotonically`,
+      radius >= lastRadius,
+      `radius ${radius} after ${lastRadius}`,
+    );
+    lastRadius = radius;
+    if (!seed) continue;
+    let outside = 0;
+    for (const node of samples[index].sample ?? []) {
+      if (node.alpha > 0) {
+        const d = Math.hypot(node.x - seed[0], node.y - seed[1]);
+        // alpha > 0 implies the front has reached this node: the cursor only
+        // consumes notes at or inside the current radius.
+        if (d > (progress?.radius ?? 0) + 1e-6) outside++;
+      }
+    }
+    check(
+      `radial sample ${index}: nothing visible beyond the front`,
+      outside === 0,
+      `${outside} visible nodes sit outside radius ${radius}`,
+    );
+  }
 }
 
 await delay(8_000);

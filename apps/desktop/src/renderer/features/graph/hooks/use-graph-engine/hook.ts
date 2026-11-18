@@ -87,6 +87,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   }, []);
   const rebuild = useCallback(() => ctx.rebuildRef.current?.(), []);
   const startProgression = useCallback(() => startTimelapse(ctx), []);
+  const startRadialProgression = useCallback(
+    () => startTimelapse(ctx, "radial"),
+    [],
+  );
   const stopProgression = useCallback(() => {
     stopTimelapse(ctx);
     ctx.rebuildRef.current();
@@ -153,6 +157,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     refreshDisplay,
     rebuild,
     startProgression,
+    startRadialProgression,
     stopProgression,
     centerOn,
     refit,

@@ -7,7 +7,7 @@
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef } from "react";
-import { IconRotate, IconSettings, IconWand } from "@tabler/icons-react";
+import { IconCircleDot, IconRotate, IconSettings, IconWand } from "@tabler/icons-react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { commandService } from "@workspace/commands";
@@ -68,6 +68,7 @@ export function Graph({ tab }: ViewProps) {
     refreshDisplay,
     rebuild,
     startProgression,
+    startRadialProgression,
     stopProgression,
     centerOn,
     refit,
@@ -130,8 +131,15 @@ export function Graph({ tab }: ViewProps) {
       "graph:animate",
       () => startProgression(),
     );
-    return () => registration.dispose();
-  }, [startProgression]);
+    const radial = commandService.registerCommand(
+      "graph:animate:radial",
+      () => startRadialProgression(),
+    );
+    return () => {
+      registration.dispose();
+      radial.dispose();
+    };
+  }, [startProgression, startRadialProgression]);
 
   const rebuildScheduler = useMemo(
     () => new RunOnceScheduler(() => rebuild(), 120),
@@ -258,6 +266,16 @@ export function Graph({ tab }: ViewProps) {
             aria-label="Start timelapse animation"
           >
             <IconWand className="size-4" />
+          </Button>
+        )}
+        {!local && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={startRadialProgression}
+            aria-label="Start radial ripple animation"
+          >
+            <IconCircleDot className="size-4" />
           </Button>
         )}
         <Button

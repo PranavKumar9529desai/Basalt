@@ -77,9 +77,11 @@ injected stylesheet rule, captures, and clears it again.
 `scenarios/graph-parity-shot.ts` opens the dev-only frozen graph page in a
 separate target, captures two WebGL runs, writes `baseline.png`, and reports the
 pixel/SSIM diff (`diff.json`).
-`scenarios/graph-animation.ts` plays `graph:animate` on a 1k vault and asserts the
-camera stays fixed, sampled nodes keep their screen positions, and the reveal
-advances; it writes before/mid screenshots.
+`scenarios/graph-animation.ts` plays `graph:animate` (or `graph:animate:radial`
+with `--mode radial`) on a 1k vault and asserts the camera stays fixed, sampled
+nodes keep their screen positions, and the reveal advances; radial mode also
+asserts the wavefront is monotone with nothing visible beyond the front. It
+writes before/mid screenshots.
 
 
 ## Tools

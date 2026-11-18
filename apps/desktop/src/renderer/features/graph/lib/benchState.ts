@@ -19,9 +19,15 @@ export interface GraphSample {
 }
 
 export interface GraphProgression {
+  mode: "time" | "radial";
   total: number;
   revealed: number;
   p: number;
+  /** Radial only: current and final wavefront radius (world units). */
+  radius?: number;
+  maxRadius?: number;
+  /** Radial only: wavefront origin in world coordinates. */
+  seed?: [number, number];
   running: boolean;
 }
 
