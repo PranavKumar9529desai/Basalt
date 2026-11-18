@@ -16,6 +16,7 @@ export interface TabsBarProps {
   tabs: TabItemData[];
   onSelectTab?: (tabId: string) => void;
   onCloseTab?: (tabId: string) => void;
+  onPinToggle?: (tabId: string) => void;
   onTabContextMenu?: (tabId: string, event: MouseEvent<HTMLDivElement>) => void;
   /** Pane id stamped on every pill (`data-tab-pane-id`) for pointer drag hit-testing. */
   dataPaneId?: string;
@@ -49,6 +50,7 @@ interface TabItemCellProps {
   setTabRef: (id: string, el: HTMLDivElement | null) => void;
   onSelect?: (tabId: string) => void;
   onClose?: (tabId: string) => void;
+  onPinToggle?: (tabId: string) => void;
   onContextMenu?: (tabId: string, event: MouseEvent<HTMLDivElement>) => void;
   dataPaneId?: string;
   onPointerDown?: (tabId: string, event: PointerEvent<HTMLElement>) => void;
@@ -65,6 +67,7 @@ const TabItemCell = memo(function TabItemCell({
   setTabRef,
   onSelect,
   onClose,
+  onPinToggle,
   onContextMenu,
   dataPaneId,
   onPointerDown,
@@ -86,6 +89,7 @@ const TabItemCell = memo(function TabItemCell({
       elementRef={elementRef}
       onSelect={onSelect}
       onClose={onClose}
+      onPinToggle={onPinToggle}
       onContextMenu={onContextMenu}
       dataPaneId={dataPaneId}
       onPointerDown={onPointerDown}
@@ -103,6 +107,7 @@ export function TabsBar({
   tabs,
   onSelectTab,
   onCloseTab,
+  onPinToggle,
   onTabContextMenu,
   dataPaneId,
   onTabPointerDown,
@@ -214,6 +219,7 @@ export function TabsBar({
                   setTabRef={setTabRef}
                   onSelect={onSelectTab}
                   onClose={onCloseTab}
+                  onPinToggle={onPinToggle}
                   onContextMenu={onTabContextMenu}
                   dataPaneId={dataPaneId}
                   onPointerDown={onTabPointerDown}

@@ -178,6 +178,64 @@ describe("tabs persistence", () => {
     expect(store.getState().tabs["tab:dirty.md"]?.path).toBe("dirty.md");
   });
 
+  it("clears forced view-tab pins when migrating a pre-v3 snapshot", () => {
+    const snapshot = {
+      version: 2,
+      activePaneId: "pane-1",
+      root: {
+        id: "pane-1",
+        type: "leaf",
+        tabGroup: {
+          id: "group-1",
+          tabIds: ["tab:graph"],
+          activeTabId: "tab:graph",
+        },
+      },
+      tabs: [
+        {
+          id: "tab:graph",
+          path: "view://graph",
+          title: "Graph",
+          viewType: "graph",
+          isPinned: true,
+          isDirty: false,
+          createdAt: 0,
+        },
+      ],
+    } as never;
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    expect(store.getState().tabs["tab:graph"]?.isPinned).toBe(false);
+  });
+
+  it("keeps an explicit view-tab pin in a v3 snapshot", () => {
+    const snapshot = {
+      version: 3,
+      activePaneId: "pane-1",
+      root: {
+        id: "pane-1",
+        type: "leaf",
+        tabGroup: {
+          id: "group-1",
+          tabIds: ["tab:graph"],
+          activeTabId: "tab:graph",
+        },
+      },
+      tabs: [
+        {
+          id: "tab:graph",
+          path: "view://graph",
+          title: "Graph",
+          viewType: "graph",
+          isPinned: true,
+          isDirty: false,
+          createdAt: 0,
+        },
+      ],
+    } as never;
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    expect(store.getState().tabs["tab:graph"]?.isPinned).toBe(true);
+  });
+
   it("ignores snapshots with an unknown version (no-op hydrate)", () => {
     const a = store.getState().openTab({ path: "a.md" });
     const before = activeGroup(store)?.tabIds;

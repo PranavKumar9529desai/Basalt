@@ -15,6 +15,18 @@ function tabData(overrides: Partial<TabItemData> = {}): TabItemData {
 describe("TabItem", () => {
   afterEach(cleanup);
 
+  it("unpins from the pinned status glyph", () => {
+    const onPinToggle = vi.fn();
+    render(
+      <TabItem
+        tab={tabData({ isPinned: true })}
+        onPinToggle={onPinToggle}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Unpin tab"));
+    expect(onPinToggle).toHaveBeenCalledWith("t1");
+  });
+
   it("closes on middle-click", () => {
     const onClose = vi.fn();
     render(<TabItem tab={tabData()} onClose={onClose} />);

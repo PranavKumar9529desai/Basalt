@@ -74,6 +74,7 @@ export function TabsBar({
     }),
   );
   const toggleStackedTabs = useTabsStore((s) => s.toggleStackedTabs);
+  const togglePinTab = useTabsStore((s) => s.togglePinTab);
   const onToggleStacked = useCallback(() => {
     toggleStackedTabs(paneId);
   }, [toggleStackedTabs, paneId]);
@@ -167,6 +168,7 @@ export function TabsBar({
         tabs={tabsBarTabs}
         onSelectTab={onSelect}
         onCloseTab={onClose}
+        onPinToggle={togglePinTab}
         onTabContextMenu={onTabContextMenu}
         onTabDragStart={onTabDragStart}
         onTabDragOver={onTabDragOver}

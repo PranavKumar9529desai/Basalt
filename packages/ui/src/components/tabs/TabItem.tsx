@@ -23,6 +23,8 @@ export interface TabItemProps {
   elementRef?: (el: HTMLDivElement | null) => void;
   onSelect?: (tabId: string) => void;
   onClose?: (tabId: string) => void;
+  /** Clicking the pinned status glyph unpins, as in Obsidian. */
+  onPinToggle?: (tabId: string) => void;
   onContextMenu?: (tabId: string, event: MouseEvent<HTMLDivElement>) => void;
   /** Which pane this pill belongs to, for pointer-drag hit-testing. */
   dataPaneId?: string;
@@ -41,6 +43,7 @@ export const TabItem = memo(function TabItem({
   elementRef,
   onSelect,
   onClose,
+  onPinToggle,
   onContextMenu,
   dataPaneId,
   onPointerDown,
@@ -134,12 +137,22 @@ export const TabItem = memo(function TabItem({
                 {tab.title}
               </span>
               {tab.isPinned ? (
-                <IconPin
-                  size={11}
-                  stroke={2.5}
-                  aria-hidden="true"
-                  className="shrink-0 text-[var(--sat-accent-primary)]"
-                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  draggable={false}
+                  aria-label="Unpin tab"
+                  className="h-4 w-4 min-w-4 shrink-0 rounded-sm p-0 text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onPinToggle?.(tab.id);
+                  }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onMouseDown={(event) => event.stopPropagation()}
+                >
+                  <IconPin size={11} stroke={2.5} aria-hidden="true" />
+                </Button>
               ) : null}
               {tab.isDirty ? (
                 <span

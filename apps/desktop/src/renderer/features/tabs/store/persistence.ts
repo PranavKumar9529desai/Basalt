@@ -76,7 +76,7 @@ function withEmptyLeaves(
 }
 
 /** Serialized tabs are normalized once, for every snapshot version. */
-function hydrateTab(tab: SerializedTab): TabModel {
+function hydrateTab(tab: SerializedTab, clearViewPins: boolean): TabModel {
   const viewType = restoredViewType(tab.path, tab.viewType ?? "markdown");
   const viewMode =
     tab.viewMode === "reading" ? ("reading" as const) : ("edit" as const);
@@ -109,7 +109,12 @@ function hydrateTab(tab: SerializedTab): TabModel {
     title: tab.title,
     viewType,
     viewMode,
-    isPinned: tab.isPinned === true,
+    // v1/v2 openView force-pinned every view tab; drop that policy on
+    // migration so restored graph/view tabs start unpinned (Obsidian default).
+    isPinned:
+      clearViewPins && tab.path.startsWith("view://")
+        ? false
+        : tab.isPinned === true,
     // Dirty state lives in the working-copy registry (ADR-090), not the
     // workspace snapshot; the controller replants it after hydration.
     isDirty: false,
@@ -208,7 +213,10 @@ export const createPersistenceSlice: StateCreator<
           )
         : snapshot.tabs;
     const tabs = Object.fromEntries(
-      sourceTabs.map((tab) => [tab.id, hydrateTab(tab)]),
+      sourceTabs.map((tab) => [
+        tab.id,
+        hydrateTab(tab, snapshot.version !== 3),
+      ]),
     ) as Record<TabId, TabModel>;
 
     if (snapshot.version === 2 || snapshot.version === 3) {
