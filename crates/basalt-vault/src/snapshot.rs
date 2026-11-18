@@ -70,7 +70,6 @@ impl LowerScratch {
     }
 }
 
-
 /// Errors produced while building or encoding a graph snapshot.
 #[derive(Debug, thiserror::Error)]
 pub enum GraphSnapshotError {
@@ -307,11 +306,9 @@ pub fn build_graph_snapshot(
     // and each target list is ordered by arena id, so iterate both in string
     // order: unresolved ghost nodes are appended while this runs, and their
     // order must be stable across processes.
-    let id_key = |id: NodeId| -> &str {
-        vault.arena.get_string(id).map(String::as_str).unwrap_or("")
-    };
-    let mut forward_links: Vec<(NodeId, &[NodeId])> =
-        vault.graph.iter_forward_links().collect();
+    let id_key =
+        |id: NodeId| -> &str { vault.arena.get_string(id).map(String::as_str).unwrap_or("") };
+    let mut forward_links: Vec<(NodeId, &[NodeId])> = vault.graph.iter_forward_links().collect();
     forward_links.sort_by(|a, b| id_key(a.0).cmp(id_key(b.0)));
     for (src_id, targets) in forward_links {
         let Some(&u) = dense.get(&src_id) else {
@@ -555,7 +552,14 @@ fn build_tag_dictionary(
         tag_payload.extend_from_slice(tag.as_bytes());
         tag_offsets.push(tag_payload.len() as u32);
     }
-    (tag_offsets, tag_payload, node_tag_offsets, node_tag_ids, unique_tag_count, total_node_tags)
+    (
+        tag_offsets,
+        tag_payload,
+        node_tag_offsets,
+        node_tag_ids,
+        unique_tag_count,
+        total_node_tags,
+    )
 }
 
 fn build_path_table(nodes: &[GraphNodeMeta], n: usize) -> (Vec<u32>, Vec<u8>) {
@@ -573,7 +577,9 @@ fn build_directed_csr(n: usize, edges: &[u32], is_forward: bool) -> (Vec<u32>, V
     let mut offsets = vec![0u32; n + 1];
     for &[u, v] in edges.as_chunks::<2>().0 {
         let node = if is_forward { u } else { v } as usize;
-        if node < n { offsets[node + 1] += 1; }
+        if node < n {
+            offsets[node + 1] += 1;
+        }
     }
     for i in 0..n {
         offsets[i + 1] += offsets[i];
@@ -595,8 +601,12 @@ fn build_undirected_csr(n: usize, edges: &[u32]) -> (Vec<u32>, Vec<u32>) {
     let mut offsets = vec![0u32; n + 1];
     for &[u, v] in edges.as_chunks::<2>().0 {
         let (u, v) = (u as usize, v as usize);
-        if u < n { offsets[u + 1] += 1; }
-        if v < n { offsets[v + 1] += 1; }
+        if u < n {
+            offsets[u + 1] += 1;
+        }
+        if v < n {
+            offsets[v + 1] += 1;
+        }
     }
     for i in 0..n {
         offsets[i + 1] += offsets[i];
@@ -672,10 +682,18 @@ fn encode_flags_and_clusters(nodes: &[GraphNodeMeta]) -> (Vec<u8>, Vec<u32>) {
     let mut clusters = Vec::with_capacity(nodes.len());
     for node in nodes {
         let mut f = 0u8;
-        if node.is_tag { f |= 1 << 0; }
-        if node.is_folder { f |= 1 << 1; }
-        if node.is_attachment { f |= 1 << 2; }
-        if node.is_unresolved { f |= 1 << 3; }
+        if node.is_tag {
+            f |= 1 << 0;
+        }
+        if node.is_folder {
+            f |= 1 << 1;
+        }
+        if node.is_attachment {
+            f |= 1 << 2;
+        }
+        if node.is_unresolved {
+            f |= 1 << 3;
+        }
         let lk = match node.leaf_kind {
             None => 0u8,
             Some(DocumentKind::Markdown) => 1u8,
@@ -696,8 +714,14 @@ pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, Gra
     let n = snap.node_count as usize;
     let edge_count = (snap.edges.len() / 2) as u32;
 
-    let (tag_offsets, tag_payload, node_tag_offsets, node_tag_ids, unique_tag_count, total_node_tags) =
-        build_tag_dictionary(&snap.nodes);
+    let (
+        tag_offsets,
+        tag_payload,
+        node_tag_offsets,
+        node_tag_ids,
+        unique_tag_count,
+        total_node_tags,
+    ) = build_tag_dictionary(&snap.nodes);
     let (path_offsets, path_payload) = build_path_table(&snap.nodes, n);
     let (adj_offsets, adj_targets) = build_undirected_csr(n, &snap.edges);
     let (fwd_offsets, fwd_targets) = build_directed_csr(n, &snap.edges, true);
@@ -714,50 +738,78 @@ pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, Gra
 
     pad_to_8(&mut buf);
     let offset_clusters = buf.len() as u32;
-    for c in clusters { buf.extend_from_slice(&c.to_le_bytes()); }
+    for c in clusters {
+        buf.extend_from_slice(&c.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_scale_inputs = buf.len() as u32;
-    for s in scale_inputs { buf.extend_from_slice(&s.to_le_bytes()); }
+    for s in scale_inputs {
+        buf.extend_from_slice(&s.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_edges = buf.len() as u32;
-    for e in &snap.edges { buf.extend_from_slice(&e.to_le_bytes()); }
+    for e in &snap.edges {
+        buf.extend_from_slice(&e.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_edge_weights = buf.len() as u32;
-    for w in &snap.edge_weights { buf.extend_from_slice(&w.to_le_bytes()); }
+    for w in &snap.edge_weights {
+        buf.extend_from_slice(&w.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_adj = buf.len() as u32;
-    for o in &adj_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
-    for t in &adj_targets { buf.extend_from_slice(&t.to_le_bytes()); }
+    for o in &adj_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
+    for t in &adj_targets {
+        buf.extend_from_slice(&t.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_fwd = buf.len() as u32;
-    for o in &fwd_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
-    for t in &fwd_targets { buf.extend_from_slice(&t.to_le_bytes()); }
+    for o in &fwd_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
+    for t in &fwd_targets {
+        buf.extend_from_slice(&t.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_bwd = buf.len() as u32;
-    for o in &bwd_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
-    for t in &bwd_targets { buf.extend_from_slice(&t.to_le_bytes()); }
+    for o in &bwd_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
+    for t in &bwd_targets {
+        buf.extend_from_slice(&t.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_node_tags = buf.len() as u32;
-    for o in &node_tag_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
-    for id in &node_tag_ids { buf.extend_from_slice(&id.to_le_bytes()); }
+    for o in &node_tag_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
+    for id in &node_tag_ids {
+        buf.extend_from_slice(&id.to_le_bytes());
+    }
 
     pad_to_8(&mut buf);
     let offset_tag_dict = buf.len() as u32;
-    for o in &tag_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
+    for o in &tag_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
     let tag_payload_len = tag_payload.len() as u32;
     buf.extend_from_slice(&tag_payload_len.to_le_bytes());
     buf.extend_from_slice(&tag_payload);
 
     pad_to_8(&mut buf);
     let offset_paths = buf.len() as u32;
-    for o in &path_offsets { buf.extend_from_slice(&o.to_le_bytes()); }
+    for o in &path_offsets {
+        buf.extend_from_slice(&o.to_le_bytes());
+    }
     let path_payload_len = path_payload.len() as u32;
     buf.extend_from_slice(&path_payload_len.to_le_bytes());
     buf.extend_from_slice(&path_payload);
@@ -1081,7 +1133,11 @@ mod tests {
         // Verify offsets are all 8-byte aligned
         for i in 6..18 {
             let offset = u32::from_le_bytes(bytes[i * 4..(i + 1) * 4].try_into().unwrap()) as usize;
-            assert_eq!(offset % 8, 0, "offset at index {i} must be 8-byte aligned, got {offset}");
+            assert_eq!(
+                offset % 8,
+                0,
+                "offset at index {i} must be 8-byte aligned, got {offset}"
+            );
         }
     }
 

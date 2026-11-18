@@ -5,9 +5,6 @@
  * component `Graph` remains in the feature barrel.
  */
 
-/** Color mode for node/edge tinting — `GraphControls` offers the picker. */
-export type GraphColorMode = "single" | "tag" | "folder" | "cluster";
-
 /** Priority query-based color rule for custom node coloring. */
 export interface GraphColorGroup {
   id: string;
@@ -96,7 +93,6 @@ export interface PersistedGraphState {
   showAttach: boolean;
   hideUnresolved?: boolean;
   showArrows?: boolean;
-  colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
   nodeSizeMult?: number;
   lineSizeMult?: number;
@@ -124,7 +120,6 @@ export interface PersistenceValues {
   showAttach: boolean;
   hideUnresolved?: boolean;
   showArrows?: boolean;
-  colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
   nodeSizeMult?: number;
   lineSizeMult?: number;

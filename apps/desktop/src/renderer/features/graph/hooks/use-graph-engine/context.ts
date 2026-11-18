@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { VaultDataFamily } from "@workspace/views";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
-import type { GraphColorGroup, GraphColorMode } from "../../types";
+import type { GraphColorGroup } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import type { CameraMotion } from "../../lib/cameraMotion";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
@@ -28,7 +28,6 @@ export interface GraphEngineControls {
   activeNotePath: string | null;
   localDepth: number;
   localRoot: string | null;
-  colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
   localForelinks?: boolean;
   localBacklinks?: boolean;

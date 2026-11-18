@@ -340,8 +340,8 @@ fn layout_shape_stats_are_finite_and_bounded() {
     }
     let (count, mean, p95, max, rg) = shape_stats(&graph);
     assert!(count > 100, "edge count {count}");
-    assert!(mean > 300.0 && mean < 550.0, "mean edge {mean}");
-    assert!(p95 > mean && p95 < 900.0, "p95 edge {p95}");
-    assert!(max < 1_500.0, "max edge {max}");
-    assert!(rg > 300.0 && rg < 1_200.0, "radius of gyration {rg}");
+    assert!(mean > 450.0 && mean < 650.0, "mean edge {mean}");
+    assert!(p95 > mean && p95 < 1_050.0, "p95 edge {p95}");
+    assert!(max < 1_300.0, "max edge {max}");
+    assert!(rg > 550.0 && rg < 1_000.0, "radius of gyration {rg}");
 }

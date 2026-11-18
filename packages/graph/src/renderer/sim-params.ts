@@ -56,8 +56,6 @@ export const ALPHA_MIN = 0.001;
  * CPU layout.
  */
 export const STOP_ALPHA = 0.002;
-/** Synchronous pre-simulation ticks before first paint (`graphWorker.ts`). */
-
 /** Collision radius sum in world units (`collision.rs`: 60 per body). */
 export const COLLISION_RADIUS = 120;
 /** Per-body separation gain (`collision.rs`: `overlap / dist * 0.25`). */
