@@ -7,7 +7,7 @@
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef } from "react";
-import { IconCircleDot, IconRotate, IconSettings, IconWand } from "@tabler/icons-react";
+import { IconRotate, IconSettings, IconWand } from "@tabler/icons-react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { commandService } from "@workspace/commands";
@@ -262,20 +262,10 @@ export function Graph({ tab }: ViewProps) {
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={startProgression}
-            aria-label="Start timelapse animation"
-          >
-            <IconWand className="size-4" />
-          </Button>
-        )}
-        {!local && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
             onClick={startRadialProgression}
             aria-label="Start radial ripple animation"
           >
-            <IconCircleDot className="size-4" />
+            <IconWand className="size-4" />
           </Button>
         )}
         <Button
@@ -291,7 +281,7 @@ export function Graph({ tab }: ViewProps) {
           <IconRotate className="size-4" />
         </Button>
       </div>
-      {controlsOpen && <GraphControls onAnimate={startProgression} />}
+      {controlsOpen && <GraphControls onAnimate={startRadialProgression} />}
       <div
         ref={wrapRef}
         style={{
