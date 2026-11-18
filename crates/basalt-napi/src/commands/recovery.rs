@@ -81,12 +81,14 @@ pub fn capture_recovery_version(
 }
 
 /// Record whatever the notes edited inside the throttle window look like now.
+/// Marks stay until their capture commits: a note whose file cannot be read
+/// this time is retried on the next open instead of losing its snapshot.
 pub fn flush_recovery_snapshots(state: &AppState) -> AppResult<usize> {
     let Some(db) = state.current_workspace_db() else {
         return Ok(0);
     };
     let pending = db
-        .drain_pending()
+        .pending_paths()
         .map_err(|error| AppError::Other(error.to_string()))?;
     let mut written = 0;
     for path in pending {
@@ -113,9 +115,19 @@ pub fn restore_recovery_version(
         .get_recovery_version(&path, timestamp)
         .map_err(|error| AppError::Other(error.to_string()))?
         .ok_or_else(|| AppError::Validation("recovery version not found".to_string()))?;
+    // Restoring the content the note already holds would bump mtime and reload
+    // the editor for nothing; the timeline row would be deduped anyway.
+    let abs = resolve_vault_path(&path, state)?;
+    if std::fs::read_to_string(&abs).is_ok_and(|current| current == content) {
+        return Ok(());
+    }
     super::files::write_recovery_version(&path, &content, state)?;
-    db.capture_version(&path, &content, REASON_RESTORED, now_ms(), true)
-        .map_err(|error| AppError::Other(error.to_string()))?;
+    // The write is the restore. A failed history row costs one timeline entry
+    // (the next save captures the content again); it must not tell the user
+    // the restore failed after the file is already back.
+    if let Err(error) = db.capture_version(&path, &content, REASON_RESTORED, now_ms(), true) {
+        eprintln!("[recovery] failed to record restore of {path}: {error}");
+    }
     Ok(())
 }
 
@@ -400,6 +412,58 @@ mod tests {
         assert!(changed.segments.is_some());
         assert_eq!(diff.lines.last().expect("last").text, "extra");
         assert!(!diff.truncated);
+    }
+
+    #[test]
+    fn diff_keeps_crlf_lines_and_a_missing_final_newline() {
+        let diff = build_diff("one\r\ntwo", "one\r\nthree");
+        let texts: Vec<&str> = diff.lines.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(texts, ["one", "two", "three"]);
+        assert!(diff.lines.iter().all(|line| !line.text.contains('\r')));
+        assert!(!diff.truncated);
+    }
+
+    #[test]
+    fn restoring_the_current_content_leaves_the_file_untouched() {
+        let (root, state) = state_with_db();
+        let db = state.current_workspace_db().unwrap();
+        let version = db
+            .capture_version("a.md", "same\n", REASON_EDITED, now_ms(), false)
+            .unwrap()
+            .unwrap();
+        std::fs::write(root.join("a.md"), "same\n").unwrap();
+        let before = std::fs::metadata(root.join("a.md"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+
+        restore_recovery_version("a.md".to_string(), version, &state).unwrap();
+
+        let after = std::fs::metadata(root.join("a.md"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn flush_keeps_the_mark_when_the_note_cannot_be_read() {
+        let (root, state) = state_with_db();
+        let db = state.current_workspace_db().unwrap();
+        let old = now_ms().saturating_sub(RECOVERY_INTERVAL_MS + 1_000);
+        db.capture_version("gone.md", "old", REASON_EDITED, old, false)
+            .unwrap()
+            .unwrap();
+        db.capture_version("gone.md", "draft", REASON_EDITED, old + 60_000, false)
+            .unwrap();
+
+        assert_eq!(flush_recovery_snapshots(&state).unwrap(), 0);
+        assert_eq!(db.pending_paths().unwrap(), vec!["gone.md".to_string()]);
+
+        std::fs::write(root.join("gone.md"), "fresh\n").unwrap();
+        assert_eq!(flush_recovery_snapshots(&state).unwrap(), 1);
+        assert!(db.pending_paths().unwrap().is_empty());
     }
 
     #[test]

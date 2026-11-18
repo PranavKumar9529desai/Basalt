@@ -5,10 +5,7 @@ import { EmptyState } from "@workspace/ui/components/empty-state";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { formatRelativeTimestamp } from "@workspace/ui";
-import type {
-  RecoveryDiffState,
-  RecoveryPreview,
-} from "../hooks/useFileRecovery";
+import type { RecoveryDiffState, RecoveryPreview } from "../types";
 
 export interface FileRecoveryPreviewProps {
   preview: RecoveryPreview;
@@ -91,7 +88,7 @@ export function FileRecoveryPreview({
               : `Changes from ${fromLabel} to ${toLabel}`}
           </div>
           <ScrollArea className="min-h-0 flex-1">
-            <div className="py-2 select-text">
+            <div data-recovery-preview-body className="py-2 select-text">
               {diffLines.map((line, index) => (
                 <div
                   key={`${index}-${line.kind}`}
@@ -149,7 +146,10 @@ export function FileRecoveryPreview({
     case "ready":
       return (
         <ScrollArea className="min-h-0 flex-1">
-          <pre className="whitespace-pre-wrap break-words p-4 font-mono sat-type-compact leading-relaxed text-[var(--sat-text-primary)] select-text">
+          <pre
+            data-recovery-preview-body
+            className="whitespace-pre-wrap break-words p-4 font-mono sat-type-compact leading-relaxed text-[var(--sat-text-primary)] select-text"
+          >
             {preview.content}
           </pre>
         </ScrollArea>

@@ -102,6 +102,7 @@ writes before/mid screenshots.
 | `search` | renderer | no | find a note path by filename (Rust index) |
 | `search_content` | renderer | no | full-text and `tag:` search over the Rust index (paths + match counts) |
 | `palette_search` | renderer | no | find a command id by name, with availability |
+| `recovery_state` | renderer | yes | open File recovery for a path (or read the open one); per-pane status, rendered rows, preview status/char count/first line |
 | `preview_state` | renderer | no | live-preview build: focus built vs dom, counts, concealed ranges, atomicity, overlaps |
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |
 | `editor_move` | renderer | yes | one real keypress (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace/Delete); caret before/after in text and pixels |

@@ -7,6 +7,7 @@
  */
 
 import { GRAPH_TOOL_SPECS } from "./toolSpecs/graph";
+import { RECOVERY_TOOL_SPECS } from "./toolSpecs/recovery";
 
 /** Where a tool executes: in the renderer, or in the CLI over CDP (metrics/tracing). */
 export type ToolRuntime = "renderer" | "cdp";
@@ -493,4 +494,5 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     mutating: false,
   },
   ...GRAPH_TOOL_SPECS,
+  ...RECOVERY_TOOL_SPECS,
 ];

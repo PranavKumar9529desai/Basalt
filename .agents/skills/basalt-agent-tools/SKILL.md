@@ -65,7 +65,9 @@ boxes, header slot order, dock-toggle host, tab width limits, leaf-title
 alignment), `read_note` (the app's cached copy +
 `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
 `search_content` (full-text and `tag:` queries with per-file match counts),
-`palette_search` (command ids), `lens_state` and `lens_widgets` (editor
+`palette_search` (command ids), `recovery_state` (open File recovery for a
+path and read each pane's settled status, rendered rows, and preview
+status/chars/first line), `lens_state` and `lens_widgets` (editor
 recorder: update/measure counts, per-spec widget rebuild-vs-reuse),
 `preview_state` (the live-preview build: focus, counts, concealed ranges with
 text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused

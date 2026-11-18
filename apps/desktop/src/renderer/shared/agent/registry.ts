@@ -27,6 +27,7 @@ import {
   previewState,
 } from "./tools/preview";
 import { contextMenuOpen } from "./tools/ui";
+import { recoveryState } from "./tools/recovery";
 import { workspaceChrome } from "./tools/workspaceChrome";
 import { install as installProbe } from "./tools/probe";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
@@ -222,6 +223,11 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
     handle.refit();
     return { refit: true };
   },
+  recovery_state: (args) =>
+    recoveryState({
+      path: stringArg(args, "path") || undefined,
+      timeoutMs: numberArg(args, "timeoutMs"),
+    }),
   vault_switch: async (args) => {
     if (!stringArg(args, "path")) throw new Error("vault_switch requires a `path`");
     const path = stringArg(args, "path");

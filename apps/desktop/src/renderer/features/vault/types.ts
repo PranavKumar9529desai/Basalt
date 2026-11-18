@@ -256,6 +256,23 @@ export interface RecoveryDiff {
   truncated: boolean;
 }
 
+export type RecoveryListStatus = "idle" | "loading" | "ready" | "error";
+
+/** Selected version's content: `missing` means the row is gone, not loading. */
+export type RecoveryPreview =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; content: string }
+  | { status: "empty" }
+  | { status: "missing" }
+  | { status: "error"; message: string };
+
+export type RecoveryDiffState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; diff: RecoveryDiff }
+  | { status: "error"; message: string };
+
 export interface VaultRegistryEntry {
   id: string;
   path: string;
