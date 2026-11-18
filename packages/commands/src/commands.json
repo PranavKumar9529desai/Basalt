@@ -420,6 +420,12 @@
     "icon": "IconSitemap"
   },
   {
+    "id": "graph:animate",
+    "name": "Start graph timelapse animation",
+    "category": "View",
+    "icon": "IconWand"
+  },
+  {
     "id": "editor:toggle-view-mode",
     "name": "Toggle Reading View",
     "category": "Editor",

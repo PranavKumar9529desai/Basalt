@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { LeafMode } from "@workspace/utils";
-import type { GraphColorGroup, GraphColorMode } from "../../types";
+import type { GraphColorGroup } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import type { CameraMotion } from "../../lib/cameraMotion";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
@@ -28,7 +28,6 @@ export interface GraphEngineControls {
   activeNotePath: string | null;
   localDepth: number;
   localRoot: string | null;
-  colorMode: GraphColorMode;
   colorGroups?: GraphColorGroup[];
   localForelinks?: boolean;
   localBacklinks?: boolean;
@@ -61,7 +60,10 @@ export interface GraphEngine {
   loaded: boolean;
   error: string | null;
   recolor: () => void;
+  refreshDisplay: () => void;
   rebuild: () => void;
+  startProgression: () => void;
+  stopProgression: () => void;
   centerOn: (full: number) => void;
   refit: () => void;
   retry: () => void;
@@ -132,6 +134,11 @@ export interface EngineContext {
   hoverEdgeFullRef: Ref<number>;
   sizesRef: Ref<Float32Array>;
   scaleInputsRef: Ref<Float32Array>;
+  /** Per-node timelapse reveal time (Unix seconds). */
+  revealRef: Ref<Float64Array>;
+  /** Restricted node set while the timelapse is running; `null` = full view. */
+  timelapseSetRef: Ref<Set<number> | null>;
+  timelapseTimerRef: Ref<number | null>;
   arrowOutRef: Ref<Float32Array>;
   lastArrowFrameRef: Ref<GraphFrame | null>;
   lastArrowScaleRef: Ref<number>;
@@ -239,6 +246,9 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   // array (link degree / tag note-count) they are derived from.
   const sizesRef = useRef<Float32Array>(new Float32Array(0));
   const scaleInputsRef = useRef<Float32Array>(new Float32Array(0));
+  const revealRef = useRef<Float64Array>(new Float64Array(0));
+  const timelapseSetRef = useRef<Set<number> | null>(null);
+  const timelapseTimerRef = useRef<number | null>(null);
   const arrowOutRef = useRef(new Float32Array(0));
   const lastWheelRef = useRef(Number.NEGATIVE_INFINITY);
   const keysRef = useRef<CameraKeys>(createCameraKeys());
@@ -306,6 +316,9 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     hoverEdgeFullRef,
     sizesRef,
     scaleInputsRef,
+    revealRef,
+    timelapseSetRef,
+    timelapseTimerRef,
     arrowOutRef,
     lastArrowFrameRef,
     lastWheelRef,

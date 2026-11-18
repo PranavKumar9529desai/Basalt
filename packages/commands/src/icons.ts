@@ -81,6 +81,7 @@ import {
   IconRowInsertTop,
   IconTableOff,
   IconTrash,
+  IconWand,
   IconWriting,
   IconX,
 } from "@tabler/icons-react";
@@ -168,6 +169,7 @@ const ICONS: Record<string, ComponentType<{ size?: number }>> = {
   IconRowInsertTop,
   IconTableOff,
   IconTrash,
+  IconWand,
   IconWriting,
   IconX,
 };

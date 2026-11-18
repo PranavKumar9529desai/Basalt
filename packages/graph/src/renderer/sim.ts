@@ -46,10 +46,9 @@ import {
   THETA_SQUARED,
   PYRAMID_LEVELS,
   STOP_ALPHA,
-  WARMUP_STEPS,
   type GraphSimParams,
 } from "./sim-params";
-import { csrNeighbors, goldenSpiralSeed, nodeDegrees } from "./sim-build";
+import { csrNeighbors, nodeDegrees, obsidianSeed } from "./sim-build";
 import type { GpuTimer } from "./timings";
 
 const FLOATS_PER_NODE = 4;
@@ -218,7 +217,7 @@ export class GraphSim {
         state[at + 1] = seed[i * 2 + 1];
       }
     } else {
-      state.set(goldenSpiralSeed(nodeCount, this.params.center));
+      state.set(obsidianSeed(nodeCount, edges, this.params.center));
     }
     gl.bindTexture(gl.TEXTURE_2D, this.stateA);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.tw, this.th, 0, gl.RGBA, gl.FLOAT, state);
@@ -284,16 +283,12 @@ export class GraphSim {
     this.collideVao = this.makeVao(this.quadBuf, true);
     this.quadVao = this.makeVao(this.quadBuf, true);
 
-    // Seed the bounding box, then run the same 15 warmup ticks the CPU worker
-    // runs before its first post, so both engines paint the same first frame.
-    // A cached layout is already converged: starting `settled` keeps the open
-    // at zero sim work instead of replaying ~255 steps.
+    // Seed the bounding box. A cached layout is a warm start; the first paint
+    // shows the settle instead of skipping it.
     if (nodeCount > 0) {
       this.readPositions();
       if (seed && settled) {
         this.alpha = ALPHA_MIN;
-      } else {
-        for (let i = 0; i < WARMUP_STEPS; i++) this.step();
       }
       this.readPositions();
     }

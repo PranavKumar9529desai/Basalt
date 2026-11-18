@@ -10,14 +10,10 @@ import {
 function context(overrides: Partial<ColorContext> = {}): ColorContext {
   return {
     colors: FALLBACK_COLORS,
-    mode: "single",
     isTag: [false],
-    isFolder: [false],
     isUnresolved: [false],
     paths: ["note.md"],
     attach: [false],
-    cluster: new Uint32Array(1),
-    clusterCount: 1,
     tags: [[]],
     ...overrides,
   };
@@ -114,54 +110,6 @@ describe("Obsidian fill priority", () => {
     });
     expectRgb(buildColorArray([0], unresolved), FALLBACK_COLORS.unresolved);
     expect(buildAlphaArray([0], unresolved)[0]).toBe(0.5);
-  });
-
-  it("keeps type hues in categorical modes; only note-like nodes are bucketed", () => {
-    for (const mode of ["tag", "folder", "cluster"] as const) {
-      const shared = {
-        mode,
-        cluster: new Uint32Array([1]),
-        clusterCount: 2,
-        tags: [["work"]],
-      };
-      expectRgb(
-        buildColorArray([0], { ...context(shared), isTag: [true] }),
-        FALLBACK_COLORS.tag,
-      );
-      expectRgb(
-        buildColorArray([0], { ...context(shared), attach: [true] }),
-        FALLBACK_COLORS.attachment,
-      );
-    }
-  });
-
-  it("keeps folders on node ink outside folder mode and buckets them inside it", () => {
-    expectRgb(
-      buildColorArray([0], { ...context(), isFolder: [true], mode: "cluster", clusterCount: 2 }),
-      FALLBACK_COLORS.note,
-    );
-    const bucketed = buildColorArray([0], { ...context(), isFolder: [true], mode: "folder" });
-    const onSeries = FALLBACK_COLORS.series.some(
-      ([r, g, b]) =>
-        Math.abs(r - bucketed[0]) < 1e-5 &&
-        Math.abs(g - bucketed[1]) < 1e-5 &&
-        Math.abs(b - bucketed[2]) < 1e-5,
-    );
-    expect(onSeries).toBe(true);
-  });
-
-  it("buckets a tagged note onto the series in tag mode", () => {
-    const color = buildColorArray([0], {
-      ...context({ tags: [["work"]] }),
-      mode: "tag",
-    });
-    const onSeries = FALLBACK_COLORS.series.some(
-      ([r, g, b]) =>
-        Math.abs(r - color[0]) < 1e-5 &&
-        Math.abs(g - color[1]) < 1e-5 &&
-        Math.abs(b - color[2]) < 1e-5,
-    );
-    expect(onSeries).toBe(true);
   });
 
   it("lets a colour group override type, and the focused path override the group", () => {

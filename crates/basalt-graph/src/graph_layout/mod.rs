@@ -12,10 +12,8 @@
 //! Performance note: the quadtree is rebuilt every step (positions move) and is
 //! then *reordered into BFS layout* so that a node's four children occupy
 //! contiguous slots. Barnes-Hut traversal is otherwise random-access and
-//! cache-thrash bound at 25k nodes. The `theta` opening criterion is the main
-//! speed/accuracy lever: `2.0` clears the ADR-014 60fps gate (≤16.6ms) at 25k
-//! with ~2x headroom, leaving room in the same frame budget for WebGL rendering.
-//! Lower it (≈1.0–1.2) for higher-quality local clusters on smaller graphs.
+//! cache-thrash bound at 25k nodes. The `theta` opening criterion matches the
+//! primary Obsidian kernel (`.9`); the previous coarser `2.0` diverged from it.
 
 mod collision;
 mod force_graph;

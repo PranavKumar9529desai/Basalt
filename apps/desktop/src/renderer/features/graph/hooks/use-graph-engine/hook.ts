@@ -16,6 +16,7 @@ import { initCamera } from "./camera";
 import { bindInteractions } from "./bindEvents";
 import { startDrawLoop } from "./draw";
 import { setRecolor, useThemeObserver } from "./theme";
+import { startTimelapse, stopTimelapse } from "./timelapse";
 import { registerGraphBenchHandle } from "../../lib/benchState";
 import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 
@@ -62,6 +63,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     const draw = startDrawLoop(ctx);
 
     return () => {
+      stopTimelapse(ctx);
       registerGraphBenchHandle(null);
       scene.destroy();
       draw.destroy();
@@ -72,7 +74,19 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   }, [ctx.reloadNonce, ctx.setQuery, ctx.controls, ctx.openNoteRef]);
 
   const recolor = useCallback(() => ctx.recolorRef.current?.(), []);
+  const refreshDisplay = useCallback(() => {
+    const renderer = ctx.rendererRef.current;
+    if (!renderer) return;
+    renderer.setNodeSizeMult(ctx.controls.current.nodeSizeMult ?? 1);
+    renderer.setLineSizeMult(ctx.controls.current.lineSizeMult ?? 1);
+    ctx.dirtyRef.current = true;
+  }, []);
   const rebuild = useCallback(() => ctx.rebuildRef.current?.(), []);
+  const startProgression = useCallback(() => startTimelapse(ctx), []);
+  const stopProgression = useCallback(() => {
+    stopTimelapse(ctx);
+    ctx.rebuildRef.current();
+  }, []);
   const centerOn = useCallback(
     (full: number) => ctx.centerOnRef.current(full),
     [],
@@ -132,7 +146,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     loaded: ctx.loaded,
     error: ctx.error,
     recolor,
+    refreshDisplay,
     rebuild,
+    startProgression,
+    stopProgression,
     centerOn,
     refit,
     retry,

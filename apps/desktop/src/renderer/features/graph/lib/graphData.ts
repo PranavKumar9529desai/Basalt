@@ -1,7 +1,7 @@
 import type { GraphData, GraphNodeMeta, GraphSnapshot } from "../types";
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
-function decodeBinaryGraphSnapshotV2(buffer: ArrayBufferLike, baseOffset = 0): GraphSnapshot {
+function decodeBinaryGraphSnapshotV3(buffer: ArrayBufferLike, baseOffset = 0): GraphSnapshot {
   const u32Header = new Uint32Array(buffer, baseOffset, 20);
   const nodeCount = u32Header[2];
   const edgeCount = u32Header[3];
@@ -18,6 +18,8 @@ function decodeBinaryGraphSnapshotV2(buffer: ArrayBufferLike, baseOffset = 0): G
   const offsetNodeTags = baseOffset + u32Header[14];
   const offsetTagDict = baseOffset + u32Header[15];
   const offsetPaths = baseOffset + u32Header[16];
+  const offsetTimes = baseOffset + u32Header[17];
+  const times = new Uint32Array(buffer, offsetTimes, nodeCount);
   const flags = new Uint8Array(buffer, offsetFlags, nodeCount);
   const cluster = new Uint32Array(buffer, offsetClusters, nodeCount);
   const scaleInputs = new Float32Array(buffer, offsetScaleInputs, nodeCount);
@@ -126,15 +128,61 @@ function decodeBinaryGraphSnapshotV2(buffer: ArrayBufferLike, baseOffset = 0): G
     forwardAdj,
     backwardAdj,
     scaleInputs,
+    reveal: deriveReveal(
+      nodeCount,
+      times,
+      isTag,
+      isUnresolved,
+      isFolder,
+      attach,
+      adj,
+    ),
   };
 
   return {
     node_count: nodeCount,
     nodes,
+    times,
     edges,
     edge_weights: edgeWeights,
     precomputedData,
   };
+}
+
+/**
+ * Reveal time for the timelapse. File nodes use their own `min(ctime, mtime)`;
+ * synthesized tag/folder/unresolved nodes reveal with their first source note,
+ * and an attachment with no stat falls back to its source note.
+ */
+function deriveReveal(
+  nodeCount: number,
+  times: ArrayLike<number>,
+  isTag: boolean[],
+  isUnresolved: boolean[],
+  isFolder: boolean[],
+  attach: boolean[],
+  adj: number[][],
+): Float64Array {
+  const noteTime = (i: number): number => {
+    const t = times[i] ?? 0;
+    return t > 0 ? t : Number.POSITIVE_INFINITY;
+  };
+  const reveal = new Float64Array(nodeCount);
+  for (let i = 0; i < nodeCount; i++) {
+    if (!isTag[i] && !isUnresolved[i] && !isFolder[i] && !attach[i]) {
+      reveal[i] = noteTime(i);
+      continue;
+    }
+    let min = Number.POSITIVE_INFINITY;
+    for (const j of adj[i]) {
+      if (!isTag[j] && !isUnresolved[j] && !isFolder[j] && !attach[j]) {
+        min = Math.min(min, noteTime(j));
+      }
+    }
+    reveal[i] =
+      attach[i] && noteTime(i) !== Number.POSITIVE_INFINITY ? noteTime(i) : min;
+  }
+  return reveal;
 }
 
 /** Decode a binary graph snapshot produced by Rust `encode_graph_snapshot_binary`. */
@@ -166,10 +214,10 @@ export function decodeBinaryGraphSnapshot(input: ArrayBufferLike | ArrayBufferVi
 
   const u32Header = new Uint32Array(buffer, baseOffset, 2);
   const version = u32Header[1];
-  if (version !== 2) {
+  if (version !== 3) {
     throw new Error(`Unsupported graph snapshot binary version ${version}`);
   }
-  return decodeBinaryGraphSnapshotV2(buffer, baseOffset);
+  return decodeBinaryGraphSnapshotV3(buffer, baseOffset);
 }
 
 /** Shape the `get_graph` snapshot into the engine's full-graph arrays. */
@@ -216,6 +264,15 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
     for (const j of adj[i]) if (!isTag[j]) d++;
     scaleInputs[i] = d;
   }
+  const reveal = deriveReveal(
+    g.nodes.length,
+    g.times ?? [],
+    isTag,
+    isUnresolved,
+    isFolder,
+    attach,
+    adj,
+  );
   return {
     paths,
     tags,
@@ -232,5 +289,6 @@ export function snapshotToGraphData(g: GraphSnapshot): GraphData {
     forwardAdj,
     backwardAdj,
     scaleInputs,
+    reveal,
   };
 }

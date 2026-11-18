@@ -8,12 +8,13 @@ pub struct GraphParams {
     pub spring_length: f32,
     /// Global edge-spring strength; degree bias is applied separately.
     pub spring_strength: f32,
-    /// `forceCenter` position-shift strength (0.1 at the default slider).
+    /// Per-node attraction toward `center` (Obsidian forceX/forceY; `.1` at
+    /// the default centre slider). This is not a forceCenter position shift.
     pub gravity: f32,
-    /// d3-force `velocityDecay`: the share of velocity removed each step.
-    /// 0.6 is the d3 default; the retained factor is `1 - velocity_decay`.
+    /// Share of velocity removed per step. Obsidian's `complete(.6)` retains
+    /// 60%, so the default is `.4` (retain `.6`), not d3's `.6` decay.
     pub velocity_decay: f32,
-    /// Barnes-Hut opening criterion: larger = faster but less accurate locally.
+    /// Barnes-Hut opening criterion. The primary Obsidian kernel uses `.9`.
     pub theta: f32,
     /// Fixed integration timestep.
     pub dt: f32,
@@ -28,8 +29,8 @@ impl Default for GraphParams {
             spring_length: 250.0,
             spring_strength: 1.0,
             gravity: 0.1,
-            velocity_decay: 0.6,
-            theta: 2.0,
+            velocity_decay: 0.4,
+            theta: 0.9,
             dt: 1.0,
             center: [0.0, 0.0],
         }

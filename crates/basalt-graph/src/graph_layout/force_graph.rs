@@ -35,22 +35,79 @@ pub struct ForceGraph {
     drag_pin: Option<(usize, f32, f32)>,
 }
 
+/// Obsidian's graph-view seed, matching `entry.js` `setData`.
+///
+/// For a cold open every node is new and the existing hull is empty, so the
+/// first node with no positioned neighbour lands on the ring at
+/// `sqrt(60 * n * 60 / pi)`. Later nodes take the mean of their already-placed
+/// neighbours plus a square jitter of `sqrt(60 * n * 60)`. The LCG is explicit
+/// so the CPU and GPU start from the same layout.
+fn seed_positions(layout: &LayoutGraph, center: [f32; 2]) -> Vec<f32> {
+    let n = layout.node_count;
+    let mut pos = vec![0.0f32; n * 2];
+    if n == 0 {
+        return pos;
+    }
+
+    let mut neighbours: Vec<Vec<u32>> = vec![Vec::new(); n];
+    for &(u, v) in &layout.edges {
+        neighbours[u as usize].push(v);
+        neighbours[v as usize].push(u);
+    }
+
+    let mut placed = vec![false; n];
+    let mut state: u32 = 0x9E37_79B9;
+    let mut rand = move || {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 8) as f32 / 16_777_216.0
+    };
+
+    let square = 60.0 * n as f32 * 60.0;
+    let jitter = square.sqrt();
+    let ring = (square / std::f32::consts::PI).sqrt();
+
+    for i in 0..n {
+        let mut sum_x = 0.0f32;
+        let mut sum_y = 0.0f32;
+        let mut count = 0usize;
+        for &j in &neighbours[i] {
+            let j = j as usize;
+            if placed[j] {
+                sum_x += pos[j * 2];
+                sum_y += pos[j * 2 + 1];
+                count += 1;
+            }
+        }
+        let (x, y) = if count > 0 {
+            let inv = 1.0 / count as f32;
+            (
+                sum_x * inv + (rand() - 0.5) * jitter,
+                sum_y * inv + (rand() - 0.5) * jitter,
+            )
+        } else {
+            let angle = 2.0 * std::f32::consts::PI * rand();
+            let radius = rand().sqrt() * ring;
+            (radius * angle.cos(), radius * angle.sin())
+        };
+        pos[i * 2] = center[0] + x;
+        pos[i * 2 + 1] = center[1] + y;
+        placed[i] = true;
+    }
+
+    pos
+}
+
 impl ForceGraph {
-    /// Create a simulator and seed positions on a phyllotaxis (sunflower)
-    /// spiral so nodes start evenly spread (no collapsed, deep-tree transient).
+    /// Create a simulator and seed it the way Obsidian's graph view does: each
+    /// node starts at the mean of its already-positioned neighbours plus a
+    /// square jitter, and nodes with no positioned neighbour start on a ring
+    /// outside the existing hull. A cold open has no existing nodes, so the
+    /// ring radius is the full `sqrt(3600 * n / pi)`.
     pub fn new(layout: &LayoutGraph, params: GraphParams) -> Self {
         let n = layout.node_count;
-        let mut pos = vec![0.0f32; n * 2];
+        let pos = seed_positions(layout, params.center);
         let vel = vec![0.0f32; n * 2];
         let acc = vec![0.0f32; n * 2];
-
-        let golden_angle = std::f32::consts::PI * (3.0 - (5.0f32).sqrt());
-        for i in 0..n {
-            let r = 20.0 * ((i + 1) as f32).sqrt();
-            let a = i as f32 * golden_angle;
-            pos[i * 2] = params.center[0] + r * a.cos();
-            pos[i * 2 + 1] = params.center[1] + r * a.sin();
-        }
 
         let mass = vec![1.0f32; n];
 
@@ -135,16 +192,17 @@ impl ForceGraph {
 
     /// Advance the simulation by one fixed timestep.
     ///
-    /// d3-force order: cool, repulsion impulse, collision impulse, sequential
-    /// link springs, the center position shift, then velocity decay + position.
+    /// Obsidian's order: cool, repulsion impulse, constant collision impulse,
+    /// sequential link springs, per-node centre attraction, then velocity
+    /// damping + position.
     pub fn step(&mut self) {
         self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
         self.build_tree();
         self.compute_repulsion();
         self.apply_repulsion();
-        self.collision.apply(&self.pos, &mut self.vel, self.alpha);
+        self.collision.apply(&self.pos, &mut self.vel);
         self.apply_links();
-        self.apply_center_shift();
+        self.apply_center();
         self.integrate();
     }
 
@@ -205,25 +263,19 @@ impl ForceGraph {
         }
     }
 
-    /// d3-force `forceCenter` with strength `gravity`: shift every position by
-    /// the mean offset toward the target center. Position-only, so the layout
-    /// keeps its shape while recentering.
-    fn apply_center_shift(&mut self) {
-        if self.n == 0 || self.params.gravity <= 0.0 {
+    /// Obsidian forceX/forceY: every node is pulled toward `center` by
+    /// `gravity * alpha`. Unlike d3's `forceCenter`, this changes the layout's
+    /// compactness, not just its mean position.
+    fn apply_center(&mut self) {
+        if self.params.gravity <= 0.0 {
             return;
         }
-        let mut sum_x = 0.0f32;
-        let mut sum_y = 0.0f32;
-        for p in self.pos.chunks_exact(2) {
-            sum_x += p[0];
-            sum_y += p[1];
-        }
-        let inv = 1.0 / self.n as f32;
-        let dx = (sum_x * inv - self.params.center[0]) * self.params.gravity;
-        let dy = (sum_y * inv - self.params.center[1]) * self.params.gravity;
-        for p in self.pos.chunks_exact_mut(2) {
-            p[0] -= dx;
-            p[1] -= dy;
+        let g = self.params.gravity * self.alpha;
+        let cx = self.params.center[0];
+        let cy = self.params.center[1];
+        for i in 0..self.n {
+            self.vel[i * 2] += (cx - self.pos[i * 2]) * g;
+            self.vel[i * 2 + 1] += (cy - self.pos[i * 2 + 1]) * g;
         }
     }
 
@@ -233,7 +285,7 @@ impl ForceGraph {
         let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
         let (pos_chunks, _) = self.pos.as_chunks_mut::<2>();
         for (v, p) in vel_chunks.iter_mut().zip(pos_chunks.iter_mut()) {
-            // d3 velocityDecay: the velocity keeps `1 - velocityDecay`.
+            // Obsidian's complete(.6) retains 60% of velocity.
             v[0] *= retain;
             v[1] *= retain;
             p[0] += v[0] * dt;

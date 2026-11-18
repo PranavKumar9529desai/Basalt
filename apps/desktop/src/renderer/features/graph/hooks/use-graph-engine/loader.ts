@@ -9,6 +9,7 @@ import {
 } from "../../lib/graphData";
 import { emitGraphError, emitGraphFrame } from "../../lib/benchState";
 import type { EngineContext } from "./context";
+import { stopTimelapse } from "./timelapse";
 export interface Loader {
   destroy: () => void;
 }
@@ -61,6 +62,7 @@ export function initLoader(ctx: EngineContext): Loader {
     return worker;
   };
   const loadSnapshot = async () => {
+    stopTimelapse(ctx);
     try {
       const buf = await coreBulk("get_graph");
       if (cts.token.isCancellationRequested) return;
@@ -98,6 +100,7 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.forwardAdjRef.current = d.forwardAdj ?? [];
       ctx.backwardAdjRef.current = d.backwardAdj ?? [];
       ctx.scaleInputsRef.current = d.scaleInputs;
+      ctx.revealRef.current = d.reveal;
       ctx.setError(null);
       ctx.setLoaded(true);
       ctx.rebuildRef.current();
@@ -118,6 +121,7 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.forwardAdjRef.current = [];
       ctx.backwardAdjRef.current = [];
       ctx.scaleInputsRef.current = new Float32Array(0);
+      ctx.revealRef.current = new Float64Array(0);
       ctx.isTagRef.current = [];
       ctx.activeMapRef.current = [];
       ctx.activeEdgesRef.current = new Uint32Array(0);

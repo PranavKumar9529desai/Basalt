@@ -167,10 +167,6 @@ self.onmessage = async (
         running = false;
         return;
       }
-      // Warmup: pre-simulate 15 ticks synchronously off-thread so the initial point-cloud shockwave settles before first paint
-      for (let w = 0; w < 15; w++) {
-        ex!.graph_step();
-      }
       start();
     } else if (data.action === "start") {
       const n = data.n ?? 2000;

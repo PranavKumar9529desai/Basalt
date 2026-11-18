@@ -1,9 +1,10 @@
-//! Short-range separation, matching the reference graph kernel.
+//! Short-range separation, matching the primary Obsidian kernel.
 //!
 //! The reference gives every body a 60-unit radius (`forceCollide(60)`) and
 //! separates overlapping pairs; each body of an equal-radius pair receives
 //! `delta * overlap / dist * 0.5 * 0.5`. The kernel is position-only and is
-//! scaled by the cooling alpha (d3's `forceCollide`), so it runs as its own
+//! **not** scaled by the cooling alpha (verified against `sim.wasm`, whose
+//! separation is identical at alpha 1 and alpha .1), so it runs as its own
 //! velocity pass rather than sharing the repulsion acceleration.
 //!
 //! A uniform grid replaces the reference's quadtree: the kernel has a fixed
@@ -33,11 +34,11 @@ impl CollisionGrid {
         }
     }
 
-    /// Add one separation impulse per overlapping pair to `vel`, scaled by the
-    /// cooling alpha (d3-force's `forceCollide` applies `alpha`).
-    pub(super) fn apply(&mut self, pos: &[f32], vel: &mut [f32], alpha: f32) {
+    /// Add one separation impulse per overlapping pair to `vel`. The primary
+    /// Obsidian kernel does not scale this pass by the cooling alpha.
+    pub(super) fn apply(&mut self, pos: &[f32], vel: &mut [f32]) {
         let n = pos.len() / 2;
-        if n < 2 || vel.len() < pos.len() || alpha <= 0.0 {
+        if n < 2 || vel.len() < pos.len() {
             return;
         }
 
@@ -125,7 +126,7 @@ impl CollisionGrid {
                         if overlap <= 0.0 {
                             continue;
                         }
-                        let k = overlap / dist * COLLISION_STRENGTH * alpha;
+                        let k = overlap / dist * COLLISION_STRENGTH;
                         vel[i * 2] += dx * k;
                         vel[i * 2 + 1] += dy * k;
                         vel[j * 2] -= dx * k;

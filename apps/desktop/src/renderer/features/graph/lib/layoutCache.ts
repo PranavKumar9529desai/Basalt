@@ -28,6 +28,8 @@
 // center position shift, velocity decay). `FORCE_MODEL_VERSION` is part of both
 // keys, so a force-law change invalidates exact-view layouts and topology seeds.
 // v4: the near-field denominator became sqrt(900 * d^2) (d3's distanceMin cap).
+// v5: per-node centre attraction, retain-.6 damping, constant collision, and the
+// neighbour/ring seed. Pre-v5 positions are discarded.
 const STORAGE_KEY = "basalt_graph_layout:v6";
 const LEGACY_STORAGE_KEYS = [
   "basalt_graph_layout:v5",
@@ -38,7 +40,7 @@ const LEGACY_STORAGE_KEYS = [
 ];
 const FORMAT_VERSION = 6;
 /** Bump whenever a force law changes; positions from another model are invalid. */
-const FORCE_MODEL_VERSION = 4;
+const FORCE_MODEL_VERSION = 5;
 
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;

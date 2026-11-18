@@ -37,6 +37,7 @@ interface GraphState {
 interface ScaleResult {
   vault: string;
   path: string;
+  engine: string;
   state: GraphState;
   screenshot: string;
   bytes: number;
@@ -47,6 +48,18 @@ const api = await session();
 await api.cdp.send("Page.bringToFront");
 const out = arg("out") || "/tmp/basalt-graph-smoke";
 mkdirSync(out, { recursive: true });
+
+const engine = (arg("engine") || "").toLowerCase();
+if (engine && engine !== "wasm" && engine !== "gpu") {
+  throw new Error("graph-smoke --engine must be wasm or gpu");
+}
+if (engine) {
+  await api.cdp.evaluate(
+    `localStorage.setItem("basalt_graph_engine", ${JSON.stringify(engine)})`,
+  );
+  await api.cdp.send("Page.reload", { ignoreCache: true });
+  await delay(1500);
+}
 
 const vault1k = arg("vault1k") || process.env.BASALT_VAULT_1K;
 const vault25k = arg("vault25k") || process.env.BASALT_VAULT_25K;
@@ -147,6 +160,7 @@ for (const vault of vaults) {
   results.push({
     vault: vault.id,
     path: vault.path,
+    engine: engine || "auto",
     state,
     screenshot: shot.path,
     bytes: shot.bytes,
@@ -175,8 +189,11 @@ check(
   JSON.stringify(cached),
 );
 check(
-  "cache: exact settled frame",
-  cached.settled === true && cached.alpha === 0,
+  "cache: 25k reopened settled",
+  cached.open === true &&
+    (cached.nodeCount ?? 0) >= 20_000 &&
+    cached.settled === true &&
+    (cached.alpha ?? 1) <= 0.002,
   JSON.stringify(cached),
 );
 console.log(

@@ -112,6 +112,10 @@ pub struct GraphSnapshot {
     pub node_count: u32,
     /// One entry per node, index = dense id used in `edges`.
     pub nodes: Vec<GraphNodeMeta>,
+    /// Creation sort key per node in Unix seconds (`min(ctime, mtime)` for
+    /// files, `0` for synthesized tag/folder/unresolved nodes). The frontend
+    /// derives a tag/ghost reveal time from its source notes.
+    pub times: Vec<u32>,
     /// Flat directed pairs `[src0, dst0, src1, dst1, ...]` by dense id.
     /// Springs are treated as undirected; arrows render the `src -> dst` direction.
     pub edges: Vec<u32>,
@@ -166,6 +170,7 @@ pub fn build_graph_snapshot(
     // the actual `.md` document path (see `extract_metadata`).
     let mut dense: HashMap<NodeId, u32> = HashMap::with_capacity(paths.len());
     let mut nodes: Vec<GraphNodeMeta> = Vec::with_capacity(paths.len());
+    let mut times: Vec<u32> = Vec::with_capacity(paths.len());
     let mut resolver: HashMap<String, u32> = HashMap::with_capacity(paths.len() * 2);
     let mut rel_paths: Vec<String> = Vec::with_capacity(paths.len());
     for (i, p) in paths.iter().enumerate() {
@@ -196,6 +201,17 @@ pub fn build_graph_snapshot(
             .map(|m| basalt_types::to_string_vec(&m.tags))
             .unwrap_or_default();
         let leaf_kind = vault.metadata(p).and_then(|m| m.leaf_kind);
+        let time = vault
+            .get_timestamps(p)
+            .and_then(|(mtime, ctime)| match (mtime, ctime) {
+                (Some(m), Some(c)) => Some(m.min(c)),
+                (Some(m), None) => Some(m),
+                (None, Some(c)) => Some(c),
+                (None, None) => None,
+            })
+            .and_then(|seconds| u32::try_from(seconds).ok())
+            .unwrap_or(0);
+        times.push(time);
         nodes.push(GraphNodeMeta {
             path: rel.clone(),
             tags,
@@ -239,6 +255,7 @@ pub fn build_graph_snapshot(
             leaf_kind: None,
         });
         folder_dense.insert(fp.clone(), idx);
+        times.push(0);
     }
 
     // Tag nodes match Obsidian's flat tag set: one node per tag string a note
@@ -279,9 +296,8 @@ pub fn build_graph_snapshot(
             cluster: 0,
             leaf_kind: None,
         });
+        times.push(0);
     }
-
-    // Build edges
     let mut pair_counts: FastHashMap<u64, u32> = FastHashMap::default();
     let mut unresolved_dense: HashMap<String, u32> = HashMap::new();
     let mut scratch = LowerScratch::new();
@@ -343,6 +359,7 @@ pub fn build_graph_snapshot(
                             cluster: 0,
                             leaf_kind: None,
                         });
+                        times.push(0);
                         Some(unres_idx)
                     }
                 })
@@ -474,6 +491,7 @@ pub fn build_graph_snapshot(
     Ok(GraphSnapshot {
         node_count: nodes.len() as u32,
         nodes,
+        times,
         edges,
         edge_weights,
     })
@@ -796,8 +814,14 @@ pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, Gra
     buf.extend_from_slice(&path_payload_len.to_le_bytes());
     buf.extend_from_slice(&path_payload);
 
+    pad_to_8(&mut buf);
+    let offset_times = buf.len() as u32;
+    for t in &snap.times {
+        buf.extend_from_slice(&t.to_le_bytes());
+    }
+
     buf[0..4].copy_from_slice(b"BGRP");
-    buf[4..8].copy_from_slice(&2u32.to_le_bytes());
+    buf[4..8].copy_from_slice(&3u32.to_le_bytes());
     buf[8..12].copy_from_slice(&(snap.node_count).to_le_bytes());
     buf[12..16].copy_from_slice(&edge_count.to_le_bytes());
     buf[16..20].copy_from_slice(&unique_tag_count.to_le_bytes());
@@ -813,6 +837,7 @@ pub fn encode_graph_snapshot_binary(snap: &GraphSnapshot) -> Result<Vec<u8>, Gra
     buf[56..60].copy_from_slice(&offset_node_tags.to_le_bytes());
     buf[60..64].copy_from_slice(&offset_tag_dict.to_le_bytes());
     buf[64..68].copy_from_slice(&offset_paths.to_le_bytes());
+    buf[68..72].copy_from_slice(&offset_times.to_le_bytes());
 
     Ok(buf)
 }
@@ -1091,13 +1116,14 @@ mod tests {
                     leaf_kind: None,
                 },
             ],
+            times: vec![1_700_000_000, 0],
             edges: vec![0, 1],
             edge_weights: vec![1.0],
         };
         let bytes = encode_graph_snapshot_binary(&snap).unwrap();
         assert_eq!(&bytes[0..4], b"BGRP");
         let version = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
         let node_count = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         assert_eq!(node_count, 2);
         let edge_count = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
@@ -1105,7 +1131,7 @@ mod tests {
         let unique_tags = u32::from_le_bytes(bytes[16..20].try_into().unwrap());
         assert_eq!(unique_tags, 2);
         // Verify offsets are all 8-byte aligned
-        for i in 6..17 {
+        for i in 6..18 {
             let offset = u32::from_le_bytes(bytes[i * 4..(i + 1) * 4].try_into().unwrap()) as usize;
             assert_eq!(
                 offset % 8,
