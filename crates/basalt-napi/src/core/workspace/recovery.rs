@@ -179,29 +179,31 @@ impl WorkspaceDb {
                 .open_table(FILE_RECOVERY_TABLE)
                 .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
             for (path, content) in files {
+                // The payload is the source of truth: resolve the collision
+                // first, then encode the row with the timestamp the key uses.
                 let mut timestamp = base_timestamp;
-                let record = RecoveryRecord {
-                    path: path.clone(),
-                    timestamp: 0,
-                    content: content.clone(),
-                    reason: REASON_DELETED.to_string(),
-                    size_bytes: content.len(),
-                };
-                let encoded = serde_json::to_vec(&record)?;
-                loop {
+                let key = loop {
                     let key = version_key(path, timestamp);
                     if table
                         .get(key.as_str())
                         .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
                         .is_none()
                     {
-                        table
-                            .insert(key.as_str(), encoded.as_slice())
-                            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-                        break;
+                        break key;
                     }
                     timestamp += 1;
-                }
+                };
+                let record = RecoveryRecord {
+                    path: path.clone(),
+                    timestamp,
+                    content: content.clone(),
+                    reason: REASON_DELETED.to_string(),
+                    size_bytes: content.len(),
+                };
+                let encoded = serde_json::to_vec(&record)?;
+                table
+                    .insert(key.as_str(), encoded.as_slice())
+                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
             }
         }
         write_txn
@@ -467,6 +469,19 @@ mod tests {
         assert_eq!(a.len(), 1);
         assert_eq!(b.len(), 1);
         assert_eq!(a[0].reason, REASON_DELETED);
+    }
+
+    #[test]
+    fn deletion_records_carry_the_key_timestamp_in_their_payload() {
+        let (_dir, db) = open();
+        db.record_deleted_files(&[("notes/a.md".to_string(), "a".to_string())])
+            .unwrap();
+        let list = db.list_recovery_versions("notes/a.md").unwrap();
+        assert!(list[0].timestamp > 1_700_000_000_000, "payload timestamp must be epoch ms, got {}", list[0].timestamp);
+        let content = db
+            .get_recovery_version("notes/a.md", list[0].timestamp)
+            .unwrap();
+        assert_eq!(content.as_deref(), Some("a"));
     }
 
     #[test]
