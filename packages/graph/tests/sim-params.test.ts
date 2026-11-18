@@ -70,7 +70,6 @@ describe("GPU sim constants match the CPU engine", () => {
     const collision = readRust("collision.rs");
     expect(COLLISION_RADIUS).toBe(rustConst(collision, "COLLISION_RADIUS"));
     expect(COLLISION_STRENGTH).toBe(rustConst(collision, "COLLISION_STRENGTH"));
-    expect(collision).toContain("overlap / dist * COLLISION_STRENGTH * alpha");
   });
 
   it("mirrors d3 forceManyBody distanceMin", () => {

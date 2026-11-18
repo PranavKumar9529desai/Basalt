@@ -8,7 +8,6 @@
 
 import {
   createGraphSceneRenderer,
-  GraphRenderer,
   type GraphSceneRendererKind,
   type GraphTransform,
 } from "@workspace/graph";
@@ -41,30 +40,6 @@ interface ParityMeta {
   edgeColor: [number, number, number];
   /** Renderer hit-test at the fixture centre (node 0). */
   pick: number;
-}
-
-interface PixiSceneData {
-  positions: Float32Array;
-  sizes: Float32Array;
-  colors: Float32Array;
-  alphas: Float32Array;
-  edges: Uint32Array;
-  edgeCount: number;
-  labels: string[];
-}
-
-interface PixiScene {
-  resize(cssW: number, cssH: number, dpr: number): void;
-  setView(transform: GraphTransform): void;
-  setEdgeColor(color: [number, number, number]): void;
-  setLabelColor(css: string): void;
-  setNodeSizeMult(mult: number): void;
-  setLineSizeMult(mult: number): void;
-  setShowArrows(value: boolean): void;
-  setData(data: PixiSceneData): void;
-  render(): boolean;
-  pickNode(cssX: number, cssY: number): number;
-  dispose(): void;
 }
 
 declare global {
@@ -133,17 +108,15 @@ async function run(): Promise<void> {
       ? "pixi"
       : "webgl";
   const glCanvas = mountCanvas(host, "parity-gl");
-  let labelCanvas: HTMLCanvasElement | null = null;
+  let pick = -1;
 
   await document.fonts.ready;
 
-  const renderer = await createGraphSceneRenderer(kind, glCanvas);
-  renderer.resize(FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_DPR);
-  renderer.setView(view);
-  renderer.setEdgeColor(FIXTURE_EDGE_RGB);
-
   if (kind === "pixi") {
-    const pixi = renderer as unknown as PixiScene;
+    const pixi = await createGraphSceneRenderer("pixi", glCanvas);
+    pixi.resize(FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_DPR);
+    pixi.setView(view);
+    pixi.setEdgeColor(FIXTURE_EDGE_RGB);
     pixi.setLabelColor(FIXTURE_LABEL_COLOR);
     pixi.setNodeSizeMult(1);
     pixi.setLineSizeMult(1);
@@ -166,8 +139,12 @@ async function run(): Promise<void> {
         throw new Error("parity harness: PIXI scene did not finish building");
       }
     }
+    pick = pixi.pickNode(FIXTURE_WIDTH / 2, FIXTURE_HEIGHT / 2);
   } else {
-    const webgl = renderer as GraphRenderer;
+    const webgl = await createGraphSceneRenderer("webgl", glCanvas);
+    webgl.resize(FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_DPR);
+    webgl.setView(view);
+    webgl.setEdgeColor(FIXTURE_EDGE_RGB);
     webgl.setPositions(frame.positions);
     webgl.setSizes(frame.sizes);
     webgl.setColors(frame.colors);
@@ -183,12 +160,11 @@ async function run(): Promise<void> {
     webgl.setNodeSizeMult(1);
     webgl.setLineSizeMult(1);
     webgl.render();
+    pick = webgl.pickNode(FIXTURE_WIDTH / 2, FIXTURE_HEIGHT / 2);
 
-    labelCanvas = mountCanvas(host, "parity-labels");
+    const labelCanvas = mountCanvas(host, "parity-labels");
     drawLabels(labelCanvas, frame, view);
   }
-
-  const pick = renderer.pickNode(FIXTURE_WIDTH / 2, FIXTURE_HEIGHT / 2);
 
   window.__parityMeta = {
     version: PARITY_FIXTURE_VERSION,

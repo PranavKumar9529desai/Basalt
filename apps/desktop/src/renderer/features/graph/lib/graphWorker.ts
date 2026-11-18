@@ -116,7 +116,7 @@ function start() {
 
 self.onmessage = async (
   e: MessageEvent<
-    | { action: "build"; nodeCount: number; edges: Uint32Array }
+    | { action: "build"; nodeCount: number; edges: Uint32Array; seed?: Float32Array; settled?: boolean }
     | { action: "start"; n?: number; degree?: number }
     | { action: "reheat" }
     | { action: "pin"; index: number; x: number; y: number }
@@ -147,6 +147,25 @@ self.onmessage = async (
       const ptr = ex!.graph_alloc_edges(edgeCount);
       new Uint32Array(ex!.memory.buffer, ptr, data.edges.length).set(data.edges);
       ex!.graph_build(data.nodeCount, ptr, edgeCount);
+      if (data.seed) {
+        for (let i = 0; i < data.nodeCount; i++) {
+          ex!.graph_set_position(i, data.seed[i * 2], data.seed[i * 2 + 1]);
+        }
+        ex!.graph_unpin();
+      }
+      if (data.settled) {
+        const count = activeNodeCount * 2;
+        const out = new Float32Array(count);
+        out.set(
+          new Float32Array(ex!.memory.buffer, ex!.graph_positions_ptr(), count),
+        );
+        self.postMessage(
+          { positions: out, nodeCount: activeNodeCount, alpha: 0 },
+          [out.buffer],
+        );
+        running = false;
+        return;
+      }
       // Warmup: pre-simulate 15 ticks synchronously off-thread so the initial point-cloud shockwave settles before first paint
       for (let w = 0; w < 15; w++) {
         ex!.graph_step();

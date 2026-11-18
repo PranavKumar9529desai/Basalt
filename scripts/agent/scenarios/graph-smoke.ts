@@ -23,13 +23,18 @@ interface GraphState {
   alpha?: number | null;
   settled?: boolean;
   view?: { scale: number; ox: number; oy: number };
+  bounds?: {
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+  };
   renderStats?: unknown;
 }
 
 interface ScaleResult {
   vault: string;
   path: string;
-  notes: number;
   state: GraphState;
   screenshot: string;
   bytes: number;
@@ -41,17 +46,16 @@ await api.cdp.send("Page.bringToFront");
 const out = arg("out") || "/tmp/basalt-graph-smoke";
 mkdirSync(out, { recursive: true });
 
+const vault1k = arg("vault1k") || process.env.BASALT_VAULT_1K;
+const vault25k = arg("vault25k") || process.env.BASALT_VAULT_25K;
+if (!vault1k || !vault25k) {
+  throw new Error(
+    "graph-smoke requires --vault1k <path> and --vault25k <path>",
+  );
+}
 const vaults = [
-  {
-    id: "1k",
-    path: arg("vault1k") || "/home/pranav/Documents/obsidian",
-    notes: 946,
-  },
-  {
-    id: "25k",
-    path: arg("vault25k") || "/home/pranav/Documents/temp_vault_1",
-    notes: 25_025,
-  },
+  { id: "1k", path: vault1k },
+  { id: "25k", path: vault25k },
 ];
 
 /** Retry a registry call while a vault switch rehydrates the workspace. */
@@ -87,15 +91,22 @@ for (const vault of vaults) {
   );
   check(
     `${vault.id}: graph opened`,
-    typeof opened.tabId === "string" && opened.viewType === "graph",
+    typeof opened.tabId === "string" &&
+      opened.tabId.length > 0 &&
+      opened.viewType === "graph",
     JSON.stringify(opened),
   );
 
   let state: GraphState = { open: false };
-  const deadline = Date.now() + 120_000;
+  const minNodes = vault.id === "25k" ? 20_000 : 500;
+  const deadline = Date.now() + (vault.id === "25k" ? 240_000 : 120_000);
   for (;;) {
     state = await call<GraphState>("graph_state");
-    if (state.open && (state.settled === true || (state.alpha ?? 1) <= 0.002)) {
+    if (
+      state.open &&
+      (state.nodeCount ?? 0) >= minNodes &&
+      (state.settled === true || (state.alpha ?? 1) <= 0.002)
+    ) {
       break;
     }
     if (Date.now() > deadline) break;
@@ -103,6 +114,22 @@ for (const vault of vaults) {
   }
 
   check(`${vault.id}: graph mounted`, state.open === true, JSON.stringify(state));
+  check(
+    `${vault.id}: full graph`,
+    (state.nodeCount ?? 0) >= minNodes,
+    `${state.nodeCount ?? 0} nodes (need ${minNodes})`,
+  );
+  const bounds = state.bounds;
+  check(
+    `${vault.id}: finite bounds`,
+    !!bounds &&
+      [bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].every(
+        Number.isFinite,
+      ) &&
+      bounds.maxX > bounds.minX &&
+      bounds.maxY > bounds.minY,
+    JSON.stringify(bounds),
+  );
   check(
     `${vault.id}: layout settled`,
     state.settled === true || (state.alpha ?? 1) <= 0.002,
@@ -118,7 +145,6 @@ for (const vault of vaults) {
   results.push({
     vault: vault.id,
     path: vault.path,
-    notes: vault.notes,
     state,
     screenshot: shot.path,
     bytes: shot.bytes,

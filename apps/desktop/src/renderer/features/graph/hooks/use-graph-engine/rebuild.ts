@@ -173,31 +173,31 @@ export function initRebuild(ctx: EngineContext): void {
     renderer.setHasHover(false);
 
     if (!ctx.syntheticRef.current) {
+      const forces = forcesFor(c);
+      // A settled layout is only trusted under the same full-graph topology
+      // (node set, undirected edge set). The store is pruned to this vault's
+      // paths on load, so foreign or deleted notes can never seed it. Force
+      // params stay out of the topology: a force edit reuses the positions
+      // and the view key forces one more cool. Hashing the whole graph is
+      // skipped unless the snapshot changed.
+      const topology = topologyNow();
+      const viewKey = layoutKey(
+        map.map((full) => paths[full] ?? ""),
+        subset.edges,
+        viewSignature(c, forces),
+      );
+      viewKeyForSave = viewKey;
+      const allowedPaths = allowedPathsFor(paths);
+      const stored = loadLayout(ctx.vaultPathRef.current, allowedPaths);
+      const seeded = buildLayoutSeed(map, paths, ctx.adjRef.current, stored);
+      const trust = trustStoredLayout(stored, topology, viewKey, seeded);
+      // Exact view match → these positions are what this graph settles to:
+      // start settled, spend no steps. A topology match with a different view
+      // is a valid warm start and still cools; a topology mismatch ignores
+      // the store entirely and starts from the reference spiral.
+      storeUpToDate = trust.settledAlready;
       if (ctx.simRef.current) {
-        const forces = forcesFor(c);
         ctx.simRef.current.updateParams(forces);
-        // A settled layout is only trusted under the same full-graph topology
-        // (node set, undirected edge set). The store is pruned to this vault's
-        // paths on load, so foreign or deleted notes can never seed it. Force
-        // params stay out of the topology: a force edit reuses the positions
-        // and the view key forces one more cool. Hashing the whole graph is
-        // skipped unless the snapshot changed.
-        const topology = topologyNow();
-        const viewKey = layoutKey(
-          map.map((full) => paths[full] ?? ""),
-          subset.edges,
-          viewSignature(c, forces),
-        );
-        viewKeyForSave = viewKey;
-        const allowedPaths = allowedPathsFor(paths);
-        const stored = loadLayout(ctx.vaultPathRef.current, allowedPaths);
-        const seeded = buildLayoutSeed(map, paths, ctx.adjRef.current, stored);
-        const trust = trustStoredLayout(stored, topology, viewKey, seeded);
-        // Exact view match → these positions are what this graph settles to:
-        // start settled, spend no steps. A topology match with a different view
-        // is a valid warm start and still cools; a topology mismatch ignores
-        // the store entirely and starts from the reference spiral.
-        storeUpToDate = trust.settledAlready;
         ctx.simRef.current.build(
           map.length,
           subset.edges,
@@ -213,12 +213,15 @@ export function initRebuild(ctx: EngineContext): void {
         };
         ctx.rendererRef.current?.setPositions(freshPositions);
       } else {
-        ctx.workerRef.current?.postMessage({
+        const worker = ctx.workerRef.current;
+        worker?.postMessage({
           action: "build",
           nodeCount: map.length,
           edges: subset.edges,
+          seed: trust.seed && seeded ? seeded.positions : undefined,
+          settled: trust.settledAlready,
         });
-        ctx.workerRef.current?.postMessage({
+        worker?.postMessage({
           action: "setParams",
           repelStrength: c.repelStrength ?? 10,
           linkDistance: c.linkDistance ?? 250,

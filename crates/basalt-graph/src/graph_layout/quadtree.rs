@@ -302,6 +302,13 @@ impl QuadTree {
             let dx = xi - q.com_x;
             let dy = yi - q.com_y;
             let dist2 = dx * dx + dy * dy + 1e-6;
+            // d3 caps the near-field force at S / 30: inside distanceMin the
+            // denominator is sqrt(900 * d^2), not max(d^2, 900).
+            let l = if dist2 < DISTANCE_MIN_SQUARED {
+                (DISTANCE_MIN_SQUARED * dist2).sqrt()
+            } else {
+                dist2
+            };
 
             let is_leaf = q.body >= 0;
             if is_leaf || q.size2_theta2 < dist2 {

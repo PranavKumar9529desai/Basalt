@@ -707,7 +707,9 @@ void main() {
       vec2 com = sum / m;
       vec2 delta = p - com;
       float dist2 = dot(delta, delta);
-      float d2 = max(dist2, ${DISTANCE_MIN_SQUARED.toFixed(1)});
+      float d2 = dist2 < ${DISTANCE_MIN_SQUARED.toFixed(1)}
+        ? sqrt(${DISTANCE_MIN_SQUARED.toFixed(1)} * max(dist2, 1e-6))
+        : dist2;
       float size2 = max(cellSize.x, cellSize.y) * max(cellSize.x, cellSize.y);
       if (lev == 0 || size2 < uTheta2 * dist2) {
         rep += uRepulsion * m / d2 * delta;

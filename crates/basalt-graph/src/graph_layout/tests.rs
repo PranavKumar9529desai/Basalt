@@ -304,7 +304,6 @@ fn layout_shape_stats_are_finite_and_bounded() {
         graph.step();
     }
     let (count, mean, p95, max, rg) = shape_stats(&graph);
-    println!("shape n={count} mean={mean:.1} p95={p95:.1} max={max:.1} rg={rg:.1}");
     assert!(count > 100, "edge count {count}");
     assert!(mean > 300.0 && mean < 550.0, "mean edge {mean}");
     assert!(p95 > mean && p95 < 900.0, "p95 edge {p95}");

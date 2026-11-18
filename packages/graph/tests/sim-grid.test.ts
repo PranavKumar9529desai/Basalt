@@ -39,7 +39,11 @@ function exactRepulsion(pos: Vec2[]): Vec2[] {
       if (i === j) continue;
       const dx = pos[i].x - pos[j].x;
       const dy = pos[i].y - pos[j].y;
-      const d2 = Math.max(dx * dx + dy * dy, DISTANCE_MIN_SQUARED);
+      const rawD2 = dx * dx + dy * dy;
+      const d2 =
+        rawD2 < DISTANCE_MIN_SQUARED
+          ? Math.sqrt(DISTANCE_MIN_SQUARED * Math.max(rawD2, 1e-6))
+          : rawD2;
       const inv = REPULSION / d2;
       fx += inv * dx;
       fy += inv * dy;
@@ -157,7 +161,10 @@ function gridRepulsion(pos: Vec2[], countedMass?: Float64Array): Vec2[] {
       const ddx = p.x - sx / m;
       const ddy = p.y - sy / m;
       const rawD2 = ddx * ddx + ddy * ddy;
-      const d2 = Math.max(rawD2, DISTANCE_MIN_SQUARED);
+      const d2 =
+        rawD2 < DISTANCE_MIN_SQUARED
+          ? Math.sqrt(DISTANCE_MIN_SQUARED * Math.max(rawD2, 1e-6))
+          : rawD2;
       const size = Math.max(cw, ch);
       if (level === 0 || size * size < THETA_SQUARED * rawD2) {
         counted += m;

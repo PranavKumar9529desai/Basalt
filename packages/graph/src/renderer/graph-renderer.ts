@@ -23,6 +23,7 @@ import { ProgramSet } from "./setup";
 import { BufferSet } from "./buffers";
 import { FrameRenderer } from "./render";
 import type { GraphTransform, GraphRenderStats } from "./types";
+import type { PixiGraphRenderer } from "./pixi-graph-renderer";
 import { GpuTimer, type GpuPassTimings } from "./timings";
 
 export class GraphRenderer {
@@ -243,6 +244,18 @@ export type GraphSceneRendererKind = "webgl" | "pixi";
  * Construct a scene renderer behind one seam. PIXI is a dev-only oracle; the
  * dynamic import keeps its ~487 KB runtime out of the app chunk.
  */
+export function createGraphSceneRenderer(
+  kind: "webgl",
+  canvas: HTMLCanvasElement,
+): Promise<GraphRenderer>;
+export function createGraphSceneRenderer(
+  kind: "pixi",
+  canvas: HTMLCanvasElement,
+): Promise<PixiGraphRenderer>;
+export function createGraphSceneRenderer(
+  kind: GraphSceneRendererKind,
+  canvas: HTMLCanvasElement,
+): Promise<GraphSceneRenderer>;
 export async function createGraphSceneRenderer(
   kind: GraphSceneRendererKind,
   canvas: HTMLCanvasElement,

@@ -56,13 +56,18 @@ impl CollisionGrid {
         }
 
         // A cell spans at least the collision radius, so the 3x3 scan sees
-        // every pair. The span cap keeps a diverged layout from allocating a
-        // giant grid; it only makes cells coarser (more candidates per cell).
+        // every pair. The budget keeps a diverged layout from allocating a
+        // giant grid: a cover larger than this means the positions are far
+        // beyond the collision radius, so the pass is skipped.
         let span = (max_x - min_x).max(max_y - min_y).max(1.0);
         let cell = COLLISION_RADIUS.max(span / 1024.0);
         let cols = (((max_x - min_x) / cell) as usize + 1).clamp(1, 1025);
         let rows = (((max_y - min_y) / cell) as usize + 1).clamp(1, 1025);
         let cells = cols * rows;
+        let max_cells = (n * 4 + 64).min(1_048_576);
+        if cells > max_cells {
+            return;
+        }
         let inv_cell = 1.0 / cell;
 
         self.cell_start.clear();

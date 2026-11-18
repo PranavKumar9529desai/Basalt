@@ -54,6 +54,9 @@ export function initLoader(ctx: EngineContext): Loader {
       ctx.frameRef.current = data;
       emitGraphFrame(data);
       ctx.dirtyRef.current = true;
+      if (data.alpha <= 0.002) {
+        ctx.onSettledRef.current?.(data.positions);
+      }
     };
     return worker;
   };

@@ -2,6 +2,10 @@
 // Eliminates offscreen WebGL pick passes and synchronous gl.readPixels stalls.
 // Uses a flat, garbage-free linked-list grid arena.
 
+// 4 MB of Int32 head slots. A settled 25k graph needs < 500k cells; a cover
+// beyond this budget means diverged bounds, not a graph to pick.
+const MAX_GRID_CELLS = 1_048_576;
+
 export class SpatialGrid {
   private readonly cellSize: number;
   private minX = 0;
@@ -13,6 +17,7 @@ export class SpatialGrid {
   private positions: Float32Array = new Float32Array(0);
   private sizes: Float32Array | null = null;
   private nodeCount = 0;
+  private warned = false;
 
   constructor(cellSize = 50) {
     this.cellSize = cellSize;
@@ -61,7 +66,10 @@ export class SpatialGrid {
     if (!Number.isFinite(w) || !Number.isFinite(h) || w > 1e7 || h > 1e7) {
       // A diverged simulation would crash the draw loop on an impossible
       // grid allocation; disable picking/labels for this frame instead.
-      console.warn("[graph] spatial grid skipped: invalid bounds", { w, h });
+      if (!this.warned) {
+        console.warn("[graph] spatial grid skipped: invalid bounds", { w, h });
+        this.warned = true;
+      }
       this.cols = 0;
       this.rows = 0;
       this.nodeCount = 0;
@@ -71,6 +79,22 @@ export class SpatialGrid {
     this.cols = Math.ceil(w / this.cellSize);
     this.rows = Math.ceil(h / this.cellSize);
     const cellCount = this.cols * this.rows;
+    if (cellCount > MAX_GRID_CELLS) {
+      // A 1e6-wide bound is finite but still tens of millions of cells; the
+      // old guard only checked the span and could allocate a multi-GB head.
+      if (!this.warned) {
+        console.warn("[graph] spatial grid skipped: cell budget", {
+          w,
+          h,
+          cellCount,
+        });
+        this.warned = true;
+      }
+      this.cols = 0;
+      this.rows = 0;
+      this.nodeCount = 0;
+      return;
+    }
 
     if (this.head.length < cellCount) {
       this.head = new Int32Array(Math.ceil(cellCount * 1.2));

@@ -30,6 +30,7 @@ import { contextMenuOpen } from "./tools/ui";
 import { workspaceChrome } from "./tools/workspaceChrome";
 import { install as installProbe } from "./tools/probe";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
+import { commandService } from "@workspace/commands";
 import { graphBenchHandle } from "../../features/graph";
 import { useTabsStore } from "../../features/tabs";
 
@@ -143,8 +144,14 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       selectWord: typeof args.selectWord === "boolean" ? args.selectWord : undefined,
     }),
   graph_open: async () => {
-    const tabId = useTabsStore.getState().openView("graph", { title: "Graph" });
-    return { tabId, viewType: "graph" };
+    if (!commandService.execute("graph:open")) {
+      throw new Error("graph:open is unavailable");
+    }
+    const state = useTabsStore.getState();
+    const tabId = Object.keys(state.tabs).find(
+      (id) => state.tabs[id]?.viewType === "graph",
+    );
+    return { tabId: tabId ?? "", viewType: "graph" };
   },
   graph_state: async () => {
     const handle = graphBenchHandle();
