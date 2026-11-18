@@ -42,7 +42,6 @@ describe("persistenceSync slice", () => {
       viewType: "markdown",
       viewMode: "edit",
       isPinned: true,
-      isDirty: false,
       createdAt: 0,
     };
     const orphanGraph: SerializedTab = {
@@ -52,7 +51,6 @@ describe("persistenceSync slice", () => {
       viewType: "graph",
       viewMode: "edit",
       isPinned: true,
-      isDirty: false,
       createdAt: 0,
     };
     const snap: TabsWorkspaceSnapshotV2 = {

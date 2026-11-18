@@ -1,19 +1,20 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { invoke } from "@workspace/platform";
-import { ViewServicesProvider, type ViewServices } from "@workspace/views";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TagEntry } from "../types";
 import { TagsView } from "./TagsView";
 
 vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
 vi.mock("@workspace/views", () => ({
-  useViewServices: () => ({ openNote: vi.fn() }),
+  useViewServices: () => ({ openNote: openNoteMock }),
 }));
 
-const { loadMock, setColorMock, togglePinnedMock, tagsState } = vi.hoisted(() => ({
-  loadMock: vi.fn().mockResolvedValue(undefined),
-  setColorMock: vi.fn().mockResolvedValue(undefined),
-  togglePinnedMock: vi.fn().mockResolvedValue(undefined),
+const { loadMock, setColorMock, togglePinnedMock, openNoteMock, tagsState } =
+  vi.hoisted(() => ({
+    loadMock: vi.fn().mockResolvedValue(undefined),
+    setColorMock: vi.fn().mockResolvedValue(undefined),
+    togglePinnedMock: vi.fn().mockResolvedValue(undefined),
+    openNoteMock: vi.fn().mockResolvedValue("tab-1"),
   tagsState: {
     counts: null as Array<{
       tag: string;
@@ -57,21 +58,6 @@ beforeAll(() => {
     configurable: true,
     get: () => 300,
   });
-});
-
-const services = (openNote: ViewServices["openNote"]): ViewServices => ({
-  openNote,
-  markTabDirty: () => {},
-  findLinkTarget: () => undefined,
-  revealFolder: () => {},
-  getOpenTabIds: () => new Set(),
-  getOpenTabPaths: () => new Set(),
-  getTabInfo: () => null,
-  onTabStructureChanged: () => () => {},
-  persistGraphState: () => {},
-  getGraphState: () => undefined,
-  vaultPath: null,
-  renameNote: async () => ({ ok: true, path: "n.md" }),
 });
 
 const tag = (tag: string, count: number, recursive = count): TagEntry => ({
@@ -321,8 +307,8 @@ describe("TagsView", () => {
   });
 
   it("keeps a group row as a fold and browses it only from its action", async () => {
+    tagsState.counts = [tag("dsa/array", 3)];
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
-      if (channel === "get_tag_counts") return [tag("dsa/array", 3)];
       if (channel === "get_tag_notes") return ["notes/a.md"];
       return [];
     }) as typeof invoke);
@@ -347,10 +333,10 @@ describe("TagsView", () => {
   });
 
   it("lifts pinned tags into their own shelf with a full path", async () => {
-    useTagRecordsStore.setState({
-      records: { "dsa/array": { key: "dsa/array", pinned: true } },
-    });
-    vi.mocked(invoke).mockResolvedValue([tag("dsa/array", 3), tag("dsa/stack", 1)]);
+    tagsState.records = {
+      "dsa/array": { key: "dsa/array", pinned: true },
+    };
+    tagsState.counts = [tag("dsa/array", 3), tag("dsa/stack", 1)];
     render(<TagsView />);
 
     expect(await screen.findByText("Pinned")).toBeInTheDocument();
@@ -365,10 +351,10 @@ describe("TagsView", () => {
   });
 
   it("folds and expands the pinned shelf", async () => {
-    useTagRecordsStore.setState({
-      records: { "dsa/array": { key: "dsa/array", pinned: true } },
-    });
-    vi.mocked(invoke).mockResolvedValue([tag("dsa/array", 3), tag("dsa/stack", 1)]);
+    tagsState.records = {
+      "dsa/array": { key: "dsa/array", pinned: true },
+    };
+    tagsState.counts = [tag("dsa/array", 3), tag("dsa/stack", 1)];
     render(<TagsView />);
 
     expect(await screen.findByText("dsa/array")).toBeInTheDocument();
@@ -381,8 +367,8 @@ describe("TagsView", () => {
   });
 
   it("narrows the tree to single-use tags from the footer chip", async () => {
+    tagsState.counts = [tag("solo", 1), tag("multi", 4)];
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
-      if (channel === "get_tag_counts") return [tag("solo", 1), tag("multi", 4)];
       if (channel === "get_tag_hygiene") return { tags: 2, singletons: 1 };
       return [];
     }) as typeof invoke);
@@ -395,8 +381,8 @@ describe("TagsView", () => {
   });
 
   it("shows the folder when two notes share a file name", async () => {
+    tagsState.counts = [tag("ideas", 2)];
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
-      if (channel === "get_tag_counts") return [tag("ideas", 2)];
       if (channel === "get_tag_notes") return ["notes/a/Note.md", "notes/b/Note.md"];
       return [];
     }) as typeof invoke);
@@ -409,20 +395,15 @@ describe("TagsView", () => {
   });
 
   it("opens the clicked note through the view services", async () => {
-    const openNote = vi.fn().mockResolvedValue("tab-1");
+    tagsState.counts = [tag("ideas", 1)];
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
-      if (channel === "get_tag_counts") return [tag("ideas", 1)];
       if (channel === "get_tag_notes") return ["notes/a.md"];
       return [];
     }) as typeof invoke);
-    render(
-      <ViewServicesProvider services={services(openNote)}>
-        <TagsView />
-      </ViewServicesProvider>,
-    );
+    render(<TagsView />);
 
     fireEvent.click(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("a"));
-    expect(openNote).toHaveBeenCalledWith("notes/a.md");
+    expect(openNoteMock).toHaveBeenCalledWith("notes/a.md");
   });
 });

@@ -27,7 +27,7 @@ describe("useActiveNote", () => {
   it("derives path and name from the active tab", () => {
     useTabsStore
       .getState()
-      .openPinned({ path: "docs/hello.md", viewType: "markdown" });
+      .openTab({ path: "docs/hello.md", viewType: "markdown" });
 
     const { result } = renderHook(() => useActiveNote());
     expect(result.current).toEqual({ path: "docs/hello.md", name: "hello" });
@@ -36,8 +36,8 @@ describe("useActiveNote", () => {
   it("follows tab activation", () => {
     const first = useTabsStore
       .getState()
-      .openPinned({ path: "a.md", viewType: "markdown" });
-    useTabsStore.getState().openPinned({ path: "b.md", viewType: "markdown" });
+      .openTab({ path: "a.md", viewType: "markdown" });
+    useTabsStore.getState().openTab({ path: "b.md", viewType: "markdown" });
     const { result } = renderHook(() => useActiveNote());
 
     act(() => useTabsStore.getState().activateTab(first));
@@ -47,7 +47,7 @@ describe("useActiveNote", () => {
   it("treats a view tab as no active note", () => {
     useTabsStore
       .getState()
-      .openPinned({ path: "view://graph", viewType: "graph" });
+      .openTab({ path: "view://graph", viewType: "graph" });
 
     const { result } = renderHook(() => useActiveNote());
     expect(result.current).toBeNull();
@@ -57,7 +57,7 @@ describe("useActiveNote", () => {
   it("exposes the same value to imperative callers", () => {
     useTabsStore
       .getState()
-      .openPinned({ path: "docs/hello.md", viewType: "markdown" });
+      .openTab({ path: "docs/hello.md", viewType: "markdown" });
     expect(getActiveNote()).toEqual({ path: "docs/hello.md", name: "hello" });
   });
 

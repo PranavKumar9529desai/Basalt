@@ -113,3 +113,29 @@ export function flattenTree(
   for (const root of roots) walk(root, 0);
   return rows;
 }
+
+/** Tags that own at least one descendant tag (`#a` for `#a/b`). */
+export function makeHasNestedTag(keys: Set<string>): (key: string) => boolean {
+  return (key) => {
+    const prefix = `${key}/`;
+    for (const candidate of keys) {
+      if (candidate.startsWith(prefix)) return true;
+    }
+    return false;
+  };
+}
+
+/** Every node with children, depth-first: the rows an expand-all controls. */
+export function collectExpandableTags(nodes: TagNode[]): string[] {
+  const out: string[] = [];
+  const walk = (list: TagNode[]) => {
+    for (const node of list) {
+      if (node.children.length) {
+        out.push(node.full);
+        walk(node.children);
+      }
+    }
+  };
+  walk(nodes);
+  return out;
+}

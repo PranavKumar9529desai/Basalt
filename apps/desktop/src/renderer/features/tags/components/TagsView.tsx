@@ -3,9 +3,10 @@ import { useViewServices, type ViewServices } from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
   buildTagTree,
+  collectExpandableTags,
   flattenTree,
+  makeHasNestedTag,
   sortTagEntries,
-  type TagNode,
   type TagTreeSortOrder,
 } from "../lib/tagTree";
 import { useVaultTagsStore } from "../vaultTagsStore";
@@ -280,16 +281,10 @@ export const TagsView: FC = () => {
     [treeEntries, sortOrder],
   );
 
-  const hasNestedTag = useMemo(() => {
-    const keys = new Set(sortedTags.map((entry) => entry.tag));
-    return (key: string) => {
-      const prefix = `${key}/`;
-      for (const candidate of keys) {
-        if (candidate.startsWith(prefix)) return true;
-      }
-      return false;
-    };
-  }, [sortedTags]);
+  const hasNestedTag = useMemo(
+    () => makeHasNestedTag(new Set(sortedTags.map((entry) => entry.tag))),
+    [sortedTags],
+  );
 
   const rows = useMemo<TagRow[]>(() => {
     const pinnedRows: TagItemRow[] = pinnedEntries.map((entry) => ({
@@ -359,16 +354,7 @@ export const TagsView: FC = () => {
     pinnedCollapsed,
   ]);
 
-  const expandableTags: string[] = [];
-  const collectExpandable = (nodes: TagNode[]) => {
-    for (const node of nodes) {
-      if (node.children.length) {
-        expandableTags.push(node.full);
-        collectExpandable(node.children);
-      }
-    }
-  };
-  collectExpandable(roots);
+  const expandableTags = collectExpandableTags(roots);
   const expandLabel = expandableTags.some((id) => !collapsed.has(id))
     ? "Collapse all"
     : "Expand all";

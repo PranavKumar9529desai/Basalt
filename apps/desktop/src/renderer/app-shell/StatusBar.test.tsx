@@ -6,7 +6,7 @@ import { useEditorStatusStore } from "../features/editor";
 import { useTabsStore } from "../features/tabs";
 
 function openNote(path: string) {
-  useTabsStore.getState().openPinned({ path, viewType: "markdown" });
+  useTabsStore.getState().openTab({ path, viewType: "markdown" });
 }
 
 describe("<StatusBar />", () => {

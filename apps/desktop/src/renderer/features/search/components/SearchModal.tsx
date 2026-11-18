@@ -1,4 +1,5 @@
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { Button } from "@workspace/ui/components/ui/button";
 import { PaletteShellHeader } from "@workspace/ui/components/palette-shell";
 import { basename } from "@workspace/ui";
 import { IconFileSearch, IconSearch } from "@tabler/icons-react";

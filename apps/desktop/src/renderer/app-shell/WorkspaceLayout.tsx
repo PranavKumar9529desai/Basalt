@@ -281,8 +281,7 @@ export function WorkspaceLayout({
   const rootId = useTabsStore((s) => s.root.id);
 
   return (
-    <ViewServicesProvider services={viewServices}>
-      <WorkspaceFrame
+    <WorkspaceFrame
         captions={<WindowControls className="h-full flex items-center" />}
         ribbon={
           <RenderProbe id="chrome">
@@ -331,6 +330,5 @@ export function WorkspaceLayout({
 
         <TabDragGhost />
       </WorkspaceFrame>
-    </ViewServicesProvider>
   );
 }
