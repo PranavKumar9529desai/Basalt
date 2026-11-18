@@ -8,6 +8,7 @@ import {
   buildBacklinksRows,
   unlinkedMentionCount,
   type BacklinksRow,
+  type BacklinksSectionRow,
 } from "../lib/backlinkRows";
 import {
   BacklinkHintRow,
@@ -87,7 +88,25 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   const hasAnyMentions =
     backlinks.length > 0 || unlinkedMentions.length > 0;
   const unlinkedTotal = unlinkedMentionCount(unlinkedMentions);
-  const showUnlinkedCount = unlinkedOpen || unlinkedTotal > 0;
+  const filtering = filter.trim().length > 0;
+  const linkedSection = rows.find(
+    (row): row is BacklinksSectionRow =>
+      row.kind === "section" && row.id === "linked",
+  );
+  const unlinkedSection = rows.find(
+    (row): row is BacklinksSectionRow =>
+      row.kind === "section" && row.id === "unlinked",
+  );
+  // The header mirrors what the sections show; while filtering, section counts
+  // are the filtered counts, so the header uses those instead of dataset totals.
+  const linkedCount = filtering
+    ? (linkedSection?.count ?? 0)
+    : backlinks.length;
+  const unlinkedCount = filtering
+    ? (unlinkedSection?.count ?? null)
+    : unlinkedOpen || unlinkedTotal > 0
+      ? unlinkedTotal
+      : null;
 
   async function handleLinkMention(
     entry: BacklinkEntry,
@@ -167,11 +186,11 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         </span>
         {hasAnyMentions && (
           <span className="ml-auto sat-type-label tabular-nums text-[var(--sat-text-muted)]">
-            {backlinks.length} linked
-            {showUnlinkedCount && (
+            {linkedCount} linked
+            {unlinkedCount !== null && (
               <>
                 <span className="px-1 text-[var(--sat-text-faint)]">·</span>
-                {unlinkedTotal} unlinked
+                {unlinkedCount} unlinked
               </>
             )}
           </span>

@@ -635,6 +635,20 @@ mod tests {
     }
 
     #[test]
+    fn canvas_card_tags_reach_the_tag_index() {
+        let mut vault = Vault::new();
+        vault.add_note(
+            "board.canvas",
+            r#"{"nodes":[{"id":"1","type":"text","text":"check #ideas"}]}"#,
+        );
+        assert_eq!(
+            vault.tag_notes("ideas"),
+            vec!["board.canvas".to_string()],
+            "card text tags are part of the vault tag index"
+        );
+    }
+
+    #[test]
     fn tag_change_bumps_link_revision_without_touching_structure() {
         let mut vault = Vault::new();
         vault.add_note("a.md", "#one");

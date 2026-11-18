@@ -129,6 +129,26 @@ describe("BacklinksView", () => {
     expect(screen.getByText(/1 unlinked/)).toBeInTheDocument();
   });
 
+  it("keeps the header counts equal to the filtered section counts", async () => {
+    render(
+      <BacklinksView
+        backlinks={[
+          entry("alpha", [{ line: 1, excerpt: "keep this" }]),
+          entry("beta", [{ line: 2, excerpt: "drop this" }]),
+        ]}
+        unlinkedMentions={emptyUnlinked}
+        onOpenNote={() => {}}
+        onLinkMention={noLink}
+      />,
+    );
+
+    fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
+      target: { value: "keep" },
+    });
+    expect(screen.getByText(/1 linked/)).toBeInTheDocument();
+    expect(screen.queryByText(/2 linked/)).not.toBeInTheDocument();
+  });
+
   it("folds each section from its header", async () => {
     const onToggleUnlinked = vi.fn();
     render(
