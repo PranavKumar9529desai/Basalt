@@ -36,7 +36,9 @@ pub use onboarding_state::OnboardingStateError;
 pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{
-    RecoveryVersion, FILE_RECOVERY_TABLE, REASON_DELETED, REASON_EDITED, REASON_RESTORED,
+    RecoveryVersion, FILE_RECOVERY_BY_TS, FILE_RECOVERY_INDEX, FILE_RECOVERY_PENDING,
+    FILE_RECOVERY_TABLE, RECOVERY_DIFF_LIMIT, RECOVERY_INTERVAL_MS, REASON_DELETED, REASON_EDITED,
+    REASON_RESTORED,
 };
 pub use tag_records::{TagRecord, TagRecordPatch};
 pub use theme::{SnippetMeta, ThemeBundle};
@@ -108,6 +110,7 @@ impl WorkspaceDb {
         };
         let db = Self { db: Arc::new(db) };
         db.initialize_schema()?;
+        db.backfill_legacy_recovery_rows()?;
         Ok(db)
     }
 
@@ -141,6 +144,15 @@ impl WorkspaceDb {
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .open_table(FILE_RECOVERY_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(FILE_RECOVERY_INDEX)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(FILE_RECOVERY_BY_TS)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        write_txn
+            .open_table(FILE_RECOVERY_PENDING)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .open_table(NAMED_WORKSPACES_TABLE)

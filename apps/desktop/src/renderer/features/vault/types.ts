@@ -228,6 +228,12 @@ export interface RecoveryVersion {
   timestamp: string;
   size_bytes: number;
   reason: "edited" | "deleted" | "restored";
+  /** The version this one was captured against; null for the first. */
+  prev_timestamp: string | null;
+  /** Line counts against prev_timestamp; meaningful when stats_valid. */
+  added_lines: number;
+  removed_lines: number;
+  stats_valid: boolean;
 }
 
 export type RecoveryDiffKind = "equal" | "insert" | "delete";

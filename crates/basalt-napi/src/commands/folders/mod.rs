@@ -186,10 +186,6 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
                 eprintln!("[recovery] failed to record deletions: {error}");
             }
         }
-        let mut pending = state.recovery_pending.write();
-        for (path, _) in &deleted_notes {
-            pending.remove(path);
-        }
     }
 
     {

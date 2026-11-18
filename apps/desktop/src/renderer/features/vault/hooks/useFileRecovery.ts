@@ -60,6 +60,8 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
   const [listsNonce, setListsNonce] = useState(0);
   const initialPathRef = useRef(initialPath);
   initialPathRef.current = initialPath;
+  const selectedPathRef = useRef("");
+  selectedPathRef.current = selectedPath;
 
   const selectedVersion = useMemo(
     () =>
@@ -116,10 +118,14 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
       if (cancelled) return;
       setFiles(paths);
       setFilesStatus("ready");
+      // Obsidian-strict: the timeline stays empty until a file is picked,
+      // except when the dialog was opened for a specific note.
       const wanted = initialPathRef.current;
-      setSelectedPath(
-        wanted && paths.includes(wanted) ? wanted : (paths[0] ?? ""),
-      );
+      if (wanted && paths.includes(wanted)) {
+        setSelectedPath(wanted);
+      } else if (selectedPathRef.current && !paths.includes(selectedPathRef.current)) {
+        setSelectedPath("");
+      }
     })().catch((error: unknown) => {
       if (cancelled) return;
       setFilesStatus("error");

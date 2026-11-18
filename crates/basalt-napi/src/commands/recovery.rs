@@ -65,7 +65,8 @@ pub fn purge_expired_versions(state: &AppState) -> AppResult<usize> {
 }
 
 /// Store a version inside the throttle window, or queue the note for the next
-/// window. Identical content never creates a new row.
+/// window. Identical content never creates a new row. The whole decision
+/// (index read, identical check, row write) happens in one transaction.
 pub fn capture_recovery_version(
     state: &AppState,
     path: &str,
@@ -75,38 +76,18 @@ pub fn capture_recovery_version(
     let Some(db) = state.current_workspace_db() else {
         return Ok(None);
     };
-    let now = now_ms();
-    if let Some(latest) = db
-        .latest_recovery_version(path)
-        .map_err(|error| AppError::Other(error.to_string()))?
-    {
-        // Different sizes cannot be identical content; only equal sizes pay
-        // for the full body read on the save path.
-        let content_differs = latest.size_bytes != content.len() || {
-            let latest_content = db
-                .get_recovery_version(path, latest.timestamp)
-                .map_err(|error| AppError::Other(error.to_string()))?;
-            latest_content.as_deref() != Some(content)
-        };
-        if !content_differs {
-            state.recovery_pending.write().remove(path);
-            return Ok(None);
-        }
-        if now.saturating_sub(latest.timestamp) < RECOVERY_INTERVAL_MS {
-            state.recovery_pending.write().insert(path.to_string());
-            return Ok(None);
-        }
-    }
-    let timestamp = db
-        .record_recovery_version(path, content, reason, now)
-        .map_err(|error| AppError::Other(error.to_string()))?;
-    state.recovery_pending.write().remove(path);
-    Ok(Some(timestamp))
+    db.capture_version(path, content, reason, now_ms(), false)
+        .map_err(|error| AppError::Other(error.to_string()))
 }
 
 /// Record whatever the notes edited inside the throttle window look like now.
 pub fn flush_recovery_snapshots(state: &AppState) -> AppResult<usize> {
-    let pending: Vec<String> = state.recovery_pending.write().drain().collect();
+    let Some(db) = state.current_workspace_db() else {
+        return Ok(0);
+    };
+    let pending = db
+        .drain_pending()
+        .map_err(|error| AppError::Other(error.to_string()))?;
     let mut written = 0;
     for path in pending {
         let Ok(abs) = resolve_vault_path(&path, state) else {
@@ -133,9 +114,8 @@ pub fn restore_recovery_version(
         .map_err(|error| AppError::Other(error.to_string()))?
         .ok_or_else(|| AppError::Validation("recovery version not found".to_string()))?;
     super::files::write_recovery_version(&path, &content, state)?;
-    db.record_recovery_version(&path, &content, REASON_RESTORED, now_ms())
+    db.capture_version(&path, &content, REASON_RESTORED, now_ms(), true)
         .map_err(|error| AppError::Other(error.to_string()))?;
-    state.recovery_pending.write().remove(&path);
     Ok(())
 }
 
@@ -300,6 +280,7 @@ pub fn diff_recovery_versions(
 mod tests {
     use super::*;
     use crate::commands::common::tests::temp_vault;
+    use crate::core::workspace::{RECOVERY_DIFF_LIMIT, RECOVERY_INTERVAL_MS};
 
     fn state_with_db() -> (std::path::PathBuf, AppState) {
         let (root, state) = temp_vault();
@@ -310,35 +291,19 @@ mod tests {
     }
 
     #[test]
-    fn capture_skips_identical_content_and_queues_inside_the_window() {
-        let (_root, state) = state_with_db();
-        assert!(capture_recovery_version(&state, "a.md", "one", REASON_EDITED)
-            .unwrap()
-            .is_some());
-        assert!(capture_recovery_version(&state, "a.md", "one", REASON_EDITED)
-            .unwrap()
-            .is_none());
-        assert!(state.recovery_pending.read().is_empty());
-
-        assert!(capture_recovery_version(&state, "a.md", "two", REASON_EDITED)
-            .unwrap()
-            .is_none());
-        assert!(state.recovery_pending.read().contains("a.md"));
-
-        let db = state.current_workspace_db().unwrap();
-        assert_eq!(db.list_recovery_versions("a.md").unwrap().len(), 1);
-    }
-
-    #[test]
     fn flush_writes_a_version_after_the_window_elapsed() {
         let (root, state) = state_with_db();
         let db = state.current_workspace_db().unwrap();
         let old = now_ms().saturating_sub(RECOVERY_INTERVAL_MS + 1_000);
-        db.record_recovery_version("a.md", "old", REASON_EDITED, old)
+        db.capture_version("a.md", "old", REASON_EDITED, old, false)
+            .unwrap()
+            .expect("first version");
+        // A save inside the window queues the note instead of recording.
+        db.capture_version("a.md", "queued draft", REASON_EDITED, old + 60_000, false)
             .unwrap();
         std::fs::write(root.join("a.md"), "fresh content\n").unwrap();
-        state.recovery_pending.write().insert("a.md".to_string());
-
+        // The flush runs after the window elapsed relative to the last
+        // recorded version, so what is on disk now becomes a version.
         assert_eq!(flush_recovery_snapshots(&state).unwrap(), 1);
         let versions = db.list_recovery_versions("a.md").unwrap();
         assert_eq!(versions.len(), 2);
@@ -348,7 +313,6 @@ mod tests {
                 .unwrap(),
             "fresh content\n"
         );
-        assert!(state.recovery_pending.read().is_empty());
     }
 
     #[test]
@@ -356,9 +320,12 @@ mod tests {
         let (root, state) = state_with_db();
         let db = state.current_workspace_db().unwrap();
         let version = db
-            .record_recovery_version("a.md", "restored from history\n", REASON_EDITED, now_ms())
+            .capture_version("a.md", "restored from history\n", REASON_EDITED, now_ms(), false)
+            .unwrap()
             .unwrap();
-        std::fs::write(root.join("a.md"), "current draft\n").unwrap();
+        db.capture_version("a.md", "current draft\n", REASON_EDITED, now_ms(), true)
+            .unwrap()
+            .expect("intermediate save");
 
         restore_recovery_version("a.md".to_string(), version, &state).unwrap();
 
@@ -369,7 +336,9 @@ mod tests {
         let versions = db.list_recovery_versions("a.md").unwrap();
         assert_eq!(versions[0].reason, REASON_RESTORED);
         assert_eq!(versions[0].size_bytes, "restored from history\n".len());
-        assert_eq!(versions.len(), 2);
+        // The restore is appended even though its content matches an older
+        // version: it differs from the note's current latest.
+        assert_eq!(versions.len(), 3);
     }
 
     #[test]
@@ -377,7 +346,14 @@ mod tests {
         let (root, state) = state_with_db();
         let db = state.current_workspace_db().unwrap();
         let version = db
-            .record_recovery_version("nested/deep/note.md", "body\n", REASON_EDITED, now_ms())
+            .capture_version(
+                "nested/deep/note.md",
+                "body\n",
+                REASON_EDITED,
+                now_ms(),
+                false,
+            )
+            .unwrap()
             .unwrap();
 
         restore_recovery_version("nested/deep/note.md".to_string(), version, &state).unwrap();
@@ -393,53 +369,37 @@ mod tests {
         let (_root, state) = state_with_db();
         let db = state.current_workspace_db().unwrap();
         let older = db
-            .record_recovery_version("a.md", "one\ntwo\n", REASON_EDITED, 1_000)
+            .capture_version("a.md", "one\ntwo\n", REASON_EDITED, 1_000, false)
+            .unwrap()
             .unwrap();
         let newer = db
-            .record_recovery_version("a.md", "one\nthree\n", REASON_EDITED, 2_000)
+            .capture_version("a.md", "one\nthree\n", REASON_EDITED, 1_000 + RECOVERY_INTERVAL_MS, false)
+            .unwrap()
             .unwrap();
 
-        let diff = diff_recovery_versions(
-            "a.md".to_string(),
-            older,
-            newer,
-            &state,
-        )
-        .unwrap();
+        let diff = diff_recovery_versions("a.md".to_string(), older, newer, &state).unwrap();
         assert_eq!(
             diff.lines.iter().map(|line| line.kind).collect::<Vec<_>>(),
             vec!["equal", "delete", "insert"]
         );
     }
 
-
     #[test]
     fn diff_marks_inserted_deleted_and_changed_lines() {
-        let diff = build_diff("# Title\nold line\nshared\n", "# Title\nnew line\nshared\nextra\n");
-        let kinds: Vec<&str> = diff.lines.iter().map(|line| line.kind).collect();
-        assert_eq!(
-            kinds,
-            vec!["equal", "delete", "insert", "equal", "insert"]
+        let diff = build_diff(
+            "# Title\nold line\nshared\n",
+            "# Title\nnew line\nshared\nextra\n",
         );
+        let kinds: Vec<&str> = diff.lines.iter().map(|line| line.kind).collect();
+        assert_eq!(kinds, vec!["equal", "delete", "insert", "equal", "insert"]);
         let changed = diff
             .lines
             .iter()
             .find(|line| line.kind == "delete" && line.text == "old line")
             .expect("deleted line");
         assert!(changed.segments.is_some());
-        assert_eq!(
-            diff.lines.last().expect("last").text,
-            "extra"
-        );
+        assert_eq!(diff.lines.last().expect("last").text, "extra");
         assert!(!diff.truncated);
-    }
-
-    #[test]
-    fn diff_refuses_oversized_inputs_instead_of_freezing() {
-        let huge = "x\n".repeat(DIFF_INPUT_LIMIT);
-        let diff = build_diff(&huge, &huge);
-        assert!(diff.truncated);
-        assert!(diff.lines.is_empty());
     }
 
     #[test]
@@ -452,5 +412,13 @@ mod tests {
             .expect("deletion");
         assert_eq!(deleted.text, "b");
         assert_eq!(deleted.segments, None);
+    }
+
+    #[test]
+    fn diff_refuses_oversized_inputs_instead_of_freezing() {
+        let huge = "x\n".repeat(RECOVERY_DIFF_LIMIT);
+        let diff = build_diff(&huge, &huge);
+        assert!(diff.truncated);
+        assert!(diff.lines.is_empty());
     }
 }

@@ -1629,13 +1629,20 @@ mod tests {
             "text": "1763489946123",
             "integer": 42,
             "float": 1763489946123.0,
-            "lossy": 9_007_199_254_740_993.0,
+            "fraction": 1763489946123.5,
+            "lossy_literal": 9_007_199_254_740_993.0,
             "bad": "nope",
         });
         assert_eq!(payload_u64(&payload, "text"), Some(1_763_489_946_123));
         assert_eq!(payload_u64(&payload, "integer"), Some(42));
         assert_eq!(payload_u64(&payload, "float"), Some(1_763_489_946_123));
-        assert_eq!(payload_u64(&payload, "lossy"), None);
+        assert_eq!(payload_u64(&payload, "fraction"), None);
+        // The literal lost precision when serde_json parsed it; the received
+        // float (2^53) round-trips exactly, so it is a valid u64 payload.
+        assert_eq!(
+            payload_u64(&payload, "lossy_literal"),
+            Some(9_007_199_254_740_992)
+        );
         assert_eq!(payload_u64(&payload, "bad"), None);
         assert_eq!(payload_u64(&payload, "missing"), None);
     }
