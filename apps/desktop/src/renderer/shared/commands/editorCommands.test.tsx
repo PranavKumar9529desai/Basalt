@@ -46,7 +46,11 @@ describe("editor:find / editor:replace", () => {
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();
-    useTabsStore.setState({ tabs: {}, root: undefined, activePaneId: undefined });
+    useTabsStore.setState({
+      tabs: {},
+      root: undefined,
+      activePaneId: undefined,
+    });
   });
 
   it("editor:find opens the find-only panel on the active editor", () => {
@@ -57,7 +61,9 @@ describe("editor:find / editor:replace", () => {
 
     const panel = view.dom.querySelector<HTMLDivElement>(".basalt-find");
     expect(panel).not.toBeNull();
-    expect(panel?.querySelector<HTMLElement>(".basalt-find-replace")?.hidden).toBe(true);
+    expect(
+      panel?.querySelector<HTMLElement>(".basalt-find-replace")?.hidden,
+    ).toBe(true);
   });
 
   it("editor:replace opens the panel with the replace row revealed and focused", () => {
@@ -74,7 +80,8 @@ describe("editor:find / editor:replace", () => {
 
   it("find stays executable while its own panel has focus", () => {
     expect(commandService.execute("editor:find")).toBe(true);
-    const input = view.dom.querySelector<HTMLInputElement>(".basalt-find-input");
+    const input =
+      view.dom.querySelector<HTMLInputElement>(".basalt-find-input");
     expect(input).not.toBeNull();
     input?.focus();
 
@@ -107,7 +114,7 @@ describe("editor:find / editor:replace", () => {
           viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
-              isDirty: false,
+          isDirty: false,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
         },
@@ -119,7 +126,7 @@ describe("editor:find / editor:replace", () => {
           id: "g1",
           tabIds: ["tab-1"],
           activeTabId: "tab-1",
-            },
+        },
       },
       activePaneId: "search-test-pane",
     });
@@ -147,7 +154,7 @@ describe("editor:find / editor:replace", () => {
           viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
-              isDirty: false,
+          isDirty: false,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
         },
@@ -159,7 +166,7 @@ describe("editor:find / editor:replace", () => {
           id: "g1",
           tabIds: ["tab-1"],
           activeTabId: "tab-1",
-            },
+        },
       },
       activePaneId: "search-test-pane",
     });
@@ -237,7 +244,9 @@ describe("editor:find / editor:replace", () => {
     expect(follow?.key).toBe("Alt+Enter");
     expect(follow?.when).toBe("editorFocused");
 
-    const split = keybindingService.bindingForCommand("editor:open-link-in-new-split");
+    const split = keybindingService.bindingForCommand(
+      "editor:open-link-in-new-split",
+    );
     expect(split?.key).toBe("CmdOrCtrl+Alt+Enter");
     expect(split?.when).toBe("editorFocused");
   });

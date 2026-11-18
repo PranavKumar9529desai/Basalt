@@ -143,7 +143,7 @@ describe("tabs core slice", () => {
       expect(store.getState().tabs[id].path).toBe("b.md");
     });
 
-    it("activates an already-open path in the group instead of duplicating", () => {
+    it("activates an already-open path instead of duplicating", () => {
       const a = store.getState().openTab({ path: "a.md" });
       const b = store.getState().openTab({ path: "b.md" });
       const id = store.getState().navigateActiveTab({ path: "a.md" });
@@ -151,6 +151,28 @@ describe("tabs core slice", () => {
       expect(activeGroup(store)?.activeTabId).toBe(a);
       expect(store.getState().tabs[b].path).toBe("b.md");
       expect(Object.keys(store.getState().tabs)).toHaveLength(2);
+    });
+
+    it("activates an existing path in another pane rather than duplicating it", () => {
+      const a = store.getState().openTab({ path: "a.md" });
+      const leftPane = store.getState().activePaneId;
+      store.getState().splitActivePane("vertical");
+      const rightPane = store.getState().activePaneId;
+      const b = store.getState().openTab({ path: "b.md" });
+      store.getState().activatePane(leftPane);
+
+      const id = store.getState().navigateActiveTab({ path: "b.md" });
+
+      expect(id).toBe(b);
+      expect(store.getState().activePaneId).toBe(rightPane);
+      const leaves = collectLeaves(store.getState().root);
+      expect(leaves.find((leaf) => leaf.id === leftPane)?.tabGroup.tabIds).toEqual(
+        [a],
+      );
+      expect(
+        leaves.find((leaf) => leaf.id === rightPane)?.tabGroup.tabIds,
+      ).toContain(b);
+      expect(Object.keys(store.getState().tabs)).toHaveLength(3);
     });
 
     it("skips a pinned active tab and targets the most recent unpinned leaf", () => {

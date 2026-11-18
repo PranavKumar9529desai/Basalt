@@ -4,7 +4,11 @@
 // once per mount via `createInteractions`.
 import { noteExcerpt } from "./excerpt";
 import { createWheelInput } from "./wheelInput";
-import { isEditableTarget } from "@workspace/utils";
+import {
+  isEditableTarget,
+  leafModeOrDefault,
+  type LeafMode,
+} from "@workspace/utils";
 import { applyCameraKey, clearCameraKeys } from "./cameraKeys";
 import type { GraphFrame } from "../types";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
@@ -74,7 +78,7 @@ export interface InteractionsContext {
   panVelocity: Ref<{ x: number; y: number }>;
   worker: Ref<Worker | null>;
   sim: Ref<GraphSim | null>;
-  openNote: Ref<(path: string) => void>;
+  openNote: Ref<(path: string, mode?: LeafMode) => void>;
   setMenu: (menu: MenuState | null) => void;
   setHover: (hover: HoverState | null) => void;
   setPreview: (preview: { excerpt: string } | null) => void;
@@ -442,14 +446,15 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
     if (ctx.drag.current) {
       const moved = ctx.drag.current.moved;
       const down = ctx.down.current;
-      const wasClick = !moved || (down && Math.hypot(mx - down.x, my - down.y) < 5);
+      const wasClick =
+        !moved || (down && Math.hypot(mx - down.x, my - down.y) < 5);
       if (wasClick) {
         const full = ctx.activeMap.current[ctx.drag.current.index];
         const title = ctx.paths.current[full];
         if (ctx.isTag.current[full]) {
           ctx.setQuery(`tag:${title}`);
         } else if (title) {
-          ctx.openNote.current(title);
+          ctx.openNote.current(title, leafModeOrDefault(e));
         }
       }
       endDrag();

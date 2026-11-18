@@ -11,6 +11,7 @@ import { useCanvas } from "../lib/CanvasContext";
 import { FileNodeContent } from "./FileNodeContent";
 import { useCanvasNodeVisibility } from "../hooks/useCanvasNodeVisibility";
 import { classifyMediaExtension, extensionOf, stemOf } from "@workspace/ui";
+import { leafModeOrDefault } from "@workspace/utils";
 
 function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const canvas = useCanvas();
@@ -33,7 +34,9 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
   const [noteContent, setNoteContent] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isMediaPlaying, setIsMediaPlaying] = useState(false);
-  const { nodeRef, isVisible } = useCanvasNodeVisibility(selected || isMediaPlaying);
+  const { nodeRef, isVisible } = useCanvasNodeVisibility(
+    selected || isMediaPlaying,
+  );
 
   const resolvedTarget = useMemo(
     () => services?.findLinkTarget(filePath) ?? null,
@@ -83,7 +86,9 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
       services.revealFolder(resolvedTarget.path);
       return;
     }
-    services.openNote(resolvedTarget?.path ?? filePath);
+    services.openNote(resolvedTarget?.path ?? filePath, {
+      mode: e ? leafModeOrDefault(e.nativeEvent) : "current",
+    });
   };
 
   const fileName =

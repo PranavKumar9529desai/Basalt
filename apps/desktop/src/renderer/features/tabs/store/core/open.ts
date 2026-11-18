@@ -214,35 +214,37 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
   },
 
   navigateActiveTab: (note) => {
-    const state = get();
+    let state = get();
+
+    // ADR-018: an in-place open activates the note wherever it is already
+    // open; explicit `tab`/`split` opens are the only ones that duplicate it.
+    const existing = Object.values(state.tabs).find(
+      (tab) => tab.path === note.path,
+    );
+    if (existing) {
+      if (findLeafByTab(state.root, existing.id)) {
+        reconcileIncoming(set, existing.id, note);
+        get().activateTab(existing.id);
+        return existing.id;
+      }
+      // Orphan (no pane references it): drop it and continue to a fresh open.
+      set((s) => {
+        const tabs = { ...s.tabs };
+        delete tabs[existing.id];
+        return { tabs, persistVersion: s.persistVersion + 1 };
+      });
+      state = get();
+    }
+
     const target = resolveNavigationLeaf(state);
     if (!target) return get().openTab(note);
 
     const leaf = findLeaf(state.root, target.leafId);
     if (!leaf) return get().openTab(note);
 
-    // A path already open in this group is activated, not duplicated.
-    const existing = leaf.tabGroup.tabIds
-      .map((id) => state.tabs[id])
-      .find(
-        (tab) => tab && tab.id !== target.tabId && tab.path === note.path,
-      );
-    if (existing) {
-      reconcileIncoming(set, existing.id, note);
-      get().activateTab(existing.id);
-      return existing.id;
-    }
-
     const timestamp = nowMs();
     const tab = state.tabs[target.tabId];
     if (!tab) return get().openTab(note);
-    // Clicking the document already shown only reconciles transient fields,
-    // so no duplicate history entry is pushed.
-    if (tab.path === note.path) {
-      reconcileIncoming(set, tab.id, note);
-      if (state.activePaneId !== leaf.id) get().activateTab(tab.id);
-      return tab.id;
-    }
     const entry = historyEntryFor(note, timestamp, tab, false);
     set((s) => {
       const current = s.tabs[target.tabId];

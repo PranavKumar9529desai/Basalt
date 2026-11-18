@@ -22,13 +22,13 @@ import {
   createLeaf,
   mapLeaves,
   collectLeaves,
+  findLeaf,
   healLayoutTree,
 } from "../lib/layoutTree";
 import { restoredViewType } from "../lib/restoreViewType";
 import { createEmptyTabModel } from "../lib/emptyTab";
 import { newTabId } from "../lib/ids";
-
-const HISTORY_LIMIT = 20;
+import { HISTORY_LIMIT } from "../lib/tabEntry";
 
 /** Resolve persisted docks for both sides, rebuilding registry defaults for
  * absent sides (upgrade path: old snapshots carry no `docks` field). */
@@ -89,7 +89,7 @@ function hydrateTab(tab: SerializedTab): TabModel {
             title: tab.title,
             viewType,
             viewMode,
-            timestamp: tab.lastAccessedAt ?? tab.createdAt ?? Date.now(),
+            timestamp: tab.createdAt ?? Date.now(),
           },
         ];
   const drop = Math.max(0, rawHistory.length - HISTORY_LIMIT);
@@ -112,38 +112,18 @@ function hydrateTab(tab: SerializedTab): TabModel {
     isPinned: tab.isPinned === true,
     isDirty: tab.isDirty === true,
     createdAt: tab.createdAt,
-    lastAccessedAt: tab.lastAccessedAt,
+    // MRU is session-only: a restored workspace starts with no active time
+    // and the first tab/pane focus re-establishes it.
+    lastAccessedAt: 0,
     history,
     historyIndex,
     viewState: tab.viewState,
   };
 }
 
-function findLeafById(node: LayoutNode, id: PaneId): LayoutNode | null {
-  if (node.id === id) return node;
-  if (node.type === "leaf") return null;
-  for (const child of node.children) {
-    const found = findLeafById(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-function firstLeafId(node: LayoutNode): PaneId | null {
-  if (node.type === "leaf") return node.id;
-  for (const child of node.children) {
-    const found = firstLeafId(child);
-    if (found) return found;
-  }
-  return null;
-}
-
 /** Deferred marks every tab the user cannot currently see (Obsidian mounts
  * only visible leaves); hidden tabs mount on activation. */
-function markDeferred(
-  root: LayoutNode,
-  tabs: Record<TabId, TabModel>,
-): void {
+function markDeferred(root: LayoutNode, tabs: Record<TabId, TabModel>): void {
   const visible = new Set<TabId>();
   for (const leaf of collectLeaves(root)) {
     if (leaf.tabGroup.activeTabId) visible.add(leaf.tabGroup.activeTabId);
@@ -175,7 +155,6 @@ export const createPersistenceSlice: StateCreator<
       isPinned: tab.isPinned,
       isDirty: tab.isDirty,
       createdAt: tab.createdAt,
-      lastAccessedAt: tab.lastAccessedAt,
       history: tab.history,
       historyIndex: tab.historyIndex,
       viewState: tab.viewState,
@@ -223,7 +202,9 @@ export const createPersistenceSlice: StateCreator<
     const sourceTabs =
       snapshot.version === 2
         ? // v2 preview/linked-group fields are dropped by migration.
-          snapshot.tabs.map(({ isPreview: _preview, linkedGroup: _linked, ...tab }) => tab)
+          snapshot.tabs.map(
+            ({ isPreview: _preview, linkedGroup: _linked, ...tab }) => tab,
+          )
         : snapshot.tabs;
     const tabs = Object.fromEntries(
       sourceTabs.map((tab) => [tab.id, hydrateTab(tab)]),
@@ -254,9 +235,9 @@ export const createPersistenceSlice: StateCreator<
       }
 
       const activePaneId =
-        snapshot.activePaneId && findLeafById(root, snapshot.activePaneId)
+        snapshot.activePaneId && findLeaf(root, snapshot.activePaneId)
           ? snapshot.activePaneId
-          : (firstLeafId(root) ?? (ROOT_PANE_ID as PaneId));
+          : (collectLeaves(root)[0]?.id ?? (ROOT_PANE_ID as PaneId));
 
       markDeferred(root, prunedTabs);
       set({ tabs: prunedTabs, root, activePaneId, docks });

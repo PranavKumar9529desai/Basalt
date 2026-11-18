@@ -13,7 +13,7 @@ describe("DeferredView", () => {
           title: "Delayed Note",
           viewType: "markdown",
           isPinned: false,
-              isDirty: false,
+          isDirty: false,
           isDeferred: true,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
@@ -38,5 +38,4 @@ describe("DeferredView", () => {
 
     expect(useTabsStore.getState().tabs["tab-1"]?.isDeferred).toBe(false);
   });
-
 });

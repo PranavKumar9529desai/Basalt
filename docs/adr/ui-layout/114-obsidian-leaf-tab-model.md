@@ -61,18 +61,18 @@ quick switcher. The store never sees a DOM event; it receives only `mode`.
 - `openTab(input, {activate})` — durable tab, inserted after the group's
   active tab, reusing the active empty placeholder (Obsidian's
   `createLeafInTabGroup`). Duplicates are legal; there is no global path dedupe.
-- `navigateActiveTab(input)` — Obsidian's `getUnpinnedLeaf`: replace the
-  active unpinned tab, else the most recently active unpinned leaf; a path
-  already open in that group activates instead. Repoint is one synchronous
-  `set()` and pushes a history entry.
+- `navigateActiveTab(input)` — Obsidian's `getUnpinnedLeaf`: an existing tab
+  for the same path is activated wherever it lives (the ADR-018 invariant);
+  otherwise replace the active unpinned tab, else the most recently active
+  unpinned leaf. Repoint is one synchronous `set()` and pushes a history entry.
 - `openInNewPane(input)` — split the active leaf with a fresh empty pane and
   open the target there. Never a clone; cloning stays in `splitActivePane`.
 - `newEmptyTab(paneId?)` — the "+" / Mod+T action: a real `empty` view at
   `view://empty`, reused when the group already shows one.
 
-`repointedTab` is the single repoint path for `navigateActiveTab` and
-`pushTabHistory`; `appliedHistoryEntry` serves back/forward. Both capture the
-outgoing document's view state into its history entry, reset transient
+`repointedTab` is the single repoint path for `navigateActiveTab`;
+`appliedHistoryEntry` serves back/forward. Both capture the outgoing
+document's view state into its history entry, reset transient
 line/subpath/rename flags, mint `docEpoch` only on a path change, and cap
 history at 20 entries.
 
@@ -107,7 +107,7 @@ stays 1; only `tabs.version` changes.
 - One open model, one routing decision point (`openNote`), one repoint path.
 - Keeping a tab no longer requires pinning; pin only protects navigation.
 - Duplicate notes across tabs are legal for explicit `tab`/`split` opens;
-  `current` still reuses the note already in its group.
+  `current` activates the note wherever it is already open.
 - Snapshot v2 is one-way migrated; no compatibility shim remains.
-- `lastAccessedAt` is refreshed on activation and pane focus (at most once per
-  second) so MRU fallback is correct without a write on every click.
+- `lastAccessedAt` is session-only: refreshed on activation and pane focus (at
+  most once per second), reset on hydrate, and never serialized.

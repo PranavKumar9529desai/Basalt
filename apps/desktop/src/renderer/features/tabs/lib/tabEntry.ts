@@ -8,9 +8,9 @@ import type {
   TabId,
   TabModel,
 } from "../types";
-import { label } from "./ids";
+import { label, newTabId } from "./ids";
 
-const HISTORY_LIMIT = 20;
+export const HISTORY_LIMIT = 20;
 
 /**
  * The view for an open. Entry routing (`openNote` → `routeEntry`) supplies
@@ -205,5 +205,37 @@ export function newTabModel(
     focusOnOpen: input.focusOnOpen,
     renameOnOpen: input.renameOnOpen,
     viewState: input.viewState,
+  };
+}
+
+/** Split duplicates the active view into a fresh tab: same path, new id,
+ * clean buffer, and an independent history cursor. */
+export function cloneTabForSplit(sourceTab: TabModel): TabModel {
+  const cloneId = newTabId();
+  const timestamp = Date.now();
+  return {
+    ...sourceTab,
+    id: cloneId,
+    isPinned: false,
+    isDirty: false,
+    createdAt: timestamp,
+    lastAccessedAt: timestamp,
+    history: sourceTab.history
+      ? sourceTab.history.map((entry) => ({ ...entry }))
+      : [
+          {
+            path: sourceTab.path,
+            title: sourceTab.title,
+            viewType: sourceTab.viewType,
+            viewMode: sourceTab.viewMode ?? "edit",
+            timestamp,
+          },
+        ],
+    historyIndex: sourceTab.historyIndex ?? 0,
+    docEpoch: 0,
+    line: undefined,
+    subpath: undefined,
+    focusOnOpen: undefined,
+    renameOnOpen: undefined,
   };
 }

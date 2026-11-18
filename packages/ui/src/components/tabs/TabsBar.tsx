@@ -3,11 +3,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { memo, useCallback, useRef } from "react";
 import { Button } from "../ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "../ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { TabItem } from "./TabItem";
 import { TAB_BAR_CLASS } from "./tab-styles";
 import type { TabItemData } from "./types";
@@ -218,7 +214,7 @@ export function TabsBar({
                   setTabRef={setTabRef}
                   onSelect={onSelectTab}
                   onClose={onCloseTab}
-                              onContextMenu={onTabContextMenu}
+                  onContextMenu={onTabContextMenu}
                   dataPaneId={dataPaneId}
                   onPointerDown={onTabPointerDown}
                   onDragStart={onTabDragStart}

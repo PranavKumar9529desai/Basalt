@@ -201,43 +201,43 @@
     "id": "tabs:goto-2",
     "name": "Go to Tab 2",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber2"
   },
   {
     "id": "tabs:goto-3",
     "name": "Go to Tab 3",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber3"
   },
   {
     "id": "tabs:goto-4",
     "name": "Go to Tab 4",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber4"
   },
   {
     "id": "tabs:goto-5",
     "name": "Go to Tab 5",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber5"
   },
   {
     "id": "tabs:goto-6",
     "name": "Go to Tab 6",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber6"
   },
   {
     "id": "tabs:goto-7",
     "name": "Go to Tab 7",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber7"
   },
   {
     "id": "tabs:goto-8",
     "name": "Go to Tab 8",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "IconNumber8"
   },
   {
     "id": "tabs:goto-last",

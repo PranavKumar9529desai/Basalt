@@ -180,7 +180,6 @@ export interface SerializedTab {
   isPinned: boolean;
   isDirty: boolean;
   createdAt: number;
-  lastAccessedAt: number;
   history?: NavigationHistoryEntry[];
   historyIndex?: number;
   /** Opaque viewstate persisted across sessions. */

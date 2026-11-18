@@ -12,7 +12,7 @@ import {
   removeLeaf,
   splitLeaf,
 } from "../../lib/layoutTree";
-import { newTabId } from "../../lib/ids";
+import { cloneTabForSplit } from "../../lib/tabEntry";
 
 function nowMs() {
   return Date.now();
@@ -205,41 +205,9 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
       let newTabIds: TabId[] = [];
 
       if (sourceTab) {
-        // Duplicate the active tab into the new pane (Obsidian behavior,
-        // ADR-025 validation): same path, fresh id, clean state. The clone
-        // needs its own id or two controllers would mount over one document.
-        const timestamp = nowMs();
-        const cloneId = newTabId();
-        const history = sourceTab.history
-          ? sourceTab.history.map((entry) => ({ ...entry }))
-          : [
-              {
-                path: sourceTab.path,
-                title: sourceTab.title,
-                viewType: sourceTab.viewType,
-                viewMode: sourceTab.viewMode ?? "edit",
-                timestamp,
-              },
-            ];
-        tabs = {
-          ...state.tabs,
-          [cloneId]: {
-            ...sourceTab,
-            id: cloneId,
-            isPinned: false,
-            isDirty: false,
-            createdAt: timestamp,
-            lastAccessedAt: timestamp,
-            history,
-            historyIndex: sourceTab.historyIndex ?? 0,
-            docEpoch: 0,
-            line: undefined,
-            subpath: undefined,
-            focusOnOpen: undefined,
-            renameOnOpen: undefined,
-          },
-        };
-        newTabIds = [cloneId];
+        const clone = cloneTabForSplit(sourceTab);
+        tabs = { ...state.tabs, [clone.id]: clone };
+        newTabIds = [clone.id];
       }
 
       const result = splitLeaf(

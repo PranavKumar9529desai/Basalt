@@ -13,7 +13,10 @@ vi.mock("@workspace/views", () => ({
     register: vi.fn(),
     unregister: vi.fn(),
   },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 describe("persistenceSync slice", () => {
@@ -41,7 +44,6 @@ describe("persistenceSync slice", () => {
       isPinned: true,
       isDirty: false,
       createdAt: 0,
-      lastAccessedAt: 0,
     };
     const orphanGraph: SerializedTab = {
       id: "tab:view://graph",
@@ -52,7 +54,6 @@ describe("persistenceSync slice", () => {
       isPinned: true,
       isDirty: false,
       createdAt: 0,
-      lastAccessedAt: 0,
     };
     const snap: TabsWorkspaceSnapshotV2 = {
       version: 2,
@@ -64,7 +65,7 @@ describe("persistenceSync slice", () => {
           id: "group-1",
           tabIds: [note.id],
           activeTabId: note.id,
-            },
+        },
       },
       tabs: [note, orphanGraph],
     };

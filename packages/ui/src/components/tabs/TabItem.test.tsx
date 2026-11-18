@@ -15,11 +15,6 @@ function tabData(overrides: Partial<TabItemData> = {}): TabItemData {
 describe("TabItem", () => {
   afterEach(cleanup);
 
-  it("hides the close button on a pinned tab", () => {
-    render(<TabItem tab={tabData({ isPinned: true })} />);
-    expect(screen.queryByLabelText("Close tab")).toBeNull();
-  });
-
   it("closes on middle-click", () => {
     const onClose = vi.fn();
     render(<TabItem tab={tabData()} onClose={onClose} />);

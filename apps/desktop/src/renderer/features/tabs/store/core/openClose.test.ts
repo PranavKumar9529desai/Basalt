@@ -6,7 +6,10 @@ import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 describe("openClose slice", () => {
@@ -64,8 +67,7 @@ describe("openClose slice", () => {
     const noteId = store.getState().openTab({ path: "a.md" });
     const graphId = store.getState().openView("graph", { title: "Graph" });
 
-    const count = (ids: TabId[]) =>
-      ids.filter((id) => id === graphId).length;
+    const count = (ids: TabId[]) => ids.filter((id) => id === graphId).length;
 
     const first = findLeaf(
       store.getState().root,
@@ -117,7 +119,7 @@ describe("openClose slice", () => {
           viewType: "graph",
           viewMode: "edit",
           isPinned: true,
-              isDirty: false,
+          isDirty: false,
           createdAt: 1,
           lastAccessedAt: 1,
         },

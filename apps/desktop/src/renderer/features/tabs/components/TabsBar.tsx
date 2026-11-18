@@ -4,16 +4,19 @@ import { cn } from "@workspace/ui/lib/utils";
 import { viewRegistry } from "@workspace/views";
 import {
   type DragEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
   useMemo,
+  useState,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useTabDnD } from "../hooks/useTabDnD";
 import { useTabsStore } from "../store";
 import { findLeaf } from "../lib/layoutTree";
 import type { PaneId } from "../types";
+import { TabContextMenu } from "./TabContextMenu";
 
 export interface TabsBarProps {
   /** Which pane's tab group this bar renders. Defaults to the active pane. */
@@ -75,6 +78,17 @@ export function TabsBar({
     toggleStackedTabs(paneId);
   }, [toggleStackedTabs, paneId]);
   const resolvedPaneId = paneId ?? storeActivePaneId;
+  const [tabMenu, setTabMenu] = useState<{
+    tabId: string;
+    anchor: HTMLElement;
+  } | null>(null);
+  const onTabContextMenu = useCallback(
+    (tabId: string, event: ReactMouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      setTabMenu({ tabId, anchor: event.currentTarget });
+    },
+    [],
+  );
   const tabDnD = useTabDnD();
   const hoverTarget = tabDnD.dragState?.hoverTarget ?? null;
   const tabsBarTabs = useMemo(
@@ -147,23 +161,36 @@ export function TabsBar({
   );
 
   return (
-    <UITabsBar
-      className={cn("min-w-0 shrink-0", className)}
-      tabs={tabsBarTabs}
-      onSelectTab={onSelect}
-      onCloseTab={onClose}
-      onTabDragStart={onTabDragStart}
-      onTabDragOver={onTabDragOver}
-      onTabDrop={onTabDrop}
-      onTabDragEnd={onTabDragEnd}
-      dataPaneId={resolvedPaneId}
-      onTabPointerDown={onTabPointerDown}
-      leftSlot={leftSlot}
-      rightSlot={rightSlot}
-      onCreateTab={onCreateTab}
-      isStacked={isStacked}
-      onToggleStacked={onToggleStacked}
-      actions={actions}
-    />
+    <>
+      <UITabsBar
+        className={cn("min-w-0 shrink-0", className)}
+        tabs={tabsBarTabs}
+        onSelectTab={onSelect}
+        onCloseTab={onClose}
+        onTabContextMenu={onTabContextMenu}
+        onTabDragStart={onTabDragStart}
+        onTabDragOver={onTabDragOver}
+        onTabDrop={onTabDrop}
+        onTabDragEnd={onTabDragEnd}
+        dataPaneId={resolvedPaneId}
+        onTabPointerDown={onTabPointerDown}
+        leftSlot={leftSlot}
+        rightSlot={rightSlot}
+        onCreateTab={onCreateTab}
+        isStacked={isStacked}
+        onToggleStacked={onToggleStacked}
+        actions={actions}
+      />
+      {tabMenu ? (
+        <TabContextMenu
+          tabId={tabMenu.tabId}
+          anchor={tabMenu.anchor}
+          open
+          onOpenChange={(open) => {
+            if (!open) setTabMenu(null);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
