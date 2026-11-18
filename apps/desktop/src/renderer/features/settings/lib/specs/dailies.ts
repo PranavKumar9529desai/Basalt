@@ -26,7 +26,7 @@ export const DAILIES_SPECS: SettingItemSpec[] = [
     key: "dailyNoteTemplate",
     name: "Template",
     description:
-      "Template file (in the template folder) applied when a new daily note is created. Leave empty for a blank note.",
+      "Template applied to new daily notes: a file in the template folder or a vault-relative path (as Obsidian imports it). Leave empty for a blank note.",
     type: "text",
     placeholder: "Empty — start with a blank note",
     keywords: ["template", "daily"],

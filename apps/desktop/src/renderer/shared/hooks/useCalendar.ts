@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { invoke } from "@workspace/platform";
-import { getSetting } from "../../features/settings";
+import { useSetting } from "../../features/settings";
 import type { DayActivity } from "../../features/calendar";
 import { openPeriodicNoteAt } from "./usePeriodicNotes";
 /**
@@ -15,8 +15,10 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
   const [year, setYear] = useState(() => new Date().getFullYear());
   const [month, setMonth] = useState(() => new Date().getMonth() + 1); // 1-12
 
-  const folder = getSetting("dailyNotesFolder");
-  const dateFormat = getSetting("dailyNoteDateFormat");
+  // Subscribed (not imperative getSetting) so an import applied or a settings
+  // edit mid-session refetches the activity map without a month flip.
+  const folder = useSetting("dailyNotesFolder");
+  const dateFormat = useSetting("dailyNoteDateFormat");
 
   // Activity data for the currently displayed month (fetched from Rust).
   const [activityMap, setActivityMap] = useState<Record<string, DayActivity>>(

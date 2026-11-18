@@ -2,8 +2,10 @@
 //! user-configured template folder.
 //!
 //! A template is a plain Markdown note inside `templateFolder` (default
-//! `Templates`). Variable expansion (`{{date}}`, `{{time}}`, `{{title}}`,
-//! colon format overrides) is a frontend concern — see
+//! `Templates`), or — for the daily/periodic `template` setting Obsidian
+//! imports as a vault-rooted path — any note named relative to the vault.
+//! Variable expansion (`{{date}}`, `{{time}}`, `{{title}}`, colon format
+//! overrides) is a frontend concern — see
 //! `features/templates/lib/expand-template.ts` — so these commands only
 //! enumerate and read files; they never format dates.
 
@@ -53,8 +55,10 @@ pub fn list_templates_impl(
     Ok(names)
 }
 
-/// Read a single template's raw content. `name` must be a bare file name
-/// (no path separators, no `..`) inside the template folder; the resolved
+/// Read a single template's raw content. A bare name resolves inside the
+/// template folder; a vault-relative path (Obsidian's daily-notes
+/// `template` field, e.g. `Fleeing/Templates/Daily Note Template`) resolves
+/// from the vault root, with or without the `.md` extension. The resolved
 /// path is canonicalized and verified inside the vault.
 pub fn read_template_impl(
     state: &AppState,
@@ -63,17 +67,26 @@ pub fn read_template_impl(
 ) -> AppResult<String> {
     let name = name.trim();
     if name.is_empty()
-        || name.contains('/')
-        || name.contains('\\')
-        || name.split(['/', '\\']).any(|c| c == "..")
+        || name.split(['/', '\\']).any(|seg| seg.is_empty() || seg == "..")
     {
         return Err(AppError::Validation(
-            "template name must be a bare file name".to_string(),
+            "template name must be a non-empty vault-relative path".to_string(),
         ));
     }
 
     let vault_root = canonical_vault_path(state)?;
-    let candidate = vault_root.join(template_folder(settings)).join(name);
+    // Bare names are template-folder relative; paths name the file from the
+    // vault root (Obsidian semantics for the daily/periodic template field).
+    let base = if name.contains('/') || name.contains('\\') {
+        vault_root.clone()
+    } else {
+        vault_root.join(template_folder(settings))
+    };
+    let mut candidate = base.join(name);
+    // Obsidian stores the template path without the extension.
+    if !candidate.is_file() && candidate.extension().is_none() {
+        candidate.set_extension("md");
+    }
     let canonical = basalt_types::path_utils::canonicalize(&candidate)
         .map_err(|_| AppError::Io(format!("template not found: {name}")))?;
     ensure_inside_vault(&canonical, &vault_root)?;
@@ -162,14 +175,41 @@ mod tests {
     }
 
     #[test]
-    fn read_rejects_traversal_and_nested_names() {
+    fn read_resolves_vault_relative_path() {
+        let (root, state) = temp_vault();
+        std::fs::create_dir_all(root.join("Fleeing/Templates")).unwrap();
+        std::fs::write(
+            root.join("Fleeing/Templates/Daily Note Template.md"),
+            "# Daily {{date}}\n",
+        )
+        .unwrap();
+
+        let settings = HashMap::new();
+        // Obsidian's daily-notes `template` field is vault-rooted and has no
+        // extension; the extensionless name must resolve to the `.md` file.
+        let content =
+            read_template_impl(&state, &settings, "Fleeing/Templates/Daily Note Template")
+                .unwrap();
+        assert_eq!(content, "# Daily {{date}}\n");
+        // The same path spelled with the extension also resolves.
+        let with_ext =
+            read_template_impl(&state, &settings, "Fleeing/Templates/Daily Note Template.md")
+                .unwrap();
+        assert_eq!(with_ext, "# Daily {{date}}\n");
+    }
+
+    #[test]
+    fn read_rejects_traversal_and_outside_vault() {
         let (root, state) = temp_vault();
         std::fs::create_dir_all(root.join("Templates")).unwrap();
         std::fs::write(root.join("secret.txt"), "sensitive").unwrap();
+        std::fs::write(root.join("Templates/meeting.md"), "m").unwrap();
 
         let settings = HashMap::new();
         assert!(read_template_impl(&state, &settings, "../secret.txt").is_err());
-        assert!(read_template_impl(&state, &settings, "Templates/meeting.md").is_err());
+        assert!(read_template_impl(&state, &settings, "Templates/../../secret.txt").is_err());
+        // Absolute-looking names never escape the vault base.
+        assert!(read_template_impl(&state, &settings, "/etc/hosts").is_err());
         assert!(read_template_impl(&state, &settings, "").is_err());
     }
 
