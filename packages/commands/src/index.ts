@@ -1,5 +1,4 @@
 export { CommandService, commandService } from "./service";
-export { CONTEXT_MENU_GROUP_ORDER } from "./types";
 export type {
   Command,
   CommandContextMenuConfig,

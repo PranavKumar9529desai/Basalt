@@ -511,13 +511,13 @@
   },
   {
     "id": "editor:link",
-    "name": "WikiLink",
+    "name": "Add link",
     "category": "Editor",
     "icon": "IconLink"
   },
   {
     "id": "editor:external-link",
-    "name": "External Link",
+    "name": "Add external link",
     "category": "Editor",
     "icon": "IconExternalLink"
   },
@@ -538,6 +538,56 @@
     "name": "Heading 3",
     "category": "Format",
     "icon": "IconH3"
+  },
+  {
+    "id": "editor:h4",
+    "name": "Heading 4",
+    "category": "Format"
+  },
+  {
+    "id": "editor:h5",
+    "name": "Heading 5",
+    "category": "Format"
+  },
+  {
+    "id": "editor:h6",
+    "name": "Heading 6",
+    "category": "Format"
+  },
+  {
+    "id": "editor:body",
+    "name": "Body",
+    "category": "Format"
+  },
+  {
+    "id": "editor:bullet-list",
+    "name": "Bullet list",
+    "category": "Format"
+  },
+  {
+    "id": "editor:numbered-list",
+    "name": "Numbered list",
+    "category": "Format"
+  },
+  {
+    "id": "editor:task-list",
+    "name": "Task list",
+    "category": "Format"
+  },
+  {
+    "id": "editor:quote",
+    "name": "Quote",
+    "category": "Format"
+  },
+  {
+    "id": "editor:math",
+    "name": "Math",
+    "category": "Format"
+  },
+  {
+    "id": "editor:comment",
+    "name": "Comment",
+    "category": "Format"
   },
   {
     "id": "editor:toggle-line-numbers",
@@ -578,7 +628,7 @@
   },
   {
     "id": "editor:select-all",
-    "name": "Select All",
+    "name": "Select all",
     "category": "Editor",
     "icon": "IconSelectAll"
   },
@@ -605,6 +655,16 @@
     "name": "Paste as formatted text",
     "category": "Editor",
     "icon": "IconClipboard"
+  },
+  {
+    "id": "editor:paste-plain",
+    "name": "Paste as plain text",
+    "category": "Editor"
+  },
+  {
+    "id": "editor:search-selection",
+    "name": "Search for selection",
+    "category": "Editor"
   },
   {
     "id": "editor:delete-line",
@@ -643,8 +703,38 @@
   },
   {
     "id": "editor:toggle-comment",
-    "name": "Toggle comment",
+    "name": "Toggle line comment",
     "category": "Editor"
+  },
+  {
+    "id": "editor:insert-footnote",
+    "name": "Footnote",
+    "category": "Insert"
+  },
+  {
+    "id": "editor:insert-table",
+    "name": "Table",
+    "category": "Insert"
+  },
+  {
+    "id": "editor:insert-callout",
+    "name": "Callout",
+    "category": "Insert"
+  },
+  {
+    "id": "editor:insert-horizontal-rule",
+    "name": "Horizontal rule",
+    "category": "Insert"
+  },
+  {
+    "id": "editor:insert-code-block",
+    "name": "Code block",
+    "category": "Insert"
+  },
+  {
+    "id": "editor:insert-math-block",
+    "name": "Math block",
+    "category": "Insert"
   },
   {
     "id": "editor:insert-task",

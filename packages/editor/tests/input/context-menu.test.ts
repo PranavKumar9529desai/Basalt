@@ -60,7 +60,7 @@ describe("context-menu state extraction", () => {
       expect(state.selection.from).toBe(from);
       expect(state.selection.to).toBe(to);
       expect(state.selection.text).toBe("world");
-      expect(state.wordAtCursor).toBe("world");
+      expect(state.searchQuery).toBe("world");
       expect(state.inCodeBlock).toBe(false);
       expect(state.inTable).toBe(false);
     } finally {
@@ -77,7 +77,7 @@ describe("context-menu state extraction", () => {
       view.posAtCoords = () => pos;
       const state = extractContextMenuState(view, 8, 8);
       expect(state.selection.hasSelection).toBe(false);
-      expect(state.wordAtCursor).toBe("world");
+      expect(state.searchQuery).toBe("world");
       expect(state.selection.text).toBe("");
     } finally {
       destroy();

@@ -1,7 +1,8 @@
 import { tableNodeAt } from "../tables/navigation";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { renderModeFacet } from "../preview/render-mode";
-import { blockTypeAt, findHighlightNode, highlightColorAt, type BlockType, type HighlightColorId } from "./formatting";
+import { findHighlightNode, highlightColorAt, type HighlightColorId } from "./formatting";
+import { blockTypeAt, type BlockType } from "./formatting-block";
 import { Facet, type Extension } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
@@ -47,7 +48,6 @@ export interface ContextMenuState {
   link: ContextMenuLinkTarget | null;
   media?: ContextMenuMediaTarget | null;
   embed?: ContextMenuEmbedTarget | null;
-  wordAtCursor: string | null;
   /** True when the cursor is inside a markdown table (for table submenu). */
   inTable: boolean;
   /** Selection text, or the word under the caret; empty when neither. */
@@ -134,10 +134,13 @@ export function reconcileSelection(
 /**
  * What the menu searches for: the selection, else the word under the caret.
  */
-export function searchQueryAt(view: EditorView): string {
+export function searchQueryAt(
+  view: EditorView,
+  pos = view.state.selection.main.head,
+): string {
   const { from, to } = view.state.selection.main;
   if (from < to) return view.state.sliceDoc(from, to).trim();
-  const word = view.state.wordAt(from);
+  const word = view.state.wordAt(pos);
   return word ? view.state.sliceDoc(word.from, word.to).trim() : "";
 }
 
@@ -155,8 +158,6 @@ export function extractContextMenuState(
   const hasSelection = from < to;
   const activePos = clickPos ?? view.state.selection.main.head;
   const selectedText = hasSelection ? view.state.sliceDoc(from, to) : "";
-  const word = view.state.wordAt(activePos);
-  const wordAtCursor = word ? view.state.sliceDoc(word.from, word.to) : null;
 
   // Syntax inspection via Lezer AST
   const tree =
@@ -287,9 +288,8 @@ export function extractContextMenuState(
     link,
     media,
     embed: null,
-    wordAtCursor,
     inTable,
-    searchQuery: searchQueryAt(view),
+    searchQuery: searchQueryAt(view, activePos),
     inCodeBlock,
     blockType: blockTypeAt(view.state, activePos),
     highlightColor: findHighlightNode(view.state, activePos)

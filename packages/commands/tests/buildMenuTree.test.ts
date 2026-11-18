@@ -72,6 +72,24 @@ describe("buildContextMenuTree sections", () => {
     expect(shape(tree)).toEqual(["paste"]);
   });
 
+  it("hides a submenu whose `when` rejects the context", () => {
+    const tree = buildContextMenuTree(
+      [
+        command("bold", "editor", { submenu: "format" }),
+        command("paste", "clipboard"),
+      ],
+      [
+        submenu("format", {
+          group: "editor",
+          title: "Format",
+          when: (ctx) => !ctx.isReadOnly,
+        }),
+      ],
+      { isReadOnly: true },
+    );
+    expect(shape(tree)).toEqual(["paste"]);
+  });
+
   it("supports separator clusters inside a section", () => {
     const tree = buildContextMenuTree(
       [

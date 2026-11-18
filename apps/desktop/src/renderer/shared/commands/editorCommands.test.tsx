@@ -316,8 +316,13 @@ describe("editor context menu", () => {
 
   it("greys clipboard rows out instead of hiding them", () => {
     const tree = menuFor(4, 4);
-    const row = (id: string) =>
-      tree.find((node) => node.type === "command" && node.command.id === id);
+    const row = (id: string) => {
+      const node = tree.find(
+        (item) => item.type === "command" && item.command.id === id,
+      );
+      expect(node).toBeDefined();
+      return node;
+    };
     expect(row("editor:cut")).toMatchObject({ disabled: true });
     expect(row("editor:copy")).toMatchObject({ disabled: true });
     expect(row("editor:paste")).not.toMatchObject({ disabled: true });

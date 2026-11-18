@@ -59,6 +59,8 @@ export interface ContextSubmenuDefinition {
   order?: number;
   /** Nesting parent; children render inside that submenu. */
   parent?: string;
+  /** Hides the whole submenu when false (read-only, missing context). */
+  when?(ctx: unknown): boolean;
 }
 
 export interface CommandContextMenuConfig<TCtx = unknown> {

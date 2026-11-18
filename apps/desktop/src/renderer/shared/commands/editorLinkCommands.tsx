@@ -8,7 +8,7 @@ import { IconExternalLink, IconLink } from "@tabler/icons-react";
 import type { LeafMode } from "@workspace/utils";
 import { resolveActiveController } from "../actions/activeEditor";
 import {
-  getActiveView,
+  onActiveView,
   registerEditorCommands,
   type EditorCommandDef,
 } from "./editorCommandContext";
@@ -67,10 +67,9 @@ const linkCommands: EditorCommandDef[] = [
     name: "Add link",
     category: "Editor",
     icon: <IconLink size={16} />,
-    callback: () => {
-      const view = getActiveView();
-      if (view) wrapSelection(view, "[[", "]]");
-    },
+    callback: onActiveView((view) => {
+      wrapSelection(view, "[[", "]]");
+    }),
     contextMenu: {
       group: "link",
       order: 1,
@@ -82,10 +81,9 @@ const linkCommands: EditorCommandDef[] = [
     name: "Add external link",
     category: "Editor",
     icon: <IconExternalLink size={16} />,
-    callback: () => {
-      const view = getActiveView();
-      if (view) wrapSelection(view, "[", "](url)");
-    },
+    callback: onActiveView((view) => {
+      wrapSelection(view, "[", "](url)");
+    }),
     contextMenu: {
       group: "link",
       order: 2,

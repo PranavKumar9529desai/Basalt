@@ -21,14 +21,16 @@ import {
   formatHighlight,
   formatItalic,
   formatStrikethrough,
+  toggleInlineMath,
+} from "@workspace/editor/formatting";
+import {
   setBody,
   setHeading,
   toggleBulletList,
-  toggleInlineMath,
   toggleNumberedList,
   toggleQuote,
   toggleTaskList,
-} from "@workspace/editor/formatting";
+} from "@workspace/editor/formatting-block";
 import {
   onActiveView,
   registerEditorCommands,

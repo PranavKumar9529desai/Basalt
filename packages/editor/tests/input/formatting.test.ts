@@ -5,7 +5,6 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { createBasaltGrammar } from "../../src/syntax/registry";
 import {
-  blockTypeOfLine,
   clearFormatting,
   formatBold,
   formatComment,
@@ -18,14 +17,17 @@ import {
   isFormatActive,
   isHighlightBlockedAt,
   isOpeningHighlightDelimiter,
+  trimSelectionBounds,
+} from "../../src/input/formatting";
+import {
+  blockTypeOfLine,
   setBody,
   setHeading,
   toggleBulletList,
   toggleNumberedList,
   toggleQuote,
   toggleTaskList,
-  trimSelectionBounds,
-} from "../../src/input/formatting";
+} from "../../src/input/formatting-block";
 
 function createEditor(doc: string, from = 0, to = from): EditorView {
   const state = EditorState.create({

@@ -40,6 +40,7 @@ export function buildContextMenuTree<TCtx extends object>(
     }
     for (const submenu of submenus) {
       if (submenu.parent || submenu.group !== group) continue;
+      if (submenu.when && !submenu.when(ctx)) continue;
       const node = submenuNode(submenu);
       if (node) entries.push({ order: submenu.order ?? 0, seq: entries.length, node, separatorBefore: false });
     }
