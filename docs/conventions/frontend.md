@@ -1,0 +1,196 @@
+# Frontend Examples & Rationale
+
+> Lazy doc, extracted from `CONVENTIONS.md` (2026-11-18). Read it when a rule
+> needs its example or its reasoning; the rules themselves stay in
+> [`CONVENTIONS.md`](../../CONVENTIONS.md).
+
+## Naming
+
+```tsx
+// ✅ components
+EditorComponent.tsx      exports EditorComponent
+useEditor.ts             exports useEditor
+features/tabs/types.ts   never tabs.types.ts / tab-types.ts
+features/app-shell/      kebab-case for multi-word folders
+btn      ← ❌ abbreviations
+```
+
+A file named for a hook must export that hook: `useWorkspaceToggleStore.ts`
+exporting `useWorkspaceToggle` breaks the importer's ability to predict the
+symbol.
+
+## Feature layout
+
+```
+features/<name>/
+├── index.ts          ← barrel: the ONLY public import surface for other layers
+├── types.ts          ← domain types and interfaces
+├── lib/              ← pure functions, lib/commands.ts
+├── store/            ← Zustand slice(s), or store.ts when there is exactly one
+├── hooks/            ← feature React hooks
+└── components/       ← PascalCase.tsx, named exports only
+```
+
+Contexts that are not components live in `lib/` (e.g. `lib/CanvasContext.ts`).
+Pure logic (parsers, geometry, filters) never lives in `components/` or `hooks/`.
+
+## Layers
+
+```ts
+// ❌ vault importing editor internals
+import { useEditor } from "../../editor/hooks/useEditor";
+
+// ✅ the owning feature re-exports what the shell needs
+export { useVaultTree } from "./hooks/useVaultTree";
+
+// ✅ shared/ wires features together
+import { useVaultController } from "../features/vault";
+import { useTabsStore } from "../features/tabs";
+```
+
+A feature may import **types only** from another feature's `types.ts`, never
+re-export them.
+
+## File budgets
+
+Budgets are smell signals. A 400-line dense buffer manager read top-to-bottom
+stays whole; a 150-line file interleaving state, policy, and verbs splits. The
+test is cohesion: does size track one growing responsibility (keep) or mixed
+jobs (split)?
+
+## State anti-pattern
+
+```tsx
+// ❌ zustand echo chamber — store mirrors the hook
+useEffect(() => {
+  updateSession(group.id, {
+    selected: editor.selected,
+    content: editor.content,
+    backlinks: editor.backlinks,
+  });
+}, [editor.backlinks, editor.content, ...]);
+
+// ✅ pass data through props, or lift the hook to a shared parent
+```
+
+## Styling
+
+```tsx
+// ❌ raw palette / hex
+<div className="bg-blue-600 text-white">
+<div style={{ backgroundColor: "#0f172a" }}>
+
+// ✅ tokens
+<div className="bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)]">
+
+// ✅ shadcn primitive
+import { Button } from "@workspace/ui/components/ui/button";
+<Button variant="default">Save</Button>
+
+// ❌ hand-rolled
+<button className="px-4 py-2 bg-[var(--sat-accent-primary)] rounded">Save</button>
+```
+
+### Typography roles (measured, not aspirational)
+
+| role               | size | tracking | used today                                                   |
+| ------------------ | ---- | -------- | ------------------------------------------------------------ |
+| `sat-type-micro`   | 10px | +0.3px   | palette rows, badge counts, property icons/labels             |
+| `sat-type-label`   | 11px | +0.25px  | palette section headers, metadata, helper text                |
+| `sat-type-compact` | 12px | +0.15px  | property rows, dialog body, secondary menu rows               |
+| `sat-type-body`    | 13px | 0        | file-tree rows, tab labels, menus, buttons                    |
+| `sat-type-title`   | 15px | −0.1px   | settings section titles, dialog titles                        |
+| `sat-type-display` | 20px | −0.25px  | empty states                                                  |
+
+```tsx
+// ✅ role class, or the token when a style object is required
+<span className="sat-type-compact">Note.md</span>
+<span style={{ fontSize: "var(--sat-type-compact)" }} />
+
+// ❌ rejected by basalt/no-adhoc-font-size
+<span className="text-[12px]">
+<span className="text-sm">
+<span style={{ fontSize: 12 }}>
+```
+
+Tracking follows size: Carbon ships +0.32px at 12px; Google Fonts' rule is
+"track carefully or not at all". Prose is separate: `--sat-editor-font-size`
+(16px), `--sat-type-leading-prose` (1.6), `--sat-editor-readable-width`
+(700px ≈ 88 characters), heading scale `--sat-editor-h1..h6-size`
+(1.618 → 1.08 em), face `--sat-font-prose`.
+
+## TypeScript
+
+```tsx
+// ✅ object shape
+export interface TabModel {
+  id: TabId;
+  path: string;
+}
+
+// ✅ union only
+export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
+```
+
+## Components
+
+```tsx
+// ❌ default export
+const FileNode = memo(function FileNode(props: FileNodeProps) { ... });
+export default FileNode;
+
+// ✅ named export
+export const FileNode = memo(function FileNode(props: FileNodeProps) { ... });
+```
+
+Why: named exports guarantee consistent symbol names during refactors,
+eliminate import alias drift, and keep automated search and IDE indexing exact.
+
+## Comments
+
+```tsx
+// ❌ banner + essay
+// ---------------------------------------------------------------------------
+// MarkdownLeaf — the registered "markdown" leaf type (ADR-011 Phase 2).
+//
+// Performance model:
+//   - ONE EditorView for the whole session; documents are swapped via
+//     view.setState() ...
+// ---------------------------------------------------------------------------
+
+// ✅ short doc comment on the thing itself
+/**
+ * Registered "markdown" leaf. One EditorView per session; documents are
+ * swapped via setState() so undo history and cursor survive tab switches.
+ * Typing never re-renders React — the doc lives in CM6, not component state.
+ */
+export function MarkdownLeaf({ tab }: { tab: WorkspaceTab }) {
+```
+
+```tsx
+// ✅ reasoning inline, ADR as provenance
+// One view + setState doc-swap keeps undo/cursor alive across tab switches
+// (rationale: ADR-011).
+
+// ❌ outsourced explanation
+// As decided in ADR-011 Phase 2, this is the registered markdown leaf.
+```
+
+```tsx
+// Known-ceiling notes are plain, not prefixed theater:
+// NOTE: FIFO eviction caps memory; switch to LRU if hit rate matters.
+```
+
+## Lazy loading
+
+```tsx
+const SettingsPanel = lazy(() => import("./SettingsPanel"));
+<Suspense fallback={null}>
+  <SettingsPanel />
+</Suspense>;
+```
+
+## Token economy for these docs
+
+`AGENTS.md` and `CONVENTIONS.md` load in every session; examples here do not.
+When a rule needs a new example, add it here and leave the rule one line long.

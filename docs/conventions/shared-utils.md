@@ -1,6 +1,6 @@
 # Shared Frontend Utilities (`@workspace/ui`)
 
-> Extracted from CONVENTIONS.md §13 (2026-09-14).
+> Extracted from CONVENTIONS.md §11–14 (2026-09-14).
 
 Pure, framework-agnostic helper functions that are required across multiple features or packages belong in `@workspace/utils` (`packages/utils/src/`), re-exported by `@workspace/ui` so both names resolve to one definition.
 

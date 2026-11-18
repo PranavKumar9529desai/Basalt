@@ -10,7 +10,7 @@
     "test": "bash scripts/with-limits.sh light bunx vitest run",
     "dev": "node scripts/dev-electron.mjs",
     "dev:electron": "node scripts/dev-electron.mjs",
-    "lint": "oxlint && node scripts/check-file-budget.mjs && node scripts/check-suppressions.mjs && node scripts/check-comment-norms.mjs && node scripts/gen-ipc.mjs --check && node scripts/check-tokens.mjs && node scripts/check-dataflow.mjs && bun scripts/agent/check-docs.ts",
+    "lint": "oxlint && node scripts/check-file-budget.mjs && node scripts/check-suppressions.mjs && node scripts/check-comment-norms.mjs && node scripts/check-context-docs.mjs && node scripts/gen-ipc.mjs --check && node scripts/check-tokens.mjs && node scripts/check-dataflow.mjs && bun scripts/agent/check-docs.ts",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",

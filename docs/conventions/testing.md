@@ -1,6 +1,6 @@
 # Testing
 
-> Extracted from CONVENTIONS.md §14 (2026-09-14).
+> Extracted from CONVENTIONS.md §11–14 (2026-09-14).
 
 Vitest (jsdom) for JavaScript/TypeScript, `cargo test` for Rust. Every suite
 runs from the repo root in one command (`bun run test` → root
