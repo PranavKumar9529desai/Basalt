@@ -44,6 +44,10 @@ const MAX_DEPTH: u32 = 24;
 /// Sentinel for "not yet placed" in the BFS reorder remap buffer.
 const UNPLACED: usize = usize::MAX;
 
+/// d3-force `forceManyBody().distanceMin(30)`: the inverse-square denominator
+/// stops shrinking below 30 world units.
+pub(super) const DISTANCE_MIN_SQUARED: f32 = 900.0;
+
 /// Barnes-Hut quadtree over a body arena, rebuilt and BFS-compacted each step.
 pub(super) struct QuadTree {
     /// Temporary arena used during spatial insertion.
@@ -302,7 +306,7 @@ impl QuadTree {
             let is_leaf = q.body >= 0;
             if is_leaf || q.size2_theta2 < dist2 {
                 // Treat the whole subtree as a single point mass.
-                let inv_d2 = repulsion * q.mass / dist2.max(1.0);
+                let inv_d2 = repulsion * q.mass / dist2.max(DISTANCE_MIN_SQUARED);
                 fx += inv_d2 * dx;
                 fy += inv_d2 * dy;
             } else {

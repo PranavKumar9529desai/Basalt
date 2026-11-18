@@ -153,10 +153,7 @@ interface PendingSend {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export async function connect(options: ConnectOptions = {}): Promise<Cdp> {
-  const port = options.port ?? Number(process.env.BASALT_CDP_PORT ?? DEFAULT_PORT);
-  const target = await resolveTarget({ ...options, port });
-
+async function attachTarget(port: number, target: CdpTarget): Promise<Cdp> {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   const pending = new Map<number, PendingSend>();
   const listeners = new Map<string, Set<(params: Record<string, unknown>) => void>>();
@@ -302,4 +299,89 @@ export async function connect(options: ConnectOptions = {}): Promise<Cdp> {
 /** Read the port the app is actually listening on, for diagnostics. */
 export function resolvePort(port?: number): number {
   return port ?? Number(process.env.BASALT_CDP_PORT ?? DEFAULT_PORT);
+}
+
+/** Attach to the app's page target (the normal session path). */
+export async function connect(options: ConnectOptions = {}): Promise<Cdp> {
+  const port =
+    options.port ?? Number(process.env.BASALT_CDP_PORT ?? DEFAULT_PORT);
+  const target = await resolveTarget({ ...options, port });
+  return attachTarget(port, target);
+}
+
+/**
+ * Open a page outside the app shell and attach to it. Scenarios that render a
+ * dev-only harness page use this; the app's own page and workspace are left
+ * untouched. The caller owns the returned session and closes the target.
+ */
+export async function openPage(port: number, url: string): Promise<Cdp> {
+  const endpoint = `http://127.0.0.1:${port}`;
+  let target: CdpTarget | null = null;
+
+  // Chromium exposes `/json/new` over HTTP; current builds require PUT.
+  try {
+    const response = await fetch(
+      `${endpoint}/json/new?${encodeURIComponent(url)}`,
+      { method: "PUT" },
+    );
+    if (response.ok) {
+      const raw = (await response.json()) as unknown;
+      if (isUsableTarget(raw) && raw.type === "page") {
+        const record = raw as Record<string, unknown>;
+        target = {
+          id: String(record.id ?? ""),
+          type: raw.type,
+          url: String(record.url ?? url),
+          webSocketDebuggerUrl: raw.webSocketDebuggerUrl,
+        };
+      }
+    }
+  } catch {
+    // Fall through to the browser target below.
+  }
+
+  if (!target) {
+    const browser = await connect({ port, kind: "browser" });
+    try {
+      const created = await browser.send<{ targetId: string }>(
+        "Target.createTarget",
+        { url },
+      );
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const list = await fetchJson<unknown[]>(
+          `${endpoint}/json/list`,
+          1_000,
+        );
+        const match = Array.isArray(list)
+          ? list.find(
+              (value) =>
+                isUsableTarget(value) &&
+                String((value as Record<string, unknown>).id ?? "") ===
+                  created.targetId,
+            )
+          : undefined;
+        if (match && isUsableTarget(match)) {
+          target = {
+            id: created.targetId,
+            type: match.type,
+            url: String(match.url ?? url),
+            webSocketDebuggerUrl: match.webSocketDebuggerUrl,
+          };
+          break;
+        }
+        if (Date.now() > deadline) {
+          throw new Error(
+            `openPage: target ${created.targetId} did not appear`,
+          );
+        }
+        await sleep(100);
+      }
+    } finally {
+      browser.close();
+    }
+  }
+
+  if (!target) throw new Error("openPage: no page target was created");
+  return attachTarget(port, target);
 }

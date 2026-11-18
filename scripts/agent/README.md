@@ -74,6 +74,9 @@ rendered rows instead of the error state (`--query "tag:mainframe/jcl"`).
 captures the window; the view stays open afterwards.
 `scenarios/tag-color-shot.ts` sets a tag color through the row menu, asserts the
 injected stylesheet rule, captures, and clears it again.
+`scenarios/graph-parity-shot.ts` opens the dev-only frozen graph page in a
+separate target, captures two WebGL runs, writes `baseline.png`, and reports the
+pixel/SSIM diff (`diff.json`).
 
 
 ## Tools

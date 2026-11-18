@@ -33,10 +33,11 @@ impl CollisionGrid {
         }
     }
 
-    /// Add one separation impulse per overlapping pair to `vel`.
-    pub(super) fn apply(&mut self, pos: &[f32], vel: &mut [f32]) {
+    /// Add one separation impulse per overlapping pair to `vel`, scaled by the
+    /// cooling alpha (d3-force's `forceCollide` applies `alpha`).
+    pub(super) fn apply(&mut self, pos: &[f32], vel: &mut [f32], alpha: f32) {
         let n = pos.len() / 2;
-        if n < 2 || vel.len() < pos.len() {
+        if n < 2 || vel.len() < pos.len() || alpha <= 0.0 {
             return;
         }
 
@@ -119,7 +120,7 @@ impl CollisionGrid {
                         if overlap <= 0.0 {
                             continue;
                         }
-                        let k = overlap / dist * COLLISION_STRENGTH;
+                        let k = overlap / dist * COLLISION_STRENGTH * alpha;
                         vel[i * 2] += dx * k;
                         vel[i * 2 + 1] += dy * k;
                         vel[j * 2] -= dx * k;

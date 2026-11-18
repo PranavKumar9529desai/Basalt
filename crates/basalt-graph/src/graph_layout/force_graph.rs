@@ -22,7 +22,6 @@ pub struct ForceGraph {
     mass: Vec<f32>,
     edges: Vec<(u32, u32)>,
     edge_bias: Vec<(f32, f32)>,
-    edge_strength: Vec<f32>,
     /// Scratch acceleration buffer (reused each step to avoid realloc).
     acc: Vec<f32>,
     /// Barnes-Hut quadtree, rebuilt + BFS-reordered each step.
@@ -56,15 +55,12 @@ impl ForceGraph {
         let mass = vec![1.0f32; n];
 
         let mut edge_bias = Vec::with_capacity(layout.edges.len());
-        let mut edge_strength = Vec::with_capacity(layout.edges.len());
         for &(u, v) in &layout.edges {
             let du = (layout.degree.get(u as usize).copied().unwrap_or(1)).max(1) as f32;
             let dv = (layout.degree.get(v as usize).copied().unwrap_or(1)).max(1) as f32;
             let bias_v = du / (du + dv);
             let bias_u = dv / (du + dv);
-            let strength = 1.0 / du.min(dv);
             edge_bias.push((bias_u, bias_v));
-            edge_strength.push(strength);
         }
 
         Self {
@@ -74,7 +70,6 @@ impl ForceGraph {
             mass,
             edges: layout.edges.clone(),
             edge_bias,
-            edge_strength,
             acc,
             tree: QuadTree::with_capacity(n),
             collision: CollisionGrid::with_capacity(n),
@@ -140,16 +135,16 @@ impl ForceGraph {
 
     /// Advance the simulation by one fixed timestep.
     ///
-    /// Order matches the reference worker: cool, then repulsion + centre,
-    /// then separation, then the sequential link pass (which reads the
-    /// velocities the earlier passes wrote), then damping + position.
+    /// d3-force order: cool, repulsion impulse, collision impulse, sequential
+    /// link springs, the center position shift, then damping + position.
     pub fn step(&mut self) {
         self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
         self.build_tree();
-        self.compute_repulsion_and_center();
-        self.apply_linear_forces();
-        self.collision.apply(&self.pos, &mut self.vel);
+        self.compute_repulsion();
+        self.apply_repulsion();
+        self.collision.apply(&self.pos, &mut self.vel, self.alpha);
         self.apply_links();
+        self.apply_center_shift();
         self.integrate();
     }
 
@@ -159,13 +154,10 @@ impl ForceGraph {
         self.tree.build(&self.pos, &self.mass, theta2);
     }
 
-    /// Repulsion and centre, written into `acc`. The reference applies both
-    /// before the link pass, so a link's predicted endpoint positions include
-    /// their velocity impulse.
-    fn compute_repulsion_and_center(&mut self) {
+    /// Repulsion, written into `acc` (Barnes-Hut).
+    fn compute_repulsion(&mut self) {
         let repulsion = self.params.repulsion;
 
-        // Repulsion first (Barnes-Hut), written into `acc`.
         for i in 0..self.n {
             let ix = i * 2;
             let iy = i * 2 + 1;
@@ -175,24 +167,10 @@ impl ForceGraph {
             self.acc[ix] = fx;
             self.acc[iy] = fy;
         }
-
-        // Center gravity: linear restoring pull toward (gx, gy) proportional to distance.
-        // Uncapped linear pull balances Barnes-Hut outward repulsion at a constant radial equilibrium,
-        // producing Obsidian's natural circular boundary.
-        let (gx, gy) = (self.params.center[0], self.params.center[1]);
-        let gravity = self.params.gravity;
-        let (acc_chunks, _) = self.acc.as_chunks_mut::<2>();
-        let (pos_chunks, _) = self.pos.as_chunks::<2>();
-        for (a, p) in acc_chunks.iter_mut().zip(pos_chunks) {
-            let dx = gx - p[0];
-            let dy = gy - p[1];
-            a[0] += dx * gravity;
-            a[1] += dy * gravity;
-        }
     }
 
-    /// Apply the alpha-scaled repulsion + centre acceleration to velocities.
-    fn apply_linear_forces(&mut self) {
+    /// Apply the alpha-scaled repulsion acceleration to velocities.
+    fn apply_repulsion(&mut self) {
         let dt_alpha = self.params.dt * self.alpha;
         let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
         let (acc_chunks, _) = self.acc.as_chunks::<2>();
@@ -202,9 +180,9 @@ impl ForceGraph {
         }
     }
 
-    /// Sequential edge springs, matching the reference link force: predicted
-    /// endpoint positions (`position + velocity`), degree split by the other
-    /// endpoint's share, and stiffness `1 / min(degree)`.
+    /// Sequential edge springs with d3's degree bias: predicted endpoints
+    /// (`position + velocity`), global `spring_strength * alpha`, split by the
+    /// other endpoint's degree share. No per-edge `1 / min(degree)`.
     fn apply_links(&mut self) {
         let spring_length = self.params.spring_length;
         let spring_strength = self.params.spring_strength;
@@ -217,14 +195,35 @@ impl ForceGraph {
             let dy = (self.pos[vi + 1] + self.vel[vi + 1]) - (self.pos[ui + 1] + self.vel[ui + 1]);
             let dist = (dx * dx + dy * dy).sqrt().max(1e-4);
             let stretch = (dist - spring_length) / dist * spring_strength * alpha;
-            let strength = stretch * self.edge_strength[idx];
-            let fx = dx * strength;
-            let fy = dy * strength;
+            let fx = dx * stretch;
+            let fy = dy * stretch;
             let (bias_u, bias_v) = self.edge_bias[idx];
             self.vel[ui] += fx * bias_u;
             self.vel[ui + 1] += fy * bias_u;
             self.vel[vi] -= fx * bias_v;
             self.vel[vi + 1] -= fy * bias_v;
+        }
+    }
+
+    /// d3-force `forceCenter` with strength `gravity`: shift every position by
+    /// the mean offset toward the target center. Position-only, so the layout
+    /// keeps its shape while recentering.
+    fn apply_center_shift(&mut self) {
+        if self.n == 0 || self.params.gravity <= 0.0 {
+            return;
+        }
+        let mut sum_x = 0.0f32;
+        let mut sum_y = 0.0f32;
+        for p in self.pos.chunks_exact(2) {
+            sum_x += p[0];
+            sum_y += p[1];
+        }
+        let inv = 1.0 / self.n as f32;
+        let dx = (sum_x * inv - self.params.center[0]) * self.params.gravity;
+        let dy = (sum_y * inv - self.params.center[1]) * self.params.gravity;
+        for p in self.pos.chunks_exact_mut(2) {
+            p[0] -= dx;
+            p[1] -= dy;
         }
     }
 

@@ -16,6 +16,8 @@ import {
   COLLISION_RADIUS,
   COLLISION_STRENGTH,
   DEFAULT_SIM_PARAMS,
+  DISTANCE_MIN,
+  DISTANCE_MIN_SQUARED,
   SEED_RADIUS_STEP,
 } from "../src/renderer/sim-params";
 
@@ -66,6 +68,14 @@ describe("GPU sim constants match the CPU engine", () => {
     const collision = readRust("collision.rs");
     expect(COLLISION_RADIUS).toBe(rustConst(collision, "COLLISION_RADIUS"));
     expect(COLLISION_STRENGTH).toBe(rustConst(collision, "COLLISION_STRENGTH"));
-    expect(collision).toContain("overlap / dist * COLLISION_STRENGTH");
+    expect(collision).toContain("overlap / dist * COLLISION_STRENGTH * alpha");
+  });
+
+  it("mirrors d3 forceManyBody distanceMin", () => {
+    const quadtree = readRust("quadtree.rs");
+    expect(DISTANCE_MIN).toBe(30);
+    expect(DISTANCE_MIN_SQUARED).toBe(
+      rustConst(quadtree, "DISTANCE_MIN_SQUARED"),
+    );
   });
 });

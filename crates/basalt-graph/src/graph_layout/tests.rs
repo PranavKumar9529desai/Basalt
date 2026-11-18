@@ -179,7 +179,7 @@ fn link_impulse_matches_reference_worker() {
 }
 
 #[test]
-fn link_stiffness_halves_between_degree_two_hubs() {
+fn link_degree_bias_has_no_stiffness_divisor() {
     let graph = reference_step(
         vec![2, 2, 1, 1],
         vec![(0, 1), (0, 2), (1, 3)],
@@ -191,13 +191,15 @@ fn link_stiffness_halves_between_degree_two_hubs() {
             ..GraphParams::default()
         },
     );
+    // Both endpoints of the force edge have degree 2; a `1 / min(degree)`
+    // divisor would halve this impulse.
     let (vx, vy) = graph.velocity(0);
-    assert!((vx - 60.50979).abs() < 0.05, "vx {vx}");
-    assert!((vy - 2.33515).abs() < 0.05, "vy {vy}");
+    assert!((vx - 118.12).abs() < 0.1, "vx {vx}");
+    assert!((vy - 8.26).abs() < 0.1, "vy {vy}");
 }
 
 #[test]
-fn collision_impulse_matches_reference_worker() {
+fn collision_impulse_is_alpha_scaled() {
     let graph = reference_step(
         vec![0, 0],
         vec![],
@@ -209,14 +211,15 @@ fn collision_impulse_matches_reference_worker() {
             ..GraphParams::default()
         },
     );
-    // The reference separates by radius 60 + 60 at strength 0.5, split 0.5:
-    // (120 - 10) / 10 * 0.25 * 10 = 27.5. Separation is not alpha-scaled.
-    assert!((graph.velocity(0).0 + 27.5).abs() < 0.02);
-    assert!((graph.velocity(1).0 - 27.5).abs() < 0.02);
+    // d3 forceCollide radius 60 + 60, strength 0.5, equal-radius split 0.5:
+    // (120 - 10) / 10 * 0.25 * 10 = 27.5, times the cooling alpha.
+    let alpha = graph.alpha();
+    assert!((graph.velocity(0).0 + 27.5 * alpha).abs() < 0.02);
+    assert!((graph.velocity(1).0 - 27.5 * alpha).abs() < 0.02);
 }
 
 #[test]
-fn centre_impulse_matches_reference_worker() {
+fn centre_shift_moves_positions_not_velocities() {
     let graph = reference_step(
         vec![0],
         vec![],
@@ -228,8 +231,8 @@ fn centre_impulse_matches_reference_worker() {
             ..GraphParams::default()
         },
     );
-    let alpha = graph.alpha();
-    assert!((graph.velocity(0).0 + 10.0 * alpha).abs() < 0.02);
+    assert!((graph.positions()[0] - 90.0).abs() < 0.02);
+    assert!(graph.velocity(0).0.abs() < 0.02);
 }
 
 #[test]
@@ -248,4 +251,63 @@ fn repulsion_impulse_matches_reference_worker() {
     let alpha = graph.alpha();
     assert!((graph.velocity(0).0 + 5.0 * alpha).abs() < 0.02);
     assert!((graph.velocity(1).0 - 5.0 * alpha).abs() < 0.02);
+}
+
+/// `(edge count, mean length, p95 length, max length, radius of gyration)`.
+fn shape_stats(graph: &ForceGraph) -> (usize, f32, f32, f32, f32) {
+    let pos = graph.positions();
+    let mut lengths: Vec<f32> = graph
+        .edges()
+        .iter()
+        .map(|&(u, v)| {
+            let ui = u as usize * 2;
+            let vi = v as usize * 2;
+            let dx = pos[ui] - pos[vi];
+            let dy = pos[ui + 1] - pos[vi + 1];
+            (dx * dx + dy * dy).sqrt()
+        })
+        .collect();
+    if lengths.is_empty() {
+        return (0, 0.0, 0.0, 0.0, 0.0);
+    }
+    lengths.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mean = lengths.iter().sum::<f32>() / lengths.len() as f32;
+    let p95_index = ((lengths.len() as f32 - 1.0) * 0.95).round() as usize;
+    let p95 = lengths[p95_index.min(lengths.len() - 1)];
+    let max = *lengths.last().unwrap_or(&0.0);
+
+    let count = pos.len() / 2;
+    let mut cx = 0.0f32;
+    let mut cy = 0.0f32;
+    for i in 0..count {
+        cx += pos[i * 2];
+        cy += pos[i * 2 + 1];
+    }
+    cx /= count as f32;
+    cy /= count as f32;
+    let mut sum_sq = 0.0f32;
+    for i in 0..count {
+        let dx = pos[i * 2] - cx;
+        let dy = pos[i * 2 + 1] - cy;
+        sum_sq += dx * dx + dy * dy;
+    }
+    let rg = (sum_sq / count as f32).sqrt();
+    (lengths.len(), mean, p95, max, rg)
+}
+
+#[test]
+fn layout_shape_stats_are_finite_and_bounded() {
+    let g = synthetic_graph(300, 3);
+    let lg = LayoutGraph::from_note_graph(&g);
+    let mut graph = ForceGraph::new(&lg, GraphParams::default());
+    for _ in 0..600 {
+        graph.step();
+    }
+    let (count, mean, p95, max, rg) = shape_stats(&graph);
+    println!("shape n={count} mean={mean:.1} p95={p95:.1} max={max:.1} rg={rg:.1}");
+    assert!(count > 100, "edge count {count}");
+    assert!(mean > 300.0 && mean < 550.0, "mean edge {mean}");
+    assert!(p95 > mean && p95 < 900.0, "p95 edge {p95}");
+    assert!(max < 1_500.0, "max edge {max}");
+    assert!(rg > 300.0 && rg < 1_200.0, "radius of gyration {rg}");
 }

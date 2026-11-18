@@ -10,7 +10,10 @@
 // Off-screen nodes/edges/arrows then cost one vertex shader invocation but no
 // fragment work — the 25k-node zoomed-in case stops shading everything.
 
-import { COLLISION_STRENGTH } from "./renderer/sim-params";
+import {
+  COLLISION_STRENGTH,
+  DISTANCE_MIN_SQUARED,
+} from "./renderer/sim-params";
 
 // Push target for culled vertices (x,y outside clip, z inside, w=1 keeps NDC).
 const CULL_POS = "vec4(2.0, 2.0, 0.0, 1.0)";
@@ -649,7 +652,7 @@ void main() {
     vec2 delta = (p + s.zw) - (sn.xy + sn.zw);
     float dist = max(length(delta), 1e-4);
     float bias = ddeg / (deg + ddeg);
-    float linkS = uSpringStrength / min(deg, ddeg);
+    float linkS = uSpringStrength;
     force += (-linkS * bias * (dist - uSpringLength) / dist) * delta;
   }
 
@@ -702,9 +705,10 @@ void main() {
     if (m > 0.0) {
       vec2 com = sum / m;
       vec2 delta = p - com;
-      float d2 = max(dot(delta, delta), 1.0);
+      float dist2 = dot(delta, delta);
+      float d2 = max(dist2, ${DISTANCE_MIN_SQUARED.toFixed(1)});
       float size2 = max(cellSize.x, cellSize.y) * max(cellSize.x, cellSize.y);
-      if (lev == 0 || size2 < uTheta2 * d2) {
+      if (lev == 0 || size2 < uTheta2 * dist2) {
         rep += uRepulsion * m / d2 * delta;
       } else {
         for (int cy = 0; cy < 2; cy++) {
@@ -723,11 +727,28 @@ void main() {
   vec2 uv = (p - bboxMin) / bboxSize;
   vec2 collide = texture(uCollide, uv).xy;
 
-  // Reference order: repulsion + centre, separation, then link springs.
-  vec2 v = s.zw + (rep + (uCenter - p) * uGravity) * uAlpha + collide;
+  // d3 order: alpha-scaled repulsion and collision, link springs, then the
+  // forceCenter position shift and damping.
+  vec2 v = s.zw + (rep + collide) * uAlpha;
   v += force * uAlpha;
   v *= uDamping;
-  frag = vec4(p + v * uDt, v);
+
+  float totalMass = 0.0;
+  vec2 totalSum = vec2(0.0);
+  for (int y = 0; y < 2; y++) {
+    for (int x = 0; x < 2; x++) {
+      if (x < rootGrid.x && y < rootGrid.y) {
+        vec4 agg = (rootLevel % 2 == 0)
+          ? texelFetch(uPyrA, ivec3(x, y, rootLevel), 0)
+          : texelFetch(uPyrB, ivec3(x, y, rootLevel), 0);
+        totalMass += agg.x;
+        totalSum += agg.yz;
+      }
+    }
+  }
+  vec2 mean = totalMass > 0.0 ? totalSum / totalMass : vec2(0.0);
+  vec2 shifted = p + (uCenter - mean) * uGravity;
+  frag = vec4(shifted + v * uDt, v);
 }`;
 
 export const VERT_SIM_QUAD = `#version 300 es

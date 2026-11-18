@@ -14,8 +14,8 @@
 //   crates/basalt-graph/src/graph_layout/collision.rs (radius/strength)
 //
 // Kernel: the repulsion acceleration on body i from a cell of mass m at
-// distance d is `repulsion * m * delta / max(d^2, 1)` — magnitude ~1/d, exactly
-// `QuadTree::repulsion_at`.
+// distance d is `repulsion * m * delta / max(d^2, 900)` — magnitude ~1/d with
+// d3's `distanceMin(30)` near-field guard, exactly `QuadTree::repulsion_at`.
 
 export interface GraphSimParams {
   /** Coulomb-style repulsion strength (Rust `repulsion`). */
@@ -65,6 +65,11 @@ export const SEED_RADIUS_STEP = 20;
 export const COLLISION_RADIUS = 120;
 /** Per-body separation gain (`collision.rs`: `overlap / dist * 0.25`). */
 export const COLLISION_STRENGTH = 0.25;
+
+/** d3-force `forceManyBody().distanceMin(30)` in world units. */
+export const DISTANCE_MIN = 30;
+/** Squared `DISTANCE_MIN`, used by the repulsion kernels. */
+export const DISTANCE_MIN_SQUARED = DISTANCE_MIN * DISTANCE_MIN;
 
 /** Base grid width of the repulsion cell hierarchy (power of two). */
 export const GRID_WIDTH = 256;
