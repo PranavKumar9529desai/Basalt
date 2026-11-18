@@ -20,7 +20,10 @@ vi.mock("@workspace/views", () => ({
     register: vi.fn(),
     unregister: vi.fn(),
   },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 function createTestStore(): TestStore {
@@ -54,12 +57,8 @@ describe("tabs persistence", () => {
   });
 
   it("serializes open tabs + layout tree into a v3 snapshot", () => {
-    const a = store
-      .getState()
-      .openTab({ path: "a.md" }, { activate: false });
-    const b = store
-      .getState()
-      .openTab({ path: "b.md" }, { activate: false });
+    const a = store.getState().openTab({ path: "a.md" }, { activate: false });
+    const b = store.getState().openTab({ path: "b.md" }, { activate: false });
     store.getState().activateTab(a);
     const snap = store.getState().toWorkspaceSnapshot();
     expect(snap.version).toBe(3);
@@ -71,9 +70,10 @@ describe("tabs persistence", () => {
     expect(root.type === "leaf" ? root.tabGroup.activeTabId : null).toBe(a);
     expect(snap.tabs[0]).not.toHaveProperty("isPreview");
     expect(snap.tabs[0]).not.toHaveProperty("linkedGroup");
-    expect(
-      root.type === "leaf" ? root.tabGroup : {},
-    ).not.toHaveProperty("previewTabId");
+    expect(snap.tabs[0]).not.toHaveProperty("lastAccessedAt");
+    expect(root.type === "leaf" ? root.tabGroup : {}).not.toHaveProperty(
+      "previewTabId",
+    );
   });
 
   it("never serializes transient fields (line, renameOnOpen)", () => {
@@ -90,7 +90,8 @@ describe("tabs persistence", () => {
     store.getState().openTab({ path: "stacked.md" });
     store.getState().toggleStackedTabs();
     const snapshot = store.getState().toWorkspaceSnapshot();
-    if (snapshot.version !== 3) throw new Error("Expected v3 workspace snapshot");
+    if (snapshot.version !== 3)
+      throw new Error("Expected v3 workspace snapshot");
     expect(snapshot.root.type).toBe("leaf");
     if (snapshot.root.type === "leaf") {
       expect(snapshot.root.tabGroup.isStacked).toBe(true);
@@ -121,12 +122,8 @@ describe("tabs persistence", () => {
   });
 
   it("round-trips: snapshot -> reset -> hydrate restores state", () => {
-    const a = store
-      .getState()
-      .openTab({ path: "a.md" }, { activate: false });
-    const b = store
-      .getState()
-      .openTab({ path: "b.md" }, { activate: false });
+    const a = store.getState().openTab({ path: "a.md" }, { activate: false });
+    const b = store.getState().openTab({ path: "b.md" }, { activate: false });
     // open-order is [a, b]; make a active, then hydrate.
     store.getState().activateTab(a);
     store.getState().markTabDirty(a, true);

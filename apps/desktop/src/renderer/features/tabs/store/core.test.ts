@@ -9,7 +9,10 @@ import { collectLeaves, createLeaf, findLeaf } from "../lib/layoutTree";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 type TestStore = UseBoundStore<StoreApi<TabsState>>;
@@ -131,10 +134,7 @@ describe("tabs core slice", () => {
       expect(id).toBe(a);
       const tab = store.getState().tabs[id];
       expect(tab.path).toBe("b.md");
-      expect(tab.history?.map((entry) => entry.path)).toEqual([
-        "a.md",
-        "b.md",
-      ]);
+      expect(tab.history?.map((entry) => entry.path)).toEqual(["a.md", "b.md"]);
       expect(tab.historyIndex).toBe(1);
 
       store.getState().navigateBack(id);
@@ -166,13 +166,41 @@ describe("tabs core slice", () => {
       expect(id).toBe(b);
       expect(store.getState().activePaneId).toBe(rightPane);
       const leaves = collectLeaves(store.getState().root);
-      expect(leaves.find((leaf) => leaf.id === leftPane)?.tabGroup.tabIds).toEqual(
-        [a],
-      );
+      expect(
+        leaves.find((leaf) => leaf.id === leftPane)?.tabGroup.tabIds,
+      ).toEqual([a]);
       expect(
         leaves.find((leaf) => leaf.id === rightPane)?.tabGroup.tabIds,
       ).toContain(b);
       expect(Object.keys(store.getState().tabs)).toHaveLength(3);
+    });
+
+    it("replays view types across markdown, canvas, and asset documents", () => {
+      const id = store.getState().openTab({
+        path: "note.md",
+        viewType: "markdown",
+      });
+      store
+        .getState()
+        .navigateActiveTab({ path: "board.canvas", viewType: "canvas" });
+      store
+        .getState()
+        .navigateActiveTab({ path: "img.png", viewType: "asset" });
+
+      expect(store.getState().tabs[id].viewType).toBe("asset");
+      expect(
+        store.getState().tabs[id].history?.map((entry) => entry.viewType),
+      ).toEqual(["markdown", "canvas", "asset"]);
+
+      store.getState().navigateBack(id);
+      expect(store.getState().tabs[id].viewType).toBe("canvas");
+      expect(store.getState().tabs[id].path).toBe("board.canvas");
+      expect(store.getState().tabs[id].docEpoch).toBe(3);
+
+      store.getState().navigateBack(id);
+      expect(store.getState().tabs[id].viewType).toBe("markdown");
+      expect(store.getState().tabs[id].path).toBe("note.md");
+      expect(store.getState().tabs[id].docEpoch).toBe(4);
     });
 
     it("skips a pinned active tab and targets the most recent unpinned leaf", () => {
@@ -216,7 +244,9 @@ describe("tabs core slice", () => {
     it("re-applies renameOnOpen when an existing tab is reopened with the flag", () => {
       const id = store.getState().openTab({ path: "new.md" });
       expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
-      store.getState().navigateActiveTab({ path: "new.md", renameOnOpen: true });
+      store
+        .getState()
+        .navigateActiveTab({ path: "new.md", renameOnOpen: true });
       expect(store.getState().tabs[id].renameOnOpen).toBe(true);
     });
 
