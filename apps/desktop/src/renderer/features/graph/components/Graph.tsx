@@ -7,8 +7,10 @@
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef } from "react";
+import { IconRotate, IconSettings, IconWand } from "@tabler/icons-react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
+import { commandService } from "@workspace/commands";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
 import { GraphContextMenu } from "./GraphContextMenu";
@@ -33,6 +35,8 @@ export function Graph({ tab }: ViewProps) {
 
   const controlsOpen = useGraphControlsStore((s) => s.controlsOpen);
   const setControlsOpen = useGraphControlsStore((s) => s.setControlsOpen);
+  const resetControls = useGraphControlsStore((s) => s.resetControls);
+  const local = useGraphControlsStore((s) => s.local);
   const setQuery = useGraphControlsStore((s) => s.setQuery);
   const setControls = useGraphControlsStore((s) => s.setControls);
   const setLocal = useGraphControlsStore((s) => s.setLocal);
@@ -61,7 +65,10 @@ export function Graph({ tab }: ViewProps) {
     loaded,
     error,
     recolor,
+    refreshDisplay,
     rebuild,
+    startProgression,
+    stopProgression,
     centerOn,
     refit,
     retry,
@@ -84,24 +91,23 @@ export function Graph({ tab }: ViewProps) {
       setControls({
         query: saved.query ?? "",
         local: false,
-        localDepth: Math.max(1, Math.min(5, saved.localDepth ?? 2)),
+        localDepth: Math.max(1, Math.min(5, saved.localDepth ?? 1)),
         localRoot: null,
         showOrphans: saved.showOrphans ?? true,
         showTags: saved.showTags ?? false,
         showFolders: saved.showFolders ?? false,
         showAttach: saved.showAttach ?? false,
-        hideUnresolved: saved.hideUnresolved ?? true,
+        hideUnresolved: saved.hideUnresolved ?? false,
         showArrows: saved.showArrows ?? false,
         repelStrength: saved.repelStrength && saved.repelStrength > 0 ? saved.repelStrength : 10,
         linkDistance: saved.linkDistance && saved.linkDistance >= 30 ? saved.linkDistance : 250,
         linkStrength: saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
         centerStrength: saved.centerStrength && saved.centerStrength > 0 ? saved.centerStrength : 0.52,
-        colorMode: saved.colorMode ?? "single",
         controlsOpen: saved.controlsOpen ?? true,
         colorGroups: saved.colorGroups ?? [],
         localForelinks: saved.localForelinks ?? true,
         localBacklinks: saved.localBacklinks ?? true,
-        localInterlinks: saved.localInterlinks ?? true,
+        localInterlinks: saved.localInterlinks ?? false,
         nodeSizeMult: saved.nodeSizeMult ?? 1,
         lineSizeMult: saved.lineSizeMult ?? 1,
         textFadeMult: saved.textFadeMult ?? 0,
@@ -120,7 +126,26 @@ export function Graph({ tab }: ViewProps) {
   );
 
   useEffect(() => {
+    const registration = commandService.registerCommand(
+      "graph:animate",
+      () => startProgression(),
+    );
+    return () => registration.dispose();
+  }, [startProgression]);
+
+  const rebuildScheduler = useMemo(
+    () => new RunOnceScheduler(() => rebuild(), 120),
+    [rebuild],
+  );
+
+  useEffect(() => {
     return useGraphControlsStore.subscribe((state, prev) => {
+      // Update the ref before any consumer reads it: the old split
+      // subscriptions recolored from the previous controls.
+      controlsRef.current = {
+        ...state,
+        activeNotePath: activeNotePath ?? null,
+      };
       if (
         state.repelStrength !== prev.repelStrength ||
         state.linkDistance !== prev.linkDistance ||
@@ -134,22 +159,17 @@ export function Graph({ tab }: ViewProps) {
           centerStrength: state.centerStrength,
         });
       }
-      if (state.colorMode !== prev.colorMode) {
+      if (state.colorGroups !== prev.colorGroups) {
         recolor();
       }
-    });
-  }, [updateForces, recolor]);
-
-  const rebuildScheduler = useMemo(
-    () => new RunOnceScheduler(() => rebuild(), 120),
-    [rebuild],
-  );
-  useEffect(() => {
-    return useGraphControlsStore.subscribe((state, prev) => {
-      controlsRef.current = {
-        ...state,
-        activeNotePath: activeNotePath ?? null,
-      };
+      if (
+        state.nodeSizeMult !== prev.nodeSizeMult ||
+        state.lineSizeMult !== prev.lineSizeMult ||
+        state.showArrows !== prev.showArrows ||
+        state.textFadeMult !== prev.textFadeMult
+      ) {
+        refreshDisplay();
+      }
       if (
         state.query !== prev.query ||
         state.showOrphans !== prev.showOrphans ||
@@ -160,29 +180,26 @@ export function Graph({ tab }: ViewProps) {
         state.local !== prev.local ||
         state.localDepth !== prev.localDepth ||
         state.localRoot !== prev.localRoot ||
-        state.colorGroups !== prev.colorGroups ||
         state.localForelinks !== prev.localForelinks ||
         state.localBacklinks !== prev.localBacklinks ||
-        state.localInterlinks !== prev.localInterlinks ||
-        state.nodeSizeMult !== prev.nodeSizeMult ||
-        state.lineSizeMult !== prev.lineSizeMult
+        state.localInterlinks !== prev.localInterlinks
       ) {
         rebuildScheduler.schedule();
       }
     });
-  }, [activeNotePath, rebuildScheduler]);
+  }, [
+    activeNotePath,
+    updateForces,
+    recolor,
+    refreshDisplay,
+    rebuildScheduler,
+  ]);
 
   useEffect(() => {
     if (useGraphControlsStore.getState().local && activeNotePath) {
       rebuildScheduler.schedule();
     }
   }, [activeNotePath, rebuildScheduler]);
-
-  const centerActive = () => {
-    if (!activeNotePath) return;
-    const full = pathsRef.current.indexOf(activeNotePath);
-    if (full >= 0) centerOn(full);
-  };
 
   const handleMenuOpen = (full: number) => {
     const path = pathsRef.current[full];
@@ -224,9 +241,39 @@ export function Graph({ tab }: ViewProps) {
         backgroundColor: "var(--sat-graph-background)",
       }}
     >
-      {controlsOpen && (
-        <GraphControls onCenter={centerActive} onFit={refit} />
-      )}
+      <div className="absolute top-3 right-3 z-50 flex items-center gap-1 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 p-1 shadow-[var(--sat-shadow-md)] backdrop-blur-sm">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => setControlsOpen(!controlsOpen)}
+          aria-label="Graph settings"
+        >
+          <IconSettings className="size-4" />
+        </Button>
+        {!local && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={startProgression}
+            aria-label="Start timelapse animation"
+          >
+            <IconWand className="size-4" />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => {
+            stopProgression();
+            resetControls();
+            refit();
+          }}
+          aria-label="Restore default settings"
+        >
+          <IconRotate className="size-4" />
+        </Button>
+      </div>
+      {controlsOpen && <GraphControls onAnimate={startProgression} />}
       <div
         ref={wrapRef}
         style={{
@@ -237,16 +284,6 @@ export function Graph({ tab }: ViewProps) {
           backgroundColor: "var(--sat-graph-background)",
         }}
       >
-        {!controlsOpen && (
-          <Button
-            variant="outline"
-            size="sm"
-            style={{ position: "absolute", top: 12, right: 12, zIndex: 10 }}
-            onClick={() => setControlsOpen(true)}
-          >
-            Graph settings
-          </Button>
-        )}
         {error && (
           <div
             style={{

@@ -730,27 +730,13 @@ void main() {
   vec2 uv = (p - bboxMin) / bboxSize;
   vec2 collide = texture(uCollide, uv).xy;
 
-  // forceCenter position shift and velocity decay.
-  vec2 v = s.zw + (rep + collide) * uAlpha;
+  // Obsidian forceX/forceY pull each node toward the centre; collision is a
+  // constant pass, not alpha-scaled. Damping retains 60% by default.
+  vec2 v = s.zw + rep * uAlpha + collide;
   v += force * uAlpha;
+  v += (uCenter - p) * uGravity * uAlpha;
   v *= 1.0 - uVelocityDecay;
-
-  float totalMass = 0.0;
-  vec2 totalSum = vec2(0.0);
-  for (int y = 0; y < 2; y++) {
-    for (int x = 0; x < 2; x++) {
-      if (x < rootGrid.x && y < rootGrid.y) {
-        vec4 agg = (rootLevel % 2 == 0)
-          ? texelFetch(uPyrA, ivec3(x, y, rootLevel), 0)
-          : texelFetch(uPyrB, ivec3(x, y, rootLevel), 0);
-        totalMass += agg.x;
-        totalSum += agg.yz;
-      }
-    }
-  }
-  vec2 mean = totalMass > 0.0 ? totalSum / totalMass : vec2(0.0);
-  vec2 shifted = p + (uCenter - mean) * uGravity;
-  frag = vec4(shifted + v * uDt, v);
+  frag = vec4(p + v * uDt, v);
 }`;
 
 export const VERT_SIM_QUAD = `#version 300 es

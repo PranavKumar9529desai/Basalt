@@ -25,9 +25,9 @@ export interface GraphSimParams {
   springLength: number;
   /** Edge spring stiffness (Rust `spring_strength`). */
   springStrength: number;
-  /** Pull toward `center` (Rust `gravity`). */
+  /** Per-node attraction toward `center` (Obsidian forceX/forceY). */
   gravity: number;
-  /** d3 `velocityDecay`: the share of velocity removed per step. */
+  /** Share of velocity removed per step. Obsidian's `complete(.6)` retains 60%. */
   velocityDecay: number;
   /** Fixed integration timestep (Rust `dt`). */
   dt: number;
@@ -40,7 +40,7 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
   springLength: 250.0,
   springStrength: 1.0,
   gravity: 0.1,
-  velocityDecay: 0.6,
+  velocityDecay: 0.4,
   dt: 1.0,
   center: [0, 0],
 };
@@ -57,10 +57,6 @@ export const ALPHA_MIN = 0.001;
  */
 export const STOP_ALPHA = 0.002;
 /** Synchronous pre-simulation ticks before first paint (`graphWorker.ts`). */
-export const WARMUP_STEPS = 15;
-
-/** Seed spiral step: `r = 20 * sqrt(i + 1)` (`ForceGraph::new`). */
-export const SEED_RADIUS_STEP = 20;
 
 /** Collision radius sum in world units (`collision.rs`: 60 per body). */
 export const COLLISION_RADIUS = 120;

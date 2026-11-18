@@ -95,6 +95,10 @@ export function initRebuild(ctx: EngineContext): void {
       showAttach: c.showAttach,
       hideUnresolved: c.hideUnresolved ?? true,
     });
+    const timelapse = ctx.timelapseSetRef.current;
+    if (timelapse) {
+      finalVisible = finalVisible.filter((i) => timelapse.has(i));
+    }
     // Local graph: keep only nodes within BFS depth of the root note.
     if (c.local) {
       const sub = localSubset(
@@ -191,18 +195,17 @@ export function initRebuild(ctx: EngineContext): void {
       const stored = loadLayout(ctx.vaultPathRef.current, allowedPaths);
       const seeded = buildLayoutSeed(map, paths, ctx.adjRef.current, stored);
       const trust = trustStoredLayout(stored, topology, viewKey, seeded);
-      // Exact view match → these positions are what this graph settles to:
-      // start settled, spend no steps. A topology match with a different view
-      // is a valid warm start and still cools; a topology mismatch ignores
-      // the store entirely and starts from the reference spiral.
-      storeUpToDate = trust.settledAlready;
+      // A matching cache is a warm start, not a reason to skip the visible
+      // settle: the graph animates from the seeded positions like Obsidian.
+      // The settle still writes the refreshed layout back.
+      storeUpToDate = false;
       if (ctx.simRef.current) {
         ctx.simRef.current.updateParams(forces);
         ctx.simRef.current.build(
           map.length,
           subset.edges,
           trust.seed && seeded ? seeded.positions : null,
-          trust.settledAlready,
+          false,
         );
         ctx.rendererRef.current?.setSimSource(ctx.simRef.current);
         const freshPositions = ctx.simRef.current.readPositions();
@@ -219,7 +222,7 @@ export function initRebuild(ctx: EngineContext): void {
           nodeCount: map.length,
           edges: subset.edges,
           seed: trust.seed && seeded ? seeded.positions : undefined,
-          settled: trust.settledAlready,
+          settled: false,
         });
         worker?.postMessage({
           action: "setParams",
@@ -227,7 +230,7 @@ export function initRebuild(ctx: EngineContext): void {
           linkDistance: c.linkDistance ?? 250,
           linkStrength: c.linkStrength ?? 1,
           centerStrength: c.centerStrength ?? 0.52,
-          settled: trust.settledAlready,
+          settled: false,
         });
       }
     } else if (map.length === 0) {

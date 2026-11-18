@@ -1,8 +1,7 @@
 import type { FC } from "react";
-import { IconPlus, IconTrash, IconX } from "@tabler/icons-react";
+import { IconGripVertical, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
-import { Select } from "@workspace/ui/components/ui/select";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import {
@@ -12,15 +11,9 @@ import {
   AccordionTrigger,
   AccordionPanel,
 } from "@workspace/ui/components/ui/accordion";
-import type { GraphColorGroup, GraphColorMode } from "../types";
+import type { GraphColorGroup } from "../types";
+import { readThemeColors } from "../lib/themeColors";
 import { useGraphControlsStore } from "../store";
-
-const COLOR_MODES: { label: string; value: GraphColorMode }[] = [
-  { label: "Single", value: "single" },
-  { label: "Tag", value: "tag" },
-  { label: "Folder", value: "folder" },
-  { label: "Cluster", value: "cluster" },
-];
 
 function ToggleRow({
   checked,
@@ -88,17 +81,50 @@ function SliderRow({
   );
 }
 
+function nextGroupColor(count: number): string {
+  const series = readThemeColors().series;
+  const rgb = series[count % series.length] ?? [0.53, 0.53, 0.53];
+  const hex = (v: number) =>
+    Math.round(v * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${hex(rgb[0])}${hex(rgb[1])}${hex(rgb[2])}`;
+}
+
 function ColorGroupRow({
   group,
+  index,
   onChange,
   onRemove,
+  onReorder,
 }: {
   group: GraphColorGroup;
+  index: number;
   onChange: (g: GraphColorGroup) => void;
   onRemove: () => void;
+  onReorder: (from: number, to: number) => void;
 }) {
   return (
-    <div className="flex items-center gap-1.5 py-1.5">
+    <div
+      className="flex items-center gap-1.5 py-1.5"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const from = Number(e.dataTransfer.getData("text/plain"));
+        if (Number.isInteger(from)) onReorder(from, index);
+      }}
+    >
+      <span
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", String(index));
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        className="cursor-grab text-[var(--sat-text-muted)] active:cursor-grabbing"
+        aria-label="Drag to reorder"
+      >
+        <IconGripVertical className="size-3" />
+      </span>
       <input
         type="color"
         value={group.color.startsWith("#") ? group.color.slice(0, 7) : "#888888"}
@@ -124,24 +150,21 @@ function ColorGroupRow({
   );
 }
 
+// Graph settings inspector: collapsible accordion sections for Filters,
+// Groups, Display, and Forces. Pure presentational — state lives in useGraphControlsStore.
 export interface GraphControlsProps {
-  onCenter: () => void;
-  onFit: () => void;
+  onAnimate: () => void;
 }
 
-// Graph settings inspector: collapsible accordion sections for Filters,
-// Scope, Display, and Color. Pure presentational — state lives in useGraphControlsStore.
-export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
+export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
   const query = useGraphControlsStore((s) => s.query);
   const local = useGraphControlsStore((s) => s.local);
   const localDepth = useGraphControlsStore((s) => s.localDepth);
   const showOrphans = useGraphControlsStore((s) => s.showOrphans);
   const showTags = useGraphControlsStore((s) => s.showTags);
-  const showFolders = useGraphControlsStore((s) => s.showFolders);
   const showAttach = useGraphControlsStore((s) => s.showAttach);
   const hideUnresolved = useGraphControlsStore((s) => s.hideUnresolved);
   const showArrows = useGraphControlsStore((s) => s.showArrows);
-  const colorMode = useGraphControlsStore((s) => s.colorMode);
   const colorGroups = useGraphControlsStore((s) => s.colorGroups);
   const localForelinks = useGraphControlsStore((s) => s.localForelinks);
   const localBacklinks = useGraphControlsStore((s) => s.localBacklinks);
@@ -155,15 +178,12 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
   const centerStrength = useGraphControlsStore((s) => s.centerStrength);
 
   const setQuery = useGraphControlsStore((s) => s.setQuery);
-  const setLocal = useGraphControlsStore((s) => s.setLocal);
   const setLocalDepth = useGraphControlsStore((s) => s.setLocalDepth);
   const setShowOrphans = useGraphControlsStore((s) => s.setShowOrphans);
   const setShowTags = useGraphControlsStore((s) => s.setShowTags);
-  const setShowFolders = useGraphControlsStore((s) => s.setShowFolders);
   const setShowAttach = useGraphControlsStore((s) => s.setShowAttach);
   const setHideUnresolved = useGraphControlsStore((s) => s.setHideUnresolved);
   const setShowArrows = useGraphControlsStore((s) => s.setShowArrows);
-  const setColorMode = useGraphControlsStore((s) => s.setColorMode);
   const setColorGroups = useGraphControlsStore((s) => s.setColorGroups);
   const setLocalForelinks = useGraphControlsStore((s) => s.setLocalForelinks);
   const setLocalBacklinks = useGraphControlsStore((s) => s.setLocalBacklinks);
@@ -175,18 +195,17 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
   const setLinkDistance = useGraphControlsStore((s) => s.setLinkDistance);
   const setLinkStrength = useGraphControlsStore((s) => s.setLinkStrength);
   const setCenterStrength = useGraphControlsStore((s) => s.setCenterStrength);
-  const setControlsOpen = useGraphControlsStore((s) => s.setControlsOpen);
+  const moveGroup = (from: number, to: number) => {
+    if (from === to || from < 0 || from >= colorGroups.length) return;
+    const next = [...colorGroups];
+    const moved = next[from];
+    if (!moved) return;
+    next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setColorGroups(next);
+  };
   return (
-    <div className="absolute top-3 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
-      <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] px-3 py-2">
-        <span className="sat-type-compact font-semibold text-[var(--sat-text-primary)]">
-          Graph Settings
-        </span>
-        <Button variant="ghost" size="icon-sm" onClick={() => setControlsOpen(false)} aria-label="Close">
-          <IconX className="size-3.5" />
-        </Button>
-      </div>
-
+    <div className="absolute top-12 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
       <AccordionRoot defaultValue={["filters", "display"]}>
         {/* ── Filters ── */}
         <AccordionItem value="filters">
@@ -195,28 +214,22 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
           </AccordionHeader>
           <AccordionPanel>
             <Input
-              placeholder="Search notes…"
+              placeholder="Search files…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="mb-2 h-7 sat-type-compact"
             />
-            <ToggleRow label="Show orphans" checked={showOrphans} onChange={() => setShowOrphans(!showOrphans)} />
-            <ToggleRow label="Show tags" checked={showTags} onChange={() => setShowTags(!showTags)} />
-            <ToggleRow label="Show folders" checked={showFolders} onChange={() => setShowFolders(!showFolders)} />
-            <ToggleRow label="Show attachments" checked={showAttach} onChange={() => setShowAttach(!showAttach)} />
-            <ToggleRow label="Hide unresolved" checked={hideUnresolved} onChange={() => setHideUnresolved(!hideUnresolved)} />
-          </AccordionPanel>
-        </AccordionItem>
-        {/* ── Scope ── */}
-        <AccordionItem value="scope">
-          <AccordionHeader>
-            <AccordionTrigger>Scope</AccordionTrigger>
-          </AccordionHeader>
-          <AccordionPanel>
-            <ToggleRow label="Local graph" checked={local} onChange={() => setLocal(!local)} />
+            <ToggleRow label="Tags" checked={showTags} onChange={() => setShowTags(!showTags)} />
+            <ToggleRow label="Attachments" checked={showAttach} onChange={() => setShowAttach(!showAttach)} />
+            <ToggleRow
+              label="Existing files only"
+              checked={!hideUnresolved}
+              onChange={() => setHideUnresolved(!hideUnresolved)}
+            />
+            <ToggleRow label="Orphans" checked={showOrphans} onChange={() => setShowOrphans(!showOrphans)} />
             {local && (
-              <>
-                <div className="mt-1 flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]">
+              <div className="mt-2 border-t border-[var(--sat-layout-border)] pt-2">
+                <div className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]">
                   <span className="shrink-0">Depth</span>
                   <Slider.Root
                     min={1}
@@ -234,21 +247,54 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
                   </Slider.Root>
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>
                 </div>
-                <div className="mt-2 border-t border-[var(--sat-layout-border)] pt-2">
-                  <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => setLocalForelinks(!localForelinks)} />
-                  <ToggleRow label="Backlinks" checked={localBacklinks} onChange={() => setLocalBacklinks(!localBacklinks)} />
-                  <ToggleRow label="Interlinks" checked={localInterlinks} onChange={() => setLocalInterlinks(!localInterlinks)} />
-                </div>
-              </>
+                <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => setLocalForelinks(!localForelinks)} />
+                <ToggleRow label="Backlinks" checked={localBacklinks} onChange={() => setLocalBacklinks(!localBacklinks)} />
+                <ToggleRow label="Neighbor links" checked={localInterlinks} onChange={() => setLocalInterlinks(!localInterlinks)} />
+              </div>
             )}
-            <div className="mt-2 flex gap-1.5">
-              <Button variant="outline" size="xs" onClick={onCenter} className="flex-1">
-                Center
-              </Button>
-              <Button variant="outline" size="xs" onClick={onFit} className="flex-1">
-                Fit
-              </Button>
-            </div>
+          </AccordionPanel>
+        </AccordionItem>
+
+        {/* ── Groups ── */}
+        <AccordionItem value="groups">
+          <AccordionHeader>
+            <AccordionTrigger>Groups</AccordionTrigger>
+          </AccordionHeader>
+          <AccordionPanel>
+            {colorGroups.map((g, index) => (
+              <ColorGroupRow
+                key={g.id}
+                group={g}
+                index={index}
+                onChange={(updated) =>
+                  setColorGroups(
+                    colorGroups.map((x) => (x.id === g.id ? updated : x)),
+                  )
+                }
+                onRemove={() =>
+                  setColorGroups(colorGroups.filter((x) => x.id !== g.id))
+                }
+                onReorder={moveGroup}
+              />
+            ))}
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() =>
+                setColorGroups([
+                  ...colorGroups,
+                  {
+                    id: crypto.randomUUID(),
+                    query: "",
+                    color: nextGroupColor(colorGroups.length),
+                  },
+                ])
+              }
+              className="mt-1 w-full sat-type-compact"
+            >
+              <IconPlus className="mr-1 size-3" />
+              Add color group
+            </Button>
           </AccordionPanel>
         </AccordionItem>
 
@@ -258,34 +304,44 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
             <AccordionTrigger>Display</AccordionTrigger>
           </AccordionHeader>
           <AccordionPanel>
-            <ToggleRow label="Show arrows" checked={showArrows} onChange={() => setShowArrows(!showArrows)} />
+            <ToggleRow label="Arrows" checked={showArrows} onChange={() => setShowArrows(!showArrows)} />
+            <SliderRow
+              label="Text fade threshold"
+              value={textFadeMult}
+              min={-3}
+              max={3}
+              step={0.1}
+              onChange={setTextFadeMult}
+              format={(v) => v.toFixed(2)}
+            />
             <SliderRow
               label="Node size"
               value={nodeSizeMult}
-              min={0.25}
-              max={4}
-              step={0.25}
+              min={0.1}
+              max={5}
+              step={0.1}
               onChange={setNodeSizeMult}
-              format={(v) => `${v.toFixed(2)}×`}
+              format={(v) => v.toFixed(2)}
             />
             <SliderRow
-              label="Line size"
+              label="Link thickness"
               value={lineSizeMult}
-              min={0.25}
-              max={4}
-              step={0.25}
+              min={0.1}
+              max={5}
+              step={0.1}
               onChange={setLineSizeMult}
-              format={(v) => `${v.toFixed(2)}×`}
+              format={(v) => v.toFixed(2)}
             />
-            <SliderRow
-              label="Text fade"
-              value={textFadeMult}
-              min={-2}
-              max={4}
-              step={0.5}
-              onChange={setTextFadeMult}
-              format={(v) => (v === 0 ? "auto" : v > 0 ? `+${v}` : `${v}`)}
-            />
+            {!local && (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={onAnimate}
+                className="mt-2 w-full sat-type-compact"
+              >
+                Animate
+              </Button>
+            )}
           </AccordionPanel>
         </AccordionItem>
 
@@ -334,66 +390,6 @@ export const GraphControls: FC<GraphControlsProps> = ({ onCenter, onFit }) => {
           </AccordionPanel>
         </AccordionItem>
 
-        {/* ── Color ── */}
-        <AccordionItem value="color">
-          <AccordionHeader>
-            <AccordionTrigger>Color</AccordionTrigger>
-          </AccordionHeader>
-          <AccordionPanel>
-            <Select.Root
-              value={colorMode}
-              onValueChange={(v) => setColorMode(v as GraphColorMode)}
-              items={COLOR_MODES}
-            >
-              <Select.Trigger className="h-7 w-full sat-type-compact">
-                <Select.Value />
-              </Select.Trigger>
-              <Select.Portal>
-                <Select.Positioner sideOffset={4} className="z-[60]">
-                  <Select.Popup>
-                    <Select.List>
-                      {COLOR_MODES.map((m) => (
-                        <Select.Item key={m.value} value={m.value}>
-                          <Select.ItemText>{m.label}</Select.ItemText>
-                        </Select.Item>
-                      ))}
-                    </Select.List>
-                  </Select.Popup>
-                </Select.Positioner>
-              </Select.Portal>
-            </Select.Root>
-            <div className="mt-2 border-t border-[var(--sat-layout-border)] pt-1">
-              {colorGroups.map((g) => (
-                <ColorGroupRow
-                  key={g.id}
-                  group={g}
-                  onChange={(updated) =>
-                    setColorGroups(
-                      colorGroups.map((x) => (x.id === g.id ? updated : x)),
-                    )
-                  }
-                  onRemove={() =>
-                    setColorGroups(colorGroups.filter((x) => x.id !== g.id))
-                  }
-                />
-              ))}
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() =>
-                  setColorGroups([
-                    ...colorGroups,
-                    { id: crypto.randomUUID(), query: "", color: "#888888" },
-                  ])
-                }
-                className="mt-1 w-full sat-type-compact"
-              >
-                <IconPlus className="mr-1 size-3" />
-                Add color group
-              </Button>
-            </div>
-          </AccordionPanel>
-        </AccordionItem>
       </AccordionRoot>
     </div>
   );

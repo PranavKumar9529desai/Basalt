@@ -130,8 +130,8 @@ fn layout_graph_tags_marked_as_tag_nodes() {
 }
 
 #[test]
-fn default_theta_matches_large_graph_frame_budget_configuration() {
-    assert_eq!(GraphParams::default().theta, 2.0);
+fn default_theta_matches_primary_obsidian_kernel() {
+    assert_eq!(GraphParams::default().theta, 0.9);
 }
 
 /// Run one step from a fixed fixture and return the simulator.
@@ -199,7 +199,7 @@ fn link_degree_bias_has_no_stiffness_divisor() {
 }
 
 #[test]
-fn collision_impulse_is_alpha_scaled() {
+fn collision_impulse_ignores_alpha() {
     let graph = reference_step(
         vec![0, 0],
         vec![],
@@ -211,15 +211,14 @@ fn collision_impulse_is_alpha_scaled() {
             ..GraphParams::default()
         },
     );
-    // d3 forceCollide radius 60 + 60, strength 0.5, equal-radius split 0.5:
-    // (120 - 10) / 10 * 0.25 * 10 = 27.5, times the cooling alpha.
-    let alpha = graph.alpha();
-    assert!((graph.velocity(0).0 + 27.5 * alpha).abs() < 0.02);
-    assert!((graph.velocity(1).0 - 27.5 * alpha).abs() < 0.02);
+    // forceCollide radius 60 + 60, strength 0.5, equal-radius split 0.5:
+    // (120 - 10) / 10 * 0.25 = 27.5, with no cooling-alpha factor.
+    assert!((graph.velocity(0).0 + 27.5).abs() < 0.02);
+    assert!((graph.velocity(1).0 - 27.5).abs() < 0.02);
 }
 
 #[test]
-fn centre_shift_moves_positions_not_velocities() {
+fn centre_force_pulls_each_node_toward_the_origin() {
     let graph = reference_step(
         vec![0],
         vec![],
@@ -231,8 +230,44 @@ fn centre_shift_moves_positions_not_velocities() {
             ..GraphParams::default()
         },
     );
-    assert!((graph.positions()[0] - 90.0).abs() < 0.02);
-    assert!(graph.velocity(0).0.abs() < 0.02);
+    let alpha = graph.alpha();
+    assert!((graph.positions()[0] - (100.0 - 10.0 * alpha)).abs() < 0.02);
+    assert!((graph.velocity(0).0 + 10.0 * alpha).abs() < 0.02);
+
+    let pair = reference_step(
+        vec![0, 0],
+        vec![],
+        &[(-100.0, 0.0), (100.0, 0.0)],
+        GraphParams {
+            repulsion: 0.0,
+            gravity: 0.1,
+            velocity_decay: 0.0,
+            ..GraphParams::default()
+        },
+    );
+    // forceCenter would leave the mean-centred pair untouched; the primary
+    // kernel moves both nodes inward by 10% of their distance from the origin.
+    assert!((pair.velocity(0).0 - 10.0 * alpha).abs() < 0.02);
+    assert!((pair.velocity(1).0 + 10.0 * alpha).abs() < 0.02);
+}
+
+#[test]
+fn damping_retains_sixty_percent_of_velocity() {
+    let graph = reference_step(
+        vec![0],
+        vec![],
+        &[(100.0, 0.0)],
+        GraphParams {
+            repulsion: 0.0,
+            gravity: 0.1,
+            velocity_decay: 0.4,
+            ..GraphParams::default()
+        },
+    );
+    let alpha = graph.alpha();
+    let expected_v = -10.0 * alpha * 0.6;
+    assert!((graph.velocity(0).0 - expected_v).abs() < 0.02);
+    assert!((graph.positions()[0] - (100.0 + expected_v)).abs() < 0.02);
 }
 
 #[test]

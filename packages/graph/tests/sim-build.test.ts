@@ -2,40 +2,31 @@ import { describe, expect, it } from "vitest";
 
 import {
   csrNeighbors,
-  goldenSpiralSeed,
   nodeDegrees,
+  obsidianSeed,
 } from "../src/renderer/sim-build";
 
-describe("goldenSpiralSeed", () => {
-  it("spirals outward from the center with zero velocity", () => {
+describe("obsidianSeed", () => {
+  it("seeds every cold node on the ring with zero velocity", () => {
     const center: [number, number] = [10, -5];
-    const seed = goldenSpiralSeed(4, center);
+    const seed = obsidianSeed(4, [], center);
 
     expect(seed).toHaveLength(16); // 4 nodes x RGBA
-
-    // Node 0 is one step out at golden angle 0: (cx + 20, cy).
-    expect(seed[0]).toBeCloseTo(center[0] + 20);
-    expect(seed[1]).toBeCloseTo(center[1]);
-
-    // Each subsequent radius grows by the sqrt(i + 1) step.
-    const r0 = Math.hypot(seed[0] - center[0], seed[1] - center[1]);
-    const r1 = Math.hypot(seed[4] - center[0], seed[5] - center[1]);
-    expect(r1 / r0).toBeCloseTo(Math.sqrt(2), 5);
-
-    // Velocity is zero at t=0 for every node.
+    const ring = Math.sqrt((60 * 4 * 60) / Math.PI);
     for (let i = 0; i < 4; i++) {
+      const r = Math.hypot(seed[i * 4] - center[0], seed[i * 4 + 1] - center[1]);
+      expect(r).toBeLessThanOrEqual(ring + 1e-3);
       expect(seed[i * 4 + 2]).toBe(0);
       expect(seed[i * 4 + 3]).toBe(0);
     }
   });
 
-  it("keeps every node inside the spiral's radius bound", () => {
-    const seed = goldenSpiralSeed(200, [0, 0]);
-    for (let i = 0; i < 200; i++) {
-      const r = Math.hypot(seed[i * 4], seed[i * 4 + 1]);
-      expect(r).toBeLessThanOrEqual(20 * Math.sqrt(200) + 1e-3);
-      expect(r).toBeGreaterThanOrEqual(20 - 1e-3);
-    }
+  it("places a linked node near an already-placed neighbour", () => {
+    const seed = obsidianSeed(2, [0, 1], [0, 0]);
+    const distance = Math.hypot(seed[0] - seed[4], seed[1] - seed[5]);
+    const jitter = Math.sqrt(60 * 2 * 60);
+    // Mean of the positioned neighbour plus a square jitter of side `jitter`.
+    expect(distance).toBeLessThanOrEqual(jitter * Math.SQRT2 + 1e-3);
   });
 });
 

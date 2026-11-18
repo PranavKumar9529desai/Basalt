@@ -8,6 +8,7 @@ describe("decodeBinaryGraphSnapshot", () => {
     nodes: GraphNodeMeta[],
     edges: number[],
     edgeWeights: number[],
+    times: number[] = nodes.map(() => 0),
   ): ArrayBuffer {
     const nodeCount = nodes.length;
     const edgeCount = Math.floor(edges.length / 2);
@@ -189,6 +190,12 @@ describe("decodeBinaryGraphSnapshot", () => {
     const pathLenBytes = new Uint8Array(pathLenU32.buffer);
     for (let i = 0; i < pathLenBytes.length; i++) buf.push(pathLenBytes[i]);
     for (let i = 0; i < pathPayload.length; i++) buf.push(pathPayload[i]);
+
+    pad8();
+    const offsetTimes = buf.length;
+    const timesU32 = new Uint32Array(times);
+    const timeBytes = new Uint8Array(timesU32.buffer);
+    for (let i = 0; i < timeBytes.length; i++) buf.push(timeBytes[i]);
     pad8();
 
     const arrayBuffer = new Uint8Array(buf).buffer;
@@ -196,7 +203,7 @@ describe("decodeBinaryGraphSnapshot", () => {
     const u32 = new Uint32Array(arrayBuffer);
 
     u8[0] = 66; u8[1] = 71; u8[2] = 82; u8[3] = 80;
-    u32[1] = 2; // version 2
+    u32[1] = 3; // version 3
     u32[2] = nodeCount;
     u32[3] = edgeCount;
     u32[4] = uniqueTags.length;
@@ -212,6 +219,7 @@ describe("decodeBinaryGraphSnapshot", () => {
     u32[14] = offsetNodeTags;
     u32[15] = offsetTagDict;
     u32[16] = offsetPaths;
+    u32[17] = offsetTimes;
 
     return arrayBuffer;
   }
@@ -289,13 +297,9 @@ describe("decodeBinaryGraphSnapshot", () => {
   it("colors folder nodes with the note hue", () => {
     const colors = buildColorArray([0, 1], {
       colors: FALLBACK_COLORS,
-      mode: "single",
       isTag: [false, false],
-      isFolder: [false, true],
       paths: ["note.md", "Projects"],
       attach: [false, false],
-      cluster: new Uint32Array(2),
-      clusterCount: 1,
       tags: [[], []],
     });
     expect(colors[3]).toBeCloseTo(FALLBACK_COLORS.note[0]);
@@ -347,7 +351,7 @@ describe("decodeBinaryGraphSnapshot", () => {
     expect(graphData.edgeWeights).toBe(decoded.edge_weights);
   });
 
-  it("decodes version 2 zero-copy columnar snapshot instantly", () => {
+  it("decodes the version 3 columnar snapshot without reallocation", () => {
     const nodeCount = 2;
     const edgeCount = 1;
     const uniqueTags = ["tag1", "tag2"];
@@ -418,12 +422,16 @@ describe("decodeBinaryGraphSnapshot", () => {
     const pathBytes = new TextEncoder().encode("a.mdb.md");
     for (let i = 0; i < pathBytes.length; i++) buf.push(pathBytes[i]);
 
+    pad8();
+    const offsetTimes = buf.length;
+    buf.push(0, 0, 0, 0, 0, 0, 0, 0);
+
     const arrayBuffer = new Uint8Array(buf).buffer;
     const u8 = new Uint8Array(arrayBuffer);
     const u32 = new Uint32Array(arrayBuffer);
 
     u8[0] = 66; u8[1] = 71; u8[2] = 82; u8[3] = 80;
-    u32[1] = 2;
+    u32[1] = 3;
     u32[2] = nodeCount;
     u32[3] = edgeCount;
     u32[4] = uniqueTags.length;
@@ -439,6 +447,7 @@ describe("decodeBinaryGraphSnapshot", () => {
     u32[14] = offsetNodeTags;
     u32[15] = offsetTagDict;
     u32[16] = offsetPaths;
+    u32[17] = offsetTimes;
 
     const decoded = decodeBinaryGraphSnapshot(arrayBuffer);
     expect(decoded.node_count).toBe(2);

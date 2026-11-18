@@ -1,35 +1,78 @@
 // Pure build math for the GPU force simulation — no WebGL, so every number is
 // testable headlessly. Mirrors the CPU engine's setup (`ForceGraph::new` +
-// `LayoutGraph`): the same phyllotaxis seed, the same degree-driven spring
+// `LayoutGraph`): the same neighbour/ring seed, the same degree-driven spring
 // split, the same CSR neighbour layout.
 
-import { SEED_RADIUS_STEP } from "./sim-params";
-
-/** Golden angle used by the seed spiral. */
-const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+/** Golden angle is no longer used; the seed is Obsidian's neighbour/ring one. */
 
 /**
- * Initial per-node state: golden-angle spiral, zero velocity.
+ * Initial per-node state: Obsidian's graph-view seed (`entry.js` `setData`).
+ *
+ * A node with already-placed neighbours starts at their mean plus a square
+ * jitter of `sqrt(60 * n * 60)`. A node with none starts on a ring at
+ * `sqrt(60 * n * 60 / pi)` for a cold open. The LCG is explicit so this matches
+ * `ForceGraph::seed_positions` exactly.
  *
  * Returns `count` RGBA tuples — `(x, y, vx, vy)` — that `GraphSim` uploads as
- * the position/velocity state texture. Node 0 sits one step out and successive
- * nodes spiral further with radius `20 * sqrt(i + 1)`, matching
- * `ForceGraph::new` exactly: both engines must start from the same scatter or
- * they settle into different layouts.
+ * the position/velocity state texture.
  */
-export function goldenSpiralSeed(
+export function obsidianSeed(
   count: number,
-  center: [number, number],
+  edges: ArrayLike<number>,
+  center: [number, number] = [0, 0],
 ): Float32Array {
   const state = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    const r = SEED_RADIUS_STEP * Math.sqrt(i + 1);
-    const a = i * GOLDEN;
-    state[i * 4] = center[0] + r * Math.cos(a);
-    state[i * 4 + 1] = center[1] + r * Math.sin(a);
-    state[i * 4 + 2] = 0;
-    state[i * 4 + 3] = 0;
+  if (count === 0) return state;
+
+  const neighbours: number[][] = Array.from({ length: count }, () => []);
+  for (let e = 0; e < edges.length; e += 2) {
+    const u = edges[e];
+    const v = edges[e + 1];
+    if (u < count && v < count) {
+      neighbours[u].push(v);
+      neighbours[v].push(u);
+    }
   }
+
+  const placed = new Uint8Array(count);
+  let seed = 0x9e3779b9;
+  const rand = (): number => {
+    seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+    return (seed >>> 8) / 16_777_216;
+  };
+
+  const square = 60 * count * 60;
+  const jitter = Math.sqrt(square);
+  const ring = Math.sqrt(square / Math.PI);
+
+  for (let i = 0; i < count; i++) {
+    let sumX = 0;
+    let sumY = 0;
+    let related = 0;
+    for (const j of neighbours[i]) {
+      if (placed[j]) {
+        sumX += state[j * 4];
+        sumY += state[j * 4 + 1];
+        related++;
+      }
+    }
+    let x: number;
+    let y: number;
+    if (related > 0) {
+      const inv = 1 / related;
+      x = sumX * inv + (rand() - 0.5) * jitter;
+      y = sumY * inv + (rand() - 0.5) * jitter;
+    } else {
+      const angle = 2 * Math.PI * rand();
+      const radius = Math.sqrt(rand()) * ring;
+      x = radius * Math.cos(angle);
+      y = radius * Math.sin(angle);
+    }
+    state[i * 4] = center[0] + x;
+    state[i * 4 + 1] = center[1] + y;
+    placed[i] = 1;
+  }
+
   return state;
 }
 

@@ -44,6 +44,8 @@ export interface GraphNodeMeta {
 export interface GraphSnapshot {
   node_count: number;
   nodes: GraphNodeMeta[];
+  /** Unix seconds used to order the timelapse; `0` for synthesized nodes. */
+  times?: number[] | Uint32Array;
   edges: number[] | Uint32Array;
   edge_weights: number[] | Float32Array;
   precomputedData?: GraphData;
@@ -75,6 +77,8 @@ export interface GraphData {
   forwardAdj?: number[][];
   backwardAdj?: number[][];
   scaleInputs: Float32Array;
+  /** Per-node timelapse reveal time in Unix seconds; `Infinity` = no file time. */
+  reveal: Float64Array;
 }
 
 /** Persisted graph view state (workspace store under `graphState:<tab>`). */
