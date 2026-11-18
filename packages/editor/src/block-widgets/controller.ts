@@ -4,13 +4,20 @@
  * element (see the WeakMap rationale in `kernel.ts`).
  */
 import { noteMeasure } from "../perf/lens/measures";
-import type { ChangeDesc } from "@codemirror/state";
+import { EditorSelection, type ChangeDesc } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
   openImageLightboxFacet,
   resolveAssetFacet,
 } from "../facets";
 import { collectDocumentImages } from "../input/embed-images";
+import { isEmbedSelected, setEmbedSelection } from "../input/embed-state";
+import {
+  extractContextMenuState,
+  openContextMenuFacet,
+  type ContextMenuEmbedTarget,
+} from "../input/context-menu";
+import { resetEmbedSyntaxWidth } from "../input/embed-resize";
 import { DisposableStore } from "@workspace/utils";
 import {
   type AnyBlockWidgetSpec,
@@ -200,6 +207,57 @@ export class Controller implements BlockUi<unknown> {
     const index = images.findIndex((item) => item.target === target);
     if (index < 0) return;
     open(images, index, rect);
+  }
+
+  isSelected(): boolean {
+    const span = this.descriptor.span;
+    return isEmbedSelected(this.view.state, span.from, span.to);
+  }
+
+  /** Pointer selection mirrors the keyboard edge: the caret parks at the
+   *  start edge so Backspace/Delete and the arrow keys work immediately. */
+  select(): void {
+    if (this.disposed || !this.descriptor.spec.selectable) return;
+    const span = this.descriptor.span;
+    this.view.focus();
+    this.view.dispatch({
+      selection: EditorSelection.cursor(span.from),
+      effects: setEmbedSelection.of({ from: span.from, to: span.to }),
+      userEvent: "select.pointer",
+    });
+  }
+
+  /** Widget events are ignored by the editor's DOM handlers (`ignoreEvent`),
+   *  so a selectable widget forwards its own gesture through the menu facet. */
+  contextMenu(event: MouseEvent, kind?: string): void {
+    if (this.disposed || !this.descriptor.spec.selectable) return;
+    const open = this.view.state.facet(openContextMenuFacet);
+    if (!open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const span = this.descriptor.span;
+    const text = this.view.state.doc.sliceString(span.from, span.to);
+    const reset = resetEmbedSyntaxWidth(text);
+    const info = this.descriptor.source.info;
+    const embed: ContextMenuEmbedTarget = {
+      from: span.from,
+      to: span.to,
+      target: info.startsWith("!") ? info.slice(1) : info,
+      kind:
+        kind === "image" || kind === "audio" || kind === "video" || kind === "pdf"
+          ? kind
+          : undefined,
+      resetText: reset === text ? undefined : reset,
+    };
+    open({
+      ...extractContextMenuState(
+        this.view,
+        event.clientX,
+        event.clientY,
+        event.target as HTMLElement | null,
+      ),
+      embed,
+    });
   }
 
   measure(): void {

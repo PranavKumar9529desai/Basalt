@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 import type {
   BlockHost,
   BlockSource,
@@ -36,10 +36,13 @@ export interface FakeBlockUi<T> {
   ui: BlockUi<T>;
   controller: AbortController;
   disposers: Array<() => void>;
-  edit: ReturnType<typeof vi.fn>;
-  reveal: ReturnType<typeof vi.fn>;
-  openImage: ReturnType<typeof vi.fn>;
-  measure: ReturnType<typeof vi.fn>;
+  edit: Mock;
+  reveal: Mock;
+  openImage: Mock;
+  select: Mock;
+  isSelected: Mock;
+  contextMenu: Mock;
+  measure: Mock;
 }
 
 export function blockUi<T>(
@@ -51,6 +54,9 @@ export function blockUi<T>(
   const edit = vi.fn(() => true);
   const reveal = vi.fn();
   const openImage = vi.fn();
+  const select = vi.fn();
+  const isSelected = vi.fn(() => false);
+  const contextMenu = vi.fn();
   const measure = vi.fn();
   const ui: BlockUi<T> = {
     signal: controller.signal,
@@ -63,8 +69,22 @@ export function blockUi<T>(
     edit,
     reveal,
     openImage,
+    select,
+    isSelected,
+    contextMenu,
     measure,
     onDispose: (fn) => disposers.push(fn),
   };
-  return { ui, controller, disposers, edit, reveal, openImage, measure };
+  return {
+    ui,
+    controller,
+    disposers,
+    edit,
+    reveal,
+    openImage,
+    select,
+    isSelected,
+    contextMenu,
+    measure,
+  };
 }

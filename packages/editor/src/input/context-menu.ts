@@ -1,7 +1,7 @@
 import { tableNodeAt } from "../tables/navigation";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { renderModeFacet } from "../preview/render-mode";
-import type { Extension } from "@codemirror/state";
+import { Facet, type Extension } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
@@ -16,6 +16,19 @@ export interface ContextMenuLinkTarget {
 export interface ContextMenuMediaTarget {
   target: string;
   url: string;
+}
+
+/** A selectable embed under the pointer: the source span its actions rewrite. */
+export interface ContextMenuEmbedTarget {
+  /** Absolute span of the embed source, delimiters included. */
+  from: number;
+  to: number;
+  /** Link target the embed points at (`pic.png`). */
+  target: string;
+  /** Present when the widget is rendered media. */
+  kind?: "image" | "audio" | "video" | "pdf";
+  /** Source with the size suffix removed; present only when resettable. */
+  resetText?: string;
 }
 
 /**
@@ -34,6 +47,7 @@ export interface ContextMenuState {
   };
   link: ContextMenuLinkTarget | null;
   media?: ContextMenuMediaTarget | null;
+  embed?: ContextMenuEmbedTarget | null;
   wordAtCursor: string | null;
   /** True when the cursor is inside a markdown table (for table submenu). */
   inTable: boolean;
@@ -257,12 +271,20 @@ export function extractContextMenuState(
     },
     link,
     media,
+    embed: null,
     wordAtCursor,
     inTable,
     inCodeBlock,
     isReadOnly,
   };
 }
+
+/** The menu callback, reachable from widgets whose `ignoreEvent` keeps the
+ *  native contextmenu out of the editor's DOM handlers. */
+export const openContextMenuFacet = Facet.define<
+  (state: ContextMenuState) => void,
+  ((state: ContextMenuState) => void) | undefined
+>({ combine: (values) => values[values.length - 1] });
 
 /**
  * Hook-like function to create a context menu extension.
@@ -271,19 +293,22 @@ export function extractContextMenuState(
 export function contextMenuExtension(
   onContextMenu: (state: ContextMenuState) => void,
 ): Extension {
-  return EditorView.domEventHandlers({
-    contextmenu: (event, view) => {
-      event.preventDefault();
-      reconcileSelection(view, event.clientX, event.clientY);
-      onContextMenu(
-        extractContextMenuState(
-          view,
-          event.clientX,
-          event.clientY,
-          event.target as HTMLElement | null,
-        ),
-      );
-      return true;
-    },
-  });
+  return [
+    openContextMenuFacet.of(onContextMenu),
+    EditorView.domEventHandlers({
+      contextmenu: (event, view) => {
+        event.preventDefault();
+        reconcileSelection(view, event.clientX, event.clientY);
+        onContextMenu(
+          extractContextMenuState(
+            view,
+            event.clientX,
+            event.clientY,
+            event.target as HTMLElement | null,
+          ),
+        );
+        return true;
+      },
+    }),
+  ];
 }

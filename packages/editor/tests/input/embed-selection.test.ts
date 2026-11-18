@@ -4,7 +4,7 @@
  * image-selection model on Basalt's single live-preview decoration source).
  */
 import { describe, expect, it, vi } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { createEditorExtensions, type EditorConfig } from "../../src";
@@ -15,6 +15,7 @@ import {
 } from "../../src/input/embed-utils";
 import { embedSelectionField } from "../../src/input/embed-state";
 import { findEmbedWidget } from "../../src/input/embed-lookup";
+import { contextMenuExtension } from "../../src/input/context-menu";
 import {
   blockHostFacet,
   blockWidgetKernel,
@@ -48,6 +49,7 @@ function mount(
   doc: string,
   caret = 0,
   overrides: Partial<EditorConfig> = {},
+  extras: Extension[] = [],
 ): EditorView {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
@@ -55,11 +57,14 @@ function mount(
     state: EditorState.create({
       doc,
       selection: { anchor: caret },
-      extensions: createEditorExtensions({
-        resolveAsset,
-        onOpenLink: () => undefined,
-        ...overrides,
-      }),
+      extensions: [
+        createEditorExtensions({
+          resolveAsset,
+          onOpenLink: () => undefined,
+          ...overrides,
+        }),
+        ...extras,
+      ],
     }),
     parent,
   });
@@ -237,6 +242,69 @@ describe("embed selection", () => {
     // …and ArrowRight selects the one that starts there.
     press(view, "ArrowRight");
     expect(selection(view)).toEqual({ from: 12, to: 25 });
+  });
+});
+
+describe("embed pointer interaction", () => {
+  it("selects on the first click and opens the viewer on the second", () => {
+    const open = vi.fn();
+    const view = mount("line\n![[pic.png]]", 0, { openImageLightbox: open });
+    const image = view.dom.querySelector<HTMLImageElement>(
+      ".cm-embed-media img",
+    );
+    expect(image).not.toBeNull();
+
+    image!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(selection(view)).toEqual({ from: 5, to: 17 });
+    expect(view.state.selection.main.head).toBe(5);
+    expect(
+      view.dom
+        .querySelector(".cm-embed-media")
+        ?.classList.contains("is-embed-selected"),
+    ).toBe(true);
+    expect(open).not.toHaveBeenCalled();
+
+    view.dom
+      .querySelector<HTMLImageElement>(".cm-embed-media img")!
+      .dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true }),
+      );
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards a right-click with the embed span and reset source", () => {
+    const menu = vi.fn();
+    const view = mount("line\n![[pic.png|320]]", 0, {}, [
+      contextMenuExtension(menu),
+    ]);
+    const image = view.dom.querySelector<HTMLImageElement>(
+      ".cm-embed-media img",
+    );
+    expect(image).not.toBeNull();
+
+    image!.dispatchEvent(
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        clientX: 12,
+        clientY: 34,
+      }),
+    );
+
+    // One call: the widget's own forwarding, not the editor DOM handler
+    // (`ignoreEvent` keeps the native contextmenu out of CM).
+    expect(menu).toHaveBeenCalledTimes(1);
+    const state = menu.mock.calls[0]?.[0];
+    expect(state).toMatchObject({ x: 12, y: 34 });
+    expect(state.embed).toMatchObject({
+      from: 5,
+      to: 21,
+      target: "pic.png",
+      kind: "image",
+    });
+    expect(state.embed.resetText).toBe("![[pic.png]]");
   });
 });
 

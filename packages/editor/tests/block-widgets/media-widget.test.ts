@@ -210,6 +210,55 @@ describe("media spec — DOM", () => {
     expect(fake.openImage).toHaveBeenCalledWith("pic.png", expect.anything());
   });
 
+  it("selects on the first click and opens the viewer on the second", () => {
+    const { el, fake } = mount("[[pic.png]]");
+    const img = el.querySelector("img")!;
+
+    img.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(fake.select).toHaveBeenCalledTimes(1);
+    expect(fake.openImage).not.toHaveBeenCalled();
+
+    fake.isSelected.mockReturnValue(true);
+    img.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(fake.openImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the viewer directly in reading mode", () => {
+    const { el, fake } = mount("[[pic.png]]", { mode: "reading" });
+    el.querySelector("img")!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true }),
+    );
+    expect(fake.select).not.toHaveBeenCalled();
+    expect(fake.openImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards a contextmenu with the media kind", () => {
+    const { el, fake } = mount("[[pic.png]]");
+    el.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    expect(fake.contextMenu).toHaveBeenCalledTimes(1);
+    expect(fake.contextMenu.mock.calls[0]?.[1]).toBe("image");
+  });
+
+  it("keeps the beside-source copy and reading mode free of the embed menu", () => {
+    const revealed = mount("[[pic.png]]", { revealed: true });
+    revealed.el.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    expect(revealed.fake.contextMenu).not.toHaveBeenCalled();
+
+    const reading = mount("[[pic.png]]", { mode: "reading" });
+    reading.el.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    expect(reading.fake.contextMenu).not.toHaveBeenCalled();
+  });
+
   it("re-measures after a lazy image decodes", () => {
     const { el, fake } = mount("[[pic.png]]");
     const img = el.querySelector("img")!;

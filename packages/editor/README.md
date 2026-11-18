@@ -96,7 +96,11 @@ resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
 - `contextMenuExtension(onContextMenu: (state: ContextMenuState) => void)` —
   captures right-click position + selection (`{ from, to, text, isWord }`)
   and `inTable`; on a rendered table widget it first moves the caret into the
-  table source so the table submenu appears. Pure state capture.
+  table source so the table submenu appears. Pure state capture. It also
+  installs `openContextMenuFacet`, which selectable widgets (media embeds)
+  call through the kernel when `ignoreEvent` keeps the native contextmenu out
+  of CM; that state carries `embed: { from, to, target, kind, resetText }` for
+  remove/reset actions.
 - `attachScrollHeader(view, slot): () => void` — slots a full-width header
   block as the first child of `.cm-scroller` and sets the `data-basalt-title`
   layout flag; returns a cleanup. The caller owns the React root (ADR-016).

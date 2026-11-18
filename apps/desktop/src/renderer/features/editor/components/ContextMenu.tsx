@@ -15,7 +15,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { IconCopy, IconZoomIn } from "@tabler/icons-react";
+import { IconCopy, IconRefresh, IconTrash, IconZoomIn } from "@tabler/icons-react";
 import { clipboard } from "@workspace/platform";
 import { useLightboxStore } from "../store";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -75,6 +75,31 @@ export function ContextMenu({
     return raw.trim();
   }, [menuState]);
 
+  const embed = menuState?.embed ?? null;
+  const isImageMenu =
+    Boolean(menuState?.media) && (embed?.kind ?? "image") === "image";
+  const canEditEmbed = Boolean(embed) && !menuState?.isReadOnly;
+  const showEmbedMenu = isImageMenu || canEditEmbed;
+
+  const removeEmbed = useCallback(() => {
+    if (!view || !embed) return;
+    if (!view.hasFocus) view.focus();
+    view.dispatch({
+      changes: { from: embed.from, to: embed.to },
+      userEvent: "delete.selection",
+    });
+    onMenuStateChange(null);
+  }, [embed, onMenuStateChange, view]);
+
+  const resetEmbedSize = useCallback(() => {
+    if (!view || !embed?.resetText) return;
+    if (!view.hasFocus) view.focus();
+    view.dispatch({
+      changes: { from: embed.from, to: embed.to, insert: embed.resetText },
+    });
+    onMenuStateChange(null);
+  }, [embed, onMenuStateChange, view]);
+
   const renderMenuNode = (node: MenuItemNode): React.ReactNode => {
     if (node.type === "command") {
       return (
@@ -116,39 +141,69 @@ export function ContextMenu({
     >
       {menuState && (
         <ContextMenuContent anchor={menuAnchor}>
-          {menuState.media && (
+          {showEmbedMenu && (
             <>
-              <ContextMenuItem
-                onClick={() => {
-                  const url = menuState.media!.url;
-                  void fetch(url)
-                    .then((res) => res.arrayBuffer())
-                    .then((buf) => clipboard.writeImage(buf))
-                    .catch(() => {});
-                  onMenuStateChange(null);
-                }}
-              >
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconCopy size={14} />
-                </div>
-                <span>Copy Image</span>
-              </ContextMenuItem>
-              <ContextMenuItem
-                onClick={() => {
-                  const media = menuState.media!;
-                  useLightboxStore.getState().openLightbox(
-                    [{ url: media.url, target: media.target, title: media.target }],
-                    0,
-                  );
-                  onMenuStateChange(null);
-                }}
-              >
-                <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                  <IconZoomIn size={14} />
-                </div>
-                <span>Preview Image</span>
-              </ContextMenuItem>
-              <ContextMenuSeparator />
+              {isImageMenu && menuState.media && (
+                <>
+                  <ContextMenuItem
+                    onClick={() => {
+                      const url = menuState.media!.url;
+                      void fetch(url)
+                        .then((res) => res.arrayBuffer())
+                        .then((buf) => clipboard.writeImage(buf))
+                        .catch(() => {});
+                      onMenuStateChange(null);
+                    }}
+                  >
+                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                      <IconCopy size={14} />
+                    </div>
+                    <span>Copy Image</span>
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onClick={() => {
+                      const media = menuState.media!;
+                      useLightboxStore.getState().openLightbox(
+                        [
+                          {
+                            url: media.url,
+                            target: media.target,
+                            title: media.target,
+                          },
+                        ],
+                        0,
+                      );
+                      onMenuStateChange(null);
+                    }}
+                  >
+                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                      <IconZoomIn size={14} />
+                    </div>
+                    <span>Preview Image</span>
+                  </ContextMenuItem>
+                </>
+              )}
+              {canEditEmbed && (
+                <>
+                  <ContextMenuItem onClick={removeEmbed}>
+                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                      <IconTrash size={14} />
+                    </div>
+                    <span>
+                      {embed?.kind === "image" ? "Remove Image" : "Remove Embed"}
+                    </span>
+                  </ContextMenuItem>
+                  {embed?.resetText && (
+                    <ContextMenuItem onClick={resetEmbedSize}>
+                      <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
+                        <IconRefresh size={14} />
+                      </div>
+                      <span>Reset Size</span>
+                    </ContextMenuItem>
+                  )}
+                </>
+              )}
+              {tree.length > 0 && <ContextMenuSeparator />}
             </>
           )}
           {tree.map(renderMenuNode)}

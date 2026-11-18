@@ -92,29 +92,27 @@ export function buildContextMenuTree(
     }
   }
 
-  // Insert submenu nodes into top-level groups at the right position
-  const finalResult: MenuItemNode[] = [];
-  let currentGroup = "";
-  for (const node of topLevelNodes) {
-    if (node.type === "command") {
-      const group = node.command.contextMenu!.group;
-      if (group !== currentGroup) {
-        if (currentGroup !== "") finalResult.push({ type: "separator" });
-        currentGroup = group;
-      }
-      finalResult.push(node);
-    } else {
-      finalResult.push(node);
-    }
-  }
+  // Insert submenu nodes into top-level groups at the right position.
+  // `topLevelNodes` already carries the between-group separators built above;
+  // adding them again on a group change produced adjacent double lines.
+  const finalResult: MenuItemNode[] = [...topLevelNodes];
 
   // Append submenu nodes
-  for (const [_id, node] of submenuNodes.entries()) {
+  for (const node of submenuNodes.values()) {
     if (node.type === "submenu" && node.children.length > 0) {
       finalResult.push({ type: "separator" });
       finalResult.push(node);
     }
   }
 
-  return finalResult;
+  // Omitted submenu commands can leave a leading/trailing separator, and the
+  // append above can meet an existing one: keep one line between real groups.
+  return finalResult.filter((node, index, nodes) => {
+    if (node.type !== "separator") return true;
+    return (
+      index > 0 &&
+      index < nodes.length - 1 &&
+      nodes[index - 1]?.type !== "separator"
+    );
+  });
 }

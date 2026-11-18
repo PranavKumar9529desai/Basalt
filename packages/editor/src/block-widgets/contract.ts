@@ -125,6 +125,14 @@ export interface BlockUi<T> {
   /** Open the media viewer for a target in this block (the image lightbox).
    *  `rect` is the on-screen box the viewer zooms from, when there is one. */
   openImage(target: string, rect?: DOMRect): void;
+  /** Select this embed from a pointer gesture: caret at the start edge,
+   *  selection ring on the widget. Absent for non-selectable widgets. */
+  select?(): void;
+  /** True while this widget is the editor's selected embed. */
+  isSelected?(): boolean;
+  /** Forward a contextmenu gesture to the editor menu. The kernel builds the
+   *  menu state, so the spec holds no absolute offsets. */
+  contextMenu?(event: MouseEvent, kind?: string): void;
   measure(): void;
   onDispose(fn: () => void): void;
 }

@@ -344,6 +344,7 @@ function mountMedia(source: BlockSource, ui: BlockUi<null>): Mounted<null> {
 
   if (source.revealed) wrapper.setAttribute("aria-hidden", "true");
 
+  const live = source.mode === "live" && !source.revealed;
   let imageEl: HTMLImageElement | null = null;
 
   switch (parsed.kind) {
@@ -394,6 +395,12 @@ function mountMedia(source: BlockSource, ui: BlockUi<null>): Mounted<null> {
         if (wrapper.classList.contains("is-resizing")) return;
         event.preventDefault();
         event.stopPropagation();
+        // Obsidian's image click: select first, then a click on the selected
+        // image opens the viewer. The hover zoom action skips the first step.
+        if (live && !ui.isSelected?.()) {
+          ui.select?.();
+          return;
+        }
         ui.openImage(parsed.target, el.getBoundingClientRect());
       });
 
@@ -402,8 +409,10 @@ function mountMedia(source: BlockSource, ui: BlockUi<null>): Mounted<null> {
     }
   }
 
-  const live = source.mode === "live" && !source.revealed;
   if (live) {
+    wrapper.addEventListener("contextmenu", (event) => {
+      ui.contextMenu?.(event, parsed.kind);
+    });
     wrapper.appendChild(buildChrome(parsed, source, ui, imageEl));
     if (imageEl) {
       wrapper.appendChild(buildResizeHandle(wrapper, imageEl, source, ui));
