@@ -6,8 +6,8 @@
  */
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { createEditorExtensions } from "@workspace/editor";
-import { commandService } from "@workspace/commands";
+import { createEditorExtensions, extractContextMenuState } from "@workspace/editor";
+import { buildContextMenuTree, commandService, type MenuItemNode } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabsStore } from "../../features/tabs";
@@ -15,6 +15,11 @@ import { getSetting } from "../../features/settings";
 import { editorControllerRegistry } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 import "./editorCommands"; // side-effect: registers commands + key actions
+
+// jsdom lacks Range layout; CodeMirror's coordinate scans call getClientRects.
+if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+}
 
 function mountActiveEditor(doc: string): EditorView {
   const parent = document.createElement("div");
@@ -249,5 +254,72 @@ describe("editor:find / editor:replace", () => {
     );
     expect(split?.key).toBe("CmdOrCtrl+Alt+Enter");
     expect(split?.when).toBe("editorFocused");
+  });
+});
+
+describe("editor context menu", () => {
+  let view: EditorView;
+
+  beforeEach(() => {
+    view = mountActiveEditor("some selected text");
+  });
+
+  afterEach(() => {
+    editorControllerRegistry.unregister("search-test-pane");
+    view.destroy();
+    document.body.innerHTML = "";
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    useTabsStore.setState({
+      tabs: {},
+      root: undefined,
+      activePaneId: undefined,
+    });
+  });
+
+  const shape = (nodes: MenuItemNode[]): string[] =>
+    nodes.map((node) =>
+      node.type === "separator"
+        ? "|"
+        : node.type === "submenu"
+          ? `${node.title}>${shape(node.children).join(",")}`
+          : `${node.label}${node.checked ? " ✓" : ""}`,
+    );
+
+  const menuFor = (from: number, to: number): MenuItemNode[] => {
+    view.dispatch({ selection: { anchor: from, head: to } });
+    // jsdom has no text layout; the caret position is all this probe needs.
+    view.posAtCoords = () => null as unknown as number;
+    return buildContextMenuTree(
+      commandService.getAllCommands(),
+      commandService.getContextSubmenus(),
+      extractContextMenuState(view, 0, 0),
+    );
+  };
+
+  it("renders Obsidian's sections, submenus and check state", () => {
+    expect(shape(menuFor(0, 4))).toEqual([
+      "Add link",
+      "Add external link",
+      "|",
+      'Search for "some"',
+      "Format>Bold,Italic,Strikethrough,Highlight>Default,Red,Orange,Yellow,Green,Blue,Purple,|,Code,Math,Comment,|,Clear formatting",
+      "Paragraph>Bullet list,Numbered list,Task list,Heading 1,Heading 2,Heading 3,Heading 4,Heading 5,Heading 6,Body ✓,|,Quote",
+      "Insert>Footnote,Table,Callout,Horizontal rule,|,Code block,Math block",
+      "|",
+      "Cut",
+      "Copy",
+      "Paste",
+      "Paste as plain text",
+      "Select all",
+    ]);
+  });
+
+  it("greys clipboard rows out instead of hiding them", () => {
+    const tree = menuFor(4, 4);
+    const row = (id: string) =>
+      tree.find((node) => node.type === "command" && node.command.id === id);
+    expect(row("editor:cut")).toMatchObject({ disabled: true });
+    expect(row("editor:copy")).toMatchObject({ disabled: true });
+    expect(row("editor:paste")).not.toMatchObject({ disabled: true });
   });
 });

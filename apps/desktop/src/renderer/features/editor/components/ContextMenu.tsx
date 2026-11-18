@@ -8,6 +8,7 @@ import { ensureEditorCommandsLoaded } from "../../../app-shell";
 import { type ContextMenuState } from "@workspace/editor";
 import {
   ContextMenu as MenuRoot,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -24,15 +25,16 @@ import type { EditorView } from "@codemirror/view";
 export interface ContextMenuProps {
   menuState: ContextMenuState | null;
   onMenuStateChange: (state: ContextMenuState | null) => void;
-  onSearch?: (query: string) => void;
   view?: EditorView | null;
   paneId?: string;
 }
 
+const ICON_SLOT =
+  "flex size-4 shrink-0 items-center justify-center text-[var(--sat-text-muted)]";
+
 export function ContextMenu({
   menuState,
   onMenuStateChange,
-  onSearch,
   view,
 }: ContextMenuProps) {
   const [commands, setCommands] = useState(commandService.getAllCommands());
@@ -67,14 +69,6 @@ export function ContextMenu({
     };
   }, [menuState]);
 
-  const searchQuery = useMemo(() => {
-    if (!menuState) return "";
-    const raw = menuState.selection.hasSelection
-      ? menuState.selection.text
-      : (menuState.wordAtCursor ?? "");
-    return raw.trim();
-  }, [menuState]);
-
   const embed = menuState?.embed ?? null;
   const isImageMenu =
     Boolean(menuState?.media) && (embed?.kind ?? "image") === "image";
@@ -100,39 +94,68 @@ export function ContextMenu({
     onMenuStateChange(null);
   }, [embed, onMenuStateChange, view]);
 
-  const renderMenuNode = (node: MenuItemNode): React.ReactNode => {
-    if (node.type === "command") {
-      return (
-        <ContextMenuItem key={node.command.id} onClick={() => handleCommand(node.command.id)}>
-          <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-            {node.command.icon}
-          </div>
-          <span>{node.command.contextMenu?.label ?? node.command.name}</span>
-        </ContextMenuItem>
-      );
+  const renderMenuNode = (node: MenuItemNode, position: number): React.ReactNode => {
+    if (node.type === "separator") {
+      return <ContextMenuSeparator key={`separator-${position}`} />;
     }
 
     if (node.type === "submenu") {
       return (
-        <ContextMenuSub key={node.id}>
-          <ContextMenuSubTrigger>
-            {node.icon && <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">{node.icon}</div>}
+        <ContextMenuSub key={`submenu-${node.id}`}>
+          <ContextMenuSubTrigger className="gap-2">
+            {node.icon && <span className={ICON_SLOT}>{node.icon}</span>}
             <span>{node.title}</span>
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="min-w-28">
+          <ContextMenuSubContent>
             {node.children.map(renderMenuNode)}
           </ContextMenuSubContent>
         </ContextMenuSub>
       );
     }
 
-    return <ContextMenuSeparator key={`sep-${node.type}`} />;
+    const { command } = node;
+    const icon = command.icon ? <span className={ICON_SLOT}>{command.icon}</span> : null;
+    const onClick = () => handleCommand(command.id);
+
+    if (node.checked !== undefined) {
+      return (
+        <ContextMenuCheckboxItem
+          key={command.id}
+          checked={node.checked}
+          disabled={node.disabled}
+          onClick={onClick}
+          className="gap-2"
+        >
+          {icon}
+          <span>{node.label}</span>
+        </ContextMenuCheckboxItem>
+      );
+    }
+
+    return (
+      <ContextMenuItem
+        key={command.id}
+        disabled={node.disabled}
+        onClick={onClick}
+        className="gap-2"
+      >
+        {icon}
+        <span>{node.label}</span>
+      </ContextMenuItem>
+    );
   };
 
-  const tree = useMemo(() => {
-    if (!menuState) return [];
-    return buildContextMenuTree(commands, menuState);
-  }, [commands, menuState]);
+  const tree = useMemo(
+    () =>
+      menuState
+        ? buildContextMenuTree(
+            commands,
+            commandService.getContextSubmenus(),
+            menuState,
+          )
+        : [],
+    [commands, menuState],
+  );
 
   return (
     <MenuRoot
@@ -155,9 +178,9 @@ export function ContextMenu({
                       onMenuStateChange(null);
                     }}
                   >
-                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                      <IconCopy size={14} />
-                    </div>
+                    <span className={ICON_SLOT}>
+                      <IconCopy size={16} />
+                    </span>
                     <span>Copy Image</span>
                   </ContextMenuItem>
                   <ContextMenuItem
@@ -176,9 +199,9 @@ export function ContextMenu({
                       onMenuStateChange(null);
                     }}
                   >
-                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                      <IconZoomIn size={14} />
-                    </div>
+                    <span className={ICON_SLOT}>
+                      <IconZoomIn size={16} />
+                    </span>
                     <span>Preview Image</span>
                   </ContextMenuItem>
                 </>
@@ -186,18 +209,18 @@ export function ContextMenu({
               {canEditEmbed && (
                 <>
                   <ContextMenuItem onClick={removeEmbed}>
-                    <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                      <IconTrash size={14} />
-                    </div>
+                    <span className={ICON_SLOT}>
+                      <IconTrash size={16} />
+                    </span>
                     <span>
                       {embed?.kind === "image" ? "Remove Image" : "Remove Embed"}
                     </span>
                   </ContextMenuItem>
                   {embed?.resetText && (
                     <ContextMenuItem onClick={resetEmbedSize}>
-                      <div className="mr-2 flex size-4 shrink-0 items-center justify-center opacity-90">
-                        <IconRefresh size={14} />
-                      </div>
+                      <span className={ICON_SLOT}>
+                        <IconRefresh size={16} />
+                      </span>
                       <span>Reset Size</span>
                     </ContextMenuItem>
                   )}
@@ -207,20 +230,6 @@ export function ContextMenu({
             </>
           )}
           {tree.map(renderMenuNode)}
-
-          {searchQuery && (
-            <>
-              <ContextMenuSeparator />
-              <ContextMenuItem
-                onClick={() => {
-                  onSearch?.(searchQuery);
-                  onMenuStateChange(null);
-                }}
-              >
-                Search for "{searchQuery}"
-              </ContextMenuItem>
-            </>
-          )}
         </ContextMenuContent>
       )}
     </MenuRoot>

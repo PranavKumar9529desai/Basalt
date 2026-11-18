@@ -19,6 +19,7 @@ import type {
   CommandCheckCallback,
   CommandMetadata,
   CommandPaletteStep,
+  ContextSubmenuDefinition,
   RankedCommand,
 } from "./types";
 
@@ -27,6 +28,7 @@ import { getPinnedCommands } from "./pinned";
 import { getRecentCommands, recordRecentCommand } from "./recents";
 export class CommandService {
   private commands = new Map<string, Command>();
+  private contextSubmenus = new Map<string, ContextSubmenuDefinition>();
   private stepProviders = new Map<string, () => CommandPaletteStep | undefined>();
   private metadataById: Map<string, CommandMetadata> = new Map(
     COMMANDS.map((c) => [c.id, c]),
@@ -76,6 +78,22 @@ export class CommandService {
     provider: () => CommandPaletteStep | undefined,
   ): void {
     this.stepProviders.set(id, provider);
+  }
+
+  registerContextSubmenu(definition: ContextSubmenuDefinition): IDisposable {
+    if (this.contextSubmenus.has(definition.id)) {
+      console.warn(
+        `Context submenu "${definition.id}" is already registered. Overwriting.`,
+      );
+    }
+    this.contextSubmenus.set(definition.id, definition);
+    return {
+      dispose: () => this.contextSubmenus.delete(definition.id),
+    };
+  }
+
+  getContextSubmenus(): ContextSubmenuDefinition[] {
+    return Array.from(this.contextSubmenus.values());
   }
 
   unregisterStepProvider(id: string): void {

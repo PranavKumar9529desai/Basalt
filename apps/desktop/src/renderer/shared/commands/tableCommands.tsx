@@ -31,7 +31,8 @@ import {
   IconFileSpreadsheet,
 } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
-import { getActiveView } from "./editorCommands";
+import type { ContextMenuState } from "@workspace/editor";
+import { getActiveView } from "./editorCommandContext";
 
 function hasTableCursor(): boolean {
   const view = getActiveView();
@@ -189,6 +190,15 @@ const tableCommands = [
   },
 ];
 
-tableCommands.forEach((cmd) =>
-  commandService.register({ ...cmd, checkCallback: hasTableCursor }),
+tableCommands.forEach((cmd, index) =>
+  commandService.register({
+    ...cmd,
+    contextMenu: {
+      group: "editor",
+      submenu: "table",
+      order: index + 1,
+      when: (ctx: ContextMenuState) => ctx.inTable,
+    },
+    checkCallback: hasTableCursor,
+  }),
 );

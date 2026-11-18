@@ -1,6 +1,7 @@
 import { tableNodeAt } from "../tables/navigation";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { renderModeFacet } from "../preview/render-mode";
+import { blockTypeAt, findHighlightNode, highlightColorAt, type BlockType, type HighlightColorId } from "./formatting";
 import { Facet, type Extension } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
@@ -49,8 +50,14 @@ export interface ContextMenuState {
   wordAtCursor: string | null;
   /** True when the cursor is inside a markdown table (for table submenu). */
   inTable: boolean;
+  /** Selection text, or the word under the caret; empty when neither. */
+  searchQuery: string;
   /** True when the cursor is inside a code block. */
   inCodeBlock: boolean;
+  /** Block under the caret, for Paragraph check marks. */
+  blockType: BlockType;
+  /** Highlight colour at the caret, or null when not inside a highlight. */
+  highlightColor: HighlightColorId | null;
   /** True when the editor is read-only or in reading mode. */
   isReadOnly: boolean;
 }
@@ -122,6 +129,16 @@ export function reconcileSelection(
       scrollIntoView: false,
     });
   }
+}
+
+/**
+ * What the menu searches for: the selection, else the word under the caret.
+ */
+export function searchQueryAt(view: EditorView): string {
+  const { from, to } = view.state.selection.main;
+  if (from < to) return view.state.sliceDoc(from, to).trim();
+  const word = view.state.wordAt(from);
+  return word ? view.state.sliceDoc(word.from, word.to).trim() : "";
 }
 
 /**
@@ -272,7 +289,12 @@ export function extractContextMenuState(
     embed: null,
     wordAtCursor,
     inTable,
+    searchQuery: searchQueryAt(view),
     inCodeBlock,
+    blockType: blockTypeAt(view.state, activePos),
+    highlightColor: findHighlightNode(view.state, activePos)
+      ? highlightColorAt(view.state, activePos)
+      : null,
     isReadOnly,
   };
 }

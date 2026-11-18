@@ -57,6 +57,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "renderModeReading",
   "requestPreviewRebuild",
   "sanitizeHtml",
+  "searchQueryAt",
   "HIGHLIGHT_COLORS",
   "TASK_INSERT_FLOW_ID",
   "targetFromWikiLinkNode",

@@ -9,6 +9,7 @@
     "./task-signifiers": "./src/input/task-signifiers.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
     "./formatting": "./src/input/formatting.ts",
+    "./insert": "./src/input/insert.ts",
     "./table-mutations": "./src/tables/rows.ts",
     "./table-navigation": "./src/tables/navigation.ts",
     "./tables": "./src/tables/index.ts",

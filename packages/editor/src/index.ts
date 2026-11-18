@@ -21,6 +21,7 @@ export {
   extractContextMenuState,
   isPointInsideSelection,
   reconcileSelection,
+  searchQueryAt,
 } from "./input/context-menu";
 
 export type {
@@ -47,7 +48,7 @@ export type {
 } from "./composer/types";
 export { TASK_INSERT_FLOW_ID } from "./composer/flows";
 export { HIGHLIGHT_COLORS } from "./input/formatting";
-export type { HighlightColorId } from "./input/formatting";
+export type { BlockType, HighlightColorId } from "./input/formatting";
 export { openComposerSession } from "./composer/session";
 export type { LinkHoverTarget } from "./types";
 export { linkHoverPlugin } from "./syntax/link-hover-plugin";

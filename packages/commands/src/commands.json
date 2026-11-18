@@ -647,11 +647,6 @@
     "category": "Editor"
   },
   {
-    "id": "editor:toggle-blockquote",
-    "name": "Toggle blockquote",
-    "category": "Format"
-  },
-  {
     "id": "editor:insert-task",
     "name": "Insert task with date, priority and repeat",
     "category": "Editor"

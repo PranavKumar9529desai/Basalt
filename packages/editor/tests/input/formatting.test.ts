@@ -5,8 +5,10 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { createBasaltGrammar } from "../../src/syntax/registry";
 import {
+  blockTypeOfLine,
   clearFormatting,
   formatBold,
+  formatComment,
   formatHeading,
   formatHighlight,
   formatItalic,
@@ -16,6 +18,12 @@ import {
   isFormatActive,
   isHighlightBlockedAt,
   isOpeningHighlightDelimiter,
+  setBody,
+  setHeading,
+  toggleBulletList,
+  toggleNumberedList,
+  toggleQuote,
+  toggleTaskList,
   trimSelectionBounds,
 } from "../../src/input/formatting";
 
@@ -385,5 +393,75 @@ describe("AST-driven inline formatting", () => {
     expect(isHighlightBlockedAt(state, 1)).toBe(true); // between the backticks
     expect(isHighlightBlockedAt(state, 2)).toBe(true); // on the closing backtick
     expect(isHighlightBlockedAt(state, 3)).toBe(false); // after the span
+  });
+});
+
+describe("block type", () => {
+  it("classifies the caret's line", () => {
+    expect(blockTypeOfLine("plain text")).toEqual({ kind: "paragraph" });
+    expect(blockTypeOfLine("### Title")).toEqual({ kind: "heading", level: 3 });
+    expect(blockTypeOfLine("- item")).toEqual({ kind: "bullet-list" });
+    expect(blockTypeOfLine("1. item")).toEqual({ kind: "numbered-list" });
+    expect(blockTypeOfLine("- [x] done")).toEqual({ kind: "task-list" });
+    expect(blockTypeOfLine("> quoted")).toEqual({ kind: "quote" });
+  });
+
+  it("keeps the blockquote chain when converting inside a quote", () => {
+    const view = createEditor("> plain");
+    expect(setHeading(view, 2)).toBe(true);
+    expect(view.state.doc.toString()).toBe("> ## plain");
+
+    expect(setBody(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("> plain");
+  });
+});
+
+describe("block setters", () => {
+  it("rewrites a heading level instead of cycling", () => {
+    const view = createEditor("# Title");
+    expect(setHeading(view, 4)).toBe(true);
+    expect(view.state.doc.toString()).toBe("#### Title");
+  });
+
+  it("toggles bullet and numbered lists in place", () => {
+    const view = createEditor("1. one");
+    expect(toggleBulletList(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("- one");
+
+    expect(toggleNumberedList(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("1. one");
+
+    expect(toggleBulletList(view)).toBe(true);
+    expect(toggleBulletList(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("one");
+  });
+
+  it("turns bullets into tasks and tasks back into bullets", () => {
+    const view = createEditor("- item");
+    expect(toggleTaskList(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] item");
+
+    expect(toggleTaskList(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("- item");
+  });
+
+  it("adds and removes one quote level across the selection", () => {
+    const view = createEditor("one\ntwo", 0, 7);
+    expect(toggleQuote(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("> one\n> two");
+
+    expect(toggleQuote(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("one\ntwo");
+  });
+});
+
+describe("comment formatting", () => {
+  it("wraps and unwraps %%", () => {
+    const view = createEditor("note", 0, 4);
+    expect(formatComment(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("%%note%%");
+
+    expect(formatComment(view)).toBe(true);
+    expect(view.state.doc.toString()).toBe("note");
   });
 });

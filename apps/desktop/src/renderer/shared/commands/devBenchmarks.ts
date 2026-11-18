@@ -49,7 +49,7 @@ import {
   stopWatchdog,
 } from "@workspace/editor/watchdog";
 import { resolveActiveController } from "../actions/activeEditor";
-import { getActiveView } from "./editorCommands";
+import { getActiveView } from "./editorCommandContext";
 
 let watchdogActive = false;
 // Re-entrancy latch: the surface suite runs through ONE bench pane and ONE

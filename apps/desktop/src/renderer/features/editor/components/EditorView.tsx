@@ -1,4 +1,3 @@
-import { commandService } from "@workspace/commands";
 import { attachScrollHeader } from "@workspace/editor";
 import { viewStateRegistry, type ViewProps } from "@workspace/views";
 import { useEffect, useRef, useState } from "react";
@@ -102,7 +101,6 @@ export function EditorView({ tab, paneId }: ViewProps) {
       <ContextMenu
         menuState={menuState}
         onMenuStateChange={setMenuState}
-        onSearch={(query) => commandService.execute("search:open", query)}
         view={view}
         paneId={paneId}
       />

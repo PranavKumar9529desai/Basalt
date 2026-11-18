@@ -1,5 +1,16 @@
 import type React from "react";
 
+/** Menu sections, rendered in this order with a separator between them. */
+export const CONTEXT_MENU_GROUP_ORDER = [
+  "spelling",
+  "link",
+  "editor",
+  "clipboard",
+  "extensions",
+] as const;
+
+export type CommandContextMenuGroup = (typeof CONTEXT_MENU_GROUP_ORDER)[number];
+
 export interface CommandMetadata {
   id: string;
   name: string;
@@ -37,31 +48,36 @@ export interface RankedCommand {
 
 type CommandCallback = (...args: any[]) => void | Promise<void>;
 export type CommandCheckCallback = (checking: boolean) => boolean;
-export type CommandContextMenuGroup =
-  | "navigation"
-  | "selection"
-  | "clipboard"
-  | "format"
-  | "table"
-  | "extensions";
 
 export interface ContextSubmenuDefinition {
   id: string;
   title: string;
   icon?: React.ReactNode;
-  parent?: string;
+  /** Section of a top-level submenu; ignored when `parent` is set. */
+  group?: CommandContextMenuGroup;
+  /** Position within its section, or within its parent submenu. */
   order?: number;
+  /** Nesting parent; children render inside that submenu. */
+  parent?: string;
 }
 
-export interface CommandContextMenuConfig<TCtx = any> {
+export interface CommandContextMenuConfig<TCtx = unknown> {
   group: CommandContextMenuGroup;
   /** Optional submenu ID to nest this command under (e.g. "highlight", "heading"). */
   submenu?: string;
   /** Row label inside the context menu; defaults to `name`. Use it when the
    *  submenu title already carries the verb ("Highlight" → "Red"). */
   label?: string;
+  /** Label that depends on what was right-clicked, e.g. `Search for "word"`. */
+  labelFor?(ctx: TCtx): string;
+  /** Renders a check mark on the row (active block type, highlight colour). */
+  checked?(ctx: TCtx): boolean;
+  /** Greys the row out instead of hiding it (Cut/Copy with no selection). */
+  disabled?(ctx: TCtx): boolean;
   order?: number;
-  when?: (ctx: TCtx) => boolean;
+  /** Draws a separator above this row, splitting clusters inside one submenu. */
+  separatorBefore?: boolean;
+  when?(ctx: TCtx): boolean;
 }
 
 export interface Command extends Omit<CommandMetadata, "icon"> {
@@ -83,11 +99,16 @@ export interface Command extends Omit<CommandMetadata, "icon"> {
   repeatable?: boolean;
   /** Optional context-menu placement metadata for editor right-click menu. */
   contextMenu?: CommandContextMenuConfig;
-  /** Optional declarative submenu definitions this command contributes to. */
-  contextSubmenus?: ContextSubmenuDefinition[];
 }
 
+/** A resolved context-menu row: label/checked/disabled already evaluated. */
 export type MenuItemNode =
-  | { type: "command"; command: Command }
+  | {
+      type: "command";
+      command: Command;
+      label: string;
+      checked?: boolean;
+      disabled?: boolean;
+    }
   | { type: "submenu"; id: string; title: string; icon?: React.ReactNode; children: MenuItemNode[] }
   | { type: "separator" };

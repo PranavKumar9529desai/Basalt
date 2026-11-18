@@ -11,7 +11,7 @@
 import { commandService } from "@workspace/commands";
 import { lens } from "@workspace/editor/lens";
 import { resolveActiveController } from "../actions/activeEditor";
-import { getActiveView } from "./editorCommands";
+import { getActiveView } from "./editorCommandContext";
 import { writeReport } from "../benchmarks/services";
 
 if (import.meta.env.DEV || __VITE_BENCH__) {
