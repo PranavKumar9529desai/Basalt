@@ -18,6 +18,7 @@ import { startDrawLoop } from "./draw";
 import { setRecolor, useThemeObserver } from "./theme";
 import { startTimelapse, stopTimelapse } from "./timelapse";
 import { registerGraphBenchHandle } from "../../lib/benchState";
+import { sampleGraphNodes } from "./benchSample";
 import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 
 export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
@@ -47,7 +48,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       canvas: ctx.glRef.current as HTMLCanvasElement,
       view: () => ctx.viewRef.current,
       frame: () => ctx.frameRef.current,
+      sample: (paths, count, revealedOnly) =>
+        sampleGraphNodes(ctx, paths, count, revealedOnly),
       renderStats: () => ctx.rendererRef.current?.getLastRenderStats() ?? null,
+      progression: () => ctx.timelapseProgressRef.current,
       gpuTimings: () => ctx.rendererRef.current?.getGpuTimings() ?? null,
       pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
       refit: () => {
@@ -83,6 +87,10 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
   }, []);
   const rebuild = useCallback(() => ctx.rebuildRef.current?.(), []);
   const startProgression = useCallback(() => startTimelapse(ctx), []);
+  const startRadialProgression = useCallback(
+    () => startTimelapse(ctx, "radial"),
+    [],
+  );
   const stopProgression = useCallback(() => {
     stopTimelapse(ctx);
     ctx.rebuildRef.current();
@@ -149,6 +157,7 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
     refreshDisplay,
     rebuild,
     startProgression,
+    startRadialProgression,
     stopProgression,
     centerOn,
     refit,

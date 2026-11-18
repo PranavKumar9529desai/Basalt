@@ -77,6 +77,7 @@ export function Graph({ tab }: ViewProps) {
     refreshDisplay,
     rebuild,
     startProgression,
+    startRadialProgression,
     stopProgression,
     centerOn,
     refit,
@@ -148,8 +149,15 @@ export function Graph({ tab }: ViewProps) {
       "graph:animate",
       () => startProgression(),
     );
-    return () => registration.dispose();
-  }, [startProgression]);
+    const radial = commandService.registerCommand(
+      "graph:animate:radial",
+      () => startRadialProgression(),
+    );
+    return () => {
+      registration.dispose();
+      radial.dispose();
+    };
+  }, [startProgression, startRadialProgression]);
 
   const rebuildScheduler = useMemo(
     () => new RunOnceScheduler(() => rebuild(), 120),
@@ -272,8 +280,8 @@ export function Graph({ tab }: ViewProps) {
           <Button
             variant="ghost"
             size="icon-sm"
-            onClick={startProgression}
-            aria-label="Start timelapse animation"
+            onClick={startRadialProgression}
+            aria-label="Start radial ripple animation"
           >
             <IconWand className="size-4" />
           </Button>
@@ -291,7 +299,7 @@ export function Graph({ tab }: ViewProps) {
           <IconRotate className="size-4" />
         </Button>
       </div>
-      {controlsOpen && <GraphControls onAnimate={startProgression} />}
+      {controlsOpen && <GraphControls onAnimate={startRadialProgression} />}
       <div
         ref={wrapRef}
         style={{

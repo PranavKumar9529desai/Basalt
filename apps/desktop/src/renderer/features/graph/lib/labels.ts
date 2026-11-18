@@ -41,6 +41,8 @@ export interface OverlayLabelsOptions {
   paths: string[];
   labelColor: string;
   scale: number;
+  /** Per-full-node timelapse reveal alpha; hidden labels stay hidden. */
+  reveal?: Float32Array | null;
   textFadeMult?: number;
   nodeSizeMult?: number;
   sizes?: Float32Array;
@@ -211,7 +213,9 @@ export function drawOverlayLabels(
     }
 
     const alpha = focused ? 1 : textAlpha * motion.fade;
-    if (alpha <= 0.001) continue;
+    const revealed = opts.reveal ? (opts.reveal[full] ?? 0) : 1;
+    const visibleAlpha = alpha * revealed;
+    if (visibleAlpha <= 0.001) continue;
 
     const size = (opts.sizes ? opts.sizes[i] ?? 8 : 8) * mult;
     const pinned = focused && scale < 1;
@@ -239,7 +243,7 @@ export function drawOverlayLabels(
         opts.wrapCache.set(cacheKey, lines);
       }
     }
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = visibleAlpha;
     for (let line = 0; line < lines.length; line++) {
       ctx.fillText(lines[line], px, top + line * fontSize);
     }

@@ -4,6 +4,7 @@ import {
   IconBold,
   IconArrowsSort,
   IconCalculator,
+  IconCircleDot,
   IconColumnInsertLeft,
   IconColumnInsertRight,
   IconColumnRemove,
@@ -172,6 +173,7 @@ const ICONS: Record<string, ComponentType<{ size?: number }>> = {
   IconWand,
   IconWriting,
   IconX,
+  IconCircleDot,
 };
 
 export function resolveIcon(

@@ -176,3 +176,18 @@ describe("graph drag", () => {
     expect(ctx.openNote.current).toHaveBeenCalledWith("b.md", "current");
   });
 });
+
+describe("graph timelapse picking", () => {
+  it("refuses a drag whose hit is still hidden by the reveal mask", () => {
+    const sim = makeSim();
+    const ctx = makeContext(sim);
+    // The spatial stub picks node 1; its timelapse reveal is still 0.
+    ctx.timelapseReveal = { current: new Float32Array([1, 0]) };
+    const hidden = createInteractions(ctx);
+
+    hidden.onDown(down(20, 20));
+
+    expect(sim.pin).not.toHaveBeenCalled();
+    expect(ctx.drag.current).toBeNull();
+  });
+});

@@ -3,6 +3,7 @@ import type { GraphRenderer, GraphSim } from "@workspace/graph";
 import type { LeafMode } from "@workspace/utils";
 import type { GraphColorGroup } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
+import type { GraphProgression } from "../../lib/benchState";
 import type { CameraMotion } from "../../lib/cameraMotion";
 import { FALLBACK_COLORS, type ThemeColors } from "../../lib/themeColors";
 import type { ViewTransform } from "../../types";
@@ -63,6 +64,7 @@ export interface GraphEngine {
   refreshDisplay: () => void;
   rebuild: () => void;
   startProgression: () => void;
+  startRadialProgression: () => void;
   stopProgression: () => void;
   centerOn: (full: number) => void;
   refit: () => void;
@@ -134,10 +136,18 @@ export interface EngineContext {
   hoverEdgeFullRef: Ref<number>;
   sizesRef: Ref<Float32Array>;
   scaleInputsRef: Ref<Float32Array>;
+  /** Per-full-node timelapse reveal alpha (0 hidden … 1 visible); null = no reveal. */
+  timelapseRevealRef: Ref<Float32Array | null>;
+  /** Live timelapse counters for the agent probe. */
+  timelapseProgressRef: Ref<GraphProgression | null>;
+  /** Base node alphas for the current active map (theme/filter driven). */
+  nodeAlphaBaseRef: Ref<Float32Array>;
+  /** Reused node alpha output while the timelapse runs. */
+  nodeAlphaScratchRef: Ref<Float32Array>;
+  /** Reused per-edge reveal output while the timelapse runs. */
+  edgeRevealScratchRef: Ref<Float32Array>;
   /** Per-node timelapse reveal time (Unix seconds). */
   revealRef: Ref<Float64Array>;
-  /** Restricted node set while the timelapse is running; `null` = full view. */
-  timelapseSetRef: Ref<Set<number> | null>;
   timelapseTimerRef: Ref<number | null>;
   arrowOutRef: Ref<Float32Array>;
   lastArrowFrameRef: Ref<GraphFrame | null>;
@@ -247,7 +257,11 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const sizesRef = useRef<Float32Array>(new Float32Array(0));
   const scaleInputsRef = useRef<Float32Array>(new Float32Array(0));
   const revealRef = useRef<Float64Array>(new Float64Array(0));
-  const timelapseSetRef = useRef<Set<number> | null>(null);
+  const timelapseRevealRef = useRef<Float32Array | null>(null);
+  const timelapseProgressRef = useRef<GraphProgression | null>(null);
+  const nodeAlphaBaseRef = useRef<Float32Array>(new Float32Array(0));
+  const nodeAlphaScratchRef = useRef<Float32Array>(new Float32Array(0));
+  const edgeRevealScratchRef = useRef<Float32Array>(new Float32Array(0));
   const timelapseTimerRef = useRef<number | null>(null);
   const arrowOutRef = useRef(new Float32Array(0));
   const lastWheelRef = useRef(Number.NEGATIVE_INFINITY);
@@ -317,7 +331,11 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     sizesRef,
     scaleInputsRef,
     revealRef,
-    timelapseSetRef,
+    timelapseRevealRef,
+    timelapseProgressRef,
+    nodeAlphaBaseRef,
+    nodeAlphaScratchRef,
+    edgeRevealScratchRef,
     timelapseTimerRef,
     arrowOutRef,
     lastArrowFrameRef,

@@ -1,29 +1,15 @@
-//! Color context + recolor. `buildColorContext` reads the live theme/controls
-//! from refs so every caller (rebuild, draw, recolor) gets current values;
-//! `setRecolor` recomputes + uploads the active subset's color array.
-
+//! Recolor: recomputes + uploads the active subset's palette when the color
+//! mode, color groups, or theme change. The color inputs live in
+//! `colorContext.ts`; the reveal-aware alpha upload lives in `reveal.ts`.
 import { useEffect } from "react";
 import type { EngineContext } from "./context";
+import { buildColorContext } from "./colorContext";
+import { applyTimelapseReveal } from "./reveal";
 import {
   buildAlphaArray,
   buildColorArray,
   readThemeColors,
-  type ColorContext,
 } from "../../lib/themeColors";
-
-/** Build the renderer's color input from the live refs + controls. */
-export function buildColorContext(ctx: EngineContext): ColorContext {
-  return {
-    colors: ctx.themeColorsRef.current,
-    isTag: ctx.isTagRef.current,
-    isUnresolved: ctx.isUnresolvedRef.current,
-    focusedPath: ctx.controls.current.activeNotePath,
-    paths: ctx.pathsRef.current,
-    attach: ctx.attachRef.current,
-    tags: ctx.tagsRef.current,
-    colorGroups: ctx.controls.current.colorGroups,
-  };
-}
 
 /**
  * Recompute the color array for the active subset and upload it. Fired from
@@ -35,7 +21,13 @@ export function setRecolor(ctx: EngineContext): void {
   if (!renderer || !map.length) return;
   const colorContext = buildColorContext(ctx);
   renderer.setColors(buildColorArray(map, colorContext));
-  renderer.setNodeAlphas(buildAlphaArray(map, colorContext));
+  const base = buildAlphaArray(map, colorContext);
+  ctx.nodeAlphaBaseRef.current = base;
+  if (ctx.timelapseRevealRef.current) {
+    applyTimelapseReveal(ctx);
+  } else {
+    renderer.setNodeAlphas(base);
+  }
   if (ctx.flagsRef.current.length === map.length) {
     ctx.flagsRef.current.fill(0);
     ctx.flagsDirtyRef.current = true;

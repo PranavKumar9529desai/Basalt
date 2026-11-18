@@ -7,6 +7,7 @@
  */
 import { connect, resolvePort, type Cdp } from "./cdp";
 import { runCdpTool } from "./probes";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   AGENT_REGISTRY_KEY,
   type AgentToolSpec,
@@ -223,6 +224,24 @@ let shared: Promise<Session> | null = null;
 export function session(options?: OpenSessionOptions): Promise<Session> {
   shared ??= openSession(options);
   return shared;
+}
+
+/** Retry one registry call while a vault switch rehydrates the workspace. */
+export async function retryingCall<T>(
+  api: Session,
+  name: string,
+  args: Record<string, unknown> = {},
+  timeoutMs = 30_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return await api.call<T>(name, args);
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await delay(250);
+    }
+  }
 }
 
 export function closeSession(): void {

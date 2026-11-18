@@ -143,6 +143,7 @@ layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aEndpoints; // ax, ay, bx, by (world space)
 layout(location = 3) in float aEdgeFlag;
 layout(location = 4) in float aFolderEdge;
+layout(location = 5) in float aReveal;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
@@ -155,6 +156,7 @@ uniform float uLineSizeMult;
 uniform float uEdgeKeep;
 out float vEdgeFlag;
 out float vFolderEdge;
+out float vEdgeReveal;
 void main() {
   vec2 sA = aEndpoints.xy * uScale + uOffset;
   vec2 sB = aEndpoints.zw * uScale + uOffset;
@@ -198,6 +200,7 @@ void main() {
   }
   vEdgeFlag = aEdgeFlag;
   vFolderEdge = aFolderEdge;
+  vEdgeReveal = aReveal;
 }`;
 
 // GPU path: edges carry only (nodeA, nodeB) indices; endpoint positions are
@@ -211,6 +214,7 @@ layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec2 aEdgeNodes; // nodeA, nodeB indices (instance)
 layout(location = 3) in float aEdgeFlag;
 layout(location = 4) in float aFolderEdge;
+layout(location = 5) in float aReveal;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
@@ -221,6 +225,7 @@ uniform sampler2D uPositions;
 uniform float uPositionsW;
 out float vEdgeFlag;
 out float vFolderEdge;
+out float vEdgeReveal;
 void main() {
   // Padded 2D texel layout: node i lives at texel (i % w, i / w).
   int w = max(int(uPositionsW), 1);
@@ -270,12 +275,14 @@ void main() {
   }
   vEdgeFlag = aEdgeFlag;
   vFolderEdge = aFolderEdge;
+  vEdgeReveal = aReveal;
 }`;
 
 export const FRAG_EDGE = `#version 300 es
 precision highp float;
 in float vEdgeFlag;
 in float vFolderEdge;
+in float vEdgeReveal;
 uniform float uHasHover;
 uniform vec3 uEdgeColor;
 uniform vec3 uEdgeAccent;
@@ -300,6 +307,7 @@ void main() {
   }
   // hovered folder edges brighten relative to their own baseline.
   a *= mix(1.0, 0.7, vFolderEdge);
+  a *= clamp(vEdgeReveal, 0.0, 1.0);
   frag = vec4(col * a, a);
 }`;
 
@@ -308,7 +316,10 @@ layout(location = 0) in vec2 aPos;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
+out float vEdgeReveal;
 void main() {
+  // CPU-baked arrowheads already skip unrevealed edges at build time.
+  vEdgeReveal = 1.0;
   vec2 screen = aPos * uScale + uOffset;
   vec2 clip = (screen / uResolution) * 2.0 - 1.0;
   clip.y = -clip.y;
@@ -321,6 +332,7 @@ void main() {
 export const VERT_ARROW_TEX = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec2 aEdgeNodes;
+layout(location = 2) in float aReveal;
 uniform vec2 uResolution;
 uniform float uScale;
 uniform vec2 uOffset;
@@ -328,7 +340,9 @@ uniform float uDpr;
 uniform float uNodeSizeMult;
 uniform sampler2D uPositions;
 uniform float uPositionsW;
+out float vEdgeReveal;
 void main() {
+  vEdgeReveal = aReveal;
   int w = max(int(uPositionsW), 1);
   int ia = int(aEdgeNodes.x);
   int ib = int(aEdgeNodes.y);
@@ -365,10 +379,12 @@ void main() {
 
 export const FRAG_ARROW = `#version 300 es
 precision mediump float;
+in float vEdgeReveal;
 uniform vec4 uArrowColor;
 out vec4 frag;
 void main() {
-  frag = vec4(uArrowColor.rgb * uArrowColor.a, uArrowColor.a);
+  float a = uArrowColor.a * clamp(vEdgeReveal, 0.0, 1.0);
+  frag = vec4(uArrowColor.rgb * a, a);
 }`;
 
 // GPU picking (sigma PICKING_MODE): nodes render to an offscreen FBO with the

@@ -23,10 +23,14 @@ export const GRAPH_TOOL_SPECS: readonly AgentToolSpec[] = [
   {
     name: "graph_state",
     description:
-      "Read the mounted graph engine: node count, cooling alpha, settled, camera, and last render stats. Returns {open:false} when no graph leaf is mounted; poll after graph_open. Do not use it to open the graph.",
+      "Read the mounted graph: node count, alpha, camera, render stats. `sample` returns N active nodes; `revealed` limits it to timelapse nodes; `paths` tracks exact nodes, including hidden ones. Returns {open:false} when no graph is mounted.",
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: {
+        sample: { type: "integer", minimum: 0, maximum: 2000 },
+        paths: { type: "array", items: { type: "string" }, maxItems: 2000 },
+        revealed: { type: "boolean" },
+      },
       additionalProperties: false,
     },
     annotations: {
