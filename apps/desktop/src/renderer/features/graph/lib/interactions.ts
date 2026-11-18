@@ -63,6 +63,8 @@ export interface InteractionsContext {
   isUnresolved?: Ref<boolean[]>;
   paths: Ref<string[]>;
   renderer: Ref<GraphRenderer | null>;
+  /** Per-full-node timelapse reveal; hidden nodes are not pickable. */
+  timelapseReveal?: Ref<Float32Array | null>;
   spatialGrid?: Ref<SpatialGrid>;
   controls?: Ref<{ nodeSizeMult?: number }>;
   excerptCache: Ref<Map<string, string>>;
@@ -169,17 +171,25 @@ export function createInteractions(ctx: InteractionsContext): GraphHandlers {
   };
 
   const hitTest = (sx: number, sy: number): number => {
+    let hit: number;
     if (ctx.spatialGrid?.current) {
       if (ctx.spatialGrid.current.count === 0) return -1;
       const [wx, wy] = ctx.toWorld(sx, sy);
-      return ctx.spatialGrid.current.pick(
+      hit = ctx.spatialGrid.current.pick(
         wx,
         wy,
         ctx.view.current.scale,
         ctx.controls?.current.nodeSizeMult ?? 1,
       );
+    } else {
+      hit = ctx.renderer.current?.pickNode(sx, sy) ?? -1;
     }
-    return ctx.renderer.current?.pickNode(sx, sy) ?? -1;
+    const reveal = ctx.timelapseReveal?.current;
+    if (hit >= 0 && reveal) {
+      const full = ctx.activeMap.current[hit];
+      if (full !== undefined && (reveal[full] ?? 0) < 0.5) return -1;
+    }
+    return hit;
   };
 
   const clearHoverVisuals = () => {

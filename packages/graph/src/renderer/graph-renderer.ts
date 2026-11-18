@@ -106,6 +106,11 @@ export class GraphRenderer {
     this.buffers.setEdgeFolders(flags);
   }
 
+  /** Per-edge timelapse alpha; 1 at rest. */
+  setEdgeReveal(reveals: Float32Array): void {
+    this.buffers.setEdgeReveal(reveals);
+  }
+
   setSizes(sizes: Float32Array): void {
     this.buffers.setSizes(sizes);
   }

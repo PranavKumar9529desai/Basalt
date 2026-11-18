@@ -77,6 +77,9 @@ injected stylesheet rule, captures, and clears it again.
 `scenarios/graph-parity-shot.ts` opens the dev-only frozen graph page in a
 separate target, captures two WebGL runs, writes `baseline.png`, and reports the
 pixel/SSIM diff (`diff.json`).
+`scenarios/graph-animation.ts` plays `graph:animate` on a 1k vault and asserts the
+camera stays fixed, sampled nodes keep their screen positions, and the reveal
+advances; it writes before/mid screenshots.
 
 
 ## Tools
@@ -104,7 +107,7 @@ pixel/SSIM diff (`diff.json`).
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 | `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |
 | `graph_open` | renderer | yes | open/activate the Graph leaf through the tab store |
-| `graph_state` | renderer | no | mounted graph: node count, alpha, settled, camera, render stats |
+| `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity |
 | `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |

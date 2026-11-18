@@ -29,6 +29,7 @@ export class BufferSet {
   edgeCornerBuf: WebGLBuffer;
   edgeFlagBuf!: WebGLBuffer;
   edgeFolderBuf!: WebGLBuffer;
+  edgeRevealBuf!: WebGLBuffer;
   arrowBuf: WebGLBuffer;
 
   arrowMeshBuf: WebGLBuffer | null = null;
@@ -76,6 +77,7 @@ export class BufferSet {
   private alphaCap = 0;
   private edgeEndpointsCap = 0;
   private edgeFlagCap = 0;
+  private edgeRevealCap = 0;
   private arrowCap = 0;
 
   constructor(
@@ -164,6 +166,7 @@ export class BufferSet {
   private buildEdgeVao(): WebGLVertexArrayObject {
     this.edgeFlagBuf = this.gl.createBuffer()!;
     this.edgeFolderBuf = this.gl.createBuffer()!;
+    this.edgeRevealBuf = this.gl.createBuffer()!;
     const gl = this.gl;
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
@@ -196,6 +199,11 @@ export class BufferSet {
     gl.enableVertexAttribArray(4);
     gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 0, 0);
     gl.vertexAttribDivisor(4, 1);
+    // Per-instance timelapse reveal alpha (1 at rest).
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeRevealBuf);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 1, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(5, 1);
     gl.bindVertexArray(null);
     return vao;
   }
@@ -322,6 +330,19 @@ export class BufferSet {
     }
   }
 
+  /** Per-edge animation alpha; 1 at rest. Uploaded once per timelapse tick. */
+  setEdgeReveal(reveals: Float32Array): void {
+    const gl = this.gl;
+    this.ensureCapacity(
+      this.edgeRevealBuf,
+      reveals.byteLength,
+      () => this.edgeRevealCap,
+      (v) => (this.edgeRevealCap = v),
+    );
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeRevealBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, reveals);
+  }
+
   setSizes(sizes: Float32Array): void {
     const gl = this.gl;
     this.ensureCapacity(
@@ -372,6 +393,11 @@ export class BufferSet {
       }
     } else if (this.edgeEndpoints.length !== edgeCount * 4) {
       this.edgeEndpoints = new Float32Array(edgeCount * 4);
+    }
+    if (edgeCount > 0) {
+      const reveals = new Float32Array(edgeCount);
+      reveals.fill(1);
+      this.setEdgeReveal(reveals);
     }
   }
 
@@ -427,6 +453,7 @@ export class BufferSet {
     gl.deleteBuffer(this.edgeCornerBuf);
     gl.deleteBuffer(this.edgeFlagBuf);
     gl.deleteBuffer(this.edgeFolderBuf);
+    gl.deleteBuffer(this.edgeRevealBuf);
     gl.deleteBuffer(this.arrowBuf);
     if (this.arrowMeshBuf) gl.deleteBuffer(this.arrowMeshBuf);
     if (this.positionsTex) gl.deleteTexture(this.positionsTex);

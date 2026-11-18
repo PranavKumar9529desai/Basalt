@@ -9,10 +9,30 @@ import { Emitter, DisposableStore } from "@workspace/utils";
 import type { GraphFrame, ViewTransform } from "../types";
 import type { GpuPassTimings, GraphRenderStats } from "@workspace/graph";
 
+export interface GraphSample {
+  path: string;
+  x: number;
+  y: number;
+  screenX: number;
+  screenY: number;
+  alpha: number;
+}
+
+export interface GraphProgression {
+  total: number;
+  revealed: number;
+  p: number;
+  running: boolean;
+}
+
 export interface GraphBenchHandle {
   canvas: HTMLCanvasElement;
   view(): ViewTransform;
   frame(): GraphFrame | null;
+  /** Sample active nodes by path (when given) or the first `count` active nodes. */
+  sample?(paths: readonly string[], count: number, revealedOnly?: boolean): GraphSample[];
+  /** Live timelapse counters (null when no timelapse has run). */
+  progression?(): GraphProgression | null;
   renderStats?(): GraphRenderStats | null;
   /** Per-pass GPU milliseconds (dev/bench only; see `GraphRenderer.enableGpuTimings`). */
   gpuTimings?(): GpuPassTimings | null;

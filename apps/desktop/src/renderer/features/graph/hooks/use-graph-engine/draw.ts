@@ -285,6 +285,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         paths: ctx.pathsRef.current,
         labelColor: ctx.themeColorsRef.current.label,
         scale: v.scale,
+        reveal: ctx.timelapseRevealRef.current,
         textFadeMult: ctx.controls.current.textFadeMult,
         nodeSizeMult: ctx.controls.current.nodeSizeMult,
         sizes: ctx.sizesRef.current,

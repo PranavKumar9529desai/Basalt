@@ -39,6 +39,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     isUnresolved: ctx.isUnresolvedRef,
     paths: ctx.pathsRef,
     renderer: ctx.rendererRef,
+    timelapseReveal: ctx.timelapseRevealRef,
     spatialGrid: ctx.spatialGridRef,
     controls: ctx.controls,
     excerptCache: ctx.excerptCacheRef,

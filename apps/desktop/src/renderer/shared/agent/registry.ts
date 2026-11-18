@@ -153,10 +153,19 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
     );
     return { tabId: tabId ?? "", viewType: "graph" };
   },
-  graph_state: async () => {
+  graph_state: async (args) => {
     const handle = graphBenchHandle();
     if (!handle) return { open: false };
     const frame = handle.frame();
+    const requestedPaths = Array.isArray(args.paths)
+      ? args.paths.filter((p): p is string => typeof p === "string")
+      : [];
+    const sampleCount = numberArg(args, "sample") ?? 0;
+    const revealedOnly = boolArg(args, "revealed") ?? false;
+    const sample =
+      handle.sample && (requestedPaths.length > 0 || sampleCount > 0)
+        ? handle.sample(requestedPaths, sampleCount, revealedOnly)
+        : [];
     let bounds: {
       minX: number;
       minY: number;
@@ -192,6 +201,8 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       settled: handle.isSettled?.(0.002) ?? false,
       view: handle.view(),
       bounds,
+      sample,
+      progression: handle.progression?.() ?? null,
       renderStats: handle.renderStats?.() ?? null,
     };
   },

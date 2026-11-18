@@ -17,7 +17,7 @@ import { bindInteractions } from "./bindEvents";
 import { startDrawLoop } from "./draw";
 import { setRecolor, useThemeObserver } from "./theme";
 import { startTimelapse, stopTimelapse } from "./timelapse";
-import { registerGraphBenchHandle } from "../../lib/benchState";
+import { registerGraphBenchHandle, type GraphSample } from "../../lib/benchState";
 import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 
 export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
@@ -47,7 +47,58 @@ export function useGraphEngine(opts: GraphEngineOptions): GraphEngine {
       canvas: ctx.glRef.current as HTMLCanvasElement,
       view: () => ctx.viewRef.current,
       frame: () => ctx.frameRef.current,
+      sample: (paths, count, revealedOnly) => {
+        const frame = ctx.frameRef.current;
+        if (!frame) return [];
+        const activeMap = ctx.activeMapRef.current;
+        const allPaths = ctx.pathsRef.current;
+        const view = ctx.viewRef.current;
+        const reveal = ctx.timelapseRevealRef.current;
+        const fullByPath = new Map<string, number>();
+        for (let full = 0; full < allPaths.length; full++) {
+          fullByPath.set(allPaths[full], full);
+        }
+        const indexByFull = new Map<number, number>();
+        for (let sub = 0; sub < activeMap.length; sub++) {
+          indexByFull.set(activeMap[sub], sub);
+        }
+        const sample: GraphSample[] = [];
+        const add = (full: number, sub: number) => {
+          const path = allPaths[full];
+          if (!path) return;
+          const x = frame.positions[sub * 2];
+          const y = frame.positions[sub * 2 + 1];
+          sample.push({
+            path,
+            x,
+            y,
+            screenX: x * view.scale + view.ox,
+            screenY: y * view.scale + view.oy,
+            alpha: reveal ? reveal[full] : 1,
+          });
+        };
+        if (paths.length > 0) {
+          for (const path of paths) {
+            const full = fullByPath.get(path);
+            if (full === undefined) continue;
+            const sub = indexByFull.get(full);
+            if (sub === undefined) continue;
+            add(full, sub);
+          }
+          return sample;
+        }
+        const limit = Math.min(Math.max(0, Math.floor(count)), activeMap.length);
+        for (let sub = 0; sub < activeMap.length; sub++) {
+          if (revealedOnly && reveal && (reveal[activeMap[sub]] ?? 0) <= 0) {
+            continue;
+          }
+          add(activeMap[sub], sub);
+          if (sample.length >= limit) break;
+        }
+        return sample;
+      },
       renderStats: () => ctx.rendererRef.current?.getLastRenderStats() ?? null,
+      progression: () => ctx.timelapseProgressRef.current,
       gpuTimings: () => ctx.rendererRef.current?.getGpuTimings() ?? null,
       pickNode: (sx, sy) => ctx.rendererRef.current?.pickNode(sx, sy) ?? -1,
       refit: () => {

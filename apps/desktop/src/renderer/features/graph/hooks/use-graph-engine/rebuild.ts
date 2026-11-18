@@ -17,6 +17,7 @@ import {
 import { centerGravity, linkStrength, repelForce } from "../../lib/forces";
 import { buildLayoutSeed, trustStoredLayout } from "../../lib/layoutSeed";
 import { buildColorContext } from "./theme";
+import { applyTimelapseReveal } from "./timelapse";
 
 /**
  * Rebuild the active subset from the current controls and re-seed the
@@ -95,10 +96,6 @@ export function initRebuild(ctx: EngineContext): void {
       showAttach: c.showAttach,
       hideUnresolved: c.hideUnresolved ?? true,
     });
-    const timelapse = ctx.timelapseSetRef.current;
-    if (timelapse) {
-      finalVisible = finalVisible.filter((i) => timelapse.has(i));
-    }
     // Local graph: keep only nodes within BFS depth of the root note.
     if (c.local) {
       const sub = localSubset(
@@ -153,7 +150,9 @@ export function initRebuild(ctx: EngineContext): void {
     renderer.setLineSizeMult(c.lineSizeMult ?? 1);
     const colorContext = buildColorContext(ctx);
     renderer.setColors(buildColorArray(map, colorContext));
-    renderer.setNodeAlphas(buildAlphaArray(map, colorContext));
+    const baseAlphas = buildAlphaArray(map, colorContext);
+    ctx.nodeAlphaBaseRef.current = baseAlphas;
+    renderer.setNodeAlphas(baseAlphas);
     renderer.setEdges(subset.edges, subset.edges.length / 2);
     // Static per-edge hierarchy flag: 1 when either endpoint is a folder, so
     // the edge shader can push folder edges back behind note↔note links.
@@ -168,6 +167,7 @@ export function initRebuild(ctx: EngineContext): void {
           : 0;
     }
     renderer.setEdgeFolders(folderEdges);
+    if (ctx.timelapseRevealRef.current) applyTimelapseReveal(ctx);
     if (ctx.flagsRef.current.length !== map.length) {
       ctx.flagsRef.current = new Float32Array(map.length);
     } else {

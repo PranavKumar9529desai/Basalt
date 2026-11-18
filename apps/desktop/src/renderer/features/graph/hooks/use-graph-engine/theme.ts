@@ -35,7 +35,18 @@ export function setRecolor(ctx: EngineContext): void {
   if (!renderer || !map.length) return;
   const colorContext = buildColorContext(ctx);
   renderer.setColors(buildColorArray(map, colorContext));
-  renderer.setNodeAlphas(buildAlphaArray(map, colorContext));
+  const base = buildAlphaArray(map, colorContext);
+  ctx.nodeAlphaBaseRef.current = base;
+  const reveal = ctx.timelapseRevealRef.current;
+  if (reveal) {
+    const alphas = new Float32Array(map.length);
+    for (let sub = 0; sub < map.length; sub++) {
+      alphas[sub] = base[sub] * (reveal[map[sub]] ?? 0);
+    }
+    renderer.setNodeAlphas(alphas);
+  } else {
+    renderer.setNodeAlphas(base);
+  }
   if (ctx.flagsRef.current.length === map.length) {
     ctx.flagsRef.current.fill(0);
     ctx.flagsDirtyRef.current = true;
