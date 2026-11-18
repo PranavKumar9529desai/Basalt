@@ -17,7 +17,6 @@ import { create } from "zustand";
 import type { FileSortOrder } from "../../vault/types";
 
 export type { FileSortOrder };
-export type TabClickOpenBehavior = "preview" | "pinned" | "vscode";
 /** Which GPU Chromium should prefer. Applied on the next launch. */
 export type GpuPreference = "auto" | "discrete";
 /** Geometric reveal animation shape for theme transitions (Magic UI). */
@@ -40,7 +39,6 @@ const DEFAULTS = {
   themeTransitionShape: "circle" as ThemeTransitionShape,
   /** −1…+1 text-tier scaling; "0" is the designed ladder. */
   themeContrast: "0",
-  tabClickOpenBehavior: "vscode" as TabClickOpenBehavior,
   /** `auto` leaves the choice to Chromium; `discrete` pins the NVIDIA render
    *  node and forces ANGLE's GL backend (Vulkan is rejected on Wayland). */
   gpuPreference: "auto" as GpuPreference,
@@ -290,7 +288,6 @@ export const useSettingsStore = create<SettingsStore>()((set) => ({
  *
  * @example
  * const theme = useSetting("theme");           // string
- * const behavior = useSetting("tabClickOpenBehavior"); // TabClickOpenBehavior
  */
 export function useSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
   return useSettingsStore((state) => state.values[key] as SettingsValues[K]);
@@ -310,7 +307,6 @@ export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
  *
  * @example
  * setSetting("theme", "light");
- * setSetting("tabClickOpenBehavior", "preview");
  */
 export function setSetting<K extends SettingsKey>(
   key: K,

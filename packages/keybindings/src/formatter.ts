@@ -1,4 +1,4 @@
-import { isMacUserAgent } from "./hotkey-parser";
+import { isMacUserAgent } from "@workspace/utils";
 
 /**
  * Format a hotkey string like "CmdOrCtrl+Shift+P" into a human-readable platform string:

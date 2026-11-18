@@ -47,6 +47,14 @@ export { Emitter, type Event } from "./event";
 
 export { isObjectRecord } from "./guards";
 
+export { isMacUserAgent } from "./platform";
+
+export {
+  leafModeForEvent,
+  leafModeOrDefault,
+  type LeafMode,
+} from "./leafMode";
+
 export { isEditableTarget } from "./dom";
 
 export {

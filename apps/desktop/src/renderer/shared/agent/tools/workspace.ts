@@ -7,6 +7,7 @@
  */
 import { collectLeaves, useTabsStore, type LeafNode, type TabModel, type TabsState } from "../../../features/tabs";
 import { editorControllerRegistry, useActiveNoteStore } from "../../../features/editor";
+import { openNote } from "../../actions/workspaceActions";
 import { clampList } from "../output";
 
 export interface TabRow {
@@ -17,6 +18,8 @@ export interface TabRow {
   dirty: boolean;
   active: boolean;
   deferred: boolean;
+  pinned: boolean;
+  empty: boolean;
 }
 
 function tabsOf(state: TabsState, leaf: LeafNode): TabRow[] {
@@ -33,6 +36,8 @@ function tabsOf(state: TabsState, leaf: LeafNode): TabRow[] {
       dirty: tab.isDirty,
       active: tabId === activeTabId,
       deferred: tab.isDeferred === true,
+      pinned: tab.isPinned,
+      empty: tab.viewType === "empty",
     });
   }
   return rows;
@@ -80,13 +85,23 @@ export function listTabs(args: { limit?: number }): unknown {
  * Editor tools can only read a mounted view; this is how any vault note enters
  * that state.
  */
-export function noteOpen(args: { path: string; line?: number }): unknown {
+export async function noteOpen(args: {
+  path: string;
+  line?: number;
+  mode?: "current" | "tab" | "split";
+}): Promise<unknown> {
   const target = args.path.trim();
   if (!target) throw new Error("note_open: `path` is required (vault-relative)");
-  const tabId = useTabsStore
-    .getState()
-    .openPinned({ path: target, line: args.line }, { activate: true });
-  return { path: target, tabId, line: args.line ?? null };
+  const tabId = await openNote(target, {
+    line: args.line,
+    mode: args.mode ?? "tab",
+  });
+  return {
+    path: target,
+    tabId,
+    mode: args.mode ?? "tab",
+    line: args.line ?? null,
+  };
 }
 
 /**

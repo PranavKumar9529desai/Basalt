@@ -25,7 +25,6 @@ function pane(
       paneId={id}
       onSelectTab={noop}
       onCloseTab={noop}
-      onPinToggle={noop}
       {...edge}
     />
   );
@@ -144,7 +143,7 @@ describe("workspace edge chrome ownership", () => {
       />,
     );
 
-    const plus = screen.getByRole("button", { name: "New note" });
+    const plus = screen.getByRole("button", { name: "New tab" });
     const chevron = screen.getByRole("button", { name: "Show all tabs" });
     const toggle = screen.getByRole("button", { name: "Expand right dock" });
     const inset = document.querySelector("[data-caption-inset]");
@@ -156,8 +155,8 @@ describe("workspace edge chrome ownership", () => {
     ).toBe(FOLLOWING);
   });
 
-  it("hides the new-note button while the pane has no tabs", () => {
+  it("hides the new-tab button while the pane has no tabs", () => {
     const { queryByRole } = render(<TabsBar tabs={[]} onCreateTab={noop} />);
-    expect(queryByRole("button", { name: "New note" })).toBeNull();
+    expect(queryByRole("button", { name: "New tab" })).toBeNull();
   });
 });

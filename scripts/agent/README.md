@@ -88,8 +88,8 @@ pixel/SSIM diff (`diff.json`).
 |---|---|---|---|
 | `app_state` | renderer | no | workspace shape: panes, tabs, active note |
 | `workspace_chrome` | renderer | no | measured region/header geometry, edge-toggle host, tab width and title alignment |
-| `list_tabs` | renderer | no | tab paths, view types, dirty and deferred flags |
-| `note_open` | renderer | yes | open a note by path (quick-switcher action), optional line |
+| `list_tabs` | renderer | no | tab paths, view types, dirty/deferred/pinned/empty flags |
+| `note_open` | renderer | yes | open a note by path with `mode` (`current`/`tab`/`split`), optional line |
 | `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |
 | `tab_close` | renderer | yes | close a tab by path; refuses a dirty tab unless `force` |
 | `editor_state` | renderer | no | active editor: cursor, doc size, selection, dirty |

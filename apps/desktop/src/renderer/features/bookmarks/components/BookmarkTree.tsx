@@ -17,13 +17,14 @@ import {
 import { Input } from "@workspace/ui/components/ui/input";
 import { useCallback, useState } from "react";
 import { useBookmarksStore } from "../store";
+import type { LeafMode } from "@workspace/utils";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
 import { BookmarkItemRow } from "./BookmarkItemRow";
 
 interface BookmarkTreeProps {
   items: BookmarkItem[];
   depth?: number;
-  onOpen: (item: BookmarkItem, options?: { split?: boolean }) => void;
+  onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
 }
 
 export function BookmarkTree({ items, depth = 0, onOpen }: BookmarkTreeProps) {
@@ -49,7 +50,7 @@ export function BookmarkTree({ items, depth = 0, onOpen }: BookmarkTreeProps) {
 interface BookmarkGroupRowProps {
   group: BookmarkGroupItem;
   depth: number;
-  onOpen: (item: BookmarkItem, options?: { split?: boolean }) => void;
+  onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
 }
 
 function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {

@@ -40,7 +40,6 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
     for (const key of [
       "theme",
       "themeTransitionShape",
-      "tabClickOpenBehavior",
       "accentColor",
       "fontFamily",
       "textFontFamily",

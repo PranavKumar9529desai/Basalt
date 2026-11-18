@@ -29,8 +29,10 @@ describe("preview tools without an editor", () => {
     );
   });
 
-  it("note_open rejects an empty path instead of opening the vault root", () => {
-    expect(() => noteOpen({ path: "  " })).toThrow(/note_open: `path` is required/);
+  it("note_open rejects an empty path instead of opening the vault root", async () => {
+    await expect(noteOpen({ path: "  " })).rejects.toThrow(
+      /note_open: `path` is required/,
+    );
   });
 
   it("editor_move rejects an unsupported key before touching the editor", async () => {

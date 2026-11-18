@@ -14,11 +14,41 @@
  */
 import { commandService } from "@workspace/commands";
 import { useBookmarksStore } from "../../features/bookmarks";
-import { useTabsStore } from "../../features/tabs";
+import { findLeaf, useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
 import { resolveActiveTab } from "../actions/activeEditor";
+
+/** Active pane's tab strip, in display order. */
+function activeGroupTabIds(): string[] {
+  const state = useTabsStore.getState();
+  const leaf = findLeaf(state.root, state.activePaneId);
+  return leaf?.tabGroup.tabIds ?? [];
+}
+
+function cycleActiveTab(delta: number): void {
+  const state = useTabsStore.getState();
+  const leaf = findLeaf(state.root, state.activePaneId);
+  const tabIds = leaf?.tabGroup.tabIds ?? [];
+  if (tabIds.length < 2) return;
+  const currentId = leaf?.tabGroup.activeTabId;
+  const currentIndex = currentId ? tabIds.indexOf(currentId) : -1;
+  const nextIndex = (currentIndex + delta + tabIds.length) % tabIds.length;
+  const nextId = tabIds[nextIndex];
+  if (nextId) state.activateTab(nextId);
+}
+
+function activateActiveGroupIndex(index: number | "last"): void {
+  const state = useTabsStore.getState();
+  const tabIds = activeGroupTabIds();
+  if (tabIds.length === 0) return;
+  const tabId =
+    index === "last"
+      ? tabIds[tabIds.length - 1]
+      : tabIds[Math.min(index, tabIds.length - 1)];
+  if (tabId) state.activateTab(tabId);
+}
 
 let registered = false;
 
@@ -37,12 +67,36 @@ export function registerWorkspaceCommands(): void {
   );
 
   commandService.registerCommand(
+    "tabs:new",
+    () => {
+      useTabsStore.getState().newEmptyTab();
+    },
+    () => Boolean(useTabsStore.getState().root),
+  );
+
+  commandService.registerCommand("tabs:next", () => cycleActiveTab(1));
+  commandService.registerCommand("tabs:previous", () => cycleActiveTab(-1));
+  for (let index = 0; index < 8; index += 1) {
+    commandService.registerCommand(`tabs:goto-${index + 1}`, () =>
+      activateActiveGroupIndex(index),
+    );
+  }
+  commandService.registerCommand("tabs:goto-last", () =>
+    activateActiveGroupIndex("last"),
+  );
+
+  commandService.registerCommand(
     "tabs:close-active",
     () => {
       const tab = resolveActiveTab();
-      if (tab) {
-        useTabsStore.getState().closeTab(tab.id, { force: true });
+      if (!tab) return;
+      // A pinned tab is navigation-protected, not close-protected: Mod+W
+      // unpins first, and a second press closes (Obsidian parity).
+      if (tab.isPinned) {
+        useTabsStore.getState().unpinTab(tab.id);
+        return;
       }
+      useTabsStore.getState().closeTab(tab.id, { force: true });
     },
     () => resolveActiveTab() !== null,
   );
@@ -148,7 +202,7 @@ export function registerWorkspaceCommands(): void {
       // Reopen the same path with an explicit markdown leaf type, bypassing
       // `classify_entry` content routing (ADR-082) so the board is
       // editable as a plain note.
-      useTabsStore.getState().openInPreview({
+      useTabsStore.getState().openTab({
         path: tab.path,
         title: `${tab.title} (markdown)`,
         viewType: "markdown",

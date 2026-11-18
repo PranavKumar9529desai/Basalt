@@ -1,5 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import { EditorView as View } from "@codemirror/view";
+import type { LeafMode } from "@workspace/utils";
 import { openLinkFacet } from "../block-widgets/query-facets";
 import type { WikiLinkTarget } from "../syntax/wiki-target";
 import { findSubpathOffset } from "./subpath";
@@ -13,7 +14,7 @@ import { findSubpathOffset } from "./subpath";
 export function navigateWikiTarget(
   view: EditorView,
   target: WikiLinkTarget,
-  split: boolean,
+  mode: LeafMode,
 ): void {
   if (!target.path) {
     const offset = findSubpathOffset(view.state, target.subpath ?? "");
@@ -27,5 +28,5 @@ export function navigateWikiTarget(
   }
   view.state
     .facet(openLinkFacet)
-    ?.(target.path, { split, subpath: target.subpath });
+    ?.(target.path, { mode, subpath: target.subpath });
 }

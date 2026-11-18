@@ -19,16 +19,17 @@ import {
 import { MIN_SCALE } from "../lib/geometry";
 import { usePersistedGraphState } from "../lib/persistedState";
 import { useGraphControlsStore } from "../store";
+import type { LeafMode } from "@workspace/utils";
 
 export function Graph({ tab }: ViewProps) {
   const services = useViewServices();
   const activeNotePath = services.activeNote?.path ?? null;
 
-  const openNoteRef = useRef<(path: string) => void>(() => {});
-  openNoteRef.current = (path) => {
+  const openNoteRef = useRef<(path: string, mode?: LeafMode) => void>(() => {});
+  openNoteRef.current = (path, mode = "current") => {
     const target = services.findLinkTarget(path);
     if (target?.type === "folder") services.revealFolder(target.path);
-    else services.openNote(target?.path ?? path);
+    else services.openNote(target?.path ?? path, { mode });
   };
 
   const controlsOpen = useGraphControlsStore((s) => s.controlsOpen);
@@ -92,10 +93,20 @@ export function Graph({ tab }: ViewProps) {
         showAttach: saved.showAttach ?? false,
         hideUnresolved: saved.hideUnresolved ?? true,
         showArrows: saved.showArrows ?? false,
-        repelStrength: saved.repelStrength && saved.repelStrength > 0 ? saved.repelStrength : 10,
-        linkDistance: saved.linkDistance && saved.linkDistance >= 30 ? saved.linkDistance : 250,
-        linkStrength: saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
-        centerStrength: saved.centerStrength && saved.centerStrength > 0 ? saved.centerStrength : 0.52,
+        repelStrength:
+          saved.repelStrength && saved.repelStrength > 0
+            ? saved.repelStrength
+            : 10,
+        linkDistance:
+          saved.linkDistance && saved.linkDistance >= 30
+            ? saved.linkDistance
+            : 250,
+        linkStrength:
+          saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
+        centerStrength:
+          saved.centerStrength && saved.centerStrength > 0
+            ? saved.centerStrength
+            : 0.52,
         colorMode: saved.colorMode ?? "single",
         controlsOpen: saved.controlsOpen ?? true,
         colorGroups: saved.colorGroups ?? [],
@@ -192,7 +203,7 @@ export function Graph({ tab }: ViewProps) {
   const handleMenuOpenInNewTab = (full: number) => {
     if (isFolderRef.current[full]) return;
     const path = pathsRef.current[full];
-    if (path) void services.openNote(path, { mode: "pinned" });
+    if (path) void services.openNote(path, { mode: "tab" });
     closeMenu();
   };
   const handleMenuCenter = (full: number) => {
@@ -224,9 +235,7 @@ export function Graph({ tab }: ViewProps) {
         backgroundColor: "var(--sat-graph-background)",
       }}
     >
-      {controlsOpen && (
-        <GraphControls onCenter={centerActive} onFit={refit} />
-      )}
+      {controlsOpen && <GraphControls onCenter={centerActive} onFit={refit} />}
       <div
         ref={wrapRef}
         style={{

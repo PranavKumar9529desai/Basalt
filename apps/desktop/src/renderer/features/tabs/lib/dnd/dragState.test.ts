@@ -17,6 +17,7 @@ import {
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 describe("dragState", () => {

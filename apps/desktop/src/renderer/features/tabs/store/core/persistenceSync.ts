@@ -2,12 +2,15 @@ import type { StateCreator } from "zustand";
 import type { TabId, TabModel, LayoutNode } from "../../types";
 import type { TabsState } from "../types";
 import { createLeaf } from "../../lib/layoutTree";
+import { createEmptyTabModel } from "../../lib/emptyTab";
+import { newTabId } from "../../lib/ids";
 import { label } from "../../lib/ids";
 
 function buildInitialState() {
-  const leaf = createLeaf();
+  const tabId = newTabId();
+  const leaf = createLeaf([tabId]);
   return {
-    tabs: {} as Record<TabId, TabModel>,
+    tabs: { [tabId]: createEmptyTabModel(tabId) } as Record<TabId, TabModel>,
     root: leaf as LayoutNode,
     activePaneId: leaf.id,
     persistVersion: 0,

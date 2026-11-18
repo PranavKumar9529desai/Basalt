@@ -12,6 +12,7 @@ export interface FileTreeProps {
   selectedIds?: Set<string>;
   cutIds?: Set<string>;
   onFileClick: (node: FlatTreeNode, e: React.UIEvent) => void;
+  onFileAuxClick?: (node: FlatTreeNode, e: React.MouseEvent) => void;
   onFolderToggle: (node: FlatTreeNode, e: React.UIEvent) => void;
   onContextMenu?: (node: FlatTreeNode, e: React.MouseEvent) => void;
   onBackgroundContextMenu?: (e: React.MouseEvent) => void;
@@ -46,6 +47,7 @@ export function FileTree({
   selectedIds,
   cutIds,
   onFileClick,
+  onFileAuxClick,
   onFolderToggle,
   onContextMenu,
   onBackgroundContextMenu,
@@ -119,6 +121,7 @@ export function FileTree({
       renamingId={renamingId}
       renamingName={renamingName}
       onSelect={onFileClick}
+      onAuxClick={onFileAuxClick}
       onToggleExpand={onFolderToggle}
       onContextMenu={onContextMenu}
       onBackgroundContextMenu={onBackgroundContextMenu}

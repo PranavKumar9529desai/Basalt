@@ -28,11 +28,11 @@ describe("useVaultSelectionState", () => {
     expect(result.current.focusedId).toBe("a.md");
   });
 
-  it("toggles membership on a meta/ctrl click", () => {
+  it("toggles membership on an alt click", () => {
     const { result } = renderHook(() => useVaultSelectionState());
     act(() => result.current.handleSelect(asFileNode(A), mouse(), [A, B, C]));
     act(() =>
-      result.current.handleSelect(asFileNode(B), mouse({ metaKey: true }), [
+      result.current.handleSelect(asFileNode(B), mouse({ altKey: true }), [
         A,
         B,
         C,
@@ -41,7 +41,7 @@ describe("useVaultSelectionState", () => {
     expect(result.current.selectedIds.has("a.md")).toBe(true);
     expect(result.current.selectedIds.has("b.md")).toBe(true);
     act(() =>
-      result.current.handleSelect(asFileNode(A), mouse({ ctrlKey: true }), [
+      result.current.handleSelect(asFileNode(A), mouse({ altKey: true }), [
         A,
         B,
         C,

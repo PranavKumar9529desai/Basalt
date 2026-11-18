@@ -36,6 +36,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      mode: "tab",
     });
     await refreshTree();
   };
@@ -51,6 +52,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      mode: "tab",
       viewType: "canvas",
     });
     await refreshTree();
@@ -67,6 +69,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      mode: "tab",
       viewType: "drawing",
     });
     await refreshTree();
@@ -83,6 +86,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      mode: "tab",
       viewType: "kanban",
     });
     await refreshTree();
@@ -99,6 +103,7 @@ export function createCreateActions(deps: CreateActionsDeps): CreateActions {
       name: result.name,
       path: result.path,
       renameOnOpen: true,
+      mode: "tab",
       viewType: "calendar",
     });
     await refreshTree();

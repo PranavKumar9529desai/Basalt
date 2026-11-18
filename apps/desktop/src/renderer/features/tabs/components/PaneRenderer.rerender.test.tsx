@@ -17,6 +17,7 @@ const paneRenders = new Map<string, number>();
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
+  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
 }));
 
 import { PaneRenderer } from "./PaneRenderer";
@@ -51,8 +52,8 @@ describe("PaneRenderer re-render scope", () => {
   it("does not render sibling panes when one pane's tab is added", () => {
     act(() => {
       const s = useTabsStore.getState();
-      s.openPinned({ path: "a.md" });
-      s.openPinned({ path: "b.md" });
+      s.openTab({ path: "a.md" });
+      s.openTab({ path: "b.md" });
       s.splitActivePane("vertical");
     });
 
@@ -63,7 +64,7 @@ describe("PaneRenderer re-render scope", () => {
 
     act(() => {
       useTabsStore.getState().activatePane(left);
-      useTabsStore.getState().openPinned({ path: "c.md" });
+      useTabsStore.getState().openTab({ path: "c.md" });
     });
 
     // The untouched pane must not render again. A coarse `s.root` subscription
@@ -74,7 +75,7 @@ describe("PaneRenderer re-render scope", () => {
 
   it("renders no pane when an unrelated store slice changes", () => {
     act(() => {
-      useTabsStore.getState().openPinned({ path: "a.md" });
+      useTabsStore.getState().openTab({ path: "a.md" });
     });
     mountTree();
     const paneId = paneIds()[0];

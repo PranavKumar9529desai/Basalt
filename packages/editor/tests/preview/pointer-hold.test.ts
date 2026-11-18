@@ -182,12 +182,12 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     });
     linkSpan.dispatchEvent(event);
 
-    expect(onOpen).toHaveBeenCalledWith("TargetNote", { split: false });
+    expect(onOpen).toHaveBeenCalledWith("TargetNote", { mode: "current" });
     view.destroy();
     parent.remove();
   });
 
-  it("navigates with split: true on Ctrl/Cmd+Click", () => {
+  it("opens a new tab on Ctrl/Cmd+Click", () => {
     const onOpen = vi.fn();
     const doc = "[[TargetNote]]";
     const state = EditorState.create({
@@ -216,7 +216,7 @@ describe("ADR-061: Live Preview Pointer Hold & Selection Invariants", () => {
     });
     linkSpan.dispatchEvent(event);
 
-    expect(onOpen).toHaveBeenCalledWith("TargetNote", { split: true });
+    expect(onOpen).toHaveBeenCalledWith("TargetNote", { mode: "tab" });
     view.destroy();
     parent.remove();
   });

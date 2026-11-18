@@ -1,6 +1,7 @@
 import type { Extension } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
+import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
 import { openLinkFacet } from "../block-widgets/query-facets";
 import {
   parseWikiLinkTarget,
@@ -17,9 +18,72 @@ import { openTagFacet, openExternalLinkFacet } from "../facets";
  * `[[`/`]]` brackets never reach the lookup (ADR-027 part D).
  */
 export function readingLinkHandler(): Extension {
+  const activate = (
+    event: MouseEvent,
+    view: EditorView,
+    mode: LeafMode,
+  ): boolean => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return false;
+
+    // Rich table cells and media embeds carry .cm-table-link[data-name].
+    const tableLink = target.closest?.(".cm-table-link");
+    if (tableLink) {
+      const name = tableLink.getAttribute("data-name")?.trim();
+      if (name) {
+        view.state.facet(openLinkFacet)?.(name, { mode });
+        return true;
+      }
+    }
+
+    // Tag pill: `.cm-live-tag` spans exactly `#tag` — strip the `#` (tags
+    // are plain text, not tree nodes, so the span carries the answer).
+    const tagSpan = target.closest?.(".cm-live-tag");
+    if (tagSpan) {
+      const text = (tagSpan.textContent ?? "").trim();
+      const tag = text.startsWith("#") ? text.slice(1) : text;
+      if (tag) {
+        view.state.facet(openTagFacet)?.(tag);
+        return true;
+      }
+    }
+
+    // Wikilink: .cm-live-wikilink spans. Resolve the span's doc position to
+    // a WikiLink syntax node and slice the brackets via its syntax offsets.
+    const wikiSpan = target.closest?.(".cm-live-wikilink");
+    if (wikiSpan) {
+      const wikiTarget = wikiLinkTargetAt(view, event);
+      if (wikiTarget) {
+        openWikiTarget(view, wikiTarget, mode);
+        return true;
+      }
+    }
+    // Markdown link: <a> elements with href
+    const anchor = target.closest?.("a");
+    if (anchor) {
+      const href = anchor.getAttribute("href");
+      if (href?.startsWith("#")) return false; // internal anchor, don't intercept
+      if (href?.startsWith("http")) {
+        // Routed through the injected opener (host system browser) — never
+        // window.open inside the WebView.
+        view.state.facet(openExternalLinkFacet)?.(href);
+        return true;
+      }
+      // Wikilink rendered as <a> by block widgets (DQL results etc.)
+      const name = anchor.getAttribute("data-name") ?? anchor.textContent ?? "";
+      if (name) {
+        view.state.facet(openLinkFacet)?.(name.trim(), { mode });
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   return EditorView.domEventHandlers({
     click(event, view) {
-      // ADR-061: Navigation requires collapsed selection and non-multi-click (detail > 1 is double-click)
+      // ADR-061: Navigation requires collapsed selection and non-multi-click
+      // (detail > 1 is double-click).
       if (event.button !== 0) return false;
       if (!view.state.selection.main.empty || event.detail > 1) return false;
       const target = event.target as HTMLElement | null;
@@ -27,62 +91,12 @@ export function readingLinkHandler(): Extension {
 
       // Videos/audios own their clicks (playback controls) — never navigate.
       if (target.closest?.("video, audio")) return false;
-
-      // Rich table cells and media embeds carry .cm-table-link[data-name].
-      const tableLink = target.closest?.(".cm-table-link");
-      if (tableLink) {
-        const name = tableLink.getAttribute("data-name")?.trim();
-        if (name) {
-          const onOpenLink = view.state.facet(openLinkFacet);
-          onOpenLink?.(name);
-          return true;
-        }
-      }
-
-      // Tag pill: `.cm-live-tag` spans exactly `#tag` — strip the `#` (tags
-      // are plain text, not tree nodes, so the span carries the answer).
-      const tagSpan = target.closest?.(".cm-live-tag");
-      if (tagSpan) {
-        const text = (tagSpan.textContent ?? "").trim();
-        const tag = text.startsWith("#") ? text.slice(1) : text;
-        if (tag) {
-          view.state.facet(openTagFacet)?.(tag);
-          return true;
-        }
-      }
-
-      // Wikilink: .cm-live-wikilink spans. Resolve the span's doc position to
-      // a WikiLink syntax node and slice the brackets via its syntax offsets.
-      const wikiSpan = target.closest?.(".cm-live-wikilink");
-      if (wikiSpan) {
-        const wikiTarget = wikiLinkTargetAt(view, event);
-        if (wikiTarget) {
-          openWikiTarget(view, wikiTarget, event.ctrlKey || event.metaKey);
-          return true;
-        }
-      }
-      // Markdown link: <a> elements with href
-      const anchor = target.closest?.("a");
-      if (anchor) {
-        const href = anchor.getAttribute("href");
-        if (href?.startsWith("#")) return false; // internal anchor, don't intercept
-        if (href?.startsWith("http")) {
-          // Routed through the injected opener (host system browser) — never
-          // window.open inside the WebView.
-          view.state.facet(openExternalLinkFacet)?.(href);
-          return true;
-        }
-        // Wikilink rendered as <a> by block widgets (DQL results etc.)
-        const name =
-          anchor.getAttribute("data-name") ?? anchor.textContent ?? "";
-        if (name) {
-          const onOpenLink = view.state.facet(openLinkFacet);
-          onOpenLink?.(name.trim());
-          return true;
-        }
-      }
-
-      return false;
+      return activate(event, view, leafModeOrDefault(event));
+    },
+    auxclick(event, view) {
+      // Middle-click opens a new tab, like Obsidian.
+      if (event.button !== 1) return false;
+      return activate(event, view, "tab");
     },
   });
 }
@@ -117,7 +131,7 @@ function wikiLinkTargetAt(
 function openWikiTarget(
   view: EditorView,
   target: WikiLinkTarget,
-  split: boolean,
+  mode: LeafMode,
 ): void {
-  navigateWikiTarget(view, target, split);
+  navigateWikiTarget(view, target, mode);
 }

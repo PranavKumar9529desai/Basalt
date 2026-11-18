@@ -1,3 +1,5 @@
+import type { LeafMode } from "@workspace/utils";
+
 export type TypedValue =
   | { type: "text"; value: string }
   | { type: "number"; value: number }
@@ -35,5 +37,5 @@ export interface QueryResult {
 /** Open a note by name (resolved to a path by the feature layer). */
 export type OpenLinkFn = (
   name: string,
-  options?: { split?: boolean; subpath?: string },
+  options?: { mode?: LeafMode; subpath?: string },
 ) => void;

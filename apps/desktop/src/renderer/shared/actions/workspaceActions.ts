@@ -10,34 +10,40 @@
 import { invoke } from "@workspace/platform";
 import { isMarkdownPath, label } from "@workspace/ui";
 import type { OpenNoteOptions } from "@workspace/views";
-import {
-  refreshVaultTree,
-  useVaultTreeStore,
-} from "../../features/vault";
+import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import type { CreateNoteResult } from "../../features/vault";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
-import { prefetchNote } from "../../features/editor";
+import { editorControllerRegistry, prefetchNote } from "../../features/editor";
 import { useVaultUiStore } from "../../features/vault";
+
+/**
+ * Monotonic intent counter: only the newest in-place open may repoint a tab
+ * after its async route/memento lookups. Explicit tab/split opens still
+ * complete because they create their own leaf.
+ */
+let latestOpenRequest = 0;
 
 /**
  * Open a note by path — the single entry point for wikilinks, backlinks,
  * search, tree clicks, and any view that needs "open this note".
  *
  * Dispatch: facts → registry route → registered view in a tab, or the OS
- * default app. Nothing defaults to markdown. Resolves to the tab id, or null
- * when the OS handled the file.
+ * default app. Nothing defaults to markdown. `mode` is Obsidian's leaf
+ * resolution: replace the active unpinned tab (default), open a new tab, or
+ * split right. Resolves to the tab id, or null when the OS handled the file.
  */
 export async function openNote(
   path: string,
   lineOrOptions?: number | OpenNoteOptions,
 ): Promise<string | null> {
+  const requestId = ++latestOpenRequest;
   void prefetchNote(path).catch(() => {});
   const opts: OpenNoteOptions =
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }
       : (lineOrOptions ?? {});
-  const { line, subpath, split = false, mode = "preview" } = opts;
+  const { line, subpath, mode = "current", renameOnOpen } = opts;
   const { treeIndex } = useVaultTreeStore.getState();
   const route = await routeEntry(path, treeIndex.byPath);
   if (route.kind === "system") {
@@ -46,12 +52,19 @@ export async function openNote(
   }
 
   const tabs = useTabsStore.getState();
-  if (split) tabs.splitActivePane("vertical");
-
   const title = label(path);
+  // The tab flag is a projection of the editor's dirty cache, which this
+  // layer owns; the tabs feature cannot read editor state.
+  const isDirty = editorControllerRegistry.isPathDirty(path);
   const existingTab = Object.values(tabs.tabs).find((t) => t.path === path);
   let viewState = existingTab?.viewState;
-  if (!viewState && !line && !subpath && !path.startsWith("view://")) {
+  if (
+    !viewState &&
+    !isDirty &&
+    !line &&
+    !subpath &&
+    !path.startsWith("view://")
+  ) {
     try {
       const memento = await invoke<unknown>("get_file_memento", { path });
       if (
@@ -75,23 +88,33 @@ export async function openNote(
     focusOnOpen: true,
     viewType: route.type,
     viewState,
-    renameOnOpen:
-      typeof lineOrOptions === "object" ? lineOrOptions.renameOnOpen : undefined,
+    isDirty,
+    renameOnOpen,
   };
   const tabId =
-    mode === "pinned" ? tabs.openPinned(input) : tabs.openInPreview(input);
-  tabs.setTabTitle(tabId, title);
+    mode === "current" && requestId !== latestOpenRequest
+      ? null
+      : mode === "tab"
+        ? tabs.openTab(input)
+        : mode === "split"
+          ? tabs.openInNewPane(input)
+          : tabs.navigateActiveTab(input);
+  if (tabId) tabs.setTabTitle(tabId, title);
   return tabId;
 }
 /** Resolve a wikilink target (note or folder) against the current tree in O(1). */
 export function findLinkTarget(name: string, sourcePath?: string) {
-  return useVaultTreeStore.getState().treeIndex.findLinkTarget(name, sourcePath);
+  return useVaultTreeStore
+    .getState()
+    .treeIndex.findLinkTarget(name, sourcePath);
 }
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */
 export function revealFolder(relPath: string): void {
   useVaultUiStore.getState().controller?.selectNode(relPath);
-  useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true });
+  useTabsStore
+    .getState()
+    .dockOpenView("left", "file-explorer", { expand: true });
 }
 
 /** Re-fetch the vault tree from Rust (coalesced across callers). */

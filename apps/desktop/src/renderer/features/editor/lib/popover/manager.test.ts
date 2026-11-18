@@ -78,13 +78,13 @@ describe("HoverPopoverManager", () => {
     // Plain click opens note in active pane and dismisses popover
     openBtn.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(deps.onOpenLink).toHaveBeenCalledWith("FoundNote", {
-      split: false,
+      mode: "current",
       subpath: undefined,
     });
     expect(document.querySelector(".sat-hover-popover")).toBeNull();
   });
 
-  it("supports modifier-click and middle-click to open in split", async () => {
+  it("opens in a new tab on modifier-click, with its subpath", async () => {
     manager.show({
       target: "FoundNote",
       subpath: "Intro",
@@ -99,18 +99,18 @@ describe("HoverPopoverManager", () => {
     ) as HTMLButtonElement;
     expect(openBtn).not.toBeNull();
 
-    // Ctrl-click opens in split with subpath
+    // Mod-click opens a new tab with the subpath.
     openBtn.dispatchEvent(
       new MouseEvent("click", { bubbles: true, ctrlKey: true }),
     );
     expect(deps.onOpenLink).toHaveBeenCalledWith("FoundNote", {
-      split: true,
+      mode: "tab",
       subpath: "Intro",
     });
     expect(document.querySelector(".sat-hover-popover")).toBeNull();
   });
 
-  it("supports auxclick button 1 (middle-click) to open in split", async () => {
+  it("opens in a new tab on middle-click", async () => {
     manager.show({
       target: "FoundNote",
       anchorEl,
@@ -127,7 +127,7 @@ describe("HoverPopoverManager", () => {
       new MouseEvent("auxclick", { bubbles: true, button: 1 }),
     );
     expect(deps.onOpenLink).toHaveBeenCalledWith("FoundNote", {
-      split: true,
+      mode: "tab",
       subpath: undefined,
     });
     expect(document.querySelector(".sat-hover-popover")).toBeNull();

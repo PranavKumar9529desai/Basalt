@@ -69,7 +69,6 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
   // workspace object itself.
   const resolveLink = ws.findLinkTarget;
   const markTabDirty = useTabsStore((s) => s.markTabDirty);
-  const openPinned = useTabsStore((s) => s.openPinned);
 
   const getOpenTabIds = useCallback(
     () => new Set(Object.keys(useTabsStore.getState().tabs)),
@@ -207,7 +206,6 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       setTabViewState: (tabId: string, state: unknown) => {
         useTabsStore.getState().setTabViewState(tabId, state as LeafViewState);
       },
-      openPinned,
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);
       },
@@ -327,7 +325,6 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       onVaultTreeChanged,
       onIndexingSettled,
       onToggleTask,
-      openPinned,
       ws.renameNote,
       ws.vaultPath,
       getPluginExtensions,

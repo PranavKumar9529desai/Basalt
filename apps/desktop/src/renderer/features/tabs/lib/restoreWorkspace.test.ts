@@ -10,12 +10,12 @@ describe("restoreTabWorkspace", () => {
     useTabsStore.getState().reset();
   });
 
-  it("restores a v2 (split-pane) snapshot", () => {
+  it("restores a snapshot with the split-pane layout", () => {
     const s = useTabsStore.getState();
-    s.openPinned({ path: "a.md", viewType: "markdown" });
+    s.openTab({ path: "a.md", viewType: "markdown" });
     s.splitActivePane("vertical");
     const snap = useTabsStore.getState().toWorkspaceSnapshot();
-    expect(snap.version).toBe(2);
+    expect(snap.version).toBe(3);
 
     useTabsStore.getState().reset();
     restoreTabWorkspace({ workspace: { version: 1, tabs: snap } });
@@ -108,7 +108,6 @@ describe("restoreTabWorkspace", () => {
           title: "A",
           viewType: "markdown",
           isPinned: false,
-          isPreview: false,
           isDirty: false,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),
@@ -119,7 +118,6 @@ describe("restoreTabWorkspace", () => {
           title: "B",
           viewType: "markdown",
           isPinned: false,
-          isPreview: false,
           isDirty: false,
           createdAt: Date.now(),
           lastAccessedAt: Date.now(),

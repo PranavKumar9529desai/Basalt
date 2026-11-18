@@ -13,7 +13,10 @@ vi.mock("@workspace/views", () => ({
     register: vi.fn(),
     unregister: vi.fn(),
   },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 describe("persistenceSync slice", () => {
@@ -39,10 +42,8 @@ describe("persistenceSync slice", () => {
       viewType: "markdown",
       viewMode: "edit",
       isPinned: true,
-      isPreview: false,
       isDirty: false,
       createdAt: 0,
-      lastAccessedAt: 0,
     };
     const orphanGraph: SerializedTab = {
       id: "tab:view://graph",
@@ -51,10 +52,8 @@ describe("persistenceSync slice", () => {
       viewType: "graph",
       viewMode: "edit",
       isPinned: true,
-      isPreview: false,
       isDirty: false,
       createdAt: 0,
-      lastAccessedAt: 0,
     };
     const snap: TabsWorkspaceSnapshotV2 = {
       version: 2,
@@ -66,7 +65,6 @@ describe("persistenceSync slice", () => {
           id: "group-1",
           tabIds: [note.id],
           activeTabId: note.id,
-          previewTabId: null,
         },
       },
       tabs: [note, orphanGraph],
@@ -80,13 +78,13 @@ describe("persistenceSync slice", () => {
   });
 
   it("v2 round-trip preserves split layout", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
-    store.getState().openPinned({ path: "b.md" });
+    store.getState().openTab({ path: "b.md" });
 
     const snap = store.getState().toWorkspaceSnapshot();
-    expect(snap.version).toBe(2);
-    if (snap.version === 2) {
+    expect(snap.version).toBe(3);
+    if (snap.version === 3) {
       expect(snap.root.type).toBe("split");
     }
 
@@ -100,7 +98,7 @@ describe("persistenceSync slice", () => {
   });
 
   it("split sizes survive the v2 persistence round-trip", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     const firstRoot = store.getState().root;
     if (firstRoot.type !== "split") throw new Error("expected split");
@@ -118,12 +116,8 @@ describe("persistenceSync slice", () => {
     }
   });
   it("updateTabPaths rewrites history entries so back-nav never targets a dead path", () => {
-    const id = store.getState().openPinned({ path: "docs/a.md", title: "a" });
-    store.getState().pushTabHistory(id, {
-      path: "docs/b.md",
-      title: "b",
-      viewType: "markdown",
-    });
+    const id = store.getState().openTab({ path: "docs/a.md", title: "a" });
+    store.getState().navigateActiveTab({ path: "docs/b.md", title: "b" });
 
     store.getState().updateTabPaths([{ from: "docs/a.md", to: "notes/a.md" }]);
 
@@ -140,10 +134,10 @@ describe("persistenceSync slice", () => {
 
   describe("pruneMissingTabs", () => {
     it("closes tabs whose note is gone from the tree and keeps the rest", () => {
-      const kept = store.getState().openPinned({ path: "docs/keep.md" });
-      const view = store.getState().openPinned({ path: "view://graph" });
-      const gone = store.getState().openPinned({ path: "smoke-paste.md" });
-      // `openPinned` focuses the newest tab, so the ghost is the active one.
+      const kept = store.getState().openTab({ path: "docs/keep.md" });
+      const view = store.getState().openTab({ path: "view://graph" });
+      const gone = store.getState().openTab({ path: "smoke-paste.md" });
+      // `openTab` focuses the newest tab, so the ghost is the active one.
       expect(activeGroup()?.activeTabId).toBe(gone);
 
       store.getState().pruneMissingTabs(["docs/keep.md", "view://graph"]);
@@ -158,7 +152,7 @@ describe("persistenceSync slice", () => {
     });
 
     it("prunes nothing when the tree did not load", () => {
-      store.getState().openPinned({ path: "docs/keep.md" });
+      store.getState().openTab({ path: "docs/keep.md" });
 
       store.getState().pruneMissingTabs([]);
 
@@ -166,7 +160,7 @@ describe("persistenceSync slice", () => {
     });
 
     it("keeps a dirty tab: its bytes exist only in the buffer", () => {
-      const dirty = store.getState().openPinned({ path: "unsaved.md" });
+      const dirty = store.getState().openTab({ path: "unsaved.md" });
       store.getState().markTabDirty(dirty, true);
 
       store.getState().pruneMissingTabs(["docs/keep.md"]);

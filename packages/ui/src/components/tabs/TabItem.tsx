@@ -23,7 +23,6 @@ export interface TabItemProps {
   elementRef?: (el: HTMLDivElement | null) => void;
   onSelect?: (tabId: string) => void;
   onClose?: (tabId: string) => void;
-  onPinToggle?: (tabId: string) => void;
   onContextMenu?: (tabId: string, event: MouseEvent<HTMLDivElement>) => void;
   /** Which pane this pill belongs to, for pointer-drag hit-testing. */
   dataPaneId?: string;
@@ -67,7 +66,6 @@ export const TabItem = memo(function TabItem({
             tabIndex={tab.disabled ? -1 : tab.isActive ? 0 : -1}
             aria-selected={tab.isActive}
             data-active={tab.isActive ? "true" : "false"}
-            data-preview={tab.isPreview ? "true" : "false"}
             style={hidden ? { display: "none" } : undefined}
             className={cn(
               TAB_SHELL_CLASS,
@@ -109,6 +107,13 @@ export const TabItem = memo(function TabItem({
                 onSelect?.(tab.id);
               }
             }}
+            onAuxClick={(event) => {
+              // Obsidian closes a tab on middle-click; the close button is
+              // hidden on pinned tabs, but middle-click still closes.
+              if (event.button !== 1 || !canClose) return;
+              event.preventDefault();
+              onClose?.(tab.id);
+            }}
           >
             {showDropIndicator ? (
               <DropIndicator edge={showDropIndicator} />
@@ -144,7 +149,7 @@ export const TabItem = memo(function TabItem({
               ) : null}
             </div>
 
-            {canClose ? (
+            {canClose && !tab.isPinned ? (
               <Button
                 type="button"
                 variant="ghost"

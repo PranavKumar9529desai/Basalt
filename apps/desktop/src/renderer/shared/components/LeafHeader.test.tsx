@@ -33,8 +33,12 @@ describe("LeafHeader", () => {
     expect(
       screen.getByRole("button", { name: "View actions" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Folder Notes" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Folder DSA" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Folder Notes" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Folder DSA" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Binary Search")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Folder DSA" }));
@@ -48,7 +52,9 @@ describe("LeafHeader", () => {
       title: "Drawing 2026-09-06 18.21.42.excalidraw.md",
     };
     render(<LeafHeader tab={drawTab} canRename />);
-    expect(screen.getByRole("button", { name: "Folder Excalidraw" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Folder Excalidraw" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Drawing 2026-09-06 18.21.42")).toBeInTheDocument();
   });
 
@@ -63,13 +69,7 @@ describe("LeafHeader", () => {
       title: "Whiteboard.canvas",
       viewType: "canvas",
     };
-    render(
-      <LeafHeader
-        tab={canvasTab}
-        canRename
-        renameNote={renameNote}
-      />,
-    );
+    render(<LeafHeader tab={canvasTab} canRename renameNote={renameNote} />);
 
     fireEvent.click(
       screen.getByRole("button", { name: "Rename Board / Whiteboard" }),
@@ -88,28 +88,25 @@ describe("LeafHeader", () => {
     );
   });
 
-
   it("allows markdown notes to be renamed directly from the header title", async () => {
     const renameNote = vi.fn().mockResolvedValue({
       ok: true as const,
       path: "Notes/DSA/Dijkstra.md",
     });
-    render(
-      <LeafHeader
-        tab={tab}
-        canRename
-        renameNote={renameNote}
-      />,
-    );
+    render(<LeafHeader tab={tab} canRename renameNote={renameNote} />);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Rename Notes / DSA / Binary Search" }),
+      screen.getByRole("button", {
+        name: "Rename Notes / DSA / Binary Search",
+      }),
     );
     const input = screen.getByRole("textbox", { name: "Note title" });
     expect(input).toHaveValue("Binary Search");
     fireEvent.change(input, { target: { value: "Dijkstra" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    await screen.findByRole("button", { name: "Rename Notes / DSA / Binary Search" });
+    await screen.findByRole("button", {
+      name: "Rename Notes / DSA / Binary Search",
+    });
     expect(renameNote).toHaveBeenCalledWith(
       {
         id: "tab:Notes/DSA/Binary Search.md",
@@ -122,7 +119,9 @@ describe("LeafHeader", () => {
   it("stays display-only without canRename (Shell gates markdown/graph)", () => {
     render(<LeafHeader tab={tab} canRename={false} />);
     expect(
-      screen.queryByRole("button", { name: "Rename Notes / DSA / Binary Search" }),
+      screen.queryByRole("button", {
+        name: "Rename Notes / DSA / Binary Search",
+      }),
     ).toBeNull();
     expect(screen.getByText("Binary Search")).toBeInTheDocument();
     expect(screen.getByText("Notes")).toBeInTheDocument();
@@ -144,7 +143,6 @@ describe("LeafHeader", () => {
           title: "B.md",
           viewType: "markdown",
           isPinned: true,
-          isPreview: false,
           isDirty: false,
           createdAt: 100,
           lastAccessedAt: 100,

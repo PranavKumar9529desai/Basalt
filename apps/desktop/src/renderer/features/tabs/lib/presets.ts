@@ -7,7 +7,7 @@ import type {
   TabModel,
 } from "../types";
 import { collectLeaves, createLeaf, createSplit, findLeaf } from "./layoutTree";
-import { newTabId } from "./ids";
+import { cloneTabForSplit } from "./tabEntry";
 
 export type LayoutPresetId = "default" | "writing" | "review" | "split";
 
@@ -46,19 +46,6 @@ function activateViewInDock(dock: DockState, viewType: string): DockState {
   };
 }
 
-function cloneTabForSplit(sourceTab: TabModel): TabModel {
-  const cloneId = newTabId();
-  return {
-    ...sourceTab,
-    id: cloneId,
-    isPinned: false,
-    isPreview: false,
-    isDirty: false,
-    createdAt: Date.now(),
-    lastAccessedAt: Date.now(),
-  };
-}
-
 export function computeLayoutPreset({
   presetId,
   root,
@@ -84,7 +71,7 @@ export function computeLayoutPreset({
   const activeTabId =
     activeLeaf?.tabGroup.activeTabId && tabs[activeLeaf.tabGroup.activeTabId]
       ? activeLeaf.tabGroup.activeTabId
-      : allTabIds[0] ?? null;
+      : (allTabIds[0] ?? null);
 
   let newRoot: LayoutNode;
   let newActivePaneId: PaneId;
@@ -156,8 +143,6 @@ export function computeLayoutPreset({
           leaf2 = createLeaf([clonedTab.id]);
           leaf2.tabGroup.activeTabId = clonedTab.id;
         } else {
-
-
           leaf1 = createLeaf([]);
           leaf2 = createLeaf([]);
         }
@@ -216,8 +201,6 @@ export function computeLayoutPreset({
           leaf2 = createLeaf([clonedTab.id]);
           leaf2.tabGroup.activeTabId = clonedTab.id;
         } else {
-
-
           leaf1 = createLeaf([]);
           leaf2 = createLeaf([]);
         }
@@ -231,13 +214,13 @@ export function computeLayoutPreset({
         leaf1.tabGroup.activeTabId =
           activeTabId && p1Tabs.includes(activeTabId)
             ? activeTabId
-            : p1Tabs[0] ?? null;
+            : (p1Tabs[0] ?? null);
 
         leaf2 = createLeaf(p2Tabs);
         leaf2.tabGroup.activeTabId =
           activeTabId && p2Tabs.includes(activeTabId)
             ? activeTabId
-            : p2Tabs[0] ?? null;
+            : (p2Tabs[0] ?? null);
       }
 
       newRoot = createSplit("horizontal", leaf1, leaf2);

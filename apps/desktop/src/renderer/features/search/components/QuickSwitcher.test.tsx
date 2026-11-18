@@ -106,7 +106,7 @@ describe("QuickSwitcher create row", () => {
     }
   });
 
-  it("calls onOpen with split: true when Cmd+Enter is pressed on a result", async () => {
+  it("calls onOpen with mode tab when Cmd+Enter is pressed on a result", async () => {
     const onOpen = vi.fn();
     useSearchStore.setState({
       isSwitcherOpen: true,
@@ -127,7 +127,7 @@ describe("QuickSwitcher create row", () => {
       fireEvent.keyDown(input, { key: "Enter", metaKey: true });
     });
     expect(onOpen).toHaveBeenCalledWith("/vault/canvas.canvas", {
-      split: true,
+      mode: "tab",
     });
     expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
   });

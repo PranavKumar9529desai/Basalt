@@ -1,10 +1,6 @@
 import type { ParsedHotkey } from "./types";
+import { isMacUserAgent } from "@workspace/utils";
 export type { ParsedHotkey };
-
-export function isMacUserAgent(): boolean {
-  if (typeof navigator === "undefined") return false;
-  return /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
-}
 
 /**
  * Parse a hotkey string like "CmdOrCtrl+F", "Ctrl+Alt+B", or "CmdOrCtrl++".

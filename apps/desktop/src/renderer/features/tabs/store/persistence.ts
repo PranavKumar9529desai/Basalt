@@ -10,6 +10,8 @@ import type {
   TabGroup,
   DockState,
   SerializedDockState,
+  SerializedLayoutNodeV2,
+  SerializedTab,
 } from "../types";
 import type { ViewSide } from "@workspace/views";
 import type { TabsState } from "./types";
@@ -20,9 +22,13 @@ import {
   createLeaf,
   mapLeaves,
   collectLeaves,
+  findLeaf,
   healLayoutTree,
 } from "../lib/layoutTree";
 import { restoredViewType } from "../lib/restoreViewType";
+import { createEmptyTabModel } from "../lib/emptyTab";
+import { newTabId } from "../lib/ids";
+import { HISTORY_LIMIT } from "../lib/tabEntry";
 
 /** Resolve persisted docks for both sides, rebuilding registry defaults for
  * absent sides (upgrade path: old snapshots carry no `docks` field). */
@@ -35,11 +41,6 @@ function resolveDocks(
     docks[side] = value ? sanitizeDockState(value) : baseDockState(side);
   }
   return docks;
-}
-
-export interface PersistenceSlice {
-  toWorkspaceSnapshot: TabsState["toWorkspaceSnapshot"];
-  hydrateFromWorkspaceSnapshot: TabsState["hydrateFromWorkspaceSnapshot"];
 }
 
 /** Drop references to tabs no longer present in the `tabs` map. */
@@ -55,11 +56,86 @@ function sanitizeTabGroup(
       group.activeTabId && tabs[group.activeTabId]
         ? group.activeTabId
         : (tabIds[tabIds.length - 1] ?? null),
-    previewTabId:
-      group.previewTabId && tabs[group.previewTabId]
-        ? group.previewTabId
-        : null,
   };
+}
+
+/** A pane owns at least one tab: replace a tab-less leaf with the empty view. */
+function withEmptyLeaves(
+  root: LayoutNode,
+  tabs: Record<TabId, TabModel>,
+): LayoutNode {
+  return mapLeaves(root, (leaf) => {
+    if (leaf.tabGroup.tabIds.length > 0) return leaf;
+    const id = newTabId();
+    tabs[id] = createEmptyTabModel(id);
+    return {
+      ...leaf,
+      tabGroup: { ...leaf.tabGroup, tabIds: [id], activeTabId: id },
+    };
+  });
+}
+
+/** Serialized tabs are normalized once, for every snapshot version. */
+function hydrateTab(tab: SerializedTab): TabModel {
+  const viewType = restoredViewType(tab.path, tab.viewType ?? "markdown");
+  const viewMode =
+    tab.viewMode === "reading" ? ("reading" as const) : ("edit" as const);
+  const rawHistory =
+    tab.history && tab.history.length > 0
+      ? tab.history
+      : [
+          {
+            path: tab.path,
+            title: tab.title,
+            viewType,
+            viewMode,
+            timestamp: tab.createdAt ?? Date.now(),
+          },
+        ];
+  const drop = Math.max(0, rawHistory.length - HISTORY_LIMIT);
+  const history = rawHistory.slice(drop);
+  const rawIndex =
+    typeof tab.historyIndex === "number"
+      ? tab.historyIndex
+      : rawHistory.length - 1;
+  const historyIndex = Math.max(
+    0,
+    Math.min(history.length - 1, rawIndex - drop),
+  );
+
+  return {
+    id: tab.id,
+    path: tab.path,
+    title: tab.title,
+    viewType,
+    viewMode,
+    isPinned: tab.isPinned === true,
+    isDirty: tab.isDirty === true,
+    createdAt: tab.createdAt,
+    // MRU is session-only: a restored workspace starts with no active time
+    // and the first tab/pane focus re-establishes it.
+    lastAccessedAt: 0,
+    history,
+    historyIndex,
+    viewState: tab.viewState,
+  };
+}
+
+/** Deferred marks every tab the user cannot currently see (Obsidian mounts
+ * only visible leaves); hidden tabs mount on activation. */
+function markDeferred(root: LayoutNode, tabs: Record<TabId, TabModel>): void {
+  const visible = new Set<TabId>();
+  for (const leaf of collectLeaves(root)) {
+    if (leaf.tabGroup.activeTabId) visible.add(leaf.tabGroup.activeTabId);
+  }
+  for (const tab of Object.values(tabs)) {
+    tab.isDeferred = !visible.has(tab.id);
+  }
+}
+
+export interface PersistenceSlice {
+  toWorkspaceSnapshot: TabsState["toWorkspaceSnapshot"];
+  hydrateFromWorkspaceSnapshot: TabsState["hydrateFromWorkspaceSnapshot"];
 }
 
 export const createPersistenceSlice: StateCreator<
@@ -77,13 +153,10 @@ export const createPersistenceSlice: StateCreator<
       viewType: tab.viewType,
       viewMode: tab.viewMode,
       isPinned: tab.isPinned,
-      isPreview: tab.isPreview,
       isDirty: tab.isDirty,
       createdAt: tab.createdAt,
-      lastAccessedAt: tab.lastAccessedAt,
       history: tab.history,
       historyIndex: tab.historyIndex,
-      linkedGroup: tab.linkedGroup,
       viewState: tab.viewState,
     }));
 
@@ -114,7 +187,7 @@ export const createPersistenceSlice: StateCreator<
     }
 
     return {
-      version: 2 as const,
+      version: 3 as const,
       root: serializeNode(state.root),
       activePaneId: state.activePaneId,
       tabs: serializedTabs,
@@ -124,109 +197,54 @@ export const createPersistenceSlice: StateCreator<
 
   hydrateFromWorkspaceSnapshot: (snapshot) => {
     const docks = resolveDocks(
-      snapshot.version === 2 ? snapshot.docks : undefined,
+      snapshot.version === 1 ? undefined : snapshot.docks,
     );
+    const sourceTabs =
+      snapshot.version === 2
+        ? // v2 preview/linked-group fields are dropped by migration.
+          snapshot.tabs.map(
+            ({ isPreview: _preview, linkedGroup: _linked, ...tab }) => tab,
+          )
+        : snapshot.tabs;
     const tabs = Object.fromEntries(
-      snapshot.tabs.map((tab) => {
-        const viewType = restoredViewType(tab.path, tab.viewType ?? "markdown");
-        const viewMode =
-          tab.viewMode === "reading" ? ("reading" as const) : ("edit" as const);
-        const history = tab.history ?? [
-          {
-            path: tab.path,
-            title: tab.title,
-            viewType,
-            viewMode,
-            timestamp: tab.lastAccessedAt ?? tab.createdAt ?? Date.now(),
-          },
-        ];
-        const historyIndex =
-          typeof tab.historyIndex === "number"
-            ? tab.historyIndex
-            : history.length - 1;
+      sourceTabs.map((tab) => [tab.id, hydrateTab(tab)]),
+    ) as Record<TabId, TabModel>;
 
-        return [
-          tab.id,
-          {
-            ...tab,
-            viewType,
-            viewMode,
-            history,
-            historyIndex,
-            viewState: tab.viewState,
-          },
-        ];
-      }),
-    ) as Record<TabId, import("../types").TabModel>;
-
-    if (snapshot.version === 2) {
-      // V2: deserialize the layout tree, sanitize each leaf's tab group
-      // against the tabs map, and restore focus to the recorded pane.
-      // Prune empty panes first (accidental split-with-no-tab persisted
-      // across sessions), then sanitize tab groups against the tabs map.
-      const sanitized = mapLeaves(deserializeNode(snapshot.root), (leaf) => ({
+    if (snapshot.version === 2 || snapshot.version === 3) {
+      const serializedRoot: SerializedLayoutNodeV2 =
+        snapshot.version === 2
+          ? snapshot.root
+          : (snapshot.root as SerializedLayoutNodeV2);
+      const sanitized = mapLeaves(deserializeNode(serializedRoot), (leaf) => ({
         ...leaf,
         tabGroup: sanitizeTabGroup(leaf.tabGroup, tabs),
       }));
-      const root = healLayoutTree(sanitized);
+      const filled = withEmptyLeaves(sanitized, tabs);
+      const root = healLayoutTree(filled);
 
-      // Prune tabs orphaned in the tree. A tab in `tabs` that no leaf's
-      // tabGroup references is invisible to every pane: openView finds it
-      // and `activateTab` silently no-ops on it (graph-open regression).
-      // They were already unreachable, so dropping them heals the snapshot
-      // instead of resurrecting stale duplicates on every boot.
+      // Prune tabs orphaned in the tree: they are invisible to every pane and
+      // were already unreachable, so dropping them heals the snapshot instead
+      // of resurrecting stale duplicates on every boot.
       const referenced = new Set<TabId>();
       for (const leaf of collectLeaves(root)) {
         for (const id of leaf.tabGroup.tabIds) referenced.add(id);
       }
-      const prunedTabs: typeof tabs = {};
+      const prunedTabs: Record<TabId, TabModel> = {};
       for (const [id, tab] of Object.entries(tabs)) {
         if (referenced.has(id as TabId)) prunedTabs[id as TabId] = tab;
       }
 
-      const findLeafById = (
-        node: LayoutNode,
-        id: PaneId,
-      ): import("../types").LeafNode | null => {
-        if (node.type === "leaf" && node.id === id) return node;
-        if (node.type === "leaf") return null;
-        for (const child of node.children) {
-          const found = findLeafById(child, id);
-          if (found) return found;
-        }
-        return null;
-      };
-
-      const findFirstLeaf = (node: LayoutNode): PaneId | null => {
-        if (node.type === "leaf") return node.id;
-        for (const child of node.children) {
-          const found = findFirstLeaf(child);
-          if (found) return found;
-        }
-        return null;
-      };
-
-      const firstLeafId = findFirstLeaf(root);
       const activePaneId =
-        snapshot.activePaneId && findLeafById(root, snapshot.activePaneId)
+        snapshot.activePaneId && findLeaf(root, snapshot.activePaneId)
           ? snapshot.activePaneId
-          : (firstLeafId ?? (ROOT_PANE_ID as PaneId));
+          : (collectLeaves(root)[0]?.id ?? (ROOT_PANE_ID as PaneId));
 
-      const visibleLeaves = collectLeaves(root);
-      const visibleActiveTabIds = new Set(
-        visibleLeaves
-          .map((leaf) => leaf.tabGroup.activeTabId)
-          .filter((id): id is TabId => Boolean(id)),
-      );
-      for (const [id, tab] of Object.entries(prunedTabs)) {
-        tab.isDeferred = !visibleActiveTabIds.has(id as TabId);
-      }
-
+      markDeferred(root, prunedTabs);
       set({ tabs: prunedTabs, root, activePaneId, docks });
       return;
     }
 
-    // V1: legacy single-pane format — wrap in a leaf node
+    // V1: legacy single-pane format — wrap in a leaf node.
     if (snapshot.version !== 1) return;
 
     const paneData = snapshot.panes ?? snapshot.groups;
@@ -246,25 +264,17 @@ export const createPersistenceSlice: StateCreator<
           : tabIds.length > 0
             ? (tabIds[tabIds.length - 1] as TabId)
             : null,
-      previewTabId:
-        firstPane?.previewTabId && tabs[firstPane.previewTabId]
-          ? (firstPane.previewTabId as TabId)
-          : null,
     };
 
-    // Wrap legacy pane in a leaf node
     const leaf = createLeaf(tabIds);
     leaf.tabGroup.activeTabId = pane.activeTabId;
-    leaf.tabGroup.previewTabId = pane.previewTabId;
-
-    for (const [id, tab] of Object.entries(tabs)) {
-      tab.isDeferred = id !== pane.activeTabId;
-    }
+    const root = withEmptyLeaves(leaf, tabs);
+    markDeferred(root, tabs);
 
     set({
       tabs,
-      root: leaf,
-      activePaneId: leaf.id,
+      root,
+      activePaneId: root.id,
       docks,
     });
   },

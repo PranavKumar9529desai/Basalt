@@ -1,10 +1,10 @@
 import type {
   Dispatch,
   MouseEvent as ReactMouseEvent,
-  RefObject,
   SetStateAction,
   UIEvent,
 } from "react";
+import { leafModeForEvent, type LeafMode } from "@workspace/utils";
 import type { FlatTreeNode } from "../types";
 import type { VaultContextMenuApi } from "../hooks/useVaultContextMenu";
 import type { VaultSelectionApi } from "../hooks/useVaultSelection";
@@ -12,24 +12,24 @@ import type { VaultNoteController } from "./types";
 
 export interface TreeEventsDeps {
   editor: VaultNoteController;
-  onFileOpen?: (node: FlatTreeNode, mode: "preview" | "pinned") => void;
+  onFileOpen?: (node: FlatTreeNode, mode: LeafMode) => void;
   selection: VaultSelectionApi;
   visibleNodes: FlatTreeNode[];
   toggleFolder: (relPath: string) => void;
   contextMenu: VaultContextMenuApi;
   setFocusedNode: Dispatch<SetStateAction<FlatTreeNode | null>>;
-  lastFileClickRef: RefObject<{ path: string; atMs: number } | null>;
 }
 
 export interface TreeEvents {
   onTreeFileClick: (node: FlatTreeNode, e: UIEvent) => void;
+  onTreeFileAuxClick: (node: FlatTreeNode, e: ReactMouseEvent) => void;
   onTreeFolderToggle: (node: FlatTreeNode, e: UIEvent) => void;
   onTreeContextMenu: (node: FlatTreeNode, e: ReactMouseEvent) => void;
   onTreeBackgroundContextMenu: (e: ReactMouseEvent) => void;
 }
 
-/** Direct tree-row event handlers: click (with the Obsidian double-click →
- * pinned open), folder toggle, row + background context menus. */
+/** Direct tree-row event handlers: click (Obsidian leaf modes), folder
+ *  toggle, row + background context menus, middle-click new tab. */
 export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
   const {
     editor,
@@ -39,31 +39,9 @@ export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
     toggleFolder,
     contextMenu,
     setFocusedNode,
-    lastFileClickRef,
   } = deps;
 
-  const onTreeFileClick = (node: FlatTreeNode, e: UIEvent) => {
-    setFocusedNode(node);
-    selection.handleSelect(
-      {
-        id: node.path,
-        name: node.name,
-        isFolder: node.kind === "folder",
-        depth: node.depth,
-      },
-      {
-        metaKey: (e as ReactMouseEvent).metaKey,
-        ctrlKey: (e as ReactMouseEvent).ctrlKey,
-        shiftKey: (e as ReactMouseEvent).shiftKey,
-      },
-      visibleNodes,
-    );
-    const now = Date.now();
-    const prev = lastFileClickRef.current;
-    const isDoubleClick =
-      prev !== null && prev.path === node.path && now - prev.atMs <= 320;
-    lastFileClickRef.current = { path: node.path, atMs: now };
-    const mode: "preview" | "pinned" = isDoubleClick ? "pinned" : "preview";
+  const openNode = (node: FlatTreeNode, mode: LeafMode) => {
     if (onFileOpen) {
       onFileOpen(node, mode);
     } else {
@@ -71,8 +49,40 @@ export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
     }
   };
 
+  const onTreeFileClick = (node: FlatTreeNode, e: UIEvent) => {
+    setFocusedNode(node);
+    const event = e as ReactMouseEvent;
+    const mode = leafModeForEvent(event as unknown as MouseEvent) ?? "current";
+    // Mod-click opens a tab and deliberately does not touch the selection;
+    // Alt/Shift are the multi-select gestures.
+    if (mode === "current") {
+      selection.handleSelect(
+        {
+          id: node.path,
+          name: node.name,
+          isFolder: node.kind === "folder",
+          depth: node.depth,
+        },
+        {
+          altKey: event.altKey,
+          shiftKey: event.shiftKey,
+        },
+        visibleNodes,
+      );
+    }
+    openNode(node, mode);
+  };
+
+  const onTreeFileAuxClick = (node: FlatTreeNode, e: ReactMouseEvent) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    setFocusedNode(node);
+    openNode(node, "tab");
+  };
+
   const onTreeFolderToggle = (node: FlatTreeNode, e: UIEvent) => {
     setFocusedNode(node);
+    const event = e as ReactMouseEvent;
     selection.handleSelect(
       {
         id: node.path,
@@ -81,9 +91,8 @@ export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
         depth: node.depth,
       },
       {
-        metaKey: (e as ReactMouseEvent).metaKey,
-        ctrlKey: (e as ReactMouseEvent).ctrlKey,
-        shiftKey: (e as ReactMouseEvent).shiftKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
       },
       visibleNodes,
     );
@@ -107,6 +116,7 @@ export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
 
   return {
     onTreeFileClick,
+    onTreeFileAuxClick,
     onTreeFolderToggle,
     onTreeContextMenu,
     onTreeBackgroundContextMenu,

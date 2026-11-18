@@ -82,7 +82,7 @@ describe("drawing embeds through the block-widget kernel", () => {
     dom
       .querySelector<HTMLElement>(".cm-embed-drawing-svg")!
       .dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    expect(openLink).toHaveBeenCalledWith("sketch.drawing.md", { split: false });
+    expect(openLink).toHaveBeenCalledWith("sketch.drawing.md", { mode: "current" });
 
     dom.remove();
     view.destroy();

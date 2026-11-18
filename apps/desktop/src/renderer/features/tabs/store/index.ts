@@ -4,8 +4,11 @@ import { createCoreSlice } from "./core";
 import { createPersistenceSlice } from "./persistence";
 import type { TabsState } from "./types";
 import { createLeaf } from "../lib/layoutTree";
+import { createEmptyTabModel } from "../lib/emptyTab";
+import { newTabId } from "../lib/ids";
 
-const initialLeaf = createLeaf();
+const initialTabId = newTabId();
+const initialLeaf = createLeaf([initialTabId]);
 
 const initial: Pick<
   TabsState,
@@ -16,7 +19,9 @@ const initial: Pick<
   | "dockPersistVersion"
   | "docks"
 > = {
-  tabs: {} as Record<TabId, TabModel>,
+  tabs: {
+    [initialTabId]: createEmptyTabModel(initialTabId),
+  } as Record<TabId, TabModel>,
   root: initialLeaf as LayoutNode,
   activePaneId: initialLeaf.id,
   persistVersion: 0,

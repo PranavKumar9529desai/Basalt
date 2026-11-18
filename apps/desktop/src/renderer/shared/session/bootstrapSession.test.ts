@@ -44,7 +44,6 @@ describe("bootstrapSession", () => {
             isPreview: false,
             isDirty: false,
             createdAt: 0,
-            lastAccessedAt: 0,
           },
         ],
       },

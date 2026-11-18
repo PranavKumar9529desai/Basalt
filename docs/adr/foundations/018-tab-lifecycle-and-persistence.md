@@ -2,7 +2,7 @@
 
 **Decision (TL;DR):** Tab lifecycle + workspace persistence (session restore)
 
-**Status:** Accepted (2026-08-31)
+**Status:** Accepted (2026-08-31) — preview/pin clauses superseded by [ADR-114](../ui-layout/114-obsidian-leaf-tab-model.md)
 **Date:** 2026-08-31
 **Extends:** ADR-011 (registry-driven workbench), ADR-013 (desktop-tier performance)
 

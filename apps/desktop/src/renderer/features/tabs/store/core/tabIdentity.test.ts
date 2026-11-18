@@ -21,14 +21,13 @@ function assertIdentities(store: TestStore): void {
   }
   const referenced = new Set<string>();
   for (const leaf of collectLeaves(state.root)) {
-    const { tabIds, activeTabId, previewTabId } = leaf.tabGroup;
+    const { tabIds, activeTabId } = leaf.tabGroup;
     for (const id of tabIds) {
       expect(state.tabs[id]).toBeDefined();
       expect(referenced.has(id)).toBe(false);
       referenced.add(id);
     }
     if (activeTabId) expect(tabIds).toContain(activeTabId);
-    if (previewTabId) expect(tabIds).toContain(previewTabId);
   }
   expect(referenced.size).toBe(Object.keys(state.tabs).length);
 }
@@ -40,13 +39,13 @@ describe("tab identity", () => {
   });
 
   it("opens the new note when its path was recycled from a renamed tab", () => {
-    const oldId = store.getState().openPinned({ path: "Untitled 4.md" });
+    const oldId = store.getState().openTab({ path: "Untitled 4.md" });
     // Rename: the tab keeps its id while its path moves (ADR-018).
     store.getState().updateTabPaths([
       { from: "Untitled 4.md", to: "new temp file.md" },
     ]);
 
-    const newId = store.getState().openInPreview({ path: "Untitled 4.md" });
+    const newId = store.getState().openTab({ path: "Untitled 4.md" });
 
     expect(newId).not.toBe(oldId);
     expect(store.getState().tabs[newId]?.path).toBe("Untitled 4.md");
@@ -61,12 +60,12 @@ describe("tab identity", () => {
   });
 
   it("opens a pinned note at a recycled path as its own tab", () => {
-    const oldId = store.getState().openPinned({ path: "Untitled 4.md" });
+    const oldId = store.getState().openTab({ path: "Untitled 4.md" });
     store.getState().updateTabPaths([
       { from: "Untitled 4.md", to: "new temp file.md" },
     ]);
 
-    const newId = store.getState().openPinned({ path: "Untitled 4.md" });
+    const newId = store.getState().openTab({ path: "Untitled 4.md" });
 
     expect(newId).not.toBe(oldId);
     expect(store.getState().tabs[newId]?.path).toBe("Untitled 4.md");
@@ -74,26 +73,25 @@ describe("tab identity", () => {
     assertIdentities(store);
   });
 
-  it("replaces the preview tab a rename moved away, with a fresh id", () => {
-    const keepId = store.getState().openPinned({ path: "keep.md" });
-    const oldId = store.getState().openInPreview({ path: "Untitled 4.md" });
+  it("keeps the moved tab when its old path is reopened", () => {
+    const keepId = store.getState().openTab({ path: "keep.md" });
+    const oldId = store.getState().openTab({ path: "Untitled 4.md" });
     store.getState().updateTabPaths([
       { from: "Untitled 4.md", to: "new temp file.md" },
     ]);
 
-    const newId = store.getState().openInPreview({ path: "Untitled 4.md" });
+    const newId = store.getState().openTab({ path: "Untitled 4.md" });
 
     expect(newId).not.toBe(oldId);
-    expect(store.getState().tabs[oldId]).toBeUndefined();
+    expect(store.getState().tabs[oldId]?.path).toBe("new temp file.md");
     expect(store.getState().tabs[newId]?.path).toBe("Untitled 4.md");
     const leaf = collectLeaves(store.getState().root)[0];
-    expect(leaf.tabGroup.tabIds).toEqual([keepId, newId]);
-    expect(leaf.tabGroup.previewTabId).toBe(newId);
+    expect(leaf.tabGroup.tabIds).toEqual([keepId, oldId, newId]);
     assertIdentities(store);
   });
 
   it("holds across a split, where two tabs legally share one path", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     assertIdentities(store);
   });

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { VaultDataFamily } from "@workspace/views";
 import type { GraphRenderer, GraphSim } from "@workspace/graph";
+import type { LeafMode } from "@workspace/utils";
 import type { GraphColorGroup, GraphColorMode } from "../../types";
 import type { HoverState, MenuState, Ref } from "../../lib/interactions";
 import type { CameraMotion } from "../../lib/cameraMotion";
@@ -41,7 +42,7 @@ export interface GraphEngineControls {
 
 
 export interface GraphEngineOptions {
-  openNoteRef: Ref<(path: string) => void>;
+  openNoteRef: Ref<(path: string, mode?: LeafMode) => void>;
   setQuery: (query: string) => void;
   controls: Ref<GraphEngineControls>;
   /** Absolute vault root; scopes the persisted layout store. */
@@ -159,7 +160,7 @@ export interface EngineContext {
 
   // Render-phase values from the options (opts is re-created each render;
   // effects read the refs instead of closing over it).
-  openNoteRef: Ref<(path: string) => void>;
+  openNoteRef: Ref<(path: string, mode?: LeafMode) => void>;
   setQuery: (query: string) => void;
   controls: Ref<GraphEngineControls>;
   vaultPathRef: Ref<string>;

@@ -32,7 +32,6 @@ export function createLeaf(tabIds: TabId[] = []): LeafNode {
       id: makeTabGroupId(),
       tabIds,
       activeTabId: tabIds.length > 0 ? tabIds[tabIds.length - 1] : null,
-      previewTabId: null,
     },
   };
 }
@@ -373,15 +372,23 @@ export function serializeNode(
   };
 }
 
-/** Deserialize a layout node from persistence. */
+/** Deserialize a layout node from persistence. v2 snapshots carry a
+ *  preview tab id that v3 no longer has, so the group is rebuilt field by
+ *  field instead of spread. */
 export function deserializeNode(
-  node: import("../types").SerializedLayoutNode,
+  node: import("../types").SerializedLayoutNode | import("../types").SerializedLayoutNodeV2,
 ): LayoutNode {
   if (node.type === "leaf") {
+    const group = node.tabGroup;
     return {
       id: node.id,
       type: "leaf",
-      tabGroup: { ...node.tabGroup },
+      tabGroup: {
+        id: group.id,
+        tabIds: group.tabIds,
+        activeTabId: group.activeTabId,
+        isStacked: group.isStacked,
+      },
       size: node.size,
     };
   }

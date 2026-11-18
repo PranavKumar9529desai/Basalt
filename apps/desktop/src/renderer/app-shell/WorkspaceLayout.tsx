@@ -136,7 +136,6 @@ export function WorkspaceLayout({
 
   const activateTab = useTabsStore((s) => s.activateTab);
   const closeTab = useTabsStore((s) => s.closeTab);
-  const togglePinTab = useTabsStore((s) => s.togglePinTab);
   const handleTabSelect = useCallback(
     (tabId: string) => activateTab(tabId),
     [activateTab],
@@ -145,7 +144,6 @@ export function WorkspaceLayout({
     (tabId: string) => closeTab(tabId, { force: true }),
     [closeTab],
   );
-  const handleTabPinToggle = togglePinTab;
 
   useShellCommands(ws);
   useGestures();
@@ -173,7 +171,6 @@ export function WorkspaceLayout({
         paneId={paneId}
         onSelectTab={handleTabSelect}
         onCloseTab={handleTabClose}
-        onPinToggle={handleTabPinToggle}
         isTopLeft={paneId === bandEdges.left}
         isTopRight={paneId === bandEdges.right}
       />
@@ -181,7 +178,6 @@ export function WorkspaceLayout({
     [
       handleTabSelect,
       handleTabClose,
-      handleTabPinToggle,
       bandEdges.left,
       bandEdges.right,
     ],

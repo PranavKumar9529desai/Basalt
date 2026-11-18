@@ -6,6 +6,7 @@ import {
   IconPencil,
   IconLayoutKanban,
   IconPhoto,
+  IconPlus,
 } from "@tabler/icons-react";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@workspace/views";
 
 import { FileExplorerView } from "./views/FileExplorer";
+import { EmptyTabView } from "./views/EmptyTabView";
 const SearchView = lazy(() =>
   import("./views/SearchView").then((m) => ({ default: m.SearchView })),
 );
@@ -228,6 +230,16 @@ viewRegistry.register({
   placement: "both",
   side: "right",
   component: AssetsView,
+});
+
+viewRegistry.register({
+  type: "empty",
+  name: "New tab",
+  icon: IconPlus,
+  placement: "pane",
+  component: EmptyTabView,
+  canRename: false,
+  canToggleMode: false,
 });
 
 viewRegistry.register({

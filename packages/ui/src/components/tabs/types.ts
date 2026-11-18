@@ -10,7 +10,6 @@ export interface TabItemData {
   isActive?: boolean;
   isDirty?: boolean;
   isPinned?: boolean;
-  isPreview?: boolean;
   canClose?: boolean;
   disabled?: boolean;
   /** External drop affordance driven by the pointer-drag path (e.g. an

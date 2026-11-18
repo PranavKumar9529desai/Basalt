@@ -174,6 +174,78 @@
     "icon": "IconPinned"
   },
   {
+    "id": "tabs:new",
+    "name": "New Tab",
+    "category": "Tabs",
+    "icon": "IconPlus"
+  },
+  {
+    "id": "tabs:next",
+    "name": "Next Tab",
+    "category": "Tabs",
+    "icon": "IconChevronRight"
+  },
+  {
+    "id": "tabs:previous",
+    "name": "Previous Tab",
+    "category": "Tabs",
+    "icon": "IconChevronLeft"
+  },
+  {
+    "id": "tabs:goto-1",
+    "name": "Go to Tab 1",
+    "category": "Tabs",
+    "icon": "IconNumber1"
+  },
+  {
+    "id": "tabs:goto-2",
+    "name": "Go to Tab 2",
+    "category": "Tabs",
+    "icon": "IconNumber2"
+  },
+  {
+    "id": "tabs:goto-3",
+    "name": "Go to Tab 3",
+    "category": "Tabs",
+    "icon": "IconNumber3"
+  },
+  {
+    "id": "tabs:goto-4",
+    "name": "Go to Tab 4",
+    "category": "Tabs",
+    "icon": "IconNumber4"
+  },
+  {
+    "id": "tabs:goto-5",
+    "name": "Go to Tab 5",
+    "category": "Tabs",
+    "icon": "IconNumber5"
+  },
+  {
+    "id": "tabs:goto-6",
+    "name": "Go to Tab 6",
+    "category": "Tabs",
+    "icon": "IconNumber6"
+  },
+  {
+    "id": "tabs:goto-7",
+    "name": "Go to Tab 7",
+    "category": "Tabs",
+    "icon": "IconNumber7"
+  },
+  {
+    "id": "tabs:goto-8",
+    "name": "Go to Tab 8",
+    "category": "Tabs",
+    "icon": "IconNumber8"
+  },
+  {
+    "id": "tabs:goto-last",
+    "name": "Go to Last Tab",
+    "category": "Tabs",
+    "icon": "IconNumber9"
+  },
+  {
     "id": "tabs:navigate-back",
     "name": "Navigate Back",
     "category": "Tabs",

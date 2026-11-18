@@ -70,7 +70,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "note_open",
     description:
-      "Open or focus the note at a vault-relative path, optionally revealing a 1-based line, through the quick switcher's own action. Returns the tab id. Use it when the note is not open at all; tab_activate only works on open tabs.",
+      "Open a note at a vault-relative path. mode: current replaces the active unpinned tab (default), tab opens a new tab, split opens to the right. line reveals a 1-based line. Returns the tab id.",
     inputSchema: {
       type: "object",
       properties: {
@@ -79,6 +79,12 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
           description: "Vault-relative note path (from search).",
         },
         line: { type: "number", description: "1-based line to reveal on open." },
+        mode: {
+          type: "string",
+          enum: ["current", "tab", "split"],
+          description:
+            "Where the open lands. Defaults to `tab` for scenario isolation.",
+        },
       },
       required: ["path"],
       additionalProperties: false,
@@ -160,7 +166,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "list_tabs",
     description:
-      "List open tabs across every leaf with path, title, view type, dirty flag and which one is active. Returns paths only, no content. Use read_note for the body.",
+      "List open tabs across every leaf with path, title, view type, dirty flag, pinned flag, empty-placeholder flag and which one is active. Returns paths only, no content. Use read_note for the body.",
     inputSchema: {
       type: "object",
       properties: {

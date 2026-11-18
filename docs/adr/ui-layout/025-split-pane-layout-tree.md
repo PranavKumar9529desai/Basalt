@@ -2,7 +2,7 @@
 
 **Decision (TL;DR):** Split pane layout as serializable tree: VS Code grid + Obsidian flexibility
 
-**Status:** Accepted (2026-09-04) — **Implemented & Architecture Unified (2026-09)**
+**Status:** Accepted (2026-09-04) — **Implemented & Architecture Unified (2026-09)**; `previewTabId` superseded by [ADR-114](../ui-layout/114-obsidian-leaf-tab-model.md)
 **Date:** 2026-09-04
 **Extends:** [ADR-011](../foundations/011-registry-driven-workbench.md) (registry-driven workbench), [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle and persistence)
 **Extended by:** [ADR-043](043-obsidian-style-side-dock.md) (Obsidian-style side docks), [ADR-056](../cache-storage/056-workspace-database-redb.md) (transactional workspace persistence with `redb`)
@@ -85,24 +85,23 @@ interface TabGroup {
   id: TabGroupId;
   tabIds: TabId[];
   activeTabId: TabId | null;
-  previewTabId: TabId | null;
 }
 
 type LayoutNode = SplitNode | LeafNode;
 
-### Serialization format (workspace.json v2 & WorkspaceDb)
+### Serialization format (workspace.json v3 & WorkspaceDb)
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "root": {
     "type": "split",
     "orientation": "vertical",
     "children": [
-      { "type": "leaf", "id": "pane-1", "tabGroup": { "tabIds": ["tab-1"], "activeTabId": "tab-1", "previewTabId": null } },
+      { "type": "leaf", "id": "pane-1", "tabGroup": { "tabIds": ["tab-1"], "activeTabId": "tab-1" } },
       { "type": "split", "orientation": "horizontal", "children": [
-        { "type": "leaf", "id": "pane-2", "tabGroup": { "tabIds": ["tab-2"], "activeTabId": "tab-2", "previewTabId": null } },
-        { "type": "leaf", "id": "pane-3", "tabGroup": { "tabIds": ["tab-3"], "activeTabId": "tab-3", "previewTabId": null } }
+        { "type": "leaf", "id": "pane-2", "tabGroup": { "tabIds": ["tab-2"], "activeTabId": "tab-2" } },
+        { "type": "leaf", "id": "pane-3", "tabGroup": { "tabIds": ["tab-3"], "activeTabId": "tab-3" } }
       ]}
     ]
   },
@@ -270,9 +269,9 @@ All validation items pass in the implementation (branch `feat/split-pane-layout`
   drop = reorder; cross-pane tab drop = `moveTabToPane(tabId, targetPane, idx)`;
   drop on a pane body (incl. empty panes) appends; `moveTabToNewPane` splits a
   fresh pane in the requested direction (ready for future edge-drop zones).
-  Dropped tabs are pinned (never previews) and focus follows.
-- Persistence: `useTabPersistence.isTabSnapshot` now accepts v2 (layout root),
-  so split layouts restore on boot; v1 still wraps into a leaf.
+  Dropped tabs keep their pin state and focus follows.
+- Persistence: `isRestorableTabSnapshot` accepts v3 (layout root) and v2/v1 for
+  one-way migration, so split layouts restore on boot.
 
 ## Implementation phases
 

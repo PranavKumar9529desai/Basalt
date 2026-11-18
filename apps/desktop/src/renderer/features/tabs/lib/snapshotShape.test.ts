@@ -15,7 +15,6 @@ const validTab = {
   title: "a",
   viewType: "markdown",
   isPinned: false,
-  isPreview: false,
   isDirty: false,
   createdAt: 0,
   lastAccessedAt: 0,
@@ -48,7 +47,7 @@ describe("isRestorableTabSnapshot", () => {
       activePaneId: "pane-1",
     });
     const snapshot = useTabsStore.getState().toWorkspaceSnapshot();
-    expect(snapshot.version).toBe(2);
+    expect(snapshot.version).toBe(3);
     expect(isRestorableTabSnapshot(snapshot)).toBe(true);
   });
 
@@ -157,6 +156,8 @@ describe("isRestorableTabSnapshot", () => {
 
   it("rejects unknown and absent versions", () => {
     expect(isRestorableTabSnapshot(undefined)).toBe(false);
-    expect(isRestorableTabSnapshot({ version: 3, root: leaf, tabs: [] })).toBe(false);
+    expect(isRestorableTabSnapshot({ version: 4, root: leaf, tabs: [] })).toBe(
+      false,
+    );
   });
 });

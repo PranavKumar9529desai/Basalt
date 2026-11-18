@@ -55,12 +55,20 @@ describe("useVaultController", () => {
   });
 
   describe("selection (via onTreeFileClick)", () => {
-    it("opens in preview on a single click, pinned on a double click", () => {
+    it("opens in place on a plain click and in a new tab on Mod-click", () => {
       const { result, onFileOpen } = setup({ visibleNodes: [A] });
       act(() => result.current.onTreeFileClick(A, mouse()));
-      act(() => result.current.onTreeFileClick(A, mouse()));
-      expect(onFileOpen).toHaveBeenNthCalledWith(1, A, "preview");
-      expect(onFileOpen).toHaveBeenNthCalledWith(2, A, "pinned");
+      act(() =>
+        result.current.onTreeFileClick(A, mouse({ ctrlKey: true })),
+      );
+      expect(onFileOpen).toHaveBeenNthCalledWith(1, A, "current");
+      expect(onFileOpen).toHaveBeenNthCalledWith(2, A, "tab");
+    });
+
+    it("keeps the selection unchanged on a Mod-click", () => {
+      const { result } = setup({ visibleNodes: [A] });
+      act(() => result.current.onTreeFileClick(A, mouse({ ctrlKey: true })));
+      expect(result.current.selection.selectedIds.size).toBe(0);
     });
 
     it("falls back to editor.loadNote when no onFileOpen is provided", () => {
@@ -270,6 +278,7 @@ describe("useVaultController", () => {
         name: "new",
         path: "dir/new.md",
         renameOnOpen: true,
+        mode: "tab",
       });
       expect(refreshTree).toHaveBeenCalled();
     });
@@ -294,6 +303,7 @@ describe("useVaultController", () => {
         name: "Untitled",
         path: "dir/Untitled.md",
         renameOnOpen: true,
+        mode: "tab",
         viewType: "kanban",
       });
       expect(refreshTree).toHaveBeenCalled();

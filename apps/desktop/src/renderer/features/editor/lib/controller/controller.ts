@@ -30,6 +30,7 @@ import {
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
+import type { LeafMode } from "@workspace/utils";
 import type { FoldInfo } from "@workspace/editor";
 import { evictLruDocs } from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
@@ -371,7 +372,7 @@ export class EditorController {
 
   handleOpenLink = (
     linkName: string,
-    options?: { split?: boolean; subpath?: string },
+    options?: { mode?: LeafMode; subpath?: string },
   ) => {
     openLinkedNote(
       linkName,

@@ -17,7 +17,6 @@ import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../features/editor";
-import { useVaultUiStore } from "../shared";
 import {
   CaptionInset,
   LeftDockControl,
@@ -29,7 +28,6 @@ export interface PaneTopBarProps {
   paneId: string;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
-  onPinToggle: (tabId: string) => void;
   /** This pane is the leftmost cell of the band (`bandEdgePaneIds`). */
   isTopLeft?: boolean;
   /** This pane is the rightmost cell of the band (`bandEdgePaneIds`). */
@@ -56,7 +54,6 @@ export function PaneTopBar({
   paneId,
   onSelectTab,
   onCloseTab,
-  onPinToggle,
   isTopLeft = false,
   isTopRight = false,
 }: PaneTopBarProps) {
@@ -67,13 +64,11 @@ export function PaneTopBar({
     }
   }, []);
 
-  const controller = useVaultUiStore((s) => s.controller);
   return (
     <TabsBar
       paneId={paneId as PaneId}
       onSelectTab={onSelectTab}
       onCloseTab={onCloseTab}
-      onPinToggle={onPinToggle}
       onTabPointerDown={handleTabPointerDown}
       actions={SPLIT_ACTIONS}
       leftSlot={
@@ -92,13 +87,7 @@ export function PaneTopBar({
           </>
         ) : undefined
       }
-      onCreateTab={
-        controller
-          ? () => {
-              void controller.createNoteInstant();
-            }
-          : undefined
-      }
+      onCreateTab={() => void commandService.execute("tabs:new")}
     />
   );
 }

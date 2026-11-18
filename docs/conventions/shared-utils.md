@@ -53,21 +53,12 @@ if (isDrawingPath(path)) { ... }
 
 ### 13.3 Tab Lifecycle & Orphan Self-Healing
 
-A tab present in `tabs` that is not referenced by any pane's `tabGroup` in the split layout tree is an **orphan**. Calling `activateTab` on an orphan tab silently no-ops, stranding the user ("nothing opens").
+A tab present in `tabs` that no pane's `tabGroup` references in the split layout tree is an **orphan**. Calling `activateTab` on an orphan silently no-ops, stranding the user ("nothing opens").
 
-- **Always verify attachment before activating an existing tab:**
-  ```ts
-  if (existingTab) {
-    if (dropOrphanTab(get, set, existingTab, context)) {
-      // Orphan dropped; fall through to create and attach fresh tab
-    } else {
-      reconcileIncoming(set, existingTab.id, note);
-      if (activate) get().activateTab(existingTab.id);
-      return existingTab.id;
-    }
-  }
-  ```
-- **Batch transient updates in one state transaction:** when reconciling incoming note overrides (`line`, `focusOnOpen`, `renameOnOpen`, `leafType`) onto an existing tab, perform a single atomic `set()` update rather than serial `set()` calls.
+- `openTab` attaches every new tab to a leaf; it never looks up an existing tab by path (duplicates are legal).
+- `navigateActiveTab` resolves its target leaf and only considers tabs that group actually references; an existing same-path tab is activated, never reattached from `tabs`.
+- `openView` is the one path-deduped open: when it finds a matching view tab that no leaf references, it drops that record before attaching a fresh tab.
+- **Batch transient updates in one state transaction:** when reconciling incoming note overrides (`line`, `focusOnOpen`, `renameOnOpen`, `viewType`) onto an existing tab, perform a single atomic `set()` update rather than serial `set()` calls.
 
 ### 13.4 Registry-First Leaf Capabilities (ADR-011)
 

@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { FlatTreeNode } from "../../features/vault";
 import type { TabModel } from "../../features/tabs";
-import type { TabClickOpenBehavior } from "../../features/settings";
 import type { UseVaultMutationsReturn } from "../../features/vault";
 import type { UseVaultControllerReturn } from "../../features/vault";
 import type { TabsState } from "../../features/tabs";
+import type { LeafMode } from "@workspace/utils";
 
 import { useWorkspace } from "./useWorkspace";
 
@@ -15,10 +15,6 @@ vi.mock("../../features/vault/hooks/useVaultMutations", () => ({
 }));
 vi.mock("../../features/vault/hooks/useVaultController", () => ({
   useVaultController: vi.fn(),
-}));
-vi.mock("../../features/settings/lib/settings-data", () => ({
-  useSetting: vi.fn(),
-  getSetting: vi.fn(() => ({})),
 }));
 vi.mock("../../features/tabs", () => ({
   useTabsStore: { getState: vi.fn() },
@@ -29,37 +25,15 @@ vi.mock("@workspace/platform", () => ({
 
 import { useVaultMutations } from "../../features/vault";
 import { useVaultController } from "../../features/vault";
-import { useSetting } from "../../features/settings";
 import { useTabsStore } from "../../features/tabs";
 import { invoke } from "@workspace/platform";
 
 interface EditorInterface {
   activeNote: { path: string; name: string } | null;
   activeNoteTab: TabModel | null;
-  openInPreview: (opts: {
-    path: string;
-    title: string;
-    viewType?: string;
-    renameOnOpen?: boolean;
-  }) => string;
-  openPinned: (opts: { path: string; title: string }) => string;
-  setTabTitle: (tabId: string, title: string) => void;
   closeTab: (tabId: string, opts: { force: boolean }) => void;
 }
-type MockEditor = Omit<
-  EditorInterface,
-  "openInPreview" | "openPinned" | "setTabTitle" | "closeTab"
-> & {
-  openInPreview: Mock<
-    (opts: {
-      path: string;
-      title: string;
-      viewType?: string;
-      renameOnOpen?: boolean;
-    }) => string
-  >;
-  openPinned: Mock<(opts: { path: string; title: string }) => string>;
-  setTabTitle: Mock<(tabId: string, title: string) => void>;
+type MockEditor = Omit<EditorInterface, "closeTab"> & {
   closeTab: Mock<(tabId: string, opts: { force: boolean }) => void>;
 };
 
@@ -70,10 +44,11 @@ interface CapturedControllerOpts {
       name: string;
       renameOnOpen?: boolean;
       viewType?: string;
+      mode?: LeafMode;
     }) => void;
     closeNote: () => void;
   };
-  onFileOpen: (node: FlatTreeNode, mode: "preview" | "pinned") => void;
+  onFileOpen: (node: FlatTreeNode, mode: LeafMode) => void;
   onPathsMoved: (sourcePaths: string[], destinationPath: string) => void;
 }
 
@@ -85,20 +60,12 @@ function makeEditor(
   return {
     activeNote: null,
     activeNoteTab: null,
-    openInPreview: vi.fn(
-      ({ path }: { path: string; title: string }) => `preview:${path}`,
-    ),
-    openPinned: vi.fn(
-      ({ path }: { path: string; title: string }) => `pinned:${path}`,
-    ),
-    setTabTitle: vi.fn((_tabId: string, _title: string) => {}),
     closeTab: vi.fn((_tabId: string, _opts: { force: boolean }) => {}),
     ...overrides,
   };
 }
 
 interface SetupOpts {
-  setting?: string;
   vaultPath?: string | null;
   editor?: Partial<Pick<EditorInterface, "activeNote" | "activeNoteTab">>;
   pendingDeletePaths?: string[];
@@ -107,9 +74,6 @@ interface SetupOpts {
 
 function setup(opts: SetupOpts = {}) {
   const editor = makeEditor(opts.editor);
-  vi.mocked(useSetting).mockReturnValue(
-    (opts.setting ?? "preview") as TabClickOpenBehavior,
-  );
   vi.mocked(useVaultMutations).mockReturnValue({
     pendingDeletePaths: opts.pendingDeletePaths ?? [],
   } as unknown as UseVaultMutationsReturn);
@@ -172,7 +136,10 @@ describe("useWorkspace", () => {
     it("opens through the openNote dispatch with the note path", () => {
       const { openNote, controllerOpts } = setup();
       controllerOpts.editor.loadNote({ path: "a/b.md", name: "b" });
-      expect(openNote).toHaveBeenCalledWith("a/b.md", { renameOnOpen: undefined });
+      expect(openNote).toHaveBeenCalledWith("a/b.md", {
+        renameOnOpen: undefined,
+        mode: undefined,
+      });
     });
 
     it("forwards renameOnOpen to openNote (note creation)", () => {
@@ -182,7 +149,10 @@ describe("useWorkspace", () => {
         name: "b",
         renameOnOpen: true,
       });
-      expect(openNote).toHaveBeenCalledWith("a/b.md", { renameOnOpen: true });
+      expect(openNote).toHaveBeenCalledWith("a/b.md", {
+        renameOnOpen: true,
+        mode: undefined,
+      });
     });
   });
 
@@ -228,28 +198,14 @@ describe("useWorkspace", () => {
   });
 
   describe("onFileOpen", () => {
-    it("vscode behavior respects the mode arg (pinned)", async () => {
-      const { openNote, controllerOpts } = setup({ setting: "vscode" });
-      await controllerOpts.onFileOpen(node("x.md", "x"), "pinned");
-      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "pinned" });
-    });
-
-    it("vscode behavior respects the mode arg (preview)", async () => {
-      const { openNote, controllerOpts } = setup({ setting: "vscode" });
-      await controllerOpts.onFileOpen(node("x.md", "x"), "preview");
-      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "preview" });
-    });
-
-    it("preview behavior overrides the mode arg and opens in preview", async () => {
-      const { openNote, controllerOpts } = setup({ setting: "preview" });
-      await controllerOpts.onFileOpen(node("x.md", "x"), "pinned");
-      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "preview" });
-    });
-
-    it("pinned behavior overrides the mode arg and opens pinned", async () => {
-      const { openNote, controllerOpts } = setup({ setting: "pinned" });
-      await controllerOpts.onFileOpen(node("x.md", "x"), "preview");
-      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "pinned" });
+    it("forwards the leaf mode resolved by the tree", async () => {
+      const { openNote, controllerOpts } = setup();
+      await controllerOpts.onFileOpen(node("x.md", "x"), "current");
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "current" });
+      await controllerOpts.onFileOpen(node("x.md", "x"), "tab");
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "tab" });
+      await controllerOpts.onFileOpen(node("x.md", "x"), "split");
+      expect(openNote).toHaveBeenCalledWith("x.md", { mode: "split" });
     });
   });
 

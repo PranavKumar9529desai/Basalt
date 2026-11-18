@@ -35,7 +35,6 @@ const services = (openNote: ViewServices["openNote"]): ViewServices => ({
   getGraphState: () => undefined,
   activeNote: null,
   vaultPath: null,
-  openPinned: () => "",
   renameNote: async () => ({ ok: true, path: "n.md" }),
 });
 

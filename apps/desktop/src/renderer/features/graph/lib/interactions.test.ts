@@ -173,6 +173,6 @@ describe("graph drag", () => {
 
     expect(sim.unpin).toHaveBeenCalled();
     expect(sim.reheat).not.toHaveBeenCalled();
-    expect(ctx.openNote.current).toHaveBeenCalledWith("b.md");
+    expect(ctx.openNote.current).toHaveBeenCalledWith("b.md", "current");
   });
 });

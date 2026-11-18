@@ -6,7 +6,10 @@ import { createTestStore, type TestStore } from "./testUtils";
 
 vi.mock("@workspace/views", () => ({
   viewRegistry: { viewTypeForPath: () => "markdown" },
-  viewStateRegistry: { harvest: () => undefined, register: () => ({ dispose: () => {} }) },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
 }));
 
 describe("openClose slice", () => {
@@ -16,7 +19,7 @@ describe("openClose slice", () => {
   });
 
   it("closing the last tab of a pane closes the pane itself", () => {
-    const a = store.getState().openPinned({ path: "a.md" });
+    const a = store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     const leaves = collectLeaves(store.getState().root);
     expect(leaves).toHaveLength(2);
@@ -30,7 +33,7 @@ describe("openClose slice", () => {
   });
 
   it("closing the clone tab of a split pane closes the clone pane itself", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     const leaves = collectLeaves(store.getState().root);
     expect(leaves).toHaveLength(2);
@@ -45,7 +48,7 @@ describe("openClose slice", () => {
   });
 
   it("openView attaches a view tab to the active leaf and activates it", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     const graphId = store.getState().openView("graph", { title: "Graph" });
 
     expect(store.getState().tabs[graphId]).toMatchObject({
@@ -53,7 +56,6 @@ describe("openClose slice", () => {
       path: "view://graph",
       title: "Graph",
       viewType: "graph",
-      isPreview: false,
     });
 
     const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
@@ -62,11 +64,10 @@ describe("openClose slice", () => {
   });
 
   it("openView is idempotent: reopening activates the existing tab, no duplicate", () => {
-    const noteId = store.getState().openPinned({ path: "a.md" });
+    const noteId = store.getState().openTab({ path: "a.md" });
     const graphId = store.getState().openView("graph", { title: "Graph" });
 
-    const count = (ids: TabId[]) =>
-      ids.filter((id) => id === graphId).length;
+    const count = (ids: TabId[]) => ids.filter((id) => id === graphId).length;
 
     const first = findLeaf(
       store.getState().root,
@@ -89,7 +90,7 @@ describe("openClose slice", () => {
   });
 
   it("openView lands in the ACTIVE pane after a split (deep leaf)", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
     store.getState().splitActivePane("vertical");
     collectLeaves(store.getState().root); // [clone pane] is active now
 
@@ -104,7 +105,7 @@ describe("openClose slice", () => {
   });
 
   it("openView self-heals a mid-session orphaned graph tab (in tabs, no pane)", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
 
     // Simulate corruption at runtime: graph tab lives in `tabs` but refers to
     // no leaf. Before the fix openView found it and activateTab no-oped.
@@ -118,7 +119,6 @@ describe("openClose slice", () => {
           viewType: "graph",
           viewMode: "edit",
           isPinned: true,
-          isPreview: false,
           isDirty: false,
           createdAt: 1,
           lastAccessedAt: 1,
@@ -135,72 +135,13 @@ describe("openClose slice", () => {
     expect(leaf?.tabGroup.activeTabId).toBe(openedId);
   });
 
-  it("openInPreview self-heals a mid-session orphaned tab (in tabs, no pane)", () => {
-    store.getState().openPinned({ path: "a.md" });
-    store.setState((s) => ({
-      tabs: {
-        ...s.tabs,
-        "tab:orphan.md": {
-          id: "tab:orphan.md",
-          path: "orphan.md",
-          title: "orphan",
-          viewType: "markdown",
-          viewMode: "edit",
-          isPinned: false,
-          isPreview: true,
-          isDirty: false,
-          createdAt: 1,
-          lastAccessedAt: 1,
-        },
-      },
-    }));
-    expect(findLeafByTab(store.getState().root, "tab:orphan.md")).toBeNull();
-
-    const openedId = store.getState().openInPreview({ path: "orphan.md" });
-
-    // The orphan is dropped and a fresh tab takes its place.
-    expect(store.getState().tabs["tab:orphan.md"]).toBeUndefined();
-    const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toContain(openedId);
-    expect(leaf?.tabGroup.activeTabId).toBe(openedId);
-  });
-
-  it("openPinned self-heals a mid-session orphaned tab (in tabs, no pane)", () => {
-    store.getState().openPinned({ path: "a.md" });
-    store.setState((s) => ({
-      tabs: {
-        ...s.tabs,
-        "tab:orphan.md": {
-          id: "tab:orphan.md",
-          path: "orphan.md",
-          title: "orphan",
-          viewType: "markdown",
-          viewMode: "edit",
-          isPinned: true,
-          isPreview: false,
-          isDirty: false,
-          createdAt: 1,
-          lastAccessedAt: 1,
-        },
-      },
-    }));
-    expect(findLeafByTab(store.getState().root, "tab:orphan.md")).toBeNull();
-
-    const openedId = store.getState().openPinned({ path: "orphan.md" });
-
-    expect(store.getState().tabs["tab:orphan.md"]).toBeUndefined();
-    const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
-    expect(leaf?.tabGroup.tabIds).toContain(openedId);
-    expect(leaf?.tabGroup.activeTabId).toBe(openedId);
-  });
-
   it("open actions fall back to the first leaf and repair a stale activePaneId", () => {
-    store.getState().openPinned({ path: "a.md" });
+    store.getState().openTab({ path: "a.md" });
 
     // Corrupt activePaneId to a pane that doesn't exist in the tree.
     store.setState({ activePaneId: "pane-ghost" });
 
-    const id = store.getState().openPinned({ path: "b.md" });
+    const id = store.getState().openTab({ path: "b.md" });
 
     const leaf = findLeaf(store.getState().root, store.getState().activePaneId);
     expect(leaf).not.toBeNull();

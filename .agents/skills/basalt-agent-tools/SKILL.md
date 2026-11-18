@@ -150,8 +150,10 @@ The loop, in order — each step names the fact it establishes:
 
 1. `tab_activate` the note under test. A deferred tab has no mounted editor, so
    `preview_state` fails on it with "no editor view"; activating mounts it. If
-   the note is not open at all, `note_open` (with an optional `line`) opens it
-   through the quick switcher's action.
+   the note is not open at all, `note_open` opens it: `mode:"current"` replaces
+   the active unpinned tab (Obsidian's plain open), `mode:"tab"` (the tool
+   default) opens a new tab, `mode:"split"` opens to the right. `line` reveals
+   a 1-based line.
 2. `preview_state` — the baseline build. Read `overlaps` (must be `[]`) and the
    `atomic` flag on every concealed row.
 3. `editor_select {"line": N, "column": C, "focus": true}` — place the caret on

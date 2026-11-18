@@ -84,9 +84,19 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   editor_state: () => editorState(),
   note_open: (args) => {
     if (!stringArg(args, "path")) throw new Error("note_open requires a `path`");
+    const mode = args.mode;
+    if (
+      mode !== undefined &&
+      mode !== "current" &&
+      mode !== "tab" &&
+      mode !== "split"
+    ) {
+      throw new Error("note_open `mode` must be current, tab, or split");
+    }
     return noteOpen({
       path: stringArg(args, "path"),
       line: numberArg(args, "line"),
+      mode,
     });
   },
   tab_activate: (args) => {

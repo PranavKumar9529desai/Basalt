@@ -16,12 +16,13 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { label, segmentsOf, stemOf } from "@workspace/ui";
+import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
 import { useSearchStore } from "../store";
 import type { FileResult } from "../types";
 import { LeafIcon } from "./LeafIcon";
 
 export interface QuickSwitcherOpenOptions {
-  split?: boolean;
+  mode?: LeafMode;
 }
 
 const ResultRow = memo(function ResultRow({
@@ -59,8 +60,7 @@ const ResultRow = memo(function ResultRow({
           : "hover:bg-[var(--sat-surface-2)]",
       ].join(" ")}
       onClick={(e) => {
-        const isSplit = e.metaKey || e.ctrlKey;
-        onSelect(result.path, { split: isSplit });
+        onSelect(result.path, { mode: leafModeOrDefault(e.nativeEvent) });
       }}
     >
       <LeafIcon
@@ -318,8 +318,7 @@ export function QuickSwitcher({
         const result = displayResults[switcherSelectedIndex];
         if (result) {
           e.preventDefault();
-          const isSplit = e.metaKey || e.ctrlKey;
-          onOpen(result.path, { split: isSplit });
+          onOpen(result.path, { mode: leafModeOrDefault(e.nativeEvent) });
           closeSwitcher();
         }
       }

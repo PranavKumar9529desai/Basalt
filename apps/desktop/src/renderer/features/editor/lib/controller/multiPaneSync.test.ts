@@ -36,7 +36,6 @@ function makeStubServices(
     persistGraphState: () => {},
     getGraphState: () => undefined,
     activeNote: null,
-    openPinned: () => "",
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
     ...overrides,
