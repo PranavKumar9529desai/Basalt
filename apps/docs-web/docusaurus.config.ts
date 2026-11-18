@@ -52,8 +52,8 @@ const config: Config = {
       title: "Basalt",
       logo: {
         alt: "Basalt logo",
-        src: "img/basalt-mark-dark.png",
-        srcDark: "img/basalt-mark-light.png",
+        src: "img/basalt-mark-light.png",
+        srcDark: "img/basalt-mark-dark.png",
       },
       items: [
         {

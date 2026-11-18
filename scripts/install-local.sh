@@ -21,8 +21,7 @@ cd "$(dirname "$0")/.."
 
 APP_NAME=basalt
 PRODUCT_NAME=Basalt
-MARK=assets/branding/basalt-mark.svg
-MARK_SMALL=assets/branding/basalt-mark-small.svg
+ICON_SET=apps/desktop/build/icons
 
 APP_DIR="$HOME/.local/lib/basalt"
 BIN_PATH="$HOME/.local/bin"
@@ -132,17 +131,31 @@ Type=Application
 Categories=Office;Utility;Development;
 EOF
 
-echo "==> Installing icons (flat variant <= 48px, full mark above)"
-SMALL=(16 22 24 32 48)
-LARGE=(64 128 256 512)
-for s in "${SMALL[@]}"; do
-  mkdir -p "$ICONS/${s}x${s}/apps" "$ICONS/${s}x${s}@2x/apps"
-  rsvg-convert -w "$s" -h "$s" -o "$ICONS/${s}x${s}/apps/$APP_NAME.png" "$MARK_SMALL"
-  rsvg-convert -w $((s * 2)) -h $((s * 2)) -o "$ICONS/${s}x${s}@2x/apps/$APP_NAME.png" "$MARK_SMALL"
+echo "==> Installing icons from $ICON_SET"
+if [[ ! -d "$ICON_SET" ]]; then
+  cat >&2 <<EOF
+Error: icon set not found at $ICON_SET
+
+Generate it first:
+  python3 scripts/generate-brand-assets.py --icons
+EOF
+  exit 1
+fi
+# Drop icons from previous installs first (including the retired hexagon at
+# small sizes), then install exactly the set the packager ships.
+rm -f "$ICONS"/*/apps/"$APP_NAME".png
+for file in "$ICON_SET"/*x*.png; do
+  size=$(basename "$file" | cut -dx -f1)
+  install -Dm644 "$file" "$ICONS/${size}x${size}/apps/$APP_NAME.png"
 done
-for s in "${LARGE[@]}"; do
-  mkdir -p "$ICONS/${s}x${s}/apps"
-  rsvg-convert -w "$s" -h "$s" -o "$ICONS/${s}x${s}/apps/$APP_NAME.png" "$MARK"
+# HiDPI 1x/2x pairs: reuse the generated double-size PNG.
+for size in 16 22 24 32 48; do
+  double=$((size * 2))
+  file="$ICON_SET/${double}x${double}.png"
+  if [[ -f "$file" ]]; then
+    mkdir -p "$ICONS/${size}x${size}@2x/apps"
+    install -m644 "$file" "$ICONS/${size}x${size}@2x/apps/$APP_NAME.png"
+  fi
 done
 rm -f "$HOME/.local/share/icons/$APP_NAME.png"
 

@@ -40,18 +40,23 @@ linux:
     - AppImage
   category: Utility
   maintainer: Basalt
-  icon: build/icon.png
+  # Generated hicolor set (16…1024), one PNG per size so the shell never
+  # rescales a single master. Regenerate with:
+  #   python3 scripts/generate-brand-assets.py --icons
+  icon: build/icons
 win:
-  # Mark-only .ico (16…256). The wordmark lockup must never be used as an app
-  # icon: Windows renders it in a 16px shortcut square where the text is
-  # unreadable. Regenerate from `assets/branding/basalt-mark-transparent.png`.
+  # Mark-only multi-size .ico (16…256, including the 125/150/250/300% target
+  # sizes). The wordmark lockup must never be used as an app icon: Windows
+  # renders it in a 16px shortcut square where the text is unreadable.
   icon: build/icon.ico
   target:
     - nsis
 mac:
-  # Source is build/icon.png (512² mark); electron-builder converts it to the
-  # .icns it needs. No committed .icns: ImageMagick has no ICNS encoder.
-  icon: build/icon.png
+  # 1024² mark inside Apple's 824px icon grid (100px transparent margin).
+  # electron-builder converts this to the .icns it needs (no committed .icns:
+  # ImageMagick has no ICNS encoder). A macOS 26 .icon/Assets.car needs Xcode
+  # and is not produced here; the legacy .icns still renders on Tahoe.
+  icon: build/icon-mac.png
   target:
     - dmg
     - zip

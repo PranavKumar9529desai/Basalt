@@ -3,6 +3,10 @@
 Basalt Brand Asset Pipeline
 Generates all branding assets, app icons, favicons, banners, and SVGs
 from the high-resolution source image at ~/Downloads/basalt.png.
+
+Usage:
+  python3 scripts/generate-brand-assets.py          # all branding assets
+  python3 scripts/generate-brand-assets.py --icons  # icon surfaces only
 """
 
 import base64
@@ -11,16 +15,35 @@ import sys
 import subprocess
 from pathlib import Path
 
+try:
+    from PIL import Image, ImageChops, ImageMath
+except ImportError:
+    sys.exit("Pillow is required: python -m pip install pillow")
+
 SOURCE_PATH = Path("/home/pranav/Downloads/basalt.png")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_BRANDING = REPO_ROOT / "assets" / "branding"
 APP_ICONS = REPO_ROOT / "apps" / "desktop" / "build"
 RENDERER_PUBLIC = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "public"
 RENDERER_ASSETS = REPO_ROOT / "apps" / "desktop" / "src" / "renderer" / "assets" / "branding"
+DOCS_IMG = REPO_ROOT / "apps" / "docs-web" / "static" / "img"
 SCRATCH = REPO_ROOT / "scratch"
 
 DARK_BG = "#0d0e12"
 STONE_WHITE = "#f2f4f8"
+
+# Platform artwork boxes. Every ratio is the fraction of the square canvas the
+# mark's bounding box fills; the rest is the safe margin each platform expects.
+# macOS: Apple's 1024 grid puts the icon in an 824 px box (100 px transparent
+# margin all round), so the artwork must not bleed to the canvas edge.
+MAC_CONTENT = 824 / 1024
+# Windows/Linux have no system mask and no grid margin. 8% total padding keeps
+# the glow off the edge while the glyph still reads at 16 px.
+DESKTOP_CONTENT = 0.92
+# MS target-size sizes: a pixel-perfect frame avoids downscaling at 100–400%.
+ICO_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
+# freedesktop hicolor sizes used by electron-builder and desktop shells.
+LINUX_SIZES = (16, 22, 24, 32, 48, 64, 96, 128, 256, 512, 1024)
 
 def ensure_dirs():
     for d in [ASSETS_BRANDING, APP_ICONS, RENDERER_PUBLIC, RENDERER_ASSETS, SCRATCH]:
@@ -44,13 +67,61 @@ def write_pam(w, h, rgba_bytes, out_path):
     proc.stdin.close()
     proc.wait()
 
+def resize_rgba(image, size):
+    """Resize RGBA without bleeding transparent pixels into the edges."""
+    image = image.convert("RGBA")
+    r, g, b, a = image.split()
+    pre = Image.merge(
+        "RGBA",
+        (ImageChops.multiply(r, a), ImageChops.multiply(g, a), ImageChops.multiply(b, a), a),
+    ).resize(size, Image.LANCZOS)
+    r, g, b, a = pre.split()
+    bands = []
+    for band in (r, g, b):
+        bands.append(ImageMath.lambda_eval(
+            lambda args: args["convert"](
+                args["b"] / args["max"](args["a"] / 255.0, 0.004), "L"
+            ),
+            b=band, a=a,
+        ))
+    out = Image.merge("RGB", bands).convert("RGBA")
+    out.putalpha(a)
+    return out
+
+def mark_artwork():
+    """The mark with its transparent padding trimmed off."""
+    image = Image.open(ASSETS_BRANDING / "basalt-mark-transparent.png").convert("RGBA")
+    box = image.getchannel("A").getbbox()
+    if box is None:
+        sys.exit("basalt-mark-transparent.png has no visible pixels")
+    return image.crop(box)
+
+def render_mark(size, content_ratio, background=None):
+    """Render the mark on a square canvas at a platform-specific content box."""
+    art = mark_artwork()
+    box = max(1, min(size - 2, int(size * content_ratio)))
+    scale = box / max(art.width, art.height)
+    content = resize_rgba(art, (max(1, round(art.width * scale)), max(1, round(art.height * scale))))
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    canvas.paste(content, ((size - content.width) // 2, (size - content.height) // 2))
+    if background is None:
+        return canvas
+    flat = Image.new("RGBA", (size, size), background)
+    return Image.alpha_composite(flat, canvas).convert("RGB")
+
+def write_ico(path, sizes, content_ratio=DESKTOP_CONTENT):
+    frames = []
+    for size in sizes:
+        frame = SCRATCH / f"icon_{size}.png"
+        render_mark(size, content_ratio).save(frame)
+        frames.append(str(frame))
+    subprocess.run(['magick', *frames, str(path)], check=True)
+
 def raster_svg(source_png, size, label):
     """Embed `source_png` into a square `size` SVG as a PNG data URI."""
     scaled = SCRATCH / f"svg_{size}.png"
-    subprocess.run([
-        'magick', str(source_png), '-resize', f'{size}x{size}',
-        '-colors', '256', str(scaled),
-    ], check=True)
+    resized = resize_rgba(Image.open(source_png), (size, size))
+    resized.quantize(colors=256, method=Image.Quantize.FASTOCTREE).save(scaled, optimize=True)
     b64 = base64.b64encode(scaled.read_bytes()).decode('ascii')
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" '
@@ -261,58 +332,61 @@ def generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light):
     ]
     subprocess.run(cmd, check=True)
 
-def generate_icons(emblem):
-    # MUST be the transparent variant: emblem_dark forces alpha=255 on every
-    # pixel, which baked a solid #0d0e12 square into every icon — that is what
-    # made the taskbar/launcher icon look wrong on Linux and Windows.
+def generate_icons():
     print("Generating Desktop & Web Icons...")
-    # Master icon: 512x512
-    icon_512 = APP_ICONS / "icon.png"
-    subprocess.run(['magick', str(emblem), '-resize', '512x512', str(icon_512)], check=True)
+    # Generic 1024 master for any tool that auto-discovers build/icon.png.
+    render_mark(1024, DESKTOP_CONTENT).save(APP_ICONS / "icon.png")
+    # macOS: let electron-builder convert the 1024 PNG to .icns. The artwork
+    # stays inside Apple's 824 px grid box; the transparent margin is part of
+    # the icon, not padding electron-builder can add later.
+    render_mark(1024, MAC_CONTENT).save(APP_ICONS / "icon-mac.png")
 
-    # 128x128 and 128x128@2x (256x256)
-    subprocess.run(['magick', str(emblem), '-resize', '128x128', str(APP_ICONS / "128x128.png")], check=True)
-    subprocess.run(['magick', str(emblem), '-resize', '256x256', str(APP_ICONS / "128x128@2x.png")], check=True)
-    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(APP_ICONS / "32x32.png")], check=True)
+    # Windows: every target-size frame, so the shell never has to scale up.
+    write_ico(APP_ICONS / "icon.ico", ICO_SIZES)
 
-    # Windows Store tiles:
-    tiles = {
-        "Square30x30Logo.png": "30x30",
-        "Square44x44Logo.png": "44x44",
-        "Square71x71Logo.png": "71x71",
-        "Square89x89Logo.png": "89x89",
-        "Square107x107Logo.png": "107x107",
-        "Square142x142Logo.png": "142x142",
-        "Square150x150Logo.png": "150x150",
-        "Square284x284Logo.png": "284x284",
-        "Square310x310Logo.png": "310x310",
-        "StoreLogo.png": "50x50"
-    }
-    for name, size in tiles.items():
-        subprocess.run(['magick', str(emblem), '-resize', size, str(APP_ICONS / name)], check=True)
+    # Linux: an explicit hicolor set, so 16 px and 512 px are both rendered
+    # from the master instead of resampled by electron-builder from one PNG.
+    icons_dir = APP_ICONS / "icons"
+    icons_dir.mkdir(parents=True, exist_ok=True)
+    expected = {f"{size}x{size}.png" for size in LINUX_SIZES}
+    for stale in icons_dir.glob("*.png"):
+        if stale.name not in expected:
+            stale.unlink()
+    for size in LINUX_SIZES:
+        render_mark(size, DESKTOP_CONTENT).save(icons_dir / f"{size}x{size}.png")
 
-    # Multi-resolution ICO (16, 24, 32, 48, 64, 128, 256)
-    ico_path = APP_ICONS / "icon.ico"
-    subprocess.run([
-        'magick', str(emblem),
-        '-define', 'icon:auto-resize=256,128,64,48,32,24,16',
-        str(ico_path)
-    ], check=True)
+    # Browser surfaces. apple-touch-icon must be opaque: iOS fills transparency
+    # with black, so the dark plate is part of the asset.
+    render_mark(32, DESKTOP_CONTENT).save(RENDERER_PUBLIC / "favicon.png")
+    render_mark(180, 0.78, DARK_BG).save(RENDERER_PUBLIC / "apple-touch-icon.png")
+    write_ico(RENDERER_PUBLIC / "favicon.ico", (16, 32, 48))
+
+    # Docs site still shipped the retired hexagon favicon and marks.
+    DOCS_IMG.mkdir(parents=True, exist_ok=True)
+    render_mark(512, 0.82, DARK_BG).save(DOCS_IMG / "basalt-mark-dark.png")
+    render_mark(512, 0.82, "#ffffff").save(DOCS_IMG / "basalt-mark-light.png")
+    write_ico(DOCS_IMG / "favicon.ico", (16, 32, 48))
+    banner = ASSETS_BRANDING / "basalt-banner.png"
+    if banner.exists():
+        subprocess.run(['cp', str(banner), str(DOCS_IMG / "basalt-banner.png")], check=True)
 
     # ICNS for macOS. Only emitted when a real ICNS encoder exists: ImageMagick
     # has no ICNS coder and silently writes PNG bytes under a .icns name, which
-    # electron-builder then fails to read. Otherwise build/icon.png is the mac
-    # source — electron-builder converts it itself.
+    # electron-builder then fails to read. Otherwise build/icon-mac.png is the
+    # mac source — electron-builder converts it itself.
     icns_path = APP_ICONS / "icon.icns"
     if subprocess.run(['which', 'png2icns'], capture_output=True).returncode == 0:
-        subprocess.run(['png2icns', str(icns_path), str(icon_512)], check=True)
+        subprocess.run(['png2icns', str(icns_path), str(APP_ICONS / "icon-mac.png")], check=True)
     else:
         icns_path.unlink(missing_ok=True)
 
-    # Web public favicons:
-    subprocess.run(['magick', str(emblem), '-resize', '32x32', str(RENDERER_PUBLIC / "favicon.png")], check=True)
-    subprocess.run(['magick', str(emblem), '-resize', '180x180', str(RENDERER_PUBLIC / "apple-touch-icon.png")], check=True)
-    subprocess.run(['cp', str(ico_path), str(RENDERER_PUBLIC / "favicon.ico")], check=True)
+    # The retired flat hexagon never had a new-brand counterpart; keeping it
+    # around meant the launcher reverted to the old logo at <=48 px.
+    for stale in (
+        ASSETS_BRANDING / "basalt-mark-small.svg",
+        RENDERER_ASSETS / "basalt-mark-small.svg",
+    ):
+        stale.unlink(missing_ok=True)
 
 def copy_to_surfaces():
     print("Copying key assets to app and branding directories...")
@@ -321,6 +395,13 @@ def copy_to_surfaces():
 
 def main():
     ensure_dirs()
+    if "--icons" in sys.argv:
+        generate_svgs()
+        generate_icons()
+        copy_to_surfaces()
+        print("Icon assets generated successfully!")
+        return
+
     if not SOURCE_PATH.exists():
         print(f"Error: source not found at {SOURCE_PATH}")
         sys.exit(1)
@@ -330,7 +411,7 @@ def main():
     wm_dark, wm_light = process_wordmark()
     generate_svgs()
     generate_lockups(emblem_dark, wm_dark, emblem_light, wm_light)
-    generate_icons(emblem_trans)
+    generate_icons()
     copy_to_surfaces()
     print("All branding assets generated successfully!")
 
