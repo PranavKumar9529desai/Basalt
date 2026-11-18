@@ -7,8 +7,9 @@
 //! scenario.
 
 import {
+  createGraphSceneRenderer,
   GraphRenderer,
-  PixiGraphRenderer,
+  type GraphSceneRendererKind,
   type GraphTransform,
 } from "@workspace/graph";
 import { drawOverlayLabels, labelText } from "../lib/labels";
@@ -28,7 +29,7 @@ import {
 
 interface ParityMeta {
   version: string;
-  renderer: "webgl" | "pixi";
+  renderer: GraphSceneRendererKind;
   nodeCount: number;
   edgeCount: number;
   width: number;
@@ -38,6 +39,32 @@ interface ParityMeta {
   background: string;
   labelColor: string;
   edgeColor: [number, number, number];
+  /** Renderer hit-test at the fixture centre (node 0). */
+  pick: number;
+}
+
+interface PixiSceneData {
+  positions: Float32Array;
+  sizes: Float32Array;
+  colors: Float32Array;
+  alphas: Float32Array;
+  edges: Uint32Array;
+  edgeCount: number;
+  labels: string[];
+}
+
+interface PixiScene {
+  resize(cssW: number, cssH: number, dpr: number): void;
+  setView(transform: GraphTransform): void;
+  setEdgeColor(color: [number, number, number]): void;
+  setLabelColor(css: string): void;
+  setNodeSizeMult(mult: number): void;
+  setLineSizeMult(mult: number): void;
+  setShowArrows(value: boolean): void;
+  setData(data: PixiSceneData): void;
+  render(): boolean;
+  pickNode(cssX: number, cssY: number): number;
+  dispose(): void;
 }
 
 declare global {
@@ -45,8 +72,6 @@ declare global {
     __parityReady?: boolean;
     __parityError?: string | null;
     __parityMeta?: ParityMeta;
-    /** Composite the two canvases into one PNG data URL (headless browsers). */
-    __parityCapture?: (scale?: number) => string;
   }
 }
 
@@ -95,28 +120,34 @@ function drawLabels(
 async function run(): Promise<void> {
   const host = document.getElementById("parity-fixture");
   if (!host) throw new Error("parity harness: #parity-fixture missing");
+  document.body.style.background = FIXTURE_BACKGROUND;
+  host.style.width = `${FIXTURE_WIDTH}px`;
+  host.style.height = `${FIXTURE_HEIGHT}px`;
   host.style.background = FIXTURE_BACKGROUND;
+  host.dataset.parity = PARITY_FIXTURE_VERSION;
 
   const frame = parityFrame();
   const view = parityView();
-  const kind =
+  const kind: GraphSceneRendererKind =
     new URLSearchParams(window.location.search).get("renderer") === "pixi"
       ? "pixi"
       : "webgl";
   const glCanvas = mountCanvas(host, "parity-gl");
   let labelCanvas: HTMLCanvasElement | null = null;
-  let renderScene: () => void;
 
   await document.fonts.ready;
 
+  const renderer = await createGraphSceneRenderer(kind, glCanvas);
+  renderer.resize(FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_DPR);
+  renderer.setView(view);
+  renderer.setEdgeColor(FIXTURE_EDGE_RGB);
+
   if (kind === "pixi") {
-    const pixi = await PixiGraphRenderer.create(glCanvas);
-    pixi.resize(FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_DPR);
-    pixi.setView(view);
-    pixi.setEdgeColor(FIXTURE_EDGE_RGB);
+    const pixi = renderer as unknown as PixiScene;
     pixi.setLabelColor(FIXTURE_LABEL_COLOR);
     pixi.setNodeSizeMult(1);
     pixi.setLineSizeMult(1);
+    pixi.setShowArrows(false);
     pixi.setData({
       positions: frame.positions,
       sizes: frame.sizes,
@@ -135,50 +166,29 @@ async function run(): Promise<void> {
         throw new Error("parity harness: PIXI scene did not finish building");
       }
     }
-    renderScene = () => {
-      pixi.render();
-    };
   } else {
-    const renderer = new GraphRenderer(glCanvas);
-    renderer.resize(FIXTURE_WIDTH, FIXTURE_HEIGHT, FIXTURE_DPR);
-    renderer.setEdgeColor(FIXTURE_EDGE_RGB);
-    renderer.setPositions(frame.positions);
-    renderer.setSizes(frame.sizes);
-    renderer.setColors(frame.colors);
-    renderer.setNodeAlphas(frame.alphas);
-    renderer.setFlags(frame.flags);
-    renderer.setEdges(frame.edges, frame.edgeCount);
-    renderer.setEdgeFlags(new Float32Array(frame.edgeCount));
-    renderer.setEdgeFolders(frame.edgeFolders);
-    renderer.setArrows(new Float32Array(0));
-    renderer.setShowEdges(true);
-    renderer.setShowArrows(false);
-    renderer.setHasHover(false);
-    renderer.setNodeSizeMult(1);
-    renderer.setLineSizeMult(1);
-    renderer.setView(view);
-    renderer.render();
+    const webgl = renderer as GraphRenderer;
+    webgl.setPositions(frame.positions);
+    webgl.setSizes(frame.sizes);
+    webgl.setColors(frame.colors);
+    webgl.setNodeAlphas(frame.alphas);
+    webgl.setFlags(frame.flags);
+    webgl.setEdges(frame.edges, frame.edgeCount);
+    webgl.setEdgeFlags(new Float32Array(frame.edgeCount));
+    webgl.setEdgeFolders(frame.edgeFolders);
+    webgl.setArrows(new Float32Array(0));
+    webgl.setShowEdges(true);
+    webgl.setShowArrows(false);
+    webgl.setHasHover(false);
+    webgl.setNodeSizeMult(1);
+    webgl.setLineSizeMult(1);
+    webgl.render();
 
     labelCanvas = mountCanvas(host, "parity-labels");
     drawLabels(labelCanvas, frame, view);
-    renderScene = () => {
-      renderer.render();
-    };
   }
 
-  window.__parityCapture = (scale = 1) => {
-    const out = document.createElement("canvas");
-    out.width = Math.round(FIXTURE_WIDTH * scale);
-    out.height = Math.round(FIXTURE_HEIGHT * scale);
-    const ctx = out.getContext("2d");
-    if (!ctx) throw new Error("parity harness: 2D context unavailable");
-    renderScene();
-    ctx.fillStyle = FIXTURE_BACKGROUND;
-    ctx.fillRect(0, 0, out.width, out.height);
-    ctx.drawImage(glCanvas, 0, 0, out.width, out.height);
-    if (labelCanvas) ctx.drawImage(labelCanvas, 0, 0, out.width, out.height);
-    return out.toDataURL("image/png");
-  };
+  const pick = renderer.pickNode(FIXTURE_WIDTH / 2, FIXTURE_HEIGHT / 2);
 
   window.__parityMeta = {
     version: PARITY_FIXTURE_VERSION,
@@ -192,6 +202,7 @@ async function run(): Promise<void> {
     background: FIXTURE_BACKGROUND,
     labelColor: FIXTURE_LABEL_COLOR,
     edgeColor: FIXTURE_EDGE_RGB,
+    pick,
   };
 }
 

@@ -35,6 +35,7 @@ interface ParityMeta {
   dpr: number;
   view: { scale: number; ox: number; oy: number };
   background: string;
+  pick: number;
 }
 
 interface CaptureRun {
@@ -189,19 +190,26 @@ check(
   `${wa.meta.nodeCount} nodes, ${wa.meta.edgeCount} edges`,
 );
 check(
-  "fixture is 900x600 at DPR 2",
-  wa.meta.width === 900 && wa.meta.height === 600 && wa.meta.dpr === 2,
+  "fixture declares a DPR-2 canvas",
+  wa.meta.width > 0 && wa.meta.height > 0 && wa.meta.dpr === 2,
   `${wa.meta.width}x${wa.meta.height} @ ${wa.meta.dpr}x`,
 );
+const expectedWidth = wa.meta.width * wa.meta.dpr;
+const expectedHeight = wa.meta.height * wa.meta.dpr;
 check(
-  "all captures are 1800x1200",
-  webgl.width === 1_800 &&
-    webgl.height === 1_200 &&
-    pixi.width === 1_800 &&
-    pixi.height === 1_200 &&
-    ab.width === 1_800 &&
-    ab.height === 1_200,
+  "all captures match the declared pixel size",
+  webgl.width === expectedWidth &&
+    webgl.height === expectedHeight &&
+    pixi.width === expectedWidth &&
+    pixi.height === expectedHeight &&
+    ab.width === expectedWidth &&
+    ab.height === expectedHeight,
   `${webgl.width}x${webgl.height} / ${pixi.width}x${pixi.height}`,
+);
+check(
+  "both renderers hit-test the centre node",
+  wa.meta.pick === 0 && pa.meta.pick === 0,
+  `webgl ${wa.meta.pick}, pixi ${pa.meta.pick}`,
 );
 check(
   "webgl runs are deterministic",

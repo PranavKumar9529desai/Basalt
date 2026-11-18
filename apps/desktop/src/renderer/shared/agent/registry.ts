@@ -30,6 +30,8 @@ import { contextMenuOpen } from "./tools/ui";
 import { workspaceChrome } from "./tools/workspaceChrome";
 import { install as installProbe } from "./tools/probe";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
+import { graphBenchHandle } from "../../features/graph";
+import { useTabsStore } from "../../features/tabs";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -140,6 +142,58 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       column: numberArg(args, "column"),
       selectWord: typeof args.selectWord === "boolean" ? args.selectWord : undefined,
     }),
+  graph_open: async () => {
+    const tabId = useTabsStore.getState().openView("graph", { title: "Graph" });
+    return { tabId, viewType: "graph" };
+  },
+  graph_state: async () => {
+    const handle = graphBenchHandle();
+    if (!handle) return { open: false };
+    const frame = handle.frame();
+    let bounds: {
+      minX: number;
+      minY: number;
+      maxX: number;
+      maxY: number;
+    } | null = null;
+    if (frame) {
+      let minX = Number.POSITIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      for (let i = 0; i < frame.nodeCount; i++) {
+        const x = frame.positions[i * 2];
+        const y = frame.positions[i * 2 + 1];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      if (
+        Number.isFinite(minX) &&
+        Number.isFinite(minY) &&
+        Number.isFinite(maxX) &&
+        Number.isFinite(maxY)
+      ) {
+        bounds = { minX, minY, maxX, maxY };
+      }
+    }
+    return {
+      open: true,
+      nodeCount: frame?.nodeCount ?? 0,
+      alpha: frame?.alpha ?? null,
+      settled: handle.isSettled?.(0.002) ?? false,
+      view: handle.view(),
+      bounds,
+      renderStats: handle.renderStats?.() ?? null,
+    };
+  },
+  graph_refit: async () => {
+    const handle = graphBenchHandle();
+    if (!handle?.refit) throw new Error("graph_refit requires a mounted graph");
+    handle.refit();
+    return { refit: true };
+  },
   vault_switch: async (args) => {
     if (!stringArg(args, "path")) throw new Error("vault_switch requires a `path`");
     const path = stringArg(args, "path");

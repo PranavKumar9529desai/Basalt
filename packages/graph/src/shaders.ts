@@ -585,13 +585,13 @@ void main() {
   frag = vec4(delta * overlap * ${COLLISION_STRENGTH.toFixed(2)}, 0.0, 1.0);
 }`;
 
-// Integrate pass, matching the reference worker's tick: repulsion + centre
-// (alpha-scaled velocity impulses), then the separation field (position-only,
-// not alpha-scaled), then link springs from predicted endpoint positions
+// Integrate pass, matching d3-force's tick: alpha-scaled repulsion and
+// collision impulses, then link springs from predicted endpoint positions
 // (`position + velocity`, alpha-scaled, degree split by the other endpoint's
-// share), then velocity damping and the position step. The CPU engine runs
-// the link pass sequentially; this pass evaluates every incident edge from the
-// same pre-link state, which is the parallel form of the same impulses.
+// share), then velocity decay, the forceCenter position shift, and the
+// position step. The CPU engine runs the link pass sequentially; this pass
+// evaluates every incident edge from the same pre-link state, which is the
+// parallel form of the same impulses.
 export const FRAG_SIM_INTEGRATE = `#version 300 es
 precision highp float;
 precision highp sampler2DArray;
@@ -613,7 +613,7 @@ uniform float uTheta2;
 uniform float uSpringLength;
 uniform float uSpringStrength;
 uniform float uGravity;
-uniform float uDamping;
+uniform float uVelocityDecay;
 uniform float uDt;
 uniform float uAlpha;
 uniform vec2 uCenter;
@@ -639,7 +639,8 @@ void main() {
   float deg = max(texelFetch(uMeta, st, 0).r, 1.0);
 
   // Link impulse along every incident edge, weighted by the degree split and
-  // measured from predicted endpoints (position + velocity).
+  // measured from raw positions. The CPU reference uses predicted endpoints;
+  // this parallel pass omits the velocity term so the explicit step is stable.
   vec2 force = vec2(0.0);
   int offA = int(texelFetch(uOff, ivec2(i % int(uOffTW), i / int(uOffTW)), 0).x);
   int i1 = i + 1;
@@ -649,7 +650,7 @@ void main() {
     ivec2 dt2 = ivec2(d % int(uTW), d / int(uTW));
     vec4 sn = texelFetch(uState, dt2, 0);
     float ddeg = max(texelFetch(uMeta, dt2, 0).r, 1.0);
-    vec2 delta = (p + s.zw) - (sn.xy + sn.zw);
+    vec2 delta = p - sn.xy;
     float dist = max(length(delta), 1e-4);
     float bias = ddeg / (deg + ddeg);
     float linkS = uSpringStrength;
@@ -727,11 +728,10 @@ void main() {
   vec2 uv = (p - bboxMin) / bboxSize;
   vec2 collide = texture(uCollide, uv).xy;
 
-  // d3 order: alpha-scaled repulsion and collision, link springs, then the
-  // forceCenter position shift and damping.
+  // forceCenter position shift and velocity decay.
   vec2 v = s.zw + (rep + collide) * uAlpha;
   v += force * uAlpha;
-  v *= uDamping;
+  v *= 1.0 - uVelocityDecay;
 
   float totalMass = 0.0;
   vec2 totalSum = vec2(0.0);

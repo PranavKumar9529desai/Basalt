@@ -1,6 +1,8 @@
-export { GraphRenderer } from "./renderer";
-export { PixiGraphRenderer } from "./renderer/pixi-graph-renderer";
-export type { PixiGraphData } from "./renderer/pixi-graph-renderer";
+export { GraphRenderer, createGraphSceneRenderer } from "./renderer";
+export type {
+  GraphSceneRenderer,
+  GraphSceneRendererKind,
+} from "./renderer";
 export { GraphSim } from "./renderer/sim";
 export { DEFAULT_SIM_PARAMS } from "./renderer/sim-params";
 export type { GraphSimParams } from "./renderer/sim-params";

@@ -80,6 +80,7 @@ apps/desktop/src/renderer/
 │   │   ├── types.ts, index.ts
 │   ├── graph/                     # Graph leaf (imports useLeafServices from @workspace/views —
 │   │   ├── components/            # Graph, GraphControls, GraphContextMenu (+ graph_sim.wasm)
+│   │   ├── parity/                # dev-only frozen fixture + WebGL/PIXI A/B harness
 │   │   ├── hooks/use-graph-engine/# hook, camera, scene, draw, theme, interactions, loader, rebuild
 │   │   ├── lib/                   # filters, geometry, labels, excerpt, graphWorker, graphData,
 │   │   │                          #   localGraph, nodeScale, trace, benchState, benchmark,

@@ -24,17 +24,20 @@
 //! against a 1.3k-note vault — and those stale coordinates were then replayed
 //! as the seed. Anything outside the current vault is dropped.
 
-// v5: the force model changed (reference collision radius/strength, link
-// predicted positions, damping). Positions settled under v4 are a different
-// layout and cannot seed this engine.
-const STORAGE_KEY = "basalt_graph_layout:v5";
+// v6: the force model changed again (d3 link bias, alpha-scaled collision,
+// center position shift, velocity decay). `FORCE_MODEL_VERSION` is part of both
+// keys, so a force-law change invalidates exact-view layouts and topology seeds.
+const STORAGE_KEY = "basalt_graph_layout:v6";
 const LEGACY_STORAGE_KEYS = [
+  "basalt_graph_layout:v5",
   "basalt_graph_layout:v4",
   "basalt_graph_layout:v3",
   "basalt_graph_layout:v2",
   "basalt_graph_layout:v1",
 ];
-const FORMAT_VERSION = 5;
+const FORMAT_VERSION = 6;
+/** Bump whenever a force law changes; positions from another model are invalid. */
+const FORCE_MODEL_VERSION = 3;
 
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
@@ -188,6 +191,7 @@ export function layoutKey(
   const tag = [
     "view",
     FORMAT_VERSION,
+    FORCE_MODEL_VERSION,
     signature.query,
     bits([
       scope.local,
@@ -214,10 +218,15 @@ export function layoutKey(
  * Full-graph identity a set of positions was settled under: which nodes exist
  * and which are linked. Force params deliberately stay out — the same graph
  * under different forces is a valid warm start, and a force edit must not
- * discard the layout. The view key carries the forces.
+ * discard the layout. The force **model** version stays in: positions settled
+ * under another law are not a valid seed. The view key carries the params.
  */
 export function topologyKey(paths: readonly string[], edges: Uint32Array): string {
-  return hashGraph(paths, edges, ["topo", FORMAT_VERSION].join(ID_SEPARATOR));
+  return hashGraph(
+    paths,
+    edges,
+    ["topo", FORMAT_VERSION, FORCE_MODEL_VERSION].join(ID_SEPARATOR),
+  );
 }
 
 /** Parse one stored entry. Returns `null` when it is corrupt or from another

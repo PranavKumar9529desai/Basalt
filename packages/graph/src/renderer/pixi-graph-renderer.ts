@@ -4,7 +4,8 @@
 //! draws the same frozen scene with Obsidian's primitives (one Graphics circle
 //! + one Text per node, one white-sprite line per edge) so the dev harness can
 //! measure the drawing delta before a production decision. `pixi.js` is imported
-//! dynamically, so the app bundle does not reach this module.
+//! dynamically, so PIXI stays out of the app chunk. The app shell does not
+//! import this module; the dev harness is its only consumer.
 //!
 //! Draw rules follow `graph-view.js` (recovered Obsidian 1.14 extraction):
 //! `nodeScale = 1/sqrt(scale)`, circle radius `size * nodeScale` in world units,
@@ -53,7 +54,6 @@ export class PixiGraphRenderer {
   private nodeSizeMult = 1;
   private lineSizeMult = 1;
   private showArrows = false;
-  private readonly hitIndex = new Map<Pixi.DisplayObject, number>();
   private pendingNodes: number[] = [];
   private pendingEdges: number[] = [];
 
@@ -147,17 +147,26 @@ export class PixiGraphRenderer {
     return this.pendingNodes.length > 0;
   }
 
-  /** PIXI hit-test under a CSS-pixel point; -1 when nothing is hit. */
+  /** Pick the nearest node whose world-space disc contains the point. */
   pickNode(cssX: number, cssY: number): number {
-    const interaction = this.app.renderer.plugins.interaction;
-    if (!interaction) return -1;
-    const hit = interaction.hitTest(
-      new this.PIXI.Point(cssX, cssY),
-      this.hanger,
-    );
-    let current: Pixi.DisplayObject | null = hit;
-    while (current && !this.hitIndex.has(current)) current = current.parent;
-    return current ? (this.hitIndex.get(current) ?? -1) : -1;
+    const data = this.data;
+    if (!data || this.view.scale <= 0) return -1;
+    const wx = (cssX - this.view.ox) / this.view.scale;
+    const wy = (cssY - this.view.oy) / this.view.scale;
+    const nodeScale = this.nodeScale();
+    let best = -1;
+    let bestD2 = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < data.labels.length; i++) {
+      const radius = (data.sizes[i] ?? 8) * this.nodeSizeMult * nodeScale;
+      const dx = wx - data.positions[i * 2];
+      const dy = wy - data.positions[i * 2 + 1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= radius * radius && d2 < bestD2) {
+        best = i;
+        bestD2 = d2;
+      }
+    }
+    return best;
   }
 
   dispose(): void {
@@ -171,9 +180,10 @@ export class PixiGraphRenderer {
 
   private clearScene(): void {
     for (const layer of [this.edges, this.nodes, this.labels]) {
-      for (const child of layer.removeChildren()) child.destroy();
+      for (const child of layer.removeChildren()) {
+        child.destroy({ children: true, texture: false });
+      }
     }
-    this.hitIndex.clear();
     this.pendingNodes = [];
     this.pendingEdges = [];
     this.data = null;
@@ -205,7 +215,6 @@ export class PixiGraphRenderer {
     circle.cursor = "pointer";
     circle.zIndex = 1;
     this.nodes.addChild(circle);
-    this.hitIndex.set(circle, index);
 
     const label = new this.PIXI.Text(
       data.labels[index] ?? "",
@@ -220,6 +229,7 @@ export class PixiGraphRenderer {
     );
     label.anchor.set(0.5, 0);
     label.resolution = 2;
+    label.eventMode = "none";
     label.position.set(x, y + (size + 5) * nodeScale);
     label.scale.set(nodeScale);
     label.zIndex = 2;
@@ -258,7 +268,7 @@ export class PixiGraphRenderer {
     container.position.set(sx, sy);
     container.rotation = Math.atan2(dy, dx);
     const line = new this.PIXI.Sprite(this.PIXI.Texture.WHITE);
-    line.x = 0;
+    line.x = sourceSize;
     line.y = -thickness / 2;
     line.width = distance - sourceSize - targetSize;
     line.height = thickness;

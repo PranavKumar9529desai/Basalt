@@ -73,7 +73,9 @@ layout geometry), `editor_select` (caret by line/column, focus/blur),
 `editor_move` (one real keypress, caret before/after in pixels),
 `context_menu_open` (open the editor context menu through the editor's own
 handler — no pointer, no synthesized click), `vault_switch` (the orchestrated
-vault switch: flush, set_vault, rehydrate), `frame_probe` (one surface action:
+vault switch: flush, set_vault, rehydrate), `graph_open` and `graph_state`
+(open the graph leaf; read node count, cooling alpha, settled, camera and render
+stats for scale screenshots), `graph_refit` (fit the camera after a rebuild), `frame_probe` (one surface action:
 frame gaps, layout/style/script deltas, IPC count plus a per-call name/ms
 timeline, per-step row/width/input-identity shifts), `paint_probe` (paint ms,
 long paint slices, layer count) and `react_probe` (commits per named React

@@ -2,4 +2,6 @@
 // force-layout compute is `crates/basalt-graph` (wasm). This is the only legal
 // import surface for other layers (see AGENTS.md).
 export { Graph } from "./components/Graph";
+export { graphBenchHandle } from "./lib/benchState";
+export type { GraphBenchHandle } from "./lib/benchState";
 export { writeGraphTraceReport } from "./lib/trace";

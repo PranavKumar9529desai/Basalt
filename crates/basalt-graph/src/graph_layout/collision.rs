@@ -3,8 +3,8 @@
 //! The reference gives every body a 60-unit radius (`forceCollide(60)`) and
 //! separates overlapping pairs; each body of an equal-radius pair receives
 //! `delta * overlap / dist * 0.5 * 0.5`. The kernel is position-only and is
-//! not scaled by the cooling alpha, so it runs as its own velocity pass rather
-//! than sharing the repulsion acceleration.
+//! scaled by the cooling alpha (d3's `forceCollide`), so it runs as its own
+//! velocity pass rather than sharing the repulsion acceleration.
 //!
 //! A uniform grid replaces the reference's quadtree: the kernel has a fixed
 //! radius, so a 3x3 neighbour scan is exact and allocation-free after warmup.

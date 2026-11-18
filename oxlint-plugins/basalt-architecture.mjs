@@ -1019,10 +1019,6 @@ const FILE_BUDGET_LEDGER = new Map([
   ["/shared/commands/editorCommands.tsx", 865],
   ["/features/graph/lib/interactions.ts", 610],
   ["/shared/commands/devBenchmarks.ts", 587],
-  // 510 lines: the search dialog's shell, result list, and keybinding scope
-  // share one entrance animation; splitting it is a search-pane change, not a
-  // side effect of graph physics.
-  ["/features/search/components/SearchModal.tsx", 510],
 ]);
 
 const maxFileLines = {

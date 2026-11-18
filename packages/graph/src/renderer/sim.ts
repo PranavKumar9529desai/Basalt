@@ -405,7 +405,7 @@ export class GraphSim {
     gl.uniform1f(u("uSpringLength"), p.springLength);
     gl.uniform1f(u("uSpringStrength"), p.springStrength);
     gl.uniform1f(u("uGravity"), p.gravity);
-    gl.uniform1f(u("uDamping"), p.damping);
+    gl.uniform1f(u("uVelocityDecay"), p.velocityDecay);
     gl.uniform1f(u("uDt"), p.dt);
     gl.uniform1f(u("uAlpha"), this.alpha);
     gl.uniform2f(u("uCenter"), p.center[0], p.center[1]);

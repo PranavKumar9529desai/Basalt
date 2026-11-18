@@ -26,7 +26,7 @@ pub struct ForceGraph {
     acc: Vec<f32>,
     /// Barnes-Hut quadtree, rebuilt + BFS-reordered each step.
     tree: QuadTree,
-    /// Short-range separation pass (position-only, not alpha-scaled).
+    /// Short-range separation pass (position-only, alpha-scaled).
     collision: CollisionGrid,
     params: GraphParams,
     /// Cooling factor: 1.0 at full force, decays toward ALPHA_MIN as it settles.
@@ -136,7 +136,7 @@ impl ForceGraph {
     /// Advance the simulation by one fixed timestep.
     ///
     /// d3-force order: cool, repulsion impulse, collision impulse, sequential
-    /// link springs, the center position shift, then damping + position.
+    /// link springs, the center position shift, then velocity decay + position.
     pub fn step(&mut self) {
         self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
         self.build_tree();
@@ -229,13 +229,13 @@ impl ForceGraph {
 
     fn integrate(&mut self) {
         let dt = self.params.dt;
-        let damping = self.params.damping;
+        let retain = 1.0 - self.params.velocity_decay;
         let (vel_chunks, _) = self.vel.as_chunks_mut::<2>();
         let (pos_chunks, _) = self.pos.as_chunks_mut::<2>();
         for (v, p) in vel_chunks.iter_mut().zip(pos_chunks.iter_mut()) {
-            // The reference's `complete` decays velocity first, then moves.
-            v[0] *= damping;
-            v[1] *= damping;
+            // d3 velocityDecay: the velocity keeps `1 - velocityDecay`.
+            v[0] *= retain;
+            v[1] *= retain;
             p[0] += v[0] * dt;
             p[1] += v[1] * dt;
         }

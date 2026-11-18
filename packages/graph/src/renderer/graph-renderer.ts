@@ -226,3 +226,30 @@ export class GraphRenderer {
     this.buffers.dispose();
   }
 }
+
+/** Common scene surface used by the dev parity A/B for both renderers. */
+export interface GraphSceneRenderer {
+  resize(cssW: number, cssH: number, dpr: number): void;
+  setView(transform: GraphTransform): void;
+  setEdgeColor(color: [number, number, number]): void;
+  render(): void;
+  pickNode(cssX: number, cssY: number): number;
+  dispose(): void;
+}
+
+export type GraphSceneRendererKind = "webgl" | "pixi";
+
+/**
+ * Construct a scene renderer behind one seam. PIXI is a dev-only oracle; the
+ * dynamic import keeps its ~487 KB runtime out of the app chunk.
+ */
+export async function createGraphSceneRenderer(
+  kind: GraphSceneRendererKind,
+  canvas: HTMLCanvasElement,
+): Promise<GraphSceneRenderer> {
+  if (kind === "pixi") {
+    const { PixiGraphRenderer } = await import("./pixi-graph-renderer");
+    return PixiGraphRenderer.create(canvas);
+  }
+  return new GraphRenderer(canvas);
+}

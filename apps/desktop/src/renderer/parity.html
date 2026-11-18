@@ -9,21 +9,17 @@
       body {
         margin: 0;
         padding: 0;
-        background: #1e1e1e;
       }
       #parity-fixture {
         position: relative;
-        width: 900px;
-        height: 600px;
         overflow: hidden;
-        background: #1e1e1e;
       }
       #parity-fixture canvas {
         position: absolute;
         inset: 0;
         display: block;
-        width: 900px;
-        height: 600px;
+        width: 100%;
+        height: 100%;
       }
       .parity-labels {
         pointer-events: none;
@@ -31,7 +27,7 @@
     </style>
   </head>
   <body>
-    <div id="parity-fixture" data-parity="graph-parity-v1"></div>
+    <div id="parity-fixture"></div>
     <script type="module" src="/features/graph/parity/harness.ts"></script>
   </body>
 </html>

@@ -1,0 +1,139 @@
+/**
+ * Real-app graph smoke test at 1k and 25k notes.
+ *
+ * Switches the running app to each vault, opens the Graph leaf, waits for the
+ * layout to stop cooling, and captures the window. The report includes the
+ * graph node/edge count, cooling alpha, camera and render stats so the
+ * screenshots are tied to measured state.
+ *
+ *   PORT=1465 BASALT_CDP_PORT=9333 bun run agent:run \
+ *     scripts/agent/scenarios/graph-smoke.ts --out /tmp/basalt-graph-smoke
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { arg } from "../args";
+import { check, report } from "../checks";
+import { captureWindow } from "../screenshot";
+import { session } from "../session";
+
+interface GraphState {
+  open: boolean;
+  nodeCount?: number;
+  alpha?: number | null;
+  settled?: boolean;
+  view?: { scale: number; ox: number; oy: number };
+  renderStats?: unknown;
+}
+
+interface ScaleResult {
+  vault: string;
+  path: string;
+  notes: number;
+  state: GraphState;
+  screenshot: string;
+  bytes: number;
+}
+
+const started = Date.now();
+const api = await session();
+await api.cdp.send("Page.bringToFront");
+const out = arg("out") || "/tmp/basalt-graph-smoke";
+mkdirSync(out, { recursive: true });
+
+const vaults = [
+  {
+    id: "1k",
+    path: arg("vault1k") || "/home/pranav/Documents/obsidian",
+    notes: 946,
+  },
+  {
+    id: "25k",
+    path: arg("vault25k") || "/home/pranav/Documents/temp_vault_1",
+    notes: 25_025,
+  },
+];
+
+/** Retry a registry call while a vault switch rehydrates the workspace. */
+async function call<T>(
+  name: string,
+  args: Record<string, unknown> = {},
+  timeoutMs = 30_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return await api.call<T>(name, args);
+    } catch (error) {
+      if (Date.now() > deadline) throw error;
+      await delay(250);
+    }
+  }
+}
+
+const results: ScaleResult[] = [];
+
+for (const vault of vaults) {
+  await api.cdp.send("Page.bringToFront");
+  const switched = await call<{ path: string; switched: boolean }>(
+    "vault_switch",
+    { path: vault.path },
+    90_000,
+  );
+  check(`${vault.id}: vault switched`, switched.switched, JSON.stringify(switched));
+
+  const opened = await call<{ tabId: string; viewType: string }>(
+    "graph_open",
+  );
+  check(
+    `${vault.id}: graph opened`,
+    typeof opened.tabId === "string" && opened.viewType === "graph",
+    JSON.stringify(opened),
+  );
+
+  let state: GraphState = { open: false };
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    state = await call<GraphState>("graph_state");
+    if (state.open && (state.settled === true || (state.alpha ?? 1) <= 0.002)) {
+      break;
+    }
+    if (Date.now() > deadline) break;
+    await delay(250);
+  }
+
+  check(`${vault.id}: graph mounted`, state.open === true, JSON.stringify(state));
+  check(
+    `${vault.id}: layout settled`,
+    state.settled === true || (state.alpha ?? 1) <= 0.002,
+    JSON.stringify(state),
+  );
+
+  const refit = await call<{ refit: boolean }>("graph_refit");
+  check(`${vault.id}: graph refit`, refit.refit === true, JSON.stringify(refit));
+  await delay(300);
+  const shot = await captureWindow(api.cdp, join(out, `${vault.id}.png`), 1);
+  check(`${vault.id}: screenshot written`, shot.bytes > 10_000, `${shot.bytes} B`);
+
+  results.push({
+    vault: vault.id,
+    path: vault.path,
+    notes: vault.notes,
+    state,
+    screenshot: shot.path,
+    bytes: shot.bytes,
+  });
+}
+
+const reportPath = join(out, "report.json");
+writeFileSync(reportPath, JSON.stringify(results, null, 2));
+for (const result of results) {
+  console.log(
+    `${result.vault}: ${result.state.nodeCount ?? "?"} graph nodes · ` +
+      `alpha ${result.state.alpha ?? "?"} · settled ${result.state.settled} · ` +
+      `${result.bytes} B → ${result.screenshot}`,
+  );
+}
+console.log(`wrote ${reportPath}`);
+
+process.exitCode = report("graph.smoke.scales", Date.now() - started);

@@ -50,7 +50,9 @@ describe("GPU sim constants match the CPU engine", () => {
     expect(DEFAULT_SIM_PARAMS.springLength).toBe(rustField(params, "spring_length"));
     expect(DEFAULT_SIM_PARAMS.springStrength).toBe(rustField(params, "spring_strength"));
     expect(DEFAULT_SIM_PARAMS.gravity).toBe(rustField(params, "gravity"));
-    expect(DEFAULT_SIM_PARAMS.damping).toBe(rustField(params, "damping"));
+    expect(DEFAULT_SIM_PARAMS.velocityDecay).toBe(
+      rustField(params, "velocity_decay"),
+    );
     expect(DEFAULT_SIM_PARAMS.dt).toBe(rustField(params, "dt"));
   });
 

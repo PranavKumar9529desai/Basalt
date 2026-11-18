@@ -26,8 +26,8 @@ export interface GraphSimParams {
   springStrength: number;
   /** Pull toward `center` (Rust `gravity`). */
   gravity: number;
-  /** Velocity retained per step (Rust `damping`). */
-  damping: number;
+  /** d3 `velocityDecay`: the share of velocity removed per step. */
+  velocityDecay: number;
   /** Fixed integration timestep (Rust `dt`). */
   dt: number;
   /** World-space point the graph is pulled toward (Rust `center`). */
@@ -39,7 +39,7 @@ export const DEFAULT_SIM_PARAMS: GraphSimParams = {
   springLength: 250.0,
   springStrength: 1.0,
   gravity: 0.1,
-  damping: 0.6,
+  velocityDecay: 0.6,
   dt: 1.0,
   center: [0, 0],
 };
@@ -54,7 +54,7 @@ export const ALPHA_MIN = 0.001;
  * hundreds of extra steps with almost no force and drift away from the
  * CPU layout.
  */
-export const STOP_ALPHA = 0.001;
+export const STOP_ALPHA = 0.002;
 /** Synchronous pre-simulation ticks before first paint (`graphWorker.ts`). */
 export const WARMUP_STEPS = 15;
 

@@ -1,9 +1,12 @@
 /**
  * Agent tool catalog: specs, semantics, and the registry key.
  *
- * Pure by design — no imports, no runtime access — so the registry, the CLI and
- * the docs check all read one table (see `scripts/agent/README.md`).
+ * Pure data by design — no runtime access — so the registry, the CLI and the
+ * docs check all read one table (see `scripts/agent/README.md`). Groups with
+ * large schemas live in `toolSpecs/` and are composed here.
  */
+
+import { GRAPH_TOOL_SPECS } from "./toolSpecs/graph";
 
 /** Where a tool executes: in the renderer, or in the CLI over CDP (metrics/tracing). */
 export type ToolRuntime = "renderer" | "cdp";
@@ -483,4 +486,5 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     runtime: "cdp",
     mutating: false,
   },
+  ...GRAPH_TOOL_SPECS,
 ];

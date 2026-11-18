@@ -139,8 +139,8 @@ fn default_theta_matches_large_graph_frame_budget_configuration() {
 /// The recorded oracle values below are the pre-`complete` velocities from
 /// Obsidian 1.14.4's graph kernel for the same positions, edges, and slider
 /// defaults. They were recorded with the worker's post-decay alpha
-/// (`0.9772372`) and `damping: 1.0` keeps our post-step velocities comparable
-/// to that pre-`complete` state.
+/// (`0.9772372`) and `velocityDecay: 0.0` keeps our post-step velocities
+/// comparable to that pre-`complete` state.
 fn reference_step(
     degrees: Vec<u32>,
     edges: Vec<(u32, u32)>,
@@ -167,7 +167,7 @@ fn link_impulse_matches_reference_worker() {
         GraphParams {
             repulsion: 0.0,
             gravity: 0.0,
-            damping: 1.0,
+            velocity_decay: 0.0,
             ..GraphParams::default()
         },
     );
@@ -187,7 +187,7 @@ fn link_degree_bias_has_no_stiffness_divisor() {
         GraphParams {
             repulsion: 0.0,
             gravity: 0.0,
-            damping: 1.0,
+            velocity_decay: 0.0,
             ..GraphParams::default()
         },
     );
@@ -207,7 +207,7 @@ fn collision_impulse_is_alpha_scaled() {
         GraphParams {
             repulsion: 0.0,
             gravity: 0.0,
-            damping: 1.0,
+            velocity_decay: 0.0,
             ..GraphParams::default()
         },
     );
@@ -227,7 +227,7 @@ fn centre_shift_moves_positions_not_velocities() {
         GraphParams {
             repulsion: 0.0,
             gravity: 0.1,
-            damping: 1.0,
+            velocity_decay: 0.0,
             ..GraphParams::default()
         },
     );
@@ -244,7 +244,7 @@ fn repulsion_impulse_matches_reference_worker() {
         GraphParams {
             repulsion: 1000.0,
             gravity: 0.0,
-            damping: 1.0,
+            velocity_decay: 0.0,
             ..GraphParams::default()
         },
     );

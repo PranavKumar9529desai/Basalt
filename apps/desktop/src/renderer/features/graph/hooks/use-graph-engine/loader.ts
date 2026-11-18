@@ -1,6 +1,6 @@
 import { CancellationTokenSource, RunOnceScheduler } from "@workspace/utils";
-// Loader: creates the worker, fetches the initial graph snapshot over binary
-// IPC, and subscribes to vault changes. The worker stays a dynamic
+// Loader: chooses the stable engine, fetches the initial graph snapshot over
+// binary IPC, and subscribes to vault changes. The worker stays a dynamic
 // `new Worker(new URL(...))` import so main-thread code never statically
 import { coreBulk } from "@workspace/platform";
 import {
@@ -13,20 +13,23 @@ export interface Loader {
   destroy: () => void;
 }
 
+/** Above this full-graph size the parallel GPU link step diverges; use the CPU reference. */
+const GPU_NODE_LIMIT = 10_000;
+
 /**
- * Create the worker, fetch the initial snapshot, and subscribe to vault
- * changes. The worker stays a dynamic `new Worker(new URL(...))` import so
- * main-thread code never statically bundles it.
+ * Fetch the initial snapshot, choose the stable engine for its size, and
+ * subscribe to vault changes. The worker stays a dynamic
+ * `new Worker(new URL(...))` import so main-thread code never statically
+ * bundles it.
  */
 export function initLoader(ctx: EngineContext): Loader {
   const cts = new CancellationTokenSource();
-  const worker = ctx.simRef.current
-    ? null
-    : new Worker(new URL("../../lib/graphWorker.ts", import.meta.url), {
-        type: "module",
-      });
-  ctx.workerRef.current = worker;
-  if (worker) {
+
+  const startWorker = (): Worker => {
+    const worker = new Worker(new URL("../../lib/graphWorker.ts", import.meta.url), {
+      type: "module",
+    });
+    ctx.workerRef.current = worker;
     worker.onerror = (err) => {
       console.error("[graphWorker error]", err);
       ctx.setError(err.message || "Graph worker error");
@@ -34,25 +37,26 @@ export function initLoader(ctx: EngineContext): Loader {
     };
     worker.onmessage = (e: MessageEvent) => {
       const data = e.data;
-    if ("action" in data) {
-      ctx.setError(data.message);
-      emitGraphError(data.message);
-      return;
-    }
-    const prev = ctx.frameRef.current;
-    // A newer sim frame supersedes the previous one — return its transferred
-    // position buffer to the worker's recycled pool so ticks stop allocating
-    // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
-    if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
-      worker?.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
-        prev.positions.buffer,
-      ]);
-    }
-    ctx.frameRef.current = data;
-    emitGraphFrame(data);
-    ctx.dirtyRef.current = true;
+      if ("action" in data) {
+        ctx.setError(data.message);
+        emitGraphError(data.message);
+        return;
+      }
+      const prev = ctx.frameRef.current;
+      // A newer sim frame supersedes the previous one — return its transferred
+      // position buffer to the worker's recycled pool so ticks stop allocating
+      // a fresh ArrayBuffer per frame (the pool exists but nothing fed it).
+      if (prev && prev.positions && prev.positions.buffer.byteLength > 0) {
+        worker.postMessage({ action: "recycle", buffer: prev.positions.buffer }, [
+          prev.positions.buffer,
+        ]);
+      }
+      ctx.frameRef.current = data;
+      emitGraphFrame(data);
+      ctx.dirtyRef.current = true;
     };
-  }
+    return worker;
+  };
   const loadSnapshot = async () => {
     try {
       const buf = await coreBulk("get_graph");
@@ -65,6 +69,15 @@ export function initLoader(ctx: EngineContext): Loader {
       if (g.node_count === 0) {
         throw new Error("No notes are available to graph");
       }
+      if (g.node_count > GPU_NODE_LIMIT && ctx.simRef.current) {
+        ctx.simRef.current.dispose();
+        ctx.simRef.current = null;
+        ctx.rendererRef.current?.setSimSource(null);
+        console.log(
+          `[Basalt Graph] ${g.node_count} nodes > ${GPU_NODE_LIMIT}: using the CPU reference (parallel GPU links diverge at this scale)`,
+        );
+      }
+      if (!ctx.simRef.current && !ctx.workerRef.current) startWorker();
       const d = snapshotToGraphData(g);
       if (cts.token.isCancellationRequested) return;
       ctx.pathsRef.current = d.paths;
@@ -136,7 +149,8 @@ export function initLoader(ctx: EngineContext): Loader {
       cts.cancel();
       unlistenData?.();
       refreshScheduler.dispose();
-      worker?.terminate();
+      ctx.workerRef.current?.terminate();
+      ctx.workerRef.current = null;
       unlisten?.();
       ctx.simRef.current?.dispose();
       ctx.simRef.current = null;

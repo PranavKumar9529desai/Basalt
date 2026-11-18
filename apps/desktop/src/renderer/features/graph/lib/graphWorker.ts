@@ -105,7 +105,7 @@ function start() {
       [transferBuf],
     );
 
-    if (ex.graph_alpha() > 0.001) {
+    if (ex.graph_alpha() > 0.002) {
       setTimeout(tick, 1000 / 60);
     } else {
       running = false;

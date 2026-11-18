@@ -64,7 +64,7 @@ export function initScene(ctx: EngineContext): Scene | null {
 
   ctx.themeColorsRef.current = readThemeColors();
 
-  // Default to GPU primary; fall back to WASM worker if unsupported or overridden.
+  // Default to GPU primary; fall back to the WASM worker if unsupported or overridden.
   const preferGpu = userOverride !== "wasm";
   const sim = preferGpu ? renderer.createSim() : null;
   ctx.simRef.current = sim;

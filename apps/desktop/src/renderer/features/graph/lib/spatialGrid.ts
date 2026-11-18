@@ -58,6 +58,15 @@ export class SpatialGrid {
     this.minY = minY - pad;
     const w = Math.max(1, maxX - minX + pad * 2);
     const h = Math.max(1, maxY - minY + pad * 2);
+    if (!Number.isFinite(w) || !Number.isFinite(h) || w > 1e7 || h > 1e7) {
+      // A diverged simulation would crash the draw loop on an impossible
+      // grid allocation; disable picking/labels for this frame instead.
+      console.warn("[graph] spatial grid skipped: invalid bounds", { w, h });
+      this.cols = 0;
+      this.rows = 0;
+      this.nodeCount = 0;
+      return;
+    }
 
     this.cols = Math.ceil(w / this.cellSize);
     this.rows = Math.ceil(h / this.cellSize);

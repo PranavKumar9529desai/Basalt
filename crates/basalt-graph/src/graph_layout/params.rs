@@ -10,9 +10,9 @@ pub struct GraphParams {
     pub spring_strength: f32,
     /// `forceCenter` position-shift strength (0.1 at the default slider).
     pub gravity: f32,
-    /// Velocity retained per step (1.0 = frictionless). Lower = faster settle.
-    /// 0.6 is the reference worker's `complete(..., 0.6)` decay.
-    pub damping: f32,
+    /// d3-force `velocityDecay`: the share of velocity removed each step.
+    /// 0.6 is the d3 default; the retained factor is `1 - velocity_decay`.
+    pub velocity_decay: f32,
     /// Barnes-Hut opening criterion: larger = faster but less accurate locally.
     pub theta: f32,
     /// Fixed integration timestep.
@@ -28,7 +28,7 @@ impl Default for GraphParams {
             spring_length: 250.0,
             spring_strength: 1.0,
             gravity: 0.1,
-            damping: 0.6,
+            velocity_decay: 0.6,
             theta: 2.0,
             dt: 1.0,
             center: [0.0, 0.0],
