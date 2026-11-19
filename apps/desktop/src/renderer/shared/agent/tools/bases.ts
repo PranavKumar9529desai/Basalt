@@ -1,3 +1,4 @@
+import { commandService } from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 import type { BaseResult } from "../../../features/bases/types";
 
@@ -14,6 +15,11 @@ export function basesState(args: {
     page: args.page ?? 0,
     pageSize: args.pageSize ?? 50,
   });
+}
+
+/** Execute the registered `bases:create` command exactly as the palette does. */
+export function basesCreate(): { executed: boolean } {
+  return { executed: commandService.execute("bases:create") };
 }
 
 export function basesPatch(args: {

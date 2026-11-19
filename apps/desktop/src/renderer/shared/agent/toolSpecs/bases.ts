@@ -3,6 +3,20 @@ import type { AgentToolSpec } from "../catalog";
 /** Bases probes kept beside the catalog so its schema table stays readable. */
 export const BASES_TOOL_SPECS: readonly AgentToolSpec[] = [
   {
+    name: "bases_create",
+    description:
+      "Execute the registered bases:create command exactly as the command palette does, creating and opening a new .base file in the active vault. Returns {executed}. Do not use it to write into an arbitrary .base path; bases_patch does that.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: {
+      readOnlyHint: false,
+      consequentialHint: true,
+      untrustedContentHint: false,
+      debugging: true,
+    },
+    runtime: "renderer",
+    mutating: true,
+  },
+  {
     name: "bases_state",
     description:
       "Run one page of a .base query through the Rust engine. Returns columns, allProperties, rows, groups, summaries and honest counts. Do not use it to inspect the mounted leaf or toolbar DOM; read the result payload instead.",

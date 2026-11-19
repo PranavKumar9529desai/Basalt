@@ -19,7 +19,7 @@ import {
   tabClose,
 } from "./tools/workspace";
 import { paletteSearch, readNote, search, searchContent } from "./tools/content";
-import { basesPatch, basesState } from "./tools/bases";
+import { basesCreate, basesPatch, basesState } from "./tools/bases";
 import { lensArm, lensState, lensWidgets } from "./tools/lens";
 import {
   editorMove,
@@ -143,6 +143,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   },
   palette_search: (args) =>
     paletteSearch({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+  bases_create: () => basesCreate(),
   bases_state: (args) =>
     basesState({
       path: stringArg(args, "path"),

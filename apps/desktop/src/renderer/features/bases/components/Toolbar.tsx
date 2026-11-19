@@ -8,10 +8,8 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
@@ -105,7 +103,6 @@ export function Toolbar({
             {result?.view ?? "View"}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Views</DropdownMenuLabel>
             {(result?.views ?? []).map((name) => (
               <DropdownMenuItem key={name} onSelect={() => onView(name)}>
                 {name}
@@ -194,14 +191,9 @@ export function Toolbar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {properties.map((id) => (
-                <DropdownMenuCheckboxItem
-                  key={id}
-                  checked={order.includes(id)}
-                  onCheckedChange={() => toggleColumn(id)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  {id}
-                </DropdownMenuCheckboxItem>
+                <DropdownMenuItem key={id} onSelect={() => toggleColumn(id)}>
+                  {order.includes(id) ? "✓ " : ""}{id}
+                </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>

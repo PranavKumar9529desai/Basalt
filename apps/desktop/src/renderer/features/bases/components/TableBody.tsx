@@ -63,7 +63,7 @@ export function TableBody({
               key={item.key}
               type="button"
               variant="ghost"
-              className={`absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] ${selectedIndex === virtualRow.index ? "bg-[var(--sat-accent-fill)]/10" : ""}`}
+              className={`absolute left-0 top-0 grid h-auto w-full justify-start text-left rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] ${selectedIndex === virtualRow.index ? "bg-[var(--sat-accent-fill)]/10" : ""}`}
               style={{ ...style, gridTemplateColumns }}
               onClick={() => onRowClick(item.row)}
             >
