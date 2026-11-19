@@ -333,7 +333,7 @@ pub fn run_base(
             .collect(),
         columns,
         all_properties,
-        base_backlinks: this.backlink_count,
+        base_backlinks: this.backlinks.len() as u32,
         rows,
         summaries,
         groups,
@@ -362,9 +362,7 @@ fn select_view<'a>(
     }
     config
         .views()
-        .iter()
-        .find(|view| view.view_type.eq_ignore_ascii_case("table"))
-        .or_else(|| config.views().first())
+        .first()
         .ok_or_else(|| BaseError::ViewNotFound("default".to_string()))
 }
 

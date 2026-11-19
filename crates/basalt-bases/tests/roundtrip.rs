@@ -60,16 +60,16 @@ fn canonical_fixture_de_canonicalizes_only_note_properties() {
         ]
     );
     let summaries = get(view, "summaries").as_mapping().expect("view summaries");
-    assert!(summaries.contains_key(&Value::String("formula.ppu".into())));
+    assert!(summaries.contains_key(Value::String("formula.ppu".into())));
 
     // Base-level summary keys are written as authored.
     let base_summaries = get(&doc, "summaries").as_mapping().expect("base summaries");
-    assert!(base_summaries.contains_key(&Value::String("customAverage".into())));
+    assert!(base_summaries.contains_key(Value::String("customAverage".into())));
 
     // Namespaced property ids and expression sources survive unchanged.
     let properties = get(&doc, "properties").as_mapping().expect("properties");
-    assert!(properties.contains_key(&Value::String("formula.formatted_price".into())));
-    assert!(properties.contains_key(&Value::String("file.ext".into())));
+    assert!(properties.contains_key(Value::String("formula.formatted_price".into())));
+    assert!(properties.contains_key(Value::String("file.ext".into())));
     assert!(once.contains("price.toFixed(2) + \" dollars\""));
 }
 
@@ -125,8 +125,8 @@ fn undocumented_fixture_preserves_unknown_keys_and_reaches_fixed_point() {
     // `note.status` de-canonicalizes, but the unknown property hint survives.
     let properties = get(&doc, "properties").as_mapping().expect("properties");
     let status = Value::Mapping(properties.clone());
-    assert!(!properties.contains_key(&Value::String("note.status".into())));
-    assert!(properties.contains_key(&Value::String("status".into())));
+    assert!(!properties.contains_key(Value::String("note.status".into())));
+    assert!(properties.contains_key(Value::String("status".into())));
     let status_entry = get(&status, "status");
     assert_eq!(as_str(get(status_entry, "unknownHint")), "keep me");
 }
@@ -142,7 +142,7 @@ fn legacy_display_migrates_into_properties_without_a_display_key() {
     assert!(!doc
         .as_mapping()
         .expect("doc")
-        .contains_key(&Value::String("display".into())));
+        .contains_key(Value::String("display".into())));
     let properties = get(&doc, "properties").as_mapping().expect("properties");
     let status = Value::Mapping(properties.clone());
     assert_eq!(as_str(get(get(&status, "status"), "displayName")), "State");

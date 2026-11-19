@@ -407,3 +407,29 @@ refresh and plugin formula API (code wins).
 - Phase 8: embeds, inline `base` blocks, three-context `this`.
 - Phase 9 remainder: toolbar menus, search, keyboard nav, CSV export, CLI.
 - Phase 10/11: 25k benchmark and the two mandated review loops.
+
+### Next increment (commits `66000456`, `81a03852`)
+- **Phase 9 toolbar:** named View menu, Results/Sort/Group/Filter/Properties
+  menus, a `Find...` row, `N results` counter and a status bar showing
+  backlinks/properties + honest `Showing N of M`. Menu edits are typed patches
+  applied by `patch_base` in Rust; TS never writes YAML.
+- **Column semantics:** displayed columns are now the view's `order` (default
+  `file.name`); all discovered frontmatter keys are reported as
+  `allProperties` for the Properties menu. This removes the accidental
+  "show every property as a column" divergence from Obsidian.
+- **View selection:** the default is the first view in document order, not the
+  first *table* view.
+- **List renderer:** virtualized, single column of linked note titles with a
+  `file name` header, matching the installed app's list view.
+- **Writes:** `+ New` derives frontmatter and folder from flattened filters
+  (`create_base_item`), with a mismatch notice when the new note does not
+  satisfy the view.
+- **Refresh:** AppEventBridge bumps a Bases revision on vault batches;
+  `useBaseTable` debounces a re-query. No feature-local host listener.
+- **Input:** arrow-key row selection, Enter to open, Escape to clear, plus a
+  table context menu.
+- **Probes:** `bases_state` / `bases_patch` agent tools, catalog + README + skill
+  updated together.
+- All gates green: `bun run lint`, `tsc --noEmit`, `bun run lint:rust`,
+  `cargo test -p basalt-bases` (48+4), `cargo test -p basalt-napi bases` (6),
+  `bun run test` (342 files / 2882 tests), `bun run build:debug:quick`.

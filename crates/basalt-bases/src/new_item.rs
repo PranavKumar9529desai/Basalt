@@ -124,11 +124,9 @@ fn collect_comparison(left: &Expr, op: CompareOp, right: &Expr, plan: &mut NewIt
         return;
     };
     if path.0.first().is_some_and(|first| first == "file" || first == "formula") {
-        if path.0.get(1).is_some_and(|part| part == "folder") {
-            if matches!(op, CompareOp::Eq) {
-                if let Some(TypedValue::Text { value }) = literal(right) {
-                    plan.folder = Some(value);
-                }
+        if path.0.get(1).is_some_and(|part| part == "folder") && matches!(op, CompareOp::Eq) {
+            if let Some(TypedValue::Text { value }) = literal(right) {
+                plan.folder = Some(value);
             }
         }
         return;
