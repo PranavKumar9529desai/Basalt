@@ -64,6 +64,19 @@ pub enum SuggestKind {
     // its own mode, not a wider filter.
 }
 
+/// Which string `Suggestion::indices` are byte offsets into.
+///
+/// Structural matches for a query containing a path separator score the full
+/// vault-relative path; every other query scores the display title. The
+/// renderer needs the basis to highlight the right string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "../../../packages/platform/src/generated/types/")]
+pub enum SuggestIndicesBasis {
+    Title,
+    Path,
+}
+
 /// One candidate, as supplied by the vault graph.
 #[derive(Debug, Clone)]
 pub struct SuggestEntry {
@@ -119,8 +132,10 @@ pub struct Suggestion {
     pub ambiguous: bool,
     pub kind: SuggestKind,
     pub score: u32,
-    /// Byte offsets of the match inside `title`, for highlighting.
+    /// Byte offsets of the match inside `indices_basis`, for highlighting.
     pub indices: Vec<u32>,
+    /// The string `indices` are byte offsets into.
+    pub indices_basis: SuggestIndicesBasis,
 }
 
 struct IndexedEntry {
@@ -188,6 +203,9 @@ impl SuggestIndex {
         }
         let trimmed = query.trim();
         let query_lower = trimmed.to_lowercase();
+        // Mirrors `score_structural_match`: a separator in the query switches
+        // the match target (and therefore the indices) from title to path.
+        let path_query = trimmed.contains('/') || trimmed.contains('\\');
 
         let mut scored: Vec<(bool, u32, Vec<u32>, &IndexedEntry)> = Vec::new();
         let mut fuzzy: Vec<(u32, Vec<u32>, usize)> = Vec::new();
@@ -301,6 +319,11 @@ impl SuggestIndex {
                     kind: indexed.entry.kind,
                     score,
                     indices,
+                    indices_basis: if path_query {
+                        SuggestIndicesBasis::Path
+                    } else {
+                        SuggestIndicesBasis::Title
+                    },
                 }
             })
             .collect()
@@ -334,6 +357,25 @@ mod tests {
 
     fn titles(suggestions: &[Suggestion]) -> Vec<&str> {
         suggestions.iter().map(|s| s.title.as_str()).collect()
+    }
+
+    #[test]
+    fn indices_basis_follows_query_shape() {
+        let by_title = notes().suggest("map", SuggestMode::OpenFile, 10);
+        assert!(!by_title.is_empty());
+        assert!(
+            by_title
+                .iter()
+                .all(|s| s.indices_basis == SuggestIndicesBasis::Title)
+        );
+
+        let by_path = notes().suggest("dsa/", SuggestMode::OpenFile, 10);
+        assert!(!by_path.is_empty());
+        assert!(
+            by_path
+                .iter()
+                .all(|s| s.indices_basis == SuggestIndicesBasis::Path)
+        );
     }
 
     #[test]

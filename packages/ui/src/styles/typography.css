@@ -53,3 +53,12 @@
   font-size: var(--sat-type-display);
   letter-spacing: var(--sat-type-display-tracking);
 }
+
+/**
+ * Shared emphasis for fuzzy-matched runs. Bold in the container's color, so
+ * one edit here restyles every HighlightedText consumer.
+ */
+.sat-match {
+  color: inherit;
+  font-weight: 700;
+}

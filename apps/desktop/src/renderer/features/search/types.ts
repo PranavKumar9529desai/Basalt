@@ -59,8 +59,12 @@ export interface FileResult {
   path: string;
   title: string;
   score: number;
-  /** Optimal match positions as UTF-8 byte offsets into `title`. */
+  /** Optimal match positions as UTF-8 byte offsets into `indicesBasis`. */
   indices: number[];
+  /** Parent folder from the suggester, empty at the vault root. */
+  folder?: string;
+  /** Which string `indices` point into. */
+  indicesBasis?: "title" | "path";
 }
 
 /** How a quick-switcher confirmation opens: current leaf, tab, or split. */

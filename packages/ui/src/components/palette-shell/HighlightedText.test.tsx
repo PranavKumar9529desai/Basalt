@@ -22,6 +22,15 @@ describe("HighlightedText", () => {
     expect(hits[0].textContent).toBe("note");
   });
 
+  it("uses the shared match-emphasis class for hit runs", () => {
+    const { container } = render(
+      <HighlightedText text="Daily note" query="note" />,
+    );
+    expect(
+      container.querySelector("span span")?.classList.contains("sat-match"),
+    ).toBe(true);
+  });
+
   it("highlights non-contiguous fuzzy matches per run", () => {
     const { container } = render(
       <HighlightedText text="quick-switcher.tsx" query="qsw" />,

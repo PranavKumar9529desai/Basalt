@@ -73,6 +73,8 @@ export const searchFiles = async (
     title: s.title,
     score: s.score,
     indices: s.indices,
+    folder: s.folder,
+    indicesBasis: s.indicesBasis,
   }));
 };
 

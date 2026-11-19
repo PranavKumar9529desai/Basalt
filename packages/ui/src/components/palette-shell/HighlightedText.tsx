@@ -3,8 +3,8 @@ import { useMemo, type ReactNode } from "react";
 /**
  * Emphasizes the fuzzy-matched characters of `query` inside `text`.
  *
- * Matched runs are bold by default; callers can pass `markClassName` to add a
- * color without changing every other palette.
+ * Matched runs carry the shared `.sat-match` role, so one CSS edit restyles
+ * every consumer. `markClassName` adds a per-caller override.
  *
  * By default matching is a greedy left-to-right subsequence, case-insensitive.
  * A contiguous substring match renders the identical single span a plain
@@ -99,7 +99,7 @@ export function HighlightedText({
       parts.push(
         <span
           key={parts.length}
-          className={["font-bold", markClassName].filter(Boolean).join(" ")}
+          className={["sat-match", markClassName].filter(Boolean).join(" ")}
         >
           {run}
         </span>,

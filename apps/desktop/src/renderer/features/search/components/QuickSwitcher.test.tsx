@@ -66,7 +66,7 @@ describe("QuickSwitcher create row", () => {
     expect(screen.getByText("Could not create note")).toBeInTheDocument();
     expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
   });
-  it("the × close button dismisses the switcher", () => {
+  it("the × button dismisses the switcher when the query is empty", () => {
     vi.mocked(invoke).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
@@ -77,6 +77,21 @@ describe("QuickSwitcher create row", () => {
       fireEvent.click(close);
     });
     expect(useSearchStore.getState().isSwitcherOpen).toBe(false);
+  });
+
+  it("the × button clears the query before dismissing", () => {
+    vi.mocked(invoke).mockResolvedValue([]);
+    act(() => {
+      useSearchStore.getState().openSwitcher();
+      useSearchStore.getState().setSwitcherQuery("beta");
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    act(() => {
+      fireEvent.click(clear);
+    });
+    expect(useSearchStore.getState().switcherQuery).toBe("");
+    expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
   });
 
   it("highlights result rows with the nucleo-provided indices", async () => {
@@ -100,7 +115,10 @@ describe("QuickSwitcher create row", () => {
         });
         vi.advanceTimersByTime(200);
       });
-      expect(screen.getByText("borrow")).toBeInTheDocument();
+      const hit = screen.getByText("borrow");
+      expect(hit).toBeInTheDocument();
+      expect(hit.classList.contains("sat-match")).toBe(true);
+      expect(hit.className).not.toContain("sat-accent-primary");
     } finally {
       vi.useRealTimers();
     }
@@ -151,11 +169,35 @@ describe("QuickSwitcher create row", () => {
     );
     const buttons = screen.getAllByRole("option");
     expect(buttons[0]).toHaveTextContent("beta");
-    expect(screen.getByText("Recent")).toBeInTheDocument();
-    expect(screen.getByText("All files")).toBeInTheDocument();
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
+    expect(screen.queryByText("All files")).not.toBeInTheDocument();
   });
 
-  it("renders Vault root for root notes and only relative directory for nested notes", () => {
+  it("renders a path query as one left-to-right path string with no section labels", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        {
+          path: "Fleeting/Maths/chapter 6.md",
+          title: "chapter 6",
+          score: 100,
+          indices: [9, 10, 11, 12, 13],
+          folder: "Fleeting/Maths",
+          indicesBasis: "path",
+        },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    expect(screen.getByRole("option")).toHaveTextContent(
+      "Fleeting/Maths/chapter 6",
+    );
+    expect(screen.queryByText("Recent")).not.toBeInTheDocument();
+    expect(screen.queryByText("All files")).not.toBeInTheDocument();
+  });
+
+  it("omits the path for root notes and shows only the relative directory for nested notes", () => {
     useSearchStore.setState({
       isSwitcherOpen: true,
       switcherQuery: "",
@@ -181,7 +223,7 @@ describe("QuickSwitcher create row", () => {
         onCreate={vi.fn()}
       />,
     );
-    expect(screen.getByText("Vault root")).toBeInTheDocument();
-    expect(screen.getByText("projects")).toBeInTheDocument();
+    expect(screen.queryByText("Vault root")).not.toBeInTheDocument();
+    expect(screen.getByText("projects/")).toBeInTheDocument();
   });
 });

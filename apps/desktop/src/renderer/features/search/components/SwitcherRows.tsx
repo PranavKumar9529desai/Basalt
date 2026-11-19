@@ -1,12 +1,11 @@
-import { IconFilePlus } from "@tabler/icons-react";
 import { memo } from "react";
 
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
-import { segmentsOf, stemOf } from "@workspace/ui";
-import { leafModeOrDefault } from "@workspace/utils";
+import { stemOf } from "@workspace/ui";
+import { dirname, leafModeOrDefault } from "@workspace/utils";
 import type { FileResult, QuickSwitcherOpenOptions } from "../types";
-import { getDocumentBadge, LeafIcon } from "./LeafIcon";
+import { getDocumentBadge } from "./LeafIcon";
 
 export interface ResultRowProps {
   result: FileResult;
@@ -14,7 +13,6 @@ export interface ResultRowProps {
   onSelect: (path: string, options?: QuickSwitcherOpenOptions) => void;
   optionId: string;
   query: string;
-  leafKind?: string | null;
 }
 
 export const ResultRow = memo(function ResultRow({
@@ -23,13 +21,14 @@ export const ResultRow = memo(function ResultRow({
   onSelect,
   optionId,
   query,
-  leafKind,
 }: ResultRowProps) {
-  const parts = segmentsOf(result.path);
-  parts.pop();
-  const dir = parts.join("/");
+  const folder = result.folder ?? dirname(result.path);
   const badge = getDocumentBadge(result.path);
   const displayName = stemOf(result.path);
+  // A path query scores the full path, so its indices are path-relative;
+  // every other query scores the filename stem.
+  const onPathBasis = result.indicesBasis === "path";
+  const relativePath = folder ? `${folder}/${displayName}` : displayName;
 
   return (
     <Button
@@ -41,48 +40,41 @@ export const ResultRow = memo(function ResultRow({
       variant="ghost"
       tabIndex={-1}
       className={[
-        "suggestion-item group my-0.5 h-[42px] w-full justify-start items-center gap-2.5 rounded-lg border px-3 transition-colors",
+        "suggestion-item flex min-h-[42px] w-full flex-col items-stretch justify-center rounded-lg border-0 px-3 py-2 text-left whitespace-normal transition-colors",
         isSelected
-          ? "is-selected border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-          : "border-transparent hover:bg-[var(--sat-surface-2)]",
+          ? "is-selected bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+          : "hover:bg-[var(--sat-surface-2)]",
       ].join(" ")}
       onClick={(e) => {
         onSelect(result.path, { mode: leafModeOrDefault(e.nativeEvent) });
       }}
     >
-      <LeafIcon
-        path={result.path}
-        leafKind={leafKind}
-        className={[
-          "size-4 shrink-0 transition-colors",
-          isSelected
-            ? "text-[var(--sat-accent-primary)]"
-            : "text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)]",
-        ].join(" ")}
-      />
-      <span className="suggestion-title min-w-0 flex-1 truncate text-left sat-type-body font-medium text-[var(--sat-text-primary)]">
-        <HighlightedText
-          text={displayName}
-          query={query}
-          indices={
-            result.indices && result.indices.length > 0
-              ? result.indices
-              : undefined
-          }
-          markClassName={
-            isSelected ? "text-[var(--sat-accent-primary)]" : undefined
-          }
-        />
-      </span>
-      <span className="flex min-w-0 max-w-[46%] shrink-0 items-center justify-end gap-1.5 pl-3">
+      <span className="min-w-0 break-words sat-type-body">
+        {onPathBasis ? (
+          <HighlightedText
+            text={relativePath}
+            query={query}
+            indices={result.indices}
+          />
+        ) : (
+          <>
+            {folder && (
+              <span className="text-[var(--sat-text-muted)]">{folder}/</span>
+            )}
+            <span className="font-medium text-[var(--sat-text-primary)]">
+              <HighlightedText
+                text={displayName}
+                query={query}
+                indices={result.indices}
+              />
+            </span>
+          </>
+        )}
         {badge && (
-          <span className="shrink-0 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 sat-type-micro font-medium leading-none text-[var(--sat-text-muted)]">
+          <span className="ml-1.5 inline-block shrink-0 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 align-baseline sat-type-micro font-medium leading-none text-[var(--sat-text-muted)]">
             {badge}
           </span>
         )}
-        <span className="min-w-0 truncate sat-type-label text-[var(--sat-text-faint)]">
-          {dir || "Vault root"}
-        </span>
       </span>
     </Button>
   );
@@ -116,24 +108,18 @@ export const CreateNoteRow = memo(function CreateNoteRow({
       tabIndex={-1}
       disabled={disabled}
       className={[
-        "my-0.5 h-[42px] w-full justify-start gap-2.5 rounded-lg border px-3",
+        "my-0.5 h-[42px] w-full justify-start gap-2.5 rounded-lg border-0 px-3",
         isSelected
-          ? "border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-          : "border-transparent hover:bg-[var(--sat-surface-2)]",
+          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+          : "hover:bg-[var(--sat-surface-2)]",
       ].join(" ")}
       onClick={onClick}
     >
-      <IconFilePlus
-        size={16}
-        stroke={1.5}
-        className="shrink-0 text-[var(--sat-accent-primary)]"
-      />
       <span className="min-w-0 flex-1 truncate text-left sat-type-body font-medium">
         Create new note:{" "}
         <HighlightedText
           text={query}
           query={query}
-          markClassName="text-[var(--sat-accent-primary)]"
         />
       </span>
       {isSelected && (

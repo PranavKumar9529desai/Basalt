@@ -1,5 +1,4 @@
 import {
-  PaletteCloseButton,
   PaletteShell,
   PaletteShellFooter,
   PaletteShellHeader,
@@ -7,7 +6,6 @@ import {
 import {
   IconArrowDown,
   IconArrowUp,
-  IconSearch,
 } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -21,7 +19,7 @@ import {
 
 import { label } from "@workspace/ui";
 import { isMacUserAgent, leafModeOrDefault } from "@workspace/utils";
-import { buildSwitcherRows, flatIndexForFile } from "../lib/switcherRows";
+import { buildSwitcherRows } from "../lib/switcherRows";
 import { useSearchStore } from "../store";
 import type { FileResult, QuickSwitcherOpenOptions } from "../types";
 import { CreateNoteRow, ResultRow } from "./SwitcherRows";
@@ -31,8 +29,6 @@ export interface QuickSwitcherProps {
   onOpen: (path: string, options?: QuickSwitcherOpenOptions) => void;
   /** Called when the user confirms the "Create new note: <query>" row. */
   onCreate?: (name: string) => boolean | Promise<boolean>;
-  /** Optional lookup map for cached leafKind per path. */
-  leafKindMap?: Record<string, string | null | undefined>;
   /** Optional recent paths (MRU) to prioritize on empty query. */
   recentPaths?: string[];
   /** Optional lazy getter for recent paths, invoked once on switcher open. */
@@ -42,7 +38,6 @@ export interface QuickSwitcherProps {
 export function QuickSwitcher({
   onOpen,
   onCreate,
-  leafKindMap,
   recentPaths,
   getRecentPaths,
 }: QuickSwitcherProps) {
@@ -121,24 +116,26 @@ export function QuickSwitcher({
   }, [switcherQuery, loadedRecentPaths, switcherResults]);
 
   const switcherRows = useMemo(
-    () => buildSwitcherRows(displayResults, loadedRecentPaths, switcherQuery),
-    [displayResults, loadedRecentPaths, switcherQuery],
+    () => buildSwitcherRows(displayResults),
+    [displayResults],
   );
 
   const rowVirtualizer = useVirtualizer({
     count: switcherRows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: (index) =>
-      switcherRows[index]?.kind === "group" ? 28 : 46,
+    // Rows wrap long paths onto a second line, so measure the real height.
+    estimateSize: () => 46,
+    measureElement: (element) =>
+      Math.max(46, element.getBoundingClientRect().height),
     overscan: 8,
     paddingStart: 4,
     paddingEnd: 4,
     initialRect: { width: 680, height: 360 },
   });
 
-  const selectedFlatIndex =
+  const selectedRowIndex =
     switcherSelectedIndex < displayResults.length
-      ? flatIndexForFile(switcherRows, switcherSelectedIndex)
+      ? switcherSelectedIndex
       : undefined;
 
   // Focus input when modal opens.
@@ -151,10 +148,10 @@ export function QuickSwitcher({
 
   // Keep the selected row visible without stealing focus from the input.
   useEffect(() => {
-    if (selectedFlatIndex !== undefined) {
-      rowVirtualizer.scrollToIndex(selectedFlatIndex, { align: "auto" });
+    if (selectedRowIndex !== undefined) {
+      rowVirtualizer.scrollToIndex(selectedRowIndex, { align: "auto" });
     }
-  }, [selectedFlatIndex, rowVirtualizer]);
+  }, [selectedRowIndex, rowVirtualizer]);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -164,6 +161,12 @@ export function QuickSwitcher({
     },
     [setSwitcherQuery, runSwitcher],
   );
+
+  const handleClear = useCallback(() => {
+    setSwitcherQuery("");
+    void runSwitcher("");
+    inputRef.current?.focus();
+  }, [setSwitcherQuery, runSwitcher]);
 
   const handleCreate = useCallback(async () => {
     if (isCreating) return;
@@ -239,15 +242,14 @@ export function QuickSwitcher({
       maxWidth="sm:max-w-[720px]"
     >
       <PaletteShellHeader
-        showBorder={false}
         inputRef={inputRef}
         value={switcherQuery}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         placeholder="Open file…"
         isLoading={isSwitcherLoading}
-        leadingIcon={<IconSearch size={16} stroke={1.75} />}
-        rightAccessory={<PaletteCloseButton onClick={closeSwitcher} />}
+        onClear={handleClear}
+        onClose={closeSwitcher}
         inputProps={{
           // The palette input owns focus while the virtualized list owns the selection.
           role: "combobox",
@@ -299,6 +301,8 @@ export function QuickSwitcher({
               return (
                 <div
                   key={row.key}
+                  ref={rowVirtualizer.measureElement}
+                  data-index={vItem.index}
                   style={{
                     position: "absolute",
                     top: 0,
@@ -306,24 +310,15 @@ export function QuickSwitcher({
                     width: "100%",
                     transform: `translateY(${vItem.start}px)`,
                   }}
+                  className="pb-1"
                 >
-                  {row.kind === "group" ? (
-                    <div
-                      role="presentation"
-                      className="flex h-7 items-center px-3 sat-type-label font-medium text-[var(--sat-text-muted)]"
-                    >
-                      {row.label}
-                    </div>
-                  ) : (
-                    <ResultRow
-                      result={row.result}
-                      isSelected={row.fileIndex === switcherSelectedIndex}
-                      optionId={`quick-switcher-${row.fileIndex}`}
-                      query={deferredQuery}
-                      leafKind={leafKindMap?.[row.result.path]}
-                      onSelect={handleSelectRow}
-                    />
-                  )}
+                  <ResultRow
+                    result={row.result}
+                    isSelected={row.fileIndex === switcherSelectedIndex}
+                    optionId={`quick-switcher-${row.fileIndex}`}
+                    query={deferredQuery}
+                    onSelect={handleSelectRow}
+                  />
                 </div>
               );
             })}
