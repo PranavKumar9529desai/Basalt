@@ -140,6 +140,7 @@ fn task_row(
             page.links.clone()
         },
         frontmatter,
+        ..page.clone()
     }
 }
 

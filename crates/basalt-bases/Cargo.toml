@@ -1,0 +1,14 @@
+[package]
+name = "basalt-bases"
+version = "0.1.0"
+edition = "2021"
+description = "Obsidian Bases (.base) config, filter lowering, and table query engine"
+
+[dependencies]
+basalt-parser = { path = "../basalt-parser" }
+basalt-tables = { path = "../basalt-tables" }
+basalt-types = { path = "../basalt-types" }
+basalt-vault = { path = "../basalt-vault" }
+serde = { version = "1", features = ["derive"] }
+serde_yaml_ng = "0.9"
+thiserror = "2"

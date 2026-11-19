@@ -151,6 +151,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "basalt-bases"
+version = "0.1.0"
+dependencies = [
+ "basalt-parser",
+ "basalt-tables",
+ "basalt-types",
+ "basalt-vault",
+ "serde",
+ "serde_yaml_ng",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "basalt-calendar"
 version = "0.1.0"
 dependencies = [
@@ -220,6 +233,7 @@ dependencies = [
 name = "basalt-napi"
 version = "0.1.0"
 dependencies = [
+ "basalt-bases",
  "basalt-calendar",
  "basalt-canvas",
  "basalt-drawing",

@@ -14,22 +14,30 @@ pub struct PageRowError {
     pub source: FrontmatterDecodeError,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct PageRow {
     pub path: String,
     pub tags: Vec<String>,
     pub links: Vec<String>,
     pub frontmatter: Vec<DecodedFrontmatterProperty>,
+    /// File size in bytes when known (assets carry it in the asset index).
+    pub size: Option<u64>,
+    /// Modification / creation times, seconds since the Unix epoch.
+    pub mtime: Option<u64>,
+    pub ctime: Option<u64>,
+    /// Incoming links resolved by the vault graph.
+    pub backlink_count: u32,
 }
 
 impl PageRow {
+    /// Obsidian's `file.name`: the basename with its final extension removed.
     #[inline]
     pub fn name(&self) -> &str {
-        self.path
-            .rsplit('/')
-            .next()
-            .unwrap_or(&self.path)
-            .trim_end_matches(".md")
+        let base = self.path.rsplit('/').next().unwrap_or(&self.path);
+        match base.rfind('.') {
+            Some(dot) if dot > 0 => &base[..dot],
+            _ => base,
+        }
     }
 
     #[inline]
@@ -190,6 +198,69 @@ pub(crate) fn build_page_row(
             Vec::new()
         },
         frontmatter,
+        ..PageRow::default()
+    })
+}
+
+/// Build a complete row for every vault file, with no projection.
+///
+/// Bases rows need the whole `file.*` surface, so this decodes every
+/// frontmatter key and fills the stat fields the DQL fast path leaves out.
+/// `meta` is `None` for assets (which have no parsed markdown metadata) and
+/// `id` is `None` when the row is not a graph note.
+pub fn build_page_row_full(
+    vault: &Vault,
+    path: &str,
+    meta: Option<&basalt_types::FileMetadata>,
+    id: Option<basalt_graph::NodeId>,
+) -> Result<PageRow, PageRowError> {
+    let mut frontmatter = Vec::new();
+    let mut tags = Vec::new();
+    let mut links = Vec::new();
+    if let Some(meta) = meta {
+        if let Some(blob) = &meta.frontmatter {
+            if !blob.as_slice().is_empty() {
+                frontmatter = basalt_types::decode_frontmatter_properties_projected(
+                    blob.as_slice(),
+                    vault.frontmatter_pool(),
+                    None,
+                )
+                .map_err(|source| PageRowError {
+                    path: path.to_string(),
+                    source,
+                })?;
+            }
+        }
+        if !meta.inline_fields.is_empty() {
+            merge_inline_fields(
+                &mut frontmatter,
+                &meta.inline_fields,
+                None,
+                vault.frontmatter_pool(),
+            );
+        }
+        tags = basalt_types::to_string_vec(&meta.tags);
+        links = basalt_types::to_string_vec(&meta.links);
+    }
+
+    let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
+    let asset = vault.asset_index.get(path);
+    let backlink_count = match id {
+        Some(id) => vault.note_backlinks(id),
+        None => asset
+            .map(|info| (info.linked_by.len() + info.embeds_by.len()) as u32)
+            .unwrap_or(0),
+    };
+
+    Ok(PageRow {
+        path: path.to_string(),
+        tags,
+        links,
+        frontmatter,
+        size: asset.map(|info| info.size_bytes),
+        mtime,
+        ctime,
+        backlink_count,
     })
 }
 

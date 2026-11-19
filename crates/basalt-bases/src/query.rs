@@ -1,0 +1,379 @@
+//! Table query: build full vault rows, filter, sort, page, and project.
+//!
+//! Rust does all the work; the renderer receives exactly one page plus honest
+//! counts. Every value/comparison/function comes from `basalt-tables` — this
+//! module only orchestrates.
+
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashSet};
+
+use basalt_parser::query::Expr;
+use basalt_tables::{build_page_row_full, eval_expr, eval_to_typed, eval_to_value, EvalCtx, PageRow, Value};
+use basalt_types::TypedValue;
+use basalt_vault::Vault;
+use serde::Serialize;
+
+use crate::columns::{infer_columns, BaseColumn, ColumnKind};
+use crate::config::{BaseConfig, SortDirection};
+use crate::filter::{lower_expression, lower_filter, FilterError};
+
+/// Rows requested per page when the caller passes no explicit size.
+pub const DEFAULT_PAGE_LIMIT: usize = 100;
+/// Hard ceiling on a single page, regardless of the caller's request.
+pub const MAX_PAGE_LIMIT: usize = 500;
+
+#[derive(Debug, thiserror::Error)]
+pub enum BaseError {
+    #[error(transparent)]
+    Config(#[from] crate::config::BaseConfigError),
+    #[error(transparent)]
+    Filter(#[from] FilterError),
+    #[error("view not found: {0}")]
+    ViewNotFound(String),
+    #[error("view `{0}` has type `{1}`; only `table` views are supported")]
+    UnsupportedViewType(String, String),
+}
+
+/// One row of a Base table. Cells are keyed by [`BaseColumn::id`].
+#[derive(Debug, Clone, Serialize)]
+pub struct BaseRow {
+    pub path: String,
+    pub cells: BTreeMap<String, TypedValue>,
+}
+
+/// A per-row failure. One malformed row never aborts the query.
+#[derive(Debug, Clone, Serialize)]
+pub struct BaseRowError {
+    pub path: String,
+    pub message: String,
+}
+
+/// One page of a Base query.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseResult {
+    pub view: String,
+    pub columns: Vec<BaseColumn>,
+    pub rows: Vec<BaseRow>,
+    pub errors: Vec<BaseRowError>,
+    /// Rows passing filters before `limit` is applied.
+    pub total: usize,
+    /// Rows available after `limit`.
+    pub available: usize,
+    /// Rows on this page.
+    pub shown: usize,
+    pub page: usize,
+    pub page_size: usize,
+    pub has_more: bool,
+    pub truncated: bool,
+}
+
+/// Run a Base query and return a single page.
+///
+/// `base_path` is the `.base` file's vault-relative path; it is the document
+/// `this` resolves to in filters and formulas. `page` is zero-based.
+pub fn run_base(
+    vault: &Vault,
+    source: &str,
+    view_name: Option<&str>,
+    base_path: Option<&str>,
+    page: usize,
+    page_size: usize,
+) -> Result<BaseResult, BaseError> {
+    let config = BaseConfig::parse(source)?;
+    let view = select_view(&config, view_name)?;
+    if !view.view_type.eq_ignore_ascii_case("table") {
+        return Err(BaseError::UnsupportedViewType(
+            view.name.clone(),
+            view.view_type.clone(),
+        ));
+    }
+
+    let page_size = if page_size == 0 {
+        DEFAULT_PAGE_LIMIT
+    } else {
+        page_size.min(MAX_PAGE_LIMIT)
+    };
+
+    // Obsidian merges global and per-view filters with AND.
+    let filter = match (config.global_filters(), view.filters.as_ref()) {
+        (Some(global), Some(local)) => Some(Expr::And(
+            Box::new(lower_filter(global)?),
+            Box::new(lower_filter(local)?),
+        )),
+        (Some(global), None) => Some(lower_filter(global)?),
+        (None, Some(local)) => Some(lower_filter(local)?),
+        (None, None) => None,
+    };
+
+    // A view with no explicit sort uses the documented `file.name ASC`.
+    let sort: Vec<(Expr, bool)> = if view.sort.is_empty() {
+        vec![(lower_expression("file.name")?, true)]
+    } else {
+        view.sort
+            .iter()
+            .map(|entry| {
+                let asc = matches!(entry.direction, SortDirection::Asc);
+                Ok((lower_expression(&entry.property)?, asc))
+            })
+            .collect::<Result<_, BaseError>>()?
+    };
+
+    let this = this_row(vault, base_path);
+    let mut errors = Vec::new();
+    let mut candidates = Vec::new();
+
+    let mut note_paths = HashSet::new();
+    for (id, path, meta) in vault.notes() {
+        note_paths.insert(path.to_string());
+        match build_page_row_full(vault, path, Some(meta), Some(id)) {
+            Ok(row) => candidates.push(row),
+            Err(error) => errors.push(BaseRowError {
+                path: path.to_string(),
+                message: error.to_string(),
+            }),
+        }
+    }
+    for asset in vault.asset_index.iter() {
+        if note_paths.contains(&asset.path) {
+            continue;
+        }
+        match build_page_row_full(vault, &asset.path, None, None) {
+            Ok(row) => candidates.push(row),
+            Err(error) => errors.push(BaseRowError {
+                path: asset.path.clone(),
+                message: error.to_string(),
+            }),
+        }
+    }
+
+    let mut matched: Vec<(Vec<Value>, PageRow)> = Vec::new();
+    for row in candidates {
+        let ctx = EvalCtx::PageWithThis { page: &row, this: &this };
+        if filter.as_ref().is_some_and(|expr| !eval_expr(expr, &ctx)) {
+            continue;
+        }
+        let keys = sort.iter().map(|(expr, _)| eval_to_value(expr, &ctx)).collect();
+        matched.push((keys, row));
+    }
+
+    matched.sort_by(|(left_keys, left_row), (right_keys, right_row)| {
+        for (index, (_, asc)) in sort.iter().enumerate() {
+            let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
+            if ordering != Ordering::Equal {
+                return ordering;
+            }
+        }
+        // Deterministic tie-break when two files share a name/value.
+        left_row.path.cmp(&right_row.path)
+    });
+
+    let total = matched.len();
+    let limit = view.limit;
+    let available = if limit > 0 { total.min(limit) } else { total };
+    let truncated = limit > 0 && total > limit;
+    let start = page.saturating_mul(page_size);
+    let end = start.saturating_add(page_size).min(available);
+    let has_more = end < available;
+
+    let mut columns = infer_columns(&config, view.order.as_ref(), matched.iter().map(|(_, r)| r));
+    infer_kinds(&mut columns, &matched, &this);
+
+    let mut rows = Vec::with_capacity(end.saturating_sub(start));
+    if start < end {
+        for (_, row) in &matched[start..end] {
+            let ctx = EvalCtx::PageWithThis { page: row, this: &this };
+            let mut cells = BTreeMap::new();
+            for column in &columns {
+                cells.insert(column.id.clone(), eval_to_typed(&column.expr(), &ctx));
+            }
+            rows.push(BaseRow {
+                path: row.path.clone(),
+                cells,
+            });
+        }
+    }
+
+    let shown = rows.len();
+    Ok(BaseResult {
+        view: view.name.clone(),
+        columns,
+        rows,
+        errors,
+        total,
+        available,
+        shown,
+        page,
+        page_size,
+        has_more,
+        truncated,
+    })
+}
+
+/// Pick the requested view, else the first table view, else the first view.
+fn select_view<'a>(
+    config: &'a BaseConfig,
+    requested: Option<&str>,
+) -> Result<&'a crate::config::BaseViewConfig, BaseError> {
+    if let Some(name) = requested {
+        return config
+            .views()
+            .iter()
+            .find(|view| view.name == name)
+            .ok_or_else(|| BaseError::ViewNotFound(name.to_string()));
+    }
+    config
+        .views()
+        .iter()
+        .find(|view| view.view_type.eq_ignore_ascii_case("table"))
+        .or_else(|| config.views().first())
+        .ok_or_else(|| BaseError::ViewNotFound("default".to_string()))
+}
+
+/// Resolve `this`: the `.base` file itself when standalone. Falls back to a
+/// path-only row so filters referencing `this.file.path` still work for files
+/// that have not been indexed yet.
+fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
+    let Some(path) = base_path else {
+        return PageRow::default();
+    };
+    for (id, note_path, meta) in vault.notes() {
+        if note_path == path {
+            return build_page_row_full(vault, note_path, Some(meta), Some(id))
+                .unwrap_or(PageRow { path: path.to_string(), ..PageRow::default() });
+        }
+    }
+    build_page_row_full(vault, path, None, None)
+        .unwrap_or(PageRow { path: path.to_string(), ..PageRow::default() })
+}
+
+/// Fill column kinds from a sample of matched rows. Stops as soon as every
+/// column has a concrete type, so a large vault does not evaluate every cell.
+fn infer_kinds(columns: &mut [BaseColumn], matched: &[(Vec<Value>, PageRow)], this: &PageRow) {
+    let mut resolved: Vec<bool> = columns.iter().map(|c| c.kind != ColumnKind::Other).collect();
+    if resolved.iter().all(|done| *done) {
+        return;
+    }
+    let exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
+    'rows: for (_, row) in matched.iter().take(500) {
+        let ctx = EvalCtx::PageWithThis { page: row, this };
+        for index in 0..columns.len() {
+            if resolved[index] {
+                continue;
+            }
+            let value = eval_to_typed(&exprs[index], &ctx);
+            if !matches!(value, TypedValue::Null) {
+                columns[index].kind = ColumnKind::of(&value);
+                resolved[index] = true;
+            }
+        }
+        if resolved.iter().all(|done| *done) {
+            break 'rows;
+        }
+    }
+}
+
+/// Empty values always sort last, regardless of direction (Obsidian parity).
+fn compare_values(left: &Value, right: &Value, asc: bool) -> Ordering {
+    let empty = |value: &Value| match value {
+        Value::Null => true,
+        Value::Text(text) => text.is_empty(),
+        Value::List(items) => items.is_empty(),
+        _ => false,
+    };
+    match (empty(left), empty(right)) {
+        (true, true) => Ordering::Equal,
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        (false, false) => {
+            let ordering = left.compare(right);
+            if asc { ordering } else { ordering.reverse() }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use basalt_types::asset::{AssetInfo, FileType};
+
+    const SOURCE: &str = "views:\n  - name: Table\n    type: table\n";
+
+    fn vault() -> Vault {
+        let mut vault = Vault::new();
+        vault.add_note("notes/alpha.md", "---\nstatus: done\nrating: 3\n---\n# Alpha");
+        vault.add_note("notes/beta.md", "---\nstatus: todo\ntags: [work]\n---\n# Beta");
+        vault.upsert_asset(AssetInfo {
+            path: "assets/photo.png".to_string(),
+            file_name: "photo.png".to_string(),
+            file_type: FileType::Image,
+            mime_type: "image/png".to_string(),
+            size_bytes: 10,
+            content_hash: "hash".to_string(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
+        });
+        vault
+    }
+
+    #[test]
+    fn all_files_are_rows_and_file_ext_excludes_assets() {
+        let vault = vault();
+        let all = run_base(&vault, SOURCE, None, None, 0, 500).unwrap();
+        assert_eq!(all.total, 3, "notes and assets are all rows");
+
+        let with_filter = "views:\n  - name: Table\n    type: table\n    filters: 'file.ext == \"md\"'\n";
+        let filtered = run_base(&vault, with_filter, None, None, 0, 500).unwrap();
+        assert_eq!(filtered.total, 2);
+        assert!(filtered.rows.iter().all(|row| row.path.ends_with(".md")));
+    }
+
+    #[test]
+    fn default_sort_is_file_name_ascending() {
+        let vault = vault();
+        let result = run_base(&vault, SOURCE, None, None, 0, 500).unwrap();
+        let paths: Vec<_> = result.rows.iter().map(|row| row.path.as_str()).collect();
+        assert_eq!(paths, ["notes/alpha.md", "notes/beta.md", "assets/photo.png"]);
+    }
+
+    #[test]
+    fn paging_reports_honest_pre_limit_total() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    limit: 2\n";
+        let first = run_base(&vault, source, None, None, 0, 1).unwrap();
+        assert_eq!(first.total, 3);
+        assert_eq!(first.available, 2);
+        assert_eq!(first.shown, 1);
+        assert!(first.truncated);
+        assert!(first.has_more);
+
+        let last = run_base(&vault, source, None, None, 1, 1).unwrap();
+        assert_eq!(last.shown, 1);
+        assert!(!last.has_more);
+    }
+
+    #[test]
+    fn page_size_is_capped() {
+        let vault = vault();
+        let result = run_base(&vault, SOURCE, None, None, 0, 10_000).unwrap();
+        assert_eq!(result.page_size, MAX_PAGE_LIMIT);
+    }
+
+    #[test]
+    fn this_resolves_to_the_base_file() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    filters: 'this.file.name == \"index\"'\n";
+        let result = run_base(&vault, source, None, Some("index.base"), 0, 500).unwrap();
+        assert_eq!(result.total, 3);
+    }
+
+    #[test]
+    fn unknown_views_and_non_table_views_error() {
+        let vault = vault();
+        assert!(run_base(&vault, SOURCE, Some("Missing"), None, 0, 10).is_err());
+        let source = "views:\n  - name: Board\n    type: cards\n";
+        assert!(run_base(&vault, source, None, None, 0, 10).is_err());
+    }
+}

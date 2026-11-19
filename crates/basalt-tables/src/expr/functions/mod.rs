@@ -45,6 +45,11 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "maxby" => numeric::maxby(args, ctx, scope),
 
         // Objects, arrays, strings
+        // Bases file predicates (lowered from `file.hasTag(...)` and friends).
+        "hastag" => Value::Bool(has_tag(&args, ctx)),
+        "hasproperty" => Value::Bool(has_property(&args, ctx)),
+        "infolder" => Value::Bool(in_folder(&args, ctx)),
+
         "contains" => Value::Bool(super::ops::contains(&arg(&args, 0), &arg(&args, 1))),
         "icontains" => Value::Bool(super::ops::icontains(&arg(&args, 0), &arg(&args, 1))),
         "econtains" => Value::Bool(super::ops::econtains(&arg(&args, 0), &arg(&args, 1))),
@@ -162,6 +167,55 @@ fn default_value(args: &[Value]) -> Value {
             }
         }
     }
+}
+
+fn current_page<'a>(ctx: &'a EvalCtx) -> Option<&'a super::PageRow> {
+    ctx.page().map(|(page, _)| page)
+}
+
+fn tag_matches(pattern: &str, tag: &str) -> bool {
+    let pattern = pattern.trim_start_matches('#').to_lowercase();
+    if pattern.is_empty() {
+        return false;
+    }
+    let tag = tag.trim_start_matches('#').to_lowercase();
+    tag == pattern
+        || tag
+            .strip_prefix(&pattern)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn has_tag(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|pattern| {
+        let pattern = pattern.to_text();
+        page.tags.iter().any(|tag| tag_matches(&pattern, tag))
+    })
+}
+
+fn has_property(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|key| {
+        let key = key.to_text();
+        page.frontmatter
+            .iter()
+            .any(|property| property.key.eq_ignore_ascii_case(&key))
+    })
+}
+
+fn in_folder(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|folder| {
+        let folder = folder.to_text();
+        let folder = folder.trim_matches('/');
+        folder.is_empty() || page.path.starts_with(&format!("{folder}/"))
+    })
 }
 
 pub(super) fn arg(args: &[Value], index: usize) -> Value {

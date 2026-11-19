@@ -1,5 +1,5 @@
 mod engine;
-mod expr;
+pub mod expr;
 mod grouping;
 mod output;
 mod page_row;
@@ -8,7 +8,8 @@ mod source_resolve;
 mod task_query;
 mod task_row;
 
-pub use page_row::PageRowError;
+pub use expr::{eval_expr, eval_to_typed, eval_to_value, EvalCtx, Value};
+pub use page_row::{build_page_row_full, PageRow, PageRowError};
 
 pub use engine::{execute_query, DqlError};
 pub use query::{QueryColumn, QueryColumnType, QueryResult};

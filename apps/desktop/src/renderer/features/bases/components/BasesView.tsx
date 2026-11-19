@@ -1,0 +1,131 @@
+import { useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconTable,
+} from "@tabler/icons-react";
+import { Button } from "@workspace/ui/components/ui/button";
+import type { ViewProps } from "@workspace/views";
+import { formatCell } from "../lib/formatCell";
+import { useBaseTable } from "../hooks/useBaseTable";
+
+const ROW_HEIGHT = 28;
+
+export function BasesView({ tab }: ViewProps) {
+  const { result, error, loading, page, setPage, refresh } = useBaseTable(tab);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: result?.rows.length ?? 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 8,
+  });
+
+  const columns = result?.columns ?? [];
+  const gridTemplateColumns = columns
+    .map((column) => `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`)
+    .join(" ");
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
+        <IconTable size={15} className="text-[var(--sat-text-muted)]" />
+        <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
+          {result?.view ?? tab.title}
+        </span>
+        {result && (
+          <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+            {result.shown}/{result.total}
+            {result.truncated ? " (limited)" : ""}
+          </span>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={loading || page === 0}
+            onClick={() => setPage(page - 1)}
+            aria-label="Previous page"
+          >
+            <IconChevronLeft size={14} />
+          </Button>
+          <span className="sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+            {page + 1}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={loading || !result?.hasMore}
+            onClick={() => setPage(page + 1)}
+            aria-label="Next page"
+          >
+            <IconChevronRight size={14} />
+          </Button>
+          <Button type="button" variant="ghost" size="xs" onClick={() => void refresh()}>
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="shrink-0 border-b border-[var(--sat-state-danger)]/30 px-3 py-2 sat-type-compact text-[var(--sat-state-danger)]">
+          {error}
+        </div>
+      )}
+      {result && result.errors.length > 0 && (
+        <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-2 sat-type-compact text-[var(--sat-state-warning)]">
+          {result.errors.length} row{result.errors.length === 1 ? "" : "s"} could not be read.
+        </div>
+      )}
+
+      {loading && !result ? (
+        <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">Loading base…</div>
+      ) : (
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
+          <div
+            className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-label text-[var(--sat-text-muted)]"
+            style={{ gridTemplateColumns }}
+          >
+            {columns.map((column) => (
+              <div key={column.id} className="truncate px-3 py-1.5">
+                {column.name}
+              </div>
+            ))}
+          </div>
+          {columns.length === 0 ? (
+            <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">
+              No columns to display.
+            </div>
+          ) : (
+            <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+              {virtualizer.getVirtualItems().map((virtualRow) => {
+                const row = result?.rows[virtualRow.index];
+                if (!row) return null;
+                return (
+                  <div
+                    key={virtualRow.key}
+                    className="absolute left-0 top-0 grid w-full border-b border-[var(--sat-layout-border)]/50 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                    style={{
+                      height: virtualRow.size,
+                      transform: `translateY(${virtualRow.start}px)`,
+                      gridTemplateColumns,
+                    }}
+                  >
+                    {columns.map((column) => (
+                      <div key={column.id} className="truncate px-3 py-1">
+                        {formatCell(row.cells[column.id])}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

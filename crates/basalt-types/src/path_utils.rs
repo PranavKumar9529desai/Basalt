@@ -56,6 +56,7 @@ pub const LEAF_SUFFIXES: &[&str] = &[
     ".excalidraw",
     ".kanban",
     ".canvas",
+    ".base",
     ".markdown",
     ".md",
 ];
@@ -144,6 +145,17 @@ pub fn is_calendar_path(path: &Path) -> bool {
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
     name.get(name.len().saturating_sub(12)..)
         .is_some_and(|s| s.eq_ignore_ascii_case(".calendar.md"))
+}
+
+/// True when the path is an Obsidian Bases file (`.base`).
+///
+/// A base is a document surface in the workbench but remains a vault *asset*:
+/// it is not a note, so it never enters the graph or the search index.
+#[inline]
+pub fn is_base_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("base"))
 }
 
 /// True for document kinds the vault indexes and the tree shows:
@@ -590,6 +602,24 @@ mod tests {
         assert!(is_calendar_path(Path::new("schedule.calendar.md")));
         assert!(is_calendar_path(Path::new("SCHEDULE.CALENDAR.MD")));
         assert!(!is_calendar_path(Path::new("note.md")));
+    }
+
+    #[test]
+    fn is_base_path_is_an_asset_not_a_note() {
+        assert!(is_base_path(Path::new("Projects.base")));
+        assert!(is_base_path(Path::new("PROJECTS.BASE")));
+        assert!(!is_base_path(Path::new("base.md")));
+        // A base has a workbench surface, but it stays a vault asset: it must
+        // never enter the graph or the full-text index.
+        assert!(!is_note_path(Path::new("Projects.base")));
+        assert!(!is_searchable_path(Path::new("Projects.base")));
+    }
+
+    #[test]
+    fn base_suffix_survives_stem_and_rename_helpers() {
+        assert_eq!(stem_of("Projects.base"), Some("Projects"));
+        assert_eq!(leaf_suffix("Projects.base"), ".base");
+        assert_eq!(leaf_suffix("PROJECTS.BASE"), ".BASE");
     }
 
     #[test]

@@ -17,6 +17,7 @@ export {
   LEAF_EXTENSIONS,
   type ExtensionLeafKind,
   isCalendarPath,
+  isBasePath,
   isNotePath,
   isCanvasPath,
   isDrawingPath,

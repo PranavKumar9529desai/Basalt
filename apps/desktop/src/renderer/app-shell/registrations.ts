@@ -7,6 +7,7 @@ import {
   IconLayoutKanban,
   IconPhoto,
   IconPlus,
+  IconTable,
 } from "@tabler/icons-react";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
 import {
@@ -109,6 +110,10 @@ const Drawing = lazy(() =>
 // backend document classifier (`classify_entry`, see `shared/openEntry.ts`).
 const Kanban = lazy(() =>
   import("../features/kanban").then((m) => ({ default: m.KanbanView })),
+);
+// Bases pulls in the virtualized table leaf — lazy like the other document leaves.
+const Base = lazy(() =>
+  import("../features/bases").then((m) => ({ default: m.BasesView })),
 );
 // Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
@@ -295,6 +300,17 @@ viewRegistry.register({
   component: AssetView,
   canRename: false,
   canToggleMode: false,
+});
+
+viewRegistry.register({
+  type: "base",
+  name: "Base",
+  icon: IconTable,
+  placement: "both",
+  extensions: [...LEAF_EXTENSIONS.bases],
+  dataMode: "text",
+  component: Base,
+  canRename: true,
 });
 
 viewRegistry.register({

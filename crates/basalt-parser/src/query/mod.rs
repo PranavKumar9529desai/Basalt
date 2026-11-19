@@ -7,4 +7,4 @@ mod source;
 mod tests;
 
 pub use ast::*;
-pub use plan::parse_query;
+pub use plan::{parse_expression, parse_query};

@@ -21,6 +21,8 @@ import { registerBenchmarkEntries } from "../shared";
 import { registerOnboardingCommands } from "../shared";
 import { registerWorkspaceCommands } from "../shared";
 import { registerBookmarksCommands } from "../features/bookmarks";
+import { registerBasesCommands, setBaseOpener } from "../features/bases";
+import { openNote } from "../shared/actions/workspaceActions";
 import { registerSearchCommands } from "../features/search";
 import { registerSettingsCommands } from "../features/settings";
 
@@ -36,6 +38,8 @@ export function runBootContributions(): void {
 
   // Feature-local palette entries.
   registerBookmarksCommands();
+  setBaseOpener((path) => openNote(path));
+  registerBasesCommands();
   registerSearchCommands();
   registerSettingsCommands();
   registerOnboardingCommands();

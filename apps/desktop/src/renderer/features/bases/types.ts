@@ -1,0 +1,60 @@
+export type ColumnKind =
+  | "text"
+  | "number"
+  | "date"
+  | "bool"
+  | "link"
+  | "list"
+  | "other";
+
+export interface BaseColumn {
+  id: string;
+  name: string;
+  kind: ColumnKind;
+}
+
+export type BaseCellValue =
+  | { type: "text"; value: string }
+  | { type: "number"; value: number }
+  | { type: "date"; value: string }
+  | { type: "datetime"; value: string }
+  | { type: "checkbox"; value: boolean }
+  | { type: "link"; name: string; path: string }
+  | { type: "list"; items: BaseCellValue[] }
+  | { type: "duration"; value: unknown }
+  | { type: "object"; value: Record<string, BaseCellValue> }
+  | { type: "null" };
+
+export interface BaseRow {
+  path: string;
+  cells: Record<string, BaseCellValue>;
+}
+
+export interface BaseRowError {
+  path: string;
+  message: string;
+}
+
+/** One page of a Rust-computed Base result. */
+export interface BaseResult {
+  view: string;
+  columns: BaseColumn[];
+  rows: BaseRow[];
+  errors: BaseRowError[];
+  /** Rows passing filters before `limit`; reported honestly to the UI. */
+  total: number;
+  /** Rows available after `limit`. */
+  available: number;
+  shown: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  truncated: boolean;
+}
+
+/** Opaque leaf state persisted through `viewStateRegistry`, not localStorage. */
+export interface BaseViewState {
+  type: "base";
+  view?: string;
+  page: number;
+}

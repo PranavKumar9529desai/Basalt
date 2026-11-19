@@ -57,6 +57,7 @@ basalt-parser = { path = "../basalt-parser" }
 basalt-paste = { path = "../basalt-paste" }
 basalt-media = { path = "../basalt-media" }
 basalt-tables = { path = "../basalt-tables" }
+basalt-bases = { path = "../basalt-bases" }
 basalt-task = { path = "../basalt-task" }
 basalt-canvas = { path = "../basalt-canvas" }
 basalt-drawing = { path = "../basalt-drawing" }
