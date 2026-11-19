@@ -3,9 +3,13 @@ import { IconHistory } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { EmptyState } from "@workspace/ui/components/empty-state";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
-import { Spinner } from "@workspace/ui/components/ui/spinner";
+import { Skeleton } from "@workspace/ui/components/ui/skeleton";
 import { formatRelativeTimestamp } from "@workspace/ui";
-import type { RecoveryDiffState, RecoveryPreview } from "../types";
+import type {
+  RecoveryDiffState,
+  RecoveryListStatus,
+  RecoveryPreview,
+} from "../types";
 
 export interface FileRecoveryPreviewProps {
   preview: RecoveryPreview;
@@ -13,6 +17,10 @@ export interface FileRecoveryPreviewProps {
   diff: RecoveryDiffState;
   hasSelection: boolean;
   vaultName?: string | null;
+  /** Timeline load state for the selected note. */
+  versionsStatus: RecoveryListStatus;
+  versionsError: string | null;
+  onRetryVersions: () => void;
   /** Timestamp of the version the diff is compared against. */
   diffFrom: string | null;
   /** Timestamp of the version being previewed. */
@@ -23,6 +31,20 @@ export interface FileRecoveryPreviewProps {
 const centered = (node: ReactNode) => (
   <div className="flex min-h-0 flex-1 items-center justify-center">{node}</div>
 );
+
+/** Placeholder lines while a version or a diff loads. */
+function LoadingLines({ label, widths }: { label: string; widths: number[] }) {
+  return (
+    <output
+      aria-label={label}
+      className="flex min-h-0 flex-1 flex-col gap-2.5 p-4"
+    >
+      {widths.map((width) => (
+        <Skeleton key={width} className="h-3" style={{ width: `${width}%` }} />
+      ))}
+    </output>
+  );
+}
 
 /**
  * The right pane of File recovery: the selected version's content, or the diff
@@ -36,6 +58,9 @@ export function FileRecoveryPreview({
   diff,
   hasSelection,
   vaultName,
+  versionsStatus,
+  versionsError,
+  onRetryVersions,
   diffFrom,
   diffTo,
   onRetry,
@@ -45,14 +70,26 @@ export function FileRecoveryPreview({
     [diff],
   );
 
+  if (hasSelection && versionsStatus === "loading") {
+    return <LoadingLines label="Loading versions" widths={[88, 64, 76, 52]} />;
+  }
+  if (hasSelection && versionsStatus === "error") {
+    return centered(
+      <EmptyState
+        title="Couldn't load this note's versions"
+        description={versionsError ?? "Recovery history is unavailable right now."}
+        actions={
+          <Button variant="outline" size="sm" onClick={onRetryVersions}>
+            Try again
+          </Button>
+        }
+      />,
+    );
+  }
+
   if (showDiff) {
     if (diff.status === "loading") {
-      return centered(
-        <div className="flex items-center gap-2 text-[var(--sat-text-muted)]">
-          <Spinner label="Loading changes" />
-          <span className="sat-type-compact">Loading changes…</span>
-        </div>,
-      );
+      return <LoadingLines label="Loading changes" widths={[70, 84, 58, 90, 64]} />;
     }
     if (diff.status === "error") {
       return centered(
@@ -155,12 +192,7 @@ export function FileRecoveryPreview({
         </ScrollArea>
       );
     case "loading":
-      return centered(
-        <div className="flex items-center gap-2 text-[var(--sat-text-muted)]">
-          <Spinner label="Loading version" />
-          <span className="sat-type-compact">Loading version…</span>
-        </div>,
-      );
+      return <LoadingLines label="Loading version" widths={[92, 78, 86, 60, 74]} />;
     case "empty":
       return centered(
         <EmptyState
@@ -196,8 +228,8 @@ export function FileRecoveryPreview({
       return centered(
         hasSelection ? (
           <EmptyState
-            title="No versions yet"
-            description="Versions appear after you edit or delete this note."
+            title="No versions for this note"
+            description="A version is saved after the note's first edit or delete."
           />
         ) : (
           <EmptyState

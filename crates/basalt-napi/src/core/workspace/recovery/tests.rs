@@ -1,5 +1,5 @@
-use super::codec::*;
 use super::super::WorkspaceDb;
+use super::codec::*;
 use super::*;
 
 const T0: u64 = 1_700_000_000_000;
@@ -29,14 +29,16 @@ fn versions_roundtrip_in_newest_first_order() {
     assert_eq!(list[0].timestamp, T0 + RECOVERY_INTERVAL_MS);
     assert_eq!(list[0].reason, REASON_EDITED);
     assert_eq!(list[0].size_bytes, "second".len());
-    assert_eq!(list[0].prev_timestamp, Some(T0));
 
     let content = db
         .get_recovery_version("notes/hello.md", T0)
         .unwrap()
         .expect("content");
     assert_eq!(content, "first");
-    assert_eq!(db.get_recovery_version("notes/hello.md", 999).unwrap(), None);
+    assert_eq!(
+        db.get_recovery_version("notes/hello.md", 999).unwrap(),
+        None
+    );
     assert_eq!(
         db.list_recovery_files().unwrap(),
         vec!["notes/hello.md".to_string()]
@@ -125,7 +127,15 @@ fn index_stays_consistent_with_rows() {
     let a = decode_index(index.get("a.md").unwrap().unwrap().value()).unwrap();
     assert_eq!(a.latest_ts, T0 + RECOVERY_INTERVAL_MS);
     assert_eq!(a.latest_size, 3);
-    assert_eq!(a.count, 2);
+}
+
+#[test]
+fn index_written_with_the_old_count_field_still_decodes() {
+    let mut legacy = Vec::from((3u64).to_be_bytes());
+    legacy.extend_from_slice(&(7u32).to_be_bytes());
+    legacy.extend_from_slice(&(42u32).to_be_bytes());
+    assert_eq!(decode_index(&legacy).unwrap().latest_ts, 3);
+    assert_eq!(decode_index(&legacy).unwrap().latest_size, 7);
 }
 
 #[test]
@@ -138,7 +148,6 @@ fn captured_stats_count_lines_against_the_previous_version() {
     assert!(list[0].stats_valid);
     assert_eq!(list[0].added_lines, 2);
     assert_eq!(list[0].removed_lines, 1);
-    assert_eq!(list[0].prev_timestamp, Some(T0));
 }
 
 #[test]
@@ -240,7 +249,8 @@ fn legacy_rows_convert_to_binary_and_build_indexes() {
     {
         let mut rows = write_txn.open_table(FILE_RECOVERY_TABLE).unwrap();
         rows.insert("a.md:1000", legacy_edited.as_slice()).unwrap();
-        rows.insert("b.md:2000", legacy_autosave.as_slice()).unwrap();
+        rows.insert("b.md:2000", legacy_autosave.as_slice())
+            .unwrap();
     }
     write_txn.commit().unwrap();
 
@@ -256,19 +266,15 @@ fn legacy_rows_convert_to_binary_and_build_indexes() {
 #[test]
 fn timestamp_crosses_ipc_as_a_decimal_string() {
     let meta = RecoveryVersion {
-        path: "notes/hello.md".to_string(),
         timestamp: 1_763_489_946_123,
         size_bytes: 42,
         reason: REASON_EDITED.to_string(),
-        prev_timestamp: Some(1_763_489_946_000),
         added_lines: 3,
         removed_lines: 1,
         stats_valid: true,
     };
     let encoded = serde_json::to_value(&meta).unwrap();
     assert_eq!(encoded["timestamp"], "1763489946123");
-    assert_eq!(encoded["prev_timestamp"], "1763489946000");
     let decoded: RecoveryVersion = serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded.timestamp, 1_763_489_946_123);
-    assert_eq!(decoded.prev_timestamp, Some(1_763_489_946_000));
 }

@@ -20,15 +20,22 @@ vi.mock("../hooks/useFileRecovery", () => ({
     selectedPath: "notes/a.md",
     setSelectedPath: vi.fn(),
     retryFiles: vi.fn(),
-    versions: [],
+    versions: [
+      {
+        timestamp: "1700000000",
+        size_bytes: 12,
+        reason: "deleted",
+        added_lines: 0,
+        removed_lines: 0,
+        stats_valid: false,
+      } satisfies RecoveryVersion,
+    ],
     versionsStatus: "ready",
     versionsError: null,
     selectedVersion: {
-      path: "notes/a.md",
       timestamp: "1700000000",
       size_bytes: 12,
       reason: "deleted",
-      prev_timestamp: null,
       added_lines: 0,
       removed_lines: 0,
       stats_valid: false,
@@ -50,7 +57,7 @@ vi.mock("../hooks/useFileRecovery", () => ({
 }));
 
 const confirmed = () => {
-  fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restore version" }));
   fireEvent.click(
     screen.getAllByRole("button", { name: "Restore" }).at(-1) as HTMLElement,
   );

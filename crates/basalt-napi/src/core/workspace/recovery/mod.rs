@@ -54,15 +54,11 @@ const FLAG_STATS: u8 = 1;
 /// that survives both directions unchanged.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RecoveryVersion {
-    pub path: String,
     #[serde(with = "timestamp_string")]
     pub timestamp: u64,
     pub size_bytes: usize,
     pub reason: String,
-    /// The version this one was captured against; `None` for the first.
-    #[serde(default, with = "opt_timestamp_string")]
-    pub prev_timestamp: Option<u64>,
-    /// Line counts against `prev_timestamp`, valid when `stats_valid`.
+    /// Line counts against the previous version; valid when `stats_valid`.
     #[serde(default)]
     pub added_lines: u32,
     #[serde(default)]
@@ -93,30 +89,12 @@ mod timestamp_string {
     }
 }
 
-mod opt_timestamp_string {
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(value: &Option<u64>, serializer: S) -> Result<S::Ok, S::Error> {
-        match value {
-            Some(timestamp) => serializer.serialize_str(&timestamp.to_string()),
-            None => serializer.serialize_none(),
-        }
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u64>, D::Error> {
-        let wire: Option<String> = Option::deserialize(deserializer)?;
-        wire.map(|text| text.parse().map_err(serde::de::Error::custom))
-            .transpose()
-    }
-}
-
 /// Binary row layout (fixed 31-byte header, then the raw UTF-8 body):
 /// `[u8 ver][u8 reason][u64 ts][u64 prev_ts][u32 body_len][u32 added][u32 removed][u8 flags][body]`
 /// Listing decodes the header and the key only; the body is read on demand.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowHeader {
     pub timestamp: u64,
-    pub prev_timestamp: Option<u64>,
     pub body_len: u32,
     pub added_lines: u32,
     pub removed_lines: u32,
@@ -126,12 +104,14 @@ pub struct RowHeader {
 
 const ROW_HEADER_LEN: usize = 31;
 
-/// Per-note index value: `{u64 latest_ts, u32 latest_size, u32 count}`.
+/// Per-note index value: `{u64 latest_ts, u32 latest_size}`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RecoveryIndex {
     pub latest_ts: u64,
     pub latest_size: u32,
-    pub count: u32,
 }
 
-const INDEX_VALUE_LEN: usize = 16;
+const INDEX_VALUE_LEN: usize = 12;
+/// Older builds also stored a u32 version count; its trailing bytes are read
+/// and dropped so a database written then still opens.
+const INDEX_VALUE_LEN_LEGACY: usize = 16;

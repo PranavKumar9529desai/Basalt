@@ -6,8 +6,8 @@ use similar::TextDiff;
 use super::super::WorkspaceDbError;
 use super::{
     RecoveryIndex, RecoveryVersion, RowHeader, CODE_DELETED, CODE_EDITED, CODE_RESTORED,
-    FLAG_STATS, INDEX_VALUE_LEN, REASON_DELETED, REASON_EDITED, REASON_RESTORED, ROW_HEADER_LEN,
-    ROW_VERSION,
+    FLAG_STATS, INDEX_VALUE_LEN, INDEX_VALUE_LEN_LEGACY, REASON_DELETED, REASON_EDITED,
+    REASON_RESTORED, ROW_HEADER_LEN, ROW_VERSION,
 };
 
 pub(super) fn reason_code(reason: &str) -> u8 {
@@ -79,10 +79,6 @@ pub(super) fn decode_row_header(value: &[u8]) -> Result<RowHeader, WorkspaceDbEr
     }
     Ok(RowHeader {
         timestamp: be(2..10),
-        prev_timestamp: match be(10..18) {
-            0 => None,
-            prev => Some(prev),
-        },
         body_len,
         added_lines: u32::from_be_bytes(value[22..26].try_into().unwrap()),
         removed_lines: u32::from_be_bytes(value[26..30].try_into().unwrap()),
@@ -100,12 +96,11 @@ pub(super) fn encode_index(index: &RecoveryIndex) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(INDEX_VALUE_LEN);
     bytes.extend_from_slice(&index.latest_ts.to_be_bytes());
     bytes.extend_from_slice(&index.latest_size.to_be_bytes());
-    bytes.extend_from_slice(&index.count.to_be_bytes());
     bytes
 }
 
 pub(super) fn decode_index(value: &[u8]) -> Result<RecoveryIndex, WorkspaceDbError> {
-    if value.len() != INDEX_VALUE_LEN {
+    if value.len() != INDEX_VALUE_LEN && value.len() != INDEX_VALUE_LEN_LEGACY {
         return Err(WorkspaceDbError::Storage(
             "recovery index value has an unexpected size".to_string(),
         ));
@@ -113,7 +108,6 @@ pub(super) fn decode_index(value: &[u8]) -> Result<RecoveryIndex, WorkspaceDbErr
     Ok(RecoveryIndex {
         latest_ts: u64::from_be_bytes(value[0..8].try_into().unwrap()),
         latest_size: u32::from_be_bytes(value[8..12].try_into().unwrap()),
-        count: u32::from_be_bytes(value[12..16].try_into().unwrap()),
     })
 }
 
@@ -148,7 +142,6 @@ pub(super) fn read_index(
         None => Ok(RecoveryIndex {
             latest_ts: 0,
             latest_size: 0,
-            count: 0,
         }),
     }
 }
@@ -189,7 +182,6 @@ pub(super) fn write_version(
     let mut value = read_index(index, path)?;
     value.latest_ts = timestamp;
     value.latest_size = body.len() as u32;
-    value.count += 1;
     index
         .insert(path, encode_index(&value).as_slice())
         .map_err(storage_error)?;
@@ -201,16 +193,14 @@ pub(super) fn write_version(
 }
 
 pub(super) fn version_from_key_and_header(key: &str, header: &RowHeader) -> RecoveryVersion {
-    let (path, key_ts) = key
+    let key_ts = key
         .rsplit_once(':')
-        .map(|(path, ts)| (path, ts.to_string()))
-        .unwrap_or((key, header.timestamp.to_string()));
+        .map(|(_, ts)| ts.to_string())
+        .unwrap_or_else(|| header.timestamp.to_string());
     RecoveryVersion {
-        path: path.to_string(),
         timestamp: key_ts.parse().unwrap_or(header.timestamp),
         size_bytes: header.body_len as usize,
         reason: header.reason.to_string(),
-        prev_timestamp: header.prev_timestamp,
         added_lines: header.added_lines,
         removed_lines: header.removed_lines,
         stats_valid: header.stats_valid,

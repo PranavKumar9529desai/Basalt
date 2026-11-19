@@ -3,8 +3,8 @@
 use redb::{ReadableTable, Table};
 use serde::Deserialize;
 
-use super::codec::*;
 use super::super::{WorkspaceDb, WorkspaceDbError};
+use super::codec::*;
 use super::*;
 
 /// `(key, payload timestamp, content, reason code)`.
@@ -63,7 +63,7 @@ fn rewrite_legacy_rows(
     by_ts: &mut Table<'_, &str, &[u8]>,
     legacy: &[LegacyRow],
 ) -> Result<(), WorkspaceDbError> {
-    let mut latest: std::collections::HashMap<String, (u64, u32, u32)> =
+    let mut latest: std::collections::HashMap<String, (u64, u32)> =
         std::collections::HashMap::new();
     for (key, _payload_ts, content, code) in legacy {
         let (path, key_ts) = key.rsplit_once(':').ok_or_else(|| {
@@ -80,21 +80,19 @@ fn rewrite_legacy_rows(
         by_ts
             .insert(ts_index_key(timestamp, path).as_str(), &[][..])
             .map_err(storage_error)?;
-        let entry = latest.entry(path.to_string()).or_insert((0, 0, 0));
+        let entry = latest.entry(path.to_string()).or_insert((0, 0));
         if timestamp > entry.0 {
             entry.0 = timestamp;
             entry.1 = content.len() as u32;
         }
-        entry.2 += 1;
     }
-    for (path, (latest_ts, latest_size, count)) in latest {
+    for (path, (latest_ts, latest_size)) in latest {
         index
             .insert(
                 path.as_str(),
                 encode_index(&RecoveryIndex {
                     latest_ts,
                     latest_size,
-                    count,
                 })
                 .as_slice(),
             )

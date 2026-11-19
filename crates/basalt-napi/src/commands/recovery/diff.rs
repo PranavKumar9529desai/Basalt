@@ -18,8 +18,6 @@ pub struct RecoveryDiff {
 pub struct DiffLine {
     /// `equal` | `insert` | `delete`.
     pub kind: &'static str,
-    pub old_line: Option<u32>,
-    pub new_line: Option<u32>,
     pub text: String,
     /// Word-level runs for a delete/insert pair, absent elsewhere.
     pub segments: Option<Vec<DiffSegment>>,
@@ -33,7 +31,10 @@ pub struct DiffSegment {
 }
 
 fn line_text(value: &str) -> String {
-    value.trim_end_matches('\n').trim_end_matches('\r').to_string()
+    value
+        .trim_end_matches('\n')
+        .trim_end_matches('\r')
+        .to_string()
 }
 
 fn word_segments(deleted: &str, inserted: &str) -> (Vec<DiffSegment>, Vec<DiffSegment>) {
@@ -84,13 +85,9 @@ pub(super) fn build_diff(older: &str, newer: &str) -> RecoveryDiff {
     let mut index = 0;
     while index < changes.len() {
         let change = changes[index];
-        let old_line = change.old_index().map(|line| line as u32 + 1);
-        let new_line = change.new_index().map(|line| line as u32 + 1);
         match change.tag() {
             ChangeTag::Equal => lines.push(DiffLine {
                 kind: "equal",
-                old_line,
-                new_line,
                 text: line_text(change.value()),
                 segments: None,
             }),
@@ -103,15 +100,11 @@ pub(super) fn build_diff(older: &str, newer: &str) -> RecoveryDiff {
                         word_segments(change.value(), insert.value());
                     lines.push(DiffLine {
                         kind: "delete",
-                        old_line,
-                        new_line: None,
                         text: line_text(change.value()),
                         segments: Some(old_segments),
                     });
                     lines.push(DiffLine {
                         kind: "insert",
-                        old_line: None,
-                        new_line: insert.new_index().map(|line| line as u32 + 1),
                         text: line_text(insert.value()),
                         segments: Some(new_segments),
                     });
@@ -120,16 +113,12 @@ pub(super) fn build_diff(older: &str, newer: &str) -> RecoveryDiff {
                 }
                 lines.push(DiffLine {
                     kind: "delete",
-                    old_line,
-                    new_line: None,
                     text: line_text(change.value()),
                     segments: None,
                 });
             }
             ChangeTag::Insert => lines.push(DiffLine {
                 kind: "insert",
-                old_line: None,
-                new_line,
                 text: line_text(change.value()),
                 segments: None,
             }),

@@ -9,15 +9,20 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog";
 import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/ui/components/ui/tabs";
+import {
   basename,
   dirname,
   formatAbsoluteTimestamp,
 } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
 import { FileRecoveryPreview } from "./FileRecoveryPreview";
+import { RecoveryDetailHeader } from "./recovery/RecoveryDetailHeader";
 import { RecoveryFilePane } from "./recovery/RecoveryFilePane";
-import { RecoveryHeader } from "./recovery/RecoveryHeader";
-import { RecoveryVersionPane } from "./recovery/RecoveryVersionPane";
 
 export interface FileRecoveryModalProps {
   open: boolean;
@@ -29,9 +34,9 @@ export interface FileRecoveryModalProps {
 }
 
 /**
- * File recovery: notes with snapshots on the left, the selected note's
- * timeline in the middle, the version's content or diff on the right.
- * Nothing is auto-selected unless the dialog was opened for a note.
+ * File recovery: recovered notes on the left, the selected note's version
+ * picker and content (or changes) on the right. Selecting a note selects its
+ * newest version.
  */
 export function FileRecoveryModal({
   open,
@@ -77,6 +82,12 @@ export function FileRecoveryModal({
     return () => window.clearTimeout(timer);
   }, [copied]);
 
+  // A note without an older version has nothing to compare; leave the
+  // Changes tab disabled instead of keeping a blank panel selected.
+  useEffect(() => {
+    if (!hasOlderVersion) setShowDiff(false);
+  }, [hasOlderVersion, setShowDiff]);
+
   const handleCopy = useCallback(async () => {
     if (preview.status !== "ready") return;
     try {
@@ -93,40 +104,24 @@ export function FileRecoveryModal({
     (preview.status !== "ready" && preview.status !== "empty") ||
     isRestoring ||
     !selectedTimestamp;
+  const view = showDiff ? "changes" : "content";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-recovery-root
-        showCloseButton={false}
-        className="flex h-[82vh] max-h-[820px] min-h-[420px] w-[min(1100px,96vw)] max-w-none flex-col gap-0 overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-shadow-lg)] sm:max-w-none"
+        className="flex h-[min(760px,86vh)] w-[min(980px,94vw)] max-w-none flex-col gap-0 overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-shadow-lg)] sm:max-w-none"
       >
-        <DialogHeader className="sr-only">
-          <DialogTitle>File recovery</DialogTitle>
-          <DialogDescription>
+        <DialogHeader className="shrink-0 gap-0.5 border-b border-[var(--sat-layout-border)] py-3 pr-12 pl-4">
+          <DialogTitle className="sat-type-title">File recovery</DialogTitle>
+          <DialogDescription className="truncate">
             {vaultName
-              ? `Restore an earlier version of a note in “${vaultName}”.`
-              : "Restore an earlier version of a note from this vault."}
+              ? `Recover an earlier version of a note in “${vaultName}”.`
+              : "Recover an earlier version of a note from this vault."}
           </DialogDescription>
         </DialogHeader>
 
-        <RecoveryHeader
-          selectedName={selectedName}
-          selectedDir={selectedDir}
-          vaultName={vaultName}
-          hasOlderVersion={hasOlderVersion}
-          showDiff={showDiff}
-          onShowDiffChange={setShowDiff}
-          copyDisabled={preview.status !== "ready"}
-          copied={copied}
-          onCopy={handleCopy}
-          restoreDisabled={restoreDisabled}
-          isRestoring={isRestoring}
-          onRestore={() => setConfirmRestore(true)}
-          onClose={() => onOpenChange(false)}
-        />
-
-        <div className="flex min-h-0 flex-1">
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
           <RecoveryFilePane
             open={open}
             filteredFiles={filteredFiles}
@@ -141,39 +136,81 @@ export function FileRecoveryModal({
             vaultName={vaultName}
           />
 
-          <RecoveryVersionPane
-            versions={versions}
-            status={versionsStatus}
-            error={versionsError}
-            selectedTimestamp={selectedTimestamp}
-            onSelect={selectVersion}
-            onRetry={retryVersions}
-          />
-
-          <section
-            data-recovery-pane="preview"
-            data-status={preview.status}
-            className="flex min-w-0 flex-1 flex-col"
+          <Tabs
+            value={view}
+            onValueChange={(value) => setShowDiff(value === "changes")}
+            className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 data-horizontal:flex-col"
           >
+            <RecoveryDetailHeader
+              selectedName={selectedName}
+              selectedDir={selectedDir}
+              vaultName={vaultName}
+              versions={versions}
+              versionsLoading={versionsStatus === "loading"}
+              selectedTimestamp={selectedTimestamp}
+              onSelectVersion={selectVersion}
+              copyDisabled={preview.status !== "ready"}
+              copied={copied}
+              onCopy={handleCopy}
+              restoreDisabled={restoreDisabled}
+              isRestoring={isRestoring}
+              onRestore={() => setConfirmRestore(true)}
+              viewTabs={
+                <TabsList variant="line">
+                  <TabsTrigger value="content">Content</TabsTrigger>
+                  <TabsTrigger value="changes" disabled={!hasOlderVersion}>
+                    Changes
+                  </TabsTrigger>
+                </TabsList>
+              }
+            />
+
             {restoreError && (
               <output
+                role="alert"
                 className="block shrink-0 truncate border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact text-destructive"
               >
                 {restoreError}
               </output>
             )}
 
-            <FileRecoveryPreview
-              preview={preview}
-              showDiff={showDiff}
-              diff={diff}
-              hasSelection={Boolean(selectedPath)}
-              vaultName={vaultName}
-              diffFrom={previousVersion?.timestamp ?? null}
-              diffTo={selectedTimestamp}
-              onRetry={reloadPreview}
-            />
-          </section>
+            <TabsContent
+              value="content"
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
+              <FileRecoveryPreview
+                preview={preview}
+                showDiff={false}
+                diff={diff}
+                hasSelection={Boolean(selectedPath)}
+                vaultName={vaultName}
+                versionsStatus={versionsStatus}
+                versionsError={versionsError}
+                onRetryVersions={retryVersions}
+                diffFrom={null}
+                diffTo={null}
+                onRetry={reloadPreview}
+              />
+            </TabsContent>
+            <TabsContent
+              value="changes"
+              className="flex min-h-0 flex-1 flex-col overflow-hidden"
+            >
+              <FileRecoveryPreview
+                preview={preview}
+                showDiff
+                diff={diff}
+                hasSelection={Boolean(selectedPath)}
+                vaultName={vaultName}
+                versionsStatus={versionsStatus}
+                versionsError={versionsError}
+                onRetryVersions={retryVersions}
+                diffFrom={previousVersion?.timestamp ?? null}
+                diffTo={selectedTimestamp}
+                onRetry={reloadPreview}
+              />
+            </TabsContent>
+          </Tabs>
         </div>
 
         <ConfirmDialog
@@ -181,12 +218,12 @@ export function FileRecoveryModal({
           onOpenChange={setConfirmRestore}
           title="Restore this version?"
           description={
-            selectedVersion
+            selectedVersion && selectedPath
               ? selectedVersion.reason === "deleted"
-                ? `This recreates ${selectedPath} from ${formatAbsoluteTimestamp(
+                ? `Recreate “${selectedName}” from ${formatAbsoluteTimestamp(
                     Number(selectedVersion.timestamp),
                   )}.`
-                : `This replaces the current content of ${selectedPath} with the version from ${formatAbsoluteTimestamp(
+                : `Replace “${selectedName}” with the version from ${formatAbsoluteTimestamp(
                     Number(selectedVersion.timestamp),
                   )}.`
               : ""

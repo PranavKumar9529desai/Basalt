@@ -2,8 +2,8 @@
 
 use redb::ReadableTable;
 
-use super::codec::*;
 use super::super::{WorkspaceDb, WorkspaceDbError};
+use super::codec::*;
 use super::*;
 
 impl WorkspaceDb {
@@ -36,19 +36,19 @@ impl WorkspaceDb {
             let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;
             let mut index = txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?;
             let mut by_ts = txn.open_table(FILE_RECOVERY_BY_TS).map_err(storage_error)?;
-            let mut pending = txn.open_table(FILE_RECOVERY_PENDING).map_err(storage_error)?;
+            let mut pending = txn
+                .open_table(FILE_RECOVERY_PENDING)
+                .map_err(storage_error)?;
 
             let index_value = read_index(&index, path)?;
             let (latest_ts, latest_size) = (index_value.latest_ts, index_value.latest_size);
 
             let mut prev_body: Option<String> = None;
-            let identical = latest_ts != 0
-                && content.len() as u32 == latest_size
-                && {
-                    let body = read_body(&rows, path, latest_ts)?;
-                    prev_body = Some(body.clone());
-                    body == content
-                };
+            let identical = latest_ts != 0 && content.len() as u32 == latest_size && {
+                let body = read_body(&rows, path, latest_ts)?;
+                prev_body = Some(body.clone());
+                body == content
+            };
             if identical {
                 pending.remove(path).map_err(storage_error)?;
                 Outcome::Skip
@@ -120,7 +120,9 @@ impl WorkspaceDb {
             let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;
             let mut index = txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?;
             let mut by_ts = txn.open_table(FILE_RECOVERY_BY_TS).map_err(storage_error)?;
-            let mut pending = txn.open_table(FILE_RECOVERY_PENDING).map_err(storage_error)?;
+            let mut pending = txn
+                .open_table(FILE_RECOVERY_PENDING)
+                .map_err(storage_error)?;
             for (path, content) in files {
                 let value = read_index(&index, path)?;
                 let stats = if value.latest_ts == 0 {
@@ -257,8 +259,8 @@ impl WorkspaceDb {
 
     /// Reclaim versions older than the cutoff via the age index.
     pub fn purge_expired_versions(&self, max_age_secs: u64) -> Result<usize, WorkspaceDbError> {
-        let cutoff = crate::commands::recovery::now_ms()
-            .saturating_sub(max_age_secs.saturating_mul(1000));
+        let cutoff =
+            crate::commands::recovery::now_ms().saturating_sub(max_age_secs.saturating_mul(1000));
         let upper = ts_index_key(cutoff.saturating_add(1), "");
         let mut txn = self
             .db
@@ -317,7 +319,6 @@ impl WorkspaceDb {
                             encode_index(&RecoveryIndex {
                                 latest_ts,
                                 latest_size,
-                                count: remaining,
                             })
                             .as_slice(),
                         )

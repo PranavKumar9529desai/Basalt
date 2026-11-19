@@ -224,13 +224,10 @@ export interface IndexingCompletePayload {
  * above `u32::MAX` lose their integer form at the napi boundary.
  */
 export interface RecoveryVersion {
-  path: string;
   timestamp: string;
   size_bytes: number;
   reason: "edited" | "deleted" | "restored";
-  /** The version this one was captured against; null for the first. */
-  prev_timestamp: string | null;
-  /** Line counts against prev_timestamp; meaningful when stats_valid. */
+  /** Line counts against the previous version; meaningful when stats_valid. */
   added_lines: number;
   removed_lines: number;
   stats_valid: boolean;
@@ -245,8 +242,6 @@ export interface RecoveryDiffSegment {
 
 export interface RecoveryDiffLine {
   kind: RecoveryDiffKind;
-  old_line: number | null;
-  new_line: number | null;
   text: string;
   segments: RecoveryDiffSegment[] | null;
 }
