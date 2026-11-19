@@ -3,547 +3,565 @@
     "id": "command-palette:open",
     "name": "Open command palette",
     "category": "General",
-    "icon": "IconCommand"
+    "icon": "command"
   },
   {
     "id": "editor:save",
     "name": "Save active file",
     "category": "Editor",
-    "icon": "IconDeviceFloppy"
+    "icon": "save"
   },
   {
     "id": "note:rename",
     "name": "Rename active note",
     "category": "File",
-    "icon": "IconEdit"
+    "icon": "edit"
   },
   {
     "id": "modal:close",
     "name": "Close active dialog",
     "category": "Window",
-    "icon": "IconX"
+    "icon": "close"
   },
   {
     "id": "tabs:toggle-stacked",
     "name": "Toggle stacked tabs",
     "category": "Tabs",
-    "icon": "IconLayoutColumns"
+    "icon": "columns"
   },
   {
     "id": "app:new-file",
     "name": "Create New Note",
     "category": "File",
-    "icon": "IconFilePlus"
+    "icon": "new-file"
   },
   {
     "id": "app:new-canvas",
     "name": "Create New Canvas",
     "category": "File",
-    "icon": "IconLayoutBoardSplit"
+    "icon": "split-view"
   },
   {
     "id": "app:new-drawing",
     "name": "Create New Drawing",
     "category": "File",
-    "icon": "IconPencil"
+    "icon": "pencil"
   },
   {
     "id": "table:insert-row-above",
     "name": "Insert Row Above",
     "category": "Table",
-    "icon": "IconRowInsertTop"
+    "icon": "row-insert-top"
   },
   {
     "id": "table:insert-row-below",
     "name": "Insert Row Below",
     "category": "Table",
-    "icon": "IconRowInsertBottom"
+    "icon": "row-insert-bottom"
   },
   {
     "id": "table:delete-row",
     "name": "Delete Row",
     "category": "Table",
-    "icon": "IconTableOff"
+    "icon": "table-off"
   },
   {
     "id": "table:insert-column-left",
     "name": "Insert Column Left",
     "category": "Table",
-    "icon": "IconColumnInsertLeft"
+    "icon": "column-insert-left"
   },
   {
     "id": "table:insert-column-right",
     "name": "Insert Column Right",
     "category": "Table",
-    "icon": "IconColumnInsertRight"
+    "icon": "column-insert-right"
   },
   {
     "id": "table:delete-column",
     "name": "Delete Column",
     "category": "Table",
-    "icon": "IconColumnRemove"
+    "icon": "column-remove"
   },
   {
     "id": "table:move-column-left",
     "name": "Move Column Left",
     "category": "Table",
-    "icon": "IconArrowLeft"
+    "icon": "arrow-left"
   },
   {
     "id": "table:move-column-right",
     "name": "Move Column Right",
     "category": "Table",
-    "icon": "IconArrowRight"
+    "icon": "arrow-right"
   },
   {
     "id": "table:sort-ascending",
     "name": "Sort Column Ascending",
     "category": "Table",
-    "icon": "IconArrowsSort"
+    "icon": "sort"
   },
   {
     "id": "table:sort-descending",
     "name": "Sort Column Descending",
     "category": "Table",
-    "icon": "IconArrowsSort"
+    "icon": "sort-descending"
   },
   {
     "id": "table:evaluate-formulas",
     "name": "Evaluate Table Formulas",
     "category": "Table",
-    "icon": "IconCalculator"
+    "icon": "calculator"
   },
   {
     "id": "table:copy-as-csv",
     "name": "Copy Table as CSV",
     "category": "Table",
-    "icon": "IconFileSpreadsheet"
+    "icon": "file-spreadsheet"
   },
   {
     "id": "kanban:create-board",
     "name": "Create New Board",
     "category": "File",
-    "icon": "IconLayoutKanban"
+    "icon": "kanban"
   },
   {
     "id": "calendar:new",
     "name": "Create New Calendar",
     "category": "File",
-    "icon": "IconCalendarPlus"
+    "icon": "calendar-plus"
   },
   {
     "id": "kanban:open-as-markdown",
     "name": "Open Kanban Board as Markdown",
     "category": "View",
-    "icon": "IconMarkdown"
+    "icon": "markdown"
   },
   {
     "id": "app:delete-file",
     "name": "Delete Current Note",
     "category": "File",
-    "icon": "IconTrash"
+    "icon": "trash"
   },
   {
     "id": "app:extract-selection",
     "name": "Extract selection to new note",
     "category": "Editor",
-    "icon": "IconPlus"
+    "icon": "plus"
+  },
+  {
+    "id": "bookmark:active-file",
+    "name": "Toggle Bookmark for Active File",
+    "category": "File",
+    "icon": "bookmark-file"
+  },
+  {
+    "id": "bookmarks:reload",
+    "name": "Reload Bookmarks",
+    "category": "File",
+    "icon": "bookmarks-refresh"
   },
   {
     "id": "tabs:close-active",
     "name": "Close Current Tab",
     "category": "Tabs",
-    "icon": "IconX"
+    "icon": "close-tab"
   },
   {
     "id": "tabs:close-others",
     "name": "Close Other Tabs",
     "category": "Tabs",
-    "icon": "IconRectangleVertical"
+    "icon": "close-others"
   },
   {
     "id": "tabs:close-right",
     "name": "Close Tabs to the Right",
     "category": "Tabs",
-    "icon": "IconRectangleVertical"
+    "icon": "close-right"
   },
   {
     "id": "tabs:toggle-pin",
     "name": "Pin/Unpin Current Tab",
     "category": "Tabs",
-    "icon": "IconPinned"
+    "icon": "pin"
   },
   {
     "id": "tabs:new",
     "name": "New Tab",
     "category": "Tabs",
-    "icon": "IconPlus"
+    "icon": "plus"
   },
   {
     "id": "tabs:next",
     "name": "Next Tab",
     "category": "Tabs",
-    "icon": "IconChevronRight"
+    "icon": "chevron-right"
   },
   {
     "id": "tabs:previous",
     "name": "Previous Tab",
     "category": "Tabs",
-    "icon": "IconChevronLeft"
+    "icon": "chevron-left"
   },
   {
     "id": "tabs:goto-1",
     "name": "Go to Tab 1",
     "category": "Tabs",
-    "icon": "IconNumber1"
+    "icon": "tab-1"
   },
   {
     "id": "tabs:goto-2",
     "name": "Go to Tab 2",
     "category": "Tabs",
-    "icon": "IconNumber2"
+    "icon": "tab-2"
   },
   {
     "id": "tabs:goto-3",
     "name": "Go to Tab 3",
     "category": "Tabs",
-    "icon": "IconNumber3"
+    "icon": "tab-3"
   },
   {
     "id": "tabs:goto-4",
     "name": "Go to Tab 4",
     "category": "Tabs",
-    "icon": "IconNumber4"
+    "icon": "tab-4"
   },
   {
     "id": "tabs:goto-5",
     "name": "Go to Tab 5",
     "category": "Tabs",
-    "icon": "IconNumber5"
+    "icon": "tab-5"
   },
   {
     "id": "tabs:goto-6",
     "name": "Go to Tab 6",
     "category": "Tabs",
-    "icon": "IconNumber6"
+    "icon": "tab-6"
   },
   {
     "id": "tabs:goto-7",
     "name": "Go to Tab 7",
     "category": "Tabs",
-    "icon": "IconNumber7"
+    "icon": "tab-7"
   },
   {
     "id": "tabs:goto-8",
     "name": "Go to Tab 8",
     "category": "Tabs",
-    "icon": "IconNumber8"
+    "icon": "tab-8"
   },
   {
     "id": "tabs:goto-last",
     "name": "Go to Last Tab",
     "category": "Tabs",
-    "icon": "IconNumber9"
+    "icon": "tab-9"
   },
   {
     "id": "tabs:navigate-back",
     "name": "Navigate Back",
     "category": "Tabs",
-    "icon": "IconArrowLeft"
+    "icon": "arrow-left"
   },
   {
     "id": "tabs:navigate-forward",
     "name": "Navigate Forward",
     "category": "Tabs",
-    "icon": "IconArrowRight"
+    "icon": "arrow-right"
   },
   {
     "id": "search:open",
     "name": "Search Vault",
     "category": "Search",
-    "icon": "IconSearch"
+    "icon": "search"
   },
   {
     "id": "switcher:open",
     "name": "Quick Open File",
     "category": "Search",
-    "icon": "IconFileSearch"
+    "icon": "quick-open"
+  },
+  {
+    "id": "app:open-recent",
+    "name": "Open Recent Files",
+    "category": "Search",
+    "icon": "recent"
   },
   {
     "id": "app:open-settings",
     "name": "Open Settings",
     "category": "App",
-    "icon": "IconSettings"
+    "icon": "settings"
   },
   {
     "id": "onboarding:import-obsidian",
     "name": "Import Obsidian Settings",
     "category": "App",
-    "icon": "IconSettings"
+    "icon": "settings"
   },
   {
     "id": "onboarding:revert-obsidian-import",
     "name": "Revert Obsidian Settings Import",
     "category": "App",
-    "icon": "IconSettings"
+    "icon": "settings"
   },
   {
     "id": "dev:editor-benchmark",
     "name": "Run Editor Typing Benchmark",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:editor-benchmark-layout",
     "name": "Run Editor Layout Probe (measure/layout per keystroke)",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:editor-benchmark-isolation",
     "name": "Run Editor Typing Benchmark (Extension Isolation)",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:editor-delete-benchmark",
     "name": "Run Editor Delete Benchmark (Backspace)",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:editor-delete-hold-benchmark",
     "name": "Run Editor Delete-Hold Benchmark (Backspace + Isolation)",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:lens",
     "name": "Toggle EditorLens (editor pipeline recorder)",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:lens-reset",
     "name": "Reset EditorLens Measurement Window",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:lens-replay",
     "name": "Write EditorLens Replay Fixture",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:lens-report",
     "name": "Write EditorLens Report",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:render-report",
     "name": "Run React Render Report (3s capture)",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:watchdog",
     "name": "Toggle Main-Thread Watchdog",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:watchdog-report",
     "name": "Write Watchdog Report",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:bench:search",
     "name": "Run Search Modal Benchmark",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:bench:note-open",
     "name": "Run Note Open Benchmark",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:bench:graph",
     "name": "Run Graph Benchmark",
     "category": "App",
-    "icon": "IconSitemap"
+    "icon": "graph"
   },
   {
     "id": "dev:bench:canvas",
     "name": "Run Canvas Benchmark",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:bench:drawing",
     "name": "Run Drawing Benchmark",
     "category": "App",
-    "icon": "IconPencil"
+    "icon": "pencil"
   },
   {
     "id": "dev:bench:theme-carousel",
     "name": "Run Theme Carousel Benchmark",
     "category": "App",
-    "icon": "IconPalette"
+    "icon": "palette"
   },
   {
     "id": "dev:bench:tti",
     "name": "Run Boot / TTI Benchmark",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "dev:bench:all",
     "name": "Run All Surface Benchmarks",
     "category": "App",
-    "icon": "IconGauge"
+    "icon": "gauge"
   },
   {
     "id": "vault:pick-and-set",
     "name": "Change Vault Location",
     "category": "Vault",
-    "icon": "IconFolderOpen"
+    "icon": "folder-open"
   },
   {
     "id": "graph:open",
     "name": "Open Graph View",
     "category": "View",
-    "icon": "IconSitemap"
+    "icon": "graph"
   },
   {
     "id": "graph:animate",
     "name": "Start graph timelapse animation",
     "category": "View",
-    "icon": "IconWand"
+    "icon": "wand"
   },
   {
     "id": "graph:animate:radial",
     "name": "Start graph radial ripple",
     "category": "View",
-    "icon": "IconCircleDot"
+    "icon": "circle-dot"
   },
   {
     "id": "editor:toggle-view-mode",
     "name": "Toggle Reading View",
     "category": "Editor",
-    "icon": "IconBook"
+    "icon": "book"
   },
   {
     "id": "editor:bold",
     "name": "Bold",
     "category": "Format",
-    "icon": "IconBold"
+    "icon": "bold"
   },
   {
     "id": "editor:italic",
     "name": "Italic",
     "category": "Format",
-    "icon": "IconItalic"
+    "icon": "italic"
   },
   {
     "id": "editor:strikethrough",
     "name": "Strikethrough",
     "category": "Format",
-    "icon": "IconStrikethrough"
+    "icon": "strikethrough"
   },
   {
     "id": "editor:code",
     "name": "Code",
     "category": "Format",
-    "icon": "IconCode"
+    "icon": "code"
   },
   {
     "id": "editor:highlight",
     "name": "Highlight",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-default",
     "name": "Highlight: Default",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-red",
     "name": "Highlight: Red",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-orange",
     "name": "Highlight: Orange",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-yellow",
     "name": "Highlight: Yellow",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-green",
     "name": "Highlight: Green",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-blue",
     "name": "Highlight: Blue",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:highlight-purple",
     "name": "Highlight: Purple",
     "category": "Format",
-    "icon": "IconHighlight"
+    "icon": "highlight"
   },
   {
     "id": "editor:clear-formatting",
     "name": "Clear formatting",
     "category": "Format",
-    "icon": "IconEraser"
+    "icon": "eraser"
   },
   {
     "id": "editor:link",
     "name": "Add link",
     "category": "Editor",
-    "icon": "IconLink"
+    "icon": "link"
   },
   {
     "id": "editor:external-link",
     "name": "Add external link",
     "category": "Editor",
-    "icon": "IconExternalLink"
+    "icon": "external-link"
   },
   {
     "id": "editor:h1",
     "name": "Heading 1",
     "category": "Format",
-    "icon": "IconH1"
+    "icon": "heading-1"
   },
   {
     "id": "editor:h2",
     "name": "Heading 2",
     "category": "Format",
-    "icon": "IconH2"
+    "icon": "heading-2"
   },
   {
     "id": "editor:h3",
     "name": "Heading 3",
     "category": "Format",
-    "icon": "IconH3"
+    "icon": "heading-3"
   },
   {
     "id": "editor:h4",
@@ -624,43 +642,43 @@
     "id": "editor:find",
     "name": "Find…",
     "category": "Editor",
-    "icon": "IconSearch"
+    "icon": "search"
   },
   {
     "id": "editor:replace",
     "name": "Replace…",
     "category": "Editor",
-    "icon": "IconReplace"
+    "icon": "replace"
   },
   {
     "id": "editor:select-all",
     "name": "Select all",
     "category": "Editor",
-    "icon": "IconSelectAll"
+    "icon": "select-all"
   },
   {
     "id": "editor:cut",
     "name": "Cut",
     "category": "Editor",
-    "icon": "IconScissors"
+    "icon": "scissors"
   },
   {
     "id": "editor:copy",
     "name": "Copy",
     "category": "Editor",
-    "icon": "IconCopy"
+    "icon": "copy"
   },
   {
     "id": "editor:paste",
     "name": "Paste",
     "category": "Editor",
-    "icon": "IconClipboard"
+    "icon": "clipboard"
   },
   {
     "id": "editor:paste-formatted",
     "name": "Paste as formatted text",
     "category": "Editor",
-    "icon": "IconClipboard"
+    "icon": "clipboard"
   },
   {
     "id": "editor:paste-plain",
@@ -751,210 +769,210 @@
     "id": "export:note",
     "name": "Export as PDF",
     "category": "File",
-    "icon": "IconPrinter"
+    "icon": "printer"
   },
   {
     "id": "pane:split-right",
     "name": "Split Pane Right",
     "category": "Pane",
-    "icon": "IconLayoutSidebarRight"
+    "icon": "panel-right"
   },
   {
     "id": "pane:split-down",
     "name": "Split Pane Down",
     "category": "Pane",
-    "icon": "IconLayoutNavbar"
+    "icon": "split-down"
   },
   {
     "id": "pane:close",
     "name": "Close Pane",
     "category": "Pane",
-    "icon": "IconX"
+    "icon": "close-pane"
   },
   {
     "id": "dock:toggle-left",
     "name": "Toggle Left Dock",
     "category": "Workspace",
-    "icon": "IconLayoutSidebar"
+    "icon": "panel-left"
   },
   {
     "id": "dock:toggle-right",
     "name": "Toggle Right Dock",
     "category": "Workspace",
-    "icon": "IconLayoutSidebarRight"
+    "icon": "panel-right"
   },
   {
     "id": "canvas:delete-selection",
     "name": "Delete Selected Items",
     "category": "Canvas",
-    "icon": "IconTrash"
+    "icon": "trash"
   },
   {
     "id": "canvas:group-selection",
     "name": "Group Selected Items",
     "category": "Canvas",
-    "icon": "IconLayoutGrid"
+    "icon": "layout-grid"
   },
   {
     "id": "templates:insert",
     "name": "Insert Template",
     "category": "Templates",
-    "icon": "IconTemplate"
+    "icon": "template"
   },
   {
     "id": "dailies:open-today",
     "name": "Open today's daily note",
     "category": "Daily notes",
-    "icon": "IconCalendarEvent"
+    "icon": "calendar-event"
   },
   {
     "id": "periodic:open-weekly",
     "name": "Open weekly note",
     "category": "Periodic notes",
-    "icon": "IconCalendarWeek"
+    "icon": "calendar-week"
   },
   {
     "id": "periodic:open-monthly",
     "name": "Open monthly note",
     "category": "Periodic notes",
-    "icon": "IconCalendarMonth"
+    "icon": "calendar"
   },
   {
     "id": "periodic:open-quarterly",
     "name": "Open quarterly note",
     "category": "Periodic notes",
-    "icon": "IconCalendar"
+    "icon": "calendar"
   },
   {
     "id": "periodic:open-yearly",
     "name": "Open yearly note",
     "category": "Periodic notes",
-    "icon": "IconCalendar"
+    "icon": "calendar"
   },
   {
     "id": "periodic:next-note",
     "name": "Open next periodic note",
     "category": "Periodic notes",
-    "icon": "IconChevronRight"
+    "icon": "chevron-right"
   },
   {
     "id": "periodic:prev-note",
     "name": "Open previous periodic note",
     "category": "Periodic notes",
-    "icon": "IconChevronLeft"
+    "icon": "chevron-left"
   },
   {
     "id": "calendar:open-today",
     "name": "Calendar: Open today's note",
     "category": "Calendar",
-    "icon": "IconCalendar"
+    "icon": "calendar"
   },
   {
     "id": "calendar:prev-month",
     "name": "Calendar: Previous month",
     "category": "Calendar",
-    "icon": "IconChevronLeft"
+    "icon": "chevron-left"
   },
   {
     "id": "calendar:next-month",
     "name": "Calendar: Next month",
     "category": "Calendar",
-    "icon": "IconChevronRight"
+    "icon": "chevron-right"
   },
   {
     "id": "tasks:create",
     "name": "Tasks: Create task",
     "category": "Tasks",
-    "icon": "IconPlus"
+    "icon": "plus"
   },
   {
     "id": "tasks:edit",
     "name": "Tasks: Edit task",
     "category": "Tasks",
-    "icon": "IconPencil"
+    "icon": "pencil"
   },
   {
     "id": "tasks:toggle",
     "name": "Tasks: Toggle done",
     "category": "Tasks",
-    "icon": "IconCheckbox"
+    "icon": "checkbox"
   },
   {
     "id": "tasks:cycle-status",
     "name": "Tasks: Cycle status",
     "category": "Tasks",
-    "icon": "IconRefresh"
+    "icon": "refresh"
   },
   {
     "id": "tasks:set-priority",
     "name": "Tasks: Set priority",
     "category": "Tasks",
-    "icon": "IconFlag"
+    "icon": "flag"
   },
   {
     "id": "tasks:set-due-date",
     "name": "Tasks: Set due date",
     "category": "Tasks",
-    "icon": "IconCalendarEvent"
+    "icon": "calendar-event"
   },
   {
     "id": "tasks:set-scheduled",
     "name": "Tasks: Set scheduled date",
     "category": "Tasks",
-    "icon": "IconCalendarEvent"
+    "icon": "calendar-event"
   },
   {
     "id": "tasks:postpone",
     "name": "Tasks: Postpone to tomorrow",
     "category": "Tasks",
-    "icon": "IconCalendarOff"
+    "icon": "calendar-off"
   },
   {
     "id": "theme:open-picker",
     "name": "Open theme picker",
     "category": "Appearance",
-    "icon": "IconPalette"
+    "icon": "palette"
   },
   {
     "id": "tags:rename",
     "name": "Rename tag",
     "category": "Vault",
-    "icon": "IconPencil"
+    "icon": "pencil"
   },
   {
     "id": "tags:delete",
     "name": "Delete tag",
     "category": "Vault",
-    "icon": "IconTrash"
+    "icon": "trash"
   },
   {
     "id": "vault:file-recovery",
     "name": "File Recovery: Restore deleted notes",
     "category": "Vault",
-    "icon": "IconHistory"
+    "icon": "history"
   },
   {
     "id": "workspace:preset-default",
     "name": "Workspace: Default layout",
     "category": "Workspace",
-    "icon": "IconLayout"
+    "icon": "layout"
   },
   {
     "id": "workspace:preset-writing",
     "name": "Workspace: Writing layout (distraction-free)",
     "category": "Workspace",
-    "icon": "IconWriting"
+    "icon": "writing"
   },
   {
     "id": "workspace:preset-review",
     "name": "Workspace: Review layout (split + backlinks)",
     "category": "Workspace",
-    "icon": "IconColumns"
+    "icon": "columns"
   },
   {
     "id": "workspace:preset-split",
     "name": "Workspace: Split layout (side-by-side panes)",
     "category": "Workspace",
-    "icon": "IconLayoutColumns"
+    "icon": "columns"
   }
 ]
