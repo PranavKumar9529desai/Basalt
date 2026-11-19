@@ -430,6 +430,10 @@ refresh and plugin formula API (code wins).
   table context menu.
 - **Probes:** `bases_state` / `bases_patch` agent tools, catalog + README + skill
   updated together.
+- Live probe on the worktree app: `ListView.base` renders the Obsidian-shaped
+  toolbar, `Find...` row, `File name` header, linked titles and the
+  backlinks/properties status bar; `bases_patch` round-trips `order`/`limit`
+  into the file and the next `bases_state` reflects both.
 - All gates green: `bun run lint`, `tsc --noEmit`, `bun run lint:rust`,
   `cargo test -p basalt-bases` (48+4), `cargo test -p basalt-napi bases` (6),
   `bun run test` (342 files / 2882 tests), `bun run build:debug:quick`.
