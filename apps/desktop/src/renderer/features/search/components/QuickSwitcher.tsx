@@ -37,8 +37,6 @@ export interface QuickSwitcherProps {
   recentPaths?: string[];
   /** Optional lazy getter for recent paths, invoked once on switcher open. */
   getRecentPaths?: () => string[];
-  /** Vault name shown in the context strip; falls back to "Vault". */
-  vaultName?: string | null;
 }
 
 export function QuickSwitcher({
@@ -47,7 +45,6 @@ export function QuickSwitcher({
   leafKindMap,
   recentPaths,
   getRecentPaths,
-  vaultName,
 }: QuickSwitcherProps) {
   const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
   const closeSwitcher = useSearchStore((s) => s.closeSwitcher);
@@ -241,15 +238,6 @@ export function QuickSwitcher({
       }}
       maxWidth="sm:max-w-[720px]"
     >
-      <div className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-4 sat-type-label text-[var(--sat-text-muted)]">
-        <span className="size-1.5 shrink-0 rounded-full bg-[var(--sat-accent-primary)]" />
-        <span className="min-w-0 truncate text-[var(--sat-text-secondary)]">
-          {vaultName ?? "Vault"}
-        </span>
-        <span className="shrink-0 text-[var(--sat-text-faint)]">/</span>
-        <span className="shrink-0">Quick switcher</span>
-      </div>
-
       <PaletteShellHeader
         size="large"
         inputRef={inputRef}

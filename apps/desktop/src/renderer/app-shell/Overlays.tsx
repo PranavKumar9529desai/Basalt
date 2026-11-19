@@ -294,7 +294,6 @@ export function Overlays({
             onOpen={onSearchOpen}
             onCreate={onCreateNote}
             getRecentPaths={getRecentPaths}
-            vaultName={vaultPath ? basename(vaultPath) : null}
           />
         )}
         {isSettingsOpen && (
