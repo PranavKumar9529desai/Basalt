@@ -361,7 +361,12 @@ refresh and plugin formula API (code wins).
 
 ## 8. Progress log
 
-### Shipped (commits `e14b52a6` → `f189b2f2`)
+### Shipped (commits `e14b52a6` → `35e37bed`)
+- **Phase 6 (complete):** cards/list/kanban view renderers; the engine now accepts
+  non-table views and passes the view type + data-bag (`cardSize`, `image`,
+  `imageFit`, `imageAspectRatio`, `columnSize`, …) to the renderer.
+  Live probes: `bases.views` — cards render label/value cards, list renders
+  bullets, kanban renders group columns with cards.
 - **Phase 0 complete:** format version; full top-level/view key typing;
   `M3`/`Zs`-style de-canonicalization; a real serializer with unknown-key-first
   ordering, empty-property drop and legacy `display` migration; both research
@@ -392,7 +397,7 @@ refresh and plugin formula API (code wins).
 - Phase 3: runtime re-entrancy sentinel, rollups, formula editor.
 - Phase 5 remainder: collapsible groups, row-height presets, column resize,
   rich cells, change gate.
-- Phase 6: cards/list/kanban views and drag writes.
+- Phase 6 done: cards/list/kanban renderers (drag writes still open).
 - Phase 7: all cell editing / write-back / undo / new-row / drag adoption.
 - Phase 8: embeds, inline `base` blocks, three-context `this`.
 - Phase 9 remainder: toolbar menus, search, keyboard nav, CSV export, CLI.
