@@ -398,7 +398,12 @@ refresh and plugin formula API (code wins).
 - Phase 5 remainder: collapsible groups, row-height presets, column resize,
   rich cells, change gate.
 - Phase 6 done: cards/list/kanban renderers (drag writes still open).
-- Phase 7: all cell editing / write-back / undo / new-row / drag adoption.
+- **Phase 7 (partial):** inline cell edit dialog (`CellEditor`) + canonical
+  frontmatter serializer (`lib/frontmatter.ts`, unit-tested); the actual
+  `save_note` write-back is not live-verified yet (dev environment was flaky
+  when probed; the path is covered by `basalt-napi`'s existing
+  `save_note` tests plus the serializer's unit tests).
+- Phase 7 (open): write-back live probe, undo/redo, new-row, drag adoption.
 - Phase 8: embeds, inline `base` blocks, three-context `this`.
 - Phase 9 remainder: toolbar menus, search, keyboard nav, CSV export, CLI.
 - Phase 10/11: 25k benchmark and the two mandated review loops.
