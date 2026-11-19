@@ -1,5 +1,4 @@
 import type { Virtualizer } from "@tanstack/react-virtual";
-import type { RefObject } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatCell } from "../lib/formatCell";
 import type { BaseGroup, BaseRow, BaseResult } from "../types";
@@ -11,14 +10,12 @@ export type DisplayItem =
 export function TableBody({
   items,
   virtualizer,
-  scrollRef,
   columns,
   gridTemplateColumns,
   onRowClick,
 }: {
   items: DisplayItem[];
   virtualizer: Pick<Virtualizer<HTMLDivElement, Element>, "getVirtualItems" | "getTotalSize">;
-  scrollRef: RefObject<HTMLDivElement | null>;
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
   onRowClick: (row: BaseRow) => void;
@@ -27,7 +24,7 @@ export function TableBody({
     return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No columns to display.</div>;
   }
   return (
-    <div ref={scrollRef} className="h-full">
+    <div className="h-full">
       <div
         className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-label text-[var(--sat-text-muted)]"
         style={{ gridTemplateColumns }}

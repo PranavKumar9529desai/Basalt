@@ -27,19 +27,26 @@ export function isNotePath(path: string): boolean {
 
 /** Export the current result as CSV: header row, then one row per result row. */
 export function exportCsv(result: BaseResult): void {
-  const quote = (text: string) =>
-    text.includes(",") ? `"${text.replace(/"/g, '""')}"` : text;
-  const header = result.columns.map((column) => quote(column.name)).join(",");
-  const body = result.rows
-    .map((row) => result.columns.map((column) => quote(formatCell(row.cells[column.id]))).join(","))
-    .join("\n");
-  const blob = new Blob([`${header}\n${body}\n`], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `${result.view}.csv`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
+  try {
+    const quote = (text: string) =>
+      text.includes(",") ? `"${text.replace(/"/g, '""')}"` : text;
+    const header = result.columns.map((column) => quote(column.name)).join(",");
+    const body = result.rows
+      .map((row) => result.columns.map((column) => quote(formatCell(row.cells[column.id]))).join(","))
+      .join("\n");
+    const blob = new Blob([`${header}\n${body}\n`], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${result.view}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    // Export is best-effort; a blocked download is swallowed silently.
+  }
 }

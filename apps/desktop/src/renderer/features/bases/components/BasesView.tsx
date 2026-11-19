@@ -50,13 +50,6 @@ export function BasesView({ tab }: ViewProps) {
     [result, tokens, columns],
   );
 
-  const virtualizer = useVirtualizer({
-    count: result ? result.rows.length : 0,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 8,
-  });
-
   const startEdit = (row: BaseRow, column: BaseResult["columns"][number]) => {
     setEditing({ row, column, value: formatCell(row.cells[column.id]) });
   };
@@ -113,8 +106,15 @@ export function BasesView({ tab }: ViewProps) {
     let seenGroup = false;
     visibleRows.forEach((row, index) => {
       if (!seenGroup || row.group !== lastGroup) {
-        const group = byId.get(row.group ?? "");
-        if (group) flat.push({ kind: "header" as const, group, key: `group-${group.id}` });
+        // Never silently drop a header when the engine omitted the group entry.
+        const id = row.group ?? "";
+        const fallback: BaseResult["groups"][number] = {
+          id,
+          label: id || "(Empty)",
+          count: 0,
+          key: { type: "null" } as BaseResult["groups"][number]["key"],
+        };
+        flat.push({ kind: "header" as const, group: byId.get(id) ?? fallback, key: `group-${id}` });
         lastGroup = row.group;
         seenGroup = true;
       }
@@ -122,6 +122,13 @@ export function BasesView({ tab }: ViewProps) {
     });
     return flat;
   }, [viewType, visibleRows, result]);
+
+  const virtualizer = useVirtualizer({
+    count: groupedItems.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 8,
+  });
 
   const body =
     viewType === "cards" ? (
@@ -140,7 +147,6 @@ export function BasesView({ tab }: ViewProps) {
       <TableBody
         items={groupedItems}
         virtualizer={virtualizer}
-        scrollRef={scrollRef}
         columns={columns}
         gridTemplateColumns={gridTemplateColumns}
         onRowClick={onRowClick}
@@ -225,7 +231,7 @@ export function BasesView({ tab }: ViewProps) {
       {loading && !result ? (
         <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">Loading base…</div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">{body}</div>
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">{body}</div>
       )}
 
       {result && Object.keys(result.summaries).length > 0 && (
