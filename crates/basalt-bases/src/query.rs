@@ -62,6 +62,8 @@ pub struct BaseRowError {
 #[serde(rename_all = "camelCase")]
 pub struct BaseResult {
     pub view: String,
+    /// All views in the base, in document order; the first is the default.
+    pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
     pub rows: Vec<BaseRow>,
     /// View-configured summary values keyed by column id.
@@ -277,6 +279,7 @@ pub fn run_base(
     let shown = rows.len();
     Ok(BaseResult {
         view: view.name.clone(),
+        views: config.views().iter().map(|entry| entry.name.clone()).collect(),
         columns,
         rows,
         summaries,

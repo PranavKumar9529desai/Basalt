@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconTable,
@@ -18,7 +19,7 @@ type DisplayItem =
   | { kind: "row"; row: BaseRow; key: string };
 
 export function BasesView({ tab }: ViewProps) {
-  const { result, error, loading, page, setPage, refresh } = useBaseTable(tab);
+  const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab);
   const scrollRef = useRef<HTMLDivElement>(null);
   const items = useMemo<DisplayItem[]>(() => {
     if (!result) return [];
@@ -59,6 +60,20 @@ export function BasesView({ tab }: ViewProps) {
         <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
           {result?.view ?? tab.title}
         </span>
+        {result && result.views.length > 1 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label="Switch view"
+            onClick={() => {
+              const current = result.views.indexOf(view ?? result.views[0]);
+              setView(result.views[(current + 1) % result.views.length]);
+            }}
+          >
+            <IconChevronDown size={13} />
+          </Button>
+        )}
         {result && (
           <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
             {result.shown}/{result.total}

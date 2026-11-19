@@ -48,6 +48,8 @@ export interface BaseRowError {
 /** One page of a Rust-computed Base result. */
 export interface BaseResult {
   view: string;
+  /** All views in document order; the first is the default. */
+  views: string[];
   columns: BaseColumn[];
   rows: BaseRow[];
   /** View-configured summary values keyed by column id. */
