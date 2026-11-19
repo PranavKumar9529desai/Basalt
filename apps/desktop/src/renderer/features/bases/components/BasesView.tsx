@@ -111,7 +111,7 @@ export function BasesView({ tab }: ViewProps) {
         const fallback: BaseResult["groups"][number] = {
           id,
           label: id || "(Empty)",
-          count: 0,
+          count: visibleRows.filter((row) => row.group === id).length,
           key: { type: "null" } as BaseResult["groups"][number]["key"],
         };
         flat.push({ kind: "header" as const, group: byId.get(id) ?? fallback, key: `group-${id}` });
@@ -178,8 +178,9 @@ export function BasesView({ tab }: ViewProps) {
         )}
         {result && (
           <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
-            {result.shown}/{result.total}
-            {result.truncated ? " (limited)" : ""}
+            {result.truncated
+              ? `Showing ${result.shown} of ${result.total}`
+              : `${result.shown}/${result.total}`}
           </span>
         )}
         <input
