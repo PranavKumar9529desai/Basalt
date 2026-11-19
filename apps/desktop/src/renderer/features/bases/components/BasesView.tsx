@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
-import { Button } from "@workspace/ui/components/ui/button";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -11,13 +10,14 @@ import {
 import { useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
-import { exportCsv, isEditableColumn, isNotePath, searchMatches } from "../lib/table";
+import { isEditableColumn, isNotePath, searchMatches } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
-import { Toolbar } from "./Toolbar";
+import { BasesToolbar } from "./BasesToolbar";
+import { BasesStatusBar } from "./BasesStatusBar";
 import { TableBody } from "./TableBody";
 import { CardsBody } from "./CardsBody";
 import { ListBody } from "./ListBody";
@@ -191,7 +191,7 @@ export function BasesView({ tab }: ViewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]">
-      <Toolbar
+      <BasesToolbar
         result={result}
         search={search}
         onSearch={setSearch}
@@ -252,25 +252,13 @@ export function BasesView({ tab }: ViewProps) {
         )
       )}
 
-      <div className="flex h-7 shrink-0 items-center gap-3 border-t border-[var(--sat-layout-border)] px-3 sat-type-micro text-[var(--sat-text-faint)]">
-        <span className="tabular-nums">{result?.baseBacklinks ?? 0} backlinks</span>
-        <span className="tabular-nums">{result?.allProperties.length ?? 0} properties</span>
-        <span className="ml-auto tabular-nums">
-          {result?.truncated
-            ? `Showing ${result.shown} of ${result.total}`
-            : `Showing ${result?.shown ?? 0} rows`}
-        </span>
-        <Button type="button" variant="ghost" size="xs" disabled={loading || page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">
-          ‹
-        </Button>
-        <Button type="button" variant="ghost" size="xs" disabled={loading || !result?.hasMore} onClick={() => setPage(page + 1)} aria-label="Next page">
-          ›
-        </Button>
-        <Button type="button" variant="ghost" size="xs" onClick={() => void refresh()}>Refresh</Button>
-        <Button type="button" variant="ghost" size="xs" disabled={!result} onClick={() => result && exportCsv(result)}>
-          CSV
-        </Button>
-      </div>
+      <BasesStatusBar
+        result={result}
+        loading={loading}
+        page={page}
+        onPage={setPage}
+        onRefresh={() => void refresh()}
+      />
 
       {result && Object.keys(result.summaries).length > 0 && (
         <div

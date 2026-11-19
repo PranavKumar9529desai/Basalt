@@ -1,7 +1,11 @@
 import { useState } from "react";
 import {
+  IconAdjustments,
   IconArrowsSort,
+  IconColumns3,
+  IconFilter,
   IconLayoutGrid,
+  IconLayoutRows,
   IconPlus,
   IconSearch,
 } from "@tabler/icons-react";
@@ -11,6 +15,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -42,7 +49,7 @@ interface ToolbarProps {
   newItem: () => Promise<{ matched: boolean; partial: boolean }>;
 }
 
-export function Toolbar({
+export function BasesToolbar({
   result,
   search,
   onSearch,
@@ -145,6 +152,7 @@ export function Toolbar({
 
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="xs" />}>
+              <IconLayoutRows size={14} />
               Group
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -164,21 +172,40 @@ export function Toolbar({
 
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="xs" />}>
+              <IconFilter size={14} />
               Filter
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-72 p-2">
               <div className="flex gap-1">
-                <Input aria-label="Filter property" value={property} onChange={(event) => setProperty(event.target.value)} placeholder="property" className="h-6 min-w-0 flex-1" />
-                <select
-                  aria-label="Filter operator"
-                  value={operator}
-                  onChange={(event) => setOperator(event.target.value as (typeof OPERATORS)[number])}
-                  className="h-6 rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-1 sat-type-compact"
-                >
-                  {OPERATORS.map((item) => <option key={item} value={item}>{item}</option>)}
-                </select>
-                <Input aria-label="Filter value" value={value} onChange={(event) => setValue(event.target.value)} placeholder="value" className="h-6 min-w-0 flex-1" />
-                <Button type="button" size="xs" onClick={applyRule}>Apply</Button>
+                <Input
+                  aria-label="Filter property"
+                  value={property}
+                  onChange={(event) => setProperty(event.target.value)}
+                  placeholder="property"
+                  className="h-6 min-w-0 flex-1"
+                />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="h-6 shrink-0 px-2 sat-type-compact">
+                    {operator}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {OPERATORS.map((item) => (
+                      <DropdownMenuItem key={item} onSelect={() => setOperator(item)}>
+                        {item}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <Input
+                  aria-label="Filter value"
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                  placeholder="value"
+                  className="h-6 min-w-0 flex-1"
+                />
+                <Button type="button" size="xs" onClick={applyRule}>
+                  Apply
+                </Button>
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => run({ filters: null })}>Clear filter</DropdownMenuItem>
@@ -187,6 +214,7 @@ export function Toolbar({
 
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="xs" />}>
+              <IconColumns3 size={14} />
               Properties
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -200,6 +228,7 @@ export function Toolbar({
 
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="xs" />}>
+              <IconAdjustments size={14} />
               Results
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -221,12 +250,12 @@ export function Toolbar({
 
       <div className="flex h-8 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
         <IconSearch size={14} className="text-[var(--sat-text-faint)]" />
-        <input
+        <Input
           value={search}
           onChange={(event) => onSearch(event.target.value)}
           placeholder="Find..."
           aria-label="Find in this view"
-          className="h-6 w-full bg-transparent sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)] focus:outline-none"
+          className="h-6 rounded-none border-0 bg-transparent px-0 shadow-none sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)] focus-visible:ring-0"
         />
       </div>
     </div>

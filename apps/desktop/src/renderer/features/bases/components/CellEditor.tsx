@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -27,10 +28,10 @@ export function CellEditor({
         <DialogHeader>
           <DialogTitle>Edit {label}</DialogTitle>
         </DialogHeader>
-        <input
+        <Input
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          className="h-8 w-full rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-2 text-[var(--sat-text-primary)]"
+          className="h-8"
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               onCommit(draft);
