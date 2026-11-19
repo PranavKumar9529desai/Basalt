@@ -48,7 +48,7 @@ import { refreshTree } from "../shared/actions/workspaceActions";
 // IMPORTANT: import the COMPONENT module directly, not the feature barrel.
 // Each barrel is also statically imported by boot code (store/initSettings/
 // setTaskContext), and a dynamic import of an entry-resident module forces
-// ALL of its re-exports into the entry chunk — which is how QuickSwitcher,
+// ALL of its re-exports into the entry chunk — which is how search UI,
 // SettingsModal sections and the preview CodeMirror graph used to ride in.
 const CommandPalette = lazy(() =>
   import("../features/editor/components/CommandPalette").then((m) => ({
@@ -294,6 +294,7 @@ export function Overlays({
             onOpen={onSearchOpen}
             onCreate={onCreateNote}
             getRecentPaths={getRecentPaths}
+            vaultName={vaultPath ? basename(vaultPath) : null}
           />
         )}
         {isSettingsOpen && (

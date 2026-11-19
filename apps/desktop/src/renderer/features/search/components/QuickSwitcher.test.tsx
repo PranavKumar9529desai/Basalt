@@ -151,9 +151,11 @@ describe("QuickSwitcher create row", () => {
     );
     const buttons = screen.getAllByRole("option");
     expect(buttons[0]).toHaveTextContent("beta");
+    expect(screen.getByText("Recent")).toBeInTheDocument();
+    expect(screen.getByText("All files")).toBeInTheDocument();
   });
 
-  it("renders no subtitle for root notes and only relative directory for nested notes", () => {
+  it("renders Vault root for root notes and only relative directory for nested notes", () => {
     useSearchStore.setState({
       isSwitcherOpen: true,
       switcherQuery: "",
@@ -179,7 +181,7 @@ describe("QuickSwitcher create row", () => {
         onCreate={vi.fn()}
       />,
     );
-    expect(screen.queryByText("home")).not.toBeInTheDocument();
+    expect(screen.getByText("Vault root")).toBeInTheDocument();
     expect(screen.getByText("projects")).toBeInTheDocument();
   });
 });

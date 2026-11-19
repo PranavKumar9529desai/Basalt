@@ -1,3 +1,4 @@
+import type { LeafMode } from "@workspace/utils";
 import type { FrontmatterModel } from "@workspace/editor/types";
 import type { LinkTargetKind, QueryResult, TaskQuery } from "@workspace/editor";
 
@@ -60,6 +61,11 @@ export interface FileResult {
   score: number;
   /** Optimal match positions as UTF-8 byte offsets into `title`. */
   indices: number[];
+}
+
+/** How a quick-switcher confirmation opens: current leaf, tab, or split. */
+export interface QuickSwitcherOpenOptions {
+  mode?: LeafMode;
 }
 /**
  * Dependencies the read-only search preview needs to render with full

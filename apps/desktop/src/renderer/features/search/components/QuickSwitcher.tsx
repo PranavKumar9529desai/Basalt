@@ -1,156 +1,30 @@
 import {
-  HighlightedText,
   PaletteCloseButton,
   PaletteShell,
   PaletteShellFooter,
   PaletteShellHeader,
 } from "@workspace/ui/components/palette-shell";
-import { Button } from "@workspace/ui/components/ui/button";
 import {
   IconArrowDown,
   IconArrowUp,
-  IconCornerDownLeft,
-  IconFilePlus,
+  IconSearch,
 } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import { label, segmentsOf, stemOf } from "@workspace/ui";
-import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
+import { label } from "@workspace/ui";
+import { isMacUserAgent, leafModeOrDefault } from "@workspace/utils";
+import { buildSwitcherRows, flatIndexForFile } from "../lib/switcherRows";
 import { useSearchStore } from "../store";
-import type { FileResult } from "../types";
-import { LeafIcon } from "./LeafIcon";
-
-export interface QuickSwitcherOpenOptions {
-  mode?: LeafMode;
-}
-
-const ResultRow = memo(function ResultRow({
-  result,
-  isSelected,
-  onSelect,
-  optionId,
-  query,
-  leafKind,
-}: {
-  result: FileResult;
-  isSelected: boolean;
-  onSelect: (path: string, options?: QuickSwitcherOpenOptions) => void;
-  optionId: string;
-  query: string;
-  leafKind?: string | null;
-}) {
-  const parts = segmentsOf(result.path);
-  parts.pop();
-  const dir = parts.join("/");
-  const displayName = stemOf(result.path);
-  return (
-    <Button
-      id={optionId}
-      // Virtualized rows cannot be native <option> elements.
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows cannot be native <option>; the listbox owns focus
-      role="option"
-      aria-selected={isSelected}
-      variant="ghost"
-      tabIndex={-1}
-      className={[
-        "suggestion-item w-full justify-start items-center gap-2.5 px-3 py-2 h-auto rounded-md group transition-colors",
-        isSelected
-          ? "is-selected bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] *:[svg]:text-[var(--sat-text-primary)]"
-          : "hover:bg-[var(--sat-surface-2)]",
-      ].join(" ")}
-      onClick={(e) => {
-        onSelect(result.path, { mode: leafModeOrDefault(e.nativeEvent) });
-      }}
-    >
-      <LeafIcon
-        path={result.path}
-        leafKind={leafKind}
-        className={[
-          "size-4 shrink-0 transition-colors",
-          isSelected
-            ? "text-[var(--sat-text-primary)]"
-            : "text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-primary)]",
-        ].join(" ")}
-      />
-      <div className="suggestion-content flex flex-col min-w-0 flex-1 items-start text-left leading-tight">
-        <span className="suggestion-title sat-type-body font-medium text-[var(--sat-text-primary)] truncate w-full">
-          <HighlightedText
-            text={displayName}
-            query={query}
-            indices={
-              result.indices && result.indices.length > 0
-                ? result.indices
-                : undefined
-            }
-          />
-        </span>
-        {dir && (
-          <span
-            className="suggestion-note sat-type-compact text-[var(--sat-text-muted)] truncate w-full"
-            title={dir}
-          >
-            {dir}
-          </span>
-        )}
-      </div>
-    </Button>
-  );
-});
-
-/**
- * "Create new note: <query>" row (Obsidian quick-switcher parity). Rendered
- * as the last option whenever the query names no existing file, so Enter
- * creates the typed note instead of merely opening one.
- */
-const CreateNoteRow = memo(function CreateNoteRow({
-  query,
-  isSelected,
-  onClick,
-  optionId,
-  disabled,
-}: {
-  query: string;
-  isSelected: boolean;
-  onClick: () => void;
-  optionId: string;
-  disabled?: boolean;
-}) {
-  return (
-    <Button
-      id={optionId}
-      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- row is a Button for styling; the listbox owns focus
-      role="option"
-      aria-selected={isSelected}
-      variant="ghost"
-      tabIndex={-1}
-      disabled={disabled}
-      className={[
-        "w-full justify-start gap-2.5 px-3 py-2 h-auto rounded-md",
-        isSelected
-          ? "bg-accent text-accent-foreground *:[svg]:text-accent-foreground"
-          : "hover:bg-accent/40",
-      ].join(" ")}
-      onClick={onClick}
-    >
-      <IconFilePlus
-        size={16}
-        stroke={1.5}
-        className="shrink-0 text-[var(--sat-accent-primary)]"
-      />
-      <span className="sat-type-body font-medium truncate">
-        Create new note: <HighlightedText text={query} query={query} />
-      </span>
-      {isSelected && (
-        <span className="ml-auto sat-type-micro text-muted-foreground shrink-0 font-medium select-none">
-          <span className="flex items-center px-1 py-0.5 rounded bg-muted/40 border border-border/40 sat-type-micro font-mono leading-none">
-            ↵
-          </span>
-        </span>
-      )}
-    </Button>
-  );
-});
+import type { FileResult, QuickSwitcherOpenOptions } from "../types";
+import { CreateNoteRow, ResultRow } from "./SwitcherRows";
 
 export interface QuickSwitcherProps {
   /** Called when the user confirms a vault-relative path. */
@@ -163,6 +37,8 @@ export interface QuickSwitcherProps {
   recentPaths?: string[];
   /** Optional lazy getter for recent paths, invoked once on switcher open. */
   getRecentPaths?: () => string[];
+  /** Vault name shown in the context strip; falls back to "Vault". */
+  vaultName?: string | null;
 }
 
 export function QuickSwitcher({
@@ -171,6 +47,7 @@ export function QuickSwitcher({
   leafKindMap,
   recentPaths,
   getRecentPaths,
+  vaultName,
 }: QuickSwitcherProps) {
   const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
   const closeSwitcher = useSearchStore((s) => s.closeSwitcher);
@@ -192,6 +69,7 @@ export function QuickSwitcher({
   const [loadedRecentPaths, setLoadedRecentPaths] = useState<string[]>(
     recentPaths ?? [],
   );
+  const modKey = isMacUserAgent() ? "⌘" : "Ctrl";
 
   useEffect(() => {
     if (isSwitcherOpen) {
@@ -245,18 +123,26 @@ export function QuickSwitcher({
     return [...recentItems, ...otherItems];
   }, [switcherQuery, loadedRecentPaths, switcherResults]);
 
+  const switcherRows = useMemo(
+    () => buildSwitcherRows(displayResults, loadedRecentPaths, switcherQuery),
+    [displayResults, loadedRecentPaths, switcherQuery],
+  );
+
   const rowVirtualizer = useVirtualizer({
-    count: displayResults.length,
+    count: switcherRows.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: (index) => {
-      const path = displayResults[index]?.path;
-      return path && segmentsOf(path).length > 1 ? 48 : 36;
-    },
-    overscan: 10,
+    estimateSize: (index) =>
+      switcherRows[index]?.kind === "group" ? 28 : 46,
+    overscan: 8,
     paddingStart: 4,
     paddingEnd: 4,
-    initialRect: { width: 600, height: 320 },
+    initialRect: { width: 680, height: 360 },
   });
+
+  const selectedFlatIndex =
+    switcherSelectedIndex < displayResults.length
+      ? flatIndexForFile(switcherRows, switcherSelectedIndex)
+      : undefined;
 
   // Focus input when modal opens.
   useEffect(() => {
@@ -268,8 +154,10 @@ export function QuickSwitcher({
 
   // Keep the selected row visible without stealing focus from the input.
   useEffect(() => {
-    rowVirtualizer.scrollToIndex(switcherSelectedIndex, { align: "auto" });
-  }, [switcherSelectedIndex, rowVirtualizer]);
+    if (selectedFlatIndex !== undefined) {
+      rowVirtualizer.scrollToIndex(selectedFlatIndex, { align: "auto" });
+    }
+  }, [selectedFlatIndex, rowVirtualizer]);
 
   const handleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -279,6 +167,7 @@ export function QuickSwitcher({
     },
     [setSwitcherQuery, runSwitcher],
   );
+
   const handleCreate = useCallback(async () => {
     if (isCreating) return;
     setCreateError(null);
@@ -350,20 +239,31 @@ export function QuickSwitcher({
       onOpenChange={(o: boolean) => {
         if (!o) closeSwitcher();
       }}
-      maxWidth="sm:max-w-[700px]"
+      maxWidth="sm:max-w-[720px]"
     >
+      <div className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-4 sat-type-label text-[var(--sat-text-muted)]">
+        <span className="size-1.5 shrink-0 rounded-full bg-[var(--sat-accent-primary)]" />
+        <span className="min-w-0 truncate text-[var(--sat-text-secondary)]">
+          {vaultName ?? "Vault"}
+        </span>
+        <span className="shrink-0 text-[var(--sat-text-faint)]">/</span>
+        <span className="shrink-0">Quick switcher</span>
+      </div>
+
       <PaletteShellHeader
+        size="large"
         inputRef={inputRef}
         value={switcherQuery}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         placeholder="Open file…"
         isLoading={isSwitcherLoading}
+        leadingIcon={<IconSearch size={18} stroke={1.75} />}
         rightAccessory={<PaletteCloseButton onClick={closeSwitcher} />}
         inputProps={{
           // The palette input owns focus while the virtualized list owns the selection.
           role: "combobox",
-          "aria-expanded": displayResults.length > 0,
+          "aria-expanded": displayResults.length > 0 || switcherCanCreate,
           "aria-controls": "quick-switcher-results",
           "aria-activedescendant":
             switcherCanCreate && switcherSelectedIndex === displayResults.length
@@ -382,7 +282,7 @@ export function QuickSwitcher({
         // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows need a listbox container; no native equivalent scales
         role="listbox"
         aria-label="Files"
-        className="max-h-[320px] overflow-y-auto px-2 basalt-slim-scroll"
+        className="max-h-[min(360px,50vh)] overflow-y-auto px-2 basalt-slim-scroll"
       >
         {switcherError ? (
           <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
@@ -406,10 +306,11 @@ export function QuickSwitcher({
             }}
           >
             {rowVirtualizer.getVirtualItems().map((vItem) => {
-              const r = displayResults[vItem.index];
+              const row = switcherRows[vItem.index];
+              if (!row) return null;
               return (
                 <div
-                  key={r.path}
+                  key={row.key}
                   style={{
                     position: "absolute",
                     top: 0,
@@ -418,14 +319,23 @@ export function QuickSwitcher({
                     transform: `translateY(${vItem.start}px)`,
                   }}
                 >
-                  <ResultRow
-                    result={r}
-                    isSelected={vItem.index === switcherSelectedIndex}
-                    optionId={`quick-switcher-${vItem.index}`}
-                    query={deferredQuery}
-                    leafKind={leafKindMap?.[r.path]}
-                    onSelect={handleSelectRow}
-                  />
+                  {row.kind === "group" ? (
+                    <div
+                      role="presentation"
+                      className="flex h-7 items-center px-3 sat-type-label font-medium text-[var(--sat-text-muted)]"
+                    >
+                      {row.label}
+                    </div>
+                  ) : (
+                    <ResultRow
+                      result={row.result}
+                      isSelected={row.fileIndex === switcherSelectedIndex}
+                      optionId={`quick-switcher-${row.fileIndex}`}
+                      query={deferredQuery}
+                      leafKind={leafKindMap?.[row.result.path]}
+                      onSelect={handleSelectRow}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -458,22 +368,21 @@ export function QuickSwitcher({
             ),
             label: "navigate",
           },
-          { icon: <IconCornerDownLeft size={10} />, label: "open" },
           {
             icon: (
-              <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-muted/20 border border-border/40 sat-type-micro font-mono leading-none">
-                ⌘↵
+              <span className="flex items-center rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 sat-type-micro font-mono leading-none">
+                {modKey}↵
               </span>
             ),
-            label: "split right",
+            label: "new",
           },
           {
             icon: (
-              <span className="px-1 py-0.5 rounded sat-type-micro uppercase leading-none">
+              <span className="flex items-center rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 sat-type-micro font-mono leading-none">
                 esc
               </span>
             ),
-            label: "dismiss",
+            label: "",
           },
         ]}
       />

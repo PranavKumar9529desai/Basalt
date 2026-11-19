@@ -56,6 +56,8 @@ export interface PaletteShellHeaderProps {
   trailing?: React.ReactNode;
   /** Trailing element after the loading spinner (e.g. PaletteCloseButton). */
   rightAccessory?: React.ReactNode;
+  /** Large raises the header to 64px and the query to the display role. */
+  size?: "default" | "large";
 }
 
 export function PaletteShellHeader({
@@ -69,11 +71,18 @@ export function PaletteShellHeader({
   leadingIcon,
   trailing,
   rightAccessory,
+  size = "default",
 }: PaletteShellHeaderProps) {
   const controlled =
     value !== undefined && onChange !== undefined ? { value, onChange } : {};
+  const large = size === "large";
   return (
-    <div className="flex items-center w-full pr-4 border-b border-[var(--sat-layout-border)]">
+    <div
+      className={cn(
+        "flex items-center w-full pr-4 border-b border-[var(--sat-layout-border)]",
+        large && "h-16",
+      )}
+    >
       {leadingIcon && (
         <span className="flex shrink-0 items-center pl-4 text-[var(--sat-text-muted)]">
           {leadingIcon}
@@ -87,6 +96,7 @@ export function PaletteShellHeader({
         {...inputProps}
         className={cn(
           commandInputClassName,
+          large && "h-16 sat-type-display",
           leadingIcon ? "px-3" : "px-4",
         )}
       />
@@ -130,13 +140,13 @@ export function PaletteShellFooter({
 }: PaletteShellFooterProps) {
   return (
     <div className="flex justify-center items-center gap-6 px-4 py-2.5 w-full border-t border-[var(--sat-layout-border)]">
-      {hints.map((h) => (
+      {hints.map((h, index) => (
         <div
-          key={h.label}
+          key={h.label || `hint-${index}`}
           className="flex items-center gap-1.5 sat-type-micro text-muted-foreground font-medium"
         >
           {h.icon}
-          <span>{h.label}</span>
+          {h.label ? <span>{h.label}</span> : null}
         </div>
       ))}
     </div>
