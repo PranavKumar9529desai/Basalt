@@ -124,9 +124,9 @@ pub fn run_base(
     let mut candidates = Vec::new();
 
     let mut note_paths = HashSet::new();
-    for (id, path, meta) in vault.notes() {
+    for (_id, path, meta) in vault.notes() {
         note_paths.insert(path.to_string());
-        match build_page_row_full(vault, path, Some(meta), Some(id)) {
+        match build_page_row_full(vault, path, Some(meta)) {
             Ok(row) => candidates.push(row),
             Err(error) => errors.push(BaseRowError {
                 path: path.to_string(),
@@ -138,7 +138,7 @@ pub fn run_base(
         if note_paths.contains(&asset.path) {
             continue;
         }
-        match build_page_row_full(vault, &asset.path, None, None) {
+        match build_page_row_full(vault, &asset.path, None) {
             Ok(row) => candidates.push(row),
             Err(error) => errors.push(BaseRowError {
                 path: asset.path.clone(),
@@ -231,19 +231,14 @@ fn select_view<'a>(
 }
 
 /// Resolve `this`: the `.base` file itself when standalone. Falls back to a
-/// path-only row so filters referencing `this.file.path` still work for files
-/// that have not been indexed yet.
+/// path-only row so filters referencing `this.file.path` still work before the
+/// file is indexed. A `.base` is never a note, so there is no metadata to
+/// merge: the path surface is all `this` can expose.
 fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
     let Some(path) = base_path else {
         return PageRow::default();
     };
-    for (id, note_path, meta) in vault.notes() {
-        if note_path == path {
-            return build_page_row_full(vault, note_path, Some(meta), Some(id))
-                .unwrap_or(PageRow { path: path.to_string(), ..PageRow::default() });
-        }
-    }
-    build_page_row_full(vault, path, None, None)
+    build_page_row_full(vault, path, None)
         .unwrap_or(PageRow { path: path.to_string(), ..PageRow::default() })
 }
 
@@ -375,5 +370,40 @@ mod tests {
         assert!(run_base(&vault, SOURCE, Some("Missing"), None, 0, 10).is_err());
         let source = "views:\n  - name: Board\n    type: cards\n";
         assert!(run_base(&vault, source, None, None, 0, 10).is_err());
+    }
+
+    #[test]
+    fn fullname_keeps_the_extension_while_name_drops_it() {
+        let vault = vault();
+        let by_fullname =
+            "views:\n  - name: Table\n    type: table\n    filters: 'file.fullname == \"alpha.md\"'\n";
+        assert_eq!(run_base(&vault, by_fullname, None, None, 0, 10).unwrap().total, 1);
+
+        let by_name =
+            "views:\n  - name: Table\n    type: table\n    filters: 'file.name == \"alpha\"'\n";
+        assert_eq!(run_base(&vault, by_name, None, None, 0, 10).unwrap().total, 1);
+    }
+
+    #[test]
+    fn empty_in_folder_is_the_vault_root() {
+        let vault = vault();
+        let root_only = "views:\n  - name: Table\n    type: table\n    filters: 'file.inFolder(\"\")'\n";
+        assert_eq!(
+            run_base(&vault, root_only, None, None, 0, 10).unwrap().total,
+            0,
+            "every file in the fixture lives in a folder"
+        );
+
+        let notes_folder =
+            "views:\n  - name: Table\n    type: table\n    filters: 'file.inFolder(\"notes\")'\n";
+        assert_eq!(run_base(&vault, notes_folder, None, None, 0, 10).unwrap().total, 2);
+    }
+
+    #[test]
+    fn columns_follow_first_encounter_order_not_the_alphabet() {
+        let vault = vault();
+        let result = run_base(&vault, SOURCE, None, None, 0, 10).unwrap();
+        let ids: Vec<_> = result.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["file.name", "status", "rating", "tags"]);
     }
 }

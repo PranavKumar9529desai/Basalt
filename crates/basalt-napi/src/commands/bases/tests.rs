@@ -63,3 +63,58 @@ fn save_base_rejects_invalid_yaml_without_writing() {
     assert!(matches!(err, AppError::Validation(_)));
 }
 
+#[test]
+fn renaming_a_base_keeps_its_suffix_and_stays_an_asset() {
+    let (root, state) = temp_vault();
+    create_base(None, crate::host::State(&state)).expect("create");
+
+    let renamed = crate::commands::notes::rename_note(
+        "Untitled.base".to_string(),
+        "Projects".to_string(),
+        crate::host::State(&state),
+    )
+    .expect("rename base");
+
+    assert_eq!(renamed.path, "Projects.base");
+    assert!(root.join("Projects.base").exists());
+    assert!(!root.join("Untitled.base").exists());
+
+    let session = state.session().unwrap();
+    let vault = session.vault.read();
+    assert!(vault.asset_index.get("Projects.base").is_some());
+    assert!(vault.asset_index.get("Untitled.base").is_none());
+    // Never registered as a note: no graph node, no search document.
+    assert!(vault.metadata("Projects.base").is_none());
+}
+
+#[test]
+fn moving_a_base_updates_the_asset_index_and_stays_out_of_the_note_cache() {
+    let (root, state) = temp_vault();
+    create_base(None, crate::host::State(&state)).expect("create");
+    std::fs::create_dir_all(root.join("archive")).unwrap();
+
+    crate::commands::folders::move_paths(
+        vec!["Untitled.base".to_string()],
+        Some("archive".to_string()),
+        crate::host::State(&state),
+    )
+    .expect("move base");
+
+    assert!(root.join("archive/Untitled.base").exists());
+
+    let session = state.session().unwrap();
+    let vault = session.vault.read();
+    let moved = vault
+        .asset_index
+        .get("archive/Untitled.base")
+        .unwrap_or_else(|| {
+            panic!(
+                "moved asset missing; have {:?}",
+                vault.asset_index.all().iter().map(|a| a.path.clone()).collect::<Vec<_>>()
+            )
+        });
+    assert_eq!(moved.file_name, "Untitled.base");
+    assert!(vault.asset_index.get("Untitled.base").is_none());
+    assert!(vault.metadata("archive/Untitled.base").is_none());
+}
+

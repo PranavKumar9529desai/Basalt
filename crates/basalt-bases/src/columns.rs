@@ -1,8 +1,6 @@
 //! Table column inference: the `file.name` anchor plus the case-insensitive
 //! union of frontmatter keys across the result rows.
 
-use std::collections::BTreeMap;
-
 use basalt_parser::query::{Expr, FieldRef};
 use basalt_types::TypedValue;
 
@@ -61,13 +59,17 @@ pub fn infer_columns<'a>(
     order: Option<&Vec<String>>,
     rows: impl Iterator<Item = &'a basalt_tables::PageRow>,
 ) -> Vec<BaseColumn> {
-    // Lowercase key -> (first spelling seen, column kind placeholder).
-    let mut keys: BTreeMap<String, String> = BTreeMap::new();
+    // Obsidian orders the inferred columns by first encounter across the
+    // result rows (`file.name` first), never alphabetically. Lowercase key ->
+    // first spelling seen.
+    let mut spellings: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashMap<String, ()> = std::collections::HashMap::new();
     for row in rows {
         for property in &row.frontmatter {
-            keys
-                .entry(property.key.to_ascii_lowercase())
-                .or_insert_with(|| property.key.clone());
+            let lower = property.key.to_ascii_lowercase();
+            if seen.insert(lower, ()).is_none() {
+                spellings.push(property.key.clone());
+            }
         }
     }
 
@@ -79,11 +81,12 @@ pub fn infer_columns<'a>(
             .to_string(),
         kind: ColumnKind::Text,
     }];
-    for (lower, spelling) in keys {
+    for spelling in spellings {
         // `file.name` may also appear as a frontmatter key; never duplicate it.
-        if lower == "file.name" {
+        if spelling.eq_ignore_ascii_case("file.name") {
             continue;
         }
+        let lower = spelling.to_ascii_lowercase();
         let name = config
             .display_name(&spelling)
             .or_else(|| config.display_name(&lower))

@@ -214,7 +214,11 @@ fn in_folder(args: &[Value], ctx: &EvalCtx) -> bool {
     args.iter().any(|folder| {
         let folder = folder.to_text();
         let folder = folder.trim_matches('/');
-        folder.is_empty() || page.path.starts_with(&format!("{folder}/"))
+        if folder.is_empty() {
+            // `inFolder("")` is the vault root: only files with no folder.
+            return !page.path.contains('/');
+        }
+        page.path.starts_with(&format!("{folder}/"))
     })
 }
 

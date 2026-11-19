@@ -6,6 +6,12 @@
     "icon": "IconCommand"
   },
   {
+    "id": "bases:create",
+    "name": "Create new base",
+    "category": "File",
+    "icon": "IconLayoutGrid"
+  },
+  {
     "id": "editor:save",
     "name": "Save active file",
     "category": "Editor",

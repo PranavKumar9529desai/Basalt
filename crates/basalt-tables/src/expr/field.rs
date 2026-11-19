@@ -211,7 +211,8 @@ fn file_object(page: &PageRow, key_ids: Option<&HashMap<String, u32>>) -> Value 
 /// path (`file.name`) and the object form (`file.frontmatter.x`, `this.file`).
 fn file_field_value(page: &PageRow, key: &str, key_ids: Option<&HashMap<String, u32>>) -> Value {
     match key {
-        "name" | "basename" | "fullname" => Value::Text(page.name().to_string()),
+        "name" | "basename" => Value::Text(page.name().to_string()),
+        "fullname" => Value::Text(page.file_name().to_string()),
         "path" => Value::Text(page.path.clone()),
         "folder" => Value::Text(page.folder().to_string()),
         "ext" => Value::Text(
@@ -244,9 +245,9 @@ fn file_field_value(page: &PageRow, key: &str, key_ids: Option<&HashMap<String, 
         "ctime" => timestamp_value(page.ctime, true),
         "mday" => timestamp_value(page.mtime, false),
         "cday" => timestamp_value(page.ctime, false),
-        // The graph exposes counts, not link lists; report the honest count.
-        "inlinks" | "backlinks" => Value::Number(page.backlink_count as f64),
-        "lists" | "tasks" | "aliases" => Value::Null,
+        // Link lists are not in memory (`PageRow` carries outlinks only); an
+        // honest Null beats a Number where the language expects a list.
+        "inlinks" | "backlinks" | "lists" | "tasks" | "aliases" => Value::Null,
         _ => Value::Null,
     }
 }
