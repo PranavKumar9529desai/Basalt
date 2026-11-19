@@ -367,6 +367,60 @@ describe("EditorController", () => {
     parent.remove();
   });
 
+  it("falls back to the line search when stale columns no longer hold the mention", async () => {
+    // The scan measured "hello Gamma world" at 6..11, but the doc moved on.
+    const lineText = "hi there Gamma world";
+    const { controller } = makeController(tabA, {
+      readFile: vi.fn(async () => lineText),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    const linked = await controller.linkMention(
+      tabA.path,
+      1,
+      "Gamma",
+      "Notes/Gamma",
+      6,
+      11,
+    );
+
+    expect(linked).toBe(true);
+    expect(view.state.doc.toString()).toBe(
+      "hi there [[Notes/Gamma|Gamma]] world",
+    );
+    controller.destroy();
+    parent.remove();
+  });
+
+  it("refuses a mention whose text is no longer on the line", async () => {
+    const { controller } = makeController(tabA, {
+      readFile: vi.fn(async () => "nothing here"),
+    });
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    const linked = await controller.linkMention(
+      tabA.path,
+      1,
+      "Gamma",
+      "Notes/Gamma",
+      0,
+      5,
+    );
+
+    expect(linked).toBe(false);
+    expect(view.state.doc.toString()).toBe("nothing here");
+    controller.destroy();
+    parent.remove();
+  });
+
   it("saveTab on the ACTIVE tab writes the live doc and reports 'saving'", async () => {
     const { controller, io } = makeController(tabA);
     const { view } = makeFakeView();

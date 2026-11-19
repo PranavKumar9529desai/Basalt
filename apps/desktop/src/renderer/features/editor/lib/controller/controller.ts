@@ -39,7 +39,11 @@ import type { FoldInfo } from "@workspace/editor";
 import { evictLruDocs } from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
-import { openExternalUrl, openLinkedNote } from "./linkFetch";
+import {
+  openExternalUrl,
+  openLinkedNote,
+  resolveMentionRange,
+} from "./linkFetch";
 import { focusBodyAt } from "../focusBody";
 import { linkSurfaceConfig } from "./linkSurface";
 import { createDocChangedListener } from "./viewEvents";
@@ -767,22 +771,15 @@ export class EditorController {
       return false;
     }
     const sourceLine = view.state.doc.line(line);
-    let from: number;
-    let to: number;
-    if (
-      typeof startColumn === "number" &&
-      typeof endColumn === "number" &&
-      startColumn <= endColumn &&
-      endColumn <= sourceLine.length
-    ) {
-      from = sourceLine.from + startColumn;
-      to = sourceLine.from + endColumn;
-    } else {
-      const matchAt = sourceLine.text.indexOf(matchText);
-      if (matchAt < 0) return false;
-      from = sourceLine.from + matchAt;
-      to = from + matchText.length;
-    }
+    const range = resolveMentionRange(
+      sourceLine.text,
+      matchText,
+      startColumn,
+      endColumn,
+    );
+    if (!range) return false;
+    const from = sourceLine.from + range[0];
+    const to = sourceLine.from + range[1];
     view.dispatch({
       changes: {
         from,

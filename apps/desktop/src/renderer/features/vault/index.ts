@@ -1,4 +1,5 @@
 export { BacklinksView } from "./components/BacklinksView";
+export { OutgoingLinksView } from "./components/OutgoingLinksView";
 export { FileTree } from "./components/FileTree";
 export { VaultSplash } from "./components/VaultSplash";
 
@@ -47,5 +48,8 @@ export type {
   DraggedFile,
   FlatTreeNode,
   LinkTarget,
+  OutgoingLinkEntry,
+  OutgoingSubpathKind,
+  OutgoingUnlinkedMatch,
   WorkspaceSnapshot,
 } from "./types";

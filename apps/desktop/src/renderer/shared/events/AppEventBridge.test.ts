@@ -19,14 +19,17 @@ const stores = vi.hoisted(() => ({
   applyTree: vi.fn(),
   applyTags: vi.fn(),
   applyLinks: vi.fn(),
+  applyOutgoing: vi.fn(),
   applyAssets: vi.fn(),
   resetTree: vi.fn(),
   resetTags: vi.fn(),
   resetLinks: vi.fn(),
+  resetOutgoing: vi.fn(),
   resetAssets: vi.fn(),
   resetIndexing: vi.fn(),
   loadTags: vi.fn(async () => {}),
   invalidateLinks: vi.fn(),
+  invalidateOutgoing: vi.fn(),
   refreshVaultTree: vi.fn(async () => {}),
   refreshAssets: vi.fn(async () => {}),
 }));
@@ -69,6 +72,16 @@ vi.mock("../../features/backlinks", () => ({
       apply: stores.applyLinks,
       invalidateAll: stores.invalidateLinks,
       reset: stores.resetLinks,
+    }),
+  },
+}));
+
+vi.mock("../../features/outgoing-links", () => ({
+  useOutgoingLinksStore: {
+    getState: () => ({
+      apply: stores.applyOutgoing,
+      invalidateAll: stores.invalidateOutgoing,
+      reset: stores.resetOutgoing,
     }),
   },
 }));
@@ -172,6 +185,7 @@ describe("AppEventBridge", () => {
     expect(stores.applyTree).toHaveBeenCalledTimes(1);
     expect(stores.applyTags).toHaveBeenCalledTimes(1);
     expect(stores.applyLinks).toHaveBeenCalledTimes(1);
+    expect(stores.applyOutgoing).toHaveBeenCalledTimes(1);
     expect(stores.applyAssets).toHaveBeenCalledTimes(1);
     expect(stores.applyTree).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -304,6 +318,7 @@ describe("AppEventBridge", () => {
 
     expect(stores.resetTags).toHaveBeenCalledTimes(1);
     expect(stores.resetLinks).toHaveBeenCalledTimes(1);
+    expect(stores.resetOutgoing).toHaveBeenCalledTimes(1);
     expect(stores.resetTree).toHaveBeenCalledTimes(1);
     expect(stores.resetAssets).toHaveBeenCalledTimes(1);
     expect(stores.resetIndexing).toHaveBeenCalledTimes(1);
@@ -323,6 +338,7 @@ describe("AppEventBridge", () => {
     expect(platform.invoke).toHaveBeenCalledWith("get_vault_revision");
     expect(stores.loadTags).toHaveBeenCalledTimes(1);
     expect(stores.invalidateLinks).toHaveBeenCalledTimes(1);
+    expect(stores.invalidateOutgoing).toHaveBeenCalledTimes(1);
     expect(stores.refreshVaultTree).toHaveBeenCalledTimes(1);
     expect(stores.refreshAssets).toHaveBeenCalledTimes(1);
 

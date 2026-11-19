@@ -31,6 +31,7 @@ export {
 export { useVaultWorkspace } from "../features/vault";
 
 export { useBacklinkPanel } from "./hooks/useBacklinkPanel";
+export { useOutgoingPanel } from "./hooks/useOutgoingPanel";
 
 export { useGestures } from "./gestures";
 

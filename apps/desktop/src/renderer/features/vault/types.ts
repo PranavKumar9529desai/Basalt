@@ -133,6 +133,47 @@ export interface BacklinkEntry {
   mentions: BacklinkMention[];
 }
 
+/** Anchor class of an outgoing link (mirrors `basalt_vault::OutgoingSubpathKind`). */
+export type OutgoingSubpathKind = "none" | "heading" | "block" | "missing";
+
+/**
+ * Mirrors `basalt_vault::OutgoingLink` — one row of the outgoing-links panel:
+ * a unique (target, subpath) pair in first-occurrence order.
+ */
+export interface OutgoingLinkEntry {
+  /** Target as written, before any alias or anchor. */
+  rawTarget: string;
+  /** Anchor as written after `#`, empty when absent. */
+  subpath: string;
+  /** Resolved path, or null when the target does not exist. */
+  resolvedPath: string | null;
+  subpathKind: OutgoingSubpathKind;
+  /** Primary row text (anchor text or the raw spelling). */
+  display: string;
+  /** Secondary row text (folder path or raw spelling). */
+  subtext: string | null;
+  /** 1-based line the anchor points at in the target. */
+  targetLine: number | null;
+}
+
+/**
+ * Mirrors `basalt_vault::OutgoingUnlinkedMatch` — one plain-text occurrence
+ * in the active note that names another note.
+ */
+export interface OutgoingUnlinkedMatch {
+  line: number;
+  /** UTF-16 column offset of match start on `line`. */
+  startColumn: number;
+  /** UTF-16 column offset of match end on `line`. */
+  endColumn: number;
+  /** Trimmed excerpt of the line, ellipsized around the match. */
+  excerpt: string;
+  /** The exact source text matched; becomes the link alias. */
+  matchText: string;
+  /** Notes the text names; same-named notes each keep a link button. */
+  files: string[];
+}
+
 export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict";
 
 /**

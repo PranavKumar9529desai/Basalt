@@ -58,9 +58,13 @@ function publish(path: string, entries: BacklinkEntry[]): void {
       ...state.byPath,
       [path]: entries,
     };
-    for (const cached of evicted) delete byPath[cached];
     const pending = { ...state.pending, [path]: false };
     const failed = { ...state.failed, [path]: false };
+    for (const cached of evicted) {
+      delete byPath[cached];
+      delete pending[cached];
+      delete failed[cached];
+    }
     return { byPath, pending, failed };
   });
 }

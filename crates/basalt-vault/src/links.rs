@@ -9,12 +9,15 @@
 //! covers `[[Note]]`, `[[folder/Note]]`, `[[Note.md]]` and the compound forms
 //! (`[[sketch.excalidraw]]` → `sketch.excalidraw.md`) with no per-surface rule.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
+use basalt_parser::metadata::fence_ranges;
+use basalt_parser::task_scan::atx_heading;
 use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
 use basalt_types::link_key::{link_keys, normalize_link_target};
+use basalt_types::path_utils::{is_md_path, stem_of};
 use basalt_types::{CompactString, VaultPath};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -25,6 +28,9 @@ use crate::vault::Vault;
 /// `aliases: [Beta]` — the alias is a raw interned target exactly like a name
 /// or path, so it needs no resolver predicate, only inclusion in the probe.
 const MENTION_CAP: usize = 100;
+/// Stopword floor for unlinked-mention terms: single/double-character stems
+/// match nearly every word and flood the panel.
+const MIN_UNLINKED_TERM_LEN: usize = 3;
 /// Excerpt window around the matched link, in bytes (expanded to char
 /// boundaries): this much before, this much after.
 const EXCERPT_BEFORE: usize = 40;
@@ -71,6 +77,62 @@ pub struct BacklinkContext {
     /// Lines containing a resolving link. Empty when the note links only via
     /// frontmatter (the frontmatter link shape still counts as a backlink).
     pub mentions: Vec<BacklinkMention>,
+}
+
+/// Kind of the `#anchor` on an outgoing link, mirroring the Obsidian pane's
+/// row glyph: plain link, resolved heading, resolved block reference, or an
+/// anchor the target no longer carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutgoingSubpathKind {
+    None,
+    Heading,
+    Block,
+    Missing,
+}
+
+/// One row of the outgoing-links panel: a unique (target, subpath) link of
+/// one note, in first-occurrence order.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutgoingLink {
+    /// Target as written inside `[[...]]` / markdown parens, before any
+    /// `|` alias or `#` anchor.
+    pub raw_target: String,
+    /// Anchor as written after `#`, empty when the link has none.
+    pub subpath: String,
+    /// Path of the resolved note (vault-relative in production) or asset;
+    /// `None` = the target does not exist ("Not created yet").
+    pub resolved_path: Option<String>,
+    pub subpath_kind: OutgoingSubpathKind,
+    /// Primary row text: anchor text for heading/block rows, else the raw
+    /// spelling as written — the Obsidian pane shows the link, not the
+    /// resolved basename.
+    pub display: String,
+    /// Secondary row text: the resolved target's path for plain links in
+    /// nested folders, or the raw spelling for anchored rows.
+    pub subtext: Option<String>,
+    /// 1-based line in the resolved target the anchor points at.
+    pub target_line: Option<u32>,
+}
+
+/// One plain-text occurrence in the source note that names another note —
+/// the outgoing panel's "Unlinked mentions" row.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutgoingUnlinkedMatch {
+    pub line: u32,
+    /// UTF-16 column range within `line`, matching CodeMirror positions.
+    pub start_column: usize,
+    pub end_column: usize,
+    /// Trimmed excerpt of the line, ellipsized around the match.
+    pub excerpt: String,
+    /// The exact source text matched; becomes the link target's alias when
+    /// the row's link button converts it.
+    pub match_text: String,
+    /// Paths of every note the text names (same-named notes each keep their
+    /// own button, mirroring Obsidian).
+    pub files: Vec<String>,
 }
 
 impl Vault {
@@ -130,13 +192,7 @@ impl Vault {
         let mut results: Vec<BacklinkContext> = sources
             .par_iter()
             .filter_map(|src| {
-                let fs_path = match (vault_root, VaultPath::new(src)) {
-                    (Some(root), Ok(vp)) => vp.to_fs_path(root),
-                    _ => PathBuf::from(src),
-                };
-                let content = std::fs::read_to_string(&fs_path)
-                    .or_else(|_| std::fs::read_to_string(src))
-                    .ok()?;
+                let content = read_note_with_root(src, vault_root)?;
                 let mentions = mention_lines(&content, path, aliases);
                 let name = Path::new(src)
                     .file_name()
@@ -190,10 +246,6 @@ impl Vault {
         let Some(stem) = basalt_types::path_utils::stem_of(path) else {
             return Vec::new();
         };
-        // Unlinked mentions for single/double-character stems (e.g. "a", "to", "1")
-        // are pathological stopwords: scanning 25,000 files for single characters
-        // matches nearly every word, creates massive noise, and locks the application.
-        const MIN_UNLINKED_TERM_LEN: usize = 3;
         if stem.trim().chars().count() < MIN_UNLINKED_TERM_LEN {
             return Vec::new();
         }
@@ -243,13 +295,7 @@ impl Vault {
         let mut results: Vec<BacklinkContext> = valid_candidates
             .par_iter()
             .filter_map(|src_path| {
-                let fs_path = match (vault_root, VaultPath::new(src_path)) {
-                    (Some(root), Ok(vp)) => vp.to_fs_path(root),
-                    _ => PathBuf::from(src_path),
-                };
-                let content = std::fs::read_to_string(&fs_path)
-                    .or_else(|_| std::fs::read_to_string(src_path))
-                    .ok()?;
+                let content = read_note_with_root(src_path, vault_root)?;
                 let mentions = unlinked_mention_lines(&content, &terms);
                 if mentions.is_empty() {
                     None
@@ -270,6 +316,505 @@ impl Vault {
         results.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         results
     }
+    /// Unique outgoing (target, subpath) links of `path`, resolved against
+    /// the vault — the query behind the outgoing-links dock panel. Rows keep
+    /// first-occurrence order: frontmatter link-properties have no body
+    /// position and come first (Obsidian's pos-0 rows), then body order.
+    /// Targets the real parser rejected (code-fence examples) never entered
+    /// `metadata.links`, so they never surface here either.
+    pub fn outgoing_links_with_root(
+        &self,
+        path: &str,
+        vault_root: Option<&Path>,
+    ) -> Vec<OutgoingLink> {
+        let Some(meta) = self.metadata(path) else {
+            return Vec::new();
+        };
+        let raw_edges: Vec<&str> = meta
+            .links
+            .iter()
+            .chain(meta.embeds.iter())
+            .map(|s| s.as_str())
+            .collect();
+        let edge_keys: HashSet<String> =
+            raw_edges.iter().map(|t| normalize_link_target(t)).collect();
+
+        // One pass over all notes: each note claims the edge spellings its
+        // link keys or declared aliases can name. Ordering mirrors the
+        // renderer's canonical resolver (`VaultTreeIndex`): best LinkRank,
+        // then shallowest path, then path order; declared aliases sit after
+        // every file spelling. Editor link clicks use the same key order, so
+        // the panel and the editor open the same target.
+        let mut claims: HashMap<String, (u8, u8, u16, String)> = HashMap::new();
+        let mut claim = |key: String, note_path: &str, kind: u8, rank: u8| {
+            let depth = note_path.split('/').count() as u16;
+            let candidate = (kind, rank, depth, note_path.to_string());
+            let better = match claims.get(&key) {
+                None => true,
+                Some(current) => {
+                    (candidate.0, candidate.1, candidate.2, candidate.3.as_str())
+                        < (current.0, current.1, current.2, current.3.as_str())
+                }
+            };
+            if better {
+                claims.insert(key, candidate);
+            }
+        };
+        for (_, note_path, note_meta) in self.notes() {
+            for entry in link_keys(note_path, false) {
+                if edge_keys.contains(&entry.key) {
+                    claim(entry.key, note_path, 0, entry.rank.as_wire());
+                }
+            }
+            for alias in &note_meta.aliases {
+                let key = normalize_link_target(alias);
+                if edge_keys.contains(&key) {
+                    claim(key, note_path, 1, 0);
+                }
+            }
+        }
+
+        // Anchored rows need the target's own content; notes resolve through
+        // the claim map, embed targets fall back to the asset index.
+        let source_dir = Path::new(path)
+            .parent()
+            .and_then(|p| p.to_str())
+            .filter(|p| !p.is_empty());
+        let mut asset_by_norm: HashMap<String, Option<String>> = HashMap::new();
+        let mut resolve = |raw: &str| -> Option<String> {
+            let norm = normalize_link_target(raw);
+            if let Some((_, _, _, claimed)) = claims.get(&norm) {
+                return Some(claimed.clone());
+            }
+            asset_by_norm
+                .entry(norm)
+                .or_insert_with(|| {
+                    self.asset_index
+                        .resolve_asset(raw, source_dir)
+                        .map(|asset| asset.path.clone())
+                })
+                .clone()
+        };
+
+        let content = read_note_with_root(path, vault_root);
+        let body_start = content.as_deref().map(body_start_line).unwrap_or(1);
+
+        // Body lines inside a fenced code block are examples: the parser never
+        // turned their `[[...]]` into edges, so their occurrences contribute
+        // nothing here either. Frontmatter lines ARE scanned — property links
+        // need their authored anchor, which `metadata.links` strips.
+        let fences: Vec<(usize, usize)> = match content.as_deref() {
+            Some(content) => {
+                let body_byte = body_start_byte_offset(content, body_start);
+                fence_ranges(&content[body_byte..])
+                    .into_iter()
+                    .map(|(open, close)| (open + body_byte, close + body_byte))
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+
+        let mut occs: Vec<(String, String, u32, usize)> = Vec::new();
+        if let Some(content) = &content {
+            let mut line_start = 0usize;
+            for (idx, raw_line) in content.split_inclusive('\n').enumerate() {
+                let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+                let line = line.strip_suffix('\r').unwrap_or(line);
+                let this_start = line_start;
+                line_start += raw_line.len();
+                let line_no = (idx + 1) as u32;
+                if (line_no as usize) >= body_start
+                    && fences
+                        .iter()
+                        .any(|&(open, close)| this_start >= open && this_start < close)
+                {
+                    continue;
+                }
+                push_occurrences(line, line_no, &edge_keys, &mut occs);
+            }
+        }
+        occs.sort_by_key(|a| (a.2, a.3));
+
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut rows: Vec<OutgoingLink> = Vec::new();
+
+        // Frontmatter-only rows first (no body occurrence, so no position).
+        let occ_norms: HashSet<String> = occs
+            .iter()
+            .map(|(target, _, _, _)| normalize_link_target(target))
+            .collect();
+        for edge in &raw_edges {
+            let norm = normalize_link_target(edge);
+            if occ_norms.contains(&norm) {
+                continue;
+            }
+            let resolved = resolve(edge);
+            let key = format!("{}#", resolved.as_deref().unwrap_or(norm.as_str()));
+            if !seen.insert(key) {
+                continue;
+            }
+            let subtext = resolved
+                .as_deref()
+                .and_then(|p| Path::new(p).parent())
+                .and_then(|p| p.to_str())
+                .filter(|p| !p.is_empty())
+                .map(str::to_string);
+            rows.push(OutgoingLink {
+                raw_target: (*edge).to_string(),
+                subpath: String::new(),
+                resolved_path: resolved,
+                subpath_kind: OutgoingSubpathKind::None,
+                display: (*edge).to_string(),
+                subtext,
+                target_line: None,
+            });
+        }
+
+        // Anchored rows share one content read per resolved target.
+        let mut content_cache: HashMap<String, Option<String>> = HashMap::new();
+        for (raw_target, subpath, _, _) in &occs {
+            let norm = normalize_link_target(raw_target);
+            let resolved = resolve(raw_target);
+            let key = format!(
+                "{}#{}",
+                resolved.as_deref().unwrap_or(norm.as_str()),
+                subpath
+            );
+            if !seen.insert(key) {
+                continue;
+            }
+            let is_note = claims
+                .get(&norm)
+                .is_some_and(|(_, _, _, p)| Some(p.as_str()) == resolved.as_deref());
+            rows.push(outgoing_row(
+                raw_target,
+                subpath,
+                resolved,
+                is_note,
+                &mut content_cache,
+                vault_root,
+            ));
+        }
+        rows
+    }
+
+    /// Plain-text occurrences in `path` naming another note (its basename or
+    /// declared alias), skipping existing links and frontmatter — the
+    /// "Unlinked mentions" section of the outgoing panel. Markdown notes are
+    /// the only candidates, matching the Obsidian pane; the 3-character
+    /// stopword floor and `MENTION_CAP` bound keep huge vaults cheap.
+    pub fn outgoing_unlinked_mentions_with_root(
+        &self,
+        path: &str,
+        vault_root: Option<&Path>,
+    ) -> Vec<OutgoingUnlinkedMatch> {
+        let Some(content) = read_note_with_root(path, vault_root) else {
+            return Vec::new();
+        };
+        let mut terms: HashMap<String, Vec<String>> = HashMap::new();
+        for (_, note_path, note_meta) in self.notes() {
+            if note_path == path || !is_md_path(Path::new(note_path)) {
+                continue;
+            }
+            let mut add = |term: &str| {
+                let norm = normalize_term(term);
+                if norm.chars().count() >= MIN_UNLINKED_TERM_LEN {
+                    terms.entry(norm).or_default().push(note_path.to_string());
+                }
+            };
+            if let Some(stem) = stem_of(note_path) {
+                add(stem);
+            }
+            for alias in &note_meta.aliases {
+                add(alias);
+            }
+        }
+        if terms.is_empty() {
+            return Vec::new();
+        }
+        for files in terms.values_mut() {
+            files.sort_unstable();
+            files.dedup();
+        }
+
+        let body_start = body_start_line(&content);
+        let mut out: Vec<OutgoingUnlinkedMatch> = Vec::new();
+        'scan: for (idx, line) in content.lines().enumerate() {
+            if idx + 1 < body_start {
+                continue;
+            }
+            let linked_ranges: Vec<(usize, usize)> = scan_wikilinks(line)
+                .into_iter()
+                .map(|s| (s.link_from, s.link_to))
+                .chain(line.match_indices('[').filter_map(|(start, _)| {
+                    scan_markdown_link(line, start).map(|spec| (spec.link_from, spec.link_to))
+                }))
+                .collect();
+
+            let words = word_ranges(line);
+            for start in 0..words.len() {
+                for width in 1..=MAX_GRAM.min(words.len() - start) {
+                    let mut joined = String::new();
+                    for (i, &(from, to)) in words[start..start + width].iter().enumerate() {
+                        if i > 0 {
+                            joined.push(' ');
+                        }
+                        joined.push_str(&line[from..to].to_lowercase());
+                    }
+                    let Some(files) = terms.get(&joined) else {
+                        continue;
+                    };
+                    let (from, to) = (words[start].0, words[start + width - 1].1);
+                    if linked_ranges
+                        .iter()
+                        .any(|&(link_from, link_to)| from < link_to && to > link_from)
+                    {
+                        continue;
+                    }
+                    out.push(OutgoingUnlinkedMatch {
+                        line: (idx + 1) as u32,
+                        start_column: line[..from].encode_utf16().count(),
+                        end_column: line[..to].encode_utf16().count(),
+                        excerpt: excerpt_around(line, from, to),
+                        match_text: line[from..to].trim().to_string(),
+                        files: files.clone(),
+                    });
+                    if out.len() >= MENTION_CAP {
+                        break 'scan;
+                    }
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Read a note's content, resolving vault-relative paths against
+/// `vault_root` and falling back to the raw string, as the backlink context
+/// reader does.
+fn read_note_with_root(path: &str, vault_root: Option<&Path>) -> Option<String> {
+    let fs_path = match (vault_root, VaultPath::new(path)) {
+        (Some(root), Ok(vp)) => vp.to_fs_path(root),
+        _ => PathBuf::from(path),
+    };
+    std::fs::read_to_string(&fs_path)
+        .or_else(|_| std::fs::read_to_string(path))
+        .ok()
+}
+
+/// Append the edge-filtered link occurrences of one line: wikilinks with
+/// their authored anchors, then markdown links. The caller sorts by column
+/// afterwards, because the two scanners are not interleaved by position.
+fn push_occurrences(
+    line: &str,
+    line_no: u32,
+    edge_keys: &HashSet<String>,
+    occs: &mut Vec<(String, String, u32, usize)>,
+) {
+    for spec in scan_wikilinks(line) {
+        let target = &line[spec.target_from..spec.target_to];
+        if !edge_keys.contains(&normalize_link_target(target)) {
+            continue;
+        }
+        let subpath = spec
+            .anchor
+            .map(|(a, b)| line[a..b].to_string())
+            .unwrap_or_default();
+        occs.push((target.to_string(), subpath, line_no, spec.target_from));
+    }
+    for (start, _) in line.match_indices('[') {
+        let Some(spec) = scan_markdown_link(line, start) else {
+            continue;
+        };
+        let dest = &line[spec.target_from..spec.target_to];
+        let Some(target) = markdown_note_target(dest) else {
+            continue;
+        };
+        if !edge_keys.contains(&normalize_link_target(target)) {
+            continue;
+        }
+        let subpath = dest
+            .split_once('#')
+            .map(|(_, anchor)| anchor.trim().to_string())
+            .unwrap_or_default();
+        occs.push((target.to_string(), subpath, line_no, spec.target_from));
+    }
+}
+
+/// Byte offset where the 1-based body line `body_start` begins.
+fn body_start_byte_offset(content: &str, body_start: usize) -> usize {
+    content
+        .split_inclusive('\n')
+        .take(body_start.saturating_sub(1))
+        .map(str::len)
+        .sum()
+}
+
+/// One occurrence row. Plain rows show the spelling as written with the
+/// resolved path as subtext (nested folders only); anchored rows show the
+/// anchor, falling back to the raw spelling when the target carries no such
+/// heading or block.
+fn outgoing_row(
+    raw_target: &str,
+    subpath: &str,
+    resolved: Option<String>,
+    resolved_is_note: bool,
+    content_cache: &mut HashMap<String, Option<String>>,
+    vault_root: Option<&Path>,
+) -> OutgoingLink {
+    let Some(resolved) = resolved else {
+        return OutgoingLink {
+            raw_target: raw_target.to_string(),
+            subpath: subpath.to_string(),
+            resolved_path: None,
+            subpath_kind: OutgoingSubpathKind::None,
+            display: raw_target.to_string(),
+            subtext: (!subpath.is_empty()).then(|| subpath.to_string()),
+            target_line: None,
+        };
+    };
+
+    let folder_subtext = Path::new(&resolved)
+        .parent()
+        .and_then(|p| p.to_str())
+        .filter(|p| !p.is_empty())
+        .map(str::to_string);
+
+    if subpath.is_empty() {
+        return OutgoingLink {
+            raw_target: raw_target.to_string(),
+            subpath: String::new(),
+            resolved_path: Some(resolved),
+            subpath_kind: OutgoingSubpathKind::None,
+            display: raw_target.to_string(),
+            subtext: folder_subtext,
+            target_line: None,
+        };
+    }
+
+    // Anchors live in note prose; asset targets carry no headings or blocks.
+    let anchored = resolved_is_note
+        .then(|| {
+            content_cache
+                .entry(resolved.clone())
+                .or_insert_with(|| read_note_with_root(&resolved, vault_root))
+                .clone()
+        })
+        .flatten()
+        .and_then(|content| {
+            if let Some(id) = subpath.strip_prefix('^') {
+                block_line(&content, id)
+                    .map(|line| (OutgoingSubpathKind::Block, id.to_string(), line))
+            } else {
+                heading_line(&content, subpath)
+                    .map(|(line, text)| (OutgoingSubpathKind::Heading, text, line))
+            }
+        });
+
+    match anchored {
+        Some((kind, display, line)) => OutgoingLink {
+            raw_target: raw_target.to_string(),
+            subpath: subpath.to_string(),
+            resolved_path: Some(resolved),
+            subpath_kind: kind,
+            display,
+            subtext: Some(raw_target.to_string()),
+            target_line: Some(line),
+        },
+        None => OutgoingLink {
+            raw_target: raw_target.to_string(),
+            subpath: subpath.to_string(),
+            resolved_path: Some(resolved),
+            subpath_kind: OutgoingSubpathKind::Missing,
+            display: subpath.to_string(),
+            subtext: Some(raw_target.to_string()),
+            target_line: None,
+        },
+    }
+}
+
+/// 1-based line and matched text of the first ATX heading equal to `want`
+/// (exact first, then case-insensitive so cosmetic edits keep links working).
+/// Setext headings are not matched.
+fn heading_line(content: &str, want: &str) -> Option<(u32, String)> {
+    let want = want.trim();
+    for (idx, line) in content.lines().enumerate() {
+        if let Some(text) = atx_heading(line.trim_start()) {
+            if text == want {
+                return Some(((idx + 1) as u32, text.to_string()));
+            }
+        }
+    }
+    for (idx, line) in content.lines().enumerate() {
+        if let Some(text) = atx_heading(line.trim_start()) {
+            if text.eq_ignore_ascii_case(want) {
+                return Some(((idx + 1) as u32, text.to_string()));
+            }
+        }
+    }
+    None
+}
+
+/// 1-based line carrying the `^id` block marker. A standalone `^id` line
+/// attaches to the block above it, so that block's last non-empty line is the
+/// target; an inline trailing ` ^id` points at its own line.
+fn block_line(content: &str, id: &str) -> Option<u32> {
+    let marker = format!("^{id}");
+    let lines: Vec<&str> = content.lines().collect();
+    for (idx, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_end();
+        if trimmed == marker {
+            let mut above = idx;
+            while above > 0 {
+                above -= 1;
+                if !lines[above].trim().is_empty() {
+                    return Some((above + 1) as u32);
+                }
+            }
+            return Some((idx + 1) as u32);
+        }
+        if let Some(head) = trimmed.strip_suffix(&marker) {
+            if head.is_empty() || head.ends_with(' ') {
+                return Some((idx + 1) as u32);
+            }
+        }
+    }
+    None
+}
+
+/// Longest name window, in words, scanned for unlinked mentions. Note titles
+/// longer than this never match; raise it if real titles demand it.
+const MAX_GRAM: usize = 6;
+
+/// Lowercased, whitespace-normalized form of a note name or alias.
+fn normalize_term(term: &str) -> String {
+    term.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// Whitespace-delimited word ranges with non-alphanumeric edges stripped, so
+/// "Note," still matches a note named Note. Words keep internal punctuation;
+/// names containing punctuation therefore do not match.
+fn word_ranges(line: &str) -> Vec<(usize, usize)> {
+    let base = line.as_ptr() as usize;
+    line.split_whitespace()
+        .filter_map(|word| {
+            let offset = word.as_ptr() as usize - base;
+            let mut first = None;
+            let mut last = None;
+            for (i, ch) in word.char_indices() {
+                if ch.is_alphanumeric() || ch == '_' {
+                    if first.is_none() {
+                        first = Some(i);
+                    }
+                    last = Some(i + ch.len_utf8());
+                }
+            }
+            first.zip(last).map(|(a, b)| (offset + a, offset + b))
+        })
+        .collect()
 }
 
 /// True when a raw wikilink target (as written inside `[[...]]`, before any
@@ -401,12 +946,7 @@ fn unlinked_mention_lines(content: &str, terms: &[String]) -> Vec<BacklinkMentio
         }
         let linked_ranges: Vec<(usize, usize)> = scan_wikilinks(line)
             .into_iter()
-            .map(|s| {
-                (
-                    s.target_from.saturating_sub(2),
-                    s.target_to.saturating_add(2).min(line.len()),
-                )
-            })
+            .map(|s| (s.link_from, s.link_to))
             .chain(line.match_indices('[').filter_map(|(start, _)| {
                 scan_markdown_link(line, start).map(|spec| (spec.link_from, spec.link_to))
             }))
@@ -499,6 +1039,7 @@ fn next_char_boundary(s: &str, mut i: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use crate::vault::Vault;
+    use crate::OutgoingSubpathKind;
     use std::path::PathBuf;
 
     /// Write `files` (absolute path → content) under a unique temp dir and
@@ -764,5 +1305,319 @@ mod tests {
         assert!(vault
             .unlinked_mentions(&target_a, &vault.note_paths())
             .is_empty());
+    }
+
+    #[test]
+    fn outgoing_links_resolve_markdown_and_wikilinks() {
+        let (dir, vault) = fixture(&[
+            (
+                "source.md",
+                "[[Beta]] then [see](c.md) and ![[b]] plus [[Missing]]",
+            ),
+            ("b.md", "---\naliases:\n  - Beta\n---\nhi"),
+            ("c.md", "hi"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        let targets: Vec<&str> = rows.iter().map(|r| r.display.as_str()).collect();
+        // Obsidian dedupes by resolved path + subpath: the alias spelling
+        // [[Beta]] and the embed ![[b]] both name b.md, so one row survives.
+        assert_eq!(targets, vec!["Beta", "c.md", "Missing"]);
+        // Unresolved rows carry no subtext (fixture paths are absolute, so
+        // resolved rows legitimately show the temp dir as their folder).
+        assert!(rows[2].subtext.is_none());
+        assert_eq!(
+            rows.iter()
+                .map(|r| r.resolved_path.is_some())
+                .collect::<Vec<_>>(),
+            vec![true, true, false]
+        );
+        let b = dir.join("b.md").to_str().unwrap().to_string();
+        let c = dir.join("c.md").to_str().unwrap().to_string();
+        assert_eq!(rows[0].resolved_path.as_deref(), Some(b.as_str()));
+        assert_eq!(rows[1].resolved_path.as_deref(), Some(c.as_str()));
+        assert_eq!(rows[2].subpath_kind, OutgoingSubpathKind::None);
+    }
+
+    #[test]
+    fn outgoing_heading_and_block_anchors_resolve() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[b#Intro]] [[b#^blk]] [[b#Gone]]"),
+            ("b.md", "# Intro\n\ncarries the marker ^blk\n"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        let kinds: Vec<OutgoingSubpathKind> = rows.iter().map(|r| r.subpath_kind).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                OutgoingSubpathKind::Heading,
+                OutgoingSubpathKind::Block,
+                OutgoingSubpathKind::Missing
+            ]
+        );
+        assert_eq!(rows[0].display, "Intro");
+        assert_eq!(rows[0].target_line, Some(1));
+        assert_eq!(rows[1].display, "blk");
+        assert_eq!(rows[1].target_line, Some(3));
+        assert_eq!(rows[2].display, "Gone");
+        assert_eq!(rows[2].target_line, None);
+        assert_eq!(rows[0].subtext.as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn outgoing_frontmatter_link_sorts_first_without_a_body_row() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "---\nrelated: \"[[b]]\"\n---\nSee [[c]].\n"),
+            ("b.md", "hi"),
+            ("c.md", "hi"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        let b = dir.join("b.md").to_str().unwrap().to_string();
+        let c = dir.join("c.md").to_str().unwrap().to_string();
+        // The frontmatter property has no body occurrence, so it owns the
+        // first row; the body link follows.
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].raw_target, "b");
+        assert_eq!(rows[0].resolved_path.as_deref(), Some(b.as_str()));
+        assert_eq!(rows[1].raw_target, "c");
+        assert_eq!(rows[1].resolved_path.as_deref(), Some(c.as_str()));
+    }
+
+    #[test]
+    fn outgoing_duplicate_spellings_merge_into_one_row() {
+        let (dir, vault) = fixture(&[("source.md", "[[b]] and again [[b.md]]"), ("b.md", "hi")]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].raw_target, "b");
+    }
+
+    #[test]
+    fn outgoing_links_skip_code_fences() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "```md\n[[b]]\n```\nreal [[c]]"),
+            ("b.md", "hi"),
+            ("c.md", "hi"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        let targets: Vec<&str> = rows.iter().map(|r| r.display.as_str()).collect();
+        assert_eq!(targets, vec!["c"]);
+    }
+
+    #[test]
+    fn outgoing_unlinked_mentions_match_names_aliases_and_multigrams() {
+        let (dir, vault) = fixture(&[
+            (
+                "s.md",
+                "See Beta today.\nmeeting notes are useful\n[[gamma]] then gamma plain\n",
+            ),
+            ("b.md", "---\naliases:\n  - Beta\n---\nhi"),
+            ("meeting notes.md", "hi"),
+            ("gamma.md", "hi"),
+        ]);
+        let matches = vault
+            .outgoing_unlinked_mentions_with_root(dir.join("s.md").to_str().unwrap(), Some(&dir));
+        let texts: Vec<&str> = matches.iter().map(|m| m.match_text.as_str()).collect();
+        assert_eq!(texts, vec!["Beta", "meeting notes", "gamma"]);
+        let b = dir.join("b.md").to_str().unwrap().to_string();
+        let meeting = dir.join("meeting notes.md").to_str().unwrap().to_string();
+        let gamma = dir.join("gamma.md").to_str().unwrap().to_string();
+        assert_eq!(matches[0].files, vec![b]);
+        assert_eq!(matches[1].files, vec![meeting]);
+        assert_eq!(matches[2].files, vec![gamma]);
+        assert_eq!(matches[0].line, 1);
+        assert_eq!(matches[1].line, 2);
+        assert_eq!(matches[2].line, 3);
+        assert_eq!(matches[2].start_column, 15);
+    }
+
+    #[test]
+    fn outgoing_unlinked_mentions_skip_short_names_and_punctuation_edges() {
+        let (dir, vault) = fixture(&[
+            ("s.md", "an a, and Gamma; done"),
+            ("a.md", "short stem"),
+            ("gamma.md", "hi"),
+        ]);
+        let matches = vault
+            .outgoing_unlinked_mentions_with_root(dir.join("s.md").to_str().unwrap(), Some(&dir));
+        // "a" is under the stopword floor; "Gamma;" matches with the edge
+        // punctuation stripped.
+        let texts: Vec<&str> = matches.iter().map(|m| m.match_text.as_str()).collect();
+        assert_eq!(texts, vec!["Gamma"]);
+    }
+
+    #[test]
+    fn outgoing_unlinked_mentions_list_same_named_notes_together() {
+        let (dir, vault) = fixture(&[
+            ("s.md", "talks about Dup"),
+            ("one/dup.md", "hi"),
+            ("two/dup.md", "hi"),
+        ]);
+        let matches = vault
+            .outgoing_unlinked_mentions_with_root(dir.join("s.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(matches.len(), 1);
+        let one = dir.join("one/dup.md").to_str().unwrap().to_string();
+        let two = dir.join("two/dup.md").to_str().unwrap().to_string();
+        assert_eq!(matches[0].files, vec![one, two]);
+    }
+
+    #[test]
+    fn outgoing_name_match_outranks_an_alias() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[Projects]]"),
+            ("Projects.md", "the real note"),
+            ("Archive.md", "---\naliases:\n  - Projects\n---\nhi"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].resolved_path.as_deref(),
+            Some(dir.join("Projects.md").to_str().unwrap())
+        );
+    }
+
+    #[test]
+    fn outgoing_duplicate_names_prefer_the_shallower_path() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[plan]]"),
+            ("plan.md", "short"),
+            ("deep/nested/plan.md", "long"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].resolved_path.as_deref(),
+            Some(dir.join("plan.md").to_str().unwrap())
+        );
+    }
+
+    #[test]
+    fn outgoing_fenced_anchor_does_not_surface() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "```md\n[[b#Gone]]\n```\nreal [[b]]"),
+            ("b.md", "# Intro\n"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].subpath, "");
+        assert_eq!(rows[0].subpath_kind, OutgoingSubpathKind::None);
+    }
+
+    #[test]
+    fn outgoing_frontmatter_link_and_body_anchor_are_separate_rows() {
+        let (dir, vault) = fixture(&[
+            (
+                "source.md",
+                "---\nrelated: \"[[b]]\"\n---\nBody [[b#Intro]]\n",
+            ),
+            ("b.md", "# Intro\n"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        let pairs: Vec<(&str, &str)> = rows
+            .iter()
+            .map(|row| (row.raw_target.as_str(), row.subpath.as_str()))
+            .collect();
+        assert_eq!(pairs, vec![("b", ""), ("b", "Intro")]);
+    }
+
+    #[test]
+    fn outgoing_frontmatter_anchor_is_recovered() {
+        let (dir, vault) = fixture(&[
+            (
+                "source.md",
+                "---\nrelated: \"[[b#Intro]]\"\n---\nno body links\n",
+            ),
+            ("b.md", "# Intro\n"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].subpath, "Intro");
+        assert_eq!(rows[0].subpath_kind, OutgoingSubpathKind::Heading);
+        assert_eq!(rows[0].display, "Intro");
+        assert_eq!(rows[0].target_line, Some(1));
+    }
+
+    #[test]
+    fn outgoing_unlinked_mentions_skip_alias_text_inside_links() {
+        let (dir, vault) = fixture(&[("source.md", "[[Note|Note]] plain"), ("note.md", "hi")]);
+        let matches = vault.outgoing_unlinked_mentions_with_root(
+            dir.join("source.md").to_str().unwrap(),
+            Some(&dir),
+        );
+        assert!(matches.is_empty());
+    }
+
+    #[test]
+    fn outgoing_partial_path_prefers_the_ranked_path_over_a_tail() {
+        // `[[notes/b]]` is `notes/b.md`'s PathWithoutExtension spelling (rank
+        // 1) and only a PathTail (rank 6) for `deep/notes/b.md`. The panel
+        // must agree with the editor's tree resolver, not pick the deep file
+        // because its path sorts first.
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[notes/b]]"),
+            ("notes/b.md", "near"),
+            ("deep/notes/b.md", "far"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].resolved_path.as_deref(),
+            Some(dir.join("notes/b.md").to_str().unwrap())
+        );
+    }
+
+    #[test]
+    fn outgoing_canvas_target_resolves() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[board.canvas]]"),
+            ("board.canvas", "{\"nodes\":[]}"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].resolved_path.as_deref(),
+            Some(dir.join("board.canvas").to_str().unwrap())
+        );
+    }
+
+    #[test]
+    fn outgoing_standalone_block_marker_points_at_the_block_above() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[b#^blk]]"),
+            ("b.md", "the paragraph\n\n^blk\n"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].subpath_kind, OutgoingSubpathKind::Block);
+        assert_eq!(rows[0].target_line, Some(1));
+    }
+
+    #[test]
+    fn outgoing_heading_with_trailing_hash_resolves() {
+        let (dir, vault) = fixture(&[
+            ("source.md", "[[b#C#]] and [[b#C sharp]]"),
+            ("b.md", "# C#\n\n# C sharp ##\n"),
+        ]);
+        let rows =
+            vault.outgoing_links_with_root(dir.join("source.md").to_str().unwrap(), Some(&dir));
+        let kinds: Vec<OutgoingSubpathKind> = rows.iter().map(|r| r.subpath_kind).collect();
+        assert_eq!(
+            kinds,
+            vec![OutgoingSubpathKind::Heading, OutgoingSubpathKind::Heading]
+        );
+        assert_eq!(rows[0].display, "C#");
+        assert_eq!(rows[1].display, "C sharp");
+        assert_eq!(rows[1].target_line, Some(3));
     }
 }

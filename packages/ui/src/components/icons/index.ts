@@ -8,6 +8,7 @@ export {
   CanvasViewIcon,
   FilesViewIcon,
   GraphViewIcon,
+  OutgoingLinksViewIcon,
   TagsViewIcon,
   Code2Icon,
   ZoomInIcon,

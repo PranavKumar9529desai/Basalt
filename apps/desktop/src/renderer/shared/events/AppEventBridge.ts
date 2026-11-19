@@ -25,6 +25,7 @@ import {
 } from "../../features/vault";
 import { useVaultTagsStore } from "../../features/tags";
 import { useBacklinksStore } from "../../features/backlinks";
+import { useOutgoingLinksStore } from "../../features/outgoing-links";
 import { refreshAssets, useAssetsStore } from "../../features/assets";
 import { normalizePath } from "@workspace/ui";
 import { flushBeforeQuit } from "../actions/quitFlush";
@@ -127,6 +128,7 @@ export class AppEventBridge {
           // The initial projection is now queryable: every owner re-derives once.
           void useVaultTagsStore.getState().load();
           useBacklinksStore.getState().invalidateAll();
+          useOutgoingLinksStore.getState().invalidateAll();
           void refreshVaultTree();
           void refreshAssets();
           this.emit("vault:indexing-complete", payload);
@@ -358,6 +360,7 @@ export class AppEventBridge {
     useVaultTreeStore.getState().applyVaultChanges(batch);
     useVaultTagsStore.getState().apply(batch);
     useBacklinksStore.getState().apply(batch);
+    useOutgoingLinksStore.getState().apply(batch);
     useAssetsStore.getState().applyVaultChanges(batch);
   }
 
@@ -365,6 +368,7 @@ export class AppEventBridge {
     useVaultTagsStore.getState().reset();
     void useVaultTagsStore.getState().loadRecords();
     useBacklinksStore.getState().reset();
+    useOutgoingLinksStore.getState().reset();
     useVaultTreeStore.getState().reset();
     useAssetsStore.getState().reset();
     useIndexingStore.getState().reset();
@@ -373,6 +377,7 @@ export class AppEventBridge {
   private revalidateVaultStores(): void {
     void useVaultTagsStore.getState().load();
     useBacklinksStore.getState().invalidateAll();
+    useOutgoingLinksStore.getState().invalidateAll();
     void refreshVaultTree();
     void refreshAssets();
     // Graph components subscribe to the external files topic for link moves;

@@ -19,15 +19,7 @@ pub fn get_unlinked_mentions(
     let session = state.session()?;
     let seq = session.unlinked_search.next();
     let vault_root = session.path.clone();
-    let rel_path = match basalt_types::VaultPath::new(&path) {
-        Ok(v) => v.into_inner(),
-        Err(_) => {
-            let abs = crate::commands::common::resolve_md_path(&path, &state)?;
-            basalt_types::VaultPath::from_fs_path(&vault_root, &abs)
-                .map(|v| v.into_inner())
-                .unwrap_or(path.clone())
-        }
-    };
+    let rel_path = normalize_vault_path(&path, &state)?;
 
     let terms = {
         let vault = session.vault.read();
@@ -63,4 +55,52 @@ pub fn get_unlinked_mentions(
 
     let vault = session.vault.read();
     Ok(vault.unlinked_mentions_with_root(&rel_path, &candidate_paths, Some(&vault_root)))
+}
+
+/// Vault-relative form of a renderer path, accepting already-relative paths
+/// and absolute ones alike (the dock passes whatever the tab stores).
+fn normalize_vault_path(path: &str, state: &State<'_, AppState>) -> AppResult<String> {
+    let session = state.session()?;
+    let vault_root = session.path.clone();
+    match basalt_types::VaultPath::new(path) {
+        Ok(v) => Ok(v.into_inner()),
+        Err(_) => {
+            let abs = crate::commands::common::resolve_md_path(path, state)?;
+            Ok(basalt_types::VaultPath::from_fs_path(&vault_root, &abs)
+                .map(|v| v.into_inner())
+                .unwrap_or_else(|_| path.to_string()))
+        }
+    }
+}
+
+/// Unique outgoing links of a note, resolved, in first-occurrence order —
+/// the outgoing-links dock panel's "Links" section.
+pub fn get_outgoing_links(
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<basalt_vault::OutgoingLink>> {
+    if path.starts_with("view://") {
+        return Ok(Vec::new());
+    }
+    let rel_path = normalize_vault_path(&path, &state)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
+    let vault = session.vault.read();
+    Ok(vault.outgoing_links_with_root(&rel_path, Some(&vault_root)))
+}
+
+/// Plain-text occurrences of other notes' names or aliases in a note — the
+/// outgoing panel's "Unlinked mentions" section.
+pub fn get_outgoing_unlinked_mentions(
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<basalt_vault::OutgoingUnlinkedMatch>> {
+    if path.starts_with("view://") {
+        return Ok(Vec::new());
+    }
+    let rel_path = normalize_vault_path(&path, &state)?;
+    let session = state.session()?;
+    let vault_root = session.path.clone();
+    let vault = session.vault.read();
+    Ok(vault.outgoing_unlinked_mentions_with_root(&rel_path, Some(&vault_root)))
 }

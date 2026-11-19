@@ -70,7 +70,7 @@ fn consume_frontmatter(
 /// `shortcut:` single-line code spans (`` `#tag` ``) are still scanned; only
 /// whole fences are skipped. Upgrade if inline code starts producing phantom
 /// tags or links.
-fn fence_ranges(input: &str) -> Vec<(usize, usize)> {
+pub fn fence_ranges(input: &str) -> Vec<(usize, usize)> {
     let bytes = input.as_bytes();
     // Cheap guard: the common note has no backtick or tilde at all.
     if memchr::memchr2(b'`', b'~', bytes).is_none() {

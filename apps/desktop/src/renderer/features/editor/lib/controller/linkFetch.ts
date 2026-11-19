@@ -26,3 +26,28 @@ export function openLinkedNote(
 export function openExternalUrl(url: string): void {
   void openUrl(url);
 }
+
+/**
+ * Locate a mention on its line. Scanner columns are measured against the last
+ * saved bytes, so they are taken only while the text there still equals the
+ * mention; otherwise the first textual match wins. `null` means the mention is
+ * gone — refuse the edit rather than corrupt the line.
+ */
+export function resolveMentionRange(
+  line: string,
+  matchText: string,
+  startColumn?: number,
+  endColumn?: number,
+): [number, number] | null {
+  if (
+    typeof startColumn === "number" &&
+    typeof endColumn === "number" &&
+    startColumn <= endColumn &&
+    endColumn <= line.length &&
+    line.slice(startColumn, endColumn) === matchText
+  ) {
+    return [startColumn, endColumn];
+  }
+  const at = line.indexOf(matchText);
+  return at < 0 ? null : [at, at + matchText.length];
+}

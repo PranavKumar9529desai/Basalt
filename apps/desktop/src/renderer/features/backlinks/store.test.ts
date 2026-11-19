@@ -108,10 +108,15 @@ describe("useBacklinksStore", () => {
       await useBacklinksStore.getState().ensure(`note-${i}.md`);
     }
 
-    const { byPath } = useBacklinksStore.getState();
+    const { byPath, pending, failed } = useBacklinksStore.getState();
     expect(Object.keys(byPath)).toHaveLength(64);
     expect(byPath["note-0.md"]).toBeUndefined();
     expect(byPath["note-64.md"]).toEqual([entry("note-64.md")]);
+    // Eviction also clears the per-path status maps: neither may retain keys
+    // for paths the cache dropped.
+    expect(pending["note-0.md"]).toBeUndefined();
+    expect(failed["note-0.md"]).toBeUndefined();
+    expect(Object.keys(pending)).toHaveLength(64);
   });
 
   it("resets the cache when the generation changes", async () => {

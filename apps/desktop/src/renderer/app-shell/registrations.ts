@@ -15,6 +15,7 @@ import {
   CanvasViewIcon,
   FilesViewIcon,
   GraphViewIcon,
+  OutgoingLinksViewIcon,
   TagsViewIcon,
 } from "@workspace/ui/components/icons";
 import {
@@ -46,6 +47,11 @@ import {
 // activated; this removes their feature graphs from the critical entry chunk.
 const Backlinks = lazy(() =>
   import("./views/Backlinks").then((m) => ({ default: m.BacklinksView })),
+);
+const OutgoingLinks = lazy(() =>
+  import("./views/OutgoingLinks").then((m) => ({
+    default: m.OutgoingLinksView,
+  })),
 );
 const Tags = lazy(() =>
   import("./views/Tags").then((m) => ({ default: m.TagsView })),
@@ -212,6 +218,15 @@ viewRegistry.register({
   placement: "both",
   side: "right",
   component: Backlinks,
+});
+
+viewRegistry.register({
+  type: "outgoing-links",
+  name: "Outgoing links",
+  icon: OutgoingLinksViewIcon,
+  placement: "both",
+  side: "right",
+  component: OutgoingLinks,
 });
 
 viewRegistry.register({

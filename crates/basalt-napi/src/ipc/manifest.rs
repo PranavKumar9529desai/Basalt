@@ -237,6 +237,20 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_get_file_memento,
     },
     EndpointSpec {
+        name: "get_outgoing_links",
+        id: 1017,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_outgoing_links,
+    },
+    EndpointSpec {
+        name: "get_outgoing_unlinked_mentions",
+        id: 1018,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_get_outgoing_unlinked_mentions,
+    },
+    EndpointSpec {
         name: "get_recovery_version",
         id: 29,
         kind: EndpointKind::Query,

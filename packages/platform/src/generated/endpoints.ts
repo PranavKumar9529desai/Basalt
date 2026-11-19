@@ -35,6 +35,8 @@ export type QueryEndpoint =
   | "get_clock_anchor"
   | "get_default_vault_parent"
   | "get_file_memento"
+  | "get_outgoing_links"
+  | "get_outgoing_unlinked_mentions"
   | "get_recovery_version"
   | "get_system_fonts"
   | "get_tag_counts"
@@ -170,6 +172,8 @@ export const ENDPOINT_IDS = {
   get_clock_anchor: 27,
   get_default_vault_parent: 28,
   get_file_memento: 97,
+  get_outgoing_links: 1017,
+  get_outgoing_unlinked_mentions: 1018,
   get_recovery_version: 29,
   get_system_fonts: 31,
   get_tag_counts: 32,

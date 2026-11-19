@@ -23,6 +23,21 @@ fn preserves_anchor() {
 }
 
 #[test]
+fn scan_reports_anchor_ranges() {
+    let text = "[[Note#Section]] then [[Note|Alias]] and [[Note#^blk|see]]";
+    let specs = scan_wikilinks(text);
+    assert_eq!(specs.len(), 3);
+    let section = text.find("Section").unwrap();
+    assert_eq!(specs[0].anchor, Some((section, section + "Section".len())));
+    assert_eq!(specs[1].anchor, None);
+    let block = text.find("^blk").unwrap();
+    assert_eq!(specs[2].anchor, Some((block, block + "^blk".len())));
+    // Empty anchors and surrounding whitespace are trimmed away.
+    assert_eq!(scan_wikilinks("[[Note#]]")[0].anchor, None);
+    assert_eq!(scan_wikilinks("[[Note# Spaced ]]")[0].anchor, Some((8, 14)));
+}
+
+#[test]
 fn preserves_alias_and_anchor() {
     let out = rewrite_wikilinks("[[Note#Section|Alias]]", &rename());
     assert_eq!(out, "[[RenamedNote#Section|Alias]]");

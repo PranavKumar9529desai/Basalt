@@ -19,7 +19,9 @@ pub use indexer::{
     sync_incremental_updates_to_db, PreparedBatch, PreparedNote, UnreadableDoc,
 };
 
-pub use links::{BacklinkContext, BacklinkMention};
+pub use links::{
+    BacklinkContext, BacklinkMention, OutgoingLink, OutgoingSubpathKind, OutgoingUnlinkedMatch,
+};
 pub use snapshot::{
     build_graph_snapshot, encode_graph_snapshot_binary, GraphNodeMeta, GraphSnapshot,
     GraphSnapshotError,

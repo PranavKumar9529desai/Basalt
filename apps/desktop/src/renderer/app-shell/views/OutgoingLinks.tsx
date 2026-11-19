@@ -1,0 +1,35 @@
+import { OutgoingLinksView as OutgoingLinksList } from "../../features/vault";
+import { useOutgoingPanel } from "../../shared";
+import { openNote } from "../../shared/actions/workspaceActions";
+
+/**
+ * Outgoing links view — the right dock's registered view (ADR-011).
+ *
+ * Shell glue only: orchestration (dock visibility gating, pin freeze, the
+ * per-target resolution and the unlinked-mention scan) lives in
+ * `shared/useOutgoingPanel`, so this file stays a thin renderer.
+ */
+export function OutgoingLinksView() {
+  const panel = useOutgoingPanel();
+
+  return (
+    <OutgoingLinksList
+      links={panel.links}
+      loading={panel.loading}
+      loadError={panel.loadError}
+      unlinkedMentions={panel.unlinkedMentions}
+      unlinkedExpanded={panel.unlinkedExpanded}
+      onToggleUnlinked={panel.toggleUnlinked}
+      onOpenLink={(entry) => {
+        if (entry.resolvedPath) {
+          openNote(entry.resolvedPath, entry.targetLine ?? undefined);
+        }
+      }}
+      onOpenMatch={(match) => {
+        if (panel.targetPath) openNote(panel.targetPath, match.line);
+      }}
+      onLinkMatch={panel.onLinkMatch}
+      targetPath={panel.targetPath}
+    />
+  );
+}

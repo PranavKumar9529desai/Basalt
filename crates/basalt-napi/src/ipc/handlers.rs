@@ -665,6 +665,28 @@ pub fn h_get_unresolved_links<'a>(
     })
 }
 
+pub fn h_get_outgoing_links<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::PathArgs = args::parse(payload)?;
+        let res = get_outgoing_links(args.path, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
+pub fn h_get_outgoing_unlinked_mentions<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let args: args::PathArgs = args::parse(payload)?;
+        let res = get_outgoing_unlinked_mentions(args.path, st)?;
+        Ok(serde_json::to_value(res)?)
+    })
+}
+
 pub fn h_get_clock_anchor<'a>(
     _st: State<'a, crate::AppState>,
     _payload: Value,

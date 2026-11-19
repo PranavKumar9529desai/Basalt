@@ -178,14 +178,21 @@ fn strip_stem_prefix<'a>(basename: &'a str, stem: &str) -> Option<&'a str> {
 }
 
 pub struct WikilinkSpec {
+    /// Byte offsets of the whole `[[...]]` span, brackets included.
+    pub link_from: usize,
+    pub link_to: usize,
     /// Byte offsets of the *target* portion inside `[[...]]` (before any
     /// `|` alias or `#` anchor), with surrounding whitespace trimmed.
     pub target_from: usize,
     pub target_to: usize,
+    /// Byte offsets of the anchor text after `#` (before any `|` alias),
+    /// trimmed; `None` for plain `[[Target]]` links and empty anchors.
+    pub anchor: Option<(usize, usize)>,
 }
 
 /// Scan `text` for every `[[...]]` occurrence and return the byte range of
-/// each one's target (content before the first `|` or `#`, trimmed).
+/// each one's target (content before the first `|` or `#`, trimmed) plus the
+/// anchor range when the link carries one.
 pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
     let bytes = text.as_bytes();
     let mut out = Vec::new();
@@ -201,8 +208,18 @@ pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
                 let content = &text[content_from..j];
                 // Target ends at the first `|` (alias) or `#` (anchor).
                 let mut t = content.len();
+                let mut anchor_stop = content.len();
+                let mut has_anchor = false;
                 for (k, ch) in content.char_indices() {
                     if ch == '|' || ch == '#' {
+                        if ch == '#' {
+                            has_anchor = true;
+                            // The anchor itself ends at the first `|`.
+                            anchor_stop = content[k + 1..]
+                                .find('|')
+                                .map(|rel| k + 1 + rel)
+                                .unwrap_or(content.len());
+                        }
                         t = k;
                         break;
                     }
@@ -226,9 +243,35 @@ pub fn scan_wikilinks(text: &str) -> Vec<WikilinkSpec> {
                         break;
                     }
                 }
+                let anchor = if has_anchor {
+                    let mut a_from = t + 1;
+                    while a_from < anchor_stop {
+                        let c = content.as_bytes()[a_from];
+                        if c == b' ' || c == b'\t' {
+                            a_from += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    let mut a_to = anchor_stop;
+                    while a_to > a_from {
+                        let c = content.as_bytes()[a_to - 1];
+                        if c == b' ' || c == b'\t' {
+                            a_to -= 1;
+                        } else {
+                            break;
+                        }
+                    }
+                    (a_from < a_to).then_some((content_from + a_from, content_from + a_to))
+                } else {
+                    None
+                };
                 out.push(WikilinkSpec {
+                    link_from: i,
+                    link_to: j + 2,
                     target_from: content_from + t_from,
                     target_to: content_from + t_to,
+                    anchor,
                 });
                 i = j + 2;
                 continue;

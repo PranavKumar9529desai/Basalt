@@ -186,7 +186,7 @@ pub(crate) fn finalize_tasks(input: &str, body_start: usize, tasks: &mut [TaskDa
     }
 }
 
-fn atx_heading(trimmed: &str) -> Option<&str> {
+pub fn atx_heading(trimmed: &str) -> Option<&str> {
     let hashes = trimmed.chars().take_while(|c| *c == '#').count();
     if hashes == 0 || hashes > 6 {
         return None;
@@ -195,7 +195,13 @@ fn atx_heading(trimmed: &str) -> Option<&str> {
     if !rest.starts_with(' ') {
         return None;
     }
-    let text = rest.trim().trim_end_matches('#').trim_end();
+    // Markdown closing sequences need a space before them: "# C #" is "C",
+    // while "# C#" is the literal heading "C#".
+    let mut text = rest.trim();
+    let stripped = text.trim_end_matches('#');
+    if stripped.len() != text.len() && (stripped.is_empty() || stripped.ends_with(' ')) {
+        text = stripped.trim_end();
+    }
     (!text.is_empty()).then_some(text)
 }
 
