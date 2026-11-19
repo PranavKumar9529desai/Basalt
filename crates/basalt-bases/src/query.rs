@@ -12,6 +12,7 @@ use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, Valu
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 use serde::Serialize;
+use serde_yaml_ng::Value as YamlValue;
 
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, SortDirection};
@@ -65,7 +66,7 @@ pub struct BaseResult {
     /// The selected view's type (`table` | `cards` | `list` | `kanban`).
     pub view_type: String,
     /// The selected view's data-bag (card/row/image options).
-    pub view_data: std::collections::BTreeMap<String, basalt_tables::Value>,
+    pub view_data: std::collections::BTreeMap<String, YamlValue>,
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
@@ -284,7 +285,7 @@ pub fn run_base(
     }
 
     let shown = rows.len();
-    let view_data: std::collections::BTreeMap<String, basalt_tables::Value> = view
+    let view_data: std::collections::BTreeMap<String, YamlValue> = view
         .data
         .iter()
         .filter_map(|(key, value)| key.as_str().map(|name| (name.to_string(), value.clone())))
@@ -293,7 +294,11 @@ pub fn run_base(
         view: view.name.clone(),
         view_type,
         view_data,
-        views: config.views().iter().map(|entry| entry.name.clone()).collect(),
+        views: config
+            .views()
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect(),
         columns,
         rows,
         summaries,
@@ -525,7 +530,8 @@ mod tests {
     #[test]
     fn view_summaries_are_computed() {
         let vault = vault();
-        let source = "views:\n  - name: Table\n    type: table\n    summaries:\n      rating: Average\n";
+        let source =
+            "views:\n  - name: Table\n    type: table\n    summaries:\n      rating: Average\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         assert_eq!(
             result.summaries.get("rating"),
@@ -631,8 +637,17 @@ mod tests {
     fn unknown_views_and_non_table_views_error() {
         let vault = vault();
         assert!(run_base(&vault, SOURCE, Some("Missing"), None, 0, 10).is_err());
+        // Non-table views now run (cards/list/kanban); only genuinely unknown
+        // types are rejected.
         let source = "views:\n  - name: Board\n    type: cards\n";
-        assert!(run_base(&vault, source, None, None, 0, 10).is_err());
+        assert_eq!(
+            run_base(&vault, source, None, None, 0, 10)
+                .unwrap()
+                .view_type,
+            "cards"
+        );
+        let unknown = "views:\n  - name: Board\n    type: scatter\n";
+        assert!(run_base(&vault, unknown, None, None, 0, 10).is_err());
     }
 
     #[test]

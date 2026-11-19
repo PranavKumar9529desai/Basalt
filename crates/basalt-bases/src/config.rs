@@ -273,7 +273,7 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
     }
 
     let mut views = Vec::with_capacity(config.views().len());
-    for (index, view) in config.views().iter().enumerate() {
+    for view in config.views() {
         let mut entry = Mapping::new();
         entry.insert(key("type"), text(&view.view_type));
         entry.insert(key("name"), text(&view.name));
