@@ -4,7 +4,9 @@
 //! or the search index; only the asset index is refreshed after a write.
 
 mod create;
+mod new_item;
 mod open;
+mod patch;
 mod query;
 mod write;
 
@@ -12,7 +14,9 @@ mod write;
 mod tests;
 
 pub use create::{create_base, CreateBaseResult};
+pub use new_item::{create_base_item, CreateBaseItemResult};
 pub use open::open_base;
+pub use patch::patch_base;
 pub use query::run_base;
 pub use write::{save_base, SaveBaseResult};
 

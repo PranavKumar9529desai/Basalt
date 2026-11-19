@@ -90,6 +90,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_create_base,
     },
     EndpointSpec {
+        name: "create_base_item",
+        id: 104,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_create_base_item,
+    },
+    EndpointSpec {
         name: "create_folder",
         id: 10,
         kind: EndpointKind::Query,
@@ -487,6 +494,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_parse_kanban_content,
+    },
+    EndpointSpec {
+        name: "patch_base",
+        id: 103,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_patch_base,
     },
     EndpointSpec {
         name: "plan_obsidian_import",

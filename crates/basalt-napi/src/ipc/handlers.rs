@@ -1617,6 +1617,24 @@ pub fn h_normalize_paste<'a>(
     })
 }
 
+pub fn h_create_base_item<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let view = payload
+            .get("view")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        Ok(serde_json::to_value(create_base_item(path, view, st)?)?)
+    })
+}
+
 pub fn h_create_base<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,
@@ -1660,6 +1678,26 @@ pub fn h_save_base<'a>(
             .ok_or_else(|| napi::Error::from_reason("Missing 'content'"))?
             .to_string();
         Ok(serde_json::to_value(save_base(path, content, st)?)?)
+    })
+}
+
+pub fn h_patch_base<'a>(
+    st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let path = payload
+            .get("path")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        let patch = payload
+            .get("patch")
+            .cloned()
+            .ok_or_else(|| napi::Error::from_reason("Missing 'patch'"))?;
+        let patch: basalt_bases::BaseConfigPatch =
+            serde_json::from_value(patch).map_err(|e| napi::Error::from_reason(e.to_string()))?;
+        Ok(serde_json::to_value(patch_base(path, patch, st)?)?)
     })
 }
 

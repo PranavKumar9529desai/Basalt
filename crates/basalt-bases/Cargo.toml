@@ -12,3 +12,6 @@ basalt-vault = { path = "../basalt-vault" }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.9"
 thiserror = "2"
+
+[dev-dependencies]
+serde_json = "1"

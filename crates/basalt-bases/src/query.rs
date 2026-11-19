@@ -58,11 +58,25 @@ pub struct BaseRowError {
     pub message: String,
 }
 
+/// The editable settings of the selected view, returned so the toolbar can
+/// show current sort/group/filter state without a second IPC round trip.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseViewState {
+    pub sort: Vec<crate::config::BaseSort>,
+    pub group_by: Option<crate::config::BaseGroupBy>,
+    pub order: Option<Vec<String>>,
+    pub limit: usize,
+    pub filters: Option<YamlValue>,
+}
+
 /// One page of a Base query.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BaseResult {
     pub view: String,
+    /// The selected view's editable settings, mirrored back to the toolbar.
+    pub view_state: BaseViewState,
     /// The selected view's type (`table` | `cards` | `list` | `kanban`).
     pub view_type: String,
     /// The selected view's data-bag (card/row/image options).
@@ -292,6 +306,13 @@ pub fn run_base(
         .collect();
     Ok(BaseResult {
         view: view.name.clone(),
+        view_state: BaseViewState {
+            sort: view.sort.clone(),
+            group_by: view.group_by.clone(),
+            order: view.order.clone(),
+            limit: view.limit,
+            filters: view.filters.clone(),
+        },
         view_type,
         view_data,
         views: config

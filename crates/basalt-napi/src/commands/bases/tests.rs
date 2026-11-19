@@ -118,3 +118,44 @@ fn moving_a_base_updates_the_asset_index_and_stays_out_of_the_note_cache() {
     assert!(vault.metadata("archive/Untitled.base").is_none());
 }
 
+
+#[test]
+fn patch_base_writes_through_the_asset_choke_point() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, crate::host::State(&state)).unwrap();
+    let patch: basalt_bases::BaseConfigPatch = serde_json::from_str(
+        r#"{"limit":1,"sort":[{"property":"file.name","direction":"DESC"}],"order":["status"]}"#,
+    )
+    .unwrap();
+    let saved = patch_base(
+        created.path.clone(),
+        patch,
+        crate::host::State(&state),
+    )
+    .unwrap();
+    assert!(saved.saved);
+    let source = std::fs::read_to_string(root.join("Untitled.base")).unwrap();
+    assert!(source.contains("limit: 1"));
+    assert!(source.contains("direction: DESC"));
+    assert!(state.session().unwrap().vault.read().asset_index.get("Untitled.base").is_some());
+}
+
+#[test]
+fn create_base_item_applies_filter_derived_frontmatter() {
+    let (root, state) = temp_vault();
+    let created = create_base(None, crate::host::State(&state)).unwrap();
+    let source = "views:\n  - name: Table\n    type: table\n    filters:\n      and:\n        - 'status == \"done\"'\n        - 'file.hasProperty(\"priority\")'\n";
+    save_base(created.path.clone(), source.to_string(), crate::host::State(&state)).unwrap();
+
+    let item = create_base_item(
+        created.path.clone(),
+        None,
+        crate::host::State(&state),
+    )
+    .unwrap();
+    assert!(item.matched, "derived frontmatter should satisfy the view filter");
+    let content = std::fs::read_to_string(root.join(&item.path)).unwrap();
+    assert!(content.contains("status: done"), "{content}");
+    assert!(content.contains("priority:"), "{content}");
+    assert!(state.session().unwrap().vault.read().metadata(&item.path).is_some());
+}

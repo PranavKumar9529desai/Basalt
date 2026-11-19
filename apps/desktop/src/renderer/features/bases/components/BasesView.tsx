@@ -1,20 +1,15 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
-import {
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconTable,
-} from "@tabler/icons-react";
-import { Button } from "@workspace/ui/components/ui/button";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
-import { exportCsv, isEditableColumn, isNotePath, searchMatches } from "../lib/table";
+import { isEditableColumn, isNotePath, searchMatches } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
+import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
+import { Toolbar } from "./Toolbar";
 import { TableBody } from "./TableBody";
 import { CardsBody } from "./CardsBody";
 import { ListBody } from "./ListBody";
@@ -28,6 +23,8 @@ type GroupedItem =
 
 export function BasesView({ tab }: ViewProps) {
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab);
+  const { patch, newItem } = useBaseConfigActions(tab.path, view, refresh);
+  const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<{
     row: BaseRow;
@@ -155,68 +152,34 @@ export function BasesView({ tab }: ViewProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
-        <IconTable size={15} className="text-[var(--sat-text-muted)]" />
-        <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
-          {result?.view ?? tab.title}
-        </span>
-        {result && result.views.length > 1 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            aria-label="Switch view"
-            onClick={() => {
-              const views = result.views ?? [];
-              if (views.length === 0) return;
-              const current = views.indexOf(view ?? views[0]);
-              setView(views[(current + 1) % views.length]);
-            }}
-          >
-            <IconChevronDown size={13} />
-          </Button>
-        )}
-        {result && (
-          <span className="sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
-            {result.truncated
-              ? `Showing ${result.shown} of ${result.total}`
-              : `${result.shown}/${result.total}`}
-          </span>
-        )}
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search this view…"
-          className="h-6 min-w-32 rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)] focus:outline-none"
-        />
-        <div className="ml-auto flex items-center gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={loading || page === 0}
-            onClick={() => setPage(page - 1)}
-            aria-label="Previous page"
-          >
-            <IconChevronLeft size={14} />
-          </Button>
-          <span className="sat-type-micro tabular-nums text-[var(--sat-text-muted)]">{page + 1}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={loading || !result?.hasMore}
-            onClick={() => setPage(page + 1)}
-            aria-label="Next page"
-          >
-            <IconChevronRight size={14} />
-          </Button>
-          <Button type="button" variant="ghost" size="xs" onClick={() => void refresh()}>Refresh</Button>
-          <Button type="button" variant="ghost" size="xs" disabled={!result} onClick={() => result && exportCsv(result)}>
-            Export CSV
-          </Button>
+      <Toolbar
+        result={result}
+        view={view}
+        columns={columns}
+        loading={loading}
+        page={page}
+        search={search}
+        onSearch={setSearch}
+        onView={setView}
+        onPage={setPage}
+        onRefresh={() => void refresh()}
+        onNotice={setNotice}
+        patch={patch}
+        newItem={newItem}
+      />
+
+      {result && (
+        <div className="shrink-0 px-3 py-1 sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+          {result.truncated
+            ? `Showing ${result.shown} of ${result.total}`
+            : `Showing ${result.shown} rows`}
         </div>
-      </div>
+      )}
+      {notice && (
+        <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-1 sat-type-compact text-[var(--sat-state-warning)]">
+          {notice}
+        </div>
+      )}
 
       {error && (
         <div className="shrink-0 border-b border-[var(--sat-state-danger)]/30 px-3 py-2 sat-type-compact text-[var(--sat-state-danger)]">

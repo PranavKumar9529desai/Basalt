@@ -14,6 +14,7 @@ export type QueryEndpoint =
   | "cleanup_assets"
   | "copy_attachment_from_path"
   | "create_base"
+  | "create_base_item"
   | "create_folder"
   | "create_new_vault"
   | "create_note"
@@ -71,6 +72,7 @@ export type QueryEndpoint =
   | "parse_calendar_content"
   | "parse_drawing"
   | "parse_kanban_content"
+  | "patch_base"
   | "plan_obsidian_import"
   | "plan_tag_rename"
   | "plugin_ui_prompt_result"
@@ -153,6 +155,7 @@ export const ENDPOINT_IDS = {
   cleanup_assets: 8,
   copy_attachment_from_path: 9,
   create_base: 99,
+  create_base_item: 104,
   create_folder: 10,
   create_new_vault: 11,
   create_note: 12,
@@ -210,6 +213,7 @@ export const ENDPOINT_IDS = {
   parse_calendar_content: 54,
   parse_drawing: 55,
   parse_kanban_content: 56,
+  patch_base: 103,
   plan_obsidian_import: 57,
   plan_tag_rename: 1010,
   plugin_ui_prompt_result: 58,

@@ -20,17 +20,20 @@ mod config;
 mod filter;
 mod formula;
 mod groups;
+mod new_item;
 mod query;
 mod summaries;
 
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{
-    de_canonicalize, BaseConfig, BaseConfigError, BaseGroupBy, BaseSort, BaseViewConfig,
-    SortDirection, BASE_FORMAT_VERSION,
+    de_canonicalize, BaseConfig, BaseConfigError, BaseConfigPatch, BaseGroupBy, BaseSort,
+    BaseViewConfig, PatchValue, SortDirection, BASE_FORMAT_VERSION,
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
+pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{
-    run_base, BaseError, BaseResult, BaseRow, BaseRowError, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
+    run_base, BaseError, BaseResult, BaseRow, BaseRowError, BaseViewState, DEFAULT_PAGE_LIMIT,
+    MAX_PAGE_LIMIT,
 };

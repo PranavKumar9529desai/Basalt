@@ -46,8 +46,28 @@ export interface BaseRowError {
 }
 
 /** One page of a Rust-computed Base result. */
+export interface BaseSortConfig {
+  property: string;
+  direction: "asc" | "desc";
+}
+
+export interface BaseGroupByConfig {
+  property: string;
+  direction: "asc" | "desc";
+}
+
+/** Editable settings of the selected view, mirrored for toolbar menus. */
+export interface BaseViewConfigState {
+  sort: BaseSortConfig[];
+  groupBy: BaseGroupByConfig | null;
+  order: string[] | null;
+  limit: number;
+  filters: unknown;
+}
+
 export interface BaseResult {
   view: string;
+  viewState: BaseViewConfigState;
   /** `table` | `cards` | `list` | `kanban`. */
   viewType: string;
   /** The selected view's data-bag: card size, image/aspect, `columnSize`, … */

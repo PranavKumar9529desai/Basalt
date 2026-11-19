@@ -83,22 +83,64 @@ pub struct BaseViewConfig {
     pub data: Mapping,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BaseSort {
     pub property: String,
     pub direction: SortDirection,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BaseGroupBy {
     pub property: String,
     pub direction: SortDirection,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SortDirection {
     Asc,
     Desc,
+}
+
+/// A toolbar edit to one view of a `.base` document.
+///
+/// Each field is a raw YAML value so the JSON transport can distinguish an
+/// omitted field (no change) from an explicit `null` (clear the setting).
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BaseConfigPatch {
+    /// View name to edit; the first view when omitted.
+    pub view: Option<String>,
+    pub filters: PatchValue,
+    pub sort: PatchValue,
+    pub group_by: PatchValue,
+    pub group_order: PatchValue,
+    pub order: PatchValue,
+    pub limit: PatchValue,
+    pub summaries: PatchValue,
+    /// Add a view when set. `name`/`type` are required.
+    pub add_view: Option<Value>,
+}
+
+/// Distinguishes an omitted field from an explicit JSON/YAML `null`, which
+/// means "clear this setting". `Option<T>` cannot: serde maps null to `None`.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(untagged)]
+pub enum PatchValue {
+    Set(Value),
+    #[default]
+    Missing,
+}
+
+impl PatchValue {
+    fn value(&self) -> Option<&Value> {
+        match self {
+            Self::Missing => None,
+            Self::Set(value) => Some(value),
+        }
+    }
 }
 
 impl BaseConfig {
@@ -184,6 +226,120 @@ impl BaseConfig {
 
     pub fn raw(&self) -> &Mapping {
         &self.raw
+    }
+
+    /// Apply a toolbar patch and return the serialized document. Unknown keys
+    /// and per-view data-bag options survive because serialization is owned by
+    /// `serialize`, not by the caller.
+    pub fn patch(&self, patch: &BaseConfigPatch) -> Result<String, BaseConfigError> {
+        let mut next = self.clone();
+        if let Some(new_view) = &patch.add_view {
+            let mapping = new_view
+                .as_mapping()
+                .ok_or_else(|| shape("addView must be an object"))?;
+            let name = get(mapping, "name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("addView.name must be a string"))?;
+            let view_type = get(mapping, "type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("addView.type must be a string"))?;
+            if next.views.iter().any(|view| view.name == name) {
+                return Err(shape(format!("a view named `{name}` already exists")));
+            }
+            next.views.push(BaseViewConfig {
+                name: name.to_string(),
+                view_type: view_type.to_string(),
+                ..BaseViewConfig::default()
+            });
+        }
+
+        let index = match &patch.view {
+            Some(name) => next
+                .views
+                .iter()
+                .position(|view| &view.name == name)
+                .ok_or_else(|| shape(format!("view not found: {name}")))?,
+            None => 0,
+        };
+        let view = &mut next.views[index];
+
+        if let Some(filters) = patch.filters.value() {
+            match filters {
+                Value::Null => view.filters = None,
+                other => {
+                    validate_filter(other, "filters")?;
+                    view.filters = Some(other.clone());
+                }
+            }
+        }
+        if let Some(sort) = patch.sort.value() {
+            view.sort = if sort.is_null() {
+                Vec::new()
+            } else {
+                let mut holder = Mapping::new();
+                holder.insert(key("sort"), sort.clone());
+                parse_sort(&holder, index)?
+            };
+        }
+        if let Some(group) = patch.group_by.value() {
+            view.group_by = if group.is_null() {
+                None
+            } else {
+                let mut holder = Mapping::new();
+                holder.insert(key("groupBy"), group.clone());
+                parse_group_by(&holder, index)?
+            };
+        }
+        if let Some(order) = patch.group_order.value() {
+            view.group_order = match order {
+                Value::Null => None,
+                Value::Sequence(items) => Some(items.clone()),
+                _ => return Err(shape("groupOrder must be an array or null")),
+            };
+        }
+        if let Some(order) = patch.order.value() {
+            view.order = match order {
+                Value::Null => None,
+                Value::Sequence(items) => Some(
+                    items
+                        .iter()
+                        .map(|item| {
+                            item.as_str()
+                                .map(str::to_string)
+                                .ok_or_else(|| shape("order entries must be strings"))
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                ),
+                _ => return Err(shape("order must be an array or null")),
+            };
+        }
+        if let Some(limit) = patch.limit.value() {
+            view.limit = match limit {
+                Value::Null => 0,
+                Value::Number(number) => number
+                    .as_u64()
+                    .ok_or_else(|| shape("limit must be a non-negative integer"))?
+                    as usize,
+                _ => return Err(shape("limit must be a non-negative integer or null")),
+            };
+        }
+        if let Some(summaries) = patch.summaries.value() {
+            view.summaries = match summaries {
+                Value::Null => BTreeMap::new(),
+                Value::Mapping(mapping) => {
+                    let mut parsed = BTreeMap::new();
+                    for (name, value) in mapping {
+                        let (Some(name), Some(value)) = (name.as_str(), value.as_str()) else {
+                            return Err(shape("summaries values must be strings"));
+                        };
+                        parsed.insert(name.to_string(), value.to_string());
+                    }
+                    parsed
+                }
+                _ => return Err(shape("summaries must be an object or null")),
+            };
+        }
+        next.to_yaml()
     }
 }
 
@@ -740,5 +896,45 @@ properties:
         let order = config.views()[0].group_order.as_ref().expect("groupOrder");
         assert_eq!(order.len(), 4);
         assert_eq!(config.to_string(), source);
+    }
+
+    #[test]
+    fn patch_edits_a_view_and_keeps_unknown_keys() {
+        let patch: BaseConfigPatch = serde_json::from_str(
+            r#"{"sort":[{"property":"status","direction":"DESC"}],"limit":5,"order":["status"]}"#,
+        )
+        .expect("patch json");
+        let written = BaseConfig::parse(SOURCE)
+            .expect("parse")
+            .patch(&patch)
+            .expect("patch");
+        assert!(written.contains("futureKey: keep me"));
+        assert!(written.contains("futureViewOption: 42"));
+        assert!(written.contains("direction: DESC"));
+        assert!(written.contains("limit: 5"));
+        let reparsed = BaseConfig::parse(&written).expect("reparse");
+        assert_eq!(reparsed.views()[0].limit, 5);
+        assert_eq!(reparsed.views()[0].sort[0].property, "status");
+    }
+
+    #[test]
+    fn explicit_null_clears_a_setting() {
+        let source = "views:\n  - name: T\n    type: table\n    limit: 9\n    sort:\n      - property: status\n        direction: ASC\n";
+        let patch: BaseConfigPatch =
+            serde_json::from_str(r#"{"limit":null,"sort":null}"#).expect("patch json");
+        let written = BaseConfig::parse(source).unwrap().patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.views()[0].limit, 0);
+        assert!(reparsed.views()[0].sort.is_empty());
+    }
+
+    #[test]
+    fn patch_can_add_a_view() {
+        let patch: BaseConfigPatch =
+            serde_json::from_str(r#"{"addView":{"name":"Gallery","type":"cards"}}"#).unwrap();
+        let written = BaseConfig::parse(SOURCE).unwrap().patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.views().len(), 2);
+        assert_eq!(reparsed.views()[1].view_type, "cards");
     }
 }
