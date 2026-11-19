@@ -42,12 +42,14 @@ export function FileRecoveryPreview({
         ? formatAbsoluteTimestamp(Number(diffFrom))
         : "";
       const toLabel = diffTo ? formatAbsoluteTimestamp(Number(diffTo)) : "";
+      const headerLabel =
+        fromLabel && fromLabel !== toLabel
+          ? `${fromLabel} → ${toLabel}`
+          : toLabel;
       return (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact text-[var(--sat-text-muted)]">
-            {fromLabel === toLabel
-              ? toLabel
-              : `${fromLabel} → ${toLabel}`}
+            {headerLabel}
           </div>
           <ScrollArea className="min-h-0 flex-1">
             <div data-recovery-preview-body className="py-2 select-text">

@@ -136,18 +136,23 @@ pub fn restore_recovery_version(
     Ok(())
 }
 
-/// Unified diff between two stored versions of one note.
+/// Unified diff between two stored versions of one note. An absent older
+/// timestamp compares against an empty file, so the oldest snapshot still
+/// diffs (its content reads as additions).
 pub fn diff_recovery_versions(
     path: String,
-    older_timestamp: u64,
+    older_timestamp: Option<u64>,
     newer_timestamp: u64,
     state: &AppState,
 ) -> AppResult<RecoveryDiff> {
     let db = workspace_db(state)?;
-    let older = db
-        .get_recovery_version(&path, older_timestamp)
-        .map_err(|error| AppError::Other(error.to_string()))?
-        .ok_or_else(|| AppError::Validation("older recovery version not found".to_string()))?;
+    let older = match older_timestamp {
+        Some(timestamp) => db
+            .get_recovery_version(&path, timestamp)
+            .map_err(|error| AppError::Other(error.to_string()))?
+            .ok_or_else(|| AppError::Validation("older recovery version not found".to_string()))?,
+        None => String::new(),
+    };
     let newer = db
         .get_recovery_version(&path, newer_timestamp)
         .map_err(|error| AppError::Other(error.to_string()))?
@@ -283,10 +288,22 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        let diff = diff_recovery_versions("a.md".to_string(), older, newer, &state).unwrap();
+        let diff =
+            diff_recovery_versions("a.md".to_string(), Some(older), newer, &state).unwrap();
         assert_eq!(
             diff.lines.iter().map(|line| line.kind).collect::<Vec<_>>(),
             vec!["equal", "delete", "insert"]
+        );
+
+        // No older version: the oldest snapshot diffs against an empty file.
+        let from_empty = diff_recovery_versions("a.md".to_string(), None, newer, &state).unwrap();
+        assert_eq!(
+            from_empty
+                .lines
+                .iter()
+                .map(|line| line.kind)
+                .collect::<Vec<_>>(),
+            vec!["insert", "insert"]
         );
     }
 

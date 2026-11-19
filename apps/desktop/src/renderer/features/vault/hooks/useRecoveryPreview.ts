@@ -65,16 +65,10 @@ export function useRecoveryPreview(
     };
   }, [open, selectedPath, selectedTimestamp, previewNonce]);
 
-  // Diff: the selected version against the next older one, matching the
-  // Obsidian timeline semantics.
+  // Diff: the selected version against the next older one; the oldest has no
+  // older row, so it diffs against an empty file instead of refusing.
   useEffect(() => {
-    if (
-      !open ||
-      !showDiff ||
-      !selectedPath ||
-      !selectedTimestamp ||
-      !previousVersion
-    ) {
+    if (!open || !showDiff || !selectedPath || !selectedTimestamp) {
       setDiff({ status: "idle" });
       return;
     }
@@ -82,7 +76,7 @@ export function useRecoveryPreview(
     setDiff({ status: "loading" });
     void invoke<RecoveryDiff>("diff_recovery_versions", {
       path: selectedPath,
-      olderTimestamp: previousVersion.timestamp,
+      olderTimestamp: previousVersion?.timestamp ?? null,
       newerTimestamp: selectedTimestamp,
     })
       .then((result) => {

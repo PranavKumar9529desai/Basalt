@@ -66,15 +66,6 @@ export function FileRecoveryModal({
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  const hasOlderVersion = previousVersion !== null;
-  const handleShowChanges = useCallback(
-    (value: boolean) => {
-      if (value && !hasOlderVersion) return;
-      setShowDiff(value);
-    },
-    [hasOlderVersion, setShowDiff],
-  );
-
   const handleCopy = useCallback(async () => {
     if (preview.status !== "ready") return;
     try {
@@ -128,8 +119,7 @@ export function FileRecoveryModal({
             <Switch.Root
               id="recovery-show-changes"
               checked={showDiff}
-              disabled={!hasOlderVersion}
-              onCheckedChange={handleShowChanges}
+              onCheckedChange={setShowDiff}
             >
               <Switch.Thumb />
             </Switch.Root>

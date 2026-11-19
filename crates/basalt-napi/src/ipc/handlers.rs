@@ -1296,7 +1296,7 @@ pub fn h_diff_recovery_versions<'a>(
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
         let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        let older = payload_u64(&payload, "olderTimestamp").unwrap_or(0);
+        let older = payload.get("olderTimestamp").and_then(|v| v.as_u64());
         let newer = payload_u64(&payload, "newerTimestamp").unwrap_or(0);
         let res = diff_recovery_versions(path.to_string(), older, newer, &st)?;
         Ok(serde_json::to_value(res)?)
