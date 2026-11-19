@@ -24,7 +24,8 @@ mod query;
 
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{
-    BaseConfig, BaseConfigError, BaseGroupBy, BaseSort, BaseViewConfig, SortDirection,
+    de_canonicalize, BaseConfig, BaseConfigError, BaseGroupBy, BaseSort, BaseViewConfig,
+    SortDirection, BASE_FORMAT_VERSION,
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
 pub use formula::{FormulaError, FormulaSet};

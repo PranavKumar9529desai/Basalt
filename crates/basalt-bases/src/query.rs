@@ -76,9 +76,6 @@ pub struct BaseResult {
     pub page_size: usize,
     pub has_more: bool,
     pub truncated: bool,
-    /// Declared features this slice does not apply yet, so the UI can say so
-    /// instead of silently rendering something Obsidian would not.
-    pub notices: Vec<String>,
 }
 
 /// Run a Base query and return a single page.
@@ -268,7 +265,6 @@ pub fn run_base(
     }
 
     let shown = rows.len();
-    let notices = Vec::new();
     Ok(BaseResult {
         view: view.name.clone(),
         columns,
@@ -282,7 +278,6 @@ pub fn run_base(
         page_size,
         has_more,
         truncated,
-        notices,
     })
 }
 
@@ -509,14 +504,6 @@ mod tests {
         assert!(run_base(&vault, SOURCE, Some("Missing"), None, 0, 10).is_err());
         let source = "views:\n  - name: Board\n    type: cards\n";
         assert!(run_base(&vault, source, None, None, 0, 10).is_err());
-    }
-
-    #[test]
-    fn evaluated_features_are_not_reported_as_notices() {
-        let vault = vault();
-        let source = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\nformulas:\n  score: rating * 2\n";
-        let result = run_base(&vault, source, None, None, 0, 10).unwrap();
-        assert!(result.notices.is_empty(), "{:?}", result.notices);
     }
 
     #[test]

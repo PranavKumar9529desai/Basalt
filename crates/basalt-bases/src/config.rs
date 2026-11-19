@@ -8,6 +8,33 @@ use std::collections::BTreeMap;
 
 use serde_yaml_ng::{Mapping, Value};
 
+/// Schema generation this parser implements. The format had two breaking
+/// rewrites (1.9.1 camelCase, 1.9.2 chained functions); keeping the version
+/// explicit lets a future parser migrate older documents instead of guessing.
+pub const BASE_FORMAT_VERSION: u8 = 1;
+
+const TOP_LEVEL_KEYS: &[&str] = &[
+    "views",
+    "filters",
+    "properties",
+    "formulas",
+    "summaries",
+    "display",
+    "newItemFolder",
+    "newItemTemplate",
+];
+const VIEW_KEYS: &[&str] = &[
+    "type",
+    "name",
+    "filters",
+    "groupBy",
+    "groupOrder",
+    "order",
+    "sort",
+    "limit",
+    "summaries",
+];
+
 /// Errors raised while reading a `.base` document.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum BaseConfigError {
@@ -30,6 +57,8 @@ pub struct BaseConfig {
     global_filters: Option<Value>,
     display_names: BTreeMap<String, String>,
     formulas: BTreeMap<String, String>,
+    /// Base-level custom summary formulas over `values`.
+    summaries: BTreeMap<String, String>,
 }
 
 /// One view entry. Only the keys the table engine consumes are typed; every
@@ -46,6 +75,8 @@ pub struct BaseViewConfig {
     /// Explicit group order/visibility. Values are kept as YAML scalars so a
     /// group key can be matched by its typed value; `[]` hides all groups.
     pub group_order: Option<Vec<Value>>,
+    /// Property id → summary name.
+    pub summaries: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +109,7 @@ impl BaseConfig {
                 global_filters: None,
                 display_names: BTreeMap::new(),
                 formulas: BTreeMap::new(),
+                summaries: BTreeMap::new(),
             });
         }
 
@@ -99,6 +131,7 @@ impl BaseConfig {
         };
         let display_names = parse_display_names(&raw)?;
         let formulas = parse_formulas(&raw)?;
+        let summaries = parse_string_map(&raw, "summaries")?;
 
         Ok(Self {
             source: source.to_string(),
@@ -107,13 +140,17 @@ impl BaseConfig {
             global_filters,
             display_names,
             formulas,
+            summaries,
         })
     }
 
-    /// Serialize the parsed document through YAML (for callers that build a
-    /// config programmatically rather than editing source text).
+    /// Serialize the config the way Obsidian writes it: unknown keys first,
+    /// then named keys in a fixed order, with property ids de-canonicalized.
+    /// A parse → serialize → parse cycle reaches a fixed point after the first
+    /// write.
     pub fn to_yaml(&self) -> Result<String, BaseConfigError> {
-        serde_yaml_ng::to_string(&self.raw)
+        let document = serialize(self)?;
+        serde_yaml_ng::to_string(&document)
             .map_err(|error| BaseConfigError::Yaml(error.to_string()))
     }
 
@@ -133,6 +170,14 @@ impl BaseConfig {
         &self.formulas
     }
 
+    pub fn summaries(&self) -> &BTreeMap<String, String> {
+        &self.summaries
+    }
+
+    pub fn format_version(&self) -> u8 {
+        BASE_FORMAT_VERSION
+    }
+
     pub fn raw(&self) -> &Mapping {
         &self.raw
     }
@@ -144,6 +189,149 @@ impl std::fmt::Display for BaseConfig {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.source)
     }
+}
+
+fn key(name: &str) -> Value {
+    Value::String(name.to_string())
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+fn direction(direction: SortDirection) -> Value {
+    text(match direction {
+        SortDirection::Asc => "ASC",
+        SortDirection::Desc => "DESC",
+    })
+}
+
+fn string_map_into(entries: &BTreeMap<String, String>, de_canonicalize_keys: bool) -> Value {
+    let mut mapping = Mapping::new();
+    for (name, source) in entries {
+        let written = if de_canonicalize_keys {
+            de_canonicalize(name)
+        } else {
+            name.clone()
+        };
+        mapping.insert(key(&written), text(source));
+    }
+    Value::Mapping(mapping)
+}
+
+fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
+    let mut out = Mapping::new();
+    for (name, value) in &config.raw {
+        let Some(name) = name.as_str() else { continue };
+        if !TOP_LEVEL_KEYS.contains(&name) {
+            out.insert(key(name), value.clone());
+        }
+    }
+
+    if let Some(filters) = config.global_filters() {
+        out.insert(key("filters"), filters.clone());
+    }
+    if !config.formulas().is_empty() {
+        out.insert(key("formulas"), string_map_into(config.formulas(), false));
+    }
+    if !config.summaries().is_empty() {
+        out.insert(key("summaries"), string_map_into(config.summaries(), false));
+    }
+
+    let mut properties = Mapping::new();
+    let raw_properties = get(&config.raw, "properties").and_then(Value::as_mapping);
+    let mut names: Vec<String> = config.display_names.keys().cloned().collect();
+    if let Some(raw_properties) = raw_properties {
+        for (name, _) in raw_properties {
+            if let Some(name) = name.as_str() {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    for name in names {
+        let written = de_canonicalize(&name);
+        let mut entry = raw_properties
+            .and_then(|mapping| get(mapping, &name))
+            .and_then(Value::as_mapping)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(display) = config.display_name(&name) {
+            entry.insert(key("displayName"), text(display));
+        }
+        if !entry.is_empty() {
+            properties.insert(key(&written), Value::Mapping(entry));
+        }
+    }
+    if !properties.is_empty() {
+        out.insert(key("properties"), Value::Mapping(properties));
+    }
+
+    let raw_views = get(&config.raw, "views")
+        .and_then(Value::as_sequence)
+        .cloned()
+        .unwrap_or_default();
+    let mut views = Vec::with_capacity(config.views().len());
+    for (index, view) in config.views().iter().enumerate() {
+        let mut entry = Mapping::new();
+        entry.insert(key("type"), text(&view.view_type));
+        entry.insert(key("name"), text(&view.name));
+        if let Some(filters) = &view.filters {
+            entry.insert(key("filters"), filters.clone());
+        }
+        if let Some(group) = &view.group_by {
+            let mut group_entry = Mapping::new();
+            group_entry.insert(key("property"), text(&de_canonicalize(&group.property)));
+            group_entry.insert(key("direction"), direction(group.direction));
+            entry.insert(key("groupBy"), Value::Mapping(group_entry));
+        }
+        if let Some(order) = &view.group_order {
+            entry.insert(key("groupOrder"), Value::Sequence(order.to_vec()));
+        }
+        if let Some(order) = &view.order {
+            entry.insert(
+                key("order"),
+                Value::Sequence(order.iter().map(|id| text(&de_canonicalize(id))).collect()),
+            );
+        }
+        if !view.sort.is_empty() {
+            let mut sort = Vec::with_capacity(view.sort.len());
+            for item in &view.sort {
+                let mut sort_entry = Mapping::new();
+                sort_entry.insert(key("property"), text(&de_canonicalize(&item.property)));
+                sort_entry.insert(key("direction"), direction(item.direction));
+                sort.push(Value::Mapping(sort_entry));
+            }
+            entry.insert(key("sort"), Value::Sequence(sort));
+        }
+        if view.limit > 0 {
+            entry.insert(key("limit"), Value::Number((view.limit as u64).into()));
+        }
+        if !view.summaries.is_empty() {
+            entry.insert(key("summaries"), string_map_into(&view.summaries, true));
+        }
+        // Per-view `data`-bag options and any unknown keys survive verbatim.
+        if let Some(raw_view) = raw_views.get(index).and_then(Value::as_mapping) {
+            for (name, value) in raw_view {
+                let Some(name) = name.as_str() else { continue };
+                if !VIEW_KEYS.contains(&name) {
+                    entry.insert(key(name), value.clone());
+                }
+            }
+        }
+        views.push(Value::Mapping(entry));
+    }
+    if !views.is_empty() {
+        out.insert(key("views"), Value::Sequence(views));
+    }
+
+    for name in ["newItemFolder", "newItemTemplate"] {
+        if let Some(value) = get(&config.raw, name) {
+            out.insert(key(name), value.clone());
+        }
+    }
+    Ok(out)
 }
 
 fn default_view() -> BaseViewConfig {
@@ -197,6 +385,7 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
     let limit = parse_limit(mapping, index)?;
     let group_by = parse_group_by(mapping, index)?;
     let group_order = parse_group_order(mapping, index)?;
+    let summaries = parse_string_map(mapping, "summaries")?;
 
     Ok(BaseViewConfig {
         name,
@@ -207,6 +396,7 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
         limit,
         group_by,
         group_order,
+        summaries,
     })
 }
 
@@ -404,6 +594,41 @@ fn parse_formulas(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseConfigE
         formulas.insert(key.to_string(), value.to_string());
     }
     Ok(formulas)
+}
+
+fn parse_string_map(
+    mapping: &Mapping,
+    key: &str,
+) -> Result<BTreeMap<String, String>, BaseConfigError> {
+    let mut result = BTreeMap::new();
+    let Some(value) = get(mapping, key) else {
+        return Ok(result);
+    };
+    let entries = value
+        .as_mapping()
+        .ok_or_else(|| shape(format!("`{key}` must be an object")))?;
+    for (name, source) in entries {
+        let (Some(name), Some(source)) = (name.as_str(), source.as_str()) else {
+            return Err(shape(format!("`{key}` values must be strings")));
+        };
+        result.insert(name.to_string(), source.to_string());
+    }
+    Ok(result)
+}
+
+/// Obsidian's `M3`: stored files use short keys for plain note properties.
+/// Namespaced ids keep their prefix, and `file.file` becomes `file`.
+pub fn de_canonicalize(id: &str) -> String {
+    if id == "file.file" {
+        return "file".to_string();
+    }
+    if let Some(rest) = id.strip_prefix("note.") {
+        let namespace = rest.split('.').next().unwrap_or("");
+        if !matches!(namespace, "file" | "formula" | "note") {
+            return rest.to_string();
+        }
+    }
+    id.to_string()
 }
 
 /// A filter is a string expression or an object with **exactly one** of

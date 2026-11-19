@@ -1,0 +1,41 @@
+filters:
+  and:
+    - file.inFolder("Projects")
+formulas:
+  overdue: 'if(due_date < now() && status != "Done", "Overdue", "")'
+properties:
+  note.status:
+    displayName: Status
+    unknownHint: keep me
+views:
+  - type: table
+    name: Board
+    sort:
+      - property: file.mtime
+        direction: DESC
+    limit: 25
+    rowHeight: 37
+    columnSize:
+      file.name: 240
+      status: 120
+    summaries:
+      status: Empty
+  - type: cards
+    name: Gallery
+    cardSize: 260
+    image: "[[cover.jpg]]"
+    imageFit: cover
+    imageAspectRatio: 0.75
+  - type: kanban
+    name: Flow
+    groupBy:
+      property: status
+      direction: ASC
+    groupOrder:
+      - Planned
+      - In progress
+      - Done
+newItemFolder: Projects/Inbox
+newItemTemplate: Templates/project.md
+someFutureKey:
+  nested: value
