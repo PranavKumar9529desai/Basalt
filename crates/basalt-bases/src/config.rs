@@ -43,6 +43,9 @@ pub struct BaseViewConfig {
     pub order: Option<Vec<String>>,
     pub limit: usize,
     pub group_by: Option<BaseGroupBy>,
+    /// Explicit group order/visibility. Values are kept as YAML scalars so a
+    /// group key can be matched by its typed value; `[]` hides all groups.
+    pub group_order: Option<Vec<Value>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -193,6 +196,7 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
     let order = parse_order(mapping, index)?;
     let limit = parse_limit(mapping, index)?;
     let group_by = parse_group_by(mapping, index)?;
+    let group_order = parse_group_order(mapping, index)?;
 
     Ok(BaseViewConfig {
         name,
@@ -202,14 +206,11 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
         order,
         limit,
         group_by,
+        group_order,
     })
 }
 
-fn required_string(
-    mapping: &Mapping,
-    key: &str,
-    index: usize,
-) -> Result<String, BaseConfigError> {
+fn required_string(mapping: &Mapping, key: &str, index: usize) -> Result<String, BaseConfigError> {
     get(mapping, key)
         .and_then(Value::as_str)
         .map(str::to_string)
@@ -228,7 +229,9 @@ fn parse_sort(mapping: &Mapping, index: usize) -> Result<Vec<BaseSort>, BaseConf
         .enumerate()
         .map(|(sort_index, entry)| {
             let entry = entry.as_mapping().ok_or_else(|| {
-                shape(format!("views[{index}].sort[{sort_index}] must be an object"))
+                shape(format!(
+                    "views[{index}].sort[{sort_index}] must be an object"
+                ))
             })?;
             let property = get(entry, "property")
                 .and_then(Value::as_str)
@@ -270,7 +273,9 @@ fn direction_from(raw: &str) -> Result<SortDirection, BaseConfigError> {
     } else if raw.eq_ignore_ascii_case("desc") {
         Ok(SortDirection::Desc)
     } else {
-        Err(shape(format!("sort direction must be ASC or DESC, got {raw}")))
+        Err(shape(format!(
+            "sort direction must be ASC or DESC, got {raw}"
+        )))
     }
 }
 
@@ -294,17 +299,15 @@ fn parse_order(mapping: &Mapping, index: usize) -> Result<Option<Vec<String>>, B
 fn parse_limit(mapping: &Mapping, index: usize) -> Result<usize, BaseConfigError> {
     match get(mapping, "limit") {
         None | Some(Value::Null) => Ok(0),
-        Some(value) => value
-            .as_u64()
-            .map(|limit| limit as usize)
-            .ok_or_else(|| shape(format!("views[{index}].limit must be a non-negative integer"))),
+        Some(value) => value.as_u64().map(|limit| limit as usize).ok_or_else(|| {
+            shape(format!(
+                "views[{index}].limit must be a non-negative integer"
+            ))
+        }),
     }
 }
 
-fn parse_group_by(
-    mapping: &Mapping,
-    index: usize,
-) -> Result<Option<BaseGroupBy>, BaseConfigError> {
+fn parse_group_by(mapping: &Mapping, index: usize) -> Result<Option<BaseGroupBy>, BaseConfigError> {
     let Some(value) = get(mapping, "groupBy") else {
         return Ok(None);
     };
@@ -326,6 +329,24 @@ fn parse_group_by(
         property: property.to_string(),
         direction,
     }))
+}
+
+/// `groupOrder` is a list of scalar group values. The raw YAML nodes are kept
+/// so numbers, booleans and the `null` (no-value) marker stay distinguishable.
+fn parse_group_order(
+    mapping: &Mapping,
+    index: usize,
+) -> Result<Option<Vec<Value>>, BaseConfigError> {
+    let Some(value) = get(mapping, "groupOrder") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let sequence = value
+        .as_sequence()
+        .ok_or_else(|| shape(format!("views[{index}].groupOrder must be an array")))?;
+    Ok(Some(sequence.clone()))
 }
 
 fn parse_display_names(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseConfigError> {
@@ -358,9 +379,9 @@ fn parse_display_names(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseCo
                 .as_mapping()
                 .ok_or_else(|| shape(format!("properties.{key} must be an object")))?;
             if let Some(display) = get(property, "displayName") {
-                let display = display
-                    .as_str()
-                    .ok_or_else(|| shape(format!("properties.{key}.displayName must be a string")))?;
+                let display = display.as_str().ok_or_else(|| {
+                    shape(format!("properties.{key}.displayName must be a string"))
+                })?;
                 names.insert(key.to_string(), display.to_string());
             }
         }
@@ -413,7 +434,9 @@ fn validate_filter(value: &Value, path: &str) -> Result<(), BaseConfigError> {
             }
             Ok(())
         }
-        _ => Err(shape(format!("{path} must be an expression string or an object"))),
+        _ => Err(shape(format!(
+            "{path} must be an expression string or an object"
+        ))),
     }
 }
 
@@ -469,5 +492,15 @@ properties:
     fn rejects_filters_with_two_conjunction_keys() {
         let source = "filters:\n  and: []\n  or: []\n";
         assert!(BaseConfig::parse(source).is_err());
+    }
+
+    #[test]
+    fn parses_group_order_scalars_without_churning_source() {
+        let source =
+            "views:\n  - name: Board\n    type: kanban\n    groupOrder: [todo, done, null, 3]\n";
+        let config = BaseConfig::parse(source).expect("parse");
+        let order = config.views()[0].group_order.as_ref().expect("groupOrder");
+        assert_eq!(order.len(), 4);
+        assert_eq!(config.to_string(), source);
     }
 }

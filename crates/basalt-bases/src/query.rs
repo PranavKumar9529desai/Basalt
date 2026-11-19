@@ -8,7 +8,9 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 
 use basalt_parser::query::Expr;
-use basalt_tables::{build_page_row_full, eval_expr, eval_to_typed, eval_to_value, EvalCtx, PageRow, Value};
+use basalt_tables::{
+    build_page_row_full, eval_expr, eval_to_typed, eval_to_value, EvalCtx, PageRow, Value,
+};
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 use serde::Serialize;
@@ -16,6 +18,7 @@ use serde::Serialize;
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
+use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
 
 /// Rows requested per page when the caller passes no explicit size.
 pub const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -28,6 +31,8 @@ pub enum BaseError {
     Config(#[from] crate::config::BaseConfigError),
     #[error(transparent)]
     Filter(#[from] FilterError),
+    #[error(transparent)]
+    Group(#[from] GroupError),
     #[error("view not found: {0}")]
     ViewNotFound(String),
     #[error("view `{0}` has type `{1}`; only `table` views are supported")]
@@ -39,6 +44,8 @@ pub enum BaseError {
 pub struct BaseRow {
     pub path: String,
     pub cells: BTreeMap<String, TypedValue>,
+    /// Group id this row belongs to; `None` when the view has no `groupBy`.
+    pub group: Option<String>,
 }
 
 /// A per-row failure. One malformed row never aborts the query.
@@ -55,6 +62,8 @@ pub struct BaseResult {
     pub view: String,
     pub columns: Vec<BaseColumn>,
     pub rows: Vec<BaseRow>,
+    /// Group headers in render order; empty when the view has no `groupBy`.
+    pub groups: Vec<BaseGroup>,
     pub errors: Vec<BaseRowError>,
     /// Rows passing filters before `limit` is applied.
     pub total: usize,
@@ -152,11 +161,17 @@ pub fn run_base(
 
     let mut matched: Vec<(Vec<Value>, PageRow)> = Vec::new();
     for row in candidates {
-        let ctx = EvalCtx::PageWithThis { page: &row, this: &this };
+        let ctx = EvalCtx::PageWithThis {
+            page: &row,
+            this: &this,
+        };
         if filter.as_ref().is_some_and(|expr| !eval_expr(expr, &ctx)) {
             continue;
         }
-        let keys = sort.iter().map(|(expr, _)| eval_to_value(expr, &ctx)).collect();
+        let keys = sort
+            .iter()
+            .map(|(expr, _)| eval_to_value(expr, &ctx))
+            .collect();
         matched.push((keys, row));
     }
 
@@ -175,17 +190,37 @@ pub fn run_base(
     let limit = view.limit;
     let available = if limit > 0 { total.min(limit) } else { total };
     let truncated = limit > 0 && total > limit;
+    let limited = &matched[..available];
+
+    // Obsidian limits rows before grouping (`applySort` → `applyLimit` →
+    // `groupedData`), so group counts describe only the rows that survived.
+    // The flat list is reordered into group order; each row carries its group
+    // id so the UI can render a header when the group changes.
+    let (groups, grouped): GroupedResult = if let Some(group_by) = &view.group_by {
+        group_matched(limited, group_by, view.group_order.as_ref(), &this)?
+    } else {
+        (
+            Vec::new(),
+            (0..limited.len()).map(|index| (String::new(), index)).collect(),
+        )
+    };
+
+    let page_rows = grouped.len();
     let start = page.saturating_mul(page_size);
-    let end = start.saturating_add(page_size).min(available);
-    let has_more = end < available;
+    let end = start.saturating_add(page_size).min(page_rows);
+    let has_more = end < page_rows;
 
     let mut columns = infer_columns(&config, view.order.as_ref(), matched.iter().map(|(_, r)| r));
     infer_kinds(&mut columns, &matched, &this);
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
-        for (_, row) in &matched[start..end] {
-            let ctx = EvalCtx::PageWithThis { page: row, this: &this };
+        for (group_id, index) in &grouped[start..end] {
+            let (_, row) = &limited[*index];
+            let ctx = EvalCtx::PageWithThis {
+                page: row,
+                this: &this,
+            };
             let mut cells = BTreeMap::new();
             for column in &columns {
                 cells.insert(column.id.clone(), eval_to_typed(&column.expr(), &ctx));
@@ -193,18 +228,17 @@ pub fn run_base(
             rows.push(BaseRow {
                 path: row.path.clone(),
                 cells,
+                group: if view.group_by.is_some() {
+                    Some(group_id.clone())
+                } else {
+                    None
+                },
             });
         }
     }
 
     let shown = rows.len();
     let mut notices = Vec::new();
-    if let Some(group_by) = &view.group_by {
-        notices.push(format!(
-            "`groupBy: {}` is declared but not applied yet; rows render flat.",
-            group_by.property
-        ));
-    }
     if !config.formulas().is_empty() {
         let names: Vec<&str> = config.formulas().keys().map(String::as_str).collect();
         notices.push(format!(
@@ -216,6 +250,7 @@ pub fn run_base(
         view: view.name.clone(),
         columns,
         rows,
+        groups,
         errors,
         total,
         available,
@@ -256,14 +291,19 @@ fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
     let Some(path) = base_path else {
         return PageRow::default();
     };
-    build_page_row_full(vault, path, None)
-        .unwrap_or(PageRow { path: path.to_string(), ..PageRow::default() })
+    build_page_row_full(vault, path, None).unwrap_or(PageRow {
+        path: path.to_string(),
+        ..PageRow::default()
+    })
 }
 
 /// Fill column kinds from a sample of matched rows. Stops as soon as every
 /// column has a concrete type, so a large vault does not evaluate every cell.
 fn infer_kinds(columns: &mut [BaseColumn], matched: &[(Vec<Value>, PageRow)], this: &PageRow) {
-    let mut resolved: Vec<bool> = columns.iter().map(|c| c.kind != ColumnKind::Other).collect();
+    let mut resolved: Vec<bool> = columns
+        .iter()
+        .map(|c| c.kind != ColumnKind::Other)
+        .collect();
     if resolved.iter().all(|done| *done) {
         return;
     }
@@ -287,7 +327,8 @@ fn infer_kinds(columns: &mut [BaseColumn], matched: &[(Vec<Value>, PageRow)], th
 }
 
 /// Empty values always sort last, regardless of direction (Obsidian parity).
-fn compare_values(left: &Value, right: &Value, asc: bool) -> Ordering {
+/// Also used by the grouping module to order group keys.
+pub(crate) fn compare_values(left: &Value, right: &Value, asc: bool) -> Ordering {
     let empty = |value: &Value| match value {
         Value::Null => true,
         Value::Text(text) => text.is_empty(),
@@ -300,7 +341,11 @@ fn compare_values(left: &Value, right: &Value, asc: bool) -> Ordering {
         (false, true) => Ordering::Less,
         (false, false) => {
             let ordering = left.compare(right);
-            if asc { ordering } else { ordering.reverse() }
+            if asc {
+                ordering
+            } else {
+                ordering.reverse()
+            }
         }
     }
 }
@@ -314,8 +359,14 @@ mod tests {
 
     fn vault() -> Vault {
         let mut vault = Vault::new();
-        vault.add_note("notes/alpha.md", "---\nstatus: done\nrating: 3\n---\n# Alpha");
-        vault.add_note("notes/beta.md", "---\nstatus: todo\ntags: [work]\n---\n# Beta");
+        vault.add_note(
+            "notes/alpha.md",
+            "---\nstatus: done\nrating: 3\n---\n# Alpha",
+        );
+        vault.add_note(
+            "notes/beta.md",
+            "---\nstatus: todo\ntags: [work]\n---\n# Beta",
+        );
         vault.upsert_asset(AssetInfo {
             path: "assets/photo.png".to_string(),
             file_name: "photo.png".to_string(),
@@ -337,7 +388,8 @@ mod tests {
         let all = run_base(&vault, SOURCE, None, None, 0, 500).unwrap();
         assert_eq!(all.total, 3, "notes and assets are all rows");
 
-        let with_filter = "views:\n  - name: Table\n    type: table\n    filters: 'file.ext == \"md\"'\n";
+        let with_filter =
+            "views:\n  - name: Table\n    type: table\n    filters: 'file.ext == \"md\"'\n";
         let filtered = run_base(&vault, with_filter, None, None, 0, 500).unwrap();
         assert_eq!(filtered.total, 2);
         assert!(filtered.rows.iter().all(|row| row.path.ends_with(".md")));
@@ -348,7 +400,10 @@ mod tests {
         let vault = vault();
         let result = run_base(&vault, SOURCE, None, None, 0, 500).unwrap();
         let paths: Vec<_> = result.rows.iter().map(|row| row.path.as_str()).collect();
-        assert_eq!(paths, ["notes/alpha.md", "notes/beta.md", "assets/photo.png"]);
+        assert_eq!(
+            paths,
+            ["notes/alpha.md", "notes/beta.md", "assets/photo.png"]
+        );
     }
 
     #[test]
@@ -395,9 +450,71 @@ mod tests {
         let vault = vault();
         let source = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\nformulas:\n  score: rating * 2\n";
         let result = run_base(&vault, source, None, None, 0, 10).unwrap();
-        assert_eq!(result.notices.len(), 2, "{:?}", result.notices);
-        assert!(result.notices[0].contains("groupBy"), "{:?}", result.notices);
-        assert!(result.notices[1].contains("score"), "{:?}", result.notices);
+        assert_eq!(result.notices.len(), 1, "{:?}", result.notices);
+        assert!(result.notices[0].contains("score"), "{:?}", result.notices);
+    }
+
+    #[test]
+    fn group_by_returns_headers_counts_and_grouped_rows() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\n      direction: ASC\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert_eq!(result.groups.len(), 3, "{:?}", result.groups);
+        let done = result
+            .groups
+            .iter()
+            .find(|group| group.label == "done")
+            .unwrap();
+        let todo = result
+            .groups
+            .iter()
+            .find(|group| group.label == "todo")
+            .unwrap();
+        assert_eq!(done.count, 1);
+        assert_eq!(todo.count, 1);
+        assert_eq!(result.rows.len(), 3);
+        assert!(result.rows.iter().all(|row| row.group.is_some()));
+        // The asset has no status: it lands in the no-value group, which sorts last.
+        assert_eq!(result.groups.last().unwrap().label, "");
+        assert_eq!(result.groups.last().unwrap().count, 1);
+    }
+
+    #[test]
+    fn ungrouped_rows_have_no_group_id() {
+        let vault = vault();
+        let result = run_base(&vault, SOURCE, None, None, 0, 500).unwrap();
+        assert!(result.groups.is_empty());
+        assert!(result.rows.iter().all(|row| row.group.is_none()));
+    }
+
+    #[test]
+    fn limit_applies_before_grouping() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    limit: 2\n    groupBy:\n      property: status\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert_eq!(result.total, 3, "total still counts every matching row");
+        assert_eq!(result.available, 2);
+        assert_eq!(result.groups.len(), 2, "only the two limited rows are grouped");
+        assert!(result.groups.iter().all(|group| group.count == 1));
+        assert_eq!(result.rows.len(), 2);
+    }
+
+    #[test]
+    fn group_order_controls_visibility_and_order() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\n    groupOrder: [todo, done]\n";
+        let ordered = run_base(&vault, source, None, None, 0, 500).unwrap();
+        let labels: Vec<_> = ordered
+            .groups
+            .iter()
+            .map(|group| group.label.as_str())
+            .collect();
+        assert_eq!(labels, ["todo", "done", ""]);
+
+        let hidden = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\n    groupOrder: []\n";
+        let result = run_base(&vault, hidden, None, None, 0, 500).unwrap();
+        assert!(result.groups.is_empty());
+        assert!(result.rows.is_empty());
     }
 
     #[test]
@@ -405,26 +522,42 @@ mod tests {
         let vault = vault();
         let by_fullname =
             "views:\n  - name: Table\n    type: table\n    filters: 'file.fullname == \"alpha.md\"'\n";
-        assert_eq!(run_base(&vault, by_fullname, None, None, 0, 10).unwrap().total, 1);
+        assert_eq!(
+            run_base(&vault, by_fullname, None, None, 0, 10)
+                .unwrap()
+                .total,
+            1
+        );
 
         let by_name =
             "views:\n  - name: Table\n    type: table\n    filters: 'file.name == \"alpha\"'\n";
-        assert_eq!(run_base(&vault, by_name, None, None, 0, 10).unwrap().total, 1);
+        assert_eq!(
+            run_base(&vault, by_name, None, None, 0, 10).unwrap().total,
+            1
+        );
     }
 
     #[test]
     fn empty_in_folder_is_the_vault_root() {
         let vault = vault();
-        let root_only = "views:\n  - name: Table\n    type: table\n    filters: 'file.inFolder(\"\")'\n";
+        let root_only =
+            "views:\n  - name: Table\n    type: table\n    filters: 'file.inFolder(\"\")'\n";
         assert_eq!(
-            run_base(&vault, root_only, None, None, 0, 10).unwrap().total,
+            run_base(&vault, root_only, None, None, 0, 10)
+                .unwrap()
+                .total,
             0,
             "every file in the fixture lives in a folder"
         );
 
         let notes_folder =
             "views:\n  - name: Table\n    type: table\n    filters: 'file.inFolder(\"notes\")'\n";
-        assert_eq!(run_base(&vault, notes_folder, None, None, 0, 10).unwrap().total, 2);
+        assert_eq!(
+            run_base(&vault, notes_folder, None, None, 0, 10)
+                .unwrap()
+                .total,
+            2
+        );
     }
 
     #[test]

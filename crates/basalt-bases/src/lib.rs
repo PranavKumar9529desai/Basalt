@@ -7,6 +7,7 @@
 //!   expression AST; there is no second expression language.
 //! - [`query`] builds full vault rows, evaluates, sorts, pages, and projects the
 //!   table in Rust so the renderer receives one page.
+//! - [`groups`] implements single-level grouping (property, direction, order).
 //!
 //! A `.base` file is a vault asset, not a note: it never enters the graph or the
 //! search index. It only gains a workbench surface through the frontend leaf
@@ -15,11 +16,15 @@
 mod columns;
 mod config;
 mod filter;
+mod groups;
 mod query;
 
 pub use columns::{BaseColumn, ColumnKind};
-pub use config::{BaseConfig, BaseConfigError, BaseGroupBy, BaseSort, BaseViewConfig, SortDirection};
+pub use config::{
+    BaseConfig, BaseConfigError, BaseGroupBy, BaseSort, BaseViewConfig, SortDirection,
+};
 pub use filter::{lower_expression, lower_filter, FilterError};
+pub use groups::BaseGroup;
 pub use query::{
     run_base, BaseError, BaseResult, BaseRow, BaseRowError, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
 };

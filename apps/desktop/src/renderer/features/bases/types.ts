@@ -25,9 +25,19 @@ export type BaseCellValue =
   | { type: "object"; value: Record<string, BaseCellValue> }
   | { type: "null" };
 
+export interface BaseGroup {
+  /** Stable identity: value class plus display text. */
+  id: string;
+  label: string;
+  count: number;
+  key: BaseCellValue;
+}
+
 export interface BaseRow {
   path: string;
   cells: Record<string, BaseCellValue>;
+  /** Group id this row belongs to; absent on ungrouped views. */
+  group?: string | null;
 }
 
 export interface BaseRowError {
@@ -40,6 +50,8 @@ export interface BaseResult {
   view: string;
   columns: BaseColumn[];
   rows: BaseRow[];
+  /** Group headers in render order; empty when the view has no `groupBy`. */
+  groups: BaseGroup[];
   errors: BaseRowError[];
   /** Rows passing filters before `limit`; reported honestly to the UI. */
   total: number;

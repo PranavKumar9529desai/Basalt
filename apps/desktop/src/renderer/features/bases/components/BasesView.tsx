@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   IconChevronLeft,
@@ -9,14 +9,37 @@ import { Button } from "@workspace/ui/components/ui/button";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { useBaseTable } from "../hooks/useBaseTable";
+import type { BaseGroup, BaseRow } from "../types";
 
 const ROW_HEIGHT = 28;
+
+type DisplayItem =
+  | { kind: "header"; group: BaseGroup; key: string }
+  | { kind: "row"; row: BaseRow; key: string };
 
 export function BasesView({ tab }: ViewProps) {
   const { result, error, loading, page, setPage, refresh } = useBaseTable(tab);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const items = useMemo<DisplayItem[]>(() => {
+    if (!result) return [];
+    if (result.groups.length === 0) {
+      return result.rows.map((row, index) => ({ kind: "row", row, key: `row-${index}` }));
+    }
+    const byId = new Map(result.groups.map((group) => [group.id, group]));
+    const flat: DisplayItem[] = [];
+    let lastGroup: string | null | undefined;
+    result.rows.forEach((row, index) => {
+      if (row.group !== lastGroup) {
+        const group = byId.get(row.group ?? "");
+        if (group) flat.push({ kind: "header", group, key: `group-${group.id}` });
+        lastGroup = row.group;
+      }
+      flat.push({ kind: "row", row, key: `row-${index}` });
+    });
+    return flat;
+  }, [result]);
   const virtualizer = useVirtualizer({
-    count: result?.rows.length ?? 0,
+    count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
@@ -110,21 +133,36 @@ export function BasesView({ tab }: ViewProps) {
           ) : (
             <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
               {virtualizer.getVirtualItems().map((virtualRow) => {
-                const row = result?.rows[virtualRow.index];
-                if (!row) return null;
+                const item = items[virtualRow.index];
+                if (!item) return null;
+                const style = {
+                  height: virtualRow.size,
+                  transform: `translateY(${virtualRow.start}px)`,
+                };
+                if (item.kind === "header") {
+                  return (
+                    <div
+                      key={item.key}
+                      data-base-group={item.group.id}
+                      className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
+                      style={style}
+                    >
+                      <span className="truncate">{item.group.label || "(Empty)"}</span>
+                      <span className="tabular-nums text-[var(--sat-text-faint)]">
+                        {item.group.count}
+                      </span>
+                    </div>
+                  );
+                }
                 return (
                   <div
-                    key={virtualRow.key}
+                    key={item.key}
                     className="absolute left-0 top-0 grid w-full border-b border-[var(--sat-layout-border)]/50 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
-                    style={{
-                      height: virtualRow.size,
-                      transform: `translateY(${virtualRow.start}px)`,
-                      gridTemplateColumns,
-                    }}
+                    style={{ ...style, gridTemplateColumns }}
                   >
                     {columns.map((column) => (
                       <div key={column.id} className="truncate px-3 py-1">
-                        {formatCell(row.cells[column.id])}
+                        {formatCell(item.row.cells[column.id])}
                       </div>
                     ))}
                   </div>
