@@ -56,8 +56,8 @@ export interface PaletteShellHeaderProps {
   trailing?: React.ReactNode;
   /** Trailing element after the loading spinner (e.g. PaletteCloseButton). */
   rightAccessory?: React.ReactNode;
-  /** Large raises the header to 64px and the query to the display role. */
-  size?: "default" | "large";
+  /** Border below the field. Disable for a seamless results boundary. */
+  showBorder?: boolean;
 }
 
 export function PaletteShellHeader({
@@ -71,16 +71,15 @@ export function PaletteShellHeader({
   leadingIcon,
   trailing,
   rightAccessory,
-  size = "default",
+  showBorder = true,
 }: PaletteShellHeaderProps) {
   const controlled =
     value !== undefined && onChange !== undefined ? { value, onChange } : {};
-  const large = size === "large";
   return (
     <div
       className={cn(
-        "flex items-center w-full pr-4 border-b border-[var(--sat-layout-border)]",
-        large && "h-16",
+        "flex items-center w-full pr-4",
+        showBorder && "border-b border-[var(--sat-layout-border)]",
       )}
     >
       {leadingIcon && (
@@ -96,7 +95,6 @@ export function PaletteShellHeader({
         {...inputProps}
         className={cn(
           commandInputClassName,
-          large && "h-16 sat-type-display",
           leadingIcon ? "px-3" : "px-4",
         )}
       />

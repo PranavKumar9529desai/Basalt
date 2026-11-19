@@ -239,14 +239,14 @@ export function QuickSwitcher({
       maxWidth="sm:max-w-[720px]"
     >
       <PaletteShellHeader
-        size="large"
+        showBorder={false}
         inputRef={inputRef}
         value={switcherQuery}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         placeholder="Open file…"
         isLoading={isSwitcherLoading}
-        leadingIcon={<IconSearch size={18} stroke={1.75} />}
+        leadingIcon={<IconSearch size={16} stroke={1.75} />}
         rightAccessory={<PaletteCloseButton onClick={closeSwitcher} />}
         inputProps={{
           // The palette input owns focus while the virtualized list owns the selection.
