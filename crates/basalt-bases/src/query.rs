@@ -540,6 +540,25 @@ mod tests {
     }
 
     #[test]
+    fn non_table_views_return_rows_and_grouping() {
+        let vault = vault();
+        for view_type in ["cards", "list"] {
+            let source = format!(
+                "views:\n  - name: V\n    type: {view_type}\n    order: [file.name, status]\n"
+            );
+            let result = run_base(&vault, &source, None, None, 0, 500).unwrap();
+            assert_eq!(result.view_type, view_type);
+            assert_eq!(result.rows.len(), 3);
+        }
+
+        let source = "views:\n  - name: Board\n    type: kanban\n    groupBy:\n      property: status\n      direction: ASC\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert_eq!(result.view_type, "kanban");
+        assert_eq!(result.groups.len(), 3, "done, todo, and the no-value group");
+        assert!(result.rows.iter().all(|row| row.group.is_some()));
+    }
+
+    #[test]
     fn contains_follows_bases_type_semantics() {
         let mut vault = vault();
         vault.add_note(
