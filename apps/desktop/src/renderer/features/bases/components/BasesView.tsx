@@ -1,5 +1,6 @@
 import { useMemo, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { invoke } from "@workspace/platform";
 import {
   IconChevronDown,
   IconChevronLeft,
@@ -163,17 +164,20 @@ export function BasesView({ tab }: ViewProps) {
                   );
                 }
                 return (
-                  <div
+                  <Button
                     key={item.key}
-                    className="absolute left-0 top-0 grid w-full border-b border-[var(--sat-layout-border)]/50 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                    type="button"
+                    variant="ghost"
+                    className="absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
                     style={{ ...style, gridTemplateColumns }}
+                    onClick={() => void invoke("open_note", { path: item.row.path })}
                   >
                     {columns.map((column) => (
                       <div key={column.id} className="truncate px-3 py-1">
                         {formatCell(item.row.cells[column.id])}
                       </div>
                     ))}
-                  </div>
+                  </Button>
                 );
               })}
             </div>
