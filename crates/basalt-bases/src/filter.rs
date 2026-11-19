@@ -173,6 +173,7 @@ fn file_method(parts: &[String]) -> Option<&'static str> {
     match parts[1].to_ascii_lowercase().as_str() {
         "hastag" => Some("hastag"),
         "hasproperty" => Some("hasproperty"),
+        "haslink" => Some("haslink"),
         "infolder" => Some("infolder"),
         _ => None,
     }
@@ -226,9 +227,18 @@ mod tests {
     }
 
     #[test]
+    fn lowers_has_link_to_named_function() {
+        let expr = parse(r#"'file.hasLink("Textbook")'"#);
+        assert!(matches!(
+            expr,
+            Expr::Func { name, .. } if name == "haslink"
+        ));
+    }
+
+    #[test]
     fn rejects_unsupported_methods() {
         assert!(matches!(
-            lower_filter(&from_str(r#"'file.hasLink("x")'"#).expect("yaml")),
+            lower_filter(&from_str(r#"'file.hasEmbed("x")'"#).expect("yaml")),
             Err(FilterError::UnsupportedMethod(_))
         ));
     }

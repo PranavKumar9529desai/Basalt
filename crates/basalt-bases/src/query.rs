@@ -430,6 +430,37 @@ mod tests {
     }
 
     #[test]
+    fn has_link_filter_matches_outgoing_links() {
+        let mut vault = vault();
+        vault.add_note(
+            "notes/linked.md",
+            "---\nstatus: done\n---\n# Linked\n\nSee [[Textbook]] and [[notes/other|Other]].",
+        );
+        let source = "views:\n  - name: Table\n    type: table\n    filters: 'file.hasLink(\"Textbook\")'\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert_eq!(result.total, 1, "{:?}", result.rows.iter().map(|r| &r.path).collect::<Vec<_>>());
+        assert_eq!(result.rows[0].path, "notes/linked.md");
+    }
+
+    #[test]
+    fn canonical_filter_shape_with_has_link_runs() {
+        let mut vault = vault();
+        vault.add_note(
+            "notes/book.md",
+            "---\ntags: [book]\n---\n# Book\n\nSee [[Textbook]].",
+        );
+        let source = "views:\n  - name: Table\n    type: table\n    filters:\n      or:\n        - file.hasTag(\"tag\")\n        - and:\n            - file.hasTag(\"book\")\n            - file.hasLink(\"Textbook\")\n        - not:\n            - file.hasTag(\"book\")\n            - file.inFolder(\"Required Reading\")\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        // The canonical tree lowers and runs; the `and(hasTag, hasLink)` branch
+        // admits the book note (the NOR branch admits the other rows).
+        assert!(
+            result.rows.iter().any(|row| row.path == "notes/book.md"),
+            "{:?}",
+            result.rows.iter().map(|row| &row.path).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn this_resolves_to_the_base_file() {
         let vault = vault();
         let source = "views:\n  - name: Table\n    type: table\n    filters: 'this.file.name == \"index\"'\n";

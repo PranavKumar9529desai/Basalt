@@ -48,6 +48,7 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         // Bases file predicates (lowered from `file.hasTag(...)` and friends).
         "hastag" => Value::Bool(has_tag(&args, ctx)),
         "hasproperty" => Value::Bool(has_property(&args, ctx)),
+        "haslink" => Value::Bool(has_link(&args, ctx)),
         "infolder" => Value::Bool(in_folder(&args, ctx)),
 
         "contains" => Value::Bool(super::ops::contains(&arg(&args, 0), &arg(&args, 1))),
@@ -205,6 +206,37 @@ fn has_property(args: &[Value], ctx: &EvalCtx) -> bool {
             .iter()
             .any(|property| property.key.eq_ignore_ascii_case(&key))
     })
+}
+
+/// `file.hasLink("x")`: the page links to a file matching `x`. Match on the
+/// resolved link path or its final component, ignoring extension/alias/heading
+/// and case, the way Obsidian resolves link targets.
+fn has_link(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|target| {
+        let target = normalize_link_target(&target.to_text());
+        if target.is_empty() {
+            return false;
+        }
+        page.links.iter().any(|link| {
+            let link = normalize_link_target(link);
+            link == target
+                || link.rsplit('/').next() == Some(target.as_str())
+                || link.ends_with(&format!("/{target}"))
+        })
+    })
+}
+
+fn normalize_link_target(raw: &str) -> String {
+    let raw = raw.trim();
+    let raw = raw.strip_prefix("[[").unwrap_or(raw);
+    let raw = raw.strip_suffix("]]").unwrap_or(raw);
+    let raw = raw.split('|').next().unwrap_or(raw);
+    let raw = raw.split('#').next().unwrap_or(raw);
+    let raw = raw.strip_suffix(".md").unwrap_or(raw);
+    raw.trim_start_matches("./").trim_matches('/').to_lowercase()
 }
 
 fn in_folder(args: &[Value], ctx: &EvalCtx) -> bool {
