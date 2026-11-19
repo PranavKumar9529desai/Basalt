@@ -80,6 +80,14 @@ export function BasesView({ tab }: ViewProps) {
           {result.errors.length} row{result.errors.length === 1 ? "" : "s"} could not be read.
         </div>
       )}
+      {result?.notices.map((notice) => (
+        <div
+          key={notice}
+          className="shrink-0 border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-micro text-[var(--sat-text-muted)]"
+        >
+          {notice}
+        </div>
+      ))}
 
       {loading && !result ? (
         <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">Loading base…</div>

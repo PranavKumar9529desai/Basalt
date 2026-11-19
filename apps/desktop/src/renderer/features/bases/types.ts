@@ -50,6 +50,8 @@ export interface BaseResult {
   pageSize: number;
   hasMore: boolean;
   truncated: boolean;
+  /** Declared features the engine does not apply yet. */
+  notices: string[];
 }
 
 /** Opaque leaf state persisted through `viewStateRegistry`, not localStorage. */

@@ -66,6 +66,9 @@ pub struct BaseResult {
     pub page_size: usize,
     pub has_more: bool,
     pub truncated: bool,
+    /// Declared features this slice does not apply yet, so the UI can say so
+    /// instead of silently rendering something Obsidian would not.
+    pub notices: Vec<String>,
 }
 
 /// Run a Base query and return a single page.
@@ -195,6 +198,20 @@ pub fn run_base(
     }
 
     let shown = rows.len();
+    let mut notices = Vec::new();
+    if let Some(group_by) = &view.group_by {
+        notices.push(format!(
+            "`groupBy: {}` is declared but not applied yet; rows render flat.",
+            group_by.property
+        ));
+    }
+    if !config.formulas().is_empty() {
+        let names: Vec<&str> = config.formulas().keys().map(String::as_str).collect();
+        notices.push(format!(
+            "`formulas` ({}) are preserved but not evaluated yet.",
+            names.join(", ")
+        ));
+    }
     Ok(BaseResult {
         view: view.name.clone(),
         columns,
@@ -207,6 +224,7 @@ pub fn run_base(
         page_size,
         has_more,
         truncated,
+        notices,
     })
 }
 
@@ -370,6 +388,16 @@ mod tests {
         assert!(run_base(&vault, SOURCE, Some("Missing"), None, 0, 10).is_err());
         let source = "views:\n  - name: Board\n    type: cards\n";
         assert!(run_base(&vault, source, None, None, 0, 10).is_err());
+    }
+
+    #[test]
+    fn declared_but_unapplied_features_are_reported() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\nformulas:\n  score: rating * 2\n";
+        let result = run_base(&vault, source, None, None, 0, 10).unwrap();
+        assert_eq!(result.notices.len(), 2, "{:?}", result.notices);
+        assert!(result.notices[0].contains("groupBy"), "{:?}", result.notices);
+        assert!(result.notices[1].contains("score"), "{:?}", result.notices);
     }
 
     #[test]
