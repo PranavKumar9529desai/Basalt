@@ -143,6 +143,8 @@ fn task_row(
         size: page.size,
         mtime: page.mtime,
         ctime: page.ctime,
+        embeds: page.embeds.clone(),
+        backlinks: page.backlinks.clone(),
     }
 }
 

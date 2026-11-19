@@ -38,6 +38,9 @@ pub(super) fn resolve_field(field: &FieldRef, ctx: &EvalCtx, scope: &Scope) -> V
         Some((page, key_ids)) => {
             // Hot path: `file.name` and friends resolve without building the
             // full file object (which materializes tags/links/frontmatter).
+            if first == "file" && rest.first().is_some_and(|segment| segment == "file") {
+                return walk_path(file_object(page, key_ids), &rest[1..]);
+            }
             if first == "file" && rest.len() == 1 {
                 return file_field_value(page, &rest[0], key_ids);
             }
@@ -186,6 +189,7 @@ const FILE_KEYS: &[&str] = &[
     "outlinks",
     "inlinks",
     "backlinks",
+    "embeds",
     "cday",
     "ctime",
     "mday",
@@ -245,9 +249,19 @@ fn file_field_value(page: &PageRow, key: &str, key_ids: Option<&HashMap<String, 
         "ctime" => timestamp_value(page.ctime, true),
         "mday" => timestamp_value(page.mtime, false),
         "cday" => timestamp_value(page.ctime, false),
-        // Link lists are not in memory (`PageRow` carries outlinks only); an
-        // honest Null beats a Number where the language expects a list.
-        "inlinks" | "backlinks" | "lists" | "tasks" | "aliases" => Value::Null,
+        "backlinks" => Value::List(
+            page.backlinks
+                .iter()
+                .map(|path| Value::Text(path.clone()))
+                .collect(),
+        ),
+        "embeds" => Value::List(
+            page.embeds
+                .iter()
+                .map(|target| Value::Text(target.clone()))
+                .collect(),
+        ),
+        "inlinks" | "lists" | "tasks" | "aliases" => Value::Null,
         _ => Value::Null,
     }
 }

@@ -19,6 +19,10 @@ pub struct PageRow {
     pub path: String,
     pub tags: Vec<String>,
     pub links: Vec<String>,
+    /// Wikilinks/embeds pointing out of this file (Obsidian `file.embeds`).
+    pub embeds: Vec<String>,
+    /// Files linking to this file (Obsidian `file.backlinks`).
+    pub backlinks: Vec<String>,
     pub frontmatter: Vec<DecodedFrontmatterProperty>,
     /// File size in bytes when known (assets carry it in the asset index).
     pub size: Option<u64>,
@@ -219,6 +223,7 @@ pub fn build_page_row_full(
     let mut frontmatter = Vec::new();
     let mut tags = Vec::new();
     let mut links = Vec::new();
+    let mut embeds = Vec::new();
     if let Some(meta) = meta {
         if let Some(blob) = &meta.frontmatter {
             if !blob.as_slice().is_empty() {
@@ -243,6 +248,7 @@ pub fn build_page_row_full(
         }
         tags = basalt_types::to_string_vec(&meta.tags);
         links = basalt_types::to_string_vec(&meta.links);
+        embeds = basalt_types::to_string_vec(&meta.embeds);
     }
 
     let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
@@ -252,6 +258,9 @@ pub fn build_page_row_full(
         path: path.to_string(),
         tags,
         links,
+        embeds,
+        // Filled once per query by the caller from `Vault::all_backlinks()`.
+        backlinks: Vec::new(),
         frontmatter,
         size,
         mtime,

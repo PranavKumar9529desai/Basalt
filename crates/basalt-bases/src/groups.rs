@@ -7,14 +7,13 @@
 
 use std::collections::HashMap;
 
-use basalt_tables::{eval_with_scope, EvalCtx, PageRow, Value};
+use basalt_tables::{eval_with_scope, EvalCtx, PageRow, Scope, Value};
 use basalt_types::TypedValue;
 use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
 use crate::config::{BaseGroupBy, SortDirection};
 use crate::filter::{lower_expression, FilterError};
-use crate::formula::FormulaSet;
 use crate::query::compare_values;
 
 /// A group header in a table view.
@@ -56,19 +55,17 @@ struct Accum {
 /// vaults are not cloned. Row order inside each group follows `matched`, which
 /// is already sorted by the view's sort keys.
 pub fn group_matched(
-    matched: &[(Vec<Value>, PageRow)],
+    matched: &[(Vec<Value>, PageRow, Scope)],
     group_by: &BaseGroupBy,
     group_order: Option<&Vec<YamlValue>>,
     this: &PageRow,
-    formulas: &FormulaSet,
 ) -> Result<GroupedResult, GroupError> {
     let expr = lower_expression(&group_by.property)?;
     let mut buckets: HashMap<String, Accum> = HashMap::new();
 
-    for (index, (_, row)) in matched.iter().enumerate() {
+    for (index, (_, row, scope)) in matched.iter().enumerate() {
         let ctx = EvalCtx::PageWithThis { page: row, this };
-        let scope = formulas.scope(&ctx);
-        let key = eval_with_scope(&expr, &ctx, &scope);
+        let key = eval_with_scope(&expr, &ctx, scope);
         let id = key_id(&key);
         buckets
             .entry(id.clone())
@@ -160,42 +157,33 @@ mod tests {
         }
     }
 
+    fn row(path: &str, value: &str) -> (Vec<Value>, PageRow, Scope) {
+        (
+            vec![],
+            PageRow {
+                path: path.into(),
+                frontmatter: vec![basalt_types::DecodedFrontmatterProperty {
+                    key: "status".to_string(),
+                    key_id: None,
+                    value: TypedValue::Text {
+                        value: value.to_string(),
+                    },
+                }],
+                ..PageRow::default()
+            },
+            Scope::default(),
+        )
+    }
+
     #[test]
     fn groups_by_property_and_reports_honest_counts() {
-        let rows: Vec<(Vec<Value>, PageRow)> = vec![
-            (
-                vec![],
-                PageRow {
-                    path: "a.md".into(),
-                    frontmatter: fm("done"),
-                    ..PageRow::default()
-                },
-            ),
-            (
-                vec![],
-                PageRow {
-                    path: "b.md".into(),
-                    frontmatter: fm("todo"),
-                    ..PageRow::default()
-                },
-            ),
-            (
-                vec![],
-                PageRow {
-                    path: "c.md".into(),
-                    frontmatter: fm("done"),
-                    ..PageRow::default()
-                },
-            ),
+        let rows = vec![
+            row("a.md", "done"),
+            row("b.md", "todo"),
+            row("c.md", "done"),
         ];
-        let (groups, flat) = group_matched(
-            &rows,
-            &group_by("status"),
-            None,
-            &PageRow::default(),
-            &FormulaSet::default(),
-        )
-        .unwrap();
+        let (groups, flat) =
+            group_matched(&rows, &group_by("status"), None, &PageRow::default()).unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(flat.len(), 3);
         let done = groups.iter().find(|g| g.label == "done").unwrap();
@@ -203,43 +191,15 @@ mod tests {
         assert_eq!(flat.iter().filter(|(id, _)| id == &done.id).count(), 2);
     }
 
-    fn fm(value: &str) -> Vec<basalt_types::DecodedFrontmatterProperty> {
-        vec![basalt_types::DecodedFrontmatterProperty {
-            key: "status".to_string(),
-            key_id: None,
-            value: TypedValue::Text {
-                value: value.to_string(),
-            },
-        }]
-    }
-
     #[test]
     fn group_order_selects_and_orders_groups() {
-        let rows: Vec<(Vec<Value>, PageRow)> = vec![
-            (
-                vec![],
-                PageRow {
-                    path: "a.md".into(),
-                    frontmatter: fm("todo"),
-                    ..PageRow::default()
-                },
-            ),
-            (
-                vec![],
-                PageRow {
-                    path: "b.md".into(),
-                    frontmatter: fm("done"),
-                    ..PageRow::default()
-                },
-            ),
-        ];
+        let rows = vec![row("a.md", "todo"), row("b.md", "done")];
         let order: Vec<YamlValue> = from_str("[done, todo]").unwrap();
         let (groups, _) = group_matched(
             &rows,
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
-            &FormulaSet::default(),
         )
         .unwrap();
         let labels: Vec<_> = groups.iter().map(|g| g.label.as_str()).collect();
@@ -248,21 +208,13 @@ mod tests {
 
     #[test]
     fn empty_group_order_hides_all_groups() {
-        let rows: Vec<(Vec<Value>, PageRow)> = vec![(
-            vec![],
-            PageRow {
-                path: "a.md".into(),
-                frontmatter: fm("done"),
-                ..PageRow::default()
-            },
-        )];
+        let rows = vec![row("a.md", "done")];
         let order: Vec<YamlValue> = from_str("[]").unwrap();
         let (groups, flat) = group_matched(
             &rows,
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
-            &FormulaSet::default(),
         )
         .unwrap();
         assert!(groups.is_empty());

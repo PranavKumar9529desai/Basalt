@@ -134,6 +134,9 @@ pub fn run_base(
     let mut errors = Vec::new();
     let mut candidates = Vec::new();
 
+    // One reverse-link pass for the whole vault keeps `file.backlinks` from
+    // turning a full-vault query into an O(n²) scan.
+    let backlinks = vault.all_backlinks();
     let mut note_paths = HashSet::new();
     for (_id, path, meta) in vault.notes() {
         note_paths.insert(path.to_string());
@@ -158,7 +161,13 @@ pub fn run_base(
         }
     }
 
-    let mut matched: Vec<(Vec<Value>, PageRow)> = Vec::new();
+    for row in &mut candidates {
+        if let Some(sources) = backlinks.get(&row.path) {
+            row.backlinks = sources.clone();
+        }
+    }
+
+    let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
     for row in candidates {
         let ctx = EvalCtx::PageWithThis {
             page: &row,
@@ -175,10 +184,10 @@ pub fn run_base(
             .iter()
             .map(|(expr, _)| eval_with_scope(expr, &ctx, &scope))
             .collect();
-        matched.push((keys, row));
+        matched.push((keys, row, scope));
     }
 
-    matched.sort_by(|(left_keys, left_row), (right_keys, right_row)| {
+    matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
         for (index, (_, asc)) in sort.iter().enumerate() {
             let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
             if ordering != Ordering::Equal {
@@ -200,13 +209,7 @@ pub fn run_base(
     // The flat list is reordered into group order; each row carries its group
     // id so the UI can render a header when the group changes.
     let (groups, grouped): GroupedResult = if let Some(group_by) = &view.group_by {
-        group_matched(
-            limited,
-            group_by,
-            view.group_order.as_ref(),
-            &this,
-            &formulas,
-        )?
+        group_matched(limited, group_by, view.group_order.as_ref(), &this)?
     } else {
         (
             Vec::new(),
@@ -221,7 +224,11 @@ pub fn run_base(
     let end = start.saturating_add(page_size).min(page_rows);
     let has_more = end < page_rows;
 
-    let mut columns = infer_columns(&config, view.order.as_ref(), matched.iter().map(|(_, r)| r));
+    let mut columns = infer_columns(
+        &config,
+        view.order.as_ref(),
+        matched.iter().map(|(_, r, _)| r),
+    );
     // Formula properties participate in the table like any other property.
     // `properties.formula.<name>.displayName` is honored by the same lookup.
     for name in formulas.names() {
@@ -236,20 +243,19 @@ pub fn run_base(
             kind: ColumnKind::Other,
         });
     }
-    infer_kinds(&mut columns, &matched, &this, &formulas);
+    infer_kinds(&mut columns, &matched, &this);
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
         for (group_id, index) in &grouped[start..end] {
-            let (_, row) = &limited[*index];
+            let (_, row, scope) = &limited[*index];
             let ctx = EvalCtx::PageWithThis {
                 page: row,
                 this: &this,
             };
-            let scope = formulas.scope(&ctx);
             let mut cells = BTreeMap::new();
             for column in &columns {
-                let value = eval_with_scope(&column.expr(), &ctx, &scope);
+                let value = eval_with_scope(&column.expr(), &ctx, scope);
                 cells.insert(column.id.clone(), value.to_typed());
             }
             rows.push(BaseRow {
@@ -319,9 +325,8 @@ fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
 /// column has a concrete type, so a large vault does not evaluate every cell.
 fn infer_kinds(
     columns: &mut [BaseColumn],
-    matched: &[(Vec<Value>, PageRow)],
+    matched: &[(Vec<Value>, PageRow, basalt_tables::Scope)],
     this: &PageRow,
-    formulas: &FormulaSet,
 ) {
     let mut resolved: Vec<bool> = columns
         .iter()
@@ -331,14 +336,13 @@ fn infer_kinds(
         return;
     }
     let exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
-    'rows: for (_, row) in matched.iter().take(500) {
+    'rows: for (_, row, scope) in matched.iter().take(500) {
         let ctx = EvalCtx::PageWithThis { page: row, this };
-        let scope = formulas.scope(&ctx);
         for index in 0..columns.len() {
             if resolved[index] {
                 continue;
             }
-            let value = eval_with_scope(&exprs[index], &ctx, &scope);
+            let value = eval_with_scope(&exprs[index], &ctx, scope);
             if !matches!(value, Value::Null) {
                 columns[index].kind = ColumnKind::of(&value.to_typed());
                 resolved[index] = true;
@@ -451,6 +455,49 @@ mod tests {
         let vault = vault();
         let result = run_base(&vault, SOURCE, None, None, 0, 10_000).unwrap();
         assert_eq!(result.page_size, MAX_PAGE_LIMIT);
+    }
+
+    #[test]
+    fn backlinks_embeds_and_file_object_are_queryable() {
+        let mut vault = Vault::new();
+        vault.add_note("notes/target.md", "---\nstatus: done\n---\n# Target");
+        vault.add_note(
+            "notes/source.md",
+            "# Source\n\nLinks [[target]] and embeds ![[image.png]].",
+        );
+        let source = |filter: &str| {
+            format!(
+                "views:\n  - name: Table\n    type: table\n    filters: '{}'\n",
+                filter
+            )
+        };
+
+        let backlinks = run_base(&vault, &source("file.backlinks"), None, None, 0, 500).unwrap();
+        assert!(
+            backlinks
+                .rows
+                .iter()
+                .any(|row| row.path == "notes/target.md"),
+            "target has a backlink from source"
+        );
+
+        let embeds = run_base(&vault, &source("file.embeds"), None, None, 0, 500).unwrap();
+        assert!(
+            embeds.rows.iter().any(|row| row.path == "notes/source.md"),
+            "source embeds image.png"
+        );
+
+        let file_object = run_base(
+            &vault,
+            &source("file.file.name == \"target\""),
+            None,
+            None,
+            0,
+            500,
+        )
+        .unwrap();
+        assert_eq!(file_object.rows.len(), 1);
+        assert_eq!(file_object.rows[0].path, "notes/target.md");
     }
 
     #[test]

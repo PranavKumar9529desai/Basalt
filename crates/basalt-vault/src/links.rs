@@ -9,7 +9,7 @@
 //! covers `[[Note]]`, `[[folder/Note]]`, `[[Note.md]]` and the compound forms
 //! (`[[sketch.excalidraw]]` → `sketch.excalidraw.md`) with no per-surface rule.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use basalt_graph::NodeId;
@@ -107,6 +107,58 @@ impl Vault {
             .filter(|src| src != path)
             .collect();
         out.sort();
+        out
+    }
+
+    /// Every note's backlinks in a single pass. Bases builds a row per file,
+    /// so calling `backlink_sources` per row would rescan the whole arena for
+    /// every row (O(n²)); this is O(notes + links).
+    pub fn all_backlinks(&self) -> HashMap<String, Vec<String>> {
+        let mut targets: HashMap<String, Vec<NodeId>> = HashMap::new();
+        for (id, path, _) in self.notes() {
+            for key in accepted_keys(path) {
+                targets.entry(key).or_default().push(id);
+            }
+            if let Some(meta) = self.metadata(path) {
+                for alias in &meta.aliases {
+                    targets
+                        .entry(normalize_link_target(alias))
+                        .or_default()
+                        .push(id);
+                }
+            }
+        }
+
+        let mut out: HashMap<String, Vec<String>> = HashMap::new();
+        for (string_id, raw) in self.arena.all_strings().enumerate() {
+            let Some(ids) = targets.get(&normalize_link_target(raw)) else {
+                continue;
+            };
+            let sources: Vec<String> = self
+                .graph
+                .get_back_links(NodeId::new(string_id as u32))
+                .into_iter()
+                .flatten()
+                .filter_map(|id| self.arena.get_string(*id).cloned())
+                .collect();
+            if sources.is_empty() {
+                continue;
+            }
+            for target_id in ids {
+                let Some(path) = self.arena.get_string(*target_id) else {
+                    continue;
+                };
+                let entry = out.entry(path.clone()).or_default();
+                for source in &sources {
+                    if source != path && !entry.contains(source) {
+                        entry.push(source.clone());
+                    }
+                }
+            }
+        }
+        for sources in out.values_mut() {
+            sources.sort();
+        }
         out
     }
 
