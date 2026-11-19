@@ -616,9 +616,9 @@ mod tests {
         assert_eq!(alpha.cells.get("formula.f"), Some(&TypedValue::Text { value: "high".into() }));
         assert_eq!(alpha.cells.get("formula.t"), Some(&TypedValue::Text { value: "3.00".into() }));
         assert_eq!(alpha.cells.get("formula.e"), Some(&TypedValue::Text { value: "&lt;b&gt;".into() }));
-        assert_eq!(alpha.cells.get("formula.z"), Some(&TypedValue::Bool(false)));
+        assert_eq!(alpha.cells.get("formula.z"), Some(&TypedValue::Checkbox { value: false }));
         let beta = result.rows.iter().find(|row| row.path == "notes/beta.md").unwrap();
-        assert_eq!(beta.cells.get("formula.z"), Some(&TypedValue::Bool(true)));
+        assert_eq!(beta.cells.get("formula.z"), Some(&TypedValue::Checkbox { value: true }));
     }
 
     #[test]
