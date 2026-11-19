@@ -25,10 +25,11 @@ pub enum FilterError {
 
 /// Lower a standalone expression string (used by view sorting).
 pub fn lower_expression(source: &str) -> Result<Expr, FilterError> {
-    let expr = basalt_parser::query::parse_expression(source).map_err(|error| FilterError::Parse {
-        expression: source.to_string(),
-        message: error.to_string(),
-    })?;
+    let expr =
+        basalt_parser::query::parse_expression(source).map_err(|error| FilterError::Parse {
+            expression: source.to_string(),
+            message: error.to_string(),
+        })?;
     normalize(expr)
 }
 
@@ -107,11 +108,12 @@ fn normalize(expr: Expr) -> Result<Expr, FilterError> {
             right: Box::new(normalize(*right)?),
         },
         Expr::Not(inner) => Expr::Not(Box::new(normalize(*inner)?)),
-        Expr::And(left, right) => Expr::And(
-            Box::new(normalize(*left)?),
-            Box::new(normalize(*right)?),
-        ),
-        Expr::Or(left, right) => Expr::Or(Box::new(normalize(*left)?), Box::new(normalize(*right)?)),
+        Expr::And(left, right) => {
+            Expr::And(Box::new(normalize(*left)?), Box::new(normalize(*right)?))
+        }
+        Expr::Or(left, right) => {
+            Expr::Or(Box::new(normalize(*left)?), Box::new(normalize(*right)?))
+        }
         Expr::Binary { left, op, right } => Expr::Binary {
             left: Box::new(normalize(*left)?),
             op,
@@ -123,22 +125,34 @@ fn normalize(expr: Expr) -> Result<Expr, FilterError> {
             args: normalize_all(args)?,
         },
         Expr::Call { target, args } => {
-            // Bases spells predicates as methods (`file.hasTag(...)`). DQL's
-            // function registry is keyed by lowercase names, so lower them to
-            // the canonical named form. Anything else is a method call Bases
-            // does not support in this slice and must fail loudly.
-            if let Expr::Field(field) = target.as_ref() {
+            let target = normalize(*target)?;
+            let args = normalize_all(args)?;
+            if let Expr::Field(field) = &target {
+                // Bases spells the file predicates as methods with no receiver
+                // argument (`file.hasTag("x")`). Keep those on the canonical
+                // named-function path.
                 if let Some(name) = file_method(&field.0) {
                     Expr::Func {
                         name: name.to_string(),
-                        args: normalize_all(args)?,
+                        args,
                     }
                 } else {
-                    return Err(FilterError::UnsupportedMethod(field.0.join(".")));
+                    // Every other method is chainable sugar: `x.method(a)` →
+                    // `method(x, a)`. This is the shape Obsidian's formula
+                    // language compiles to and lets one registry serve both.
+                    let mut parts = field.0.clone();
+                    let method = parts.pop().unwrap_or_default().to_ascii_lowercase();
+                    let mut all = Vec::with_capacity(args.len() + 1);
+                    all.push(Expr::Field(FieldRef(parts)));
+                    all.extend(args);
+                    Expr::Func {
+                        name: method,
+                        args: all,
+                    }
                 }
             } else {
                 return Err(FilterError::Shape(
-                    "only `file.*` method calls are supported in filters".into(),
+                    "a chained method needs a property as its receiver".into(),
                 ));
             }
         }
@@ -204,7 +218,10 @@ mod tests {
 
     #[test]
     fn decanonicalizes_note_properties_but_keeps_namespaces() {
-        assert_eq!(decanonicalize(FieldRef(vec!["note".into(), "status".into()])).0, ["status"]);
+        assert_eq!(
+            decanonicalize(FieldRef(vec!["note".into(), "status".into()])).0,
+            ["status"]
+        );
         assert_eq!(
             decanonicalize(FieldRef(vec!["note".into(), "file".into(), "name".into()])).0,
             ["note", "file", "name"]
@@ -236,10 +253,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unsupported_methods() {
+    fn desugars_chainable_methods_to_named_functions() {
+        let expr = parse(r#"'price.toFixed(2)'"#);
         assert!(matches!(
-            lower_filter(&from_str(r#"'file.hasEmbed("x")'"#).expect("yaml")),
-            Err(FilterError::UnsupportedMethod(_))
+            expr,
+            Expr::Func { name, ref args, .. }
+                if name == "tofixed" && matches!(args.first(), Some(Expr::Field(field)) if field.0 == ["price"])
         ));
     }
 }

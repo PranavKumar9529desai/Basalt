@@ -117,6 +117,12 @@ pub fn eval_to_value(expr: &Expr, ctx: &EvalCtx) -> Value {
     eval_scoped(expr, ctx, &Scope::default())
 }
 
+/// Evaluate with an explicit lexical scope. Bases uses this to put computed
+/// formula values in scope as `formula.<name>` for columns, filters and sorts.
+pub fn eval_with_scope(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
+    eval_scoped(expr, ctx, scope)
+}
+
 fn eval_scoped(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
     match expr {
         Expr::Field(field) => resolve_field(field, ctx, scope),
@@ -152,6 +158,22 @@ fn eval_scoped(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
             }),
             _ => Value::Null,
         },
+        // Bases' `if` is lazy: only the taken branch is evaluated. The registry
+        // is eager, so keep this one in the evaluator.
+        Expr::Func { name, args } if name.eq_ignore_ascii_case("if") => {
+            let condition = args
+                .first()
+                .map(|arg| eval_scoped(arg, ctx, scope))
+                .unwrap_or(Value::Null);
+            let branch = if condition.truthy() {
+                args.get(1)
+            } else {
+                args.get(2)
+            };
+            branch
+                .map(|arg| eval_scoped(arg, ctx, scope))
+                .unwrap_or(Value::Null)
+        }
         Expr::Func { name, args } => {
             let args: Vec<Value> = args
                 .iter()

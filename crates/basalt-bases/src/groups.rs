@@ -7,13 +7,14 @@
 
 use std::collections::HashMap;
 
-use basalt_tables::{eval_to_value, EvalCtx, PageRow, Value};
+use basalt_tables::{eval_with_scope, EvalCtx, PageRow, Value};
 use basalt_types::TypedValue;
 use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
 use crate::config::{BaseGroupBy, SortDirection};
 use crate::filter::{lower_expression, FilterError};
+use crate::formula::FormulaSet;
 use crate::query::compare_values;
 
 /// A group header in a table view.
@@ -59,13 +60,15 @@ pub fn group_matched(
     group_by: &BaseGroupBy,
     group_order: Option<&Vec<YamlValue>>,
     this: &PageRow,
+    formulas: &FormulaSet,
 ) -> Result<GroupedResult, GroupError> {
     let expr = lower_expression(&group_by.property)?;
     let mut buckets: HashMap<String, Accum> = HashMap::new();
 
     for (index, (_, row)) in matched.iter().enumerate() {
         let ctx = EvalCtx::PageWithThis { page: row, this };
-        let key = eval_to_value(&expr, &ctx);
+        let scope = formulas.scope(&ctx);
+        let key = eval_with_scope(&expr, &ctx, &scope);
         let id = key_id(&key);
         buckets
             .entry(id.clone())
@@ -185,8 +188,14 @@ mod tests {
                 },
             ),
         ];
-        let (groups, flat) =
-            group_matched(&rows, &group_by("status"), None, &PageRow::default()).unwrap();
+        let (groups, flat) = group_matched(
+            &rows,
+            &group_by("status"),
+            None,
+            &PageRow::default(),
+            &FormulaSet::default(),
+        )
+        .unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(flat.len(), 3);
         let done = groups.iter().find(|g| g.label == "done").unwrap();
@@ -230,6 +239,7 @@ mod tests {
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
+            &FormulaSet::default(),
         )
         .unwrap();
         let labels: Vec<_> = groups.iter().map(|g| g.label.as_str()).collect();
@@ -252,6 +262,7 @@ mod tests {
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
+            &FormulaSet::default(),
         )
         .unwrap();
         assert!(groups.is_empty());

@@ -37,7 +37,9 @@ impl ColumnKind {
             TypedValue::Checkbox { .. } => Self::Bool,
             TypedValue::Link { .. } => Self::Link,
             TypedValue::List { .. } => Self::List,
-            TypedValue::Duration { .. } | TypedValue::Object { .. } | TypedValue::Null => Self::Other,
+            TypedValue::Duration { .. } | TypedValue::Object { .. } | TypedValue::Null => {
+                Self::Other
+            }
         }
     }
 }
@@ -45,9 +47,7 @@ impl ColumnKind {
 impl BaseColumn {
     /// The expression used to evaluate this column against a row.
     pub fn expr(&self) -> Expr {
-        Expr::Field(FieldRef(
-            self.id.split('.').map(str::to_string).collect(),
-        ))
+        Expr::Field(FieldRef(self.id.split('.').map(str::to_string).collect()))
     }
 }
 

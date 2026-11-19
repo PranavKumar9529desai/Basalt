@@ -23,7 +23,9 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "date" => date::date(args),
         "dur" => date::dur(args),
         "number" => number(args),
+        "duration" => date::dur(args),
         "string" => Value::Text(args.first().unwrap_or(&Value::Null).to_text()),
+        "tofixed" => to_fixed(args),
         "link" => link(args),
         "embed" => embed(args),
         "elink" => elink(args),
@@ -40,7 +42,9 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "max" => numeric::max(args),
         "sum" => numeric::sum(args),
         "product" => numeric::product(args),
-        "average" | "avg" => numeric::average(args),
+        "average" | "avg" | "mean" => numeric::average(args),
+        "median" => numeric::median(args),
+        "stddev" => numeric::stddev(args),
         "minby" => numeric::minby(args, ctx, scope),
         "maxby" => numeric::maxby(args, ctx, scope),
 
@@ -236,7 +240,9 @@ fn normalize_link_target(raw: &str) -> String {
     let raw = raw.split('|').next().unwrap_or(raw);
     let raw = raw.split('#').next().unwrap_or(raw);
     let raw = raw.strip_suffix(".md").unwrap_or(raw);
-    raw.trim_start_matches("./").trim_matches('/').to_lowercase()
+    raw.trim_start_matches("./")
+        .trim_matches('/')
+        .to_lowercase()
 }
 
 fn in_folder(args: &[Value], ctx: &EvalCtx) -> bool {
@@ -274,6 +280,17 @@ pub(super) fn apply_arg(func: &Value, args: &[Value], ctx: &EvalCtx, scope: &Sco
 /// Apply a lambda argument to one value.
 pub(super) fn apply_one(func: &Value, value: &Value, ctx: &EvalCtx, scope: &Scope) -> Value {
     apply_arg(func, std::slice::from_ref(value), ctx, scope)
+}
+
+fn to_fixed(args: Vec<Value>) -> Value {
+    let digits = match arg_ref(&args, 1) {
+        Value::Number(number) => (*number).clamp(0.0, 20.0) as usize,
+        _ => 0,
+    };
+    match arg_ref(&args, 0) {
+        Value::Number(number) => Value::Text(format!("{number:.*}", digits)),
+        _ => Value::Null,
+    }
 }
 
 fn object(args: Vec<Value>) -> Value {

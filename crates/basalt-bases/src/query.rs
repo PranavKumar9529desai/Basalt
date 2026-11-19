@@ -8,9 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
 
 use basalt_parser::query::Expr;
-use basalt_tables::{
-    build_page_row_full, eval_expr, eval_to_typed, eval_to_value, EvalCtx, PageRow, Value,
-};
+use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, Value};
 use basalt_types::TypedValue;
 use basalt_vault::Vault;
 use serde::Serialize;
@@ -18,6 +16,7 @@ use serde::Serialize;
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
+use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
 
 /// Rows requested per page when the caller passes no explicit size.
@@ -33,6 +32,8 @@ pub enum BaseError {
     Filter(#[from] FilterError),
     #[error(transparent)]
     Group(#[from] GroupError),
+    #[error(transparent)]
+    Formula(#[from] FormulaError),
     #[error("view not found: {0}")]
     ViewNotFound(String),
     #[error("view `{0}` has type `{1}`; only `table` views are supported")]
@@ -93,6 +94,7 @@ pub fn run_base(
     page_size: usize,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
+    let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
     if !view.view_type.eq_ignore_ascii_case("table") {
         return Err(BaseError::UnsupportedViewType(
@@ -165,12 +167,16 @@ pub fn run_base(
             page: &row,
             this: &this,
         };
-        if filter.as_ref().is_some_and(|expr| !eval_expr(expr, &ctx)) {
+        let scope = formulas.scope(&ctx);
+        if filter
+            .as_ref()
+            .is_some_and(|expr| !eval_with_scope(expr, &ctx, &scope).truthy())
+        {
             continue;
         }
         let keys = sort
             .iter()
-            .map(|(expr, _)| eval_to_value(expr, &ctx))
+            .map(|(expr, _)| eval_with_scope(expr, &ctx, &scope))
             .collect();
         matched.push((keys, row));
     }
@@ -197,11 +203,19 @@ pub fn run_base(
     // The flat list is reordered into group order; each row carries its group
     // id so the UI can render a header when the group changes.
     let (groups, grouped): GroupedResult = if let Some(group_by) = &view.group_by {
-        group_matched(limited, group_by, view.group_order.as_ref(), &this)?
+        group_matched(
+            limited,
+            group_by,
+            view.group_order.as_ref(),
+            &this,
+            &formulas,
+        )?
     } else {
         (
             Vec::new(),
-            (0..limited.len()).map(|index| (String::new(), index)).collect(),
+            (0..limited.len())
+                .map(|index| (String::new(), index))
+                .collect(),
         )
     };
 
@@ -211,7 +225,21 @@ pub fn run_base(
     let has_more = end < page_rows;
 
     let mut columns = infer_columns(&config, view.order.as_ref(), matched.iter().map(|(_, r)| r));
-    infer_kinds(&mut columns, &matched, &this);
+    // Formula properties participate in the table like any other property.
+    // `properties.formula.<name>.displayName` is honored by the same lookup.
+    for name in formulas.names() {
+        let id = format!("formula.{name}");
+        if columns.iter().any(|column| column.id == id) {
+            continue;
+        }
+        let label = config.display_name(&id).unwrap_or(name).to_string();
+        columns.push(BaseColumn {
+            id,
+            name: label,
+            kind: ColumnKind::Other,
+        });
+    }
+    infer_kinds(&mut columns, &matched, &this, &formulas);
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
@@ -221,9 +249,11 @@ pub fn run_base(
                 page: row,
                 this: &this,
             };
+            let scope = formulas.scope(&ctx);
             let mut cells = BTreeMap::new();
             for column in &columns {
-                cells.insert(column.id.clone(), eval_to_typed(&column.expr(), &ctx));
+                let value = eval_with_scope(&column.expr(), &ctx, &scope);
+                cells.insert(column.id.clone(), value.to_typed());
             }
             rows.push(BaseRow {
                 path: row.path.clone(),
@@ -238,14 +268,7 @@ pub fn run_base(
     }
 
     let shown = rows.len();
-    let mut notices = Vec::new();
-    if !config.formulas().is_empty() {
-        let names: Vec<&str> = config.formulas().keys().map(String::as_str).collect();
-        notices.push(format!(
-            "`formulas` ({}) are preserved but not evaluated yet.",
-            names.join(", ")
-        ));
-    }
+    let notices = Vec::new();
     Ok(BaseResult {
         view: view.name.clone(),
         columns,
@@ -299,7 +322,12 @@ fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
 
 /// Fill column kinds from a sample of matched rows. Stops as soon as every
 /// column has a concrete type, so a large vault does not evaluate every cell.
-fn infer_kinds(columns: &mut [BaseColumn], matched: &[(Vec<Value>, PageRow)], this: &PageRow) {
+fn infer_kinds(
+    columns: &mut [BaseColumn],
+    matched: &[(Vec<Value>, PageRow)],
+    this: &PageRow,
+    formulas: &FormulaSet,
+) {
     let mut resolved: Vec<bool> = columns
         .iter()
         .map(|c| c.kind != ColumnKind::Other)
@@ -310,13 +338,14 @@ fn infer_kinds(columns: &mut [BaseColumn], matched: &[(Vec<Value>, PageRow)], th
     let exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
     'rows: for (_, row) in matched.iter().take(500) {
         let ctx = EvalCtx::PageWithThis { page: row, this };
+        let scope = formulas.scope(&ctx);
         for index in 0..columns.len() {
             if resolved[index] {
                 continue;
             }
-            let value = eval_to_typed(&exprs[index], &ctx);
-            if !matches!(value, TypedValue::Null) {
-                columns[index].kind = ColumnKind::of(&value);
+            let value = eval_with_scope(&exprs[index], &ctx, &scope);
+            if !matches!(value, Value::Null) {
+                columns[index].kind = ColumnKind::of(&value.to_typed());
                 resolved[index] = true;
             }
         }
@@ -436,9 +465,15 @@ mod tests {
             "notes/linked.md",
             "---\nstatus: done\n---\n# Linked\n\nSee [[Textbook]] and [[notes/other|Other]].",
         );
-        let source = "views:\n  - name: Table\n    type: table\n    filters: 'file.hasLink(\"Textbook\")'\n";
+        let source =
+            "views:\n  - name: Table\n    type: table\n    filters: 'file.hasLink(\"Textbook\")'\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
-        assert_eq!(result.total, 1, "{:?}", result.rows.iter().map(|r| &r.path).collect::<Vec<_>>());
+        assert_eq!(
+            result.total,
+            1,
+            "{:?}",
+            result.rows.iter().map(|r| &r.path).collect::<Vec<_>>()
+        );
         assert_eq!(result.rows[0].path, "notes/linked.md");
     }
 
@@ -477,12 +512,81 @@ mod tests {
     }
 
     #[test]
-    fn declared_but_unapplied_features_are_reported() {
+    fn evaluated_features_are_not_reported_as_notices() {
         let vault = vault();
         let source = "views:\n  - name: Table\n    type: table\n    groupBy:\n      property: status\nformulas:\n  score: rating * 2\n";
         let result = run_base(&vault, source, None, None, 0, 10).unwrap();
-        assert_eq!(result.notices.len(), 1, "{:?}", result.notices);
-        assert!(result.notices[0].contains("score"), "{:?}", result.notices);
+        assert!(result.notices.is_empty(), "{:?}", result.notices);
+    }
+
+    #[test]
+    fn formula_columns_are_evaluated_per_row() {
+        let vault = vault();
+        let source = "formulas:\n  score: rating * 2\nviews:\n  - name: Table\n    type: table\n    order: [file.name, formula.score]\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        let column = result
+            .columns
+            .iter()
+            .find(|c| c.id == "formula.score")
+            .expect("formula column");
+        assert_eq!(column.name, "score");
+        let alpha = result
+            .rows
+            .iter()
+            .find(|row| row.path == "notes/alpha.md")
+            .unwrap();
+        assert_eq!(
+            alpha.cells.get("formula.score"),
+            Some(&TypedValue::Number { value: 6.0 })
+        );
+        let beta = result
+            .rows
+            .iter()
+            .find(|row| row.path == "notes/beta.md")
+            .unwrap();
+        assert_eq!(beta.cells.get("formula.score"), Some(&TypedValue::Null));
+    }
+
+    #[test]
+    fn formulas_work_in_filters_sorts_and_grouping() {
+        let vault = vault();
+        let source = "formulas:\n  doubled: rating * 2\nviews:\n  - name: Table\n    type: table\n    filters: 'formula.doubled >= 6'\n    sort:\n      - property: formula.doubled\n        direction: DESC\n    groupBy:\n      property: formula.doubled\n      direction: DESC\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert_eq!(result.total, 1, "only alpha has rating 3 → doubled 6");
+        assert_eq!(result.rows[0].path, "notes/alpha.md");
+        assert_eq!(result.groups.len(), 1);
+        assert_eq!(result.groups[0].label, "6");
+    }
+
+    #[test]
+    fn chained_methods_and_formula_references_evaluate() {
+        let vault = vault();
+        let source = "formulas:\n  base: rating * 2\n  label: if(formula.base > 4, \"high\", \"low\")\n  fixed: formula.base.toFixed(1)\nviews:\n  - name: Table\n    type: table\n    order: [file.name, formula.label, formula.fixed]\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        let alpha = result
+            .rows
+            .iter()
+            .find(|row| row.path == "notes/alpha.md")
+            .unwrap();
+        assert_eq!(
+            alpha.cells.get("formula.label"),
+            Some(&TypedValue::Text {
+                value: "high".into()
+            })
+        );
+        assert_eq!(
+            alpha.cells.get("formula.fixed"),
+            Some(&TypedValue::Text {
+                value: "6.0".into()
+            })
+        );
+    }
+
+    #[test]
+    fn circular_formulas_fail_loudly() {
+        let vault = vault();
+        let source = "formulas:\n  a: formula.b + 1\n  b: formula.a + 2\nviews:\n  - name: Table\n    type: table\n";
+        assert!(run_base(&vault, source, None, None, 0, 10).is_err());
     }
 
     #[test]
@@ -525,7 +629,11 @@ mod tests {
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         assert_eq!(result.total, 3, "total still counts every matching row");
         assert_eq!(result.available, 2);
-        assert_eq!(result.groups.len(), 2, "only the two limited rows are grouped");
+        assert_eq!(
+            result.groups.len(),
+            2,
+            "only the two limited rows are grouped"
+        );
         assert!(result.groups.iter().all(|group| group.count == 1));
         assert_eq!(result.rows.len(), 2);
     }

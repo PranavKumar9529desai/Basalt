@@ -8,7 +8,7 @@ mod source_resolve;
 mod task_query;
 mod task_row;
 
-pub use expr::{eval_expr, eval_to_typed, eval_to_value, EvalCtx, Value};
+pub use expr::{eval_expr, eval_to_typed, eval_to_value, eval_with_scope, EvalCtx, Scope, Value};
 pub use page_row::{build_page_row_full, PageRow, PageRowError};
 
 pub use engine::{execute_query, DqlError};

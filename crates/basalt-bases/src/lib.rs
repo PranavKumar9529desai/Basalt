@@ -5,6 +5,8 @@
 //!   exposes the typed view shape the query needs.
 //! - [`filter`] lowers a filter tree into the existing DQL [`basalt_parser`]
 //!   expression AST; there is no second expression language.
+//! - [`formula`] lowers and evaluates `.base` formulas in dependency order,
+//!   exposing results as `formula.<name>` to every other stage.
 //! - [`query`] builds full vault rows, evaluates, sorts, pages, and projects the
 //!   table in Rust so the renderer receives one page.
 //! - [`groups`] implements single-level grouping (property, direction, order).
@@ -16,6 +18,7 @@
 mod columns;
 mod config;
 mod filter;
+mod formula;
 mod groups;
 mod query;
 
@@ -24,6 +27,7 @@ pub use config::{
     BaseConfig, BaseConfigError, BaseGroupBy, BaseSort, BaseViewConfig, SortDirection,
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
+pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use query::{
     run_base, BaseError, BaseResult, BaseRow, BaseRowError, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
