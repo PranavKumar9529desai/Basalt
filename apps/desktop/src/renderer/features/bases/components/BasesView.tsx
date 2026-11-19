@@ -1,9 +1,17 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
+import { Button } from "@workspace/ui/components/ui/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@workspace/ui/components/ui/context-menu";
+import { useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
-import { isEditableColumn, isNotePath, searchMatches } from "../lib/table";
+import { exportCsv, isEditableColumn, isNotePath, searchMatches } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
@@ -26,6 +34,7 @@ export function BasesView({ tab }: ViewProps) {
   const { patch, newItem } = useBaseConfigActions(tab.path, view, refresh);
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [selection, setSelection] = useState<number | null>(null);
   const [editing, setEditing] = useState<{
     row: BaseRow;
     column: BaseResult["columns"][number];
@@ -127,6 +136,35 @@ export function BasesView({ tab }: ViewProps) {
     overscan: 8,
   });
 
+  useEventListener<KeyboardEvent>(scrollRef.current, "keydown", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.isContentEditable ||
+      target?.matches("input, textarea, select")
+    ) {
+      return;
+    }
+    const rowIndexes = groupedItems
+      .map((item, index) => (item.kind === "row" ? index : -1))
+      .filter((index) => index >= 0);
+    if (rowIndexes.length === 0) return;
+    const current = selection === null ? -1 : rowIndexes.indexOf(selection);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = Math.min(Math.max(current + step, 0), rowIndexes.length - 1);
+      const index = rowIndexes[next];
+      setSelection(index);
+      virtualizer.scrollToIndex(index, { align: "auto" });
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const item = groupedItems[selection ?? rowIndexes[0]];
+      if (item?.kind === "row") onRowClick(item.row);
+    } else if (event.key === "Escape") {
+      setSelection(null);
+    }
+  });
+
   const body =
     viewType === "cards" ? (
       <CardsBody
@@ -147,6 +185,7 @@ export function BasesView({ tab }: ViewProps) {
         columns={columns}
         gridTemplateColumns={gridTemplateColumns}
         onRowClick={onRowClick}
+        selectedIndex={selection}
       />
     );
 
@@ -154,27 +193,14 @@ export function BasesView({ tab }: ViewProps) {
     <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]">
       <Toolbar
         result={result}
-        view={view}
-        columns={columns}
-        loading={loading}
-        page={page}
         search={search}
         onSearch={setSearch}
         onView={setView}
-        onPage={setPage}
-        onRefresh={() => void refresh()}
         onNotice={setNotice}
         patch={patch}
         newItem={newItem}
       />
 
-      {result && (
-        <div className="shrink-0 px-3 py-1 sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
-          {result.truncated
-            ? `Showing ${result.shown} of ${result.total}`
-            : `Showing ${result.shown} rows`}
-        </div>
-      )}
       {notice && (
         <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-1 sat-type-compact text-[var(--sat-state-warning)]">
           {notice}
@@ -195,8 +221,56 @@ export function BasesView({ tab }: ViewProps) {
       {loading && !result ? (
         <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">Loading base…</div>
       ) : (
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">{body}</div>
+        viewType === "table" ? (
+          <ContextMenu>
+            <ContextMenuTrigger className="min-h-0 flex-1">
+              <div
+                ref={scrollRef}
+                tabIndex={0}
+                role="grid"
+                aria-label="Base results"
+                className="h-full overflow-auto focus:outline-none"
+              >
+                {body}
+              </div>
+            </ContextMenuTrigger>
+            <ContextMenuContent className="w-44 sat-type-compact">
+              <ContextMenuItem
+                disabled={selection === null}
+                onClick={() => {
+                  const item = groupedItems[selection ?? -1];
+                  if (item?.kind === "row") onRowClick(item.row);
+                }}
+              >
+                Open selected note
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => void refresh()}>Refresh results</ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
+        ) : (
+          <div className="min-h-0 flex-1">{body}</div>
+        )
       )}
+
+      <div className="flex h-7 shrink-0 items-center gap-3 border-t border-[var(--sat-layout-border)] px-3 sat-type-micro text-[var(--sat-text-faint)]">
+        <span className="tabular-nums">{result?.baseBacklinks ?? 0} backlinks</span>
+        <span className="tabular-nums">{result?.allProperties.length ?? 0} properties</span>
+        <span className="ml-auto tabular-nums">
+          {result?.truncated
+            ? `Showing ${result.shown} of ${result.total}`
+            : `Showing ${result?.shown ?? 0} rows`}
+        </span>
+        <Button type="button" variant="ghost" size="xs" disabled={loading || page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">
+          ‹
+        </Button>
+        <Button type="button" variant="ghost" size="xs" disabled={loading || !result?.hasMore} onClick={() => setPage(page + 1)} aria-label="Next page">
+          ›
+        </Button>
+        <Button type="button" variant="ghost" size="xs" onClick={() => void refresh()}>Refresh</Button>
+        <Button type="button" variant="ghost" size="xs" disabled={!result} onClick={() => result && exportCsv(result)}>
+          CSV
+        </Button>
+      </div>
 
       {result && Object.keys(result.summaries).length > 0 && (
         <div

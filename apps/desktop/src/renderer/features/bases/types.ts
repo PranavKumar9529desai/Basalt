@@ -75,6 +75,10 @@ export interface BaseResult {
   /** All views in document order; the first is the default. */
   views: string[];
   columns: BaseColumn[];
+  /** All properties available in the vault, including hidden ones. */
+  allProperties: string[];
+  /** Incoming links to the base file. */
+  baseBacklinks: number;
   rows: BaseRow[];
   /** View-configured summary values keyed by column id. */
   summaries: Record<string, BaseCellValue>;

@@ -84,6 +84,10 @@ pub struct BaseResult {
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
+    /// Every property available in the vault (shown by the Properties menu).
+    pub all_properties: Vec<String>,
+    /// Incoming links to the base file, used by the status bar.
+    pub base_backlinks: u32,
     pub rows: Vec<BaseRow>,
     /// View-configured summary values keyed by column id.
     pub summaries: BTreeMap<String, TypedValue>,
@@ -251,24 +255,31 @@ pub fn run_base(
     let end = start.saturating_add(page_size).min(page_rows);
     let has_more = end < page_rows;
 
-    let mut columns = infer_columns(
+    let (mut columns, mut all_properties) = infer_columns(
         &config,
         view.order.as_ref(),
         matched.iter().map(|(_, r, _)| r),
     );
-    // Formula properties participate in the table like any other property.
-    // `properties.formula.<name>.displayName` is honored by the same lookup.
+    // Formula names are available properties; they become columns only when
+    // the view's `order` asks for them, like any other property.
     for name in formulas.names() {
         let id = format!("formula.{name}");
-        if columns.iter().any(|column| column.id == id) {
+        if all_properties.contains(&id) {
             continue;
         }
-        let label = config.display_name(&id).unwrap_or(name).to_string();
-        columns.push(BaseColumn {
-            id,
-            name: label,
-            kind: ColumnKind::Other,
-        });
+        all_properties.push(id.clone());
+        if view
+            .order
+            .as_ref()
+            .is_some_and(|order| order.iter().any(|entry| entry == &id))
+        {
+            let label = config.display_name(&id).unwrap_or(name).to_string();
+            columns.push(BaseColumn {
+                id,
+                name: label,
+                kind: ColumnKind::Other,
+            });
+        }
     }
     infer_kinds(&mut columns, &matched, &this);
     let summaries = compute_summaries(&config, &view.summaries, &columns, limited, &this)?;
@@ -321,6 +332,8 @@ pub fn run_base(
             .map(|entry| entry.name.clone())
             .collect(),
         columns,
+        all_properties,
+        base_backlinks: this.backlink_count,
         rows,
         summaries,
         groups,
@@ -551,8 +564,7 @@ mod tests {
     #[test]
     fn view_summaries_are_computed() {
         let vault = vault();
-        let source =
-            "views:\n  - name: Table\n    type: table\n    summaries:\n      rating: Average\n";
+        let source = "views:\n  - name: Table\n    type: table\n    order: [file.name, rating]\n    summaries:\n      rating: Average\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         assert_eq!(
             result.summaries.get("rating"),
@@ -887,7 +899,8 @@ mod tests {
     #[test]
     fn columns_follow_first_encounter_order_not_the_alphabet() {
         let vault = vault();
-        let result = run_base(&vault, SOURCE, None, None, 0, 10).unwrap();
+        let source = "views:\n  - name: Table\n    type: table\n    order: [file.name, status, rating, tags]\n";
+        let result = run_base(&vault, source, None, None, 0, 10).unwrap();
         let ids: Vec<_> = result.columns.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, ["file.name", "status", "rating", "tags"]);
     }

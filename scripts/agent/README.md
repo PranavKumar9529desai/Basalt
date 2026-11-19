@@ -102,6 +102,8 @@ writes before/mid screenshots.
 | `search` | renderer | no | find a note path by filename (Rust index) |
 | `search_content` | renderer | no | full-text and `tag:` search over the Rust index (paths + match counts) |
 | `palette_search` | renderer | no | find a command id by name, with availability |
+| `bases_state` | renderer | no | run one page of a `.base` query; columns, rows, groups, summaries and honest counts |
+| `bases_patch` | renderer | yes | apply a toolbar-style config patch to a `.base` view through the Rust writer |
 | `recovery_state` | renderer | yes | open File recovery for a path (or read the open one); per-pane status, rendered rows, preview status/char count/first line |
 | `preview_state` | renderer | no | live-preview build: focus built vs dom, counts, concealed ranges, atomicity, overlaps |
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |

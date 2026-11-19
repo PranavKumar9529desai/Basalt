@@ -78,7 +78,10 @@ handler — no pointer, no synthesized click), `vault_switch` (the orchestrated
 vault switch: flush, set_vault, rehydrate), `graph_open` and `graph_state`
 (open the graph leaf; read node count, cooling alpha, settled, camera and render
 stats, sample nodes by path or revealed-only, and read the timelapse
-`progression` counters), `graph_refit` (fit the camera after a rebuild), `frame_probe` (one surface action:
+`progression` counters), `graph_refit` (fit the camera after a rebuild),
+`bases_state` (one page of a `.base` query: columns, rows, groups, summaries,
+honest counts) and `bases_patch` (apply a toolbar-style config patch through
+the Rust writer), `frame_probe` (one surface action:
 frame gaps, layout/style/script deltas, IPC count plus a per-call name/ms
 timeline, per-step row/width/input-identity shifts), `paint_probe` (paint ms,
 long paint slices, layer count) and `react_probe` (commits per named React

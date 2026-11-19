@@ -13,12 +13,14 @@ export function TableBody({
   columns,
   gridTemplateColumns,
   onRowClick,
+  selectedIndex,
 }: {
   items: DisplayItem[];
   virtualizer: Pick<Virtualizer<HTMLDivElement, Element>, "getVirtualItems" | "getTotalSize">;
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
   onRowClick: (row: BaseRow) => void;
+  selectedIndex?: number | null;
 }) {
   if (columns.length === 0) {
     return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No columns to display.</div>;
@@ -61,7 +63,7 @@ export function TableBody({
               key={item.key}
               type="button"
               variant="ghost"
-              className="absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+              className={`absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] ${selectedIndex === virtualRow.index ? "bg-[var(--sat-accent-fill)]/10" : ""}`}
               style={{ ...style, gridTemplateColumns }}
               onClick={() => onRowClick(item.row)}
             >

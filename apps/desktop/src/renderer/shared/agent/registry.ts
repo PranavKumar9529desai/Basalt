@@ -19,6 +19,7 @@ import {
   tabClose,
 } from "./tools/workspace";
 import { paletteSearch, readNote, search, searchContent } from "./tools/content";
+import { basesPatch, basesState } from "./tools/bases";
 import { lensArm, lensState, lensWidgets } from "./tools/lens";
 import {
   editorMove,
@@ -142,6 +143,18 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   },
   palette_search: (args) =>
     paletteSearch({ query: stringArg(args, "query"), limit: numberArg(args, "limit") }),
+  bases_state: (args) =>
+    basesState({
+      path: stringArg(args, "path"),
+      view: typeof args.view === "string" ? args.view : undefined,
+      page: typeof args.page === "number" ? args.page : undefined,
+      pageSize: typeof args.pageSize === "number" ? args.pageSize : undefined,
+    }),
+  bases_patch: (args) =>
+    basesPatch({
+      path: stringArg(args, "path"),
+      patch: (args.patch ?? {}) as Record<string, unknown>,
+    }),
   lens_arm: (args) => {
     // No default: silently disarming on a missing flag would hide the caller's bug.
     if (typeof args.on !== "boolean") throw new Error("lens_arm requires a boolean `on`");

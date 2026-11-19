@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
 import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import { useBasesVaultStore } from "../store";
 import type { BaseResult, BaseViewState } from "../types";
 
 /** Rows requested per page; the engine caps this at 500. */
@@ -58,6 +59,15 @@ export function useBaseTable(tab: ViewProps["tab"]) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const vaultRevision = useBasesVaultStore((state) => state.revision);
+  const latestRefresh = useRef(refresh);
+  latestRefresh.current = refresh;
+  useEffect(() => {
+    if (vaultRevision === 0) return;
+    const timer = setTimeout(() => void latestRefresh.current(), 250);
+    return () => clearTimeout(timer);
+  }, [vaultRevision]);
 
   useEffect(() => {
     return viewStateRegistry.register(tab.id, {

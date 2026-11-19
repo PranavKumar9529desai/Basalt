@@ -51,14 +51,16 @@ impl BaseColumn {
     }
 }
 
-/// Infer the ordered column set. `file.name` is always first; the rest are the
-/// distinct frontmatter keys of the rows (case-insensitive, first spelling
-/// wins). An explicit view `order` puts listed columns first in that order.
+/// Infer the displayed columns and the full property list.
+///
+/// Obsidian shows only the view's `order` (default: `file.name`); the other
+/// frontmatter keys are *available* properties offered by the Properties menu,
+/// not rendered columns. Returning both keeps that distinction honest.
 pub fn infer_columns<'a>(
     config: &BaseConfig,
     order: Option<&Vec<String>>,
     rows: impl Iterator<Item = &'a basalt_tables::PageRow>,
-) -> Vec<BaseColumn> {
+) -> (Vec<BaseColumn>, Vec<String>) {
     // Obsidian orders the inferred columns by first encounter across the
     // result rows (`file.name` first), never alphabetically. Lowercase key ->
     // first spelling seen.
@@ -99,16 +101,18 @@ pub fn infer_columns<'a>(
         });
     }
 
-    if let Some(order) = order {
-        let mut ordered = Vec::with_capacity(columns.len());
-        for id in order {
-            if let Some(index) = columns.iter().position(|column| &column.id == id) {
-                let column = columns.remove(index);
-                ordered.push(column);
+    let all_properties: Vec<String> = columns.iter().map(|column| column.id.clone()).collect();
+    let displayed = match order {
+        Some(order) if !order.is_empty() => {
+            let mut ordered = Vec::with_capacity(order.len());
+            for id in order {
+                if let Some(index) = columns.iter().position(|column| &column.id == id) {
+                    ordered.push(columns.remove(index));
+                }
             }
+            ordered
         }
-        ordered.extend(columns);
-        columns = ordered;
-    }
-    columns
+        _ => columns.into_iter().take(1).collect(),
+    };
+    (displayed, all_properties)
 }

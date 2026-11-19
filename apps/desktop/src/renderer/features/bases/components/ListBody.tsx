@@ -1,35 +1,51 @@
+import { useRef } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatCell } from "../lib/formatCell";
 import type { BaseRow, BaseResult } from "../types";
 
+const ROW_HEIGHT = 28;
+
 export function ListBody({ rows, columns }: { rows: BaseRow[]; columns: BaseResult["columns"] }) {
+  const parentRef = useRef<HTMLDivElement>(null);
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 8,
+  });
   if (rows.length === 0) {
     return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No results.</div>;
   }
+  const id = columns[0]?.id ?? "file.name";
   return (
-    <ul className="divide-y divide-[var(--sat-layout-border)]/60">
-      {rows.map((row) => (
-        <li key={row.path} className="py-1">
-          <Button
-            type="button"
-            variant="ghost"
-            className="w-full justify-start p-0"
-            onClick={() => void invoke("open_note", { path: row.path })}
-          >
-            <span className="sat-type-label text-[var(--sat-text-primary)]">
-              {formatCell(row.cells[columns[0]?.id ?? ""])}
-            </span>
-            <span className="flex-1 truncate text-[var(--sat-text-muted)] sat-type-compact">
-              {columns
-                .slice(1)
-                .map((column) => formatCell(row.cells[column.id]))
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <div ref={parentRef} className="h-full overflow-auto">
+      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 py-1.5 sat-type-label text-[var(--sat-text-muted)]">
+        <span aria-hidden>ⓘ</span>
+        {columns[0]?.name ?? "file name"}
+      </div>
+      <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((item) => {
+          const row = rows[item.index];
+          return (
+            <div
+              key={item.key}
+              className="absolute left-0 top-0 flex w-full items-center border-b border-[var(--sat-layout-border)]/60 px-3"
+              style={{ height: item.size, transform: `translateY(${item.start}px)` }}
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-auto justify-start p-0 sat-type-compact text-[var(--sat-text-primary)] underline"
+                onClick={() => void invoke("open_note", { path: row.path })}
+              >
+                {formatCell(row.cells[id]) || row.path}
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
