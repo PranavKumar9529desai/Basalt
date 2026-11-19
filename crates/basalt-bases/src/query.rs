@@ -501,6 +501,55 @@ mod tests {
     }
 
     #[test]
+    fn contains_follows_bases_type_semantics() {
+        let mut vault = vault();
+        vault.add_note(
+            "notes/work.md",
+            "---\ntags: [work]\ntitle: Workflow\n---\n# Work",
+        );
+        vault.add_note(
+            "notes/network.md",
+            "---\ntags: [network]\ntitle: NET\n---\n# Network",
+        );
+        let source = |filter: &str| {
+            format!(
+                "views:\n  - name: Table\n    type: table\n    filters: '{}'\n",
+                filter
+            )
+        };
+
+        let tags = run_base(
+            &vault,
+            &source("tags.contains(\"work\")"),
+            None,
+            None,
+            0,
+            500,
+        )
+        .unwrap();
+        let paths: Vec<_> = tags.rows.iter().map(|row| row.path.as_str()).collect();
+        assert!(paths.contains(&"notes/work.md"));
+        assert!(
+            !paths.contains(&"notes/network.md"),
+            "tag matching honors the / boundary"
+        );
+
+        let text = run_base(
+            &vault,
+            &source("title.contains(\"flow\")"),
+            None,
+            None,
+            0,
+            500,
+        )
+        .unwrap();
+        assert_eq!(text.total, 1, "text contains is case-insensitive");
+
+        let empty = run_base(&vault, &source("title.contains(\"\")"), None, None, 0, 500).unwrap();
+        assert_eq!(empty.total, 0, "an empty needle matches nothing");
+    }
+
+    #[test]
     fn has_link_filter_matches_outgoing_links() {
         let mut vault = vault();
         vault.add_note(

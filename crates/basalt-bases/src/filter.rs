@@ -120,10 +120,15 @@ fn normalize(expr: Expr) -> Result<Expr, FilterError> {
             right: Box::new(normalize(*right)?),
         },
         Expr::Negate(inner) => Expr::Negate(Box::new(normalize(*inner)?)),
-        Expr::Func { name, args } => Expr::Func {
-            name: name.to_ascii_lowercase(),
-            args: normalize_all(args)?,
-        },
+        Expr::Func { name, args } => {
+            // Bases overloads `contains*` by value class; the shared evaluator
+            // keeps Dataview's names, so route Bases expressions to the Bases
+            // implementations.
+            Expr::Func {
+                name: base_function_name(&name),
+                args: normalize_all(args)?,
+            }
+        }
         Expr::Call { target, args } => {
             let target = normalize(*target)?;
             let args = normalize_all(args)?;
@@ -146,7 +151,7 @@ fn normalize(expr: Expr) -> Result<Expr, FilterError> {
                     all.push(Expr::Field(FieldRef(parts)));
                     all.extend(args);
                     Expr::Func {
-                        name: method,
+                        name: base_function_name(&method),
                         args: all,
                     }
                 }
@@ -190,6 +195,15 @@ fn file_method(parts: &[String]) -> Option<&'static str> {
         "haslink" => Some("haslink"),
         "infolder" => Some("infolder"),
         _ => None,
+    }
+}
+
+fn base_function_name(name: &str) -> String {
+    match name.to_ascii_lowercase().as_str() {
+        "contains" => "basecontains".to_string(),
+        "containsany" => "basecontainsany".to_string(),
+        "containsall" => "basecontainsall".to_string(),
+        other => other.to_string(),
     }
 }
 

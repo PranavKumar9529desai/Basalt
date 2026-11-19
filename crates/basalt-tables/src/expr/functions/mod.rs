@@ -56,6 +56,11 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "infolder" => Value::Bool(in_folder(&args, ctx)),
 
         "contains" => Value::Bool(super::ops::contains(&arg(&args, 0), &arg(&args, 1))),
+        // Bases overloads `contains` by value class; Dataview's shared name is
+        // left untouched for DQL callers.
+        "basecontains" => Value::Bool(base_contains(&arg(&args, 0), &arg(&args, 1))),
+        "basecontainsany" => Value::Bool(base_contains_any(&args)),
+        "basecontainsall" => Value::Bool(base_contains_all(&args)),
         "icontains" => Value::Bool(super::ops::icontains(&arg(&args, 0), &arg(&args, 1))),
         "econtains" => Value::Bool(super::ops::econtains(&arg(&args, 0), &arg(&args, 1))),
         "containsword" => text::containsword(args),
@@ -280,6 +285,51 @@ pub(super) fn apply_arg(func: &Value, args: &[Value], ctx: &EvalCtx, scope: &Sco
 /// Apply a lambda argument to one value.
 pub(super) fn apply_one(func: &Value, value: &Value, ctx: &EvalCtx, scope: &Scope) -> Value {
     apply_arg(func, std::slice::from_ref(value), ctx, scope)
+}
+
+/// Obsidian `contains`: case-insensitive substring on text (empty needle is
+/// false), element equality on lists with hierarchical tag matching, key
+/// lookup on objects, and no overload for numbers.
+fn base_contains(haystack: &Value, needle: &Value) -> bool {
+    match haystack {
+        Value::Text(text) => {
+            let needle = needle.to_text().to_lowercase();
+            !needle.is_empty() && text.to_lowercase().contains(&needle)
+        }
+        Value::List(items) => items.iter().any(|item| base_element_matches(item, needle)),
+        Value::Object(entries) => entries
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case(&needle.to_text())),
+        _ => false,
+    }
+}
+
+fn base_element_matches(item: &Value, needle: &Value) -> bool {
+    if let (Value::Text(item), Value::Text(needle)) = (item, needle) {
+        let item = item.trim_start_matches('#').to_lowercase();
+        let needle = needle.trim_start_matches('#').to_lowercase();
+        return item == needle || item.starts_with(&format!("{needle}/"));
+    }
+    item.compare(needle) == std::cmp::Ordering::Equal
+}
+
+fn base_contains_any(args: &[Value]) -> bool {
+    let Value::List(needles) = arg_ref(args, 1) else {
+        return false;
+    };
+    needles
+        .iter()
+        .any(|needle| base_contains(&arg(args, 0), needle))
+}
+
+fn base_contains_all(args: &[Value]) -> bool {
+    let Value::List(needles) = arg_ref(args, 1) else {
+        return false;
+    };
+    !needles.is_empty()
+        && needles
+            .iter()
+            .all(|needle| base_contains(&arg(args, 0), needle))
 }
 
 fn to_fixed(args: Vec<Value>) -> Value {
