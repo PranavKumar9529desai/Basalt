@@ -21,6 +21,7 @@ mod filter;
 mod formula;
 mod groups;
 mod query;
+mod summaries;
 
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{

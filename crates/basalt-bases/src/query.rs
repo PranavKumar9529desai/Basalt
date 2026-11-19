@@ -18,6 +18,7 @@ use crate::config::{BaseConfig, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
+use crate::summaries::compute_summaries;
 
 /// Rows requested per page when the caller passes no explicit size.
 pub const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -63,6 +64,8 @@ pub struct BaseResult {
     pub view: String,
     pub columns: Vec<BaseColumn>,
     pub rows: Vec<BaseRow>,
+    /// View-configured summary values keyed by column id.
+    pub summaries: BTreeMap<String, TypedValue>,
     /// Group headers in render order; empty when the view has no `groupBy`.
     pub groups: Vec<BaseGroup>,
     pub errors: Vec<BaseRowError>,
@@ -244,6 +247,7 @@ pub fn run_base(
         });
     }
     infer_kinds(&mut columns, &matched, &this);
+    let summaries = compute_summaries(&config, &view.summaries, &columns, limited, &this)?;
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
@@ -275,6 +279,7 @@ pub fn run_base(
         view: view.name.clone(),
         columns,
         rows,
+        summaries,
         groups,
         errors,
         total,
@@ -498,6 +503,17 @@ mod tests {
         .unwrap();
         assert_eq!(file_object.rows.len(), 1);
         assert_eq!(file_object.rows[0].path, "notes/target.md");
+    }
+
+    #[test]
+    fn view_summaries_are_computed() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    summaries:\n      rating: Average\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert_eq!(
+            result.summaries.get("rating"),
+            Some(&TypedValue::Number { value: 3.0 })
+        );
     }
 
     #[test]

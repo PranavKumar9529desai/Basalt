@@ -163,6 +163,18 @@ export function BasesView({ tab }: ViewProps) {
               })}
             </div>
           )}
+          {result && Object.keys(result.summaries).length > 0 && (
+            <div
+              className="sticky bottom-0 grid border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-compact text-[var(--sat-text-primary)]"
+              style={{ gridTemplateColumns }}
+            >
+              {columns.map((column) => (
+                <div key={column.id} className="truncate px-3 py-1 tabular-nums">
+                  {formatCell(result.summaries[column.id])}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

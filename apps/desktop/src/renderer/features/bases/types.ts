@@ -50,6 +50,8 @@ export interface BaseResult {
   view: string;
   columns: BaseColumn[];
   rows: BaseRow[];
+  /** View-configured summary values keyed by column id. */
+  summaries: Record<string, BaseCellValue>;
   /** Group headers in render order; empty when the view has no `groupBy`. */
   groups: BaseGroup[];
   errors: BaseRowError[];
