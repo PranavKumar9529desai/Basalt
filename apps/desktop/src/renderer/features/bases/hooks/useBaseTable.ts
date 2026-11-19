@@ -50,6 +50,11 @@ export function useBaseTable(tab: ViewProps["tab"]) {
     }
   }, [tab.path, view, page]);
 
+  const changeView = useCallback((next: string | undefined) => {
+    setView(next);
+    setPage(0);
+  }, []);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -60,5 +65,5 @@ export function useBaseTable(tab: ViewProps["tab"]) {
     }).dispose;
   }, [tab.id, view, page]);
 
-  return { result, error, loading, view, setView, page, setPage, refresh };
+  return { result, error, loading, view, setView: changeView, page, setPage, refresh };
 }

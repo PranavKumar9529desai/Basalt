@@ -34,10 +34,14 @@ impl FormulaSet {
             expressions.insert(name.clone(), lower_expression(source)?);
         }
 
+        // Only declared formulas create a dependency edge. `formula.foo` where
+        // `foo` is not a formula resolves to Null at runtime (like Obsidian)
+        // and must not masquerade as a cycle.
         let mut dependencies: HashMap<String, HashSet<String>> = HashMap::new();
         for (name, expression) in &expressions {
             let mut references = HashSet::new();
             collect_formula_refs(expression, &mut references);
+            references.retain(|reference| expressions.contains_key(reference));
             dependencies.insert(name.clone(), references);
         }
 
@@ -164,6 +168,12 @@ mod tests {
         .unwrap();
         let names: Vec<_> = set.names().collect();
         assert_eq!(names, ["score", "total"]);
+    }
+
+    #[test]
+    fn unknown_formula_reference_is_not_a_cycle() {
+        let set = FormulaSet::compile(&formulas(&[("label", "formula.missing")])).unwrap();
+        assert_eq!(set.names().collect::<Vec<_>>(), ["label"]);
     }
 
     #[test]

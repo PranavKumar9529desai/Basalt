@@ -28,11 +28,13 @@ export function BasesView({ tab }: ViewProps) {
     const byId = new Map(result.groups.map((group) => [group.id, group]));
     const flat: DisplayItem[] = [];
     let lastGroup: string | null | undefined;
+    let seenGroup = false;
     result.rows.forEach((row, index) => {
-      if (row.group !== lastGroup) {
+      if (!seenGroup || row.group !== lastGroup) {
         const group = byId.get(row.group ?? "");
         if (group) flat.push({ kind: "header", group, key: `group-${group.id}` });
         lastGroup = row.group;
+        seenGroup = true;
       }
       flat.push({ kind: "row", row, key: `row-${index}` });
     });
