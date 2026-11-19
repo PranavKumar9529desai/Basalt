@@ -78,7 +78,19 @@ exactly: `What this change does:` in 2-3 sentences, then **Must fix** /
 **What this is** / **Problem** / **Fix** / **If we skip it**, then `Verdict:`,
 `Lean: -N lines possible.`, and `Not checked:` if something mattered.
 
-## 3. Adjudicate — the gate that matters
+## 3. Wait for both — then adjudicate
+
+**🚫 Both children MUST complete before any adjudication or code change.**
+After spawning, end the turn and wait. The first report landing is not a
+signal to start fixing: a fix changes the tree the second child is still
+reading, so its report describes a state that no longer exists and its
+findings arrive pre-stale (this exact failure produced duplicate and
+already-fixed findings). If one child fails, retry it once per §2; only after
+both are complete (or one is confirmed unavailable) does the gate open.
+
+If the user asks for a re-review after fixes, both children run again as new
+`delegate_task` calls against the current tree — never resume the old ones
+with `t3_thread_send`.
 
 For **every** finding, before touching code:
 
