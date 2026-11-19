@@ -8,10 +8,21 @@ import {
   IconTable,
 } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
+import { CellEditor } from "./CellEditor";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
+import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
-import type { BaseGroup, BaseRow, BaseResult } from "../types";
+import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
+
+function isEditableColumn(column: BaseResult["columns"][number]): boolean {
+  return column.id !== "file.name" && !column.id.startsWith("formula.");
+}
+
+/** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */
+function isNotePath(path: string): boolean {
+  return /\.md$/i.test(path) && !/\.base$/i.test(path);
+}
 
 const ROW_HEIGHT = 28;
 const CARD_MAX_WIDTH = 800;
@@ -54,6 +65,11 @@ function CellRows({ row, columns }: { row: BaseRow; columns: BaseResult["columns
 export function BasesView({ tab }: ViewProps) {
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab);
   const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<{
+    row: BaseRow;
+    column: BaseResult["columns"][number];
+    value: string;
+  } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const columns = useMemo(() => result?.columns ?? [], [result]);
@@ -98,6 +114,49 @@ export function BasesView({ tab }: ViewProps) {
     overscan: 8,
   });
 
+  const commitEdit = async (text: string) => {
+    if (!editing) return;
+    const { row, column } = editing;
+    const current = row.cells[column.id];
+    let cell: BaseCellValue;
+    if (current?.type === "checkbox") {
+      cell = { type: "checkbox", value: text === "true" || text === "1" };
+    } else if (current?.type === "number" || column.kind === "number") {
+      const parsed = Number.parseFloat(text);
+      cell = Number.isFinite(parsed) ? { type: "number", value: parsed } : { type: "null" };
+    } else {
+      cell = { type: "text", value: text };
+    }
+    try {
+      const content = await invoke<string>("open_note", { path: row.path });
+      await invoke("save_note", {
+        path: row.path,
+        content: upsertFrontmatterProperty(content, column.id, cell),
+      });
+      setEditing(null);
+      await refresh();
+    } catch {
+      setEditing(null);
+    }
+  };
+
+  const startEdit = (row: BaseRow, column: BaseResult["columns"][number]) => {
+    setEditing({
+      row,
+      column,
+      value: formatCell(row.cells[column.id]),
+    });
+  };
+
+  const onRowClick = (row: BaseRow) => {
+    const column = columns.find((entry) => isEditableColumn(entry));
+    if (column && isNotePath(row.path)) {
+      startEdit(row, column);
+      return;
+    }
+    void invoke("open_note", { path: row.path });
+  };
+
   const viewType = result?.viewType ?? "table";
   const viewData = result?.viewData ?? {};
   const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
@@ -122,6 +181,7 @@ export function BasesView({ tab }: ViewProps) {
         scrollRef={scrollRef}
         columns={columns}
         gridTemplateColumns={gridTemplateColumns}
+        onRowClick={onRowClick}
       />
     );
 
@@ -205,6 +265,14 @@ export function BasesView({ tab }: ViewProps) {
       ) : (
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
       )}
+      {editing && (
+        <CellEditor
+          value={editing.value}
+          label={editing.column.name}
+          onCommit={commitEdit}
+          onCancel={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
@@ -215,6 +283,7 @@ function TableBody({
   scrollRef,
   columns,
   gridTemplateColumns,
+  onRowClick,
 }: {
   items: DisplayItem[];
   virtualizer: Pick<
@@ -224,6 +293,7 @@ function TableBody({
   scrollRef: RefObject<HTMLDivElement | null>;
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
+  onRowClick: (row: BaseRow) => void;
 }) {
   if (columns.length === 0) {
     return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No columns to display.</div>;
@@ -268,7 +338,7 @@ function TableBody({
               variant="ghost"
               className="absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
               style={{ ...style, gridTemplateColumns }}
-              onClick={() => void invoke("open_note", { path: item.row.path })}
+              onClick={() => onRowClick(item.row)}
             >
               {columns.map((column) => (
                 <div key={column.id} className="truncate px-3 py-1">
