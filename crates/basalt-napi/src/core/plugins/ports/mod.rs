@@ -43,6 +43,8 @@ pub struct PluginPorts {
     pub app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub vault_path: PathBuf,
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
+    /// Recovery timeline store, so plugin writes take versions like app writes.
+    pub workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub plugins: super::HostSlot,
     /// In-flight `ui::prompt` requests (shared with the webview reply command).
     pub prompt_bridge: Arc<super::PromptBridge>,
@@ -80,6 +82,10 @@ impl PluginPorts {
             app_handle: state.app_handle.clone(),
             vault_path,
             vault_db,
+            workspace_db: state
+                .session()
+                .map(|session| Arc::clone(&session.workspace_db))
+                .unwrap_or_else(|_| Arc::new(RwLock::new(None))),
             plugins: state.plugins.clone(),
             prompt_bridge: state.plugin_prompts.clone(),
         }

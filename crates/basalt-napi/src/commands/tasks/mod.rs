@@ -421,5 +421,18 @@ fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &WriteState) -> 
         st.sync_note_to_db(path, abs, &meta);
     }
 
+    // 6. Take a recovery version, like the canonical note writer does.
+    if let Some(db) = st.workspace_db.read().clone() {
+        if let Err(error) = db.capture_version(
+            path,
+            content,
+            crate::commands::recovery::REASON_EDITED,
+            crate::commands::recovery::now_ms(),
+            false,
+        ) {
+            eprintln!("[recovery] failed to capture {path}: {error}");
+        }
+    }
+
     Ok(())
 }

@@ -25,10 +25,13 @@ impl WorkspaceDb {
             Skip,
             Record(u64),
         }
-        let txn = self
+        let mut txn = self
             .db
             .begin_write()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        // Autosave pays this commit; fsync per save would double the note's
+        // own sync_data. Eventual still reaches disk before a process restart.
+        txn.set_durability(redb::Durability::Eventual);
         let outcome = {
             let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;
             let mut index = txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?;
@@ -108,10 +111,11 @@ impl WorkspaceDb {
             return Ok(());
         }
         let now = crate::commands::recovery::now_ms();
-        let txn = self
+        let mut txn = self
             .db
             .begin_write()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        txn.set_durability(redb::Durability::Eventual);
         {
             let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;
             let mut index = txn.open_table(FILE_RECOVERY_INDEX).map_err(storage_error)?;
@@ -187,44 +191,6 @@ impl WorkspaceDb {
         Ok(list)
     }
 
-    /// The newest version for one note: one index read, no payload scan.
-    pub fn latest_recovery_version(
-        &self,
-        path: &str,
-    ) -> Result<Option<RecoveryVersion>, WorkspaceDbError> {
-        let read_txn = self
-            .db
-            .begin_read()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let index = read_txn
-            .open_table(FILE_RECOVERY_INDEX)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let latest = index
-            .get(path)
-            .map_err(storage_error)?
-            .map(|value| decode_index(value.value()))
-            .transpose()?
-            .map(|index| index.latest_ts)
-            .unwrap_or(0);
-        if latest == 0 {
-            return Ok(None);
-        }
-        let rows = read_txn
-            .open_table(FILE_RECOVERY_TABLE)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let value = rows
-            .get(version_key(path, latest).as_str())
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
-            .ok_or_else(|| {
-                WorkspaceDbError::Storage("recovery index points at a missing row".to_string())
-            })?;
-        let header = decode_row_header(value.value())?;
-        Ok(Some(version_from_key_and_header(
-            &version_key(path, latest),
-            &header,
-        )))
-    }
-
     pub fn get_recovery_version(
         &self,
         path: &str,
@@ -294,10 +260,11 @@ impl WorkspaceDb {
         let cutoff = crate::commands::recovery::now_ms()
             .saturating_sub(max_age_secs.saturating_mul(1000));
         let upper = ts_index_key(cutoff.saturating_add(1), "");
-        let txn = self
+        let mut txn = self
             .db
             .begin_write()
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        txn.set_durability(redb::Durability::Eventual);
         let mut count = 0;
         {
             let mut rows = txn.open_table(FILE_RECOVERY_TABLE).map_err(storage_error)?;

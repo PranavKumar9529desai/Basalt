@@ -175,6 +175,46 @@ fn versions_expire_at_the_retention_cutoff() {
 }
 
 #[test]
+fn purge_keeps_partial_history_and_rebuilds_the_index() {
+    let (_dir, db) = open();
+    let now = crate::commands::recovery::now_ms();
+    let old = now - 10 * 60 * 1000;
+    let mid = now - 5 * 60 * 1000;
+    db.capture_version("a.md", "old body", REASON_EDITED, old, true)
+        .unwrap();
+    db.capture_version("a.md", "mid body!!", REASON_EDITED, mid, true)
+        .unwrap();
+    db.capture_version("a.md", "latest body~~~", REASON_EDITED, now, true)
+        .unwrap();
+
+    // Cutoff at now - 7 min: only the oldest row expires.
+    assert_eq!(db.purge_expired_versions(7 * 60).unwrap(), 1);
+
+    let versions = db.list_recovery_versions("a.md").unwrap();
+    assert_eq!(versions.len(), 2);
+    assert_eq!(versions[0].timestamp, now);
+    // The rebuilt index still anchors the throttle: an in-window save queues.
+    assert_eq!(
+        db.capture_version("a.md", "draft", REASON_EDITED, now + 1_000, false)
+            .unwrap(),
+        None
+    );
+    // ...and still carries the latest size, so identical content is deduped
+    // once the window has passed instead of recording a duplicate row.
+    let later = now + RECOVERY_INTERVAL_MS + 1_000;
+    assert_eq!(
+        db.capture_version("a.md", "latest body~~~", REASON_EDITED, later, false)
+            .unwrap(),
+        None
+    );
+    assert_eq!(db.list_recovery_versions("a.md").unwrap().len(), 2);
+    assert!(db
+        .capture_version("a.md", "brand new", REASON_EDITED, later, false)
+        .unwrap()
+        .is_some());
+}
+
+#[test]
 fn purge_only_removes_expired_rows() {
     let (_dir, db) = open();
     capture(&db, "a.md", "old", T0).unwrap();

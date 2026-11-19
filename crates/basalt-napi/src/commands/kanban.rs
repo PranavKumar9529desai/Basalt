@@ -83,6 +83,16 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
     if let Some(m) = meta {
         state.sync_note_to_db(&relative_path, &abs, &m);
     }
+    if let Some(error) = crate::commands::recovery::capture_recovery_version(
+        &state,
+        &relative_path,
+        &content,
+        crate::commands::recovery::REASON_EDITED,
+    )
+    .err()
+    {
+        eprintln!("[recovery] failed to capture {relative_path}: {error}");
+    }
     Ok(())
 }
 
@@ -123,6 +133,16 @@ pub fn create_untitled_kanban(
     let session = state.session()?;
     session.vault.write().add_note(&relative_path, &content);
     index_upsert(&state, &relative_path, &content);
+    if let Some(error) = crate::commands::recovery::capture_recovery_version(
+        &state,
+        &relative_path,
+        &content,
+        crate::commands::recovery::REASON_EDITED,
+    )
+    .err()
+    {
+        eprintln!("[recovery] failed to capture {relative_path}: {error}");
+    }
 
     Ok(CreateKanbanResult {
         path: relative_path,

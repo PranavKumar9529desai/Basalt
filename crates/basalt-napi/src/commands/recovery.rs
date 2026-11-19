@@ -1,19 +1,16 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
-use similar::{ChangeTag, TextDiff};
-
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::resolve_vault_path;
+use diff::{build_diff, RecoveryDiff};
 
-/// Minimum gap between two versions of the same note.
-pub const RECOVERY_INTERVAL_MS: u64 = 5 * 60 * 1000;
+mod diff;
+
+pub use crate::core::workspace::{RECOVERY_DIFF_LIMIT, RECOVERY_INTERVAL_MS};
 /// How long versions are kept before the purge reclaims them.
 pub const RECOVERY_KEEP_SECS: u64 = 7 * 24 * 60 * 60;
-/// Diff rows returned to the renderer; longer diffs are cut, not streamed.
-const DIFF_LINE_LIMIT: usize = 4_000;
 
 pub const REASON_EDITED: &str = crate::core::workspace::REASON_EDITED;
 pub const REASON_RESTORED: &str = crate::core::workspace::REASON_RESTORED;
@@ -118,8 +115,16 @@ pub fn restore_recovery_version(
     // Restoring the content the note already holds would bump mtime and reload
     // the editor for nothing; the timeline row would be deduped anyway.
     let abs = resolve_vault_path(&path, state)?;
-    if std::fs::read_to_string(&abs).is_ok_and(|current| current == content) {
+    let current = std::fs::read_to_string(&abs).ok();
+    if current.as_deref() == Some(content.as_str()) {
         return Ok(());
+    }
+    // An edit saved inside the throttle window exists only on disk (its mark
+    // is pending, no row). Overwriting it would destroy the only copy, so it
+    // becomes a version first; a failed capture aborts the restore untouched.
+    if let Some(current) = current.as_deref() {
+        db.capture_version(&path, current, REASON_EDITED, now_ms(), true)
+            .map_err(|error| AppError::Other(error.to_string()))?;
     }
     super::files::write_recovery_version(&path, &content, state)?;
     // The write is the restore. A failed history row costs one timeline entry
@@ -129,144 +134,6 @@ pub fn restore_recovery_version(
         eprintln!("[recovery] failed to record restore of {path}: {error}");
     }
     Ok(())
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct RecoveryDiff {
-    pub lines: Vec<DiffLine>,
-    pub truncated: bool,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct DiffLine {
-    /// `equal` | `insert` | `delete`.
-    pub kind: &'static str,
-    pub old_line: Option<u32>,
-    pub new_line: Option<u32>,
-    pub text: String,
-    /// Word-level runs for a delete/insert pair, absent elsewhere.
-    pub segments: Option<Vec<DiffSegment>>,
-}
-
-#[derive(Debug, PartialEq, Serialize)]
-pub struct DiffSegment {
-    /// `equal` | `insert` | `delete`.
-    pub kind: &'static str,
-    pub text: String,
-}
-
-fn line_text(value: &str) -> String {
-    value.trim_end_matches('\n').trim_end_matches('\r').to_string()
-}
-
-fn word_segments(
-    deleted: &str,
-    inserted: &str,
-) -> (Vec<DiffSegment>, Vec<DiffSegment>) {
-    let diff = TextDiff::from_words(deleted, inserted);
-    let mut old_segments = Vec::new();
-    let mut new_segments = Vec::new();
-    for change in diff.iter_all_changes() {
-        let text = change.value().to_string();
-        if text.is_empty() {
-            continue;
-        }
-        match change.tag() {
-            ChangeTag::Equal => {
-                old_segments.push(DiffSegment {
-                    kind: "equal",
-                    text: text.clone(),
-                });
-                new_segments.push(DiffSegment {
-                    kind: "equal",
-                    text,
-                });
-            }
-            ChangeTag::Delete => old_segments.push(DiffSegment {
-                kind: "delete",
-                text,
-            }),
-            ChangeTag::Insert => new_segments.push(DiffSegment {
-                kind: "insert",
-                text,
-            }),
-        }
-    }
-    (old_segments, new_segments)
-}
-
-/// Above this size a line diff can take longer than a click should wait; the
-/// renderer gets an empty (truncated) result instead of a frozen dialog.
-const DIFF_INPUT_LIMIT: usize = 256 * 1024;
-
-fn build_diff(older: &str, newer: &str) -> RecoveryDiff {
-    if older.len() > DIFF_INPUT_LIMIT || newer.len() > DIFF_INPUT_LIMIT {
-        return RecoveryDiff {
-            lines: Vec::new(),
-            truncated: true,
-        };
-    }
-    let diff = TextDiff::from_lines(older, newer);
-    let changes: Vec<_> = diff.iter_all_changes().collect();
-    let mut lines = Vec::new();
-    let mut index = 0;
-    while index < changes.len() {
-        let change = changes[index];
-        let old_line = change.old_index().map(|line| line as u32 + 1);
-        let new_line = change.new_index().map(|line| line as u32 + 1);
-        match change.tag() {
-            ChangeTag::Equal => lines.push(DiffLine {
-                kind: "equal",
-                old_line,
-                new_line,
-                text: line_text(change.value()),
-                segments: None,
-            }),
-            ChangeTag::Delete => {
-                let paired = changes
-                    .get(index + 1)
-                    .filter(|next| next.tag() == ChangeTag::Insert);
-                if let Some(insert) = paired {
-                    let (old_segments, new_segments) =
-                        word_segments(change.value(), insert.value());
-                    lines.push(DiffLine {
-                        kind: "delete",
-                        old_line,
-                        new_line: None,
-                        text: line_text(change.value()),
-                        segments: Some(old_segments),
-                    });
-                    lines.push(DiffLine {
-                        kind: "insert",
-                        old_line: None,
-                        new_line: insert.new_index().map(|line| line as u32 + 1),
-                        text: line_text(insert.value()),
-                        segments: Some(new_segments),
-                    });
-                    index += 2;
-                    continue;
-                }
-                lines.push(DiffLine {
-                    kind: "delete",
-                    old_line,
-                    new_line: None,
-                    text: line_text(change.value()),
-                    segments: None,
-                });
-            }
-            ChangeTag::Insert => lines.push(DiffLine {
-                kind: "insert",
-                old_line: None,
-                new_line,
-                text: line_text(change.value()),
-                segments: None,
-            }),
-        }
-        index += 1;
-    }
-    let truncated = lines.len() > DIFF_LINE_LIMIT;
-    lines.truncate(DIFF_LINE_LIMIT);
-    RecoveryDiff { lines, truncated }
 }
 
 /// Unified diff between two stored versions of one note.
@@ -349,8 +216,35 @@ mod tests {
         assert_eq!(versions[0].reason, REASON_RESTORED);
         assert_eq!(versions[0].size_bytes, "restored from history\n".len());
         // The restore is appended even though its content matches an older
-        // version: it differs from the note's current latest.
-        assert_eq!(versions.len(), 3);
+        // version: it differs from the note's current latest. The fixture's
+        // on-disk note is captured first, so the overwritten content survives.
+        assert_eq!(versions.len(), 4);
+    }
+
+    #[test]
+    fn restore_keeps_an_edit_that_was_still_inside_the_window() {
+        let (root, state) = state_with_db();
+        let db = state.current_workspace_db().unwrap();
+        let old = now_ms().saturating_sub(RECOVERY_INTERVAL_MS + 1_000);
+        let version = db
+            .capture_version("a.md", "first\n", REASON_EDITED, old, false)
+            .unwrap()
+            .unwrap();
+        // The user's latest save only queued a pending mark; no row exists.
+        std::fs::write(root.join("a.md"), "unversioned draft\n").unwrap();
+
+        restore_recovery_version("a.md".to_string(), version, &state).unwrap();
+
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            "first\n"
+        );
+        let versions = db.list_recovery_versions("a.md").unwrap();
+        assert!(versions.iter().any(|entry| db
+            .get_recovery_version("a.md", entry.timestamp)
+            .unwrap()
+            .as_deref()
+            == Some("unversioned draft\n")));
     }
 
     #[test]

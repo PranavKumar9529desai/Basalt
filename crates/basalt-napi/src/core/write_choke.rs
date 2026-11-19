@@ -26,6 +26,8 @@ pub(crate) struct WriteState {
     pub(crate) search: Arc<RwLock<Option<SearchState>>>,
     pub(crate) self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub(crate) vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
+    /// Recovery store, so off-main-thread writers capture versions too.
+    pub(crate) workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
     pub(crate) app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub(crate) vault_path: PathBuf,
@@ -41,6 +43,7 @@ impl WriteState {
             search: Arc::clone(&session.search),
             self_writes: Arc::clone(&session.self_writes),
             vault_db: Arc::clone(&session.vault_db),
+            workspace_db: Arc::clone(&session.workspace_db),
             app_handle,
             body_cache: session.body_cache.clone(),
             vault_path: session.path.clone(),

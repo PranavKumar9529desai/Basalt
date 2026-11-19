@@ -150,9 +150,16 @@ fn write_note_resolved(
         state.sync_note_to_db(&relative_path, &abs, &meta);
     }
     if let Some(reason) = recovery_reason {
-        crate::commands::recovery::capture_recovery_version(state, &relative_path, written.as_ref(), reason)
-            .err()
-            .map(|error| eprintln!("[recovery] failed to capture {relative_path}: {error}"));
+        if let Some(error) = crate::commands::recovery::capture_recovery_version(
+            state,
+            &relative_path,
+            written.as_ref(),
+            reason,
+        )
+        .err()
+        {
+            eprintln!("[recovery] failed to capture {relative_path}: {error}");
+        }
     }
     session.cache_note(relative_path, written.as_ref());
 

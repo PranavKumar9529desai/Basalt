@@ -33,6 +33,32 @@ impl AppVaultPort {
     }
 }
 
+/// Take a recovery version for a plugin write, like an app save does.
+fn capture_version(ports: &PluginPorts, path: &str, content: &str) {
+    let Some(db) = ports.workspace_db.read().clone() else {
+        return;
+    };
+    if let Err(error) = db.capture_version(
+        path,
+        content,
+        crate::commands::recovery::REASON_EDITED,
+        crate::commands::recovery::now_ms(),
+        false,
+    ) {
+        eprintln!("[recovery] failed to capture {path}: {error}");
+    }
+}
+
+/// Keep the removed note's content so a plugin delete is recoverable.
+fn record_deleted(ports: &PluginPorts, path: &str, content: &str) {
+    let Some(db) = ports.workspace_db.read().clone() else {
+        return;
+    };
+    if let Err(error) = db.record_deleted_files(&[(path.to_string(), content.to_string())]) {
+        eprintln!("[recovery] failed to record delete of {path}: {error}");
+    }
+}
+
 impl VaultPort for AppVaultPort {
     fn read_note(&self, path: &str) -> std::result::Result<String, String> {
         std::fs::read_to_string(self.abs(path)).map_err(|e| format!("failed to read note: {e}"))
@@ -70,10 +96,14 @@ impl VaultPort for AppVaultPort {
 
     fn delete_note(&self, path: &str) -> std::result::Result<(), String> {
         let abs = self.abs(path);
+        let content = std::fs::read_to_string(&abs).ok();
         register_self_write(&self.ports.self_writes, &abs);
         std::fs::remove_file(&abs).map_err(|e| format!("failed to delete note: {e}"))?;
         self.ports.vault.write().remove_note(path);
         index_remove(&self.ports.search, path);
+        if let Some(content) = content {
+            record_deleted(&self.ports, path, &content);
+        }
         Ok(())
     }
 
@@ -118,6 +148,7 @@ fn write_note_inner(
     if let Some(m) = meta {
         ports.sync_note_to_db(path, &abs, &m);
     }
+    capture_version(ports, path, content);
     Ok(())
 }
 
@@ -139,6 +170,7 @@ mod tests {
             app_handle: Arc::new(RwLock::new(None)),
             vault_path: root.to_path_buf(),
             vault_db: Arc::new(RwLock::new(None)),
+            workspace_db: Arc::new(RwLock::new(None)),
             plugins: Arc::new(Mutex::new(None)),
             prompt_bridge: Arc::new(PromptBridge::default()),
         })

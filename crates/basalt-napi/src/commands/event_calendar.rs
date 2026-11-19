@@ -104,6 +104,16 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
     if let Some(m) = meta {
         state.sync_note_to_db(&relative_path, &abs, &m);
     }
+    if let Some(error) = crate::commands::recovery::capture_recovery_version(
+        state,
+        &relative_path,
+        &content,
+        crate::commands::recovery::REASON_EDITED,
+    )
+    .err()
+    {
+        eprintln!("[recovery] failed to capture {relative_path}: {error}");
+    }
     Ok(())
 }
 
