@@ -1,5 +1,5 @@
-import { useMemo, useRef } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useMemo, useRef, useState, type RefObject } from "react";
+import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { invoke } from "@workspace/platform";
 import {
   IconChevronDown,
@@ -11,27 +11,75 @@ import { Button } from "@workspace/ui/components/ui/button";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { useBaseTable } from "../hooks/useBaseTable";
-import type { BaseGroup, BaseRow } from "../types";
+import type { BaseGroup, BaseRow, BaseResult } from "../types";
 
 const ROW_HEIGHT = 28;
+const CARD_MAX_WIDTH = 800;
 
 type DisplayItem =
   | { kind: "header"; group: BaseGroup; key: string }
   | { kind: "row"; row: BaseRow; key: string };
 
+/** Token-AND search over a row's property values, like Obsidian's search. */
+function searchMatches(row: BaseRow, tokens: string[], columns: BaseResult["columns"]): boolean {
+  if (tokens.length === 0) return true;
+  const haystack = columns
+    .map((column) => formatCell(row.cells[column.id]))
+    .join(" ")
+    .toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
+
+function cardImageSrc(row: BaseRow, imageProperty: string | undefined): string | undefined {
+  const cell = imageProperty ? row.cells[imageProperty] : undefined;
+  if (!cell || cell.type !== "link" || !cell.path) return undefined;
+  return `asset://localhost/${cell.path}`;
+}
+
+function CellRows({ row, columns }: { row: BaseRow; columns: BaseResult["columns"] }) {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+      {columns.map((column) => (
+        <span className="inline-flex items-baseline gap-1" key={column.id}>
+          <span className="sat-type-micro text-[var(--sat-text-muted)]">{column.name}:</span>
+          <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">
+            {formatCell(row.cells[column.id])}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function BasesView({ tab }: ViewProps) {
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab);
+  const [search, setSearch] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
-  const items = useMemo<DisplayItem[]>(() => {
-    if (!result) return [];
-    if (result.groups.length === 0) {
-      return result.rows.map((row, index) => ({ kind: "row", row, key: `row-${index}` }));
+
+  const columns = useMemo(() => result?.columns ?? [], [result]);
+  const gridTemplateColumns = columns
+    .map((column) => `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`)
+    .join(" ");
+
+  const tokens = useMemo(
+    () => search.trim().toLowerCase().split(/\s+/).filter(Boolean),
+    [search],
+  );
+  const visibleRows = useMemo(
+    () => (result ? result.rows.filter((row) => searchMatches(row, tokens, columns)) : []),
+    [result, tokens, columns],
+  );
+
+  const tableItems = useMemo<DisplayItem[]>(() => {
+    const groups = result?.groups ?? [];
+    if (visibleRows.length === 0 || groups.length === 0) {
+      return visibleRows.map((row, index) => ({ kind: "row", row, key: `row-${index}` }));
     }
-    const byId = new Map(result.groups.map((group) => [group.id, group]));
+    const byId = new Map(groups.map((group) => [group.id, group]));
     const flat: DisplayItem[] = [];
     let lastGroup: string | null | undefined;
     let seenGroup = false;
-    result.rows.forEach((row, index) => {
+    visibleRows.forEach((row, index) => {
       if (!seenGroup || row.group !== lastGroup) {
         const group = byId.get(row.group ?? "");
         if (group) flat.push({ kind: "header", group, key: `group-${group.id}` });
@@ -41,18 +89,41 @@ export function BasesView({ tab }: ViewProps) {
       flat.push({ kind: "row", row, key: `row-${index}` });
     });
     return flat;
-  }, [result]);
+  }, [visibleRows, result]);
+
   const virtualizer = useVirtualizer({
-    count: items.length,
+    count: tableItems.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
   });
 
-  const columns = result?.columns ?? [];
-  const gridTemplateColumns = columns
-    .map((column) => `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`)
-    .join(" ");
+  const viewType = result?.viewType ?? "table";
+  const viewData = result?.viewData ?? {};
+  const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
+
+  const body =
+    viewType === "cards" ? (
+      <CardsBody
+        rows={visibleRows}
+        columns={columns}
+        cardSize={typeof viewData.cardSize === "number" ? viewData.cardSize : undefined}
+        imageProperty={imageProperty}
+        imageAspectRatio={typeof viewData.imageAspectRatio === "number" ? viewData.imageAspectRatio : 1}
+      />
+    ) : viewType === "list" ? (
+      <ListBody rows={visibleRows} columns={columns} />
+    ) : viewType === "kanban" ? (
+      <KanbanBody result={result} visibleRows={visibleRows} columns={columns} />
+    ) : (
+      <TableBody
+        items={tableItems}
+        virtualizer={virtualizer}
+        scrollRef={scrollRef}
+        columns={columns}
+        gridTemplateColumns={gridTemplateColumns}
+      />
+    );
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]">
@@ -68,8 +139,10 @@ export function BasesView({ tab }: ViewProps) {
             size="xs"
             aria-label="Switch view"
             onClick={() => {
-              const current = result.views.indexOf(view ?? result.views[0]);
-              setView(result.views[(current + 1) % result.views.length]);
+              const views = result?.views ?? [];
+              if (views.length === 0) return;
+              const current = views.indexOf(view ?? views[0]);
+              setView(views[(current + 1) % views.length]);
             }}
           >
             <IconChevronDown size={13} />
@@ -81,6 +154,12 @@ export function BasesView({ tab }: ViewProps) {
             {result.truncated ? " (limited)" : ""}
           </span>
         )}
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search this view…"
+          className="h-6 min-w-32 rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)] focus:outline-none"
+        />
         <div className="ml-auto flex items-center gap-1">
           <Button
             type="button"
@@ -124,78 +203,222 @@ export function BasesView({ tab }: ViewProps) {
       {loading && !result ? (
         <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">Loading base…</div>
       ) : (
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
-          <div
-            className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-label text-[var(--sat-text-muted)]"
-            style={{ gridTemplateColumns }}
-          >
-            {columns.map((column) => (
-              <div key={column.id} className="truncate px-3 py-1.5">
-                {column.name}
-              </div>
-            ))}
+        <div className="min-h-0 flex-1 overflow-auto">{body}</div>
+      )}
+    </div>
+  );
+}
+
+function TableBody({
+  items,
+  virtualizer,
+  scrollRef,
+  columns,
+  gridTemplateColumns,
+}: {
+  items: DisplayItem[];
+  virtualizer: Pick<
+    Virtualizer<HTMLDivElement, Element>,
+    "getVirtualItems" | "getTotalSize"
+  >;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  columns: BaseResult["columns"];
+  gridTemplateColumns: string;
+}) {
+  if (columns.length === 0) {
+    return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No columns to display.</div>;
+  }
+  return (
+    <div ref={scrollRef} className="h-full">
+      <div
+        className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-label text-[var(--sat-text-muted)]"
+        style={{ gridTemplateColumns }}
+      >
+        {columns.map((column) => (
+          <div key={column.id} className="truncate px-3 py-1.5">
+            {column.name}
           </div>
-          {columns.length === 0 ? (
-            <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">
-              No columns to display.
-            </div>
-          ) : (
-            <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
-              {virtualizer.getVirtualItems().map((virtualRow) => {
-                const item = items[virtualRow.index];
-                if (!item) return null;
-                const style = {
-                  height: virtualRow.size,
-                  transform: `translateY(${virtualRow.start}px)`,
-                };
-                if (item.kind === "header") {
-                  return (
-                    <div
-                      key={item.key}
-                      data-base-group={item.group.id}
-                      className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
-                      style={style}
-                    >
-                      <span className="truncate">{item.group.label || "(Empty)"}</span>
-                      <span className="tabular-nums text-[var(--sat-text-faint)]">
-                        {item.group.count}
-                      </span>
-                    </div>
-                  );
-                }
-                return (
-                  <Button
-                    key={item.key}
-                    type="button"
-                    variant="ghost"
-                    className="absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
-                    style={{ ...style, gridTemplateColumns }}
-                    onClick={() => void invoke("open_note", { path: item.row.path })}
-                  >
-                    {columns.map((column) => (
-                      <div key={column.id} className="truncate px-3 py-1">
-                        {formatCell(item.row.cells[column.id])}
-                      </div>
-                    ))}
-                  </Button>
-                );
-              })}
-            </div>
-          )}
-          {result && Object.keys(result.summaries).length > 0 && (
-            <div
-              className="sticky bottom-0 grid border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-compact text-[var(--sat-text-primary)]"
-              style={{ gridTemplateColumns }}
+        ))}
+      </div>
+      <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const item = items[virtualRow.index];
+          if (!item) return null;
+          const style = {
+            height: virtualRow.size,
+            transform: `translateY(${virtualRow.start}px)`,
+          };
+          if (item.kind === "header") {
+            return (
+              <div
+                key={item.key}
+                data-base-group={item.group.id}
+                className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
+                style={style}
+              >
+                <span className="truncate">{item.group.label || "(Empty)"}</span>
+                <span className="tabular-nums text-[var(--sat-text-faint)]">{item.group.count}</span>
+              </div>
+            );
+          }
+          return (
+            <Button
+              key={item.key}
+              type="button"
+              variant="ghost"
+              className="absolute left-0 top-0 grid h-auto w-full justify-start rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+              style={{ ...style, gridTemplateColumns }}
+              onClick={() => void invoke("open_note", { path: item.row.path })}
             >
               {columns.map((column) => (
-                <div key={column.id} className="truncate px-3 py-1 tabular-nums">
-                  {formatCell(result.summaries[column.id])}
+                <div key={column.id} className="truncate px-3 py-1">
+                  {formatCell(item.row.cells[column.id])}
                 </div>
               ))}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function CardsBody({
+  rows,
+  columns,
+  cardSize,
+  imageProperty,
+  imageAspectRatio,
+}: {
+  rows: BaseRow[];
+  columns: BaseResult["columns"];
+  cardSize?: number;
+  imageProperty?: string;
+  imageAspectRatio: number;
+}) {
+  const width = Math.min(Math.max(cardSize ?? 260, 100), CARD_MAX_WIDTH);
+  if (rows.length === 0) {
+    return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No results.</div>;
+  }
+  return (
+    <div
+      className="grid auto-rows-max gap-3 p-3"
+      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${width}px, 1fr))` }}
+    >
+      {rows.map((row) => {
+        const image = cardImageSrc(row, imageProperty);
+        return (
+          <Button
+            key={row.path}
+            type="button"
+            variant="ghost"
+            className="flex h-full flex-col justify-stretch gap-1.5 rounded-lg border border-[var(--sat-layout-border)] p-0"
+            onClick={() => void invoke("open_note", { path: row.path })}
+          >
+            {image && imageAspectRatio > 0 ? (
+              <div
+                className="h-36 w-full shrink-0 overflow-hidden rounded-t-lg"
+                style={{ aspectRatio: String(imageAspectRatio) }}
+              >
+                <img src={image} alt="" className="h-full w-full object-cover" />
+              </div>
+            ) : null}
+            <CellRows row={row} columns={columns} />
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+function ListBody({ rows, columns }: { rows: BaseRow[]; columns: BaseResult["columns"] }) {
+  if (rows.length === 0) {
+    return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No results.</div>;
+  }
+  return (
+    <ul className="divide-y divide-[var(--sat-layout-border)]/60">
+      {rows.map((row) => (
+        <li key={row.path} className="py-1">
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full justify-start p-0"
+            onClick={() => void invoke("open_note", { path: row.path })}
+          >
+            <span className="sat-type-label text-[var(--sat-text-primary)]">
+              {formatCell(row.cells[columns[0]?.id ?? ""])}
+            </span>
+            <span className="flex-1 truncate text-[var(--sat-text-muted)] sat-type-compact">
+              {columns
+                .slice(1)
+                .map((column) => formatCell(row.cells[column.id]))
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function KanbanBody({
+  result,
+  visibleRows,
+  columns,
+}: {
+  result: BaseResult | null;
+  visibleRows: BaseRow[];
+  columns: BaseResult["columns"];
+}) {
+  const byId = useMemo(() => new Map(result?.groups.map((group) => [group.id, group]) ?? []), [result]);
+  const buckets = useMemo(() => {
+    const out = new Map<string, BaseRow[]>();
+    for (const row of visibleRows) {
+      const id = row.group ?? "";
+      const bucket = out.get(id) ?? [];
+      bucket.push(row);
+      out.set(id, bucket);
+    }
+    return out;
+  }, [visibleRows]);
+  const columnNames = useMemo(() => {
+    // Kanban needs a groupBy; fall back to a single unnamed column.
+    const ids = [...buckets.keys()];
+    return ids.map((id) => ({ id, label: byId.get(id)?.label || "(Empty)" }));
+  }, [buckets, byId]);
+
+  return (
+    <div className="flex h-full w-full flex-col gap-3 p-3">
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        {columnNames.map((column) => (
+          <span key={column.id} className="sat-type-label text-[var(--sat-text-primary)]">
+            {column.label} ({buckets.get(column.id)?.length ?? 0})
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-1 gap-3 overflow-x-auto">
+        {columnNames.map((column) => {
+          const rows = buckets.get(column.id) ?? [];
+          return (
+            <div key={column.id} className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2">
+              {rows.map((row) => (
+                <Button
+                  key={row.path}
+                  type="button"
+                  variant="ghost"
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                  onClick={() => void invoke("open_note", { path: row.path })}
+                >
+                  <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">
+                    {formatCell(row.cells[columns[0]?.id ?? ""])}
+                  </span>
+                </Button>
+              ))}
             </div>
-          )}
-        </div>
-      )}
+          );
+        })}
+      </div>
     </div>
   );
 }

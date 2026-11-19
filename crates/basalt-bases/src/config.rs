@@ -77,6 +77,10 @@ pub struct BaseViewConfig {
     pub group_order: Option<Vec<Value>>,
     /// Property id → summary name.
     pub summaries: BTreeMap<String, String>,
+    /// Raw view data-bag: the app's per-view layout options (`cardSize`,
+    /// `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`, …)
+    /// plus any unrecognized keys. Values are preserved verbatim.
+    pub data: Mapping,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,10 +272,6 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
         out.insert(key("properties"), Value::Mapping(properties));
     }
 
-    let raw_views = get(&config.raw, "views")
-        .and_then(Value::as_sequence)
-        .cloned()
-        .unwrap_or_default();
     let mut views = Vec::with_capacity(config.views().len());
     for (index, view) in config.views().iter().enumerate() {
         let mut entry = Mapping::new();
@@ -312,13 +312,8 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
             entry.insert(key("summaries"), string_map_into(&view.summaries, true));
         }
         // Per-view `data`-bag options and any unknown keys survive verbatim.
-        if let Some(raw_view) = raw_views.get(index).and_then(Value::as_mapping) {
-            for (name, value) in raw_view {
-                let Some(name) = name.as_str() else { continue };
-                if !VIEW_KEYS.contains(&name) {
-                    entry.insert(key(name), value.clone());
-                }
-            }
+        for (name, value) in &view.data {
+            entry.insert(key(name.as_str().unwrap_or_default()), value.clone());
         }
         views.push(Value::Mapping(entry));
     }
@@ -386,6 +381,7 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
     let group_by = parse_group_by(mapping, index)?;
     let group_order = parse_group_order(mapping, index)?;
     let summaries = parse_string_map(mapping, "summaries")?;
+    let data = data_bag(mapping);
 
     Ok(BaseViewConfig {
         name,
@@ -397,7 +393,24 @@ fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigE
         group_by,
         group_order,
         summaries,
+        data,
     })
+}
+
+/// The view's data-bag: every key the typed config does not consume, kept
+/// verbatim so serialization round-trips unknown view options.
+fn data_bag(mapping: &Mapping) -> Mapping {
+    let mut out = Mapping::new();
+    for (key, value) in mapping {
+        let Some(key) = key.as_str() else {
+            continue;
+        };
+        if VIEW_KEYS.contains(&key) {
+            continue;
+        }
+        out.insert(Value::String(key.to_string()), value.clone());
+    }
+    out
 }
 
 fn required_string(mapping: &Mapping, key: &str, index: usize) -> Result<String, BaseConfigError> {

@@ -48,6 +48,10 @@ export interface BaseRowError {
 /** One page of a Rust-computed Base result. */
 export interface BaseResult {
   view: string;
+  /** `table` | `cards` | `list` | `kanban`. */
+  viewType: string;
+  /** The selected view's data-bag: card size, image/aspect, `columnSize`, … */
+  viewData: Record<string, unknown>;
   /** All views in document order; the first is the default. */
   views: string[];
   columns: BaseColumn[];

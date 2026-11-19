@@ -62,6 +62,10 @@ pub struct BaseRowError {
 #[serde(rename_all = "camelCase")]
 pub struct BaseResult {
     pub view: String,
+    /// The selected view's type (`table` | `cards` | `list` | `kanban`).
+    pub view_type: String,
+    /// The selected view's data-bag (card/row/image options).
+    pub view_data: std::collections::BTreeMap<String, basalt_tables::Value>,
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
@@ -98,11 +102,14 @@ pub fn run_base(
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
-    if !view.view_type.eq_ignore_ascii_case("table") {
-        return Err(BaseError::UnsupportedViewType(
-            view.name.clone(),
-            view.view_type.clone(),
-        ));
+    let view_type = view.view_type.clone();
+    // The same row pipeline powers every view; the renderer dispatches on this
+    // type. Obsidian's table view is the default of the supported set.
+    if !matches!(
+        view_type.to_ascii_lowercase().as_str(),
+        "table" | "cards" | "list" | "kanban"
+    ) {
+        return Err(BaseError::UnsupportedViewType(view.name.clone(), view_type));
     }
 
     let page_size = if page_size == 0 {
@@ -277,8 +284,15 @@ pub fn run_base(
     }
 
     let shown = rows.len();
+    let view_data: std::collections::BTreeMap<String, basalt_tables::Value> = view
+        .data
+        .iter()
+        .filter_map(|(key, value)| key.as_str().map(|name| (name.to_string(), value.clone())))
+        .collect();
     Ok(BaseResult {
         view: view.name.clone(),
+        view_type,
+        view_data,
         views: config.views().iter().map(|entry| entry.name.clone()).collect(),
         columns,
         rows,
