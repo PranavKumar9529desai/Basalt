@@ -1,53 +1,45 @@
 import { useCallback, useState } from "react";
 import { invoke } from "@workspace/platform";
-import { useRecoveryFileList } from "./useRecoveryFileList";
+import { useRecoveryFiles } from "./useRecoveryFiles";
 import { useRecoveryPreview } from "./useRecoveryPreview";
 import { useRecoveryTimeline } from "./useRecoveryTimeline";
 import { errorMessage } from "../lib/recovery";
 
 /**
- * File recovery dialog state: the file list, the selected note's timeline,
- * and the selected version's content. Restore messages live here because they
- * describe the dialog, not any single pane.
+ * File recovery dialog state: the vault file search, the selected note's
+ * timeline, and the selected version's content.
  */
 export function useFileRecovery(open: boolean, initialPath?: string | null) {
-  const list = useRecoveryFileList(open, initialPath);
-  const timeline = useRecoveryTimeline(open, list.selectedPath);
+  const files = useRecoveryFiles(open, initialPath);
+  const timeline = useRecoveryTimeline(open, files.selectedPath);
   const previewState = useRecoveryPreview(
     open,
-    list.selectedPath,
+    files.selectedPath,
     timeline.selectedTimestamp,
     timeline.previousVersion,
   );
 
-  const { selectedPath, setSelectedPath: selectPath } = list;
-  const {
-    selectedTimestamp,
-    selectVersion: selectTimelineVersion,
-    reload: reloadTimeline,
-  } = timeline;
+  const { selectedPath, selectPath } = files;
+  const { selectedTimestamp, selectVersion: selectTimelineVersion, reload } =
+    timeline;
 
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
 
-  const clearRestoreMessage = useCallback(() => {
-    setRestoreError(null);
-  }, []);
-
   const setSelectedPath = useCallback(
     (path: string) => {
-      clearRestoreMessage();
+      setRestoreError(null);
       selectPath(path);
     },
-    [clearRestoreMessage, selectPath],
+    [selectPath],
   );
 
   const selectVersion = useCallback(
     (timestamp: string) => {
-      clearRestoreMessage();
+      setRestoreError(null);
       selectTimelineVersion(timestamp);
     },
-    [clearRestoreMessage, selectTimelineVersion],
+    [selectTimelineVersion],
   );
 
   const restoreSelected = useCallback(async (): Promise<boolean> => {
@@ -59,7 +51,7 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
         path: selectedPath,
         timestamp: selectedTimestamp,
       });
-      reloadTimeline();
+      reload();
       return true;
     } catch (caught) {
       setRestoreError(errorMessage(caught));
@@ -67,27 +59,23 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     } finally {
       setIsRestoring(false);
     }
-  }, [selectedPath, selectedTimestamp, reloadTimeline]);
+  }, [selectedPath, selectedTimestamp, reload]);
 
   return {
-    files: list.files,
-    filesStatus: list.status,
-    filesError: list.error,
-    filteredFiles: list.filteredFiles,
-    searchQuery: list.searchQuery,
-    setSearchQuery: list.setSearchQuery,
-    selectedPath: list.selectedPath,
+    files: files.files,
+    filesStatus: files.status,
+    filesError: files.error,
+    query: files.query,
+    setQuery: files.setQuery,
+    selectedPath,
     setSelectedPath,
-    retryFiles: list.retry,
+    retryFiles: files.retry,
     versions: timeline.versions,
     versionsStatus: timeline.status,
-    versionsError: timeline.error,
     selectedVersion: timeline.selectedVersion,
-    selectedTimestamp: timeline.selectedTimestamp,
+    selectedTimestamp,
     selectVersion,
     previousVersion: timeline.previousVersion,
-    hasOlderVersion: timeline.previousVersion !== null,
-    retryVersions: timeline.retry,
     preview: previewState.preview,
     reloadPreview: previewState.reloadPreview,
     showDiff: previewState.showDiff,

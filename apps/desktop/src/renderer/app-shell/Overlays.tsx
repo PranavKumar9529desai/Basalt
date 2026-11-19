@@ -315,7 +315,6 @@ export function Overlays({
             onOpenChange={closeFileRecovery}
             initialPath={fileRecoveryPath}
             onRestored={handleRecoveryRestored}
-            vaultName={vaultPath ? basename(vaultPath) : null}
           />
         )}
         {isLightboxOpen && (

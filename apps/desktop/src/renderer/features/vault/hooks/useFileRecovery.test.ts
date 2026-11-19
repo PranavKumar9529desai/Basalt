@@ -35,7 +35,9 @@ const versions = [
 
 function baseHandlers(overrides: Record<string, Handler> = {}): Record<string, Handler> {
   return {
-    list_recovery_files: () => ["notes/a.md"],
+    suggest: () => [
+      { path: "notes/a.md", title: "a", score: 0, indices: [] },
+    ],
     list_recovery_versions: () => versions,
     get_recovery_version: () => "hello world",
     ...overrides,
@@ -58,7 +60,11 @@ describe("useFileRecovery", () => {
     await waitFor(() => expect(result.current.filesStatus).toBe("ready"));
     expect(result.current.files).toEqual(["notes/a.md"]);
     expect(invokeMock).toHaveBeenCalledWith("flush_recovery_snapshots");
-    expect(invokeMock).toHaveBeenCalledWith("list_recovery_files");
+    expect(invokeMock).toHaveBeenCalledWith("suggest", {
+      query: "",
+      mode: "open",
+      limit: 10_000,
+    });
 
     await waitFor(() => expect(result.current.preview.status).toBe("ready"));
     expect(result.current.selectedTimestamp).toBe("300");

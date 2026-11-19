@@ -1,68 +1,52 @@
 import { useCallback, useEffect, useState } from "react";
 import { clipboard } from "@workspace/platform";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
+import { Button } from "@workspace/ui/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
 } from "@workspace/ui/components/ui/dialog";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@workspace/ui/components/ui/tabs";
-import {
-  basename,
-  dirname,
-  formatAbsoluteTimestamp,
-} from "@workspace/ui";
+import { Switch } from "@workspace/ui/components/ui/switch";
+import { IconX } from "@tabler/icons-react";
+import { label } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
 import { FileRecoveryPreview } from "./FileRecoveryPreview";
-import { RecoveryDetailHeader } from "./recovery/RecoveryDetailHeader";
-import { RecoveryFilePane } from "./recovery/RecoveryFilePane";
+import { RecoveryColumn } from "./recovery/RecoveryColumn";
 
 export interface FileRecoveryModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialPath?: string | null;
   onRestored?: (path: string) => void;
-  /** Current vault, so the dialog states which history it is showing. */
-  vaultName?: string | null;
 }
 
 /**
- * File recovery: recovered notes on the left, the selected note's version
- * picker and content (or changes) on the right. Selecting a note selects its
- * newest version.
+ * File recovery: the quick switcher over the vault on the left; picking a file
+ * turns that column into its versions. The reader on the right shows the
+ * selected version, with changes, copy, and restore on one toolbar row.
  */
 export function FileRecoveryModal({
   open,
   onOpenChange,
   initialPath,
   onRestored,
-  vaultName,
 }: FileRecoveryModalProps) {
   const {
-    filteredFiles,
+    files,
     filesStatus,
     filesError,
-    searchQuery,
-    setSearchQuery,
+    query,
+    setQuery,
     selectedPath,
     setSelectedPath,
     retryFiles,
     versions,
     versionsStatus,
-    versionsError,
-    selectedVersion,
     selectedTimestamp,
     selectVersion,
+    selectedVersion,
     previousVersion,
-    hasOlderVersion,
-    retryVersions,
     preview,
     reloadPreview,
     showDiff,
@@ -82,11 +66,14 @@ export function FileRecoveryModal({
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  // A note without an older version has nothing to compare; leave the
-  // Changes tab disabled instead of keeping a blank panel selected.
-  useEffect(() => {
-    if (!hasOlderVersion) setShowDiff(false);
-  }, [hasOlderVersion, setShowDiff]);
+  const hasOlderVersion = previousVersion !== null;
+  const handleShowChanges = useCallback(
+    (value: boolean) => {
+      if (value && !hasOlderVersion) return;
+      setShowDiff(value);
+    },
+    [hasOlderVersion, setShowDiff],
+  );
 
   const handleCopy = useCallback(async () => {
     if (preview.status !== "ready") return;
@@ -98,135 +85,107 @@ export function FileRecoveryModal({
     }
   }, [preview]);
 
-  const selectedName = selectedPath ? basename(selectedPath) : null;
-  const selectedDir = selectedPath ? dirname(selectedPath) : "";
+  const selectedName = selectedPath ? label(selectedPath) : "";
   const restoreDisabled =
     (preview.status !== "ready" && preview.status !== "empty") ||
     isRestoring ||
     !selectedTimestamp;
-  const view = showDiff ? "changes" : "content";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-recovery-root
-        className="flex h-[min(760px,86vh)] w-[min(980px,94vw)] max-w-none flex-col gap-0 overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-shadow-lg)] sm:max-w-none"
+        showCloseButton={false}
+        className="grid h-[min(720px,86vh)] w-[min(1040px,94vw)] max-w-none grid-cols-[minmax(240px,300px)_minmax(0,1fr)] gap-0 overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-[var(--sat-shadow-lg)] sm:max-w-none"
       >
-        <DialogHeader className="shrink-0 gap-0.5 border-b border-[var(--sat-layout-border)] py-3 pr-12 pl-4">
-          <DialogTitle className="sat-type-title">File recovery</DialogTitle>
-          <DialogDescription className="truncate">
-            {vaultName
-              ? `Recover an earlier version of a note in “${vaultName}”.`
-              : "Recover an earlier version of a note from this vault."}
-          </DialogDescription>
-        </DialogHeader>
+        <RecoveryColumn
+          files={files}
+          filesStatus={filesStatus}
+          filesError={filesError}
+          query={query}
+          onQueryChange={setQuery}
+          selectedPath={selectedPath}
+          onSelectPath={setSelectedPath}
+          versions={versions}
+          versionsStatus={versionsStatus}
+          selectedTimestamp={selectedTimestamp}
+          onSelectVersion={selectVersion}
+          onRetryFiles={retryFiles}
+        />
 
-        <div className="grid min-h-0 flex-1 grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
-          <RecoveryFilePane
-            open={open}
-            filteredFiles={filteredFiles}
-            status={filesStatus}
-            error={filesError}
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
-            selectedPath={selectedPath}
-            onSelect={setSelectedPath}
-            onRetry={retryFiles}
-            onClose={() => onOpenChange(false)}
-            vaultName={vaultName}
+        <section className="flex min-h-0 min-w-0 flex-col">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] pr-2 pl-3">
+            <span className="min-w-0 flex-1 truncate sat-type-body text-[var(--sat-text-primary)]">
+              {selectedName}
+            </span>
+
+            <label
+              htmlFor="recovery-show-changes"
+              className="flex shrink-0 cursor-default items-center gap-2 sat-type-compact text-[var(--sat-text-muted)]"
+            >
+              Show changes
+            </label>
+            <Switch.Root
+              id="recovery-show-changes"
+              checked={showDiff}
+              disabled={!hasOlderVersion}
+              onCheckedChange={handleShowChanges}
+            >
+              <Switch.Thumb />
+            </Switch.Root>
+
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={preview.status !== "ready"}
+              onClick={handleCopy}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={restoreDisabled}
+              onClick={() => setConfirmRestore(true)}
+            >
+              {isRestoring ? "Restoring…" : "Restore"}
+            </Button>
+
+            <DialogClose
+              render={<Button variant="ghost" size="icon-sm" />}
+            >
+              <IconX size={14} />
+              <span className="sr-only">Close</span>
+            </DialogClose>
+          </div>
+
+          {restoreError && (
+            <output
+              role="alert"
+              className="block shrink-0 truncate border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact text-destructive"
+            >
+              {restoreError}
+            </output>
+          )}
+
+          <FileRecoveryPreview
+            preview={preview}
+            showDiff={showDiff}
+            diff={diff}
+            diffFrom={previousVersion?.timestamp ?? null}
+            diffTo={selectedTimestamp}
+            onRetry={reloadPreview}
           />
-
-          <Tabs
-            value={view}
-            onValueChange={(value) => setShowDiff(value === "changes")}
-            className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 data-horizontal:flex-col"
-          >
-            <RecoveryDetailHeader
-              selectedName={selectedName}
-              selectedDir={selectedDir}
-              vaultName={vaultName}
-              versions={versions}
-              versionsLoading={versionsStatus === "loading"}
-              selectedTimestamp={selectedTimestamp}
-              onSelectVersion={selectVersion}
-              copyDisabled={preview.status !== "ready"}
-              copied={copied}
-              onCopy={handleCopy}
-              restoreDisabled={restoreDisabled}
-              isRestoring={isRestoring}
-              onRestore={() => setConfirmRestore(true)}
-              viewTabs={
-                <TabsList variant="line">
-                  <TabsTrigger value="content">Content</TabsTrigger>
-                  <TabsTrigger value="changes" disabled={!hasOlderVersion}>
-                    Changes
-                  </TabsTrigger>
-                </TabsList>
-              }
-            />
-
-            {restoreError && (
-              <output
-                role="alert"
-                className="block shrink-0 truncate border-b border-[var(--sat-layout-border)] px-3 py-1.5 sat-type-compact text-destructive"
-              >
-                {restoreError}
-              </output>
-            )}
-
-            <TabsContent
-              value="content"
-              className="flex min-h-0 flex-1 flex-col overflow-hidden"
-            >
-              <FileRecoveryPreview
-                preview={preview}
-                showDiff={false}
-                diff={diff}
-                hasSelection={Boolean(selectedPath)}
-                vaultName={vaultName}
-                versionsStatus={versionsStatus}
-                versionsError={versionsError}
-                onRetryVersions={retryVersions}
-                diffFrom={null}
-                diffTo={null}
-                onRetry={reloadPreview}
-              />
-            </TabsContent>
-            <TabsContent
-              value="changes"
-              className="flex min-h-0 flex-1 flex-col overflow-hidden"
-            >
-              <FileRecoveryPreview
-                preview={preview}
-                showDiff
-                diff={diff}
-                hasSelection={Boolean(selectedPath)}
-                vaultName={vaultName}
-                versionsStatus={versionsStatus}
-                versionsError={versionsError}
-                onRetryVersions={retryVersions}
-                diffFrom={previousVersion?.timestamp ?? null}
-                diffTo={selectedTimestamp}
-                onRetry={reloadPreview}
-              />
-            </TabsContent>
-          </Tabs>
-        </div>
+        </section>
 
         <ConfirmDialog
           open={confirmRestore}
           onOpenChange={setConfirmRestore}
           title="Restore this version?"
           description={
-            selectedVersion && selectedPath
-              ? selectedVersion.reason === "deleted"
-                ? `Recreate “${selectedName}” from ${formatAbsoluteTimestamp(
-                    Number(selectedVersion.timestamp),
-                  )}.`
-                : `Replace “${selectedName}” with the version from ${formatAbsoluteTimestamp(
-                    Number(selectedVersion.timestamp),
-                  )}.`
-              : ""
+            selectedVersion?.reason === "deleted"
+              ? `Recreates “${selectedName}”.`
+              : `Replaces “${selectedName}” with this version.`
           }
           confirmLabel="Restore"
           isLoading={isRestoring}
