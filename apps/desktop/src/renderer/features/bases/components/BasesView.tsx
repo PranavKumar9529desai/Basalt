@@ -15,6 +15,23 @@ import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 
+function exportCsv(result: BaseResult): void {
+  const quote = (text: string) => (text.includes(",") ? `"${text.replace(/"/g, '""')}"` : text);
+  const header = result.columns.map((column) => quote(column.name)).join(",");
+  const body = result.rows
+    .map((row) => result.columns.map((column) => quote(formatCell(row.cells[column.id]))).join(","))
+    .join("\n");
+  const blob = new Blob([`${header}\n${body}\n`], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${result.view}.csv`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 function isEditableColumn(column: BaseResult["columns"][number]): boolean {
   return column.id !== "file.name" && !column.id.startsWith("formula.");
 }
@@ -246,6 +263,17 @@ export function BasesView({ tab }: ViewProps) {
           </Button>
           <Button type="button" variant="ghost" size="xs" onClick={() => void refresh()}>
             Refresh
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={!result}
+            onClick={() => {
+              if (result) exportCsv(result);
+            }}
+          >
+            Export CSV
           </Button>
         </div>
       </div>
