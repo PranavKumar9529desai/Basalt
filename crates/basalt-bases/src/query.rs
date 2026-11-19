@@ -608,6 +608,20 @@ mod tests {
     }
 
     #[test]
+    fn formula_catalog_functions_work() {
+        let vault = vault();
+        let source = "formulas:\n  f: if(rating >= 3, \"high\", \"low\")\n  t: rating.toFixed(2)\n  e: escapeHTML(\"<b>\")\n  z: isEmpty(rating)\nviews:\n  - name: Table\n    type: table\n    order: [file.name, formula.f, formula.t, formula.e, formula.z]\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        let alpha = result.rows.iter().find(|row| row.path == "notes/alpha.md").unwrap();
+        assert_eq!(alpha.cells.get("formula.f"), Some(&TypedValue::Text { value: "high".into() }));
+        assert_eq!(alpha.cells.get("formula.t"), Some(&TypedValue::Text { value: "3.00".into() }));
+        assert_eq!(alpha.cells.get("formula.e"), Some(&TypedValue::Text { value: "&lt;b&gt;".into() }));
+        assert_eq!(alpha.cells.get("formula.z"), Some(&TypedValue::Bool(false)));
+        let beta = result.rows.iter().find(|row| row.path == "notes/beta.md").unwrap();
+        assert_eq!(beta.cells.get("formula.z"), Some(&TypedValue::Bool(true)));
+    }
+
+    #[test]
     fn has_link_filter_matches_outgoing_links() {
         let mut vault = vault();
         vault.add_note(

@@ -21,6 +21,9 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "object" => object(args),
         "list" | "array" => Value::List(args),
         "date" => date::date(args),
+        "escapeHTML" => Value::Text(escape_html(&arg_ref(&args, 0).to_text())),
+        "file" => file_value(arg_ref(&args, 0)),
+        "random" => Value::Number(random_fraction()),
         "dur" => date::dur(args),
         "number" => number(args),
         "duration" => date::dur(args),
@@ -43,6 +46,10 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "sum" => numeric::sum(args),
         "product" => numeric::product(args),
         "average" | "avg" | "mean" => numeric::average(args),
+        // Any-type: type/emptiness predicates shared by Bases.
+        "isTruthy" => is_truthy(args),
+        "isType" => is_type(args),
+        "isEmpty" => is_empty(args),
         "median" => numeric::median(args),
         "stddev" => numeric::stddev(args),
         "minby" => numeric::minby(args, ctx, scope),
@@ -330,6 +337,78 @@ fn base_contains_all(args: &[Value]) -> bool {
         && needles
             .iter()
             .all(|needle| base_contains(&arg(args, 0), needle))
+}
+
+/// Obsidian's `isTruthy` — same truthiness as `Value::truthy`.
+fn is_truthy(args: Vec<Value>) -> Value {
+    Value::Bool(arg_ref(&args, 0).truthy())
+}
+
+/// Obsidian's `isType(v, "date"|"string"|"number"|"boolean"|"list"|"link")`.
+fn is_type(args: Vec<Value>) -> Value {
+    let value = arg_ref(&args, 0);
+    let expected = arg_ref(&args, 1).to_text().to_lowercase();
+    let actual = match expected.as_str() {
+        "string" | "text" => "string",
+        "number" => "number",
+        "boolean" | "checkbox" => "boolean",
+        "list" | "array" => "array",
+        "link" => "link",
+        "date" => "date",
+        "duration" => "duration",
+        "object" => "object",
+        other => other,
+    };
+    Value::Bool(value.type_name() == actual)
+}
+
+/// Obsidian's `isEmpty`: null, false, empty text, or an empty list/object.
+fn is_empty(args: Vec<Value>) -> Value {
+    Value::Bool(match arg_ref(&args, 0) {
+        Value::Null => true,
+        Value::Bool(flag) => !flag,
+        Value::Text(text) => text.is_empty(),
+        Value::List(items) => items.is_empty(),
+        Value::Object(entries) => entries.is_empty(),
+        _ => false,
+    })
+}
+
+fn escape_html(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+
+/// Resolve a linkpath/text to a `Link` value, the basis of Obsidian's `File` type.
+fn file_value(value: &Value) -> Value {
+    match value {
+        Value::Link(link) => Value::Link(link.clone()),
+        Value::Text(text) => link_from_text(text),
+        _ => Value::Null,
+    }
+}
+
+fn link_from_text(text: &str) -> Value {
+    let path = text.trim().trim_start_matches("[[").trim_end_matches("]]");
+    Value::Link(LinkValue {
+        path: path.to_string(),
+        display: Some(path.rsplit('/').next().unwrap_or(path).to_string()),
+        subpath: None,
+        embed: false,
+        kind: basalt_parser::query::LinkType::File,
+    })
+}
+
+fn random_fraction() -> f64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.subsec_nanos() as u64 + since.as_secs())
+        .unwrap_or(42);
+    ((nanos % 1000) as f64) / 1000.0
 }
 
 fn to_fixed(args: Vec<Value>) -> Value {
