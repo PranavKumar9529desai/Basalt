@@ -358,3 +358,42 @@ site); per-function semantics beyond spot-checks (docs table); formula caching
 question — **replace the old "per-entry memoization assumed" residual with a
 real Phase 1 work item**, since no cache exists; stale docs about backlinks
 refresh and plugin formula API (code wins).
+
+## 8. Progress log
+
+### Shipped (commits `e14b52a6` → `f189b2f2`)
+- **Phase 0 complete:** format version; full top-level/view key typing;
+  `M3`/`Zs`-style de-canonicalization; a real serializer with unknown-key-first
+  ordering, empty-property drop and legacy `display` migration; both research
+  fixtures ported with byte-stable fixed-point tests; dead `notices` pipeline
+  deleted.
+- **Phase 1 (partial):** all 14 `file.*` properties now resolve — added
+  `file.file`, `file.embeds`, `file.backlinks` via a single bulk reverse-link
+  pass (`Vault::all_backlinks`) instead of an O(n²) per-row scan; formulas are
+  evaluated once per row and the scope is reused by filter, sort, grouping,
+  cells and kind inference.
+- **Phase 2 (partial):** Bases filters route `contains`/`containsAny`/
+  `containsAll` to Obsidian semantics (case-insensitive substring, empty needle
+  false, hierarchical tag element matching, no number overload).
+- **Phase 4 complete:** base/view summary config; default summaries per value
+  class; custom summaries over `values`; summary footer rendered in the table.
+- **Phase 5/9 (partial):** view list exposed and a view switcher wired; rows are
+  clickable to open their note.
+- All gates green: `cargo test` for `basalt-bases`/`basalt-vault`/`basalt-tables`,
+  `cargo clippy -D warnings`, `bun run lint`, `tsc --noEmit`; live probes
+  `bases.views-summaries` pass.
+
+### Still outstanding
+- Phase 1 remainder: per-entry snapshot semantics, type manager/canonical names,
+  vault-event refresh queue and batching.
+- Phase 2 remainder: `Value::Error` + in-cell errors, loose equality,
+  value-based lexicographic ordering, full Obsidian function catalog with
+  per-type overloads, `optimize`, i18n error keys.
+- Phase 3: runtime re-entrancy sentinel, rollups, formula editor.
+- Phase 5 remainder: collapsible groups, row-height presets, column resize,
+  rich cells, change gate.
+- Phase 6: cards/list/kanban views and drag writes.
+- Phase 7: all cell editing / write-back / undo / new-row / drag adoption.
+- Phase 8: embeds, inline `base` blocks, three-context `this`.
+- Phase 9 remainder: toolbar menus, search, keyboard nav, CSV export, CLI.
+- Phase 10/11: 25k benchmark and the two mandated review loops.
