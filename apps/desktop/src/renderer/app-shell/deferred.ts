@@ -1,5 +1,5 @@
 /**
- * Declarative module and command preloading (ADR-081).
+ * Declarative module and command preloading (ADR-038).
  *
  * Decouples secondary script loading (command registrations, settings
  * registrations) from UI layout component render lifecycles.

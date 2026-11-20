@@ -170,5 +170,5 @@ basalt-tables` (populates a demo vault, runs a set of DQL statements).
 - ADR-021: [DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions](../../docs/adr/native-features/021-dql-aggregation.md)
 - ADR-037: [DQL Query Engine Execution & Optimization](../../docs/adr/native-features/037-dql-query-engine-execution-and-optimization.md)
 - ADR-040: [Native Task Management System](../../docs/adr/native-features/040-native-task-management-system.md) — task query execution (§4)
-- ADR-038: [Instant Two-Tier Boot & Decoupled Indexing Architecture](../../docs/adr/boot-vault/038-instant-two-tier-boot-and-decoupled-indexing.md) — no locks in queries
+- ADR-038: [Instant Two-Tier Boot & Decoupled Indexing Architecture](../../docs/adr/vault-runtime/0038-boot-pipeline.md) — no locks in queries
 - ADR-023: [Rust Crates Quality Refactor](../../docs/adr/performance/023-rust-crates-quality-refactor.md)

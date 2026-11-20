@@ -202,7 +202,7 @@ pub fn plugins_dir(vault_path: &str) -> PathBuf {
     Path::new(vault_path).join(".basalt").join("plugins")
 }
 
-/// Wasmtime compilation-cache config (ADR-075 §6): one shared cache under the
+/// Wasmtime compilation-cache config (ADR-038 §6): one shared cache under the
 /// app cache dir, not per vault. Returns the config-file path when the file is
 /// in place; callers fall back to `PluginConfig::default()` when it is not.
 fn wasm_cache_config(app: &crate::host::AppHandle) -> Option<PathBuf> {

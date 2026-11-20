@@ -7,7 +7,7 @@ layout) never round-trip through host IPC. Each member is a raw
 `#[no_mangle] extern "C"` surface loaded via `vite-plugin-wasm` `?init`; each is
 its own **standalone workspace** so `cargo build --target wasm32-unknown-unknown`
 does not pull the host workspace (which cannot build for wasm) — see
-[ADR-007](../../docs/adr/boot-vault/007-rust-crate-restructure.md) footnote.
+[ADR-007](../../docs/adr/vault-runtime/0007-crate-structure.md) footnote.
 
 ## Members
 
@@ -71,7 +71,7 @@ two builds; the graph artifact is copied to
 
 ## Documentation
 
-- [ADR-007 — Rust crate restructure](../../docs/adr/boot-vault/007-rust-crate-restructure.md): the container + standalone-workspace rationale
+- [ADR-007 — Rust crate restructure](../../docs/adr/vault-runtime/0007-crate-structure.md): the container + standalone-workspace rationale
 - [ADR-013 — Desktop-tier performance](../../docs/adr/ui-layout/013-desktop-tier-performance.md): WASM compute + worker rendering
 - [ADR-014 — Graph view architecture](../../docs/adr/spatial-views/014-graph-view-architecture.md): the graph bridge tier
 - [ADR-015 — Frontmatter engine](../../docs/adr/editor/015-frontmatter-engine.md): synchronous WASM keystroke parse

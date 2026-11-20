@@ -18,14 +18,14 @@ use thiserror::Error;
 /// the version gate is what forces a clean rebuild.
 ///
 /// 4: `FileMetadata` dropped five span fields and re-ordered the list fields
-///    (ADR-079).
+///    (ADR-052).
 /// 5: `FileMetadata` stores encoded frontmatter blobs; the shared string pool
-///    is persisted in `frontmatter_pool` (ADR-080).
+///    is persisted in `frontmatter_pool` (ADR-052).
 /// 6: frontmatter tags are stored without a leading `#`; embeds and aliases
 ///    are sorted and deduped like links and tags.
 /// 7: dropped dead multimap tables (EDGES_FORWARD_TABLE, EDGES_BACK_TABLE,
 ///    TAGS_DOCS_TABLE) in favor of in-memory graph reconstruction from
-///    `FileMetadata` (ADR-081/vault-optimization-plan).
+///    `FileMetadata` (ADR-038).
 /// 8: `TaskData` gained `section`, `inline_fields`, `indent`, and
 ///    `fully_completed` for DataView-compatible task queries.
 pub const DB_VERSION: u32 = 8;

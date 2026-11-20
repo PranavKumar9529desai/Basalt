@@ -42,7 +42,7 @@ export function runBootContributions(): void {
 
   // Canvas registers lazily by design: its barrel re-exports `CanvasView`, and a
   // static import would pull the WebGL/xyflow graph into the boot chunk
-  // (ADR-081 enforces this at build time). The command module itself is a leaf.
+  // (ADR-038 enforces this at build time). The command module itself is a leaf.
   void import("../features/canvas/lib/commands").then((m) =>
     m.registerCanvasCommands(),
   );

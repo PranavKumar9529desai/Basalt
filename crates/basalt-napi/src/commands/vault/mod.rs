@@ -94,7 +94,7 @@ pub fn reindex_vault(state: State<AppState>, app: crate::host::AppHandle) -> App
 
 /// Return the current vault's flat tree encoded as compact binary IPC bytes (ADR-038 Tier 1).
 ///
-/// ADR-054: serves the generation-keyed bytes the boot / cache-loader / watcher
+/// ADR-038: serves the generation-keyed bytes the boot / cache-loader / watcher
 /// lanes published for the CURRENT generation. The bytes are a cache, not a
 /// one-shot handoff — repeat calls are served, and a stale generation's bytes
 /// are structurally not served. Falls back to deriving rows from the in-memory
@@ -125,7 +125,7 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Res
 
     let bytes: Arc<[u8]> = basalt_vault::encode_flat_tree_binary(&tree).into();
     // Republish so the next refresh serves bytes instead of re-deriving rows
-    // (ADR-054 invariant 5). Guarded inside: a vault switch mid-derive must
+    // (ADR-038 invariant 5). Guarded inside: a vault switch mid-derive must
     // not poison the cache with the old vault's bytes.
     state.publish_tree_bytes(
         &session.token,

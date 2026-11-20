@@ -4,8 +4,8 @@
 
 **Status:** Accepted 2026-10-14 — implementation in progress.
 **Date:** 2026-10-14
-**Extends:** [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle and session restore), [ADR-025](../ui-layout/025-split-pane-layout-tree.md) (serializable split layout), [ADR-052](../boot-vault/052-vault-indexing-and-acid-cache.md) (redb cache precedent)
-**Relates to:** [ADR-043](../ui-layout/043-obsidian-style-side-dock.md), [ADR-048](../plugins/048-plugin-workbench-integration-and-runtime.md), [ADR-049](../plugins/049-dynamic-plugin-leaf-types.md), [ADR-054](../boot-vault/054-boot-stage-readiness.md)
+**Extends:** [ADR-018](../foundations/018-tab-lifecycle-and-persistence.md) (tab lifecycle and session restore), [ADR-025](../ui-layout/025-split-pane-layout-tree.md) (serializable split layout), [ADR-052](../vault-runtime/0052-vault-storage.md) (redb cache precedent)
+**Relates to:** [ADR-043](../ui-layout/043-obsidian-style-side-dock.md), [ADR-048](../plugins/048-plugin-workbench-integration-and-runtime.md), [ADR-049](../plugins/049-dynamic-plugin-leaf-types.md), [ADR-038](../vault-runtime/0038-boot-pipeline.md)
 **Layer:** `crates/basalt-napi/src/core/workspace.rs`, `AppState`, tabs persistence, and the per-vault `.basalt/` state directory
 
 ---

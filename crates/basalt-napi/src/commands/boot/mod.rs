@@ -16,7 +16,7 @@ use perform::perform_boot;
 
 /// Runs the boot pipeline off the command path; called from `setup()`.
 ///
-/// ADR-054: the pipeline is a LANE over the shared boot stage, not a mutex
+/// ADR-038: the pipeline is a LANE over the shared boot stage, not a mutex
 /// slot. `setup()` claims the stage before this thread exists, so a `boot`
 /// invoke can arrive before the lane starts without double-computing; the
 /// lane (or `perform_boot` itself for a no-vault boot) publishes `Ready`
@@ -118,7 +118,7 @@ pub struct BootResult {
 }
 
 pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult> {
-    // ADR-054: the boot stage is state, not an event. Wait (bounded) for the
+    // ADR-038: the boot stage is state, not an event. Wait (bounded) for the
     // lane that owns this generation to publish `Ready` — this replaces the
     // PREBOOT mutex block. A generation that moved on (vault switch /
     // reindex under load) falls through to an inline compute for the current
@@ -144,7 +144,7 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
     Ok(slim(result))
 }
 
-/// Bounded wait for `Ready { generation >= entry_generation }` (ADR-054
+/// Bounded wait for `Ready { generation >= entry_generation }` (ADR-038
 /// invariant 2: commands read state, and the wait closes the race where the
 /// invoke beats the lane).
 // ponytail: 10 s cap, 1 ms poll. The lane's pipeline holds no unbounded wait

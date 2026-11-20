@@ -120,12 +120,12 @@ process spawn
   src/main/index.ts     electron app ready → loads libbasalt.node
   crates/basalt-napi/src/lib.rs::init_app()
     PROCESS_START anchor
-    claims BootStage::Booting{gen=0} and spawns preboot lane (ADR-054)
+    claims BootStage::Booting{gen=0} and spawns preboot lane (ADR-038)
 
 renderer start
   main.tsx              ttiMark("js_entry") → window mapped immediately
   routes/index.tsx      loader: parallel invoke("boot") + invoke("get_vault_tree")
-                          ├─ "boot" waits boundedly on BootStage::Ready (ADR-054)
+                          ├─ "boot" waits boundedly on BootStage::Ready (ADR-038)
                           ├─ "get_vault_tree" serves pre-encoded binary tree (BTRE)
                           ├─ initSettings(boot.settings) & restoreTabWorkspace(...) BEFORE render
                           └─ prefetchEditorChunk() if active tabs include markdown
@@ -195,7 +195,7 @@ core/
   plugins/      App*Port adapters (vault, storage, net, metadata, search, prompt, registry)
   workspace.rs  WorkspaceDb transactional persistence (ADR-056) + workspace.json fallback
 commands/
-  boot/         BootStage lane, wait_for_ready (ADR-054), perform, cache_loader, set_vault
+  boot/         BootStage lane, wait_for_ready (ADR-038), perform, cache_loader, set_vault
   common.rs       Shared IPC helpers (serde payloads, path handling)
   files.rs        THE WRITE CONTRACT + open/save/create/delete/move/rename
   notes/          rename + attach-rename; create_note, …

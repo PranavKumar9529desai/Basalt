@@ -3,7 +3,7 @@
 - **Status:** Implemented (2026-10-17)
 - **Deciders:** Basalt Core
 - **Consulted:** Architecture, React 19 Engine, Chromium Runtime, Concurrency Baseline
-- **Extends:** [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.md), [ADR-070](../boot-vault/070-coalesced-watcher-batch-sink-and-transaction-choke.md), [ADR-077](../ui-layout/077-entry-architecture-and-modern-router-stream.md)
+- **Extends:** [ADR-038](../vault-runtime/0038-boot-pipeline.md), [ADR-107](../vault-runtime/0107-change-propagation.md), [ADR-077](../ui-layout/077-entry-architecture-and-modern-router-stream.md)
 
 ---
 
@@ -44,9 +44,9 @@ Multiple split panes and side-dock views simultaneously register independent lis
 - If two or three split panes display the same note (e.g. Source Mode, Live Preview, and Side-by-Side Diff), each split pane independently invokes `ioRef.current.readFile(changedPath)` via host IPC. A single disk write causes 3–4 redundant IPC reads and multiple full decoration pipeline re-runs.
 - Concurrently, `loader.ts` (Graph Engine) and `useVaultTree.ts` (File Tree) trigger independent timers and re-evaluations.
 
-### 3. Generation Token Desynchronization (ADR-065 Violation)
+### 3. Generation Token Desynchronization (ADR-038 Violation)
 
-In [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.md), `VaultSession` introduced an atomic `generation: u64` to prevent cross-vault data pollution during `set_vault` switches. However, the frontend event listeners carry no generation awareness:
+In [ADR-038](../vault-runtime/0038-boot-pipeline.md), `VaultSession` introduced an atomic `generation: u64` to prevent cross-vault data pollution during `set_vault` switches. However, the frontend event listeners carry no generation awareness:
 
 - Operating system file watchers (inotify on Linux, FSEvents on macOS, ReadDirectoryChangesW on Windows) buffer events in kernel queues.
 - During a vault switch, late events from the dying vault session arrive in the webview _after_ the new vault has mounted.
@@ -56,7 +56,7 @@ In [ADR-065](../boot-vault/065-core-architectural-primitives-and-vault-session.m
 
 External tools (`git checkout`, `git pull`, `npm install`, formatting scripts, or automated vault sync) can mutate hundreds of files in 20–50ms.
 
-- Although the Rust backend features a batch sink ([ADR-070](../boot-vault/070-coalesced-watcher-batch-sink-and-transaction-choke.md)), frontend events are received individually per file.
+- Although the Rust backend features a batch sink ([ADR-107](../vault-runtime/0107-change-propagation.md)), frontend events are received individually per file.
 - Disagreeing events arrive in rapid succession: 100 file changes trigger 100 cache purges and CM6 preview rebuild calls within a single frame, violating Basalt's `<16ms input latency` and `60fps` viewport invariants.
 
 ### 5. Architectural Entanglement Across Layers
@@ -211,7 +211,7 @@ export class AppEventBridge {
       }),
     );
 
-    // 2. Boot Stage Readiness (ADR-054)
+    // 2. Boot Stage Readiness (ADR-038)
     this.hostUnlisteners.push(
       await listen<BootStageEvent>("vault::stage", (event) => {
         if (event.payload.generation < this.activeGeneration) return;
@@ -219,7 +219,7 @@ export class AppEventBridge {
       }),
     );
 
-    // 3. File Watcher Events (ADR-070 Coalescing)
+    // 3. File Watcher Events (ADR-107 Coalescing)
     this.hostUnlisteners.push(
       await listen<FileChangeEvent>("vault://file-changed", (event) => {
         this.queueFileChange(event.payload);
@@ -618,7 +618,7 @@ useEffect(() => {
 | **Unlisten Promise Leaks**               | Frequent on rapid tab/pane churn            | **0** (Synchronous $O(1)$ `Set` teardown)   | Zero zombie listeners            |
 | **File Event Burst (100 files in 50ms)** | 100 cache purges, 100 widget sweeps         | **1–2 coalesced frame dispatches**          | Sub-16ms render loop (<1 frame)  |
 | **Multi-Pane Reconcile Read IPC**        | 1 read per split pane ($N$ duplicate reads) | Deduplicated / single read per touched file | Zero redundant disk I/O          |
-| **Vault Switch Latency**                 | Stale event pollution / race condition      | Dropped immediately via generation guard    | Clean RCU boundary (ADR-065)     |
+| **Vault Switch Latency**                 | Stale event pollution / race condition      | Dropped immediately via generation guard    | Clean RCU boundary (ADR-038)     |
 
 ---
 

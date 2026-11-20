@@ -1,4 +1,4 @@
-//! Shared generation tracking and capability primitives (ADR-065).
+//! Shared generation tracking and capability primitives (ADR-038).
 //!
 //! Separates the generation counter authority (`GenerationSource`) from
 //! consumer capability tokens (`GenerationToken`) and unservable cache

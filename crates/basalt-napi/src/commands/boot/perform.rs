@@ -63,7 +63,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
                 return Ok(superseded_boot(timings));
             }
             // No loader lane exists for a no-vault boot, so the pipeline
-            // settles the stage itself (ADR-054): readiness = this result.
+            // settles the stage itself (ADR-038): readiness = this result.
             let result = BootResult {
                 vault_path: None,
                 note_count: 0,

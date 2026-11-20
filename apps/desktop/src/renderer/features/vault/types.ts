@@ -204,7 +204,7 @@ export interface BootResult {
 }
 
 /**
- * Payload emitted on the `vault::stage` core event (ADR-054), delivered to the
+ * Payload emitted on the `vault::stage` core event (ADR-038), delivered to the
  * renderer through the preload bridge: the boot
  * readiness stage and its generation. The only stage emitted is `ready` —
  * the tree bytes for that generation are published, so `get_vault_tree`

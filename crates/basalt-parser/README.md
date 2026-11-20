@@ -11,7 +11,7 @@ HTML.
 The body scan is a single byte-offset pass using `memchr`; fenced code blocks
 are skipped, because example text in a snippet is not metadata. The old
 ASCII/Unicode tier split existed only to produce editor spans, which were
-write-only and were removed (ADR-079) — `SpanCursor` survives only for
+write-only and were removed (ADR-052) — `SpanCursor` survives only for
 frontmatter spans, which the editor does consume.
 
 Dependencies: `basalt-types`, `memchr`, `serde_yaml_ng`, `nom`, `thiserror`,

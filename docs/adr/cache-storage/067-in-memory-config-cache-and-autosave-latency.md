@@ -52,7 +52,7 @@ This is an uncoordinated Read-Modify-Write (RMW) cycle. Concurrent setting updat
 
 ## Decision
 
-We establish an in-memory **`ConfigCache`** inside `AppState` using **`parking_lot::RwLock`** (aligning with ADR-065):
+We establish an in-memory **`ConfigCache`** inside `AppState` using **`parking_lot::RwLock`** (aligning with ADR-038):
 
 ### 1. Structure on `AppState`
 ```rust
@@ -116,7 +116,7 @@ pub fn set_setting(
 ### Positive
 - **Guaranteed Hot-Path Latency:** Removes all synchronous configuration disk I/O and JSON parsing from the 300ms note autosave path.
 - **Race-Free Settings:** Atomic mutation in memory eliminates lost settings updates.
-- **Zero New Dependencies:** Uses `parking_lot` already codified in ADR-065.
+- **Zero New Dependencies:** Uses `parking_lot` already codified in ADR-038.
 
 ### Negative / Tradeoffs
 - External edits made to `config.json` outside Basalt (e.g., manual text-editor edits while Basalt is running) are not observed until the app restarts. (Accepted: desktop apps own their internal configuration state).

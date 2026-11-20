@@ -508,7 +508,7 @@ mod tests {
         let via_vault = build_flat_tree(&vault, dir.path());
         let via_disk = fast_scan_flat_tree(dir.path());
 
-        // Cold scan leaves mtime/ctime as None to eliminate per-file stat syscalls (ADR-075 §1).
+        // Cold scan leaves mtime/ctime as None to eliminate per-file stat syscalls (ADR-038 §1).
         assert_eq!(
             strip_timestamps(&via_vault),
             via_disk,

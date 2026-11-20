@@ -4,7 +4,7 @@ Read this before opening any ADR. Categories below; each has its own index.
 
 | Category | Index |
 |---|---|
-| Boot Vault | [boot-vault/index.md](boot-vault/index.md) |
+| Vault Runtime | [vault-runtime/index.md](vault-runtime/index.md) |
 | Cache Storage | [cache-storage/index.md](cache-storage/index.md) |
 | Editor | [editor/index.md](editor/index.md) |
 | Foundations | [foundations/index.md](foundations/index.md) |

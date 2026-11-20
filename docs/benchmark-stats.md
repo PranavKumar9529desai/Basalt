@@ -173,10 +173,10 @@ Debug assets (unbundled, unminified) dominate these figures; they are **not**
 comparable to the release-build record below and must not be recorded as the
 TTI headline. Re-measure on `bun run build:bench`.
 
-Historical release-build record (2026-10-20, ADR-081 Zero-Leak Entry &
+Historical release-build record (2026-10-20, ADR-038 Zero-Leak Entry &
 Early Zero-Wait IPC, pre-Electron Chromium host 152, 900 notes):
 
-| Phase / Metric | Pre-Opt Baseline | Optimized (ADR-081) |
+| Phase / Metric | Pre-Opt Baseline | Optimized (ADR-038) |
 |---|---|---|
 | Rust boot total | 76.90 ms | 347.05 ms |
 | `invoke("boot")` IPC round-trip | 79.70 ms | **1.30 ms** (-98.4 %) |

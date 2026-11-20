@@ -346,7 +346,7 @@ mod tests {
     use chrono::NaiveDate;
 
     /// Task lists live inside `FileMetadata`, so this rides along in every
-    /// note's footprint (ADR-079).
+    /// note's footprint (ADR-052).
     #[test]
     fn task_data_stays_160_bytes() {
         assert_eq!(std::mem::size_of::<super::TaskData>(), 160);

@@ -1,4 +1,4 @@
-//! Vault session container (ADR-065).
+//! Vault session container (ADR-038).
 //!
 //! Bundles all resources strictly scoped to an active vault behind fine-grained
 //! inner locks and managed via Atomic Pointer Swap (RCU) on `AppState`.

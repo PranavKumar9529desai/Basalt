@@ -13,7 +13,7 @@ use crate::error::AppError;
 /// vault-switch publish paths build one anyway).
 /// Refresh the folder-suggestion cache from disk. Background lanes only.
 /// Republish the tree cache and folder suggestions from the in-memory index
-/// after a tree-changing watcher batch (ADR-054 invariant 5). The tree bytes
+/// after a tree-changing watcher batch (ADR-038 invariant 5). The tree bytes
 /// are a cache, not a one-shot handoff — a republished cache means every
 /// post-hydrate `get_vault_tree` serves bytes instead of re-deriving ~25k rows.
 /// Watcher lane only — never on a command thread.
@@ -52,7 +52,7 @@ pub type CachedTree = basalt_types::GenerationKeyed<(
     basalt_vault::VaultGraphRevision,
 )>;
 
-/// Boot readiness (ADR-054): one generation-stamped state replacing the
+/// Boot readiness (ADR-038): one generation-stamped state replacing the
 /// `PREBOOT` slot, the one-shot `cached_tree`, the `vault://cache-ready`
 /// event, the `tree_published` flag and the 2 s fallback timer. Commands
 /// READ it; only the lane that owns the boot writes it, so a missed event is
@@ -72,7 +72,7 @@ pub enum BootStage {
     Empty,
 }
 
-/// Payload of the single readiness event (`vault::stage`, ADR-054 invariant
+/// Payload of the single readiness event (`vault::stage`, ADR-038 invariant
 /// 3): the stage and its generation. A wake-up, not a source of truth — a
 /// listener that mounts after the transition re-reads the state instead.
 #[derive(Serialize, Clone)]
@@ -87,9 +87,9 @@ pub const STAGE_READY: &str = "ready";
 
 /// Global application state shared across host COMMANDS.
 pub struct AppState {
-    /// Active vault session managed via Atomic Pointer Swap (RCU / ADR-065).
+    /// Active vault session managed via Atomic Pointer Swap (RCU / ADR-038).
     pub session: RwLock<Option<Arc<VaultSession>>>,
-    /// Authority owning the atomic generation counter (ADR-065).
+    /// Authority owning the atomic generation counter (ADR-038).
     pub generation_source: basalt_types::GenerationSource,
     /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
@@ -111,9 +111,9 @@ pub struct AppState {
             std::sync::Arc<basalt_search::SuggestIndex>,
         )>,
     >,
-    /// Pre-encoded binary flat tree keyed by generation (ADR-054).
+    /// Pre-encoded binary flat tree keyed by generation (ADR-038).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
-    /// Boot readiness (ADR-054).
+    /// Boot readiness (ADR-038).
     pub boot_stage: Arc<RwLock<BootStage>>,
     /// In-memory configuration cache eliminating autosave disk reads (ADR-067).
     pub config: RwLock<crate::config::AppConfig>,
@@ -256,7 +256,7 @@ impl AppState {
 }
 
 impl AppState {
-    /// Claim the boot stage for `generation` (ADR-054): a `set_vault` /
+    /// Claim the boot stage for `generation` (ADR-038): a `set_vault` /
     /// `reindex_vault` bump while the lane runs supersedes it. Returns false
     /// when a newer lane already claimed the stage — the loser's
     /// `perform_boot` generation guards make it bail without touching state.

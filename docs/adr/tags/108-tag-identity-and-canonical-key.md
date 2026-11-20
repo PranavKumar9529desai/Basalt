@@ -2,7 +2,7 @@
 
 - **Status:** Accepted 2026-11-17. Implemented: `basalt-types::tag` (step 1).
 - **Deciders:** Basalt Core
-- **Consulted:** ADR-035 (search engine), ADR-056 (workspace database), ADR-057 (vault-relative path identity), ADR-063 (write choke point), ADR-107 (derived-state revisions)
+- **Consulted:** ADR-035 (search engine), ADR-056 (workspace database), ADR-052 (vault-relative path identity), ADR-063 (write choke point), ADR-107 (derived-state revisions)
 - **Supersedes:** the tag-token boundary living in `basalt-types::task`, and the assumption that a tag's spelling is its identity
 
 ## Context and Problem Statement

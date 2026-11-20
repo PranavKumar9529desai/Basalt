@@ -21,7 +21,7 @@ pub(super) enum CacheLoadMode {
 /// cache (`VaultDb` / redb, ADR-052) and initialize search + mtime sync off
 /// the TTI critical path. Only a cheap header check ran on the boot path.
 ///
-/// ADR-054: this lane also settles the boot stage. The `BootResult` rides in
+/// ADR-038: this lane also settles the boot stage. The `BootResult` rides in
 /// with its generation, and `Ready` is published HERE — after the tree bytes
 /// are in the cache — because readiness means "result served AND bytes
 /// published". Publishing before the bytes existed would fire
