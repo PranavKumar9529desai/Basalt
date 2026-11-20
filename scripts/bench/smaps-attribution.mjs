@@ -6,7 +6,7 @@
  * question: *inside* a process, which mapping owns the bytes — anon heap
  * (mimalloc / partition_alloc / V8) versus file-backed code and data. It is how
  * the 163 MB `anon:mimalloc` figure in
- * `docs/resource-baseline-electron-release.md` was obtained.
+ * `docs/resource-usage/resource-baseline-electron-release.md` was obtained.
  *
  * Nothing here is bundled into the app.
  *
