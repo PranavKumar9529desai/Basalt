@@ -481,7 +481,7 @@ Measurable target: after reindex + blur + trim, PSS returns to within ~10 % of t
 
 ### Probe
 
-On the 25k fixture: record PSS before index, at peak, and 5 s after a blur-triggered trim (`docs/resource-baseline-release-25k.md` has the harness). Compare against the committed baseline; the delta is the win to record in `docs/benchmark-stats.md`.
+On the 25k fixture: record PSS before index, at peak, and 5 s after a blur-triggered trim (`docs/resource-usage/resource-baseline-release-25k.md` has the harness). Compare against the committed baseline; the delta is the win to record in `docs/benchmark-stats.md`.
 
 ---
 
@@ -552,7 +552,7 @@ Each of §1–§5 above names its specific probe; this list is the aggregate smo
 
 State the limits explicitly:
 
-- **No runtime measurement performed.** All numbers quoted are from existing committed baselines (`docs/resource-baseline-release-25k.md`, `docs/benchmark-stats.md`) or from reasoning about copy counts — not from a fresh run in this pass.
+- **No runtime measurement performed.** All numbers quoted are from existing committed baselines (`docs/resource-usage/resource-baseline-release-25k.md`, `docs/benchmark-stats.md`) or from reasoning about copy counts — not from a fresh run in this pass.
 - **`cmake`/packaging not audited.** ASAR unpacking, `asarUnpack` config, Windows code-signing of the `.node`, and AppImage layout were out of scope.
 - **Plugin host (wasmtime) not audited** beyond its crash-isolation implication.
 - **Frontend React performance not measured.** The Obsidian comparison in §6 is architectural, not benchmarked here; the existing `dev:editor-benchmark` commands are the tool for that.
