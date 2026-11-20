@@ -41,7 +41,7 @@ Depends on `serde` (derive) only.
   rather than guessing.
 
 ## Documentation
-- ADR-042: [Native Kanban Board — Obsidian kanban-plugin Format Compatibility](../../docs/adr/native-features/042-native-kanban-board.md)
+- ADR-042: [Native Kanban Board — Obsidian kanban-plugin Format Compatibility](../../docs/adr/native-features/0042-kanban.md)
 
 ## Tests
 

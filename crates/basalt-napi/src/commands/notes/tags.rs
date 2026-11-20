@@ -13,7 +13,7 @@ const UNDO_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// Tags starting with `prefix`, most-used first — feeds editor and property
 /// autocomplete. Keys are canonical (lowercase); display casing is a tag
-/// record concern (ADR-110).
+/// record concern (ADR-108).
 pub fn autocomplete_tags(prefix: String, state: State<AppState>) -> AppResult<Vec<String>> {
     let session = state.session()?;
     let vault = session.vault.read();

@@ -1,5 +1,5 @@
 /**
- * TypeScript types for drawing domain (ADR-039).
+ * TypeScript types for drawing domain (ADR-028).
  */
 
 export interface DrawingPayload {

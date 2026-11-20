@@ -1,5 +1,5 @@
 /**
- * Templates feature domain types (ADR-029). Expansion context and the
+ * Templates feature domain types (ADR-046). Expansion context and the
  * frontmatter-split result. Picker/store state lives in picker-store.ts.
  */
 

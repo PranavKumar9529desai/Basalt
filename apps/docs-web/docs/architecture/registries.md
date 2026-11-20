@@ -39,7 +39,7 @@ Controls the content rendered inside split-pane tabs:
   - `drawing` — Vector sketchpad / Excalidraw integration
   - `kanban` — Dedicated board view for tasks and cards
   - `graph` — 2D/3D force-directed link graph
-  - `plugin-iframe` — Sandboxed iframe host for third-party guest plugins (ADR-050)
+  - `plugin-iframe` — Sandboxed iframe host for third-party guest plugins (ADR-049)
 
 When a tab is opened, its `tab.leafType` is matched against the registry to resolve the appropriate view component and state controller.
 
@@ -70,7 +70,7 @@ Registers performance benchmark entries with the bench kernel (ADR-045):
 
 ## Runtime Extensibility (Plugins)
 
-With ADR-049 and ADR-050, WASM plugins can register dynamic leaf kinds at runtime:
+With ADR-049 and ADR-049, WASM plugins can register dynamic leaf kinds at runtime:
 
 ```
 ┌────────────────────────────────────────────────────────┐

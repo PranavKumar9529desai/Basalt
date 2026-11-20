@@ -1,5 +1,5 @@
 /**
- * Plugin ecosystem seams (ADR-029 direction) — the runtime registration
+ * Plugin ecosystem seams (ADR-046 direction) — the runtime registration
  * surface for block widgets, syntax manifests, and fence tags, plus the walk
  * paths that dispatch plugin contributions without a package source edit.
  *

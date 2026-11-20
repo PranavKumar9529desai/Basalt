@@ -245,7 +245,7 @@ export function useTabDnD(): UseTabDnDReturn {
   );
 
   /** Drop a tab on a pane's edge zone: split the pane and move the tab into
-   * the fresh pane on that side (ADR-025 Phase 7 edge-drop zones). */
+   * the fresh pane on that side (ADR-043 Phase 7 edge-drop zones). */
   const handleEdgeDrop = useCallback(
     (edge: EdgeZone, paneId: string, event: DragEvent<HTMLElement>) => {
       event.preventDefault();
@@ -290,7 +290,7 @@ export function useTabDnD(): UseTabDnDReturn {
   );
 }
 
-/** Action-only DnD hook: exposes stable drop handlers without subscribing to cursor coordinates (ADR-087). */
+/** Action-only DnD hook: exposes stable drop handlers without subscribing to cursor coordinates (ADR-043). */
 export function useTabDnDActions() {
   const clearDragState = useCallback(() => {
     setDraggedTab(null);

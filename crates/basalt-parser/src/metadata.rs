@@ -98,7 +98,7 @@ pub fn fence_ranges(input: &str) -> Vec<(usize, usize)> {
 /// Scan the markdown body for links, embeds, tags, and task lines,
 /// populating `meta` in place.
 ///
-/// Threads a monotonic 1-based `line_no` counter (ADR-034 hot loop): every
+/// Threads a monotonic 1-based `line_no` counter (ADR-012 hot loop): every
 /// `\n` that `i` advances past is counted exactly once, so task line numbers
 /// cost O(1) amortized instead of the previous per-task prefix rescan
 /// (O(T × L) per file for T task lines).

@@ -1,7 +1,7 @@
 # basalt-tables — DQL Query Execution & Task Queries
 
 Executes Dataview-style **DQL queries** against the vault's indexed metadata
-(ADR-020, ADR-021, ADR-037): parses the query in `basalt-parser`, reads note
+(ADR-020, ADR-020, ADR-020): parses the query in `basalt-parser`, reads note
 metadata from `basalt-vault`, and produces wire-result rows for the frontend.
 This crate is also the **home of task query execution** — the engine moved
 here from `basalt-task`, which keeps only the pure task *grammar*
@@ -22,7 +22,7 @@ Dependencies: `basalt-types`, `basalt-parser`, `basalt-vault`, `basalt-graph`,
    determines which frontmatter keys, tags, and links the query touches;
    `build_page_rows_projected` materializes `PageRow`s only for notes matching
    the `FROM` source, cloning frontmatter/tags/links only when requested
-   (ADR-037 §1 (Predicate & Source Push-Down)).
+   (ADR-020 §1 (Predicate & Source Push-Down)).
 3. **Data commands execute in written order** (Dataview semantics — `LIMIT 5
    SORT ...` limits before sorting, mid-chain `GROUP BY` is legal):
    - `WHERE expr` — retain rows where the expression is truthy
@@ -94,7 +94,7 @@ that reads the vault for task data (ADR-040 §4). Key behaviors:
   `not done` excludes cancelled tasks.
 - **`sort by happens` keeps undated tasks last** in both directions.
 - **Urgency sorting** uses `basalt_task::calculate_urgency`; sort fields are
-  precomputed once per task (Schwartzian transform, ADR-037 §2 (Schwartzian Transform & Top-K Heap)) and a
+  precomputed once per task (Schwartzian transform, ADR-020 §2 (Schwartzian Transform & Top-K Heap)) and a
   `limit` of `k < n` applies top-K selection (`select_nth_unstable_by`,
   O(N + k log k)).
 - **Column layout is a wire contract** — result columns append (never
@@ -154,7 +154,7 @@ cargo bench --bench task_query -p basalt-tables        # task queries (ADR-040 g
 ```
 
 - `benches/query_execution.rs` — `query_execution` group (`table_from_tag`,
-  `list_sort_limit`, ADR-037 `scan_and_filter`, `sort_limit`) and
+  `list_sort_limit`, ADR-020 `scan_and_filter`, `sort_limit`) and
   `aggregation` group.
 - `benches/task_query.rs` — `task_query` group (`collect_all`,
   `status_filter`, `panel_query`) and `urgency_sort_dump` group. Per
@@ -166,9 +166,9 @@ basalt-tables` (populates a demo vault, runs a set of DQL statements).
 
 ## Documentation
 
-- ADR-020: [DQL Query Engine — basalt-tables Crate](../../docs/adr/native-features/020-dql-query-engine.md)
-- ADR-021: [DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions](../../docs/adr/native-features/021-dql-aggregation.md)
-- ADR-037: [DQL Query Engine Execution & Optimization](../../docs/adr/native-features/037-dql-query-engine-execution-and-optimization.md)
-- ADR-040: [Native Task Management System](../../docs/adr/native-features/040-native-task-management-system.md) — task query execution (§4)
+- ADR-020: [DQL Query Engine — basalt-tables Crate](../../docs/adr/native-features/0020-dql-engine.md)
+- ADR-020: [DQL Aggregation — GROUP BY, FLATTEN, Aggregate Functions](../../docs/adr/native-features/0020-dql-engine.md)
+- ADR-020: [DQL Query Engine Execution & Optimization](../../docs/adr/native-features/0020-dql-engine.md)
+- ADR-040: [Native Task Management System](../../docs/adr/native-features/0040-task-management.md) — task query execution (§4)
 - ADR-038: [Instant Two-Tier Boot & Decoupled Indexing Architecture](../../docs/adr/vault-runtime/0038-boot-pipeline.md) — no locks in queries
-- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/performance/023-rust-crates-quality-refactor.md)
+- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/performance/0023-rust-quality.md)

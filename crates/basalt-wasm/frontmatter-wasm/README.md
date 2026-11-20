@@ -34,5 +34,5 @@ widget without a round-trip to the main process. See
 
 ## Documentation
 
-- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../../docs/adr/editor/015-frontmatter-engine.md)
-- ADR-012: [Editor Decoration Pipeline — Single-Pass Architecture](../../../docs/adr/editor/012-editor-decoration-pipeline.md)
+- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../../docs/adr/editor/0015-frontmatter-engine.md)
+- ADR-012: [Editor Decoration Pipeline — Single-Pass Architecture](../../../docs/adr/editor/0012-editor-performance.md)

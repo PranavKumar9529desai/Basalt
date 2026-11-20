@@ -27,7 +27,7 @@ import { PluginIframeLeaf } from "../components/PluginIframeLeaf";
 import { PluginLeafHost } from "../components/PluginLeafHost";
 
 /**
- * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-048, ADR-049).
+ * usePluginBridge — Central cross-feature orchestrator for plugin contributions (ADR-049, ADR-049).
  *
  * Placed in `shared/` per CONVENTIONS §2.3 to mediate between `features/plugins`, `features/tabs`,
  * `commandService`, `viewRegistry`, and `leafRegistry` without violating feature boundaries.
@@ -397,7 +397,7 @@ export function usePluginBridge(): void {
     runCommand,
   ]);
 
-  // 3. Heartbeat ticker (ADR-048)
+  // 3. Heartbeat ticker (ADR-049)
   // Emits `tick:second` every 1000ms to drive active timers and guest instruments (e.g. Pomodoro)
   // whenever at least one plugin is loaded.
   const hasLoadedPlugins = plugins.some((p) => p.status.kind === "loaded");

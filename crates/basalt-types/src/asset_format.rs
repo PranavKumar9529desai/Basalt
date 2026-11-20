@@ -53,7 +53,7 @@ impl AssetKind {
     }
 
     /// Index-facing classification. `Pdf` folds into `Document` so the stored
-    /// `FileType` wire values stay unchanged (ADR-082 / `VaultDb` cache).
+    /// `FileType` wire values stay unchanged (ADR-062 / `VaultDb` cache).
     pub fn file_type(self) -> FileType {
         match self {
             Self::Image => FileType::Image,
@@ -188,7 +188,7 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
     },
     // An `.html` asset is a sandboxed widget, never an `asset://` document:
     // the renderer's `resolveAsset` refuses it and the only URL produced is
-    // `widget://<minted-id>` (ADR-106). It is `InApp` because the asset leaf
+    // `widget://<minted-id>` (ADR-104). It is `InApp` because the asset leaf
     // does render it — through the widget scheme, not the asset scheme.
     AssetFormat {
         ext: "html",

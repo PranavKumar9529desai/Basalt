@@ -4,7 +4,7 @@ Design token pipeline for Basalt. JSON token definitions in `tokens/` are
 compiled by `build.ts` into `--sat-*` CSS custom properties
 (`packages/ui/src/styles/globals.css`) and a generated theme registry
 (`themes/manifest.ts`). Every color in the app must come from a `--sat-*`
-variable — no raw hex or Tailwind color classes ([ADR-001](../../docs/adr/ui-layout/001-sat-css-theme-tokens.md)).
+variable — no raw hex or Tailwind color classes ([ADR-001](../../docs/adr/ui-layout/0001-design-tokens.md)).
 Exported surface: the `./manifest` subpath (`themes/manifest.ts`) — `themes`
 (`ThemeMeta[]`), `ThemeMeta`, `defaultThemeId`. That is the package's only
 export.
@@ -31,7 +31,7 @@ layers with `{dotted.path}` references:
    (pure `{ref}` aliases, so the gates can mirror the browser's var()
    resolution). `color-mix(...)` values that reference `var(--sat-…)` directly
    are passed through untouched.
-2. **Derived tokens are emitted as aliases, not copies** (ADR-093). A pure
+2. **Derived tokens are emitted as aliases, not copies** (ADR-001). A pure
    `{ref}` becomes `var(--sat-<target>)`, so `--sat-editor-heading1` is
    `var(--sat-text-primary)` and a theme that overrides `text.primary` moves the
    headings with it. Inlining froze every derived token at the dark baseline —
@@ -64,7 +64,7 @@ cd packages/theme && bun run build.ts --update-baseline
 ## Quality gates
 
 `gates.ts` runs two gate families and fails the build on an unrecorded failure
-(ADR-093):
+(ADR-001):
 
 | gate | metric | pairs | floors |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ colours — a "passing" 4.5:1 pair can be unreadable, which is how a dark-author
 heading token survived on 26 light themes. Depth is measured in L* because APCA
 is a text metric and reports ≈0 between panels that are visibly different.
 
-Graph roles mirror Obsidian (ADR-098): node and label ink alias text tiers and
+Graph roles mirror Obsidian (ADR-001): node and label ink alias text tiers and
 keep their text floors; tag and attachment **fills** use APCA's 35 Lc graphic
 band; unresolved aliases `text.faint` and is drawn at 0.5 per-node alpha in the
 renderer; the hover ring aliases the focused ink and sits outside the fill on the
@@ -91,7 +91,7 @@ The build fails when a pair is new or drops below its recorded value.
 `apps/desktop/src/renderer/main.tsx` imports the generated
 `packages/ui/src/styles/globals.css`; the manifest is consumed by
 `apps/desktop/src/renderer/app-shell/ThemeProvider.tsx` and the settings Appearance
-section ([ADR-030](../../docs/adr/foundations/030-settings-system-architecture.md)).
+section ([ADR-030](../../docs/adr/foundations/0030-settings-system.md)).
 
 ## Token families
 
@@ -107,7 +107,7 @@ their casing):
 | `--sat-spacing-*`    | base                 | Spacing scale (`xs`,`sm`,`md`,`lg`,`xl`)                                                                                         |
 | `--sat-shadow-*`     | base                 | Box-shadow scale (`sm`,`md`,`lg`)                                                                                                |
 | `--sat-font-*`       | base + component     | Font stacks (`sans`, `mono`) and the prose role (`prose`, defaulting to sans) |
-| `--sat-type-*`       | base                 | Type roles (`micro…display`) with tracking, plus leading (`tight`, `normal`, `prose`). Role classes live in `packages/ui/src/styles/typography.css` — ADR-095 |                                                                                                     |
+| `--sat-type-*`       | base                 | Type roles (`micro…display`) with tracking, plus leading (`tight`, `normal`, `prose`). Role classes live in `packages/ui/src/styles/typography.css` — ADR-009 |                                                                                                     |
 | `--sat-surface-*`    | semantic             | Background layers (`1`,`2`,`3`)                                                                                                  |
 | `--sat-text-*`       | semantic             | Text (`primary`,`muted`,`inverse`)                                                                                               |
 | `--sat-accent-*`     | semantic             | Brand/action (`primary`,`strong`)                                                                                                |
@@ -116,7 +116,7 @@ their casing):
 | `--sat-focus-*`      | semantic             | Focus indicator (`ring`)                                                                                                         |
 | `--sat-editor-*`     | semantic + component | Editor surface (caret, background, headings 1–7, title, section labels, property rows, code blocks, popovers, inline/blockquote) |
 | `--sat-layout-*`     | component            | Layout chrome (surface roles, border/divider, shadow + radius mappings)                                                          |
-| `--sat-graph-*`      | component            | Graph view (background, node, tag, edge, label, hover states, categorical `series-1…6`; edge and series are derived per theme, ADR-098) |
+| `--sat-graph-*`      | component            | Graph view (background, node, tag, edge, label, hover states, categorical `series-1…6`; edge and series are derived per theme, ADR-001) |
 | `--sat-excalidraw-*` | component            | Drawing canvas (primary + derived mixes, select/focus highlights)                                                                |
 | `--sat-syntax-*`     | component            | Code syntax highlighting (keyword, string, number, comment, … 21 roles)                                                          |
 | `--sat-control-*`    | component            | Interactive controls (`focus-ring`)                                                                                              |
@@ -160,7 +160,7 @@ same roles, so a theme change lands in both surfaces.
 
 A theme is a **seed**, not a palette. Hue identity is the only thing a theme
 author picks; the engine derives every colour from the lightness ladder in
-`palette/ladder.ts` (ADR-094):
+`palette/ladder.ts` (ADR-001):
 
 ```json
 {
@@ -205,7 +205,7 @@ bun run build.ts --report  # 3. per-pair APCA report → contrast-report.md
 The build refuses the theme when it: misses a contrast floor or a surface-depth
 step, shares another theme's accent family (distinctness gate — a seed must own an
 identity, not a copy), or introduces a dead token or literal colour. Adding a rung
-to the *ladder* is a system change (ADR-094); adding a seed is not.
+to the *ladder* is a system change (ADR-001); adding a seed is not.
 
 ### Importing themes
 
@@ -236,12 +236,12 @@ Exports:
 
 Consumers import it as `@workspace/theme/manifest`: `ThemeProvider` (theme
 state + `data-theme` application) and the settings Appearance "Base color
-scheme" dropdown ([ADR-030](../../docs/adr/foundations/030-settings-system-architecture.md)).
+scheme" dropdown ([ADR-030](../../docs/adr/foundations/0030-settings-system.md)).
 
 ## shadcn bridge
 
 `globals.css`'s `:root` block aliases the shadcn/ui CSS variables to SAT
-tokens, so shadcn components resolve through the token system ([ADR-002](../../docs/adr/ui-layout/002-shadcn-radix-over-raw-html.md)):
+tokens, so shadcn components resolve through the token system ([ADR-001](../../docs/adr/ui-layout/0001-design-tokens.md)):
 
 ```css
 --background: var(--sat-surface-1);

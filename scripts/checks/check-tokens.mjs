@@ -16,7 +16,7 @@
  * - **No literal colours in derived layers.** `{semantic,component}.json` may
  *   only reference `{tokens}` or `var()`. A hex there freezes a role at the dark
  *   baseline and no theme override can reach it — the exact defect that made
- *   headings invisible on light themes (ADR-093).
+ *   headings invisible on light themes (ADR-001).
  *
  *   node scripts/checks/check-tokens.mjs
  */
@@ -134,7 +134,7 @@ for (const file of DERIVED_LAYERS) {
 }
 
 /**
- * References may only point at the same or an earlier layer (ADR-096): a base
+ * References may only point at the same or an earlier layer (ADR-001): a base
  * value cannot depend on a semantic role, and a role cannot be resolved through a
  * component-local alias. Layer-of-token is derived from the files themselves so a
  * new family cannot quietly invert the direction.
@@ -179,14 +179,14 @@ if (fontSizes.length > 0) {
   failed = true;
   console.error(`check-tokens: ${fontSizes.length} literal font-size(s) in a stylesheet:`);
   for (const entry of fontSizes) console.error(`  ${entry}`);
-  console.error("\nUse var(--sat-type-*) or a sat-type-* role class (ADR-095).");
+  console.error("\nUse var(--sat-type-*) or a sat-type-* role class (ADR-009).");
 }
 
 if (layerViolations.length > 0) {
   failed = true;
   console.error(`check-tokens: ${layerViolations.length} reference(s) point at a later token layer:`);
   for (const entry of layerViolations) console.error(`  ${entry}`);
-  console.error("\nbase -> semantic -> component only (ADR-096).");
+  console.error("\nbase -> semantic -> component only (ADR-001).");
 }
 
 if (missing.size > 0) {
@@ -204,14 +204,14 @@ if (literals.length > 0) {
   console.error(`check-tokens: ${literals.length} literal colour(s) in a derived token layer:`);
   for (const entry of literals) console.error(`  ${entry}`);
   console.error("\nReference a palette/semantic token with {name} instead — a literal");
-  console.error("freezes the role and no theme override can reach it (ADR-093).");
+  console.error("freezes the role and no theme override can reach it (ADR-001).");
 }
 
 if (dead.length > 0) {
   failed = true;
   console.error(`check-tokens: ${dead.length} token(s) with no consumer and no alias target:`);
   for (const token of dead.sort()) console.error(`  ${token}`);
-  console.error("\nDelete them from tokens/*.json (dead weight) — see ADR-093.");
+  console.error("\nDelete them from tokens/*.json (dead weight) — see ADR-001.");
 }
 
 if (failed) process.exit(1);

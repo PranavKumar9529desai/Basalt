@@ -106,7 +106,7 @@ class EmbedChipWidget extends WidgetType {
 
 /**
  * Handles a `WikiLink` node that is an embed (`![[target]]`): replaces the
- * whole span with real media in every caret state (ADR-027 part C — live
+ * whole span with real media in every caret state (ADR-084 part C — live
  * preview is read-mostly for embeds; the raw syntax is edited in source mode,
  * so unlike bullets/HR there is no WYSIWYM reveal for valid media). Unresolved
  * targets keep the chip fallback, and — because a broken embed still needs

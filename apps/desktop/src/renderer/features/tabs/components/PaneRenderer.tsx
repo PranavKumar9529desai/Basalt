@@ -26,7 +26,7 @@ export interface PaneRendererProps {
 }
 
 /**
- * Recursive renderer for the split pane layout tree (ADR-025).
+ * Recursive renderer for the split pane layout tree (ADR-043).
  *
  * - LeafNode: renders a tab group via `renderLeaf`
  * - SplitNode: renders a SplitPane with children
@@ -99,7 +99,7 @@ const LeafPane = memo(function LeafPane({
   );
 
   // The node prop carries this leaf's own tab group (root is the source of
-  // truth in ADR-025), so each pane renders ITS active tab — never another
+  // truth in ADR-043), so each pane renders ITS active tab — never another
   // pane's. Rerenders arrive through the tree subscription in the shell and
   // the reactive activeTab subscription for tab state changes (e.g. viewMode).
   const ctx: ViewRenderContext = {

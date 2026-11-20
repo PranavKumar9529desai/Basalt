@@ -200,7 +200,7 @@ export function registerWorkspaceCommands(): void {
       const tab = resolveActiveTab();
       if (!tab || tab.viewType !== "kanban") return;
       // Reopen the same path with an explicit markdown leaf type, bypassing
-      // `classify_entry` content routing (ADR-082) so the board is
+      // `classify_entry` content routing (ADR-062) so the board is
       // editable as a plain note.
       useTabsStore.getState().openTab({
         path: tab.path,

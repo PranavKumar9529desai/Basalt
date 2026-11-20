@@ -1,7 +1,7 @@
 # basalt-parser — Metadata Scanning & Structured Parsing
 
 Scans markdown **without building an AST**: extracts frontmatter, links,
-embeds, tags, and task lines straight from raw bytes (ADR-034 zero-AST
+embeds, tags, and task lines straight from raw bytes (ADR-012 zero-AST
 scanner), parses typed YAML frontmatter with UTF-16 span annotation (ADR-015),
 performs surgical wikilink/path rewriting for note, folder, and asset renames
 (ADR-016), and provides the DQL query grammar (ADR-020/028). There is no
@@ -26,7 +26,7 @@ asset reorganize), and `frontmatter-wasm` (wasm bridge).
 | `link_rewrite` | `rewrite_wikilinks`, `rewrite_wikilinks_path`, `rewrite_wikilinks_asset`, `scan_wikilinks` with `NoteRename`, `PathRename`, `AssetRename`, `WikilinkSpec` (ADR-016). Link identity itself comes from `basalt_types::link_key` |
 | `task_scan`    | Checkbox task lines plus signifiers (priority, dates, recurrence, IDs, dependencies) fused into the metadata pass (ADR-040 Phase 1). The module is `pub`, its functions are `pub(crate)` |
 | `utf16`        | `SpanCursor` — zero-allocation streaming byte→UTF-16 cursor for frontmatter spans. Internal (`mod`, not `pub mod`) |
-| `query`        | DQL grammar — nom parser → `QueryPlan` + full AST (ADR-020, ADR-021)                                        |
+| `query`        | DQL grammar — nom parser → `QueryPlan` + full AST (ADR-020, ADR-020)                                        |
 
 ## Public API
 
@@ -57,9 +57,9 @@ ADR-005/020, the 25k tier is the real target.
 
 ## Documentation
 
-- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/editor/015-frontmatter-engine.md)
-- ADR-016: [Inline Note Title + Rename](../../docs/adr/editor/016-inline-title-rename.md)
-- ADR-020: [DQL Query Engine](../../docs/adr/native-features/020-dql-query-engine.md) — `query` module grammar
-- ADR-021: [DQL Aggregation](../../docs/adr/native-features/021-dql-aggregation.md)
-- ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/editor/034-zero-ast-parser-simd-optimization.md) — ASCII/Unicode scan tiers
-- ADR-040: [Native Task Management](../../docs/adr/native-features/040-native-task-management-system.md) — task scanning (Phase 1)
+- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/editor/0015-frontmatter-engine.md)
+- ADR-016: [Inline Note Title + Rename](../../docs/adr/editor/0016-document-identity.md)
+- ADR-020: [DQL Query Engine](../../docs/adr/native-features/0020-dql-engine.md) — `query` module grammar
+- ADR-020: [DQL Aggregation](../../docs/adr/native-features/0020-dql-engine.md)
+- ADR-012: [Zero-AST Scanner + SIMD](../../docs/adr/editor/0012-editor-performance.md) — ASCII/Unicode scan tiers
+- ADR-040: [Native Task Management](../../docs/adr/native-features/0040-task-management.md) — task scanning (Phase 1)

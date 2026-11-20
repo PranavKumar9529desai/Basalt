@@ -1,5 +1,5 @@
 //! Tag records — the user-owned per-tag data: color, display casing,
-//! description, and pin (ADR-110). One row per tag, single-key transactions,
+//! description, and pin (ADR-108). One row per tag, single-key transactions,
 //! so a color edit never rewrites a whole map (ADR-056 §2.7).
 
 use redb::ReadableTable;

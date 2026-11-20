@@ -1,4 +1,4 @@
-//! Templates "core plugin" (ADR-029): list and read template notes from the
+//! Templates "core plugin" (ADR-046): list and read template notes from the
 //! user-configured template folder.
 //!
 //! A template is a plain Markdown note inside `templateFolder` (default

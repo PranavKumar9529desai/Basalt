@@ -150,7 +150,7 @@ export async function renderMathHtml(
   if (cached !== undefined) return cached;
   try {
     // Exception: dynamic import keeps heavy vendor runtime (katex ~240KB) in a
-    // separate chunk per CONVENTIONS.md §2.4 and ADR-032.
+    // separate chunk per CONVENTIONS.md §2.4 and ADR-104.
     const { default: katex } = await import("katex");
     const html = katex.renderToString(source, {
       displayMode: display,

@@ -94,7 +94,7 @@ pub fn mtime_secs(path: &Path) -> Option<u64> {
 /// True when the path has a Markdown extension (`.md` or `.markdown`,
 /// case-insensitive) — the same set the frontend leaf registry accepts.
 ///
-/// `.md` paths are classified by content (ADR-082): a binary or non-UTF-8
+/// `.md` paths are classified by content (ADR-062): a binary or non-UTF-8
 /// `foo.md` has no document surface and never reaches the markdown leaf.
 #[inline]
 pub fn is_md_path(path: &Path) -> bool {

@@ -9,7 +9,7 @@ a repo path. A claim marked **[inference]** follows from code shape, not a
 runtime observation.
 
 This extends `docs/research/obsidian-live-preview-vs-basalt.md` (which covered
-the decoration-engine gap) to the whole editor surface. ADR-085 and the
+the decoration-engine gap) to the whole editor surface. ADR-012 and the
 windowed engine it describes were merged into `main` as `35a2cb26`
 (branch `arch/preview-window`, commit `568aca4c`).
 
@@ -20,7 +20,7 @@ windowed engine it describes were merged into `main` as `35a2cb26`
 | Area | Obsidian | Basalt | Verdict |
 |---|---|---|---|
 | Markdown syntax engine | CM5 `hypermd` stream parser bridged into Lezer | native Lezer grammar + manifest registry | **Basalt** |
-| Decoration scope | windowed, two-tier (plugin marks + field blocks), maps on incomplete parse | windowed, single field + viewport bridge (ADR-085) | parity |
+| Decoration scope | windowed, two-tier (plugin marks + field blocks), maps on incomplete parse | windowed, single field + viewport bridge (ADR-012) | parity |
 | Viewport parse strategy | parse to `viewport.to + 2000`, 20 ms, map on miss | parse to window end, 16 ms, empty on miss | Obsidian (ahead-parse + graceful degradation) |
 | IME / composition gating | rebuild suppressed while composing | no `composing` gate | **Obsidian** |
 | Mouse-drag / selection reveal gating | `mousedown` gate + selection normalization | pointer-hold for reveal only | **Obsidian** |
@@ -67,7 +67,7 @@ worth copying is the *contract*: a stable, cheap class layer for styling
 (`line-*` classes) is useful for theme CSS. Basalt already emits line classes
 from typed nodes, so no action.
 
-### 2.2 Decoration pipeline — parity after ADR-085; three missing gates
+### 2.2 Decoration pipeline — parity after ADR-012; three missing gates
 
 **Obsidian.** Inline marks/task lines are a `ViewPlugin` over
 `view.visibleRanges` (`entry.js:184852-184879`), rebuilding on
@@ -79,7 +79,7 @@ whose decoration set is exposed with `EditorView.decorations.from`
 changes (`z3`, `184582-184625`).
 
 **Basalt.** Window-scoped field + `WindowSyncPlugin`
-(`packages/editor/src/preview/live-preview.ts`, ADR-085). It rebuilds the window
+(`packages/editor/src/preview/live-preview.ts`, ADR-012). It rebuilds the window
 on doc change/selection/viewport/tree growth/effects. It has a pointer-hold
 field for reveal gating, but:
 - no `view.composing` gate — an IME composition transaction rebuilds the
@@ -444,7 +444,7 @@ the report's dependency groups were right, but command guards must precede new
 commands, `#heading` navigation must not wait for block IDs, and five factual
 claims were corrected above.
 
-### P0 — Land ADR-085 first
+### P0 — Land ADR-012 first
 
 `arch/preview-window` merges cleanly against main (0 conflicts at review time;
 main is 3 commits ahead in unrelated pre-Electron Chromium host/devtools work). Every later phase edits
@@ -505,7 +505,7 @@ pass:
 
 ### First three PRs
 
-1. Merge ADR-085 + the three pre-merge smokes; record invariant numbers.
+1. Merge ADR-012 + the three pre-merge smokes; record invariant numbers.
 2. P1 settings compartment (wire `tabSize`, `autoPairBrackets`,
    `showLineNumbers`, `readableLineLength`; remove/re-scope `vimMode`,
    `strictLineBreaks`, `foldHeading`).

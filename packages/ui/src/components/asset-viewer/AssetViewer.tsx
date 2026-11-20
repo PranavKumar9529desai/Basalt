@@ -56,7 +56,7 @@ export function AssetViewer({
     // Widgets are untrusted documents. `allow-scripts` without
     // `allow-same-origin` gives the frame an opaque origin: it cannot read the
     // host DOM, cookies or `asset://`. No `allow-top-navigation` / `-popups`,
-    // and no `postMessage` bridge — v1 is render-only (ADR-106).
+    // and no `postMessage` bridge — v1 is render-only (ADR-104).
     return (
       <iframe
         className="h-full w-full border-0 bg-[var(--sat-surface-1)]"

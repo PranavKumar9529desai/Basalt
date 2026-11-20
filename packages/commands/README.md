@@ -118,7 +118,7 @@ plain call, not a returned disposer.
 ## Command IDs
 
 `feature:action-name` — e.g. `app:new-file`, `search:open`,
-`tabs:close-active`, `export:note`, `canvas:group-selection` (ADR-029).
+`tabs:close-active`, `export:note`, `canvas:group-selection` (ADR-046).
 
 ## Adding a New Command
 
@@ -135,15 +135,15 @@ plain call, not a returned disposer.
 () => void | Promise<void>`, `checkCallback?: (checking: boolean) => boolean`,
 `repeatable?: boolean`, `allowPreview?: boolean`, `allowProperties?: boolean`
 
-See [ADR-089](../../docs/adr/foundations/089-hierarchical-scopes-and-dual-phase-commands.md) —
+See [ADR-090](../../docs/adr/foundations/0090-workspace-lifecycle.md) —
 hierarchical scopes and dual-phase commands: `checkCallback(checking)` separates
 palette listing queries from execution side-effects; `getAllCommands()` preserves
 customizability in settings.
-See [ADR-011](../../docs/adr/foundations/011-registry-driven-workbench.md) — registry-driven
+See [ADR-011](../../docs/adr/foundations/0011-workbench-registry.md) — registry-driven
 workbench: `commandService` is part of the architectural spine
 (`viewRegistry`/`leafRegistry`/`commandService`); features meet the shell only
 through string keys.
 
-See [ADR-029](../../docs/adr/plugins/029-core-plugin-architecture.md) — core plugin
+See [ADR-046](../../docs/adr/plugins/0046-plugin-host.md) — core plugin
 architecture: command ids namespaced `x:action`; metadata in `commands.json`,
 callbacks via `commandService.registerCommand`.

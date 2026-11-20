@@ -52,7 +52,7 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 
 ### `components/ui/` — primitives (22 files)
 
-Atomic shadcn/Base UI wrappers generated per [ADR-002](#footnotes). Do not
+Atomic shadcn/Base UI wrappers generated per [ADR-001](#footnotes). Do not
 hand-edit; regenerate from shadcn when a primitive needs updating. Custom
 atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 
@@ -168,7 +168,7 @@ the folder barrels).
 - ❌ Never use `@apply` directives
 - ✅ Prefer shadcn/Radix primitives over raw Tailwind markup for anything
   interactive — keyboard nav, ARIA, focus trapping come for free
-  ([ADR-002](#footnotes)); raw Tailwind only where no primitive covers the
+  ([ADR-001](#footnotes)); raw Tailwind only where no primitive covers the
   need (graph canvas, virtualized lists, layout wrappers)
 
 ## Vocabulary
@@ -189,5 +189,5 @@ This package ships the _chrome_ for these concepts; the registries and state
 
 ## Footnotes
 
-[ADR-002](../../docs/adr/ui-layout/002-shadcn-radix-over-raw-html.md) — shadcn/Radix over raw HTML
-[ADR-043](../../docs/adr/ui-layout/043-obsidian-style-side-dock.md) — Obsidian-style collapsible side dock
+[ADR-001](../../docs/adr/ui-layout/0001-design-tokens.md) — shadcn/Radix over raw HTML
+[ADR-043](../../docs/adr/ui-layout/0043-workspace-layout.md) — Obsidian-style collapsible side dock

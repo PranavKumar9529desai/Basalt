@@ -50,4 +50,4 @@ build instead of silently shipping: the SIMD flag lives in this crate's
 
 ## Documentation
 
-- ADR-014: [Graph View Architecture](../../../docs/adr/spatial-views/014-graph-view-architecture.md)
+- ADR-014: [Graph View Architecture](../../../docs/adr/spatial-views/0014-graph-view.md)

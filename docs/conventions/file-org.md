@@ -25,9 +25,9 @@ apps/desktop/src/renderer/
 │   ├── LeafHeader.tsx             # Per-leaf chrome band
 │   ├── activeEditor.ts            # Active editor controller tracking
 │   ├── clipboardService.ts        # Session clipboard: OS read/write, rich paste (ADR-041/055)
-│   ├── openEntry.ts               # Entry routing: facts → view or OS (ADR-082)
-│   ├── pluginEventBus.ts, usePluginBridge.tsx, PluginLeafHost.tsx   # Plugin seams (ADR-048/057)
-│   ├── PluginIframeLeaf.tsx (sandboxed iframe leaf host, ADR-050)   │
+│   ├── openEntry.ts               # Entry routing: facts → view or OS (ADR-062)
+│   ├── pluginEventBus.ts, usePluginBridge.tsx, PluginLeafHost.tsx   # Plugin seams (ADR-049/057)
+│   ├── PluginIframeLeaf.tsx (sandboxed iframe leaf host, ADR-049)   │
 │   ├── useShellCommands.ts, usePreviewDeps.ts, useDebouncedDocument │
 │   ├── CommunityPluginProvider.tsx, useCalendar.ts
 │   ├── commands/                  # Side-effect command registrations (editorCommands,
@@ -99,7 +99,7 @@ apps/desktop/src/renderer/
 │   │   ├── lib/                   # commands, clipboard, colors, mapper, connections, guidelines,
 │   │   │                          #   nodeKinds, serializer
 │   │   ├── types.ts, index.ts
-│   ├── drawing/                   # Native drawing leaf, Excalidraw format (ADR-039)
+│   ├── drawing/                   # Native drawing leaf, Excalidraw format (ADR-028)
 │   │   ├── components/            # DrawingView, ExcalidrawWrapper, DrawingHeaderActions
 │   │   ├── hooks/                 # useDrawingState
 │   │   ├── lib/                   # scene, export, pasteImage, canvasFilterShim
@@ -108,7 +108,7 @@ apps/desktop/src/renderer/
 │   │   ├── components/, hooks/    # KanbanView + board internals; useKanbanBoard
 │   │   ├── lib/, store.ts, types.ts, index.ts
 │   ├── calendar/                  # FullCalendar month/week/day/agenda leaf (ADR-051, basalt-calendar)
-│   ├── templates/                 # Templates + daily notes core plugins (ADR-029)
+│   ├── templates/                 # Templates + daily notes core plugins (ADR-046)
 │   ├── export/                    # PDF export (ADR-024)
 │   ├── assets/                    # Asset health audit + orphan cleanup
 │   └── plugins/                   # WASM plugin manager & state (ADR-046/056)
@@ -123,5 +123,5 @@ apps/desktop/src/renderer/
 ```
 
 Direction (view registry, leaf types, pane splits) is defined in
-[ADR-011](../adr/foundations/011-registry-driven-workbench.md) — update this section
+[ADR-011](../adr/foundations/0011-workbench-registry.md) — update this section
 as phases land.

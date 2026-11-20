@@ -4,7 +4,7 @@ use basalt_plugin_host::{PluginId, SearchPort};
 
 use super::PluginPorts;
 
-/// Real `SearchPort` (ADR-048) backed by `SearchState` (Tantivy).
+/// Real `SearchPort` (ADR-049) backed by `SearchState` (Tantivy).
 pub struct AppSearchPort {
     ports: PluginPorts,
 }

@@ -32,7 +32,7 @@ function createTestStore(): TestStore {
   );
 }
 
-/** The tab group of the currently active pane (the ADR-025 equivalent of the
+/** The tab group of the currently active pane (the ADR-043 equivalent of the
  * removed flat `pane`). */
 function activeGroup(store: TestStore) {
   const { root, activePaneId } = store.getState();
@@ -374,7 +374,7 @@ describe("tabs core slice", () => {
       expect(store.getState().tabs[id].isDirty).toBe(false);
     });
 
-    it("synchronizes dirty state across tabs sharing the same path (ADR-066)", () => {
+    it("synchronizes dirty state across tabs sharing the same path (ADR-016)", () => {
       const id1 = store.getState().openTab({ path: "shared.md" });
       store.getState().splitActivePane("vertical");
       const tabs = store.getState().tabs;

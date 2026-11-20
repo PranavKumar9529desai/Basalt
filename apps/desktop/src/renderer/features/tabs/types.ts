@@ -146,7 +146,7 @@ export interface LegacyFlatPane {
   activeTabId: TabId | null;
 }
 
-// Split-pane layout tree (ADR-025).
+// Split-pane layout tree (ADR-043).
 export interface TabGroup {
   id: TabGroupId;
   tabIds: TabId[];
@@ -195,7 +195,7 @@ interface SerializedLegacyFlatPane {
   activeTabId: TabId | null;
 }
 
-// Serialized layout tree (ADR-025).
+// Serialized layout tree (ADR-043).
 interface SerializedTabGroup {
   id: TabGroupId;
   tabIds: TabId[];
@@ -286,7 +286,7 @@ interface TabsWorkspaceSnapshotV1 {
   groupOrder?: string[];
 }
 
-/** Version 2: split pane layout tree (ADR-025), with preview-tab fields that
+/** Version 2: split pane layout tree (ADR-043), with preview-tab fields that
  *  v3 migration drops. Kept only so persisted v2 snapshots can be read. */
 interface SerializedTabGroupV2 {
   id: TabGroupId;
@@ -325,7 +325,7 @@ export interface TabsWorkspaceSnapshotV2 {
   docks?: Partial<Record<"left" | "right", SerializedDockState>>;
 }
 
-/** Version 3: one durable tab model (ADR-114) — no preview or linked-group
+/** Version 3: one durable tab model (ADR-062) — no preview or linked-group
  *  fields; `isPinned` only guards in-place navigation. */
 export interface TabsWorkspaceSnapshotV3 {
   version: 3;

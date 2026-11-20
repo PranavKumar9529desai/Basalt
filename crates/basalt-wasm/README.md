@@ -43,7 +43,7 @@ raw pointer is ever dereferenced. The JSON is a serialized
 then `graph_build(node_count, edges_offset, edge_count)` reads them — deriving
 its slice from the owned `EDGE_BUF` with an `assert_eq!` on the offset
 (UB-class removed,
-[ADR-023](../../docs/adr/performance/023-rust-crates-quality-refactor.md) footnote). `graph_seed(n, degree, seed)`
+[ADR-023](../../docs/adr/performance/0023-rust-quality.md) footnote). `graph_seed(n, degree, seed)`
 is the alternative *synthetic* path (proof fallback). After building, output is
 zero-copy: `graph_positions_ptr()` → flat `f32` `[x0, y0, x1, y1, …]`
 (length `graph_node_count() * 2`), `graph_edges_ptr()` → flat `u32`
@@ -72,8 +72,8 @@ two builds; the graph artifact is copied to
 ## Documentation
 
 - [ADR-007 — Rust crate restructure](../../docs/adr/vault-runtime/0007-crate-structure.md): the container + standalone-workspace rationale
-- [ADR-013 — Desktop-tier performance](../../docs/adr/ui-layout/013-desktop-tier-performance.md): WASM compute + worker rendering
-- [ADR-014 — Graph view architecture](../../docs/adr/spatial-views/014-graph-view-architecture.md): the graph bridge tier
-- [ADR-015 — Frontmatter engine](../../docs/adr/editor/015-frontmatter-engine.md): synchronous WASM keystroke parse
-- [ADR-023 — Rust crates quality refactor](../../docs/adr/performance/023-rust-crates-quality-refactor.md): C-ABI pointer-safety fixes
-- [ADR-036 — Graph view layout & WASM simulation](../../docs/adr/spatial-views/036-graph-view-layout-and-wasm-simulation.md): Barnes-Hut, C-ABI, double-buffering
+- [ADR-043 — Desktop-tier performance](../../docs/adr/ui-layout/0043-workspace-layout.md): WASM compute + worker rendering
+- [ADR-014 — Graph view architecture](../../docs/adr/spatial-views/0014-graph-view.md): the graph bridge tier
+- [ADR-015 — Frontmatter engine](../../docs/adr/editor/0015-frontmatter-engine.md): synchronous WASM keystroke parse
+- [ADR-023 — Rust crates quality refactor](../../docs/adr/performance/0023-rust-quality.md): C-ABI pointer-safety fixes
+- [ADR-014 — Graph view layout & WASM simulation](../../docs/adr/spatial-views/0014-graph-view.md): Barnes-Hut, C-ABI, double-buffering

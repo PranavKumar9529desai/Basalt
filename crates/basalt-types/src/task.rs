@@ -189,7 +189,7 @@ impl TaskPriority {
 
 /// A single task extracted from a markdown checkbox line.
 ///
-/// Parsed by `basalt-parser::task_scan` during the ADR-034 metadata scan;
+/// Parsed by `basalt-parser::task_scan` during the ADR-012 metadata scan;
 /// stored in `FileMetadata.tasks` alongside tags, links, and headings.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct TaskData {

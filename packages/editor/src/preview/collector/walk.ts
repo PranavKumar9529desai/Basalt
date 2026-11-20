@@ -1,5 +1,5 @@
 /**
- * Live Preview — the fused pre-order tree walk (ADR-031 split of
+ * Live Preview — the fused pre-order tree walk (ADR-043 split of
  * live-preview.ts), scoped to a window.
  *
  * `buildPreviewWindow` runs ONE decoration walk over the syntax-tree nodes that
@@ -175,7 +175,7 @@ export function buildPreviewWindow(
       return;
     }
 
-    // Track potential heading-7 lines when encountering Paragraph nodes (ADR-033)
+    // Track potential heading-7 lines when encountering Paragraph nodes (ADR-012)
     if (name === "Paragraph") {
       if (node.from < node.to) {
         const sample = doc.sliceString(
@@ -228,7 +228,7 @@ export function buildPreviewWindow(
       return false;
     }
 
-    // 3. Monotonic code block containment check (O(log N) -> amortized O(1), ADR-033)
+    // 3. Monotonic code block containment check (O(log N) -> amortized O(1), ADR-012)
     if (
       ctx.codeBlockRanges.length > 0 &&
       isInCodeBlockMonotonic(node.from, ctx.codeBlockRanges, codeBlockCursor)
@@ -236,7 +236,7 @@ export function buildPreviewWindow(
       return false;
     }
 
-    // 4. Fast category dispatch (ADR-033) — node-type handlers in ./dispatch (true = don't descend)
+    // 4. Fast category dispatch (ADR-012) — node-type handlers in ./dispatch (true = don't descend)
     if (
       dispatchNodeCategory(
         name,

@@ -38,7 +38,7 @@ pub fn build_word_clauses(
 
     let mut field_clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
 
-    // 1-letter prefix explosion prevention (ADR-035) or explicit whole-word toggle
+    // 1-letter prefix explosion prevention (ADR-006) or explicit whole-word toggle
     if opts.whole_word || word.chars().count() < 2 {
         // Strict exact-word matching only
         field_clauses.push((

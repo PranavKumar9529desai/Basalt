@@ -115,7 +115,7 @@ pub struct AppState {
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
     /// Boot readiness (ADR-038).
     pub boot_stage: Arc<RwLock<BootStage>>,
-    /// In-memory configuration cache eliminating autosave disk reads (ADR-067).
+    /// In-memory configuration cache eliminating autosave disk reads (ADR-056).
     pub config: RwLock<crate::config::AppConfig>,
     /// Pre-write contents of the last tag operation, for undo. Bounded; a
     /// larger operation clears it rather than half-restoring.

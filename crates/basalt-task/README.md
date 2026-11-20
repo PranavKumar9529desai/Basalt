@@ -46,12 +46,12 @@ Dependencies: `basalt-types`, `chrono`, `serde`, `thiserror`.
 
 `collect_tasks`, `execute_task_query`, `TaskQuery` / `TaskFilter` / `TaskSort`
 (and `TaskQueryError`) live in `crates/basalt-tables/src/task_query`
-(ADR-037), with entry points re-exported from `basalt-tables`. Its benches
+(ADR-020), with entry points re-exported from `basalt-tables`. Its benches
 (`collect_all` / `status_filter` / `panel_query`) are in
 `crates/basalt-tables/benches/task_query.rs` — there are no benches in this
 crate.
 
 ## Documentation
 
-- ADR-040: [Native Task Management System](../../docs/adr/native-features/040-native-task-management-system.md)
-- ADR-034: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/editor/034-zero-ast-parser-simd-optimization.md)
+- ADR-040: [Native Task Management System](../../docs/adr/native-features/0040-task-management.md)
+- ADR-012: [Markdown & Frontmatter Zero-AST Scanner + SIMD](../../docs/adr/editor/0012-editor-performance.md)

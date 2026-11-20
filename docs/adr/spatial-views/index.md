@@ -1,8 +1,6 @@
 # Spatial Views ADRs
 
 | ADR | Decision |
-|---|---|
-| [014](014-graph-view-architecture.md) |  |
-| [028](028-infinite-canvas.md) |  |
-| [036](036-graph-view-layout-and-wasm-simulation.md) |  |
-| [039](039-native-drawing-infinite-canvas.md) |  |
+| --- | --- |
+| [0014](0014-graph-view.md) | Rust-owned WASM force sim + WebGL2 renderer, 60fps at 25k nodes |
+| [0028](0028-canvas-and-drawing.md) | JSON Canvas 1.0 via `@xyflow/react`; Obsidian-shell Excalidraw drawing in a marker-routed leaf |

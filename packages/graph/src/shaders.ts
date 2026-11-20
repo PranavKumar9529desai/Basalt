@@ -1,7 +1,7 @@
 // GLSL source strings for the note-link graph renderer (WebGL2, GLSL ES 300).
 //
 // Pure data — no logic. Consumed by programs.ts (compilation/linking) and the
-// GraphRenderer's per-program setup. Split out of renderer.ts per ADR-031.
+// GraphRenderer's per-program setup. Split out of renderer.ts per ADR-043.
 //
 // Frustum culling is done in clip space inside the vertex shaders: each
 // vertex is already transformed to clip coordinates (uResolution = viewport),

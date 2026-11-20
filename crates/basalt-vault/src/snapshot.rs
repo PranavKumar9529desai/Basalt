@@ -1,4 +1,4 @@
-//! Graph snapshot construction for the force simulation (ADR-036/ADR-014).
+//! Graph snapshot construction for the force simulation (ADR-014/ADR-014).
 //!
 //! Lives in `basalt-vault` (not `basalt-graph`) because it is a pure
 //! projection of `Vault` state — arena strings, metadata cache, forward links,
@@ -497,7 +497,7 @@ pub fn build_graph_snapshot(
     })
 }
 
-/// Serialize a `GraphSnapshot` to compact binary IPC bytes (ADR-036).
+/// Serialize a `GraphSnapshot` to compact binary IPC bytes (ADR-014).
 ///
 /// Layout:
 /// - `0..4`: `b"BGRP"` magic

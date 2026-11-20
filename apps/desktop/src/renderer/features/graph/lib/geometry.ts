@@ -1,4 +1,4 @@
-// Camera/viewBox math for the graph canvas (ADR-031 §3 graph split). Pure
+// Camera/viewBox math for the graph canvas (ADR-043 §3 graph split). Pure
 // functions over the `ViewTransform` object the engine keeps in `viewRef` —
 // fit/center/zoom mutate it in place so the sibling `placed` flag survives.
 import type { ViewTransform } from "../types";

@@ -1,5 +1,5 @@
 /**
- * Part B — table-cell embeds render real media (ADR-027).
+ * Part B — table-cell embeds render real media (ADR-084).
  *
  * The table block widget (`block-widgets/table-widget.ts`) replaces a markdown
  * table with rich <table> HTML. A `![[target]]` cell without an alias renders
@@ -75,7 +75,7 @@ function liveTableFixture(doc: string, selection?: number): EditorState {
   }).state;
 }
 
-describe("table block widget embeds (ADR-027 part B)", () => {
+describe("table block widget embeds (ADR-084 part B)", () => {
   it("renders a real <img> for a resolvable ![[…png]] cell", () => {
     const html = tableWidgetHtml(
       tableFixture("| Asset |\n|---|\n| ![[photo.png]] |"),

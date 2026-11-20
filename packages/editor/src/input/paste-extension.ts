@@ -26,7 +26,7 @@ export const RGBA_PASTE_DIMS_TYPE = "application/x-basalt-rgba-dims";
 /// Custom DataTransfer type set by the `editor:paste-formatted` command
 /// (Cmd/Ctrl+Shift+V). When present, the paste pipeline runs the format-paste
 /// reconstruction pass in addition to the always-on artifact stripping
-/// (`cleanPaste(..., { format: true })`, ADR-047).
+/// (`cleanPaste(..., { format: true })`, ADR-105).
 export const FORMAT_PASTE_MARKER = "application/x-basalt-format-paste";
 
 /// Custom DataTransfer type carrying the page URL a browser copy came from,
@@ -120,7 +120,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       // A new paste supersedes any outstanding Paste-As offer.
       pendingPasteAs = null;
       // Format paste (Cmd/Ctrl+Shift+V) reconstructs terminal-flattened
-      // markdown; normal paste only strips terminal artifacts (ADR-047).
+      // markdown; normal paste only strips terminal artifacts (ADR-105).
       const isFormatted = data.getData(FORMAT_PASTE_MARKER) === "1";
       // Cleaned once; every downstream insert path (HTML, URL wrap, plain,
       // Paste-As flavors) shares it so flavors never disagree.
@@ -294,7 +294,7 @@ export function pasteExtension(callbacks: PasteCallbacks): Extension {
       }
 
       // 5. Plain text — the common path. Insert the cleaned text (always-on
-      //    artifact stripping, ADR-047) instead of returning false to let the
+      //    artifact stripping, ADR-105) instead of returning false to let the
       //    browser do it raw.
       if (plain) {
         event.preventDefault();

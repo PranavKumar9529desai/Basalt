@@ -214,7 +214,7 @@ export async function handleHostCommand(
     }
 
     case 'host_widget_mint': {
-      // An `.html` asset is served only over `widget://` (ADR-106). The
+      // An `.html` asset is served only over `widget://` (ADR-104). The
       // renderer names a vault-relative path; main validates it against the
       // active vault and returns the opaque widget URL. Any rejection (not a
       // vault-relative `.html`, symlink, oversize, no vault) is "not a

@@ -56,7 +56,7 @@ export function doTargetDrop(
       const targetLeaf = findLeaf(state.root, target.paneId);
       if (!targetLeaf || dragged.tabId === target.tabId) break;
 
-      // Cross-pane drop (ADR-025): the tab moves into the target pane at the
+      // Cross-pane drop (ADR-043): the tab moves into the target pane at the
       // dropped edge's slot and focus follows it there.
       if (dragged.sourcePaneId !== target.paneId) {
         const targetIndex = targetLeaf.tabGroup.tabIds.indexOf(target.tabId);

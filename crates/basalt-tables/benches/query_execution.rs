@@ -25,12 +25,12 @@ fn populate_vault(size: usize) -> Vault {
 const TABLE_QUERIES: &[(&str, &str)] = &[
     ("table_from_tag", "TABLE file.name FROM #work"),
     ("list_sort_limit", "LIST SORT file.name ASC LIMIT 50"),
-    // ADR-037 Benchmark 1: Scan & Filter over notes
+    // ADR-020 Benchmark 1: Scan & Filter over notes
     (
         "scan_and_filter",
         "TABLE file.name, priority WHERE priority = 2",
     ),
-    // ADR-037 Benchmark 2: Sort & Top-K Limit
+    // ADR-020 Benchmark 2: Sort & Top-K Limit
     (
         "sort_limit",
         "TABLE file.name, priority SORT priority DESC LIMIT 20",

@@ -16,7 +16,7 @@ const SASH_HIT_PX = 3;
 const MIN_PANE_PX = 200;
 
 /**
- * Controlled split pane (ADR-025 Phase 6). Sizes live in the layout tree and
+ * Controlled split pane (ADR-043 Phase 6). Sizes live in the layout tree and
  * are persisted with the workspace snapshot; dragging a sash normalizes to
  * fractions that sum to 1 and writes them back via `onResize`.
  *
@@ -87,7 +87,7 @@ export function SplitPane({
         pendingSizes[sashIndex] += diff;
         pendingSizes[sashIndex + 1] -= diff;
 
-        // Two-phase direct-DOM update (ADR-087):
+        // Two-phase direct-DOM update (ADR-043):
         // Mutate flex styles directly on the split children via rAF at compositor speed
         if (rafId === null) {
           rafId = requestAnimationFrame(() => {
@@ -118,7 +118,7 @@ export function SplitPane({
 
       const onUp = () => {
         endSession();
-        // Commit final normalized sizes once on pointer release (ADR-087)
+        // Commit final normalized sizes once on pointer release (ADR-043)
         onResize(pendingSizes);
       };
 

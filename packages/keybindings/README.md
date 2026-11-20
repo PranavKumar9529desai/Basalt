@@ -150,7 +150,7 @@ formatHotkey("CmdOrCtrl+Shift+P"); // "⌘⇧P" on macOS, "Ctrl+Shift+P" on Wind
 formatHotkey("CmdOrCtrl+B");       // "⌘B" on macOS, "Ctrl+B" on Windows/Linux
 ```
 
-See [ADR-089](../../docs/adr/foundations/089-hierarchical-scopes-and-dual-phase-commands.md) —
+See [ADR-090](../../docs/adr/foundations/0090-workspace-lifecycle.md) —
 hierarchical scopes, modal isolation, and layout-aware key matching.
 
 ### When-clause semantics

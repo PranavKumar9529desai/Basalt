@@ -1,6 +1,6 @@
 /**
  * Editor extension GROUPS — the benchmark-facing decomposition of the full
- * production stack (ADR-013 / editorBenchmarkState debug flow). Each group
+ * production stack (ADR-043 / editorBenchmarkState debug flow). Each group
  * is one concern so the harness can run subsets (isolation mode) and
  * attribute per-keystroke cost precisely.
  */
@@ -209,7 +209,7 @@ export function commonBlockWidgetExtensions(
     // the runner, `fetch` returns null, the widget mounts in the idle state
     // and the spec's "engine not available" presentation is shown. Gating on
     // the capability would leave raw fences on canvas/embed surfaces, the
-    // regression ADR-098 §4 forbids.
+    // regression ADR-099 §4 forbids.
     blockWidgetSpecsFacet.of(dqlBlockSpec),
     DQL_WIDGET_THEME,
     // Task query block widget — renders ```tasks code blocks as live task lists.
@@ -317,7 +317,7 @@ export function createEditorExtensionGroups(
       // 7. Markdown list continuation and deletion (markdownKeymap)
       // 8. Document start (Ctrl/Cmd-Home) stops at the note body, not inside
       //    the hidden frontmatter block.
-      // 9. Synchronous in-memory deletion & movement (defaultKeymap: prevents native contenteditable hold-backspace backlog, ADR-033 §5)
+      // 9. Synchronous in-memory deletion & movement (defaultKeymap: prevents native contenteditable hold-backspace backlog, ADR-012 §5)
       // 10. Tab/Shift-Tab indentation outside tables (indentWithTab)
       keymap.of([
         ...fencesKeymap,
@@ -357,7 +357,7 @@ export function createEditorExtensionGroups(
       LIVE_PREVIEW_THEME,
       livePreviewPlugin,
       // Live-preview embeds resolve to real media off the caret's line
-      // (ADR-027 part C); the reading-mode path re-feeds this inside
+      // (ADR-084 part C); the reading-mode path re-feeds this inside
       // the mode compartment.
       resolveAssetFacet.of(config.resolveAsset),
       // Remote `![](https://…)` images render as a chip; only this explicit

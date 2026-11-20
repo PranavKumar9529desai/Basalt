@@ -43,7 +43,7 @@ pub(crate) fn date_field_cmp(
     }
 }
 
-/// Precomputed, copy-cheap sort keys for one task row (ADR-037 §2 (Schwartzian Transform & Top-K Heap)
+/// Precomputed, copy-cheap sort keys for one task row (ADR-020 §2 (Schwartzian Transform & Top-K Heap)
 /// Schwartzian transform). Built once per task — comparators never
 /// recompute urgency, `happens()` or date math during O(N log N) sorting.
 #[derive(Clone, Copy)]
@@ -173,14 +173,14 @@ pub(crate) fn apply_permutation(tasks: &mut [(String, TaskData)], order: &[usize
 
 /// Sort a task list according to `TaskSort` specifications.
 ///
-/// ADR-037 §2 (Schwartzian Transform & Top-K Heap) Schwartzian transform: sort fields are pre-evaluated once
+/// ADR-020 §2 (Schwartzian Transform & Top-K Heap) Schwartzian transform: sort fields are pre-evaluated once
 /// per task into [`TaskSortKey`]s, then an index permutation is sorted with
 /// cheap precomputed-key comparisons — the previous comparator ran
 /// `calculate_urgency`, `happens()` and date math on every comparison
 /// (O(N log N) recomputations).
 ///
 /// When `limit` is `Some(k)` with `k < n`, applies **top-K selection**
-/// (ADR-037 §2 (Schwartzian Transform & Top-K Heap)): `select_nth_unstable_by` partitions in O(N), then only
+/// (ADR-020 §2 (Schwartzian Transform & Top-K Heap)): `select_nth_unstable_by` partitions in O(N), then only
 /// the selected prefix is sorted — O(N + k log k) instead of O(N log N).
 /// The partition comparator is a strict total order (see [`compare_keys`]
 /// path/line tie-break), which `select_nth_unstable_by` requires.

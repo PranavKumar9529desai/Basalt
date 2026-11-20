@@ -216,7 +216,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
   navigateActiveTab: (note) => {
     let state = get();
 
-    // ADR-018: an in-place open activates the note wherever it is already
+    // ADR-090: an in-place open activates the note wherever it is already
     // open; explicit `tab`/`split` opens are the only ones that duplicate it.
     const existing = Object.values(state.tabs).find(
       (tab) => tab.path === note.path,

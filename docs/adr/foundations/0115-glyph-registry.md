@@ -1,0 +1,7 @@
+# Glyph registry
+
+- Status: accepted
+
+All icons live in one in-repo utility at `@workspace/ui/components/icons`. Geometry is `[tag, attributes]` path data under `glyphs/`: `paths.ts` holds hand-authored command glyphs, `tabler.ts` and `lucide.ts` the geometry carried over from icons the app already used, and `names.ts` maps semantic names to geometry. `GLYPHS` is the single table; `Icon` renders any glyph in React, `resolveIcon(name)` returns a component for metadata and plugin registrations, and `glyphSvg`/`glyphMarkup` render the same geometry for editor DOM widgets.
+
+Command metadata stores **semantic names only**; feature command definitions do not pass `icon` JSX, and `commands.json` is authoritative. Third-party icon libraries are not imported anywhere in the frontend — legacy Tabler names survive only in `LEGACY_ICON_ALIASES` for plugin-provided icons. The command service depends on `@workspace/ui` (no cycle; the icons barrel is a leaf), `@tabler/icons-react` is removed from the dependency graph, and the `CommandIcon`/`resolveCommandIcon`/`lucide-glyphs` compatibility layer is deleted in the same change — no second registry to keep in sync. Guards reject library icon imports and library-style names in command metadata so the migration cannot silently regress. Adding an icon means adding geometry plus a semantic name; every surface reuses it immediately and changing a glyph changes it everywhere at once.

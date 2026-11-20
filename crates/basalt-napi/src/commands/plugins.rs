@@ -57,7 +57,7 @@ pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) 
         .map_err(|e| AppError::Other(format!("plugin task panicked: {e}")))?
 }
 
-/// Dispatch an event from the webview into the booted plugin host (ADR-048).
+/// Dispatch an event from the webview into the booted plugin host (ADR-049).
 pub async fn dispatch_plugin_event(
     event: String,
     payload: String,

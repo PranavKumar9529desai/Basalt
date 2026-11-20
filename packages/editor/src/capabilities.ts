@@ -15,7 +15,7 @@ import { DisposableStore } from "@workspace/utils";
  * the frontmatter panel / table `</>` toggle (which need a change sink and a
  * scroll snapshot) and the composer (which needs a document-anchored position
  * it can re-measure, plus a focus sink). One shape, one implementation, so a
- * third accessor never becomes the easy fix for a new caller (ADR-098 known
+ * third accessor never becomes the easy fix for a new caller (ADR-099 known
  * debt, ADR-099 §2).
  *
  * Every position is a document offset. Nothing here caches a screen point:

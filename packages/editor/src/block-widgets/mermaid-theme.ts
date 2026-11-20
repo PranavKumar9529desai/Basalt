@@ -1,7 +1,7 @@
 import { EditorView } from "@codemirror/view";
 
 /**
- * Theme for Mermaid / Pele diagram block widgets (ADR-032).
+ * Theme for Mermaid / Pele diagram block widgets (ADR-104).
  *
  * Key decisions:
  * - Container is transparent, eliminating artificial card borders around diagrams.

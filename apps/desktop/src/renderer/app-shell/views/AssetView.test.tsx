@@ -1,5 +1,5 @@
 /**
- * `.html` asset leaf contract (ADR-106): a widget is mounted only from an
+ * `.html` asset leaf contract (ADR-104): a widget is mounted only from an
  * app-shell leaf, only through a host-minted `widget://` URL, and only inside a
  * `sandbox="allow-scripts"` frame. `asset://` is a privileged origin and must
  * never carry pasted markup — nothing on this path may produce one.

@@ -43,7 +43,7 @@ function createTestStore(): TestStore {
   );
 }
 
-/** The tab group of the currently active pane (the ADR-025 equivalent of the
+/** The tab group of the currently active pane (the ADR-043 equivalent of the
  * removed flat `pane`). */
 function activeGroup(store: TestStore) {
   const { root, activePaneId } = store.getState();

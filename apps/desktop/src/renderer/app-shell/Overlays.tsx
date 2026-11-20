@@ -40,7 +40,7 @@ import { CommunityPluginProvider } from "../shared";
 import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
 import { refreshTree } from "../shared/actions/workspaceActions";
-// Overlay modals are lazy (ADR-013 move 3): none are visible at first paint,
+// Overlay modals are lazy (ADR-043 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open; we also
 // idle-prefetch them after boot so even that latency disappears.

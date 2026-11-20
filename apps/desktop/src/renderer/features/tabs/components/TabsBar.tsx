@@ -36,7 +36,7 @@ export interface TabsBarProps {
 }
 
 // TabsBar — store→view wiring for a single pane's tab bar. Rendered
-// by the shell inside each leaf (ADR-025), so every pane shows its own
+// by the shell inside each leaf (ADR-043), so every pane shows its own
 // tabs; the header paints its own bottom rule.
 export function TabsBar({
   paneId,

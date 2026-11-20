@@ -1,5 +1,5 @@
 /**
- * Graph feature domain types (ADR-014 / ADR-036). Shared vocabulary for the
+ * Graph feature domain types (ADR-014 / ADR-014). Shared vocabulary for the
  * full-graph data model, the wasm force-sim frames, and the persisted view
  * state. Module-local helper types stay in their modules; the public leaf
  * component `Graph` remains in the feature barrel.

@@ -260,7 +260,7 @@ export async function openPath(path: string): Promise<void> {
  * The URL is opaque: it names nothing the renderer can reconstruct, and the
  * host refuses a non-`.html` path, a symlink, an oversize file or an inactive
  * vault by returning `null`. There is deliberately no `asset://` fallback —
- * that origin is privileged and unsandboxed (ADR-106).
+ * that origin is privileged and unsandboxed (ADR-104).
  */
 export async function mintWidget(relativePath: string): Promise<string | null> {
   if (bridge.runtime !== "electron") return null;

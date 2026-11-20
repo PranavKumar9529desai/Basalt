@@ -28,7 +28,7 @@ pub struct TantivyIndex {
 impl TantivyIndex {
     /// Open existing index at `dir` or create a fresh one.
     ///
-    /// Implements ADR-035 self-healing segment file corruption handling:
+    /// Implements ADR-006 self-healing segment file corruption handling:
     /// If an index directory is corrupted (e.g. from a power loss or torn write),
     /// the error is caught, the corrupt directory is wiped and cleanly rebuilt.
     pub fn open_or_create(dir: &Path) -> Result<Self> {

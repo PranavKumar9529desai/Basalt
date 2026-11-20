@@ -71,7 +71,7 @@ describe("dropExec", () => {
     expect(moveTabWithinPane).not.toHaveBeenCalled();
   });
 
-  it("cross-pane drop moves the tab into the target pane and focuses it (ADR-025)", () => {
+  it("cross-pane drop moves the tab into the target pane and focuses it (ADR-043)", () => {
     let a = "" as TabId;
     act(() => {
       const s = useTabsStore.getState();
@@ -99,7 +99,7 @@ describe("dropExec", () => {
     expect(useTabsStore.getState().activePaneId).toBe(left.id);
   });
 
-  it("drop on a pane body appends the tab to that pane (ADR-025)", () => {
+  it("drop on a pane body appends the tab to that pane (ADR-043)", () => {
     let a = "" as TabId;
     act(() => {
       const s = useTabsStore.getState();
@@ -126,7 +126,7 @@ describe("dropExec", () => {
     });
   });
 
-  describe("edge-drop split zones (ADR-025 Phase 7)", () => {
+  describe("edge-drop split zones (ADR-043 Phase 7)", () => {
     it("right edge splits into columns with the tab on the right", () => {
       let a = "" as TabId;
       act(() => {
@@ -231,7 +231,7 @@ describe("dropExec", () => {
     });
   });
 
-  describe("pointer-event drag (pointer path, ADR-025)", () => {
+  describe("pointer-event drag (pointer path, ADR-043)", () => {
     it("dropping on a pill slot reorders within the pane", () => {
       const { result } = renderHook(() => useTabDnD());
       const { moveTabWithinPane, activateTab, paneId } = seedPane([

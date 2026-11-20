@@ -160,7 +160,7 @@ describe("useViewServices - resolveAsset", () => {
   it("never mints an asset URL for an html widget", () => {
     // `.html` is a sandboxed widget (`widget://`), never an `asset://`
     // document: that origin is privileged and unsandboxed, so an asset URL
-    // would execute pasted code as a normal document (ADR-106).
+    // would execute pasted code as a normal document (ADR-104).
     const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("_attachments/widget.html")).toBeNull();

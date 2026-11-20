@@ -19,7 +19,7 @@ const badgeVariants = cva(
   },
 );
 
-/** Badge — pill-shaped tag/chip primitive (ADR-002). */
+/** Badge — pill-shaped tag/chip primitive (ADR-001). */
 function Badge({
   className,
   variant,

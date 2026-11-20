@@ -67,7 +67,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
         };
       }
 
-      // Closing the last tab of a pane closes the pane itself (ADR-025
+      // Closing the last tab of a pane closes the pane itself (ADR-043
       // validation), unless it is the only pane left.
       if (isLastInPane) {
         const unprunedRoot = removeLeaf(state.root, leaf.id);

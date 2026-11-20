@@ -86,14 +86,14 @@ export function isInCodeBlock(
   return false;
 }
 
-/** Cursor used for amortized O(1) monotonic code-block range resolution (ADR-033). */
+/** Cursor used for amortized O(1) monotonic code-block range resolution (ADR-012). */
 export interface CodeBlockCursor {
   index: number;
 }
 
 /**
  * Check if a position falls inside any known code block range using a forward-advancing
- * monotonic cursor (ADR-033).
+ * monotonic cursor (ADR-012).
  *
  * When traversing in document order, `pos` is monotonically non-decreasing. The cursor
  * advances forward without backtracking, reducing containment checks from O(log N) to

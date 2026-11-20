@@ -128,7 +128,7 @@ export function mapLeaves(
   return changed ? { ...root, children } : root;
 }
 
-export const MIN_PANE_FRACTION = 0.10; // 10% minimum partition fraction (ADR-087)
+export const MIN_PANE_FRACTION = 0.10; // 10% minimum partition fraction (ADR-043)
 
 /**
  * Normalize an array of split child sizes so that:
@@ -168,7 +168,7 @@ export function normalizeSplitSizes(sizes: (number | undefined)[]): number[] {
 }
 
 /**
- * Immutable self-healing normalizer for the layout tree (ADR-087).
+ * Immutable self-healing normalizer for the layout tree (ADR-043).
  * Enforces:
  * 1. Leaf Minimality: Prunes empty leaves unless the tree collapses to 0 leaves.
  * 2. Root Void Guard: Never returns null or an empty split; falls back to an empty root leaf.

@@ -1,5 +1,5 @@
 //! Tag browsing: which notes carry a key, which carry none, and how healthy
-//! the tag set is. Read-only queries over the derived tag index (ADR-111).
+//! the tag set is. Read-only queries over the derived tag index (ADR-108).
 
 use serde::Serialize;
 

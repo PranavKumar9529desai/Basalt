@@ -175,7 +175,7 @@ impl WorkspaceDb {
         write_txn
             .open_table(FILE_MEMENTO_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        // v3 → v4 (ADR-110): per-tag records; older databases upgrade in place.
+        // v3 → v4 (ADR-108): per-tag records; older databases upgrade in place.
         write_txn
             .open_table(TAG_RECORDS_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;

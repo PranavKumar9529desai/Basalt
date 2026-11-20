@@ -1,5 +1,5 @@
 /**
- * Live Preview — DOM walk / widget collection (ADR-031 split of
+ * Live Preview — DOM walk / widget collection (ADR-043 split of
  * live-preview.ts).
  *
  * Public API of the collector module: the single fused pre-order walk scoped

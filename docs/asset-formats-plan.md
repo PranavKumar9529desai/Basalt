@@ -4,7 +4,7 @@
 > the indexer, with page anchors still open. The earlier pre-Electron
 > measurements below are kept as the historical trigger, with the Electron
 > re-measurement called out where the surface changed.
-> Related: ADR-082 (document entry routing), ADR-027 (embed rendering),
+> Related: ADR-062 (document entry routing), ADR-084 (embed rendering),
 > ADR-084 (capability table), ADR-091 (Electron runtime).
 
 ### Progress
@@ -41,7 +41,7 @@ engine:
 | `packages/ui/src/lib/media.ts`                     | `MEDIA_EXTENSION_GROUPS` → `ASSET_VIEW_EXTENSIONS` — the only list that opens in-app |
 | `crates/basalt-napi/src/commands/assets/infer.rs`  | save-side extension inference, consumed by `save/pipeline.rs:44`                     |
 
-The original decision was made on the pre-Electron Chromium runtime (ADR-053). The trigger and the
+The original decision was made on the pre-Electron Chromium runtime (ADR-091). The trigger and the
 current Electron 45 / Chromium 156 state:
 
 1. **The pre-Electron Chromium host could not decode H.264/AAC.** The pre-Electron Chromium distribution was the
@@ -220,7 +220,7 @@ fails to decode; the player's `onError` path offers the OS handoff.
    full-height layout; keep the `openInSystem` escape hatch.
 3. `AssetView.tsx`: remove `kind === "pdf"` from the bail-out.
 4. `registrations.ts`: `ASSET_VIEW_EXTENSIONS` now includes `pdf` by table, no code edit.
-5. Embeds: `![[x.pdf]]` keeps the iframe path (ADR-027), now consistent with the leaf.
+5. Embeds: `![[x.pdf]]` keeps the iframe path (ADR-084), now consistent with the leaf.
 
 **Acceptance**
 
@@ -297,11 +297,11 @@ first; the table is the switch.
 
 - **ADR-084** — capability table, codegen, and the Electron re-measurement.
   **Landed.**
-- **ADR-082** — `surface` replaces the ad-hoc `MEDIA_EXTENSION_GROUPS` claim.
+- **ADR-062** — `surface` replaces the ad-hoc `MEDIA_EXTENSION_GROUPS` claim.
   **Landed.**
-- **ADR-050** — Electron `asset://` scheme, iframe sandbox, and the fact that
+- **ADR-049** — Electron `asset://` scheme, iframe sandbox, and the fact that
   the host does not inject a CSP into plugin documents. **Landed.**
-- **ADR-053** — superseded stub; the migration record lives in ADR-091, and
+- **ADR-091** — superseded stub; the migration record lives in ADR-091, and
   the codec claim lives in ADR-084.
 - **README `Accepted file formats`-equivalent** — a user-facing list that matches
   the table exactly. **Still open.**

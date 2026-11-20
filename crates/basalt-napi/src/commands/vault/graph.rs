@@ -6,7 +6,7 @@ use crate::error::{AppError, AppResult};
 
 /// Build or serve the pre-encoded graph snapshot binary for the given vault session.
 ///
-/// Follows ADR-072:
+/// Follows ADR-069:
 /// 1. Fast-path check: returns cached binary if snapshot revision matches, avoiding mutex contention.
 /// 2. Single-flight builder: acquires `graph_snapshot_build` only on a cache miss.
 /// 3. Double-checked locking: re-checks cache inside the mutex before computing.

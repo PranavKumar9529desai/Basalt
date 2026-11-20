@@ -1,19 +1,14 @@
 # Foundations ADRs
 
-| ADR                                                                    | Decision                                                                                                                                                                 |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [003](003-state-driven-navigation.md)                                  |                                                                                                                                                                          |
-| [004](004-zustand-feature-state.md)                                    |                                                                                                                                                                          |
-| [005](005-typescript-rust-responsibilities.md)                         |                                                                                                                                                                          |
-| [011](011-registry-driven-workbench.md)                                |                                                                                                                                                                          |
-| [018](018-tab-lifecycle-and-persistence.md)                            |                                                                                                                                                                          |
-| [030](030-settings-system-architecture.md)                             |                                                                                                                                                                          |
-| [041](041-clipboard-service-architecture.md)                           |                                                                                                                                                                          |
-| [044](044-leaf-kind-resolution.md)                                     |                                                                                                                                                                          |
-| [053](053-pre-electron-runtime-migration.md)                           | Superseded stub: pre-Electron runtime migration, replaced by ADR-091                                                                                                     |
-| [055](055-single-instance-focus-relay.md)                              | Superseded stub: single-instance focus relay, replaced by Electron's native lock                                                                                         |
-| [088](088-push-targeted-dataflow-and-transactional-workspace-store.md) | Push-targeted dataflow: elimination of AppContext, single unified transactional workspace store (transact), micro-selectors, and eventual Redb persistence               |
-| [089](089-hierarchical-scopes-and-dual-phase-commands.md)              | Hierarchical scopes & dual-phase commands: modal scope isolation, layout-aware key matching, and centralized command registry                                            |
-| [090](090-lifecycle-primitives-and-working-copy-registry.md)           | Lifecycle primitives & working copy registry: @workspace/utils extraction, DisposableStore unlisten management, Emitter exception isolation, and universal flush barrier |
-| [091](091-desktop-runtime-migration-electron-napi.md)                  | Desktop runtime migration: embedded Chromium → Electron + Node-API (`napi-rs`). Runtime implemented; graph FPS and webview TTI still open                                |
-| [092](092-agent-tool-layer.md)                                        | Agent tool layer: dev-only descriptor registry over CDP, one protocol client, docs held to the catalog by a lint check; read-only tools shipped                                   |
+| ADR | Decision |
+| --- | --- |
+| [0005](0005-frontend-fundamentals.md) | Single state-driven route, Zustand one store per feature, TS owns UI / Rust owns compute |
+| [0011](0011-workbench-registry.md) | Shell renders from one viewRegistry; features and plugins contribute via registration |
+| [0030](0030-settings-system.md) | Registry + declarative settings, Obsidian layout parity, three persistence tiers |
+| [0041](0041-clipboard-service.md) | One shared clipboard service, MIME-dispatched paste, one undo step, main-process reads |
+| [0044](0044-leaf-kind-resolution.md) | One Rust classifier, index-time `leaf_kind`, frontend consumes indexed truth |
+| [0088](0088-dataflow.md) | Unified transactional workspace store, micro-selectors, canonical path authority, two-tier durability |
+| [0090](0090-workspace-lifecycle.md) | Tab lifecycle, dual-phase commands, modal scopes, lifecycle disposables and the working-copy flush barrier |
+| [0091](0091-electron-migration.md) | Electron + napi-rs core, addon outside ASAR, bounded event queue, isolated Rayon pool |
+| [0092](0092-agent-tool-layer.md) | Dev-only descriptor tool registry over CDP; tools delegate to domain objects |
+| [0115](0115-glyph-registry.md) | One in-repo glyph registry, semantic names in command metadata, no vendor icon imports |

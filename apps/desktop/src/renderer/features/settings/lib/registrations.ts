@@ -105,7 +105,7 @@ settingsRegistry.register({
 });
 
 // ─── Core plugins — settings tabs for plugins with configurable options ──
-// (ADR-029: core plugins are self-contained first parties; only plugins
+// (ADR-046: core plugins are self-contained first parties; only plugins
 // that declare specs get a tab here, matching Obsidian's "Core plugins"
 // sidebar group that lists enabled plugins with settings pages.)
 for (const plugin of CORE_PLUGINS) {

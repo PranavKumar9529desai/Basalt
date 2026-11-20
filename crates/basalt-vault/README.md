@@ -66,7 +66,7 @@ crate.
 - **`build_graph_snapshot(vault, vault_path)`** — nodes + dense edge pairs +
   per-node `cluster` id (union-find over the snapshot), tags and attachments
   flagged; **`encode_graph_snapshot_binary(snap)`** — compact `"BGRP"`
-  binary IPC envelope (ADR-036). Lives here because the snapshot is a
+  binary IPC envelope (ADR-014). Lives here because the snapshot is a
   projection of `Vault` state.
 - **`classify_document(path: &Path, content: Option<&str>) -> Option<DocumentKind>`** — content markers decide for
   `.md` (drawing → kanban → markdown); `None` for non-document paths. Extension decides for `.canvas` /
@@ -93,5 +93,5 @@ cargo bench --bench index_walk -p basalt-vault
 - ADR-007: [Rust Crate Restructure](../../docs/adr/vault-runtime/0007-crate-structure.md)
 - ADR-052: [Vault Parallel Indexing](../../docs/adr/vault-runtime/0052-vault-storage.md)
 - ADR-052: [Incremental ACID Vault Cache](../../docs/adr/vault-runtime/0052-vault-storage.md)
-- ADR-036: [Graph View Layout and Wasm Simulation](../../docs/adr/spatial-views/036-graph-view-layout-and-wasm-simulation.md)
-- ADR-044: [Leaf Kind Resolution](../../docs/adr/foundations/044-leaf-kind-resolution.md)
+- ADR-014: [Graph View Layout and Wasm Simulation](../../docs/adr/spatial-views/0014-graph-view.md)
+- ADR-044: [Leaf Kind Resolution](../../docs/adr/foundations/0044-leaf-kind-resolution.md)

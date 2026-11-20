@@ -1,5 +1,5 @@
 /**
- * Frame-gated key repeat coalescing extension (ADR-033).
+ * Frame-gated key repeat coalescing extension (ADR-012).
  *
  * When the OS repeat rate (e.g. 40 Hz / 25 ms) outpaces frame rendering,
  * several auto-repeat keydowns queue up between paints. This extension

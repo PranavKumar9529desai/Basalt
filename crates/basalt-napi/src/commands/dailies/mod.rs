@@ -1,4 +1,4 @@
-//! Daily notes "core plugin" (ADR-029): idempotent open-or-create of a
+//! Daily notes "core plugin" (ADR-046): idempotent open-or-create of a
 //! date-named note.
 //!
 //! The frontend computes the date filename from the user's format string and

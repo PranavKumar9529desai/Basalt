@@ -23,7 +23,7 @@ const EQUALS = 61;
  *
  * A closer stranded on a line of its own is only parseable because
  * `syntax/setext-guard.ts` keeps a line of exactly `==` from becoming a setext
- * H1 underline (ADR-102); that guard, not this config, owns the block-level
+ * H1 underline (ADR-103); that guard, not this config, owns the block-level
  * rule. The pairing scope itself is ADR-103.
  *
  * Defines two nodes:

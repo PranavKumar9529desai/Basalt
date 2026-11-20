@@ -5,7 +5,7 @@ use basalt_types::TypedValue;
 
 use super::PluginPorts;
 
-/// Real `MetadataPort` (ADR-048) backed by the in-memory `Vault`.
+/// Real `MetadataPort` (ADR-049) backed by the in-memory `Vault`.
 pub struct AppMetadataPort {
     ports: PluginPorts,
 }

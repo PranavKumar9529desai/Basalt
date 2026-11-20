@@ -37,7 +37,7 @@
 - **Registry-first.** Dock panels are `viewRegistry` entries, tab content is `leafRegistry` entries, both in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags on `LeafDescriptor`.
 - **No unwired exports.** Exported means imported; otherwise delete it.
 - **A dead concept is renamed everywhere immediately** — a retired idea must not survive inside a name.
-- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, titles, categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there; ad-hoc `registerAction` is deprecated (ADR-089).
+- **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, titles, categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there; ad-hoc `registerAction` is deprecated (ADR-090).
 - **Icons:** every icon comes from the shared glyph registry at `@workspace/ui/components/icons` (ADR-115). 🚫 No third-party icon library imports in `apps/`, `features/`, `shared/`, `app-shell/`, or other packages. Add geometry under `packages/ui/src/components/icons/glyphs/` and consume it by semantic name through `Icon` / `resolveIcon` / `glyphSvg`.
 - **Keybinding scopes:** modals, overlays, and palettes trap keys (`Escape`) by pushing an isolated scope (`keybindingService.pushScope(undefined, "MyModal", true)`) and popping it on unmount. Never a flat global boolean.
 - **Standard feature layout:** `index.ts · types.ts · lib/ · store/ · hooks/ · components/`. Feature commands live in `lib/commands.ts`; non-UI context definitions in `lib/`; pure logic in `lib/`, never in components or hooks; Zustand stores in `store/` (`store/index.ts` when several).
@@ -108,7 +108,7 @@ Decision tree: local UI state → `useState`; shared UI state → Zustand; serve
 
 - 🚫 Colors come only from `--sat-*` tokens. Families: `--sat-surface-*`, `--sat-text-*`, `--sat-accent-*`, `--sat-layout-*`, `--sat-state-*`, `--sat-editor-*`. No palette classes, no hex, no `bg-[#…]`.
 - 🚫 Tailwind is layout/spacing only (`flex`, `gap-2`, `p-4`, `grid`, `w-full`); colors go through tokens.
-- The token contract (three layers, alias-never-copy, one meaning per name) is ADR-096.
+- The token contract (three layers, alias-never-copy, one meaning per name) is ADR-001.
 
 ### shadcn primitives are mandatory
 
@@ -118,13 +118,13 @@ Decision tree: local UI state → `useState`; shared UI state → Zustand; serve
 - 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu`.
 - 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (`TooltipProvider` is mounted in `routes/__root.tsx`).
 - ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
-- ✅ New primitives and features use shadcn from day one. Migration of hand-rolled UI is complete (ADR-002) and permanent.
+- ✅ New primitives and features use shadcn from day one. Migration of hand-rolled UI is complete (ADR-001) and permanent.
 
 The base-ui-import and raw-button bullets are lint errors (`no-base-ui-imports-in-apps`, `no-raw-button-in-apps`); the hand-rolled-dialog rule is structural. Disables name the exempt category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`); a disable for a migratable site is itself a violation — delete the site.
 
 ### Typography is a role, not a size
 
-Chrome type uses one class per role, carrying size and tracking. Prose uses `--sat-editor-*` roles. Neither a pixel size nor a tracking value belongs in a component (ADR-095).
+Chrome type uses one class per role, carrying size and tracking. Prose uses `--sat-editor-*` roles. Neither a pixel size nor a tracking value belongs in a component (ADR-009).
 
 - Roles: `sat-type-micro` (10px), `sat-type-label` (11px), `sat-type-compact` (12px), `sat-type-body` (13px), `sat-type-title` (15px), `sat-type-display` (20px); tracking follows size, small type gets air, large gets tightened.
 - Sizes live in `packages/theme/tokens/base.json` → `type.*`; role classes in `packages/ui/src/styles/typography.css`.

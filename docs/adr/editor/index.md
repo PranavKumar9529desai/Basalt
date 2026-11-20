@@ -1,26 +1,13 @@
 # Editor ADRs
 
-| ADR                                               | Decision                                                                                                                                                              |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [012](012-editor-decoration-pipeline.md)          |                                                                                                                                                                       |
-| [015](015-frontmatter-engine.md)                  |                                                                                                                                                                       |
-| [016](016-inline-title-rename.md)                 |                                                                                                                                                                       |
-| [019](019-html-rendering-in-markdown.md)          |                                                                                                                                                                       |
-| [024](024-pdf-export-snapshot-reading-mode.md)    |                                                                                                                                                                       |
-| [026](026-syntax-registry.md)                     |                                                                                                                                                                       |
-| [027](027-embed-rendering.md)                     | Superseded stub: real-media embeds; the loopback server is replaced by `asset://`                                                                                     |
-| [032](032-mermaid-math-rendering.md)              |                                                                                                                                                                       |
-| [033](033-editor-typing-latency-optimization.md)  |                                                                                                                                                                       |
-| [034](034-zero-ast-parser-simd-optimization.md)   |                                                                                                                                                                       |
-| [047](047-paste-cleaning-format-paste.md)         |                                                                                                                                                                       |
-| [066](066-multi-pane-document-synchronization.md) |                                                                                                                                                                       |
-| [085](085-window-scoped-editor-presentation.md)   | Window-scoped editor presentation (supersedes ADR-012 rule 3 / ADR-033 lazy rows)                                                                                     |
-| [086](086-inline-fold-indicators.md)              | Inline fold indicators, atomic folded ranges, document-wide fold commands                                                                                             |
-| [098](098-block-widget-host.md)                   | Block widget host: host-owned lifecycle, one capability bundle, no module-level registries                                                                            |
-| [099](099-composer-surfaces.md)                   | Composer surfaces: completion for text, overlay for structure, one write function                                                                                     |
-| [101](101-highlight-colors.md)                    | Highlight color is an Obsidian-compatible emoji marker; one color table drives writer, toolbar, menu, and palette                                                     |
-| [102](102-highlight-setext-guard.md)              | `==` is never a setext underline; Enter commits a stranded closing run on the current line                                                                            |
-| [103](103-multiline-highlights.md)                | Multi-line `==` highlights: paragraph-scoped pairing, gap-scan parity, one mark + one collapsed closer line, continuous band with end caps                            |
-| [104](104-single-markdown-renderer.md)            | One markdown renderer: CM pipeline for editable surfaces, inline-only `markdown/` for table cells, callouts as line-decorated blocks                                  |
-| [105](105-paste-ingest-and-normalization.md)      | Paste ingest: host clipboard read, pure Rust conversion, four lanes, measured provenance, plain-text-first one-undo contract; JS Turndown deleted                     |
-| [106](106-html-widget-embedding.md)               | HTML widgets: `app://` renderer origin, `widget://` opaque-id scheme, `sandbox="allow-scripts"`, response CSP with `frame-ancestors app:`; `html` never on `asset://` |
+| ADR | Decision |
+| --- | --- |
+| [0012](0012-editor-performance.md) | One transaction / one fused window-scoped decoration pass; SIMD zero-AST scanner, atomic folds, sub-4ms typing at 100 KB |
+| [0015](0015-frontmatter-engine.md) | Frontmatter is a typed Rust model with UTF-16 spans, WASM keystroke parse, surgical edits and an inline Properties widget |
+| [0016](0016-document-identity.md) | Stem is authoritative; scroller-injected inline title, Rust-owned atomic rename, path-keyed single-flight saves across panes |
+| [0024](0024-pdf-export.md) | PDF is a print snapshot of the same read-only CM6 renderer; stylesheet controls chrome only |
+| [0026](0026-syntax-registry.md) | One Lezer grammar with one manifest per Basalt syntax and fixture-enforced coverage; embed collision fixed at the parser |
+| [0099](0099-interaction-surfaces.md) | Composer = completion for text + overlay for structure, one verified write; host-owned block widget lifecycle, one capability bundle |
+| [0103](0103-highlight-syntax.md) | Emoji-color highlights, paragraph-scoped multi-line pairing, one gap-scan parity rule, `==` setext guard and closing-run Enter |
+| [0104](0104-markdown-rendering.md) | One CM renderer + inline-only table renderer; DOMPurify at the render sink, `widget://` sandboxed HTML, lazy Mermaid/KaTeX |
+| [0105](0105-paste-handling.md) | Host clipboard read, pure Rust four-lane conversion, advisory provenance, plain-text-first one-undo contract, Turndown deleted |

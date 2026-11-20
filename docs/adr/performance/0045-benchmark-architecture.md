@@ -1,0 +1,20 @@
+# Benchmark architecture
+
+- Status: accepted
+
+Every measurable leaf surface ships a declarative `SurfaceSpec` describing _what_ to measure; one kernel in `packages/benchmarks` owns _how_ — rep/warmup pacing, paint-frame gating, per-phase stats, error containment and kind-derived restoration. Surfaces register through one app-layer registry; `dev:bench:<id>` / `dev:bench:all` commands (DEV / `VITE_BENCH=1` gated) run against the live app and write Markdown reports to `/tmp/basalt-reports/`. The bar is Obsidian, then beat it, at ≥25k notes.
+
+**The contract:** `SurfaceSpec<Leaf, Fixture> = { mount(h, fixture) → Leaf (resolve only when interactive), unmount(leaf), tiers, phases, reps? }` with default 3 reps and 1 warmup. Phases are `{ id, run, note? }` plus one required mount phase; sync phases yield commit + paint stats, async phases yield paint-only rows after the post-effect frame. Four kinds drive restoration: `modal` (no platform cleanup), `view` (close tab), `note` (delete fixture file + close tab), `direct` (run a function, no leaf).
+
+**Drivers:** `search` (modal) — open-cold, install results, nav same/cross-file, keystroke; `note-open` (note) — cold open per tier with the fixture materialized once outside the timed window; `graph` (view) — open-cold (worker boot + snapshot + first painted frame), pan, zoom, drag (GPU pick + worker pin round-trip), layout-settle (alpha ≤ 0.03) against the **real vault only**, never a synthetic graph; `canvas`/`drawing` (note) — 200/2000-card JSON Canvas and 200/2000-element `.excalidraw` fixtures, the pathological real-world ceiling. Editor typing is deliberately **not** a kernel entry — it stays a package-owned bench (`dev:editor-benchmark`) with the per-keystroke extension-isolation variant; a duplicate kernel entry was removed because both wrote different reports for the same measurement.
+
+**Invariants:**
+- Paint-gated measurement: `step(fn)` = `flushSync` commit → rAF paint; `stepAsync(fn)` = dispatch → await the post-frame promise → frame guard. The mount phase measures `mount()` resolution → next paint; interaction phases measure to the same boundary.
+- Warmup 1 rep + `reps` measured; `ctx.i` ranges `[0..warmup+reps)` so contributors cycle deterministic input across reps. Per-phase stats are commit time, mean/p50/p95/max; the verdict flags `⚠ over budget` when the worst p95 exceeds the **16.67 ms frame budget**.
+- A throwing phase produces an ERROR row (zero stats) and fail-fasts remaining phases and tiers for that run — one bad rep never poisons `dev:bench:all`.
+- Per tier, `finally` runs the restoration staircase `unmount(leaf)` → `deleteFixtureTab(paths)` → `closeTab(tabIds)`; every step is guarded and failures collect into notes, never masking timing rows. This is what makes dev-loop benches trustworthy after failures.
+- `packages/benchmarks` is a pure package (no host, no Zustand). The app owns the only host-touching seam, `benchServices` (fixture create/save, tab open/close). Registrations use lazy `load()` dynamic imports so spec bodies never enter plain prod bundles; command registration is wrapped in `if (import.meta.env.DEV || __VITE_BENCH__)`. `VITE_BENCH=1` builds a prod-minified binary with benchmark code tree-shaken in — the representative numbers at 25k.
+
+**Rejected — do not reintroduce:** per-surface imperative runners (six copies of the same bookkeeping), a pure web-standard harness (cannot open tabs, write fixtures or reset workspace state), and Rust-side benchmark commands (cannot see React commits or dispatches). Not built by design (YAGNI): a pluggable kind registry for the four fixed kinds, and `skip()` latches for vault-less environments — ERROR rows contain the failure cleanly.
+
+**Accepted costs:** graph mount reps re-boot the worker per rep (StrictMode double-mount inflates dev numbers; the `VITE_BENCH=1` bin is representative); canvas/drawing structural commits write a temp fixture, deleted per tier. Search's mount phase is paint-only (modal open is a paint problem). Verification: package kernel suite, app suite, and `dev:bench:all` on the 25k vault writing per-surface and summary reports.

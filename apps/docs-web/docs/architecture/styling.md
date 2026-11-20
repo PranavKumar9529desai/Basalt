@@ -43,7 +43,7 @@ Using hardcoded hex colors, RGB literals, or arbitrary Tailwind color classes (s
 
 ---
 
-## 2. Component Policy: shadcn & Radix (ADR-002)
+## 2. Component Policy: shadcn & Radix (ADR-001)
 
 Basalt relies on headless **Radix UI** primitives styled with Tailwind and exported via `packages/ui/`:
 

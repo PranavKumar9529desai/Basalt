@@ -43,11 +43,11 @@ The **WASM plugin ecosystem does not live here** — it moved to `apps/plugins/`
 | Crate | Purpose |
 |---|---|
 | `basalt-types` | Shared domain types: `FileMetadata` + `Span`, `FrontmatterModel`, `TypedValue`, `DocumentKind` / `EntryFacts`, `TaskData`/`TaskStatus`/`TaskPriority`, search result shapes, path/wikilink utils. Data-model only — no parsing, no AST (ADR-015, 030, 041, 048, 052) |
-| `basalt-parser` | Zero-AST metadata scanning (frontmatter, links, embeds, tags, headings, block IDs, tasks) straight from bytes, typed YAML frontmatter with UTF-16 spans, surgical wikilink/path rewriting, and DQL query grammar (nom → `QueryPlan` + AST). No CommonMark renderer (ADR-034, 022, 023, 027, 028) |
+| `basalt-parser` | Zero-AST metadata scanning (frontmatter, links, embeds, tags, headings, block IDs, tasks) straight from bytes, typed YAML frontmatter with UTF-16 spans, surgical wikilink/path rewriting, and DQL query grammar (nom → `QueryPlan` + AST). No CommonMark renderer (ADR-012, 022, 023, 027, 028) |
 | `basalt-graph` | Wiki-link/tag `NoteGraph`, string interning (`StringArena`), Barnes-Hut force-directed layout (`ForceGraph`) remapping to flat `f32` positions (ADR-014) |
 | `basalt-task` | Task line grammar only: checkbox-char ↔ status, priority emoji ↔ level, status cycle, signifier parsing, lossless serialization, urgency scoring. Pure compute, no vault (ADR-040 Phase 1) |
 | `basalt-canvas` | JSON Canvas 1.0 parse/serialize/validate (`.canvas` files). Standalone — no basalt deps (ADR-028) |
-| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support, text-element extraction for search. `basalt-types` only (ADR-039) |
+| `basalt-drawing` | `.excalidraw.md` shell + raw `.excalidraw` JSON parse/serialize, LZString `compressed-json` read-only support, text-element extraction for search. `basalt-types` only (ADR-028) |
 | `basalt-calendar` | Marker-note calendar: `calendar-plugin: calendar` frontmatter + one fenced ```ics block, parse/serialize to `CalendarModel`, untitled-note creation, `.ics` import wrapper (ADR-051) |
 | `basalt-kanban` | Obsidian kanban-plugin board format, byte-identical round-trip parse/serialize. Standalone — `serde` only (ADR-042) |
 | `basalt-vault` | In-memory `Vault`, fused parallel disk indexing (`prepare_note_batch`), incremental reindex, persistent ACID `VaultDb` cache (`redb` — per-note rows, not a whole-vault dump; ADR-052), debounced file watcher, flat tree, graph snapshot, leaf-kind classification, wikilink backlink contexts (ADR-052, 044, 052, 060) |
@@ -132,7 +132,7 @@ Run with: `cargo bench --bench <name> -p basalt-<crate>`
 Mandatory conventions for all `crates/` code live in
 [`docs/conventions/rust.md`](../docs/conventions/rust.md) (extracted from
 CONVENTIONS §11–§12) · full rationale:
-[ADR-023](../docs/adr/performance/023-rust-crates-quality-refactor.md).
+[ADR-023](../docs/adr/performance/0023-rust-quality.md).
 
 ## Verification (every change)
 

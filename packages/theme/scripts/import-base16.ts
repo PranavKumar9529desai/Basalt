@@ -22,7 +22,7 @@ export interface BasaltThemeJson {
   label: string;
   mode: "dark" | "light";
   description: string;
-  /** Accent identity only — the palette engine owns every colour (ADR-094). */
+  /** Accent identity only — the palette engine owns every colour (ADR-001). */
   seed: { hue: number; chroma: number };
 }
 

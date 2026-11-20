@@ -161,7 +161,7 @@ const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument({
 
 Consumers such as `useViewServices` tolerate absent services (isolated unit tests)
 — they skip host subscriptions instead of requiring an install. See
-[ADR-028](../../docs/adr/spatial-views/028-infinite-canvas.md).
+[ADR-028](../../docs/adr/spatial-views/0028-canvas-and-drawing.md).
 
 ## Adding a new panel or leaf
 
@@ -182,7 +182,7 @@ Types: `ViewDescriptor`, `ViewSide`, `ViewPlacement`, `ViewIconType`,
 `ViewServices`, `PreviewDescriptor`, `PreviewRenderProps`, `RenameResult`,
 `PastedImageData`, `UseDebouncedDocumentOptions`, `UseDocumentModelOptions`.
 
-Related ADRs: [011](../../docs/adr/foundations/011-registry-driven-workbench.md),
-[025](../../docs/adr/ui-layout/025-split-pane-layout-tree.md),
-[043](../../docs/adr/ui-layout/043-obsidian-style-side-dock.md),
-[044](../../docs/adr/foundations/044-leaf-kind-resolution.md).
+Related ADRs: [011](../../docs/adr/foundations/0011-workbench-registry.md),
+[025](../../docs/adr/ui-layout/0043-workspace-layout.md),
+[043](../../docs/adr/ui-layout/0043-workspace-layout.md),
+[044](../../docs/adr/foundations/0044-leaf-kind-resolution.md).

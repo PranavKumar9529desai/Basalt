@@ -4,7 +4,7 @@ import { escapeHtml } from "../lib/escape";
 import { sanitizeHtml } from "../preview/html-sanitize";
 
 /**
- * Plugin-contributed fenced-block widget (ADR-048 §5).
+ * Plugin-contributed fenced-block widget (ADR-049 §5).
  *
  * A WASM plugin claims a free fence info token (e.g. ` ```x-name ````) via a
  * `block-widget` editor-extension spec. The kernel routes plain `FencedCode`
@@ -14,7 +14,7 @@ import { sanitizeHtml } from "../preview/html-sanitize";
  * HTML `template` (with a `{{body}}` placeholder) and a scoping `className`;
  * the block's raw body is text-escaped, so note content can never inject
  * markup. Malformed/missing payload or mismatched tag falls through to the
- * plain code block (ADR-048: fail harmlessly).
+ * plain code block (ADR-049: fail harmlessly).
  *
  * The caret contract is the kernel default: in live mode the block renders as
  * a rich widget only when the caret is NOT inside it; editing the block shows
@@ -32,7 +32,7 @@ export interface PluginBlockWidgetConfig {
 }
 
 /** Fence tokens owned by built-in renderers; a plugin may not shadow them
- *  (ADR-100 §3). One constant for parse, build and the factory. */
+ *  (ADR-049 §3). One constant for parse, build and the factory. */
 export const RESERVED_BLOCK_TAGS: Readonly<Record<string, true>> = {
   dql: true,
   tasks: true,
@@ -60,7 +60,7 @@ export function rejectPluginExtension(kind: string, reason: string): null {
 /** Build a `BlockWidgetSpec` from a plugin's declarative `block-widget`
  *  payload. Returns `null` (with one warning) for an empty or reserved tag, so
  *  the factory itself can never produce a spec that shadows a first-party
- *  renderer (ADR-100 §3). */
+ *  renderer (ADR-049 §3). */
 export function pluginBlockWidgetSpec(
   config: PluginBlockWidgetConfig,
 ): BlockWidgetSpec | null {
@@ -120,7 +120,7 @@ export function pluginBlockWidgetSpec(
       const container = document.createElement("div");
       container.className = `cm-plugin-block ${className ?? ""}`.trim();
 
-      // ADR-085 §5: sanitization happens at DOM creation, never in the build —
+      // ADR-012 §5: sanitization happens at DOM creation, never in the build —
       // an off-screen window must not pay DOMPurify for every plugin fence.
       const escapedBody = escapeHtml(source.body);
       const html = template

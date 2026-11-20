@@ -120,7 +120,7 @@ function clickOn(view: EditorView, el: HTMLElement) {
   el.remove();
 }
 
-describe("wikilink target slicing (ADR-027 part D)", () => {
+describe("wikilink target slicing (ADR-084 part D)", () => {
   /** Parse `doc` and return its first WikiLink node (or top node when none). */
   function wikiContext(doc: string) {
     const state = EditorState.create({
@@ -159,7 +159,7 @@ describe("wikilink target slicing (ADR-027 part D)", () => {
   });
 });
 
-describe("reading-mode link clicks (ADR-027 part D)", () => {
+describe("reading-mode link clicks (ADR-084 part D)", () => {
   it("navigates a wikilink with the [[ ]] brackets sliced off", () => {
     const onOpenLink = vi.fn<(link: string) => void>();
     const { view, parent } = buildHandlerView("body", { onOpenLink });

@@ -128,7 +128,7 @@ fn onerror_in_a_table_never_becomes_markdown_markup() {
          <tr><td><img src=\"x\" onerror=\"alert(1)\"></td></tr></table>",
     );
     // Raw HTML path: the element is kept verbatim inside an HTML block. This
-    // crate does not sanitize (ADR-019); DOMPurify at the render sink removes
+    // crate does not sanitize (ADR-104); DOMPurify at the render sink removes
     // the handler on the way to the preview.
     let raw = convert_html(
         "<table><tr><td colspan=\"2\"><img src=\"x\" onerror=\"alert(1)\"></td></tr></table>",

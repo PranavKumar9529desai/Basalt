@@ -277,7 +277,7 @@ export function WorkspaceLayout({
   );
 
   // Primitive id only: subscribing to `s.root` would re-render the whole
-  // layout subtree on every split/tab mutation (ADR-087).
+  // layout subtree on every split/tab mutation (ADR-043).
   const rootId = useTabsStore((s) => s.root.id);
 
   return (

@@ -3,7 +3,7 @@
  * (ADR-012/020 gate). Registered in dev builds AND in production builds
  * made with `VITE_BENCH=1` (the "prod-benchmark bin" — benchmarks must be
  * measurable on the real release binary, where dev-mode numbers are
- * inflated by Vite HMR + unminified React). ADR-031 §3: split out of
+ * inflated by Vite HMR + unminified React). ADR-043 §3: split out of
  * shared/editorCommands.
  */
 import {

@@ -1,7 +1,7 @@
 // WebGL program creation, compilation, and linking for the note-link graph
 // renderer. Given a context and shader source pairs, produces linked programs;
 // throws with diagnostic detail (info log, GL error, context-lost state) on
-// failure. Split out of renderer.ts per ADR-031.
+// failure. Split out of renderer.ts per ADR-043.
 
 function compile(
   gl: WebGL2RenderingContext,

@@ -78,7 +78,7 @@ WHOLE canvas bitmap per repaint
 On software compositing that filter costs tens of ms per frame during every
 stroke/drag/select — benchmarked paint p95 68–102ms on a 200-element scene
 vs 43–58ms with the filter off (recorded in
-[`docs/performance-baseline.md`](../../../../../docs/performance-baseline.md),
+[`docs/performance-baseline.md`](../../../../../../docs/benchmark-stats.md),
 2026-09-23), while our
 React commit stays 5–17ms. Documented upstream for years: excalidraw#2346
 (frame drops dragging selections on blank canvas in dark mode), #9166

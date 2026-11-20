@@ -237,7 +237,7 @@ benchmark, `dev:editor-benchmark`). Previous record (2026-10-14, threshold
 
 ---
 
-## 11. Editor preview windowing (2026-10-23, ADR-085)
+## 11. Editor preview windowing (2026-10-23, ADR-012)
 
 Engine-level measurement of the live-preview build before/after moving the
 decoration walk from a whole-document `StateField` pass to a window

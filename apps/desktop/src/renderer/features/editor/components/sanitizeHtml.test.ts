@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sanitizeHtml } from "@workspace/editor";
 
-describe("sanitizeHtml (ADR-019 render-boundary sanitizer)", () => {
+describe("sanitizeHtml (ADR-104 render-boundary sanitizer)", () => {
   it("allows safe formatting and container tags", () => {
     const out = sanitizeHtml(
       "<details><summary>Title</summary><p>Body</p></details>",

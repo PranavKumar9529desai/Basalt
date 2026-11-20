@@ -287,7 +287,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
             // `asset://` is a privileged, unsandboxed origin (`corsEnabled`):
             // framing an html asset there would execute pasted code as a
             // normal document. An html asset is only ever served over
-            // `widget://<minted-id>` (ADR-106), so never mint an asset URL for
+            // `widget://<minted-id>` (ADR-104), so never mint an asset URL for
             // it — the card and the leaf ask the host explicitly instead.
             if (extensionOf(path) === "html") return null;
             // Only in-app formats get a URL. Everything else (mp4, mkv, tiff,

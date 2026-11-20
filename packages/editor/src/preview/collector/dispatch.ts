@@ -1,7 +1,7 @@
 /**
  * Live Preview — node-type category dispatch for the fused tree walk.
  *
- * Maps syntax node names to their decoration handlers (ADR-033 "fast category
+ * Maps syntax node names to their decoration handlers (ADR-012 "fast category
  * dispatch"), extracted from `buildPreviewState` so node-type handling lives
  * beside the handler modules it calls (headings.ts, lists.ts, tables.ts,
  * embeds.ts, blockquotes.ts, callouts.ts, inline-marks.ts, mark-hiding.ts,

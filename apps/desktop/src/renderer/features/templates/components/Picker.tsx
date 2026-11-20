@@ -47,7 +47,7 @@ function TemplateRow({
 }
 
 /**
- * Template picker modal (ADR-029). Lists templates from the configured
+ * Template picker modal (ADR-046). Lists templates from the configured
  * template folder; confirming inserts the expanded template at the cursor in
  * the active editor.
  */

@@ -1,5 +1,5 @@
 /**
- * Re-render scope for the split layout (ADR-087).
+ * Re-render scope for the split layout (ADR-043).
  *
  * Measures what the shell promises: mutating one pane must not render its
  * siblings. The instrument is a plain per-pane render counter incremented by

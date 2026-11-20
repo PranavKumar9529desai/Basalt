@@ -50,8 +50,8 @@ Depends on `serde` (derive) + `serde_json` only.
   event chip; other ICS readers ignore it, we keep it.
 
 ## Documentation
-- ADR-051: [Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin](../../docs/adr/native-features/051-core-calendar-markdown-notes.md)
-- ADR-042 (marker-route precedent): [Native Kanban Board](../../docs/adr/native-features/042-native-kanban-board.md)
+- ADR-051: [Core Calendar — Marker Markdown Notes, Not the `.ics` Plugin](../../docs/adr/native-features/0051-calendar.md)
+- ADR-042 (marker-route precedent): [Native Kanban Board](../../docs/adr/native-features/0042-kanban.md)
 
 ## Tests
 

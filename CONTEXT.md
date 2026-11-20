@@ -12,16 +12,16 @@ glossary (glossary only — no implementation detail).
 (`Ribbon`, `SideDock` left/right, `RootSplit`, and `StatusBar`).
 
 **split**: A container dividing screen space along a horizontal or vertical axis
-using sashes (`WorkspaceSplit`, ADR-087).
+using sashes (`WorkspaceSplit`, ADR-043).
 
 **tabs**: The canonical pane container holding an ordered list of tabs, the
 active tab pointer, and optional sliding stacked spines (`WorkspaceTabs`,
-ADR-087). Replaces ambiguous `LeafPane` / `TabsBar` compound nouns.
+ADR-043). Replaces ambiguous `LeafPane` / `TabsBar` compound nouns.
 _Avoid_: group, panel
 
 **leaf**: An individual view host within a pane, rendering `LeafHeader` and
 the active view component (Markdown, Canvas, Graph, Kanban) (`WorkspaceLeaf`,
-ADR-087). Registered in `leafRegistry` (`packages/views/src/leaf-registry.ts`).
+ADR-043). Registered in `leafRegistry` (`packages/views/src/leaf-registry.ts`).
 _Avoid_: editor type, content kind
 
 **view**: A side-dock panel (ADR-011 / VS Code sense). Registered in
@@ -37,19 +37,19 @@ the **preview deps** bag — `shared/usePreviewDeps.ts` composes the
 reading-mode dependencies for the search preview only.
 
 **tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
-**pane**: A tab container in the split-layout tree (`WorkspaceTabs`, ADR-025 / ADR-087).
+**pane**: A tab container in the split-layout tree (`WorkspaceTabs`, ADR-043 / ADR-043).
 _Avoid_: group, panel
 
 **partition tree**: The normalized relational tree of splits and panes representing
-the layout geometry with O(1) lookups and zero recursive tree cloning (ADR-087).
+the layout geometry with O(1) lookups and zero recursive tree cloning (ADR-043).
 
 **self-healing normalizer**: The invariant pipeline (`healLayoutTree`) that
 automatically prunes dead branches, unwraps single-child splits, and normalizes
-partition fractions to sum to 1.0 (ADR-087).
+partition fractions to sum to 1.0 (ADR-043).
 
 **drag shield**: The transparent full-viewport veil mounted during active tab
 drags to shield sandboxed plugin iframes and editors from stealing pointer
-capture (ADR-087).
+capture (ADR-043).
 
 **canonical document authority**: The principle that document dirty status, title,
 and disk synchronization are keyed strictly by canonical path, keeping multi-split
@@ -99,7 +99,7 @@ basalt-graph). The tanity index keeps its own `add_document/remove_document`
 
 **wikilink**: A `[[note]]` link; the source of graph edges and backlinks.
 
-**embed**: `![[...]]` live rendering of media or another note (ADR-027).
+**embed**: `![[...]]` live rendering of media or another note (ADR-084).
 _Avoid_: attachment (that's a raw binary asset).
 
 **backlink**: An inbound wikilink to a note.
@@ -152,7 +152,7 @@ ID, dependency). Emoji is the data format; UI uses SVG glyphs.
 serialized by `basalt-kanban` (ADR-042).
 
 **daily note**: A dated note opened from the calendar or `daily` command
-(ADR-029).
+(ADR-046).
 
 ## Query model
 
@@ -204,9 +204,9 @@ guideline primitive.
 canvas drag — a card snaps to the grid or a guideline (`applySnapChanges`/
 `useCanvasScene`).
 
-**drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-039).
+**drawing**: An Excalidraw-format note (`.excalidraw.md`, ADR-028).
 
-**index**: The tantivy full-text + nucleo fuzzy search index (ADR-035).
+**index**: The tantivy full-text + nucleo fuzzy search index (ADR-006).
 
 **warm boot**: The two-tier cache load path (`VaultDb` / redb, ADR-038/052);
 cold boot scans, warm boot hydrates from the cache.
@@ -307,18 +307,18 @@ first-party stopgap, not the contract. Avoid: plugin frontend, leaf app.
 the existing event bus + `dispatch_plugin_event`). No `ui/` dir = generic
 JSON host fallback (`PluginLeafHost`). Avoid: webview container, plugin frame.
 
-## Paste model (ADR-041, ADR-047)
+## Paste model (ADR-041, ADR-105)
 
 **paste mode**: Rich-paste flavor (ADR-041) — `smart`, `keep-formatting`, or
 `plain-text`; evaluated per paste by `buildRichPasteChoices` (chooser when
 flavors genuinely differ). Orthogonal to cleaning.
 
-**paste cleaning** (ADR-047): Always-on stripping of terminal artifacts inside
+**paste cleaning** (ADR-105): Always-on stripping of terminal artifacts inside
 the CM6 `pasteExtension` — ANSI/CR/chrome glyphs, unicode whitespace, trailing
 padding, dedent. Never rewrites content. `cleanPaste(text)` in
 `packages/editor`, zero IPC.
 
-**format paste** (ADR-047): The `Cmd/Ctrl+Shift+V` command that rebuilds
+**format paste** (ADR-105): The `Cmd/Ctrl+Shift+V` command that rebuilds
 terminal-flattened markdown on top of safe cleaning — quote bars → `> `,
 line-numbered runs → fenced code, cycled list markers → numbered, prose
 reflow. Marked in the DataTransfer via `FORMAT_PASTE_MARKER`.
@@ -398,7 +398,7 @@ The write side has one choke point (ADR-063); the read side has one ingress.
 
 - features/ import only their own `index.ts` surfaces; cross-feature wiring
   lives in shared/ (types-only exception via `types.ts`).
-- packages/ NEVER touch the host runtime (`electron`), IPC, or Zustand (ADR-002/007).
+- packages/ NEVER touch the host runtime (`electron`), IPC, or Zustand (ADR-001/007).
 - crates/ are pure compute — the native command layer
   (`crates/basalt-napi/src/commands/`) is the only place that binds them to
   the app.

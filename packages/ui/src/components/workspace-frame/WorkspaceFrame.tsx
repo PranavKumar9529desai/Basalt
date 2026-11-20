@@ -25,7 +25,7 @@ export interface WorkspaceFrameProps {
  * dock. Each region spans the full height and owns its own 40px header, so
  * chrome (tab strip, dock strip, dock toggle, caption inset) lives inside the
  * region that shows it. Only the titlebar captions and the status bar are
- * window overlays, matching the rendered workspace tree (rationale: ADR-099).
+ * window overlays, matching the rendered workspace tree (rationale: ADR-043).
  */
 export function WorkspaceFrame({
   ribbon,

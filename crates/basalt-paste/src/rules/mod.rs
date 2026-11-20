@@ -35,7 +35,7 @@
 //! # Boundaries
 //!
 //! - These rules never sanitize. Any HTML they emit is raw; DOMPurify at the
-//!   render sink is the only sanitizer (ADR-019).
+//!   render sink is the only sanitizer (ADR-104).
 //! - They only touch HTML-derived Markdown. Plain-text clipboard cleaning
 //!   (ANSI, glyph soup, terminal artifacts) belongs to
 //!   `packages/editor/src/input/paste-cleaner.ts` and is not duplicated here.

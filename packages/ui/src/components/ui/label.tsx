@@ -4,7 +4,7 @@ import * as React from "react";
 /**
  * Label — shadcn-style primitives wrapper. This base-ui version has no
  * dedicated Label part, so this is a plain styled `<label>` following the
- * same data-slot / `cn` convention as the other ui/ primitives (ADR-002).
+ * same data-slot / `cn` convention as the other ui/ primitives (ADR-001).
  * The a11y rule fires on the bare element; call sites always pass `htmlFor`.
  */
 // eslint-disable-next-line jsx-a11y/label-has-associated-control -- primitives cannot know the control id; every call site passes htmlFor

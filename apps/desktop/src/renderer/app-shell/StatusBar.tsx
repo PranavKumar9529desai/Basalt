@@ -5,7 +5,7 @@ import { useEditorStatusStore } from "../features/editor";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
 
 /**
- * StatusBar — Obsidian-style floating status pill (ADR-048).
+ * StatusBar — Obsidian-style floating status pill (ADR-049).
  *
  * Recovered `.status-bar`: `position: fixed`, right/bottom 0, width auto,
  * `min-height: 18px`, padding 4px, `gap: 4px`, `justify-content: flex-end`,

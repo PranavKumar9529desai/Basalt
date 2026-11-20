@@ -64,7 +64,7 @@ const INLINE_TAGS: &[&str] = &[
 ///
 /// `button`/`input`/`form`/`iframe`/`video` are deliberately absent. Inside the
 /// widget sandbox (`frame-src 'none'`, `form-action 'none'`, `media-src 'none'`,
-/// ADR-106) every one of them is inert, and none of them can be styled by a
+/// ADR-104) every one of them is inert, and none of them can be styled by a
 /// vendor stylesheet that never arrived — routing them to a file is what
 /// produced blank, unthemeable cards.
 ///

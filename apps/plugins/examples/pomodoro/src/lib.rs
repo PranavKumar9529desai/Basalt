@@ -227,7 +227,7 @@ impl Guest for PomodoroPlugin {
     fn init() {
         logging::log_info("Pomodoro Clock initializing");
 
-        // 1. Register dynamic main-pane leaf (ADR-049/ADR-050)
+        // 1. Register dynamic main-pane leaf (ADR-049/ADR-049)
         ui::register_leaf(LEAF_TYPE, LEAF_NAME, &[], LEAF_ICON);
 
         // 2. Register palette commands with icons

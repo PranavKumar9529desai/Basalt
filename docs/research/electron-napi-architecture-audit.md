@@ -2,9 +2,9 @@
 
 - **Date:** 2026-11-02
 - **Scope:** `apps/desktop/`, `crates/basalt-napi/`, `packages/platform/` at commit `55231488` (branch `feat/electron-napi`)
-- **Status:** Audit (narrative). Authoritative per-item status lives in [ADR-091 §8](../adr/foundations/091-desktop-runtime-migration-electron-napi.md#8-conformance-status-verified-2026-11-02).
+- **Status:** Audit (narrative). Authoritative per-item status lives in [ADR-091 §8](../adr/foundations/0091-electron-migration.md#8-conformance-status-verified-2026-11-02).
 - **Update 2026-11-02 (same day, post-audit pass):** **§5 (allocator)** and **§3 (event bus, incl. the bounded-queue Invariant 4)** are implemented and verified, plus ADR Invariant 5 (isolated Rayon pool) which was not an audit finding. Still open: **§1 (utilityProcess)**, **§2 (typed RPC)**, and the copy-count items in **§4 (binary path)**. Per-item status: ADR-091 §8. The findings below are kept as the original reasoning.
-- **Related:** [ADR-091](../adr/foundations/091-desktop-runtime-migration-electron-napi.md) (desktop runtime decision), ADR-091 Invariants 2–4
+- **Related:** [ADR-091](../adr/foundations/0091-electron-migration.md) (desktop runtime decision), ADR-091 Invariants 2–4
 
 ---
 
@@ -564,7 +564,7 @@ If any of these matter before acting, they should be measured first — particul
 
 ## 10. Follow-up decision needed
 
-Findings 1–5 change invariants already recorded in ADR-091 (allocator, external-memory accounting, event queue bound). The **per-item conformance checklist is now tracked in [ADR-091 §8](../adr/foundations/091-desktop-runtime-migration-electron-napi.md#8-conformance-status-verified-2026-11-02)**; this document remains the narrative "why".
+Findings 1–5 change invariants already recorded in ADR-091 (allocator, external-memory accounting, event queue bound). The **per-item conformance checklist is now tracked in [ADR-091 §8](../adr/foundations/0091-electron-migration.md#8-conformance-status-verified-2026-11-02)**; this document remains the narrative "why".
 
 1. ~~**Amend ADR-091** with a post-migration conformance section.~~ **Done 2026-11-02** — ADR-091 §8 records every seam, invariant, and dead-code item with evidence and a "definition of complete".
 2. **Write ADR-092** "Electron main-process compute isolation via `utilityProcess`" — only for §1, which is a genuine topology change, not a conformance gap. §2–§5 are all covered by ADR-091 §8.

@@ -107,7 +107,7 @@ pub struct BootResult {
     /// Vault-scoped settings, Tier 2 per ADR-030 §6 (ADR-083 §2.1); empty for
     /// no-vault boots. The frontend merges this over the global tier.
     pub vault_settings: std::collections::HashMap<String, serde_json::Value>,
-    /// Boot phase durations in µs (TTI instrumentation, ADR-017). Frontend
+    /// Boot phase durations in µs (TTI instrumentation, ADR-009). Frontend
     /// merges these with its own performance marks into the TTI report.
     pub timings: HashMap<String, u64>,
     /// ADR-046: `true` when Tier 2 background indexing is in progress.

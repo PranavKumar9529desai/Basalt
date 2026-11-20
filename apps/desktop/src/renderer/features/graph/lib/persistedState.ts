@@ -1,4 +1,4 @@
-// Store/snapshot persistence for the graph leaf (ADR-031 §3 graph split).
+// Store/snapshot persistence for the graph leaf (ADR-043 §3 graph split).
 import { useEffect, useRef, useState } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useGraphControlsStore } from "../store";

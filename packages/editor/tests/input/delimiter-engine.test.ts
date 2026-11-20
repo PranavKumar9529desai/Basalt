@@ -75,7 +75,7 @@ describe("highlight pairing", () => {
 
   it("does not pair the closer written on its own line", () => {
     // The first stroke already landed; the second reaches the parity check
-    // (with one `=` the line is briefly a setext underline — ADR-102).
+    // (with one `=` the line is briefly a setext underline — ADR-103).
     const doc = "==text\n=";
     const view = createTestEditor(doc, { anchor: doc.length });
     ensureSyntaxTree(view.state, doc.length);

@@ -1,7 +1,7 @@
 // The real vault note-link graph, rendered as a full workbench leaf. Feeds
 // `get_graph` to the wasm force graph (lib/graphWorker), then draws on a WebGL2
 // canvas (packages/graph) with Obsidian-style interactions + controls.
-// Since ADR-031 §3 the logic lives in features/graph/lib/: this component is
+// Since ADR-043 §3 the logic lives in features/graph/lib/: this component is
 // JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.

@@ -1,4 +1,4 @@
-//! Task line scanning for the ADR-034 metadata pass (ADR-040 Phase 1).
+//! Task line scanning for the ADR-012 metadata pass (ADR-040 Phase 1).
 //!
 //! Recognizes markdown checkbox list items (`- [ ]`, `* [ ]`, `1. [ ]`,
 //! indented or behind `>` prefixes), then hands the line content to
@@ -80,7 +80,7 @@ pub(crate) fn scan_task_line(
 /// newline). The line NUMBER comes from the caller's monotonic counter —
 /// recomputing it here meant a full `memchr_iter` rescan of everything before
 /// the line for every task line (O(T × L) file cost for T task lines; see
-/// ADR-034 hot path).
+/// ADR-012 hot path).
 fn line_end(bytes: &[u8], i: usize) -> usize {
     bytes[i..]
         .iter()

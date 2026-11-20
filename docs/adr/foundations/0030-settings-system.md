@@ -1,0 +1,30 @@
+# Settings system
+
+- Status: accepted
+
+A registry-driven, declarative + component hybrid settings architecture gives Obsidian-class configuration UX while complying with the four-layer dependency rules, `--sat-*` tokens and shadcn/Radix primitives.
+
+## §1 (Settings Tab Registry) — `settingsRegistry`
+Settings tabs register dynamically; no hardcoded navigation arrays. Each section declares `id`, `label`, `group` (`options` / `core-plugins` / `community-plugins`), `icon`, `order`, optional `pluginId`, `isEnabled` predicate, optional `component` for complex sections and optional `specs: SettingItemSpec[]` for declarative rendering. Loading/enabling a core plugin calls `settingsRegistry.register(...)`; disabling it calls `unregister(id)`, and if that section was open, `activeSection` falls back to `general`. Section families: Appearance (accent color, font family, base font size, §1.B), Editor (§1.C), Files & links (§1.D), Daily notes, Templates, Tasks, Hotkeys, Core plugins, Community plugins.
+
+## §2 Declarative Schema System (`SettingItemSpec`)
+Standard controls are declared, not hand-written: `toggle`, `text`, `number`, `dropdown`, `slider`, `button`, `button-group`, `color`. A spec declares `key` (store binding), `name`, optional ReactNode `description`, optional `heading` divider, control options (dropdown items, slider min/max/step, button specs), `keywords` for search, and optional `disabled`/`onChange`. Simple spec groups render as one rounded card of `setting-items`; complex sections (hotkeys, plugin manager) use registered components.
+
+## §3 (Visual Primitives & Obsidian Layout Parity)
+All UI is built from modular stateless primitives styled with `--sat-*` tokens and shadcn/Radix wrappers. `SettingItem` is a two-column row — left name + description, right control widget — separated by `--sat-layout-border`; `SettingHeading` is an `h3` sub-section divider with optional description; control widgets come from `@workspace/ui` (switch, select, button/button group, text/number input, slider, color picker). No raw markup or ad-hoc colors.
+
+## §4 (Navigation & Sidebar Architecture)
+The sidebar groups sections into Options, Core plugins and Community plugins, with a leading search input for real-time deep filtering. Matching items produce count badges; non-matching sections are hidden during search; the active section is accented.
+
+## §5 Search & Deep-Filter Subsystem
+A memoized flat index maps every setting item — from declarative `specs` and registered sections — to records keyed by section id, section label, item name, description and keywords. Sidebar and content panel both respond to the query in real time; non-matching items are filtered out and matched substrings are marked in the response.
+
+## §6 Multi-Tier Persistence Model
+Three clean tiers:
+- **Tier 1 — Global (app/machine):** `config.json` in OS app-data; `get_settings`/`set_setting`. Theme, accent, font size, update check, hardware acceleration. Appearance is app-level, so pre-paint `theme_from_disk()` remains a plain `config.json` read.
+- **Tier 2 — Vault:** `WorkspaceDb::vault_settings` table (redb, schema v2); `get_vault_settings`/`set_vault_setting`. Template folder, daily note format, attachment folder, enabled core plugins. A `.basalt/settings.json` sidecar is rejected — it would be a second durability model for the same vault.
+- **Tier 3 — Plugin:** `.basalt/plugins/<id>/data.json`, plugin storage APIs. Plugin caches and custom query presets.
+
+`DEFAULTS ⊕ app ⊕ vault` — the vault tier wins per key; only default-only keys are deleted on revert. Reactivity: frontend Zustand store updates optimistically (0 ms), writes flush to Rust in the background, and components subscribe via `useSetting(key)`.
+
+**Non-goals:** no native OS multi-window settings popout in v1 (in-app modal overlay only); no cloud sync backend (Account/License are UI placeholders); no arbitrary CSS injection sandbox until a dedicated security ADR. Plugins get styled, searchable, accessible settings from `specs` with zero React UI code; all commands remain configurable even outside their active context.

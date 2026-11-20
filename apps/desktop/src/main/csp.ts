@@ -20,7 +20,7 @@ import type { Session } from 'electron';
  * - `media-src asset: blob:` — video/audio embeds come from the vault only.
  * - `font-src 'self' data:` — bundled fonts and inline data-URI faces.
  * - `connect-src 'self'` — RPC goes through the contextBridge, not the network.
- * - `frame-src 'self' asset: widget:` — plugin iframe leaves (ADR-050), the PDF
+ * - `frame-src 'self' asset: widget:` — plugin iframe leaves (ADR-049), the PDF
  *   asset leaf, and sandboxed widgets served from `widget://` (issue 10).
  * - `worker-src`/`child-src 'self' blob:` — the WASM/graph workers are bundled
  *   modules plus blob workers.

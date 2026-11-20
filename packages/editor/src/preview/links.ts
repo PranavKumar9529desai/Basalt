@@ -15,7 +15,7 @@ import { openTagFacet, openExternalLinkFacet } from "../facets";
  * `.cm-table-link[data-name]` widgets in reading mode, navigating via
  * `openLinkFacet`. Uses event delegation on `.cm-content` — one listener for
  * all link types. Wikilink targets are sliced from the syntax tree so the
- * `[[`/`]]` brackets never reach the lookup (ADR-027 part D).
+ * `[[`/`]]` brackets never reach the lookup (ADR-084 part D).
  */
 export function readingLinkHandler(): Extension {
   const activate = (

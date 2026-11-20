@@ -1,7 +1,7 @@
 import { EditorView } from "@codemirror/view";
 
 /**
- * Theme for Math (KaTeX) block and inline widgets (ADR-032).
+ * Theme for Math (KaTeX) block and inline widgets (ADR-104).
  *
  * Uses Basalt's `--sat-*` design tokens:
  * - `.cm-math-block` centered display math with horizontal scroll if needed

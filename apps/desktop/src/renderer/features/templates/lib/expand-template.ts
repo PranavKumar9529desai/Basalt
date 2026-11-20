@@ -12,7 +12,7 @@ const VARIABLE_RE = /\{\{\s*(date|time|title)(?::\s*([^}]+?))?\s*\}\}/g;
  * Expand Obsidian-style template variables:
  * `{{title}}`, `{{date}}`, `{{time}}`, and colon format overrides such as
  * `{{date:YYYY/MM/DD}}`. Formats are Moment-subset tokens rendered by
- * `formatDate` (ADR-029 §Conventions 2). Format overrides win; bare
+ * `formatDate` (ADR-046 §Conventions 2). Format overrides win; bare
  * variables fall back to the context defaults.
  */
 export function expandTemplate(template: string, ctx: TemplateContext): string {

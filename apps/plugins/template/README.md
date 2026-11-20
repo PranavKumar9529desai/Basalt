@@ -100,7 +100,7 @@ scripts/platform/install-plugin.sh <vault> <path-to-your-crate>
 It syncs the binary to `<vault>/.basalt/plugins/<manifest-id>/plugin.wasm`,
 copies `manifest.json`, and builds `ui/dist/` into
 `<vault>/.basalt/plugins/<id>/ui/` if your plugin ships a leaf/view bundle
-(ADR-050). The directory name MUST equal the manifest `id` — the host fails
+(ADR-049). The directory name MUST equal the manifest `id` — the host fails
 closed otherwise.
 
 ---

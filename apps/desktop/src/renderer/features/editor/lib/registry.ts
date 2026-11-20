@@ -76,7 +76,7 @@ class EditorControllerRegistry {
 
   /**
    * Forward document changes (tr.changes) to all sibling views displaying
-   * or caching the same canonical path (ADR-066).
+   * or caching the same canonical path (ADR-016).
    */
   broadcastChanges(path: string, changes: ChangeSet, excludePaneId?: string): void {
     this.controllers.forEach((controller, paneId) => {
@@ -109,7 +109,7 @@ class EditorControllerRegistry {
   }
 
   /**
-   * Coordinated single-flight autosave timer per canonical path (ADR-066).
+   * Coordinated single-flight autosave timer per canonical path (ADR-016).
    * Resets debounce on every keystroke across any pane viewing `path`.
    */
   scheduleSave(path: string, sourcePaneId?: string): void {

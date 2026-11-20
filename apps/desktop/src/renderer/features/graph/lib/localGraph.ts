@@ -1,4 +1,4 @@
-// Local-graph mode (ADR-031 §3 graph split): BFS reachability from a root
+// Local-graph mode (ADR-043 §3 graph split): BFS reachability from a root
 // note, plus the subset re-map (full idx -> subset idx) the engine feeds to
 // the renderer and the wasm worker.
 import { computeNodeSize } from "./nodeScale";

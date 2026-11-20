@@ -1,11 +1,9 @@
 # Native Features ADRs
 
 | ADR | Decision |
-|---|---|
-| [008](008-obsidian-style-note-creation.md) |  |
-| [020](020-dql-query-engine.md) |  |
-| [021](021-dql-aggregation.md) |  |
-| [037](037-dql-query-engine-execution-and-optimization.md) |  |
-| [040](040-native-task-management-system.md) |  |
-| [042](042-native-kanban-board.md) |  |
-| [051](051-core-calendar-markdown-notes.md) |  |
+| --- | --- |
+| [0008](0008-instant-note-creation.md) | Notes are created instantly with generated names; folders keep the inline-name input |
+| [0020](0020-dql-engine.md) | Rust DQL engine: written-order commands, full expression grammar, groups/FLATTEN, push-down + top-K execution |
+| [0040](0040-task-management.md) | Native Tasks-compatible signifiers, scanner, task query blocks, urgency and commands |
+| [0042](0042-kanban.md) | Byte-identical Obsidian kanban board leaf backed by basalt-kanban |
+| [0051](0051-calendar.md) | Calendar is a core marker + ICS-fence markdown leaf, not an .ics plugin |

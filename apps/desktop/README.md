@@ -65,7 +65,7 @@ src/
     │   ├── LeafHeader.tsx        # Per-leaf header band (pin, close, rename gate)
     │   ├── clipboardService.ts   # OS clipboard: text/html/image read/write (ADR-041)
     │   ├── openEntry.ts          # Vault path open dispatch: facts → view or OS (ADR-044)
-    │   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-048)
+    │   ├── pluginEventBus.ts     # Plugin event dispatch (ADR-049)
     │   ├── usePluginBridge.tsx   # Plugin host ↔ feature seams
     │   ├── PluginLeafHost.tsx    # Dynamic plugin-leaf container (ADR-049)
     │   ├── CommunityPluginProvider.tsx
@@ -95,7 +95,7 @@ src/
     │                              Backlinks, Tags, Calendar, Assets — 7 total)
     └── features/                 # 15 domains, one directory each
         ├── vault/                # File tree, CRUD, vault picker, IPC via hooks
-        ├── tabs/                 # Tab state, split panes, persistence (ADR-025/025)
+        ├── tabs/                 # Tab state, split panes, persistence (ADR-043/025)
         ├── editor/               # CodeMirror 6, single renderer (ADR-022), autosave, inline title
         ├── search/               # Tantivy + Nucleo search modal + quick switcher
         ├── settings/             # Preferences + theme + settings-section registry (ADR-030)
@@ -150,7 +150,7 @@ TTI instrumentation (ADR-010) is spread across two sides:
 | ----------------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Cross-feature orchestration   | `shared/useWorkspace.ts` + `shared/AppProvider.tsx` | Consumed via `useAppContext()`                                                         |
 | Vault tree / CRUD / selection | `features/vault/`                                   | `useVaultTree`, `useVaultController`, `useVaultMutations`                              |
-| Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-025) + `persistence.ts` (debounced save)     |
+| Tabs + persistence            | `features/tabs/store/`                              | `core.ts` (layout tree: panes + tabs, ADR-043) + `persistence.ts` (debounced save)     |
 | Active note + stats           | `features/editor/store/activeNote.ts`               | `useActiveNoteStore` — **stats only, never content**                                   |
 | Search + switcher             | `features/search/store.ts`                          | Seq guards against out-of-order IPC                                                    |
 | Settings                      | `features/settings/`                                | `useSetting(key)` selector + settings-section registry                                 |
@@ -213,7 +213,7 @@ commands/
   dailies/ + calendar/  open_daily_note, calendar_activity
   assets/         get_assets, asset audit + cleanup, reorganize, save/copy attachment
   plugins.rs      list_plugins, set_plugin_enabled, run_plugin_command, dispatch_plugin_event
-  entry.rs        classify_entry (content facts), open_in_system (ADR-082)
+  entry.rs        classify_entry (content facts), open_in_system (ADR-062)
   query.rs        run_query (DQL — basalt-tables, ADR-020/045)
   frontmatter.rs  parse_frontmatter (backend twin of the in-editor WASM parser)
   dev.rs          write_dev_report → <tempdir>/basalt-reports/
@@ -234,7 +234,7 @@ The Electron host is the trust boundary; the renderer gets one narrow surface.
   `net.fetch(file://…)`. `bypassCSP` lets pages load `asset://` resources
   despite their own policy; it is not a CSP for the page.
 - **Plugin iframe:** `PluginIframeLeaf` mounts `sandbox="allow-scripts"` over
-  `asset://` and bridges only `postMessage` (ADR-050 §2.3). The opaque origin
+  `asset://` and bridges only `postMessage` (ADR-049 §2.3). The opaque origin
   blocks host DOM/`window.basalt` access, forms, popups, and top navigation.
   It does **not** block network egress: the host injects no CSP into plugin
   documents, so "no remote resources" is an authoring/review rule, not an

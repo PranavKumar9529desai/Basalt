@@ -40,7 +40,7 @@ describe("tab identity", () => {
 
   it("opens the new note when its path was recycled from a renamed tab", () => {
     const oldId = store.getState().openTab({ path: "Untitled 4.md" });
-    // Rename: the tab keeps its id while its path moves (ADR-018).
+    // Rename: the tab keeps its id while its path moves (ADR-090).
     store.getState().updateTabPaths([
       { from: "Untitled 4.md", to: "new temp file.md" },
     ]);

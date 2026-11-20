@@ -29,7 +29,7 @@ export function createApplicationWindow(): BrowserWindow {
 
   // 3. Create window with platform-specific chrome
   // Obsidian parity: every platform is frameless with in-app caption buttons
-  // (ADR-076 addendum). `BASALT_NATIVE_FRAME=1` restores the OS frame for
+  // (ADR-043 addendum). `BASALT_NATIVE_FRAME=1` restores the OS frame for
   // troubleshooting compositor quirks (tiling, shadows, edge resize).
   const nativeFrame = process.env.BASALT_NATIVE_FRAME === '1';
   const win = new BrowserWindow({

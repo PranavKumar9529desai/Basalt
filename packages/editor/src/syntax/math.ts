@@ -7,7 +7,7 @@ import type {
 } from "@lezer/markdown";
 
 /**
- * Lezer Markdown grammar extension for LaTeX math syntax (ADR-032).
+ * Lezer Markdown grammar extension for LaTeX math syntax (ADR-104).
  *
  * Produces four node types:
  *   InlineMath     — full `$latex$` span (including delimiters)

@@ -10,7 +10,7 @@ Four layers, dependencies flow downward only. See [`AGENTS.md`](./AGENTS.md) and
 
 ```
 packages/              ← Primitives (no host runtime, no business state, no IPC)
-├── ui/                 ← Visual component primitives + shadcn components (ADR-002)
+├── ui/                 ← Visual component primitives + shadcn components (ADR-001)
 ├── editor/            ← CodeMirror 6 markdown editor extensions & theme
 ├── views/             ← View & leaf registries + leaf services (ADR-011)
 ├── commands/          ← CommandService — global command registry
@@ -35,7 +35,7 @@ crates/                ← Rust compute — 11 domain crates (see crates/README.
 ├── basalt-tables/     ← DQL query execution + task queries (ADR-020/028)
 ├── basalt-search/     ← Tantivy full-text + Nucleo fuzzy search (ADR-006)
 ├── basalt-canvas/     ← JSON Canvas 1.0 format (standalone, ADR-028)
-├── basalt-drawing/    ← Excalidraw file format (standalone, ADR-039)
+├── basalt-drawing/    ← Excalidraw file format (standalone, ADR-028)
 ├── basalt-kanban/     ← Obsidian kanban-plugin format (standalone, ADR-042)
 ├── basalt-calendar/   ← Calendar note format: marker frontmatter + fenced `ics` (ADR-051)
 └── basalt-wasm/       ← Standalone WASM bridges (own workspaces)

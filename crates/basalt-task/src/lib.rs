@@ -5,7 +5,7 @@
 //! serialization, and urgency scoring. Pure compute: depends only on
 //! `basalt-types`. Query execution over vault metadata lives in
 //! `basalt-tables` (`task_query`), which depends on this crate for the
-//! grammar. The ADR-034 fused scanner stays in `basalt-parser` (it scans
+//! grammar. The ADR-012 fused scanner stays in `basalt-parser` (it scans
 //! whole files during indexing).
 //!
 //! Dependency chain: `basalt-tables → basalt-task → basalt-types`. No

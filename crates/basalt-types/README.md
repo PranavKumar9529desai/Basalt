@@ -8,7 +8,7 @@ path/wikilink utilities.
 This is a **data-model crate only** — no scanning, no parsing, no AST. The
 DQL query AST (`FieldRef`, `QueryField`, `Expr`, `QueryPlan`) lives in
 `basalt-parser` (`src/query/ast.rs`); scanning and parsing are its job
-(ADR-034). Markdown is scanned zero-AST into the metadata types below — there
+(ADR-012). Markdown is scanned zero-AST into the metadata types below — there
 is no markdown AST type in the codebase.
 `basalt-types` defines only the serializable types those crates produce and
 consume across the host ↔ frontend wire.
@@ -53,7 +53,7 @@ crate — it depends on no other `crates/` crate, and is consumed by
 - **`DocumentKind`** — the one Rust authority for the frontend document union
   (`"markdown" | "drawing" | "canvas" | "kanban" | "calendar"`, serde-lowercase +
   `as_str()`); the frontend consumes it and never derives it.
-- **`TaskData`** — parsed by `basalt-parser::task_scan` during the ADR-034
+- **`TaskData`** — parsed by `basalt-parser::task_scan` during the ADR-012
   metadata scan; stored in `FileMetadata.tasks`.
 - **`AssetInfo` / `FileType`** — the asset *shape* only. Classification
   (`infer_file_type`, `infer_mime_type`), `by_type` placement folders, and MD5
@@ -66,9 +66,9 @@ crate — it depends on no other `crates/` crate, and is consumed by
 
 ## Documentation
 
-- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/editor/015-frontmatter-engine.md)
-- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/performance/023-rust-crates-quality-refactor.md) — TypedValue collapse, QueryColumnType enum, thiserror errors
-- ADR-044: [Leaf Kind Resolution](../../docs/adr/foundations/044-leaf-kind-resolution.md) — `DocumentKind` wire type, `classify_document`
-- ADR-040: [Native Task Management](../../docs/adr/native-features/040-native-task-management-system.md) — `TaskData`/`TaskStatus`/`TaskPriority` (Phase 1)
-- ADR-034: [Zero-AST Scanner + SIMD](../../docs/adr/editor/034-zero-ast-parser-simd-optimization.md) — data model consumed by the metadata scan
-- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/search/006-native-search-architecture.md)
+- ADR-015: [Frontmatter Engine — Structured, Typed, First-Class Properties](../../docs/adr/editor/0015-frontmatter-engine.md)
+- ADR-023: [Rust Crates Quality Refactor](../../docs/adr/performance/0023-rust-quality.md) — TypedValue collapse, QueryColumnType enum, thiserror errors
+- ADR-044: [Leaf Kind Resolution](../../docs/adr/foundations/0044-leaf-kind-resolution.md) — `DocumentKind` wire type, `classify_document`
+- ADR-040: [Native Task Management](../../docs/adr/native-features/0040-task-management.md) — `TaskData`/`TaskStatus`/`TaskPriority` (Phase 1)
+- ADR-012: [Zero-AST Scanner + SIMD](../../docs/adr/editor/0012-editor-performance.md) — data model consumed by the metadata scan
+- ADR-006: [Native Search Architecture — Tantivy + Nucleo](../../docs/adr/search/0006-search-engine.md)

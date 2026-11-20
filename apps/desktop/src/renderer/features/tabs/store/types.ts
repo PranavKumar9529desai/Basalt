@@ -42,7 +42,7 @@ export interface TabsState {
    */
   dockPersistVersion: number;
 
-  // Split Pane Layout Tree (ADR-025) — the single source of truth. There is
+  // Split Pane Layout Tree (ADR-043) — the single source of truth. There is
   // no derived flat pane; consumers resolve a leaf's tab group via
   // `findLeaf(root, paneId)`.
   root: LayoutNode;
@@ -121,11 +121,11 @@ export interface TabsState {
   navigateForward: (tabId?: TabId) => void;
   navigateToHistoryIndex: (tabId: TabId, index: number) => void;
 
-  // Split Pane Layout Tree actions (ADR-025 Phase 3)
+  // Split Pane Layout Tree actions (ADR-043 Phase 3)
   splitActivePane: (direction: "horizontal" | "vertical") => void;
   closePane: (paneId: PaneId) => void;
   activatePane: (paneId: PaneId) => void;
-  /** Resize a split's children (0–1 fractions) — ADR-025 Phase 6 sashes.
+  /** Resize a split's children (0–1 fractions) — ADR-043 Phase 6 sashes.
    * Sizes are normalized to sum to 1 and persisted with the layout tree. */
   resizeSplit: (splitPaneId: PaneId, sizes: number[]) => void;
 

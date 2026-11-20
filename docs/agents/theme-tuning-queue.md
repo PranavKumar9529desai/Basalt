@@ -9,11 +9,11 @@ work.
 
 ## Done
 
-- [x] var() indirection, contrast/depth gates, shrink-only baseline (ADR-093)
-- [x] seed palette engine, one ladder, 76 → 38 themes (ADR-094)
-- [x] type roles + tracking, one prose scale, prose quality rules (ADR-095)
-- [x] token contract: layers, alias-not-copy, dead tokens, literal colours (ADR-096)
-- [x] preview card = real frame + ribbon at window scale, parity test (ADR-097)
+- [x] var() indirection, contrast/depth gates, shrink-only baseline (ADR-001)
+- [x] seed palette engine, one ladder, 76 → 38 themes (ADR-001)
+- [x] type roles + tracking, one prose scale, prose quality rules (ADR-009)
+- [x] token contract: layers, alias-not-copy, dead tokens, literal colours (ADR-001)
+- [x] preview card = real frame + ribbon at window scale, parity test (ADR-001)
 - [x] in-app pass: Tailwind's named type ramp (272 sites) → roles; `accent.fill`
       split so brand colours survive contrast solving; surface chroma floors
       lowered so canvases are charcoal, not brown

@@ -4,7 +4,7 @@ import { usePluginsStore } from "../store";
 type EventHandler = (payload: unknown) => void;
 
 /**
- * PluginEventBus — In-memory typed pub/sub broker for webview components (ADR-048).
+ * PluginEventBus — In-memory typed pub/sub broker for webview components (ADR-049).
  *
  * Facilitates two-way communication:
  * 1. Webview components subscribe with `on(eventName, handler)` to receive events from plugins or other components.

@@ -13,7 +13,7 @@ primitives layer — no host IPC, no business state.
 | [`@workspace/commands`](./commands)       | CommandService — global command registry (commands.json metadata + runtime callbacks)                  | Never  |
 | [`@workspace/keybindings`](./keybindings) | KeybindingService — hotkey rules, when-clause evaluation, dispatch to command or action                | Never  |
 | [`@workspace/theme`](./theme)             | SAT token pipeline — tokens/ → `--sat-*` CSS vars + theme registry (`./manifest` only)                 | Never  |
-| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/host runtime (ADR-014, ADR-036)              | Never  |
+| [`@workspace/graph`](./graph)             | WebGL2 graph renderer — flat typed-array scene buffers, no React/host runtime (ADR-014, ADR-014)              | Never  |
 | [`@workspace/benchmarks`](./benchmarks)   | Frontend benchmark framework — SurfaceSpec contract + restoration kernel (ADR-045)                     | Never  |
 
 ## Dependency Map

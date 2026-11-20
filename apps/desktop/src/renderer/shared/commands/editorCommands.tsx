@@ -12,7 +12,7 @@
  * composition root, never from a feature. It imports features/editor +
  * features/tabs through shared/activeEditor, so it lives in shared/.
  *
- * ADR-031 §3 seam: editor-scoped commands live here; the Format/Paragraph and
+ * ADR-043 §3 seam: editor-scoped commands live here; the Format/Paragraph and
  * Insert tables live in sibling modules, rich-table commands in
  * tableCommands.tsx, dev/benchmark harnesses in devBenchmarks.ts.
  */
@@ -64,7 +64,7 @@ import { registerEditorMenuLayout } from "./editorMenuLayout";
  *  event on the focused editor. The command palette steals focus, so the OS
  *  will never deliver a native paste here; feeding the same handler keeps
  *  image/HTML/file/URL behavior identical to a real Ctrl+V. `format` toggles
- *  the terminal→markdown reconstruction pass (Cmd/Ctrl+Shift+V, ADR-047). */
+ *  the terminal→markdown reconstruction pass (Cmd/Ctrl+Shift+V, ADR-105). */
 async function routePaste(format: boolean): Promise<void> {
   const view = getActiveView();
   if (!view) return;

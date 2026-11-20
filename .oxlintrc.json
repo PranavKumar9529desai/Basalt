@@ -20,7 +20,7 @@
     "basalt/no-cross-feature-imports": "error",
     "basalt/no-upward-layer-imports": "error",
     "basalt/packages-no-host-imports": "error",
-    // UI policy enforcement (CONVENTIONS §5.3 / ADR-002).
+    // UI policy enforcement (CONVENTIONS §5.3 / ADR-001).
     // All headless primitives must flow through @workspace/ui wrappers;
     // raw <button> must be replaced with shadcn Button.
     "basalt/no-base-ui-imports-in-apps": "error",
@@ -37,7 +37,7 @@
     "basalt/no-adhoc-path-parsing": "error",
     // Link identity enforcement (AGENTS.md §3) — resolve through the vault link
     // table, never by appending/stripping a document suffix here.
-    // Typography is a closed scale (ADR-095) — no text-[13px] literals.
+    // Typography is a closed scale (ADR-009) — no text-[13px] literals.
     "basalt/no-adhoc-font-size": "error",
     "basalt/no-adhoc-link-resolution": "error",
     "basalt/no-window-chrome-in-panes": "error",

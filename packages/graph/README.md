@@ -1,4 +1,4 @@
-# @workspace/graph — WebGL2 graph renderer (ADR-014, ADR-036)
+# @workspace/graph — WebGL2 graph renderer (ADR-014, ADR-014)
 
 Framework-agnostic **WebGL2** renderer for the Basalt note-link graph. It is
 the lowest layer of the graph stack: given a canvas and flat typed-array scene
@@ -9,7 +9,7 @@ hover state, and dirty-gating that feed it live one layer up, in
 `apps/desktop/src/renderer/features/graph/`.
 
 Exported surface: `GraphRenderer` and the `GraphTransform` type
-(`src/index.ts`). Source is split into small modules per ADR-031 (`context.ts`,
+(`src/index.ts`). Source is split into small modules per ADR-043 (`context.ts`,
 `setup.ts`, `buffers.ts`, `render.ts`, `shaders.ts`, `programs.ts`).
 
 ## Architecture & input contract
@@ -252,7 +252,7 @@ surfaces the truth.
 
 ## Performance target
 
-Designed for **≥60fps at ≥25k nodes** (ADR-014 acceptance bar; ADR-036
+Designed for **≥60fps at ≥25k nodes** (ADR-014 acceptance bar; ADR-014
 verifies `graph_step` at 13.70ms per tick @25k, within the 16.6ms frame
 budget). Geometry cost is three draw calls regardless of node count, and
 clip-space culling stops fragment work off-screen (the zoomed-in 25k case
@@ -265,7 +265,7 @@ zero GPU/CPU work.
 
 ## Footnotes
 
-- ADR-014 — [graph view architecture](../../docs/adr/spatial-views/014-graph-view-architecture.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
-- ADR-036 — [graph layout & wasm simulation](../../docs/adr/spatial-views/036-graph-view-layout-and-wasm-simulation.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
-- ADR-031 — [file decomposition](../../docs/adr/ui-layout/031-file-decomposition-structural-clarity.md): 200-line module budget the renderer sources are split to.
-- ADR-013 — [desktop-tier performance](../../docs/adr/ui-layout/013-desktop-tier-performance.md): the 25k-node power-user scale.
+- ADR-014 — [graph view architecture](../../docs/adr/spatial-views/0014-graph-view.md): four-tier Rust/WASM/worker/WebGL2 stack, 25k acceptance bar.
+- ADR-014 — [graph layout & wasm simulation](../../docs/adr/spatial-views/0014-graph-view.md): C-ABI bridge, double-buffered zero-copy positions, transferable-memory edge cases.
+- ADR-043 — [file decomposition](../../docs/adr/ui-layout/0043-workspace-layout.md): 200-line module budget the renderer sources are split to.
+- ADR-043 — [desktop-tier performance](../../docs/adr/ui-layout/0043-workspace-layout.md): the 25k-node power-user scale.

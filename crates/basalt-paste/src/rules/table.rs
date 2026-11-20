@@ -6,7 +6,7 @@
 //! tables GFM can express and emits every other table as a raw HTML block,
 //! which CommonMark (and therefore the renderer) accepts verbatim.
 //!
-//! The HTML is raw on purpose. ADR-019 keeps DOMPurify at the render sink as
+//! The HTML is raw on purpose. ADR-104 keeps DOMPurify at the render sink as
 //! the only sanitizer, so this module has no allow-list and no scrubbing: an
 //! `<img onerror>` inside a pasted table survives conversion as inert text in
 //! the note and is neutralised when the preview renders it.

@@ -234,7 +234,7 @@ describe("DQL block widget uses a block: true decoration (no overlap)", () => {
 
 describe("capability-less surfaces", () => {
   it("registers both query widgets when no runner is injected", () => {
-    // ADR-098 §4: an omitted capability must yield the idle presentation, not
+    // ADR-099 §4: an omitted capability must yield the idle presentation, not
     // a raw fence. Conditional registration is the regression this guards.
     const state = EditorState.create({
       extensions: [commonBlockWidgetExtensions({})],

@@ -1,4 +1,4 @@
-// Pointer interaction layer for the graph canvas (ADR-031 §3 graph split):
+// Pointer interaction layer for the graph canvas (ADR-043 §3 graph split):
 // click/drag/zoom/hover handlers + hit testing over the spatial grid. The
 // engine (hooks/use-graph-engine) owns the refs/state and builds these handlers
 // once per mount via `createInteractions`.

@@ -237,7 +237,7 @@ const packagesNoHostImports = {
  *
  * apps/desktop/src/renderer must never import @base-ui/react/* directly — all
  * headless primitives must flow through @workspace/ui/components/ui/*.
- * This prevents styling drift (CONVENTIONS §5.3 / ADR-002).
+ * This prevents styling drift (CONVENTIONS §5.3 / ADR-001).
  */
 const SRC_APPS = "/apps/desktop/src/renderer/";
 const SRC_PACKAGES = "/packages/";
@@ -270,7 +270,7 @@ const noBaseUiImportsInApps = {
  * Rule: no-raw-button-in-apps
  *
  * Raw <button> elements in apps/desktop/src/renderer/ must use the shadcn Button
- * primitive instead (CONVENTIONS §5.3 / ADR-002).
+ * primitive instead (CONVENTIONS §5.3 / ADR-001).
  *
  * Exempt (add inline eslint-disable-next-line for these):
  *  - Modal backdrop buttons (aria-hidden="true", tabIndex={-1})
@@ -1020,7 +1020,7 @@ const noUnregisteredListeners = {
  */
 const FILE_BUDGET_LINES = 500;
 const FILE_BUDGET_LEDGER = new Map([
-  // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-098 §4 — queries must not
+  // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-099 §4 — queries must not
   // run against a partially hydrated index). 1505 → 1509: the composer host
   // handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
   // its own change, not a side effect of the composer. 1510 → 1570: Obsidian
@@ -1062,7 +1062,7 @@ const maxFileLines = {
 /**
  * Rule: no-adhoc-font-size
  *
- * Typography is a closed scale (CONVENTIONS §5, ADR-095). A literal size in a
+ * Typography is a closed scale (CONVENTIONS §5, ADR-009). A literal size in a
  * Tailwind arbitrary value or an inline style re-introduces the 12-step mess the
  * scale exists to prevent: 188 call sites across 12 sizes.
  *
@@ -1098,7 +1098,7 @@ const noAdhocFontSize = {
       context.report({
         node,
         message:
-          "Ad-hoc font size. Use a role class (sat-type-micro|label|compact|body|title|display) or var(--sat-type-*) (ADR-095).",
+          "Ad-hoc font size. Use a role class (sat-type-micro|label|compact|body|title|display) or var(--sat-type-*) (ADR-009).",
       });
     };
 
@@ -1106,7 +1106,7 @@ const noAdhocFontSize = {
       context.report({
         node,
         message:
-          "Ad-hoc font size. Use a role class (sat-type-micro|label|compact|body|title|display) or var(--sat-type-*) (ADR-095).",
+          "Ad-hoc font size. Use a role class (sat-type-micro|label|compact|body|title|display) or var(--sat-type-*) (ADR-009).",
       });
     };
 

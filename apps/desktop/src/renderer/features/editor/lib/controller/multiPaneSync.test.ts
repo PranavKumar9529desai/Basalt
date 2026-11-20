@@ -79,7 +79,7 @@ function createPaneController(
   return { controller, parent, view };
 }
 
-describe("Multi-Pane Document Synchronization (ADR-066)", () => {
+describe("Multi-Pane Document Synchronization (ADR-016)", () => {
   const notePath = "workspace/idea.md";
   const tab1: ViewTabInfo = {
     id: "tab:idea-1",

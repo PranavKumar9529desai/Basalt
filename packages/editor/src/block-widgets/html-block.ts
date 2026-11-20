@@ -21,7 +21,7 @@ export function ensureTypographyStyle(): void {
 // block; the kernel's caret reveal emits no replacement when the caret is
 // inside the span, so the raw source stays editable/navigable. Sanitization
 // runs in `mount` — CM calls it only for widgets that actually enter the DOM,
-// so an off-screen window never pays a DOMPurify pass (ADR-085 §5).
+// so an off-screen window never pays a DOMPurify pass (ADR-012 §5).
 export const htmlBlockSpec: BlockWidgetSpec = {
   id: "html-block",
   claim: (probe) => probe.node === "HTMLBlock",

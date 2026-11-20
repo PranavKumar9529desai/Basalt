@@ -21,7 +21,7 @@ export function detectFeatures(content: string): ContentFeatures {
     // CRLF-safe via the shared `@workspace/editor` helper — a CRLF note's
     // frontmatter used to be missed, silently disabling include-properties.
     hasFrontmatter: hasLeadingFrontmatter(content),
-    // Markdown image syntax + Obsidian ![[embed]] (ADR-027 real media).
+    // Markdown image syntax + Obsidian ![[embed]] (ADR-084 real media).
     hasImages: /!\[[^\]]*\]\([^)]+\)|!\[\[[^\]]+\]\]/.test(content),
     hasTables: /^\s*\|.+\|\s*$/m.test(content),
     hasCodeBlocks: /^(```|~~~)/m.test(content),

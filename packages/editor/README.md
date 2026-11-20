@@ -68,7 +68,7 @@ contract — new external imports must update both `src/index.ts` and the test.
   `livePreview`, `suggestions`, `links`, `blockWidgets`) so the typing
   benchmark can attribute per-keystroke cost (ADR-012/040). The union of all
   groups equals the full stack.
-- **Markdown authoring keymaps (ADR-033 §5):** The `input` group registers custom keymaps
+- **Markdown authoring keymaps (ADR-012 §5):** The `input` group registers custom keymaps
   (`fencesKeymap`, `tableNavigationKeymap`, `foldKeymap`, `historyKeymap`)
   followed by `markdownKeymap` (Obsidian-parity list continuation on Enter, double-Enter
   list exit, Backspace list unindent via `deleteMarkupBackward`), `closeBracketsKeymap`
@@ -293,7 +293,7 @@ The package itself owns no controller: the app's
 `EditorController.setMode("edit" | "reading")` swaps the compartment without
 recreating the view. In reading mode `handleEmbedNode`
 (`preview/embeds.ts:124`) returns early — the caret-reveal never applies and
-media rendering is deferred to `embedMediaPlugin` (ADR-027). Task checkboxes
+media rendering is deferred to `embedMediaPlugin` (ADR-084). Task checkboxes
 stay clickable on readOnly states (they dispatch a doc change; Obsidian
 parity, ADR-040 §17.1).
 
@@ -342,7 +342,7 @@ const isLive = state.facet(renderModeFacet) === "live";
 (`parse` at `task-query-widget.ts:334`); `ignoreEvent` returns `true` so a
 click inside the block never moves the caret into it (only the code-toggle
 reveals raw text). Content stays cached per query text; the refresh functions
-re-render mounted, viewport-visible widgets in place (ADR-033
+re-render mounted, viewport-visible widgets in place (ADR-012
 widget-detachment rule: `toDOM` verifies attachment before painting).
 
 Widget roster (registered via `blockWidgetSpecsFacet` /
@@ -446,7 +446,7 @@ for read-only panes.
 
 ---
 
-## Embeds (ADR-027)
+## Embeds (ADR-084)
 
 `![[…]]` media embeds render through three cooperating pieces:
 
@@ -467,7 +467,7 @@ for read-only panes.
 
 ---
 
-## Live-preview engine (ADR-085)
+## Live-preview engine (ADR-012)
 
 `preview/live-preview.ts` owns one `livePreviewField` StateField fed by a
 **single fused pre-order walk** (`preview/collector/`) — every decoration
@@ -551,7 +551,7 @@ production builds drop the runtime probe.
 
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
-ADR-033 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
+ADR-012 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
 `perf/watchdog.ts` is the dev main-thread watchdog.
 
 ---
@@ -608,14 +608,14 @@ reindex → `clearQueryCache`/`refreshBlockWidgets`.
 
 ## ADRs
 
-- ADR-104 One Markdown Renderer — CM pipeline for editable surfaces, inline-only `markdown/` for cells (`docs/adr/editor/104-single-markdown-renderer.md`)
-- ADR-026 Syntax Registry — one grammar, manifest-driven (`docs/adr/editor/026-syntax-registry.md`)
-- ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/ui-layout/022-single-renderer-architecture.md`)
-- ADR-027 Embed Rendering (`docs/adr/editor/027-embed-rendering.md`)
-- ADR-012 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/editor/012-editor-decoration-pipeline.md`)
-- ADR-085 Window-scoped presentation — viewport-sized builds, no idle scheduler (`docs/adr/editor/085-window-scoped-editor-presentation.md`)
-- ADR-015 Frontmatter Engine — widget + facet purity rules (`docs/adr/editor/015-frontmatter-engine.md`)
-- ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/editor/016-inline-title-rename.md`)
-- ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/native-features/040-native-task-management-system.md`)
-- ADR-024 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/editor/024-pdf-export-snapshot-reading-mode.md`)
-- ADR-005 TS/Rust responsibilities — no host IPC in `packages/` (`docs/adr/foundations/005-typescript-rust-responsibilities.md`)
+- ADR-104 One Markdown Renderer — CM pipeline for editable surfaces, inline-only `markdown/` for cells (`docs/adr/editor/0104-markdown-rendering.md`)
+- ADR-026 Syntax Registry — one grammar, manifest-driven (`docs/adr/editor/0026-syntax-registry.md`)
+- ADR-022 Single Renderer — one CM6 view for live + reading (`docs/adr/ui-layout/0022-single-renderer.md`)
+- ADR-084 Embed Rendering (`docs/adr/ui-layout/0084-asset-formats.md`)
+- ADR-012 Decoration Pipeline — single fused walk, p95 ≤ 4 ms gate (`docs/adr/editor/0012-editor-performance.md`)
+- ADR-012 Window-scoped presentation — viewport-sized builds, no idle scheduler (`docs/adr/editor/0012-editor-performance.md`)
+- ADR-015 Frontmatter Engine — widget + facet purity rules (`docs/adr/editor/0015-frontmatter-engine.md`)
+- ADR-016 Inline Title — `attachScrollHeader` scroller slot (`docs/adr/editor/0016-document-identity.md`)
+- ADR-040 Native Tasks — tasks-are-text, reading-mode chrome (`docs/adr/native-features/0040-task-management.md`)
+- ADR-024 PDF Export — snapshots reuse the reading-mode DOM (`docs/adr/editor/0024-pdf-export.md`)
+- ADR-005 TS/Rust responsibilities — no host IPC in `packages/` (`docs/adr/foundations/0005-frontend-fundamentals.md`)

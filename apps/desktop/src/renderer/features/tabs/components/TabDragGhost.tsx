@@ -14,7 +14,7 @@ export function TabDragGhost() {
 
   return (
     <>
-      {/* Global Iframe Drag Shield (ADR-087): Prevents sandboxed iframes from stealing pointer events during drag */}
+      {/* Global Iframe Drag Shield (ADR-043): Prevents sandboxed iframes from stealing pointer events during drag */}
       <div
         data-drag-shield=""
         aria-hidden="true"

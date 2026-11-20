@@ -47,7 +47,7 @@ describe("dragState", () => {
     expect(second.result.current.isDraggingTab).toBe(false);
   });
 
-  describe("pointer-event drag (pointer path, ADR-025)", () => {
+  describe("pointer-event drag (pointer path, ADR-043)", () => {
     it("a plain click (below the move threshold) never starts a drag", () => {
       const { result } = renderHook(() => useTabDnD());
       seedPane(["a", "b"]);

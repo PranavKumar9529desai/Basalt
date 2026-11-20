@@ -27,7 +27,7 @@ export function useShellCommands(ws: WorkspaceShellState) {
     registerDockCommands();
 
     /**
-     * Daily notes (ADR-029): open today's note, creating it on first use.
+     * Daily notes (ADR-046): open today's note, creating it on first use.
      * Shared with the calendar dock — the date filename and template
      * expansion run entirely in TS; Rust only resolves + creates-if-missing.
      */

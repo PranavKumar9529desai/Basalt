@@ -1,0 +1,14 @@
+# Event bridge
+
+- Status: accepted
+
+`AppEventBridge` (`shared/events/AppEventBridge.ts`) is the single authoritative IPC hub between the Rust host and the renderer. Features receive clean domain events through `shared/`; no component, hook or view calls the host `listen()` directly for application lifecycle or vault events.
+
+**Invariants:**
+- **One ingress.** Exactly one host `listen()` per IPC channel is installed at boot (`app://instance-focus`, `vault::stage`, `vault://file-changed`, `vault://indexing-progress`, `vault://indexing-complete`, and `vault://batch-file-changed`). A raw `vault://batch-file-changed` listener outside the bridge is an error. Disabled/uninstalled owners detach through the bridge, never by leaving listeners behind.
+- **Zero-leak subscribers.** `subscribe(topic, handler)` is a pure in-memory `Set` add; its cleanup is a synchronous O(1) `Set` delete. React 19 StrictMode double-mounts and rapid unmounts cannot leak a listener or drop an unlisten callback. `useAppEvent` binds the handler with `useEffectEvent`, so the effect depends only on `topic`. `emit` wraps each handler in try/catch — one throwing handler cannot break the others.
+- **Generation-aware filtering.** `activeGeneration` is initialized by `bootstrapSession` and updated on `set_vault`. Events carrying a generation tag (`vault::stage`, `vault://file-changed`) are dropped when `generation < activeGeneration`; stale events from a superseded session never mutate the new vault. `setSession` also clears pending file changes and cancels the pending frame.
+- **Coalescing.** `vault://file-changed` events are buffered in a `Map` keyed by canonical relative path and flushed at the next animation frame (~16 ms) as one `BatchedFileChangeEvent { generation, changes, paths: Set, needsTreeRefresh }`. State collapse: `created + modified → created`, `created + deleted → drop`, otherwise last-wins; `needsTreeRefresh` is OR-ed across the batch. Non-vault paths are stripped. The 16 ms choke is the single batch coalescer for both app-origin and external-origin changes.
+- **Ownership bifurcation.** Stateful sinks write straight to Zustand synchronously outside the React render cycle (`useIndexingStore` owns progress/complete with a 1500 ms dismiss timer; `useVaultStore` triggers one tree refresh from `needsTreeRefresh`), and views select from those stores with zero event management. Transient view reactions (editor reconciliation, graph updates, `pluginEventBus`) receive batched, pre-filtered events: cache/widget refresh runs once per frame across all panes, active-pane membership is an O(1) `batch.paths.has()`, and one disk read serves a touched file instead of one per split pane.
+
+`destroy()` removes every host unlistener, clears subscribers and pending changes, cancels the frame and permits re-init. `app:focus` relays `app://instance-focus` to show and focus the window.

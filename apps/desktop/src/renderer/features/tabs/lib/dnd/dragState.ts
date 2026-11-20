@@ -8,7 +8,7 @@ export interface EdgeSplit {
   placement: "before" | "after";
 }
 
-/** Map an edge-drop zone to the split it creates (ADR-025 Phase 7):
+/** Map an edge-drop zone to the split it creates (ADR-043 Phase 7):
  * left/right split the pane into columns, top/bottom into rows; "before"
  * lands the fresh pane left/above, "after" right/below. */
 export function edgeToSplit(edge: EdgeZone): EdgeSplit {
@@ -29,7 +29,7 @@ export interface DraggedTabState {
   sourcePaneId: string;
 }
 
-/** The pointer-drag hover target (ADR-025 Phase 6/7). Tab drags run on
+/** The pointer-drag hover target (ADR-043 Phase 6/7). Tab drags run on
  * pointer events, so the drop target is shared state rather than an HTML5
  * `dataTransfer` payload; `dataTransfer` is still set for drags that start
  * from the strip's native handlers. */
