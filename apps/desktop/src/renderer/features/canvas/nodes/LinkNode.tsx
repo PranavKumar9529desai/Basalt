@@ -1,11 +1,6 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { memo, useMemo, useState, useRef, useEffect, useCallback } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
-import {
-  IconWorld,
-  IconExternalLink,
-  IconPencil,
-  IconCheck,
-} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
@@ -117,7 +112,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
           onDoubleClick={startEditing}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <IconWorld
+            <Icon name="world"
               size={15}
               className="text-[var(--sat-accent-blue)] shrink-0"
             />
@@ -139,7 +134,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                       className="text-[var(--sat-accent-primary)] hover:text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
                       aria-label="Done"
                     >
-                      <IconCheck size={13} />
+                      <Icon name="check" size={13} />
                     </Button>
                   }
                 />
@@ -158,7 +153,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                         className="hover:bg-[var(--sat-surface-3)]"
                         aria-label="Edit URL"
                       >
-                        <IconPencil size={13} />
+                        <Icon name="pencil" size={13} />
                       </Button>
                     }
                   />
@@ -175,7 +170,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                         className="hover:bg-[var(--sat-surface-3)]"
                         aria-label="Open in browser"
                       >
-                        <IconExternalLink size={13} />
+                        <Icon name="external-link" size={13} />
                       </Button>
                     }
                   />

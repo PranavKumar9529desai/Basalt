@@ -1,15 +1,5 @@
 /** Inline and block formatting commands (Format ▸ / Paragraph ▸ submenus). */
 import {
-  IconBold,
-  IconCode,
-  IconEraser,
-  IconHighlight,
-  IconItalic,
-  IconMath,
-  IconPercentage,
-  IconStrikethrough,
-} from "@tabler/icons-react";
-import {
   HIGHLIGHT_COLORS,
   type ContextMenuState,
 } from "@workspace/editor";
@@ -96,7 +86,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:bold",
     name: "Bold",
     category: "Format",
-    icon: <IconBold size={16} />,
     contextMenu: { group: "editor", submenu: "format", order: 1 },
     callback: onActiveView(formatBold),
   },
@@ -104,7 +93,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:italic",
     name: "Italic",
     category: "Format",
-    icon: <IconItalic size={16} />,
     contextMenu: { group: "editor", submenu: "format", order: 2 },
     callback: onActiveView(formatItalic),
   },
@@ -112,7 +100,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:strikethrough",
     name: "Strikethrough",
     category: "Format",
-    icon: <IconStrikethrough size={16} />,
     contextMenu: { group: "editor", submenu: "format", order: 3 },
     callback: onActiveView(formatStrikethrough),
   },
@@ -120,7 +107,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:code",
     name: "Code",
     category: "Format",
-    icon: <IconCode size={16} />,
     contextMenu: {
       group: "editor",
       submenu: "format",
@@ -133,7 +119,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:math",
     name: "Math",
     category: "Format",
-    icon: <IconMath size={16} />,
     contextMenu: { group: "editor", submenu: "format", order: 6 },
     callback: onActiveView(toggleInlineMath),
   },
@@ -141,7 +126,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:comment",
     name: "Comment",
     category: "Format",
-    icon: <IconPercentage size={16} />,
     contextMenu: { group: "editor", submenu: "format", order: 7 },
     callback: onActiveView(formatComment),
   },
@@ -149,7 +133,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:highlight",
     name: "Highlight",
     category: "Format",
-    icon: <IconHighlight size={16} />,
     // Not a context-menu row: the Highlight submenu lists the colours.
     callback: onActiveView((view) => formatHighlight(view)),
   },
@@ -158,7 +141,6 @@ const formatCommands: EditorCommandDef[] = [
     id: "editor:clear-formatting",
     name: "Clear formatting",
     category: "Format",
-    icon: <IconEraser size={16} />,
     contextMenu: {
       group: "editor",
       submenu: "format",

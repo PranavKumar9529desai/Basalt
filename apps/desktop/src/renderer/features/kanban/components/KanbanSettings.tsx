@@ -4,7 +4,7 @@
  * is read-only verbatim in v1 and never touched here.
  */
 
-import { IconSettings } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { useShallow } from "zustand/react/shallow";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -65,7 +65,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
             aria-label="Board settings"
             className={cn(floating && "h-10 w-10 rounded-full shadow-lg")}
           >
-            <IconSettings className="h-4 w-4" />
+            <Icon name="settings" className="h-4 w-4" />
           </Button>
         }
       />

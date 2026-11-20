@@ -1,4 +1,4 @@
-import { IconFileText, IconX } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import {
@@ -82,12 +82,12 @@ export const StackedTabSpine = memo(function StackedTabSpine({
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <IconX size={14} aria-hidden="true" />
+        <Icon name="x" size={14} aria-hidden="true" />
       </Button>
 
       {/* 2. Note / View Icon */}
       <div className="mt-1 shrink-0 flex items-center justify-center text-[var(--sat-text-muted)]">
-        <IconFileText size={16} stroke={2} aria-hidden="true" />
+        <Icon name="file-text" size={16} stroke={2} aria-hidden="true" />
       </div>
 
       {/* 3. Vertical Title starting near top */}

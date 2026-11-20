@@ -1,4 +1,4 @@
-import { IconSearch, IconX } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { useRef } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -23,7 +23,7 @@ export function SettingsSearch({
 
   return (
     <div className="relative flex items-center">
-      <IconSearch
+      <Icon name="search"
         size={14}
         className="absolute left-2.5 text-[var(--sat-text-muted)] shrink-0"
       />
@@ -56,7 +56,7 @@ export function SettingsSearch({
           aria-label="Clear settings search"
           className="absolute right-2"
         >
-          <IconX size={12} />
+          <Icon name="x" size={12} />
         </Button>
       )}
     </div>

@@ -22,7 +22,7 @@
     }
   },
   "ignore": [
-    "plugins/**",
+    "apps/plugins/**",
     "apps/docs-web/**",
     "scripts/**",
     "**/*.gen.ts",

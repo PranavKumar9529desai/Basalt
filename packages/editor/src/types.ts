@@ -208,9 +208,9 @@ export interface EditorConfig {
   onDismissHover?: () => void;
   /** Headings/blocks of a note, for `[[Note#…]]` completion. Empty target =
    *  the current note. */
-  onFetchNoteOutline?: (target: string) => Promise<
-    import("./preview/outline").NoteOutline
-  >;
+  onFetchNoteOutline?: (
+    target: string,
+  ) => Promise<import("./preview/outline").NoteOutline>;
   /** Called when a `#tag` pill is clicked — the feature layer opens search
    *  prefilled with `tag:<tag>`. */
   onOpenTag?: (tag: string) => void;
@@ -272,6 +272,10 @@ export interface EditorConfig {
    * span edit (ADR-015 rule 4).
    */
   editFrontmatter?: FrontmatterEditFn;
+  /** Initial collapsed state of the reading-mode Properties block. */
+  isFrontmatterCollapsed?: () => boolean;
+  /** Persist a Properties block toggle. The widget updates its own DOM first. */
+  setFrontmatterCollapsed?: (collapsed: boolean) => void;
   /**
    * Execute a DQL query against the vault and return its result. Injected
    * so `packages/editor` stays pure; the feature layer routes it to the

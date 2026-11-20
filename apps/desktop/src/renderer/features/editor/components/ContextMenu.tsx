@@ -1,3 +1,4 @@
+import { Icon } from "@workspace/ui/components/icons";
 import type React from "react";
 import {
   commandService,
@@ -16,7 +17,6 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { IconCopy, IconRefresh, IconTrash, IconZoomIn } from "@tabler/icons-react";
 import { clipboard } from "@workspace/platform";
 import { useLightboxStore } from "../store";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -179,7 +179,7 @@ export function ContextMenu({
                     }}
                   >
                     <span className={ICON_SLOT}>
-                      <IconCopy size={16} />
+                      <Icon name="copy" size={16} />
                     </span>
                     <span>Copy Image</span>
                   </ContextMenuItem>
@@ -200,7 +200,7 @@ export function ContextMenu({
                     }}
                   >
                     <span className={ICON_SLOT}>
-                      <IconZoomIn size={16} />
+                      <Icon name="zoom-in" size={16} />
                     </span>
                     <span>Preview Image</span>
                   </ContextMenuItem>
@@ -210,7 +210,7 @@ export function ContextMenu({
                 <>
                   <ContextMenuItem onClick={removeEmbed}>
                     <span className={ICON_SLOT}>
-                      <IconTrash size={16} />
+                      <Icon name="trash" size={16} />
                     </span>
                     <span>
                       {embed?.kind === "image" ? "Remove Image" : "Remove Embed"}
@@ -219,7 +219,7 @@ export function ContextMenu({
                   {embed?.resetText && (
                     <ContextMenuItem onClick={resetEmbedSize}>
                       <span className={ICON_SLOT}>
-                        <IconRefresh size={16} />
+                        <Icon name="refresh" size={16} />
                       </span>
                       <span>Reset Size</span>
                     </ContextMenuItem>

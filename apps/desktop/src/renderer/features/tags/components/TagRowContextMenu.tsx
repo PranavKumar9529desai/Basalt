@@ -1,11 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import type { ReactNode } from "react";
-import {
-  IconListSearch,
-  IconPencil,
-  IconSearch,
-  IconTag,
-  IconTrash,
-} from "@tabler/icons-react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -59,7 +53,7 @@ export function TagRowContextMenu({
             onClick={onRename}
             className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
           >
-            <IconPencil size={13} />
+            <Icon name="pencil" size={13} />
             <span>Rename Tag</span>
           </ContextMenuItem>
         )}
@@ -68,7 +62,7 @@ export function TagRowContextMenu({
             onClick={onDelete}
             className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)] focus:text-[var(--sat-state-danger)]"
           >
-            <IconTrash size={13} />
+            <Icon name="trash" size={13} />
             <span>Delete Tag</span>
           </ContextMenuItem>
         )}
@@ -76,19 +70,19 @@ export function TagRowContextMenu({
           onClick={onBrowse}
           className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
         >
-          <IconListSearch size={13} />
+          <Icon name="list-search" size={13} />
           <span>Browse notes</span>
         </ContextMenuItem>
         <ContextMenuItem
           onClick={onSearch}
           className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
         >
-          <IconSearch size={13} />
+          <Icon name="search" size={13} />
           <span>Search notes</span>
         </ContextMenuItem>
         <ContextMenuSub>
           <ContextMenuSubTrigger className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]">
-            <IconTag size={13} />
+            <Icon name="tag" size={13} />
             <span>Tag Color</span>
           </ContextMenuSubTrigger>
           <ContextMenuSubContent className="w-36 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
@@ -117,7 +111,7 @@ export function TagRowContextMenu({
           onClick={onTogglePinned}
           className="flex items-center gap-2 sat-type-compact text-[var(--sat-text-primary)]"
         >
-          <IconTag size={13} />
+          <Icon name="tag" size={13} />
           <span>{pinned ? "Unpin Tag" : "Pin Tag"}</span>
         </ContextMenuItem>
       </ContextMenuContent>

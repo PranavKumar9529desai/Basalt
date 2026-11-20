@@ -159,7 +159,7 @@ Concretely:
 > **Status: fixed 2026-11-02 (steps 1–2)** — the string router is gone:
 > `crates/basalt-napi/src/ipc/manifest.rs` is the endpoint table, `handlers.rs`
 > holds one function per endpoint, typed args use `deny_unknown_fields` +
-> camelCase, `ts-rs` emits the TS shapes, and `scripts/gen-ipc.mjs` emits the
+> camelCase, `ts-rs` emits the TS shapes, and `scripts/build/gen-ipc.mjs` emits the
 > endpoint union checked by `bun run lint`. Method ids are assigned but not yet
 > on the wire.
 
@@ -371,8 +371,8 @@ Assert (inside the renderer console): the file-tree row re-renders within ~150 m
 > memory cage still forces one Rust→V8 copy; the unavoidable floor is that copy
 > plus one IPC copy.
 >
-> Implementation accounting with current line references:
-> [`docs/electron-data-plane-plan.md` §1.2](../electron-data-plane-plan.md).
+> Implementation accounting was tracked in the retired data-plane plan; the
+> surviving measurements are in [`docs/benchmark-stats.md`](../benchmark-stats.md).
 
 ### Theory
 

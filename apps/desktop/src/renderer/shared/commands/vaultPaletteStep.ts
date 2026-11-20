@@ -1,6 +1,6 @@
+import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
 import { invoke } from "@workspace/platform";
-import { IconFolder, IconFolderPlus } from "@tabler/icons-react";
 import type { CommandPaletteOption, CommandPaletteStep } from "@workspace/commands";
 import type { VaultRegistryEntry } from "../../features/vault";
 import { appEventBridge } from "../events";
@@ -46,7 +46,7 @@ export function createVaultPaletteStep(): CommandPaletteStep {
         category: vault.path,
         badge: vault.path === activeVaultPath ? "active" : undefined,
         isRecent: true,
-        icon: createElement(IconFolder, { size: 16 }),
+        icon: createElement(resolveIcon("folder")!, { size: 16 }),
         // Same no-op guard as the modal: re-selecting the active vault would
         // run a full pre-drain + cache reload for nothing.
         onSelect: () => {
@@ -59,7 +59,7 @@ export function createVaultPaletteStep(): CommandPaletteStep {
         id: "vault:browse",
         name: "Open folder as vault…",
         category: "Browse local file system",
-        icon: createElement(IconFolderPlus, { size: 16 }),
+        icon: createElement(resolveIcon("folder-plus")!, { size: 16 }),
         onSelect: () => void pickAndSetVault(),
       });
 

@@ -1,4 +1,4 @@
-import { IconRefresh } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { useEffect } from "react";
@@ -67,7 +67,7 @@ export function CommunityPluginsSection() {
             onClick={() => void loadPlugins()}
             className="flex items-center gap-1.5 sat-type-compact"
           >
-            <IconRefresh size={14} />
+            <Icon name="refresh" size={14} />
             Reload plugins
           </Button>
         </div>
@@ -88,7 +88,7 @@ export function CommunityPluginsSection() {
           disabled={isLoading}
           className="flex h-7 items-center gap-1.5 px-2.5 sat-type-compact"
         >
-          <IconRefresh size={13} className={isLoading ? "animate-spin" : ""} />
+          <Icon name="refresh" size={13} className={isLoading ? "animate-spin" : ""} />
           Reload
         </Button>
       </div>

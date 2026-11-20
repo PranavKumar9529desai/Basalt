@@ -21,25 +21,23 @@ export {
   ChevronLeftIcon,
   ChevronRightIcon,
 } from "./ObsidianIcons";
-export type { LucideGlyphElement, LucideGlyphName } from "./lucide-glyphs";
-export { LUCIDE_GLYPHS, glyphMarkup, glyphSvg } from "./lucide-glyphs";
 export type { ObsidianIconProps } from "./ObsidianIcons";
 export type { LinkIconProps } from "./LinkIcon";
 export type { PenLineIconProps } from "./PenLineIcon";
 
+export { Icon, resolveIcon, resolveIconName, LEGACY_ICON_ALIASES } from "./Icon";
+export type { IconProps, IconName, LegacyIconName } from "./Icon";
+
 export {
-  CommandIcon,
-  resolveCommandIcon,
-  resolveCommandIconName,
-  LEGACY_COMMAND_ICON_ALIASES,
-} from "./command-icons";
+  GLYPHS,
+  COMMAND_GLYPHS,
+  TABLER_GLYPHS,
+  COMMAND_ICON_GLYPHS,
+  glyphMarkup,
+  glyphSvg,
+} from "./glyphs";
 export type {
-  CommandIconProps,
-  CommandIconName,
-  LegacyCommandIconName,
-} from "./command-icons";
-export { COMMAND_GLYPHS, COMMAND_ICON_GLYPHS } from "./glyphs";
-export type {
+  GlyphName,
   CommandGlyphElement,
   CommandGlyphName,
   GlyphCommandIconName,

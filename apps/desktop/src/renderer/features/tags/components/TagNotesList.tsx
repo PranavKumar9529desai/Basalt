@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { IconFileText } from "@tabler/icons-react";
 import { dirname, stemOf } from "@workspace/ui";
 import {
   Tooltip,
@@ -74,7 +74,7 @@ export function TagNotesList({ notes, onOpen }: TagNotesListProps) {
               }}
               className="group flex cursor-pointer items-center gap-1.5 rounded-[var(--sat-radius-md)] px-1.5 sat-type-body text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-surface-3)]"
             >
-              <IconFileText
+              <Icon name="file-text"
                 size={12}
                 stroke={1.75}
                 className="shrink-0 text-[var(--sat-text-muted)] group-hover:text-[var(--sat-text-secondary)]"

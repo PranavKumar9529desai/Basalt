@@ -153,7 +153,7 @@ after`;
 
     // The shell owns the card inset; the table's negative gutter is reset so
     // the table cannot start at the callout border or escape the card.
-    expect(getComputedStyle(shell!).paddingLeft).toBe("16px");
+    expect(getComputedStyle(shell!).paddingLeft).toBe("24px");
     const table = view.dom.querySelector<HTMLElement>(".cm-table-block");
     expect(getComputedStyle(table!).marginLeft).toBe("0px");
     teardown(view);
@@ -393,11 +393,11 @@ after`;
     // at all, so the line text is just the code.
     expect(codeLine!.textContent).toBe("const answer = 42;");
 
-    // One painter: the callout draws the card, so the fence keeps no box of
-    // its own (no background, no corners) and takes the card's right inset.
+    // Row colour is the callout's; the fence's own card is its ::before.
+    // jsdom does not resolve pseudo-element declarations, so only the
+    // row-level colour is asserted here.
     const codeStyle = getComputedStyle(codeLine!);
-    expect(codeStyle.backgroundColor).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-    expect(codeStyle.borderTopLeftRadius).toMatch(/^0(px)?$/);
+    expect(codeStyle.backgroundColor).toMatch(/var\(--callout-under-bg/);
 
     const flair = view.dom.querySelector<HTMLElement>(".cm-code-flair");
     expect(flair).not.toBeNull();

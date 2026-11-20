@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
-import { IconLayoutKanban, IconTableOff } from "@tabler/icons-react";
 import { pickFocus, useParsedPreview } from "@workspace/views";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
@@ -76,7 +76,7 @@ export function KanbanPreview({
   if (error || empty) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconTableOff className="size-8 opacity-40" />
+        <Icon name="table-off" className="size-8 opacity-40" />
         <span className="sat-type-compact">{error ?? "Empty board."}</span>
       </div>
     );
@@ -85,7 +85,7 @@ export function KanbanPreview({
   if (!board) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconLayoutKanban className="size-8 animate-pulse opacity-50" />
+        <Icon name="layout-kanban" className="size-8 animate-pulse opacity-50" />
         <span className="sat-type-compact">Loading board preview…</span>
       </div>
     );

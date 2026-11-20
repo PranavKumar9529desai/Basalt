@@ -4,7 +4,6 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { ContextMenuState } from "@workspace/editor";
 import { targetFromWikiLinkNode } from "@workspace/editor/wiki-links";
 import { wrapSelection } from "@workspace/editor/formatting";
-import { IconExternalLink, IconLink } from "@tabler/icons-react";
 import type { LeafMode } from "@workspace/utils";
 import { resolveActiveController } from "../actions/activeEditor";
 import {
@@ -66,7 +65,6 @@ const linkCommands: EditorCommandDef[] = [
     id: "editor:link",
     name: "Add link",
     category: "Editor",
-    icon: <IconLink size={16} />,
     callback: onActiveView((view) => {
       wrapSelection(view, "[[", "]]");
     }),
@@ -80,7 +78,6 @@ const linkCommands: EditorCommandDef[] = [
     id: "editor:external-link",
     name: "Add external link",
     category: "Editor",
-    icon: <IconExternalLink size={16} />,
     callback: onActiveView((view) => {
       wrapSelection(view, "[", "](url)");
     }),
@@ -95,7 +92,6 @@ const linkCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Follow link under cursor",
     category: "Editor",
-    icon: <IconLink size={16} />,
     callback: () => {
       followLinkUnderCursor();
     },
@@ -110,7 +106,6 @@ const linkCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Open link under cursor in new tab",
     category: "Editor",
-    icon: <IconExternalLink size={16} />,
     callback: () => {
       followLinkUnderCursor("tab");
     },
@@ -125,7 +120,6 @@ const linkCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Open link under cursor in new split",
     category: "Editor",
-    icon: <IconExternalLink size={16} />,
     callback: () => {
       followLinkUnderCursor("split");
     },

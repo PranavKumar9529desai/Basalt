@@ -1,9 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { memo, useEffect, useState } from "react";
-import {
-  IconAlertTriangle,
-  IconExternalLink,
-  IconFileText,
-} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { stemOf } from "@workspace/ui";
 import type { TransclusionContent, TransclusionLoaderDeps } from "./loader";
@@ -68,7 +64,7 @@ export const FrameNode = memo(function FrameNode({
     >
       <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 py-1 sat-type-compact">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <IconFileText
+          <Icon name="file-text"
             size={14}
             className="shrink-0 text-[var(--sat-accent-primary)]"
           />
@@ -92,7 +88,7 @@ export const FrameNode = memo(function FrameNode({
               onOpenNote(content?.notePath ?? frame.notePath);
             }}
           >
-            <IconExternalLink size={12} />
+            <Icon name="external-link" size={12} />
           </Button>
         )}
       </div>
@@ -107,7 +103,7 @@ export const FrameNode = memo(function FrameNode({
             data-testid="transclusion-missing-card"
             className="flex h-full flex-col items-center justify-center gap-1 text-center text-[var(--sat-text-muted)]"
           >
-            <IconAlertTriangle
+            <Icon name="alert-triangle"
               size={18}
               className="text-[var(--sat-state-warning)]"
             />

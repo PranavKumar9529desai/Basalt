@@ -37,8 +37,8 @@ pub use paths::{normalize_workspace_path, normalize_workspace_paths};
 pub use persistence::{load_workspace, open_workspace_db, save_workspace};
 pub use recovery::{
     RecoveryVersion, FILE_RECOVERY_BY_TS, FILE_RECOVERY_INDEX, FILE_RECOVERY_PENDING,
-    FILE_RECOVERY_TABLE, RECOVERY_DIFF_LIMIT, RECOVERY_INTERVAL_MS, REASON_DELETED, REASON_EDITED,
-    REASON_RESTORED,
+    FILE_RECOVERY_TABLE, REASON_DELETED, REASON_EDITED, REASON_RESTORED, RECOVERY_DIFF_LIMIT,
+    RECOVERY_INTERVAL_MS,
 };
 pub use tag_records::{TagRecord, TagRecordPatch};
 pub use theme::{SnippetMeta, ThemeBundle};

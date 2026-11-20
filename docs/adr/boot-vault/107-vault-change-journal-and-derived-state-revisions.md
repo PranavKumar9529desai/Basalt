@@ -123,7 +123,7 @@ Amends ADR-015 rules 1 and 4:
    session owns transport.
 6. No mirror store for `activeNote`, `activeNoteBacklinks`, `vaultPath`, or
    `sortOrder`; their owners are tabs/settings.
-7. Machine checks: `scripts/check-dataflow.mjs` (manifest ownership, one
+7. Machine checks: `scripts/checks/check-dataflow.mjs` (manifest ownership, one
    ingress, no application context, mirror fields) and
    `basalt/no-direct-vault-reads` (direct derived reads) gate `bun run lint`.
 

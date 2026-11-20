@@ -5,9 +5,9 @@
 // JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
 // worker, data store, subset rebuild, draw loop and event surface; persistence
 // is usePersistedGraphState. State is centralized in useGraphControlsStore.
+import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconRotate, IconSettings, IconWand } from "@tabler/icons-react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { commandService } from "@workspace/commands";
@@ -274,7 +274,7 @@ export function Graph({ tab }: ViewProps) {
           onClick={() => setControlsOpen(!controlsOpen)}
           aria-label="Graph settings"
         >
-          <IconSettings className="size-4" />
+          <Icon name="settings" className="size-4" />
         </Button>
         {!local && (
           <Button
@@ -283,7 +283,7 @@ export function Graph({ tab }: ViewProps) {
             onClick={startRadialProgression}
             aria-label="Start radial ripple animation"
           >
-            <IconWand className="size-4" />
+            <Icon name="wand" className="size-4" />
           </Button>
         )}
         <Button
@@ -296,7 +296,7 @@ export function Graph({ tab }: ViewProps) {
           }}
           aria-label="Restore default settings"
         >
-          <IconRotate className="size-4" />
+          <Icon name="rotate" className="size-4" />
         </Button>
       </div>
       {controlsOpen && <GraphControls onAnimate={startRadialProgression} />}

@@ -114,7 +114,7 @@ Plugins describe editor extensions as JSON specs, hosting a fixed set of kinds: 
 
 ### Migration path
 
-- **Phase 0 (foundation)** — `plugins/host/`; WIT world; wasmtime engine + cache; discovery + lifecycle; host functions for vault/metadata/storage/logging; registry adapter for commands + settings; `boot`/`shutdown` end-to-end.
+- **Phase 0 (foundation)** — `apps/plugins/host/`; WIT world; wasmtime engine + cache; discovery + lifecycle; host functions for vault/metadata/storage/logging; registry adapter for commands + settings; `boot`/`shutdown` end-to-end.
 - **Phase 1 (editor)** — `editor::register_extension`; CM6 bridge; `decoration` + `keymap` kinds.
 - **Phase 2 (full UI)** — `ui::register_view` (dock panels), ribbon, status bar; `state-field` + `view-plugin` kinds.
 - **Phase 3 (network + search)** — `net::http_request`, `search::query`, capability gating.
@@ -139,7 +139,7 @@ Plugins describe editor extensions as JSON specs, hosting a fixed set of kinds: 
 - **Type safety at the boundary**: host and guest both generated from one WIT file; version mismatches fail at instantiation, not at runtime.
 - **Performance**: WASM execution on a blocking pool never touches the webview frame budget or Rust main thread; cold compile cached by wasmtime's incremental compilation cache; the editor hot path runs wholly in the webview once constructed. Benchmark at ≥10 plugins before Phase 1 ships.
 - **WIT world is a versioned contract**: API additions are new `basalt:plugin@0.x.y` versions; the host accepts a window of versions with a deprecation path.
-- **New crate** `plugins/host/` in the workspace; new frontend feature `features/plugins/` (manager UI + IPC) lands with Phase 0.
+- **New crate** `apps/plugins/host/` in the workspace; new frontend feature `features/plugins/` (manager UI + IPC) lands with Phase 0.
 - **Guest SDK** (a `basalt-plugin-sdk` crate exporting the generated guest bindings + helpers) is the companion artifact — the author-facing contract, kept in lockstep with the WIT world.
 
 ## See also

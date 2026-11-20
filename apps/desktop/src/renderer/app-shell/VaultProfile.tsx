@@ -1,4 +1,4 @@
-import { IconCheck, IconFolder, IconSelector, IconSettings } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { commandService } from "@workspace/commands";
 import { basename } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -58,7 +58,7 @@ export function VaultProfile() {
                   />
                 }
               >
-                <IconSelector size={14} stroke={2} />
+                <Icon name="selector" size={14} stroke={2} />
                 <span className="truncate sat-type-compact">{name}</span>
               </DropdownMenuTrigger>
             }
@@ -80,7 +80,7 @@ export function VaultProfile() {
               className="gap-2 sat-type-compact"
             >
               <span className="min-w-0 flex-1 truncate">{current.name}</span>
-              <IconCheck size={14} stroke={2} />
+              <Icon name="check" size={14} stroke={2} />
             </DropdownMenuItem>
           ) : null}
           {others.map((vault) => (
@@ -109,7 +109,7 @@ export function VaultProfile() {
             }}
             className="gap-2 sat-type-compact"
           >
-            <IconFolder size={14} stroke={2} />
+            <Icon name="folder" size={14} stroke={2} />
             Change vault…
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -127,7 +127,7 @@ export function VaultProfile() {
             />
           }
         >
-          <IconSettings size={14} stroke={2} />
+          <Icon name="settings" size={14} stroke={2} />
         </TooltipTrigger>
         <TooltipContent side="top">
           <span>Settings</span>

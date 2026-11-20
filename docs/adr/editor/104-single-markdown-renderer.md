@@ -5,7 +5,9 @@ decoration pipeline. The only static markdown→DOM renderer is the inline-only
 `markdown/` module used by table cells. Callouts are line-decorated blocks,
 not a body widget.
 
-**Status:** Accepted (2026-11-13)
+**Status:** Accepted (2026-11-13); amended 2026-11-19 (callout parity: fold is
+view state, header title is inline markdown, one type table, rows tile the
+card, type-derived title fallback)
 **Supersedes:** the callout body widget and the string cell renderer
 **Extends:** ADR-012 (decoration pipeline), ADR-015 (block widget registry),
 ADR-026 (syntax registry), ADR-032 (math)
@@ -41,17 +43,67 @@ contract is a single parser and a single renderer per surface kind.
    construction. A callout header ends its paragraph
    (`syntax/callouts.ts`, `endLeaf`) so a table directly under the header
    parses.
+   - **The header control is Obsidian's, exactly one.** `> [!type]` paints a
+     title row with no fold affordance; `> [!type]-`/`+` is the only fold, its
+     chevron sits right after the title (rotated while collapsed). A chevron
+     click toggles a `StateField` override keyed by header line start
+     (`preview/callout-fold.ts`, Obsidian's `is-collapsed`), so the note keeps
+     its authored marker and the override wins for the session. The type is
+     everything up to `]`, so `[!Clean eating]` is a *type*, not a title: the
+     authored title renders through the inline renderer (`**bold**`,
+     `[[Note]]`, `` `code` ``; empty stays empty), the class is Obsidian's
+     `data-callout` value, and an unknown type falls back to note tokens in
+     CSS, never through an alias table. Header lines stay fold-owned so
+     generic chrome adds nothing there.
+   - **One type table drives card, glyph, and classes.**
+     `preview/callout-data.ts` lists every documented type with its glyph
+     (shared lucide registry, Obsidian's sprite) and its `--sat-callout-*`
+     tokens; `callout-theme.ts` derives both class families
+     (`cm-callout-<type>`, `cm-callout-under-<type>`) from it, so a new type is
+     one row. Geometry follows Obsidian's `.callout`: no border, 12px card
+     padding with 24px on the leading side, 4px radius, 10% tint, and the
+     accent drives icon, title, and nested edges.
    - **Block widgets inside a callout stay inside the card.** A widget root is
      a sibling of `.cm-line`, so the kernel wraps it in a shell
      (`blockShellClassFacet` → `cm-block-shell cm-callout-shell
-     cm-callout-<type>`) and the shell paints the card background, border, and
-     inset across the replaced rows — including the closing row's bottom edge
+     cm-callout-<type>`) and the shell paints the card background and inset
+     across the replaced rows — including the closing row's bottom edge
      (`cm-callout-shell-last`), since line classes never reach a replaced line.
      The card paints across every row, nested callouts included; a nested
      callout keeps the parent background and draws its own card as a 16px
      inset pseudo-element, so one line never carries two card colours. A
      nested construct's own card (fenced code) is likewise inset, never
-     full-bleed against the container border.
+     full-bleed against the container edge.
+   - **Rows tile the card.** The card is painted by every row it spans, so a
+     row is a slice, never a card. Four measured defects came from treating a
+     row like a card, and each rule below traces to one of them:
+
+     | Symptom (measured) | Cause | Rule |
+     |---|---|---|
+     | 86px header row, title pinned to its top | the header is an inline replace of the whole line; CodeMirror pads it with cursor buffers on both sides, each a full line box | hide `.cm-widgetBuffer` on callout header rows (35px: 12px padding + 23px title); the header dispatches its own caret, and a caret on the line reveals the source |
+     | 26px empty row above a nested/widget shell | the kernel anchors a block widget at the source line's end, so the concealed source line stays in flow | a row holding only a concealed span and followed by a callout shell collapses to `height: 0; overflow: hidden`; the rule stops matching when a caret reveals the raw source |
+     | 5–6px gap and hairline under nested cards and code cards | first/last rows inset their pseudo (`top`/`bottom: 6px`) to fake a cap, and rows bled a 1px shadow to mask fractional seams | caps come from contiguous rows: first/last pseudo start at the row bounds and no seam shadow is painted; a nested card rounds only its true first/last row |
+     | display math floating in a double-padded box | math keeps its standalone card padding inside a card that already has padding | constructs inside the card drop their standalone vertical padding; the container owns spacing |
+
+     Obsidian reference (`app-1.15.0.css`, `module-6234`): `.callout` is one
+     box (`padding: 12px 12px 12px 24px`, 10% `color-mix` tint, 4px radius,
+     `margin: 1em 0`), `.callout-title` is one flex row with `gap: 4px`, and
+     `.callout-fold` is inserted after the title only for `[!type]±` — there
+     is no control at the card's right edge and no fold for a bare marker. A
+     title-less marker renders the type as the title (`replace(/-/g, " ")`,
+     first letter uppercased), so `[!clean-eating]` shows "Clean eating".
+   - **Open root fix (not taken).** The phantom source row and the buffer
+     suppression are both consequences of anchoring a full-block widget at a
+     line boundary while keeping the line. The kernel could instead emit one
+     block replace over `[firstLine.from, lastLine.to + 1)` for sources that
+     own whole lines, removing the line from flow; row chrome then comes from
+     the shell alone. That deletes the collapse rule, but it also deletes the
+     caret target that reveals source on click, so it needs a reveal design
+     before it replaces the per-row model.
+   - **Fold chrome stays line-scoped.** Obsidian shows folds in a gutter;
+     Basalt's inline chevron marks foldable body lines, and a callout's own
+     fold belongs to the authored marker. That divergence is deliberate: the
+     body stays editable, so its list folds stay reachable.
    - **Hover chrome is an overlay.** A run of lines has no wrapper element, so
      `callout-chrome.ts` draws one absolutely-positioned ring around the
      outermost measured callout and hosts the `</>` chip. Ring and chip have

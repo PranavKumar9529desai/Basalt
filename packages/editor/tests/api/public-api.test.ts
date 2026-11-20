@@ -42,6 +42,10 @@ const EXPECTED_VALUE_EXPORTS = [
   "findSubpathOffset",
   "foldAllTargets",
   "foldEffectsFor",
+  "foldSettingsCompartment",
+  "foldSettingsConfig",
+  "foldSettingsExtensions",
+  "foldSettingsFacet",
   "handleTagsInLine",
   "invalidateBlockWidgets",
   "openComposerSession",
@@ -61,6 +65,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "HIGHLIGHT_COLORS",
   "TASK_INSERT_FLOW_ID",
   "targetFromWikiLinkNode",
+  "toggleFoldTargets",
+  "unfoldDisabledFolds",
 ].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {

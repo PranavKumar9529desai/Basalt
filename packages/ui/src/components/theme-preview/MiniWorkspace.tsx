@@ -1,14 +1,4 @@
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconDots,
-  IconFilePlus,
-  IconFolderPlus,
-  IconLayoutSidebarLeftCollapse,
-  IconPlus,
-  IconSortAscending,
-  IconX,
-} from "@tabler/icons-react";
+import { Icon, resolveIcon } from "@workspace/ui/components/icons";
 import type { FC } from "react";
 import { FileIcon, FolderIcon } from "../file-tree/icons";
 import "../tabs/tab-chrome.css";
@@ -74,10 +64,10 @@ export const MiniDock: FC = () => {
         }}
       >
         {[
-          IconFilePlus,
-          IconFolderPlus,
-          IconSortAscending,
-          IconLayoutSidebarLeftCollapse,
+          resolveIcon("file-plus")!,
+          resolveIcon("folder-plus")!,
+          resolveIcon("sort-ascending")!,
+          resolveIcon("layout-sidebar-left-collapse")!,
         ].map((Glyph, index) => (
           <div
             key={index}
@@ -134,7 +124,7 @@ export const MiniDock: FC = () => {
               }}
             >
               {isFolder ? (
-                <IconChevronRight
+                <Icon name="chevron-right"
                   size={11}
                   style={{
                     flexShrink: 0,
@@ -199,7 +189,7 @@ export const MiniPanes: FC = () => {
         >
           <FileIcon />
           <span>Basalt Workspace</span>
-          <IconX size={12} color="var(--sat-text-muted)" />
+          <Icon name="x" size={12} color="var(--sat-text-muted)" />
         </div>
         <div
           style={{
@@ -223,7 +213,7 @@ export const MiniPanes: FC = () => {
             color: "var(--sat-text-muted)",
           }}
         >
-          <IconPlus size={13} />
+          <Icon name="plus" size={13} />
         </div>
       </div>
 
@@ -240,8 +230,8 @@ export const MiniPanes: FC = () => {
           ...ROLE.compact,
         }}
       >
-        <IconChevronLeft size={13} />
-        <IconChevronRight size={13} style={{ opacity: 0.5 }} />
+        <Icon name="chevron-left" size={13} />
+        <Icon name="chevron-right" size={13} style={{ opacity: 0.5 }} />
         <span
           style={{
             position: "absolute",
@@ -253,7 +243,7 @@ export const MiniPanes: FC = () => {
           Basalt Workspace
         </span>
         <div style={{ flex: 1 }} />
-        <IconDots size={13} />
+        <Icon name="dots" size={13} />
       </div>
 
       <div

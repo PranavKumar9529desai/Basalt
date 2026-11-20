@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 
 import { cn } from "../../lib/utils";
-import { LUCIDE_GLYPHS, type LucideGlyphName } from "./lucide-glyphs";
+import { GLYPHS, type GlyphName } from "./glyphs";
 
 export interface ObsidianIconProps {
   size?: number;
@@ -146,10 +146,10 @@ export function CalendarViewIcon(props: ObsidianIconProps) {
 function GlyphSvg({
   name,
   ...props
-}: ObsidianIconProps & { name: LucideGlyphName }) {
+}: ObsidianIconProps & { name: GlyphName }) {
   return (
     <ObsidianSvg {...props}>
-      {LUCIDE_GLYPHS[name].map(([tag, attrs], index) =>
+      {GLYPHS[name].map(([tag, attrs], index) =>
         createElement(tag, { key: index, ...attrs }),
       )}
     </ObsidianSvg>

@@ -1,17 +1,4 @@
-import {
-  IconArrowRight,
-  IconBookmark,
-  IconBrackets,
-  IconCopy,
-  IconCut,
-  IconFilePlus,
-  IconFolderPlus,
-  IconLink,
-  IconMarkdown,
-  IconPencil,
-  IconTrash,
-  IconWindow,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -45,15 +32,15 @@ const COPY_AS_ITEMS: Array<{
   {
     format: "wikilink",
     label: "Copy as Wikilink",
-    icon: <IconBrackets size={14} />,
+    icon: <Icon name="brackets" size={14} />,
   },
   {
     format: "markdown",
     label: "Copy as Markdown",
-    icon: <IconMarkdown size={14} />,
+    icon: <Icon name="markdown" size={14} />,
   },
-  { format: "path", label: "Copy as Path", icon: <IconCopy size={14} /> },
-  { format: "url", label: "Copy as URL", icon: <IconLink size={14} /> },
+  { format: "path", label: "Copy as Path", icon: <Icon name="copy" size={14} /> },
+  { format: "url", label: "Copy as URL", icon: <Icon name="link" size={14} /> },
 ];
 
 export interface FileTreeContextMenuProps {
@@ -112,7 +99,7 @@ export function FileTreeContextMenu({
             <>
               <ContextMenuItem disabled={isRoot} onClick={onCut}>
                 <ContextMenuItemIcon>
-                  <IconCut size={14} />
+                  <Icon name="cut" size={14} />
                 </ContextMenuItemIcon>
                 Cut
               </ContextMenuItem>
@@ -122,7 +109,7 @@ export function FileTreeContextMenu({
                 variant="destructive"
               >
                 <ContextMenuItemIcon>
-                  <IconTrash size={14} />
+                  <Icon name="trash" size={14} />
                 </ContextMenuItemIcon>
                 Delete
               </ContextMenuItem>
@@ -131,13 +118,13 @@ export function FileTreeContextMenu({
             <>
               <ContextMenuItem disabled={!canCreate} onClick={onNewNote}>
                 <ContextMenuItemIcon>
-                  <IconFilePlus size={14} />
+                  <Icon name="file-plus" size={14} />
                 </ContextMenuItemIcon>
                 New Note
               </ContextMenuItem>
               <ContextMenuItem disabled={!canCreate} onClick={onNewFolder}>
                 <ContextMenuItemIcon>
-                  <IconFolderPlus size={14} />
+                  <Icon name="folder-plus" size={14} />
                 </ContextMenuItemIcon>
                 New Folder
               </ContextMenuItem>
@@ -146,13 +133,13 @@ export function FileTreeContextMenu({
 
               <ContextMenuItem disabled={isRoot} onClick={onCut}>
                 <ContextMenuItemIcon>
-                  <IconCut size={14} />
+                  <Icon name="cut" size={14} />
                 </ContextMenuItemIcon>
                 Cut
               </ContextMenuItem>
               <ContextMenuItem disabled={isNote || !canPaste} onClick={onPaste}>
                 <ContextMenuItemIcon>
-                  <IconCopy size={14} />
+                  <Icon name="copy" size={14} />
                 </ContextMenuItemIcon>
                 Paste
               </ContextMenuItem>
@@ -162,7 +149,7 @@ export function FileTreeContextMenu({
                 variant="destructive"
               >
                 <ContextMenuItemIcon>
-                  <IconTrash size={14} />
+                  <Icon name="trash" size={14} />
                 </ContextMenuItemIcon>
                 Delete
               </ContextMenuItem>
@@ -171,40 +158,40 @@ export function FileTreeContextMenu({
 
               <ContextMenuItem disabled>
                 <ContextMenuItemIcon>
-                  <IconArrowRight size={14} />
+                  <Icon name="arrow-right" size={14} />
                 </ContextMenuItemIcon>
                 Open to the Side
               </ContextMenuItem>
               <ContextMenuItem disabled>
                 <ContextMenuItemIcon>
-                  <IconWindow size={14} />
+                  <Icon name="window" size={14} />
                 </ContextMenuItemIcon>
                 Open in New Window
               </ContextMenuItem>
               <ContextMenuItem disabled={isRoot} onClick={onRename}>
                 <ContextMenuItemIcon>
-                  <IconPencil size={14} />
+                  <Icon name="pencil" size={14} />
                 </ContextMenuItemIcon>
                 Rename
               </ContextMenuItem>
               {onBookmark && (
                 <ContextMenuItem disabled={isRoot} onClick={onBookmark}>
                   <ContextMenuItemIcon>
-                    <IconBookmark size={14} />
+                    <Icon name="bookmark" size={14} />
                   </ContextMenuItemIcon>
                   {isBookmarked ? "Remove Bookmark" : "Bookmark"}
                 </ContextMenuItem>
               )}
               <ContextMenuItem disabled={isRoot} onClick={onCopyPath}>
                 <ContextMenuItemIcon>
-                  <IconCopy size={14} />
+                  <Icon name="copy" size={14} />
                 </ContextMenuItemIcon>
                 Copy Path
               </ContextMenuItem>
               <ContextMenuSub>
                 <ContextMenuSubTrigger disabled={isRoot}>
                   <ContextMenuItemIcon>
-                    <IconCopy size={14} />
+                    <Icon name="copy" size={14} />
                   </ContextMenuItemIcon>
                   Copy As
                 </ContextMenuSubTrigger>
@@ -222,7 +209,7 @@ export function FileTreeContextMenu({
               </ContextMenuSub>
               <ContextMenuItem disabled>
                 <ContextMenuItemIcon>
-                  <IconWindow size={14} />
+                  <Icon name="window" size={14} />
                 </ContextMenuItemIcon>
                 Reveal in Explorer
               </ContextMenuItem>

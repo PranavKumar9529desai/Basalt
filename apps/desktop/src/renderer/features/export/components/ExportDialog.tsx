@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
@@ -120,7 +120,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
             onClick={close}
             aria-label="Close"
           >
-            <IconX size={14} />
+            <Icon name="x" size={14} />
           </Button>
         </div>
 
@@ -166,7 +166,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                     <Select.Trigger className="w-full">
                       <Select.Value />
                       <Select.Icon>
-                        <IconChevronDown size={12} />
+                        <Icon name="chevron-down" size={12} />
                       </Select.Icon>
                     </Select.Trigger>
                     <Select.Portal>
@@ -177,7 +177,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                               <Select.Item key={size.value} value={size.value}>
                                 <Select.ItemText>{size.label}</Select.ItemText>
                                 <Select.ItemIndicator>
-                                  <IconCheck size={12} className="shrink-0" />
+                                  <Icon name="check" size={12} className="shrink-0" />
                                 </Select.ItemIndicator>
                               </Select.Item>
                             ))}
@@ -203,7 +203,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                     <Select.Trigger className="w-full">
                       <Select.Value />
                       <Select.Icon>
-                        <IconChevronDown size={12} />
+                        <Icon name="chevron-down" size={12} />
                       </Select.Icon>
                     </Select.Trigger>
                     <Select.Portal>
@@ -214,7 +214,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                               <Select.Item key={o.value} value={o.value}>
                                 <Select.ItemText>{o.label}</Select.ItemText>
                                 <Select.ItemIndicator>
-                                  <IconCheck size={12} className="shrink-0" />
+                                  <Icon name="check" size={12} className="shrink-0" />
                                 </Select.ItemIndicator>
                               </Select.Item>
                             ))}

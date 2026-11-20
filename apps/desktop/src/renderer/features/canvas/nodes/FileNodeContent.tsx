@@ -1,12 +1,4 @@
-import {
-  IconExternalLink,
-  IconFileCode,
-  IconFileText,
-  IconFolder,
-  IconPhoto,
-  IconVideo,
-  IconVolume,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -40,26 +32,26 @@ export function FileNodeContent({
       >
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           {isFolder ? (
-            <IconFolder size={15} className="text-[var(--sat-state-info)] shrink-0" />
+            <Icon name="folder" size={15} className="text-[var(--sat-state-info)] shrink-0" />
           ) : isMarkdown ? (
-            <IconFileText
+            <Icon name="file-text"
               size={15}
               className="text-[var(--sat-accent-primary)] shrink-0"
             />
           ) : mediaType === "image" ? (
-            <IconPhoto size={15} className="text-[var(--sat-accent-green)] shrink-0" />
+            <Icon name="photo" size={15} className="text-[var(--sat-accent-green)] shrink-0" />
           ) : mediaType === "video" ? (
-            <IconVideo
+            <Icon name="video"
               size={15}
               className="text-[var(--sat-accent-orange)] shrink-0"
             />
           ) : mediaType === "audio" ? (
-            <IconVolume
+            <Icon name="volume"
               size={15}
               className="text-[var(--sat-accent-purple)] shrink-0"
             />
           ) : (
-            <IconFileCode
+            <Icon name="file-code"
               size={15}
               className="text-[var(--sat-text-muted)] shrink-0"
             />
@@ -94,7 +86,7 @@ export function FileNodeContent({
                   className="hover:bg-[var(--sat-surface-3)]"
                   aria-label={isFolder ? "Reveal folder" : "Open note in tab"}
                 >
-                  <IconExternalLink size={13} />
+                  <Icon name="external-link" size={13} />
                 </Button>
               }
             />

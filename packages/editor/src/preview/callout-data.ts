@@ -1,53 +1,197 @@
-// Callout data tables — type aliases, icons, and color tokens.
+// Callout data — the one table of documented types.
 //
-// Split out of callouts.ts: the presentation logic (widget, handler, theme)
-// stays there; this module owns the static lookup tables.
+// Obsidian aliases a type through CSS (`summary` and `abstract` share a colour
+// but keep separate `data-callout` values), so every documented type is a real
+// type here: its own class, reusing the base type's tokens. A theme can split
+// an alias from its base without touching code.
+//
+// The glyph is a name in the shared lucide registry; the colour and background
+// are the `--sat-callout-*` tokens the card reads. Both are the same table
+// `callout-theme.ts` iterates, so a new type is one row.
 
-export const CALLOUT_ALIASES: Record<string, string> = {
-  note: "note",
-  abstract: "abstract",
-  summary: "abstract",
-  tldr: "abstract",
-  info: "info",
-  todo: "todo",
-  tip: "tip",
-  hint: "tip",
-  important: "tip",
-  success: "success",
-  check: "success",
-  done: "success",
-  question: "question",
-  help: "question",
-  faq: "question",
-  warning: "warning",
-  caution: "warning",
-  attention: "warning",
-  failure: "failure",
-  fail: "failure",
-  missing: "failure",
-  danger: "danger",
-  error: "danger",
-  bug: "bug",
-  example: "example",
-  quote: "quote",
-  cite: "quote",
+import type { GlyphName } from "@workspace/ui/components/icons";
+
+export interface CalloutTypeDef {
+  glyph: GlyphName;
+  /** Accent for the title, icon, and nested edge. */
+  color: string;
+  /** Card tint; the row paints it, a nested card paints it inset. */
+  background: string;
+}
+
+export const CALLOUTS: Record<string, CalloutTypeDef> = {
+  note: {
+    glyph: "pencil",
+    color: "var(--sat-callout-note-border)",
+    background: "var(--sat-callout-note-bg)",
+  },
+  abstract: {
+    glyph: "clipboard-list",
+    color: "var(--sat-callout-abstract-border)",
+    background: "var(--sat-callout-abstract-bg)",
+  },
+  summary: {
+    glyph: "clipboard-list",
+    color: "var(--sat-callout-abstract-border)",
+    background: "var(--sat-callout-abstract-bg)",
+  },
+  tldr: {
+    glyph: "clipboard-list",
+    color: "var(--sat-callout-abstract-border)",
+    background: "var(--sat-callout-abstract-bg)",
+  },
+  info: {
+    glyph: "info",
+    color: "var(--sat-callout-info-border)",
+    background: "var(--sat-callout-info-bg)",
+  },
+  todo: {
+    glyph: "circle-check-big",
+    color: "var(--sat-callout-todo-border)",
+    background: "var(--sat-callout-todo-bg)",
+  },
+  tip: {
+    glyph: "flame",
+    color: "var(--sat-callout-tip-border)",
+    background: "var(--sat-callout-tip-bg)",
+  },
+  hint: {
+    glyph: "flame",
+    color: "var(--sat-callout-tip-border)",
+    background: "var(--sat-callout-tip-bg)",
+  },
+  important: {
+    glyph: "flame",
+    color: "var(--sat-callout-tip-border)",
+    background: "var(--sat-callout-tip-bg)",
+  },
+  success: {
+    glyph: "check",
+    color: "var(--sat-callout-success-border)",
+    background: "var(--sat-callout-success-bg)",
+  },
+  check: {
+    glyph: "check",
+    color: "var(--sat-callout-success-border)",
+    background: "var(--sat-callout-success-bg)",
+  },
+  done: {
+    glyph: "check",
+    color: "var(--sat-callout-success-border)",
+    background: "var(--sat-callout-success-bg)",
+  },
+  question: {
+    glyph: "circle-help",
+    color: "var(--sat-callout-question-border)",
+    background: "var(--sat-callout-question-bg)",
+  },
+  help: {
+    glyph: "circle-help",
+    color: "var(--sat-callout-question-border)",
+    background: "var(--sat-callout-question-bg)",
+  },
+  faq: {
+    glyph: "circle-help",
+    color: "var(--sat-callout-question-border)",
+    background: "var(--sat-callout-question-bg)",
+  },
+  warning: {
+    glyph: "alert-triangle",
+    color: "var(--sat-callout-warning-border)",
+    background: "var(--sat-callout-warning-bg)",
+  },
+  caution: {
+    glyph: "alert-triangle",
+    color: "var(--sat-callout-warning-border)",
+    background: "var(--sat-callout-warning-bg)",
+  },
+  attention: {
+    glyph: "alert-triangle",
+    color: "var(--sat-callout-warning-border)",
+    background: "var(--sat-callout-warning-bg)",
+  },
+  failure: {
+    glyph: "x",
+    color: "var(--sat-callout-failure-border)",
+    background: "var(--sat-callout-failure-bg)",
+  },
+  fail: {
+    glyph: "x",
+    color: "var(--sat-callout-failure-border)",
+    background: "var(--sat-callout-failure-bg)",
+  },
+  missing: {
+    glyph: "x",
+    color: "var(--sat-callout-failure-border)",
+    background: "var(--sat-callout-failure-bg)",
+  },
+  danger: {
+    glyph: "zap",
+    color: "var(--sat-callout-danger-border)",
+    background: "var(--sat-callout-danger-bg)",
+  },
+  error: {
+    glyph: "zap",
+    color: "var(--sat-callout-danger-border)",
+    background: "var(--sat-callout-danger-bg)",
+  },
+  bug: {
+    glyph: "bug",
+    color: "var(--sat-callout-bug-border)",
+    background: "var(--sat-callout-bug-bg)",
+  },
+  example: {
+    glyph: "list",
+    color: "var(--sat-callout-example-border)",
+    background: "var(--sat-callout-example-bg)",
+  },
+  quote: {
+    glyph: "quote",
+    color: "var(--sat-callout-quote-border)",
+    background: "var(--sat-callout-quote-bg)",
+  },
+  cite: {
+    glyph: "quote",
+    color: "var(--sat-callout-quote-border)",
+    background: "var(--sat-callout-quote-bg)",
+  },
 };
 
-export const CALLOUT_ICONS: Record<string, string> = {
-  note: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
-  abstract: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>`,
-  info: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
-  todo: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
-  tip: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-  success: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
-  question: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  warning: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  failure: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
-  danger: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  bug: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>`,
-  example: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
-  quote: `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 2v7c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 2v7c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>`,
-};
+/** Icon and colours for a type; unknown types fall back to `note`. */
+export function calloutTypeDef(type: string): CalloutTypeDef {
+  return CALLOUTS[type] ?? CALLOUTS.note;
+}
 
-/** Header line: `> [!type][+-] title`. Shared by the handler and the widget. */
-export const CALLOUT_RE = /^>\s*\[!([a-zA-Z]+)\]([+-]?)(?:\s+(.*))?$/;
+/**
+ * Obsidian's callout marker: `[!type][+-]`, then a space and the title or the
+ * end of the line. The type is everything up to `]` (words and spaces
+ * included, so `[!Clean eating]` is a *type*), `+`/`-` sit immediately after
+ * `]`, and a title is separated by a space — `[!note]text` is a plain quote.
+ */
+const CALLOUT_MARKER = String.raw`\[!([^\]]+)\]([+-]?)(?:[ \t]+(.*)|$)`;
+
+/**
+ * Header line `> [!type][+-] title`, matched from the blockquote's own `>`
+ * marker: the handler and the header widget share this shape.
+ */
+export const CALLOUT_RE = new RegExp(String.raw`^>[ \t]?${CALLOUT_MARKER}`);
+
+/** The same marker at the start of a blockquote's stripped first line, which
+ *  is what the grammar's `endLeaf` sees. */
+export const CALLOUT_LEAF_RE = new RegExp(`^${CALLOUT_MARKER}`);
+
+/** Obsidian's `data-callout` value and CSS key: lowercased, spaces to hyphens. */
+export function calloutTypeName(type: string): string {
+  return type.trim().toLowerCase().replace(/\s+/g, "-");
+}
+
+/**
+ * The title Obsidian shows when the marker carries none: the type with its
+ * hyphens as spaces and the first letter uppercased. Its tokenizer synthesizes
+ * this text node from the type (`module-6234`), so `[!Clean eating]` and
+ * `[!no-brainrot]` render as "Clean eating" and "No brainrot", not blank.
+ */
+export function calloutTitleFallback(type: string): string {
+  const words = type.replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

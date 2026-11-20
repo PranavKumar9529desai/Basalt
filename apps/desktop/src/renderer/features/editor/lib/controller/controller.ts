@@ -9,6 +9,7 @@ import {
   type Extension,
 } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { foldEffect, unfoldEffect } from "@codemirror/language";
 import {
   DEFAULT_EDITOR_SETTINGS,
   editorSettingsCompartment,
@@ -19,8 +20,11 @@ import {
   captureFoldInfo,
   collectNoteOutline,
   findSubpathOffset,
-  foldEffectsFor,
+  foldSettingsCompartment,
+  foldSettingsConfig,
+  foldSettingsExtensions,
   renderModeFacet,
+  unfoldDisabledFolds,
   contextMenuExtension,
   createEditorExtensionGroups,
   parsePluginExtension,
@@ -50,6 +54,8 @@ import { createDocChangedListener } from "./viewEvents";
 import { showPasteAsPicker } from "../pasteAsPicker";
 import { closeComposerStep, showComposerStep } from "../composerOverlay";
 import { EditorViewStateAdapter } from "../adapter/editorViewStateAdapter";
+import { PropertiesCollapseState } from "./propertiesCollapse";
+import { restoreFoldsInView } from "./foldRestore";
 import type { NoteIO, EditorControllerOptions } from "./types";
 import { invalidateNoteCache } from "../noteIO";
 import {
@@ -59,7 +65,13 @@ import {
 import { noteOpenTrace } from "@workspace/editor/note-open-trace";
 import { editorControllerRegistry } from "../registry";
 import { HoverPopoverManager } from "../popover/manager";
-import { paneIsActive, publishSelectionStats, publishStatusStats, queueDocStats, registerWorkingCopy } from "./paneStatus";
+import {
+  paneIsActive,
+  publishSelectionStats,
+  publishStatusStats,
+  queueDocStats,
+  registerWorkingCopy,
+} from "./paneStatus";
 let anonymousControllerSeq = 0;
 interface PendingMentionLink {
   line: number;
@@ -147,6 +159,7 @@ export class EditorController {
   private pendingSave: { tabId: string; docKey: string } | null = null;
   private statsScheduler: RunOnceScheduler;
   private selectionStatsScheduler: RunOnceScheduler;
+  private foldPersistScheduler: RunOnceScheduler;
   private pendingSelectionState?: EditorState;
   private modeCompartment = new Compartment();
   private pluginCompartment = new Compartment();
@@ -161,6 +174,10 @@ export class EditorController {
   /** Folded line ranges per DOCUMENT, in memory only (folds are a property of
    *  the text, so they survive tab switches and renames via `rekeyDoc`). */
   private foldRef = new Map<string, FoldInfo>();
+  /** Reading-mode Properties block collapse state, per DOCUMENT. Two tabs on
+   *  one note converge. Obsidian's main view keeps one global collapse flag;
+   *  only embeds/hover previews read it from per-file fold info. */
+  private propertiesCollapse = new PropertiesCollapseState();
   private currentMode: "edit" | "reading" = "edit";
   private extensions: Extension[];
   private sharedExtensions: Extension[] = [];
@@ -168,7 +185,12 @@ export class EditorController {
   /** Monotonic load token to cancel in-flight showTab reads when a newer tab open starts. */
   private loadToken = 0;
   private hoverPopoverManager: HoverPopoverManager;
-  refreshStatusStats = (): void => { if (this.view) publishStatusStats(this.view.state, this.services, this.paneId, (state) => this.applySelectionStats(state)); };
+  refreshStatusStats = (): void => {
+    if (this.view)
+      publishStatusStats(this.view.state, this.services, this.paneId, (state) =>
+        this.applySelectionStats(state),
+      );
+  };
   /** Dirty/flush surface this pane exposes to the app-wide working-copy
    *  registry (ADR-090). The registry — not the tabs store — is the authority
    *  for unsaved changes; `markTabDirty` only mirrors them onto tab chrome. */
@@ -219,6 +241,13 @@ export class EditorController {
         this.applySelectionStats(this.pendingSelectionState);
       }
     }, 20);
+
+    // Obsidian saves fold state 500 ms after the user folds. The workspace
+    // flush also harvests view state on close; a crash can otherwise drop the
+    // last fold action.
+    this.foldPersistScheduler = new RunOnceScheduler(() => {
+      this.persistCurrentViewState();
+    }, 500);
 
     const updateListener = createDocChangedListener({
       getCurrentTab: () => this.currentTab,
@@ -274,6 +303,14 @@ export class EditorController {
       ...groups.syntax,
       ...groups.livePreview,
       contextMenuExtension(options.setContextMenuState),
+      EditorView.updateListener.of((update) => {
+        const persist = update.transactions.some((transaction) =>
+          transaction.effects.some(
+            (effect) => effect.is(foldEffect) || effect.is(unfoldEffect),
+          ),
+        );
+        if (persist) this.foldPersistScheduler.schedule();
+      }),
     ];
     const editExtensions: Extension[] = [
       ...groups.input,
@@ -287,12 +324,7 @@ export class EditorController {
 
     this.sharedExtensions = sharedExtensions;
     this.updateListener = updateListener;
-    this.extensions = [
-      ...sharedExtensions,
-      this.modeCompartment.of(editExtensions),
-      this.pluginCompartment.of(pluginExtensions),
-      updateListener,
-    ];
+    this.extensions = this.assembleExtensions(editExtensions, pluginExtensions);
     if (this.services.onEditorSettingsChanged) {
       this.settingsUnsubscribe = this.services.onEditorSettingsChanged(
         (settings) => this.applyEditorSettings(settings),
@@ -352,6 +384,9 @@ export class EditorController {
       onComposerStep: (request, resolve) => showComposerStep(request, resolve),
       onComposerClose: (sessionId) => closeComposerStep(sessionId),
       onPasteFile: this.io.onPasteFile,
+      isFrontmatterCollapsed: () => this.isFrontmatterCollapsed(),
+      setFrontmatterCollapsed: (collapsed) =>
+        this.setFrontmatterCollapsed(collapsed),
       urlLinkFormatter: (url, selected) => {
         const mode = this.services.getPastePolicy?.().pastedUrlMode ?? "smart";
         const inner = selected.trim()
@@ -454,20 +489,21 @@ export class EditorController {
                 () => this.currentTab?.path ?? null,
               ),
               parseFrontmatter: this.io.parseFrontmatter,
+              isFrontmatterCollapsed: () => this.isFrontmatterCollapsed(),
+              setFrontmatterCollapsed: (collapsed) =>
+                this.setFrontmatterCollapsed(collapsed),
               openImageLightbox: (items, initialIndex, sourceRect) => {
-                useLightboxStore
-                  .getState()
-                  .openLightbox(
-                    items,
-                    initialIndex,
-                    sourceRect,
-                    this.view
-                      ? {
-                          view: this.view,
-                          selection: this.view.state.selection,
-                        }
-                      : undefined,
-                  );
+                useLightboxStore.getState().openLightbox(
+                  items,
+                  initialIndex,
+                  sourceRect,
+                  this.view
+                    ? {
+                        view: this.view,
+                        selection: this.view.state.selection,
+                      }
+                    : undefined,
+                );
               },
             }),
           ),
@@ -503,12 +539,21 @@ export class EditorController {
     });
   }
 
-  /** Reapply a tab's captured fold ranges after its state is shown again. */
   private restoreFolds(path: string): void {
-    const info = this.foldRef.get(path);
-    if (!info || !this.view) return;
-    const effects = foldEffectsFor(this.view.state, info);
-    if (effects.length > 0) this.view.dispatch({ effects });
+    if (this.view) restoreFoldsInView(this.view, this.foldRef.get(path));
+  }
+
+  /** Update the tab's stored view state and its per-file memento now. */
+  private persistCurrentViewState(): void {
+    if (!this.currentTab || !this.view) return;
+    const viewState = EditorViewStateAdapter.capture(
+      this.view,
+      this.currentMode,
+      this.isSourceMode(),
+      this.propertiesCollapse.isCollapsed(this.currentTab.path),
+    );
+    this.services.setTabViewState?.(this.currentTab.id, viewState);
+    this.services.persistFileViewState?.(this.currentTab.path, viewState);
   }
 
   /** Re-read settings and apply them now (defensive path for commands that
@@ -523,6 +568,22 @@ export class EditorController {
     return this.currentTab
       ? (this.sourceModeRef.get(this.currentTab.id) ?? false)
       : false;
+  }
+
+  isFrontmatterCollapsed(): boolean {
+    return this.propertiesCollapse.isCollapsed(
+      this.appliedDoc?.docKey ?? this.currentTab?.path,
+    );
+  }
+
+  /** One authority for widget clicks and palette commands. Update the live DOM
+   *  in place: the block widget does not remount on a fold state change. */
+  setFrontmatterCollapsed(collapsed: boolean): void {
+    const path = this.appliedDoc?.docKey ?? this.currentTab?.path ?? null;
+    if (!path) return;
+    this.propertiesCollapse.set(path, collapsed);
+    this.propertiesCollapse.applyDom(this.view?.contentDOM ?? null, collapsed);
+    this.foldPersistScheduler.schedule();
   }
 
   /** Toggle raw source for the active tab. Reading mode always wins: source
@@ -562,16 +623,26 @@ export class EditorController {
     ];
   }
 
-  private rebuildExtensions(): void {
-    const editExtensions = this.editModeExtensions();
-    const pluginExtensions =
-      (this.services.getPluginExtensions?.() as Extension[]) ?? [];
-    this.extensions = [
+  /** The full extension list. `foldSettingsExtensions` is rebuilt from the
+   *  current settings so later documents get the new values. */
+  private assembleExtensions(
+    editExtensions: Extension[],
+    pluginExtensions: Extension[],
+  ): Extension[] {
+    return [
       ...this.sharedExtensions,
+      foldSettingsExtensions(this.editorSettings),
       this.modeCompartment.of(editExtensions),
       this.pluginCompartment.of(pluginExtensions),
       ...(this.updateListener ? [this.updateListener] : []),
     ];
+  }
+
+  private rebuildExtensions(): void {
+    this.extensions = this.assembleExtensions(
+      this.editModeExtensions(),
+      (this.services.getPluginExtensions?.() as Extension[]) ?? [],
+    );
   }
 
   /** Apply the opening tab's view mode. Skips the reconfigure + forced preview
@@ -616,7 +687,9 @@ export class EditorController {
   /** Publish the live state's selection counts — null when the selection is
    * empty. Skips stale states: a tab switch (setState) can land while a
    * debounce is pending, and only the live document may write stats. */
-  private applySelectionStats(state: EditorState) { publishSelectionStats(state, this.view?.state, this.services, this.paneId); }
+  private applySelectionStats(state: EditorState) {
+    publishSelectionStats(state, this.view?.state, this.services, this.paneId);
+  }
 
   /** Reconfigure dynamic plugin extensions in the editor without rebuilding the view. */
   updatePluginExtensions() {
@@ -634,6 +707,13 @@ export class EditorController {
 
   /** Current active tab (normally passed by the component on changes). */
   setCurrentTab(tab: ViewTabInfo | null) {
+    // Fold persistence is debounced by 500ms. Flush it against the outgoing
+    // document before `currentTab` changes, or the timer would capture the
+    // incoming view and write it under the new path.
+    if (this.foldPersistScheduler.isScheduled) {
+      this.foldPersistScheduler.cancel();
+      this.persistCurrentViewState();
+    }
     if (this.currentTab && this.view) {
       // Capture tab-scoped view state for the outgoing tab, and refresh its
       // document's cache entry from the live view (the freshest copy: cursor
@@ -642,6 +722,7 @@ export class EditorController {
         this.view,
         this.currentMode,
         this.isSourceMode(),
+        this.propertiesCollapse.isCollapsed(this.currentTab.path),
       );
       this.scrollRef.set(this.currentTab.id, vs.scroll.top);
       this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
@@ -659,6 +740,7 @@ export class EditorController {
       this.view,
       this.currentMode,
       this.isSourceMode(),
+      this.propertiesCollapse.isCollapsed(this.currentTab?.path),
     );
   }
 
@@ -866,6 +948,7 @@ export class EditorController {
    */
   async showTab(t: ViewTabInfo) {
     if (t.path.startsWith("view://")) return;
+    this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
     noteOpenTrace.mark("showTab-start");
     const token = ++this.loadToken;
@@ -1044,6 +1127,7 @@ export class EditorController {
       this.foldRef.delete(from);
       this.foldRef.set(to, folds);
     }
+    this.propertiesCollapse.rename(from, to);
     const pending = this.pendingMentionLinks.get(from);
     if (pending) {
       this.pendingMentionLinks.delete(from);
@@ -1064,22 +1148,42 @@ export class EditorController {
   private applyTabViewState(t: ViewTabInfo) {
     const view = this.view;
     if (!view) return;
+    const validated =
+      t.viewState &&
+      typeof t.viewState === "object" &&
+      "type" in t.viewState &&
+      t.viewState.type === "markdown"
+        ? EditorViewStateAdapter.sanitize(view.state.doc, t.viewState)
+        : null;
+
+    // Seed the per-document authorities BEFORE restoring. showTab pre-applied
+    // the memento folds; without this seed `restoreFolds` saw no entry and
+    // unfolded them again on first open.
+    if (validated) {
+      // A sibling tab's memento predates the live per-document state, so it
+      // cannot overwrite folds or Properties collapse already in memory.
+      if (validated.folds && !this.foldRef.has(t.path)) {
+        this.foldRef.set(t.path, validated.folds);
+      }
+      if (!this.propertiesCollapse.has(t.path)) {
+        this.propertiesCollapse.set(t.path, validated.propertiesCollapsed);
+      }
+    }
+    // `view.setState` mounts the frontmatter widget while `appliedDoc` still
+    // names the outgoing document, so its first paint can inherit the previous
+    // tab's collapse. Correct it even when this tab has no saved view state.
+    this.propertiesCollapse.applyDom(
+      view.contentDOM,
+      this.propertiesCollapse.isCollapsed(t.path),
+    );
+
     this.applyPendingMentionLinks(t.path);
     this.setTabMode(t.viewMode ?? "edit");
     this.restoreFolds(t.path);
     const memScroll = this.scrollRef.get(t.id);
     if (typeof memScroll === "number") {
       view.scrollDOM.scrollTop = memScroll;
-    } else if (
-      t.viewState &&
-      typeof t.viewState === "object" &&
-      "type" in t.viewState &&
-      t.viewState.type === "markdown"
-    ) {
-      const validated = EditorViewStateAdapter.sanitize(
-        view.state.doc,
-        t.viewState,
-      );
+    } else if (validated) {
       EditorViewStateAdapter.restoreScroll(view, validated.scroll);
     } else {
       view.scrollDOM.scrollTop = 0;
@@ -1460,23 +1564,40 @@ export class EditorController {
    */
   private applyEditorSettings(settings: EditorSettings) {
     const prev = this.editorSettings;
-    if (
-      prev.tabSize === settings.tabSize &&
-      prev.autoPairBrackets === settings.autoPairBrackets &&
-      prev.showLineNumbers === settings.showLineNumbers &&
-      prev.readableLineLength === settings.readableLineLength &&
-      prev.showFloatingToolbar === settings.showFloatingToolbar
-    ) {
-      return;
-    }
+    const editorChanged =
+      prev.tabSize !== settings.tabSize ||
+      prev.autoPairBrackets !== settings.autoPairBrackets ||
+      prev.showLineNumbers !== settings.showLineNumbers ||
+      prev.readableLineLength !== settings.readableLineLength ||
+      prev.showFloatingToolbar !== settings.showFloatingToolbar;
+    const foldChanged =
+      prev.foldHeading !== settings.foldHeading ||
+      prev.foldIndent !== settings.foldIndent;
+    if (!editorChanged && !foldChanged) return;
+
     this.editorSettings = settings;
-    this.rebuildExtensions();
-    const effects = editorSettingsCompartment.reconfigure(
-      editorSettingsExtensions(settings),
-    );
-    if (this.view && this.currentMode === "edit") {
-      this.view.dispatch({ effects });
+    if (editorChanged || foldChanged) this.rebuildExtensions();
+
+    const editorEffects = editorChanged
+      ? [
+          editorSettingsCompartment.reconfigure(
+            editorSettingsExtensions(settings),
+          ),
+        ]
+      : [];
+    const foldEffects = foldChanged
+      ? [foldSettingsCompartment.reconfigure(foldSettingsConfig(settings))]
+      : [];
+
+    if (this.view) {
+      const effects = [
+        ...(editorChanged && this.currentMode === "edit" ? editorEffects : []),
+        ...foldEffects,
+        ...(foldChanged ? unfoldDisabledFolds(this.view.state, settings) : []),
+      ];
+      if (effects.length > 0) this.view.dispatch({ effects });
     }
+
     for (const [docKey, state] of this.docs) {
       // The rendered document's cache is a snapshot from its last show; the
       // live view is the source of truth after the dispatch above.
@@ -1484,13 +1605,21 @@ export class EditorController {
         this.docs.set(docKey, this.view.state);
         continue;
       }
-      this.docs.set(docKey, state.update({ effects }).state);
+      const effects = [
+        ...editorEffects,
+        ...foldEffects,
+        ...(foldChanged ? unfoldDisabledFolds(state, settings) : []),
+      ];
+      if (effects.length > 0) {
+        this.docs.set(docKey, state.update({ effects }).state);
+      }
     }
   }
 
   /** Release the view and timers (unmount). */
   destroy() {
     this.workingCopyRegistration.dispose();
+    this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
     for (const queued of this.pendingMentionLinks.values()) {
       queued.forEach((edit) => edit.resolve(false));

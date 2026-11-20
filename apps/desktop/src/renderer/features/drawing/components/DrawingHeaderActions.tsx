@@ -1,14 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { memo, useRef, useState } from "react";
-import {
-  IconCode,
-  IconDownload,
-  IconLink,
-  IconMaximize,
-  IconPalette,
-  IconPhoto,
-  IconSettings,
-  IconX,
-} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
@@ -76,7 +67,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
                 aria-label="Drawing settings"
                 aria-expanded={panelOpen}
               >
-                {panelOpen ? <IconX size={15} /> : <IconSettings size={15} />}
+                {panelOpen ? <Icon name="x" size={15} /> : <Icon name="settings" size={15} />}
               </Button>
             }
           />
@@ -101,12 +92,12 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
             <DropdownMenuItem onClick={onToggleViewMode}>
               {viewMode === "canvas" ? (
                 <>
-                  <IconCode size={13} />
+                  <Icon name="code" size={13} />
                   <span>Raw Markdown</span>
                 </>
               ) : (
                 <>
-                  <IconPalette size={13} />
+                  <Icon name="palette" size={13} />
                   <span>Canvas</span>
                 </>
               )}
@@ -114,7 +105,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
 
             {viewMode === "canvas" && onZoomToFit && (
               <DropdownMenuItem onClick={onZoomToFit}>
-                <IconMaximize size={13} />
+                <Icon name="maximize" size={13} />
                 <span>Zoom to fit</span>
               </DropdownMenuItem>
             )}
@@ -128,11 +119,11 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
                   Export
                 </DropdownMenuLabel>
                 <DropdownMenuItem onClick={onExportSvg}>
-                  <IconDownload size={13} />
+                  <Icon name="download" size={13} />
                   <span>SVG</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onExportPng}>
-                  <IconPhoto size={13} />
+                  <Icon name="photo" size={13} />
                   <span>PNG</span>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
@@ -144,7 +135,7 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
                 </DropdownMenuLabel>
                 {onLoadLibraryFromUrl && (
                   <DropdownMenuItem onClick={onLoadLibraryFromUrl}>
-                    <IconLink size={13} />
+                    <Icon name="link" size={13} />
                     <span>Load from URL</span>
                   </DropdownMenuItem>
                 )}

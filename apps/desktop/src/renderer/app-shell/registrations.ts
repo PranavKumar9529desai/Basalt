@@ -1,23 +1,7 @@
 import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
-import {
-  IconFileText,
-  IconPaperclip,
-  IconPencil,
-  IconLayoutKanban,
-  IconPhoto,
-  IconPlus,
-} from "@tabler/icons-react";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
-import {
-  BacklinksViewIcon,
-  CalendarViewIcon,
-  CanvasViewIcon,
-  FilesViewIcon,
-  GraphViewIcon,
-  OutgoingLinksViewIcon,
-  TagsViewIcon,
-} from "@workspace/ui/components/icons";
+import { resolveIcon, BacklinksViewIcon, CalendarViewIcon, CanvasViewIcon, FilesViewIcon, GraphViewIcon, OutgoingLinksViewIcon, TagsViewIcon } from "@workspace/ui/components/icons";
 import {
   previewRegistry,
   viewRegistry,
@@ -35,12 +19,6 @@ const BookmarksView = lazy(() =>
 const RecentFilesView = lazy(() =>
   import("./views/RecentFilesView").then((m) => ({ default: m.RecentFilesView })),
 );
-import {
-  IconBookmark,
-  IconClock,
-  IconGauge,
-  IconSearch,
-} from "@tabler/icons-react";
 
 // Right-dock views are not needed to render the initial workspace. Keep their
 // registries synchronous, but defer each implementation until its tab is
@@ -167,7 +145,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   viewRegistry.register({
     type: "editor-lens",
     name: "EditorLens",
-    icon: IconGauge,
+    icon: resolveIcon("gauge")!,
     placement: "both",
     side: "right",
     component: EditorLensView,
@@ -187,7 +165,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "search",
   name: "Search",
-  icon: IconSearch,
+  icon: resolveIcon("search")!,
   placement: "both",
   side: "left",
   component: SearchView,
@@ -196,7 +174,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "bookmarks",
   name: "Bookmarks",
-  icon: IconBookmark,
+  icon: resolveIcon("bookmark")!,
   placement: "both",
   side: "left",
   component: BookmarksView,
@@ -205,7 +183,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "recent-files",
   name: "Recent files",
-  icon: IconClock,
+  icon: resolveIcon("clock")!,
   placement: "both",
   side: "left",
   component: RecentFilesView,
@@ -241,7 +219,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "assets",
   name: "Assets",
-  icon: IconPaperclip,
+  icon: resolveIcon("paperclip")!,
   placement: "both",
   side: "right",
   component: AssetsView,
@@ -250,7 +228,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "empty",
   name: "New tab",
-  icon: IconPlus,
+  icon: resolveIcon("plus")!,
   placement: "pane",
   component: EmptyTabView,
   canRename: false,
@@ -260,7 +238,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "markdown",
   name: "Markdown",
-  icon: IconFileText,
+  icon: resolveIcon("file-text")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.markdown],
   dataMode: "text",
@@ -291,7 +269,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "drawing",
   name: "Drawing",
-  icon: IconPencil,
+  icon: resolveIcon("pencil")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.drawing],
   dataMode: "text",
@@ -302,7 +280,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "asset",
   name: "Asset",
-  icon: IconPhoto,
+  icon: resolveIcon("photo")!,
   placement: "pane",
   extensions: [...ASSET_VIEW_EXTENSIONS],
   dataMode: "binary",
@@ -315,7 +293,7 @@ viewRegistry.register({
 viewRegistry.register({
   type: "kanban",
   name: "Kanban",
-  icon: IconLayoutKanban,
+  icon: resolveIcon("layout-kanban")!,
   placement: "both",
   extensions: [...LEAF_EXTENSIONS.kanban],
   dataMode: "text",

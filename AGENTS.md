@@ -12,7 +12,7 @@
 | --- | --- |
 | any code (baseline precondition) | run `bun run lint`; an existing failure is a hard stop |
 | React/TS in `apps/desktop/src/renderer/` or `packages/` | [`CONVENTIONS.md`](./CONVENTIONS.md) |
-| Rust in `crates/`, `plugins/host/` | [`docs/conventions/rust.md`](./docs/conventions/rust.md) |
+| Rust in `crates/`, `apps/plugins/host/` | [`docs/conventions/rust.md`](./docs/conventions/rust.md) |
 | file layout / where a module belongs | [`docs/conventions/file-org.md`](./docs/conventions/file-org.md) |
 | path or format helpers | [`docs/conventions/shared-utils.md`](./docs/conventions/shared-utils.md) |
 | tests | [`docs/conventions/testing.md`](./docs/conventions/testing.md) |
@@ -60,7 +60,7 @@ Dependencies point down only: `packages/` → `features/` → `shared/` → `app
 - Feature shape: `index.ts · types.ts · lib/ · store/ · hooks/ · components/`; commands in `lib/commands.ts`. Max 4 hooks, 2 store files (`core.ts` + `persistence.ts`), 15 barrel exports.
 - Barrels are pure: no bare `import "./x"` in an `index.ts` or route entry. Registration lives in `app-shell/contributions.ts`, one `register*()` per module, explicit order.
 - Leaf runtimes (`@excalidraw/excalidraw`, `mermaid`, `@codemirror/*`, `@xyflow/*`, `katex`) never statically enter shell/shared/routes — dynamic `import()` only. UI components never export domain constants; keep them in `constants.ts`/`types.ts`.
-- Plugins live in `plugins/` (sdk, host, examples), outside `crates/`. A plugin's leaf UI is a self-contained bundled leaf (sandboxed iframe), never `shared/` or `App.css`.
+- Plugins live in `apps/plugins/` (sdk, host, examples), outside `crates/`. A plugin's leaf UI is a self-contained bundled leaf (sandboxed iframe), never `shared/` or `App.css`.
 
 ## 5. Frontend hard rules
 
@@ -105,7 +105,7 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 - Targeted reads (`read path:120-180`), grep/glob/ast_grep for structure, LSP for definitions/references. Never re-read content already in context; never dump a large file to find one symbol.
 - One session per task. Start fresh or compact at a task boundary instead of running 300+ request threads.
 - Exploration runs on `opencode-go/beam-free` or a `scout` subagent, not the default model.
-- New detail goes into a lazy `docs/conventions/*` doc linked from §1 — this file and `CONVENTIONS.md` have byte caps enforced by `scripts/check-context-docs.mjs`.
+- New detail goes into a lazy `docs/conventions/*` doc linked from §1 — this file and `CONVENTIONS.md` have byte caps enforced by `scripts/checks/check-context-docs.mjs`.
 
 ## 11. Git
 

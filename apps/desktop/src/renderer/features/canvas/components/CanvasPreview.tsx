@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
-import { IconArtboard, IconArtboardOff } from "@tabler/icons-react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { pickFocus } from "@workspace/views";
 import { buildCanvasPreviewMap, canvasNodeLabel } from "../lib/preview-map";
@@ -77,7 +77,7 @@ export function CanvasPreview({
   if (loading) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconArtboard className="size-8 animate-pulse opacity-50" />
+        <Icon name="artboard" className="size-8 animate-pulse opacity-50" />
         <span className="sat-type-compact">Loading canvas preview…</span>
       </div>
     );
@@ -88,7 +88,7 @@ export function CanvasPreview({
   if (error || !doc || nodes.length === 0) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconArtboardOff className="size-8 opacity-40" />
+        <Icon name="artboard-off" className="size-8 opacity-40" />
         <span className="sat-type-compact">{error ?? "Empty canvas board."}</span>
       </div>
     );

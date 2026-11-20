@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { markdown } from "@codemirror/lang-markdown";
 import {
   codeFolding,
+  foldEffect,
   foldable,
   foldedRanges,
 } from "@codemirror/language";
@@ -11,12 +12,17 @@ import {
   collectFoldTargets,
   foldAllTargets,
   foldProviderFacet,
+  foldRangeForLine,
+  foldSettingsExtensions,
   foldsExtension,
   indentationFold,
+  toggleFoldTargets,
+  unfoldDisabledFolds,
   type FoldProvider,
 } from "../../src/preview/folds";
 import { calloutFoldOwnership } from "../../src/preview/callouts";
 import { foldEffectsFor } from "../../src/preview/fold-state";
+import { renderModeFacet } from "../../src/preview/render-mode";
 
 function stateFor(doc: string, extensions: Extension[] = []): EditorState {
   return EditorState.create({
@@ -68,6 +74,69 @@ describe("indentation fold provider", () => {
       from: line.to,
       to: state.doc.line(4).to,
     });
+  });
+});
+
+describe("disabled provider does not suppress the other", () => {
+  it("keeps a heading range when indentation folding is off", () => {
+    const state = stateFor(
+      "# Heading\n  body\n  more",
+      [foldSettingsExtensions({ foldHeading: true, foldIndent: false })],
+    );
+    const line = state.doc.line(1);
+    expect(foldRangeForLine(state, line.from, line.to)).toEqual({
+      from: line.to,
+      to: state.doc.line(3).to,
+    });
+  });
+
+  it("keeps an indentation range on a heading line when heading folding is off", () => {
+    const state = stateFor(
+      "# H\n    code\n    more",
+      [foldSettingsExtensions({ foldHeading: false, foldIndent: true })],
+    );
+    const line = state.doc.line(1);
+    expect(foldRangeForLine(state, line.from, line.to)).toEqual({
+      from: line.to,
+      to: state.doc.line(3).to,
+    });
+  });
+
+  it("does not unfold a heading fold when indentation folding is turned off", () => {
+    const settings = { foldHeading: true, foldIndent: false };
+    const state = stateFor(
+      "# Heading\n  body\n  more",
+      [foldSettingsExtensions(settings)],
+    );
+    const line = state.doc.line(1);
+    const range = foldRangeForLine(state, line.from, line.to)!;
+    const folded = state.update({ effects: foldEffect.of(range) }).state;
+    expect(unfoldDisabledFolds(folded, settings)).toEqual([]);
+  });
+
+  it("keeps a heading range the indent provider also owns when heading folding is off", () => {
+    const settings = { foldHeading: false, foldIndent: true };
+    const state = stateFor(
+      "# Heading\n  body\n  more",
+      [foldSettingsExtensions(settings)],
+    );
+    const line = state.doc.line(1);
+    const range = foldRangeForLine(state, line.from, line.to)!;
+    const folded = state.update({ effects: foldEffect.of(range) }).state;
+    expect(unfoldDisabledFolds(folded, settings)).toEqual([]);
+  });
+
+  it("still unfolds an indentation fold when indentation folding is turned off", () => {
+    const settings = { foldHeading: true, foldIndent: false };
+    const state = stateFor("a\n  b\n  c\nz", [foldSettingsExtensions(settings)]);
+    const line = state.doc.line(1);
+    const folded = state.update({
+      effects: foldEffect.of({
+        from: line.to,
+        to: state.doc.line(3).to,
+      }),
+    }).state;
+    expect(unfoldDisabledFolds(folded, settings)).toHaveLength(1);
   });
 });
 
@@ -127,7 +196,9 @@ describe("provider ordering", () => {
   it("outranks the stock heading service", () => {
     const provider: FoldProvider = {
       id: "custom",
-      priority: 0,
+      // Outranks the built-in heading provider (10); the point of the test is
+      // that the composite service still runs before the stock tree fallback.
+      priority: 20,
       range: () => ({ from: 3, to: 4 }),
     };
     const state = stateFor("# A\nbody", [foldProviderFacet.of(provider)]);
@@ -146,18 +217,32 @@ describe("fold ownership", () => {
     expect(foldable(state, headerLine.from, headerLine.to)).not.toBeNull();
 
     const targets = collectFoldTargets(state, 0, state.doc.length);
-    expect(
-      targets.every((t) => state.doc.lineAt(t.from).number !== 1),
-    ).toBe(true);
+    expect(targets.every((t) => state.doc.lineAt(t.from).number !== 1)).toBe(
+      true,
+    );
     expect(targets).toContainEqual({ from: 17, to: state.doc.length });
+  });
+
+  it("leaves a source-mode callout header to the generic blockquote fold", () => {
+    const state = stateFor("> [!note] T\n> - a\n>   - b\n>   - c", [
+      calloutFoldOwnership,
+      renderModeFacet.of("source"),
+    ]);
+    const headerLine = state.doc.line(1);
+    const targets = collectFoldTargets(state, 0, state.doc.length);
+    expect(targets).toContainEqual({
+      from: headerLine.to,
+      to: state.doc.length,
+    });
   });
 });
 
 describe("fold restore validation", () => {
   it("drops a saved fold whose start line is no longer foldable", () => {
     const state = stateFor("plain\n\nbody");
-    expect(foldEffectsFor(state, { lines: 3, folds: [{ from: 1, to: 2 }] }))
-      .toEqual([]);
+    expect(
+      foldEffectsFor(state, { lines: 3, folds: [{ from: 1, to: 2 }] }),
+    ).toEqual([]);
   });
 
   it("restores a valid fold and extends it to the saved end", () => {
@@ -181,10 +266,13 @@ describe("foldAllTargets", () => {
     parent.remove();
   });
 
-  it("does not fold a range nested inside the range it just folded", () => {
+  it("folds nested indentation targets too, like Obsidian fold-all", () => {
     const { view, parent } = makeView("a\n  b\n    c\n  d\nz");
     expect(foldAllTargets(view)).toBe(true);
-    expect(foldRanges(view.state)).toEqual([{ from: 1, to: 15 }]);
+    expect(foldRanges(view.state)).toEqual([
+      { from: 1, to: 15 },
+      { from: 5, to: 11 },
+    ]);
     view.destroy();
     parent.remove();
   });
@@ -202,8 +290,11 @@ describe("foldAllTargets", () => {
   });
 
   it("folds a 10k-line indented document within the scan bound", () => {
-    const doc = ["root", ...Array.from({ length: 9998 }, () => "  x"), "end"]
-      .join("\n");
+    const doc = [
+      "root",
+      ...Array.from({ length: 9998 }, () => "  x"),
+      "end",
+    ].join("\n");
     const { view, parent } = makeView(doc);
     const start = performance.now();
     expect(foldAllTargets(view)).toBe(true);
@@ -219,5 +310,114 @@ describe("foldAllTargets", () => {
     expect(elapsed).toBeLessThan(2000);
     view.destroy();
     parent.remove();
+  });
+});
+
+describe("toggleFoldTargets", () => {
+  it("folds the line under the caret, then unfolds the same range", () => {
+    const { view, parent } = makeView("# Heading\n\nbody\n\n# Next");
+    expect(toggleFoldTargets(view)).toBe(true);
+    expect(foldRanges(view.state)).toEqual([
+      { from: view.state.doc.line(1).to, to: view.state.doc.line(3).to + 1 },
+    ]);
+
+    expect(toggleFoldTargets(view)).toBe(true);
+    expect(foldRanges(view.state)).toEqual([]);
+    view.destroy();
+    parent.remove();
+  });
+
+  it("does not fold from a caret in a section body", () => {
+    const { view, parent } = makeView("# Heading\n\nbody\n\n# Next");
+    const body = view.state.doc.line(3);
+    view.dispatch({ selection: { anchor: body.from + 1 } });
+    expect(toggleFoldTargets(view)).toBe(false);
+    expect(foldRanges(view.state)).toEqual([]);
+    view.destroy();
+    parent.remove();
+  });
+
+  it("does nothing when neither fold provider is enabled", () => {
+    const { view, parent } = makeView("# Heading\n\nbody", [
+      foldSettingsExtensions({ foldHeading: false, foldIndent: false }),
+    ]);
+    expect(toggleFoldTargets(view)).toBe(false);
+    expect(foldRanges(view.state)).toEqual([]);
+    view.destroy();
+    parent.remove();
+  });
+
+  it("uses the selection head, not every line the selection touches", () => {
+    const { view, parent } = makeView("# One\nbody\n# Two\nbody2");
+    const second = view.state.doc.line(2);
+    view.dispatch({ selection: { anchor: 0, head: second.from } });
+    // The head line is a body line; the first selected line is foldable, but
+    // stock `selectedLines` only probes the head.
+    expect(toggleFoldTargets(view)).toBe(false);
+    expect(foldRanges(view.state)).toEqual([]);
+    view.destroy();
+    parent.remove();
+  });
+});
+
+describe("fold settings", () => {
+  it("folds a setext heading section", () => {
+    const state = stateFor("Title\n===\nbody");
+    expect(foldRangeForLine(state, 0, 5)).toEqual({ from: 5, to: 14 });
+  });
+
+  it("folds frontmatter to its closing fence by default", () => {
+    const state = stateFor("---\na: 1\n---\nbody");
+    expect(foldRangeForLine(state, 0, 3)).toEqual({ from: 0, to: 12 });
+  });
+
+  it("blocks heading folds when foldHeading is off", () => {
+    const state = stateFor("# A\nbody", [
+      foldSettingsExtensions({ foldHeading: false, foldIndent: true }),
+    ]);
+    expect(foldRangeForLine(state, 0, 3)).toBeNull();
+  });
+
+  it("blocks syntax-tree folds when both settings are off", () => {
+    const state = stateFor("```\na\nb\n```", [
+      foldSettingsExtensions({ foldHeading: false, foldIndent: false }),
+    ]);
+    expect(foldRangeForLine(state, 0, 3)).toBeNull();
+  });
+
+  it("blocks indentation folds when foldIndent is off", () => {
+    const state = stateFor("top\n  a\n  b", [
+      foldSettingsExtensions({ foldHeading: true, foldIndent: false }),
+    ]);
+    expect(foldRangeForLine(state, 0, 3)).toBeNull();
+  });
+
+  it("keeps indentation folds in text the parser has not reached", () => {
+    // No markdown extension: `syntaxTree` length stays 0, so every line is
+    // unparsed. A heading-off filter leaves a non-heading foldable.
+    const state = EditorState.create({
+      doc: "top\n  a\n  b",
+      extensions: [
+        codeFolding(),
+        foldsExtension,
+        foldSettingsExtensions({ foldHeading: false, foldIndent: true }),
+      ],
+    });
+    expect(foldRangeForLine(state, 0, 3)).toEqual({ from: 3, to: 11 });
+  });
+
+  it("unfolds ranges owned by a provider that was just disabled", () => {
+    const range = { from: 3, to: 8 };
+    let state = stateFor("# A\nbody");
+    state = state.update({ effects: foldEffect.of(range) }).state;
+    expect(foldedRanges(state).size).toBe(1);
+
+    state = state.update({
+      effects: unfoldDisabledFolds(state, {
+        foldHeading: false,
+        foldIndent: true,
+      }),
+    }).state;
+    expect(foldedRanges(state).size).toBe(0);
   });
 });

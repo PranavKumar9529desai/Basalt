@@ -65,7 +65,7 @@ Rules:
   any pane (fails on the pre-ADR code).
 - `layoutTree.test.ts` covers the band-edge walk (single leaf, side-by-side,
   stacked rows, nested).
-- `scripts/chrome-metrics.mjs` gains `workspaceControls.count === 1` so a live
+- `scripts/platform/chrome-metrics.mjs` gains `workspaceControls.count === 1` so a live
   window is checked too.
 
 ## Consequences

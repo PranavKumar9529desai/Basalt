@@ -1,14 +1,7 @@
 // CanvasToolbar — floating bottom bar for canvas element creation.
 // Matches Obsidian Canvas: focused purely on creating cards, notes, media, and groups.
 
-import {
-  IconFileText,
-  IconNote,
-  IconPhoto,
-  IconLink,
-  IconBorderCornerRounded,
-  IconFocus2,
-} from "@tabler/icons-react";
+import { resolveIcon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -68,24 +61,24 @@ export function CanvasToolbar({
   return (
     <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0.5 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/90 px-1.5 py-1 shadow-lg backdrop-blur-md">
       <ToolButton
-        icon={IconFileText}
+        icon={resolveIcon("file-text")!}
         label="Add card (double-click canvas)"
         onClick={onAddTextCard}
       />
       <ToolButton
-        icon={IconNote}
+        icon={resolveIcon("note")!}
         label="Add note from vault"
         onClick={onAddNote}
       />
       <ToolButton
-        icon={IconPhoto}
+        icon={resolveIcon("photo")!}
         label="Add media / asset from vault"
         onClick={onAddMedia}
       />
-      <ToolButton icon={IconLink} label="Add web link" onClick={onAddLink} />
+      <ToolButton icon={resolveIcon("link")!} label="Add web link" onClick={onAddLink} />
       <div className="mx-0.5 h-4 w-px bg-[var(--sat-layout-border)]" />
       <ToolButton
-        icon={IconBorderCornerRounded}
+        icon={resolveIcon("border-corner-rounded")!}
         label="Add group"
         onClick={onAddGroup}
       />
@@ -93,7 +86,7 @@ export function CanvasToolbar({
         <>
           <div className="mx-0.5 h-4 w-px bg-[var(--sat-layout-border)]" />
           <ToolButton
-            icon={IconFocus2}
+            icon={resolveIcon("focus2")!}
             label="Zoom to fit"
             onClick={onZoomToFit}
           />

@@ -59,7 +59,11 @@ export type DataState<T> =
   | { readonly status: "idle" }
   | { readonly status: "loading"; readonly previous?: T }
   | { readonly status: "ready"; readonly value: T }
-  | { readonly status: "error"; readonly error: unknown; readonly previous?: T };
+  | {
+      readonly status: "error";
+      readonly error: unknown;
+      readonly previous?: T;
+    };
 
 /** One deduplicated async load. `key` is the identity: two mounted widgets
  *  with the same key share one in-flight request. */
@@ -79,6 +83,8 @@ export interface BlockFrontmatterHost {
   readonly parse?: ParseFrontmatterFn;
   readonly edit?: FrontmatterEditFn;
   readonly fetch?: FrontmatterFetch;
+  readonly isCollapsed?: () => boolean;
+  readonly setCollapsed?: (collapsed: boolean) => void;
 }
 
 /** The one capability bundle. Assembled once per editor from `EditorConfig`;
@@ -88,7 +94,10 @@ export interface BlockHost {
   readonly runTasksQuery?: (query: TaskQuery) => Promise<QueryResult>;
   readonly runQuery?: (dql: string) => Promise<QueryResult>;
   readonly openLink?: OpenLinkFn;
-  readonly onToggleTask?: (path: string, line: number) => void | Promise<unknown>;
+  readonly onToggleTask?: (
+    path: string,
+    line: number,
+  ) => void | Promise<unknown>;
   readonly onEditTask?: (path: string, line: number) => void | Promise<unknown>;
   readonly resolveAsset?: (target: string) => string | null;
   readonly getDrawingSvg?: (path: string) => Promise<string | null>;
@@ -146,7 +155,10 @@ export interface BlockWidgetSpec<T = unknown> {
   /** Return `null` when no data source exists here (capability not injected):
    *  the widget still mounts with `state: {status:"idle"}` so reading mode and
    *  export render the spec's unavailable presentation. */
-  readonly fetch?: (source: BlockSource, host: BlockHost) => DataRequest<T> | null;
+  readonly fetch?: (
+    source: BlockSource,
+    host: BlockHost,
+  ) => DataRequest<T> | null;
   /** Build the widget DOM. The returned `el` **is** the element CM6 measures,
    *  and HeightMap reads border-box heights: keep vertical margins at 0 and put
    *  the rhythm in padding on that root, or clicks land one line low and arrow
@@ -165,9 +177,7 @@ export interface BlockWidgetSpec<T = unknown> {
    *  a `BlockWidget` like the collapsed one; `BlockSource.revealed` tells
    *  `mount` it is the preview. A predicate declines the preview for a source
    *  that has nothing to render (e.g. an empty `$$ $$`). */
-  readonly previewWhileEditing?:
-    | boolean
-    | ((source: BlockSource) => boolean);
+  readonly previewWhileEditing?: boolean | ((source: BlockSource) => boolean);
   /** The widget participates in the embed keyboard layer: selection from the
    *  edges, field targeting, resize, open, delete. Kernel widgets expose the
    *  same interaction surface (`from`/`to`/`fields`/`open`/`resize`) the

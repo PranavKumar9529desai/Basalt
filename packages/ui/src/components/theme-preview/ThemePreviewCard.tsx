@@ -1,16 +1,4 @@
-import {
-  IconCalendarEvent,
-  IconLayoutBoardSplit,
-  IconLayoutSidebarLeftCollapse,
-  IconMinus,
-  IconPencil,
-  IconSearch,
-  IconSettings,
-  IconSitemap,
-  IconSquare,
-  IconStar,
-  IconX,
-} from "@tabler/icons-react";
+import { Icon, resolveIcon } from "@workspace/ui/components/icons";
 import type { ThemeMeta } from "@workspace/theme/manifest";
 import React, { memo } from "react";
 import { Ribbon, type RibbonItemData } from "../ribbon";
@@ -38,32 +26,32 @@ const BASE_ZOOM = MINI_CARD_WIDTH / MINI_GEOMETRY.width;
 const RIBBON_TOP: RibbonItemData[] = [
   {
     id: "toggle",
-    icon: <IconLayoutSidebarLeftCollapse size={16} stroke={2} />,
+    icon: <Icon name="layout-sidebar-left-collapse" size={16} stroke={2} />,
     label: "Toggle sidebar",
   },
   {
     id: "starred",
-    icon: <IconStar size={16} stroke={2} />,
+    icon: <Icon name="star" size={16} stroke={2} />,
     label: "Bookmarks",
   },
-  { id: "search", icon: <IconSearch size={16} stroke={2} />, label: "Search" },
-  { id: "graph", icon: <IconSitemap size={16} stroke={2} />, label: "Graph" },
+  { id: "search", icon: <Icon name="search" size={16} stroke={2} />, label: "Search" },
+  { id: "graph", icon: <Icon name="sitemap" size={16} stroke={2} />, label: "Graph" },
   {
     id: "canvas",
-    icon: <IconLayoutBoardSplit size={16} stroke={2} />,
+    icon: <Icon name="layout-board-split" size={16} stroke={2} />,
     label: "Canvas",
   },
   {
     id: "calendar",
-    icon: <IconCalendarEvent size={16} stroke={2} />,
+    icon: <Icon name="calendar-event" size={16} stroke={2} />,
     label: "Calendar",
   },
-  { id: "draw", icon: <IconPencil size={16} stroke={2} />, label: "Drawing" },
+  { id: "draw", icon: <Icon name="pencil" size={16} stroke={2} />, label: "Drawing" },
 ];
 const RIBBON_BOTTOM: RibbonItemData[] = [
   {
     id: "settings",
-    icon: <IconSettings size={16} stroke={2} />,
+    icon: <Icon name="settings" size={16} stroke={2} />,
     label: "Settings",
   },
 ];
@@ -76,7 +64,7 @@ const MiniCaptions: React.FC = () => (
       alignItems: "center",
     }}
   >
-    {[IconMinus, IconSquare, IconX].map((Glyph, index) => (
+    {[resolveIcon("minus")!, resolveIcon("square")!, resolveIcon("x")!].map((Glyph, index) => (
       <div
         key={index}
         style={{

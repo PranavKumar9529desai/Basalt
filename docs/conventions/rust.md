@@ -8,7 +8,7 @@ shared infrastructure, `src/error.rs` for the command error type). Domain crates
 `basalt-graph`, `basalt-vault`, `basalt-tables`, `basalt-task`, `basalt-search`,
 `basalt-canvas`, `basalt-drawing`, `basalt-kanban`, `basalt-calendar`,
 `basalt-wasm`) hold the compute; the WASM
-plugin host + SDK live in `plugins/host` and `plugins/sdk`. These rules keep the
+plugin host + SDK live in `apps/plugins/host` and `apps/plugins/sdk`. These rules keep the
 boundary between the two explicit and consistent.
 
 ### 11.1 Where thiserror goes

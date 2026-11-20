@@ -1,8 +1,8 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useCachedPreview } from "@workspace/views";
 import { invoke } from "@workspace/platform";
 import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
-import { IconPencil, IconPhotoOff } from "@tabler/icons-react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 
 export interface DrawingPreviewProps {
@@ -57,7 +57,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
   if (loading) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconPencil className="size-8 animate-pulse opacity-50" />
+        <Icon name="pencil" className="size-8 animate-pulse opacity-50" />
         <span className="sat-type-compact">Rendering drawing preview…</span>
       </div>
     );
@@ -66,7 +66,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
   if (error || !svgHtml) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconPhotoOff className="size-8 opacity-40" />
+        <Icon name="photo-off" className="size-8 opacity-40" />
         <span className="sat-type-compact">{error ?? "No preview available"}</span>
       </div>
     );

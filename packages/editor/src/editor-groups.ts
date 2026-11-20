@@ -20,7 +20,6 @@ import { matchCodeLanguage } from "./syntax/code-languages";
 import {
   bracketMatching,
   codeFolding,
-  foldKeymap,
   indentOnInput,
 } from "@codemirror/language";
 import { EditorState, Prec, type Extension } from "@codemirror/state";
@@ -53,6 +52,7 @@ import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { keyRepeatCoalescingExtension } from "./input/key-repeat-coalescing";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { foldIndicatorExtension } from "./preview/fold-indicator";
+import { foldKeymap } from "./preview/folds";
 import { calloutFoldOwnership } from "./preview/callouts";
 import {
   DEFAULT_EDITOR_SETTINGS,
@@ -389,6 +389,8 @@ export function createEditorExtensionGroups(
         editFrontmatter: config.editFrontmatter,
         onFetchTags: onFetchTags,
         onFetchLinks: onFetchLinks,
+        isFrontmatterCollapsed: config.isFrontmatterCollapsed,
+        setFrontmatterCollapsed: config.setFrontmatterCollapsed,
       }),
       ...commonBlockWidgetExtensions({
         runQuery: config.runQuery,

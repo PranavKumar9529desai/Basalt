@@ -22,7 +22,7 @@ struct at **360 bytes**, with three distinct sources of waste:
 `FileMetadata` carried `tag_locations`, `link_locations`, `embed_locations`,
 `headings`, and `block_ids` — UTF-16 code-unit spans for CodeMirror
 decoration. A grep + LSP `references` audit across `crates/`, `apps/`,
-`plugins/` (Rust and TS) found **no reader**:
+`apps/plugins/` (Rust and TS) found **no reader**:
 
 | field | readers |
 |---|---|

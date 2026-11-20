@@ -4,7 +4,7 @@
  * board's autosave pipeline.
  */
 
-import { IconArchive, IconDots, IconTrash } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,20 +30,20 @@ export function CardMenu({ onArchive, onDelete }: CardMenuProps) {
             className="opacity-0 transition-opacity group-hover:opacity-100"
             aria-label="Card actions"
           >
-            <IconDots className="h-3.5 w-3.5" />
+            <Icon name="dots" className="h-3.5 w-3.5" />
           </Button>
         }
       />
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={onArchive}>
-          <IconArchive className="h-3.5 w-3.5" />
+          <Icon name="archive" className="h-3.5 w-3.5" />
           Archive
         </DropdownMenuItem>
         <DropdownMenuItem
           onClick={onDelete}
           className="text-[var(--sat-state-danger)]"
         >
-          <IconTrash className="h-3.5 w-3.5" />
+          <Icon name="trash" className="h-3.5 w-3.5" />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

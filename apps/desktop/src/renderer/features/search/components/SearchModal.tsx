@@ -1,8 +1,7 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
-import { Button } from "@workspace/ui/components/ui/button";
 import { PaletteShellHeader } from "@workspace/ui/components/palette-shell";
 import { basename } from "@workspace/ui";
-import { IconFileSearch, IconSearch } from "@tabler/icons-react";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { previewRegistry, viewRegistry } from "@workspace/views";
@@ -13,7 +12,6 @@ import { FileRow, MatchRow } from "./SearchResultRows";
 import { LeafIcon } from "./LeafIcon";
 import { SearchEmptyPane } from "./SearchEmptyPane";
 import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRows";
-import { resolveScope } from "../lib/scopes";
 import type {
   FileMatch,
   PreviewDeps,
@@ -32,7 +30,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const closeSearch = useSearchStore((s) => s.closeSearch);
   const runSearch = useSearchStore((s) => s.runSearch);
   const searchResults = useSearchStore((s) => s.searchResults);
-  const searchTotalHits = useSearchStore((s) => s.searchTotalHits);
   const isSearchLoading = useSearchStore((s) => s.isSearchLoading);
   const searchError = useSearchStore((s) => s.searchError);
   const searchSelectedIndex = useSearchStore((s) => s.searchSelectedIndex);
@@ -57,14 +54,10 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const selectedMatch = matchRows[searchSelectedIndex];
 
   // Virtual list model: a file header before that file's match rows. File
-  // identity and type are stated once per group, never on every hit.
+  // identity is stated once per group, never on every hit.
   const listRows = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of matchRows) {
-      counts.set(row.file.path, (counts.get(row.file.path) ?? 0) + 1);
-    }
     const rows: Array<
-      | { kind: "file"; key: string; file: FileMatch; matches: number }
+      | { kind: "file"; key: string; file: FileMatch }
       | { kind: "match"; key: string; row: MatchRowData }
     > = [];
     let path: string | null = null;
@@ -75,7 +68,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           kind: "file",
           key: `file:${row.file.path}`,
           file: row.file,
-          matches: counts.get(row.file.path) ?? 0,
         });
       }
       rows.push({
@@ -172,6 +164,18 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
     [runSearch],
   );
 
+  const handleClear = useCallback(() => {
+    if (inputRef.current) inputRef.current.value = "";
+    setActiveQuery("");
+    useSearchStore.getState().setSearchQuery("");
+    void runSearch("");
+    inputRef.current?.focus();
+  }, [runSearch]);
+
+  const handleClose = useCallback(() => {
+    closeSearch();
+  }, [closeSearch]);
+
   const openSelected = useCallback(
     (mode: LeafMode = "current") => {
       if (!selectedMatch) return;
@@ -234,32 +238,16 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         overlayClassName="backdrop-blur-[6px] bg-[var(--sat-overlay-scrim)]"
         className="sm:max-w-[min(92vw,980px)] w-full h-[84vh] p-0 gap-0 overflow-hidden grid grid-rows-[auto_minmax(0,1fr)_auto] bg-[var(--sat-surface-1)] ring-1 ring-[var(--sat-layout-border)] shadow-2xl"
       >
-        {/* Same field chrome as every other palette: shared spacing, border
-            and type scale. Uncontrolled input — typing costs zero re-renders. */}
+        {/* Same field chrome as every other palette. Uncontrolled input —
+            typing costs zero re-renders. */}
         <PaletteShellHeader
           inputRef={inputRef}
           onKeyDown={(e) => handleSearchKeys(e, 0)}
           placeholder="Search in vault…"
-          leadingIcon={<IconSearch className="size-4" />}
           isLoading={isSearchLoading}
-          trailing={
-            searchTotalHits > 0 ? (
-              <span className="shrink-0 pr-3 sat-type-label tabular-nums text-[var(--sat-text-muted)]">
-                {searchTotalHits}{" "}
-                {(() => {
-                  const scope = resolveScope(activeQuery);
-                  return scope
-                    ? searchTotalHits === 1
-                      ? scope.singular
-                      : scope.plural
-                    : searchTotalHits === 1
-                      ? "note"
-                      : "notes";
-                })()}{" "}
-                matched
-              </span>
-            ) : null
-          }
+          hasValue={activeQuery.length > 0}
+          onClear={handleClear}
+          onClose={handleClose}
           inputProps={{
             defaultValue: useSearchStore.getState().searchQuery,
             onInput: handleInput,
@@ -288,12 +276,12 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           >
             {searchError ? (
               <SearchEmptyPane
-                icon={<IconFileSearch className="size-8" />}
+                icon={<Icon name="file-search" className="size-8" />}
                 text={searchError}
               />
             ) : listRows.length === 0 ? (
               <SearchEmptyPane
-                icon={<IconFileSearch className="size-8" />}
+                icon={<Icon name="file-search" className="size-8" />}
                 text={
                   isSearchLoading
                     ? "Searching…"
@@ -318,7 +306,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                       <FileRow
                         key={item.key}
                         file={item.file}
-                        matches={item.matches}
                         top={vi.start}
                         index={vi.index}
                         measureRef={virtualizer.measureElement}
@@ -347,7 +334,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
           {/* PREVIEW COLUMN */}
           <div className="flex flex-col min-h-0 bg-[var(--sat-surface-1)]">
             {/* One header per pane: the file's identity, stated once. */}
-            <div className="flex items-center justify-between px-6 py-3 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]">
+            <div className="flex items-center justify-between px-6 py-3 bg-[var(--sat-surface-1)]">
               <div className="flex items-center gap-1.5 sat-type-compact text-[var(--sat-text-muted)] truncate min-w-0">
                 {selectedMatch && (
                   <LeafIcon
@@ -362,37 +349,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     : "Preview"}
                 </span>
               </div>
-              {selectedMatch && (
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openSelected("current")}
-                    className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
-                  >
-                    Open ↵
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openSelected("tab")}
-                    className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
-                  >
-                    New tab
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => openSelected("split")}
-                    className="h-6 px-2 sat-type-label text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)] border border-[var(--sat-layout-border)]"
-                  >
-                    Split
-                  </Button>
-                </div>
-              )}
             </div>
 
             {/* Preview Document View */}
@@ -409,19 +365,19 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
             >
               {previewError ? (
                 <SearchEmptyPane
-                  icon={<IconFileSearch className="size-8" />}
+                  icon={<Icon name="file-search" className="size-8" />}
                   text={previewError}
                 />
               ) : !selectedMatch ? (
                 <SearchEmptyPane
-                  icon={<IconFileSearch className="size-8" />}
+                  icon={<Icon name="file-search" className="size-8" />}
                   text="Select a match to preview"
                 />
               ) : isPreviewLoading ||
                 previewPath !== selectedMatch.file.path ||
                 previewText === null ? (
                 <SearchEmptyPane
-                  icon={<IconFileSearch className="size-8" />}
+                  icon={<Icon name="file-search" className="size-8" />}
                   text="Loading preview…"
                 />
               ) : (
@@ -430,7 +386,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                     <Suspense
                       fallback={
                         <SearchEmptyPane
-                          icon={<IconFileSearch className="size-8" />}
+                          icon={<Icon name="file-search" className="size-8" />}
                           text="Rendering preview…"
                         />
                       }
@@ -460,7 +416,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
         </div>
 
         {/* FOOTER: Only the essential keybindings */}
-        <div className="h-9 px-5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] flex items-center justify-between sat-type-label text-[var(--sat-text-muted)] select-none">
+        <div className="h-9 px-5 bg-[var(--sat-surface-1)] flex items-center justify-between sat-type-label text-[var(--sat-text-muted)] select-none">
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1.5">
               <span className="font-mono sat-type-micro bg-[var(--sat-surface-3)] px-1 py-0.5 rounded border border-[var(--sat-layout-border)] text-[var(--sat-text-secondary)]">

@@ -1,4 +1,4 @@
-import { IconClock, IconTrash } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { segmentsOf, stemOf } from "@workspace/ui";
@@ -28,7 +28,7 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
             label="Clear recent files"
             onClick={clearRecents}
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
-            icon={<IconTrash size={14} />}
+            icon={<Icon name="trash" size={14} />}
           />
         )}
       </div>
@@ -36,7 +36,7 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
       <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
         {paths.length === 0 ? (
           <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
-            <IconClock
+            <Icon name="clock"
               size={28}
               className="mb-2 opacity-40 text-[var(--sat-text-muted)]"
             />

@@ -64,7 +64,7 @@
     "basalt/no-adhoc-markdown-renderer": "error",
     // God-file visibility. warn on purpose: an oxlint JS plugin sees one file
     // per invocation, so the shrink-only ledger is enforced by
-    // scripts/check-file-budget.mjs inside `bun run lint` instead.
+    // scripts/checks/check-file-budget.mjs inside `bun run lint` instead.
     "basalt/max-file-lines": "warn",
     // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [

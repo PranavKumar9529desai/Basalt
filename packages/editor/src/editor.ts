@@ -68,6 +68,8 @@ interface ReadingSurfaceConfig {
   resolveLinkTargetKind?: EditorConfig["resolveLinkTargetKind"];
   getDrawingSvg?: EditorConfig["getDrawingSvg"];
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
+  isFrontmatterCollapsed?: EditorConfig["isFrontmatterCollapsed"];
+  setFrontmatterCollapsed?: EditorConfig["setFrontmatterCollapsed"];
   openImageLightbox?: EditorConfig["openImageLightbox"];
   isIndexing?: EditorConfig["isIndexing"];
 }
@@ -78,6 +80,8 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
     taskListPlugin,
     ...frontmatterBlockWidgetGroup({
       parseFrontmatter: config.parseFrontmatter,
+      isFrontmatterCollapsed: config.isFrontmatterCollapsed,
+      setFrontmatterCollapsed: config.setFrontmatterCollapsed,
     }),
     ...commonBlockWidgetExtensions({
       runQuery: config.runQuery,

@@ -32,7 +32,7 @@ In `apps/desktop/src/renderer/main.tsx:60`, `bundle fetch+eval` currently measur
 Auditing the production bundle reveals that `routes/__root.tsx` and `routes/index.tsx` imported barrels from `features/editor`. These barrel re-exports caused Rollup to statically link `editor-controller.js` (425 KB) and `codemirror-vendor.js` (390 KB) directly into the entry evaluation graph. Total uncompressed JS parsed and compiled by V8 before `main.tsx` executes line 1 was **2.27 Megabytes**.
 
 ### 5. Disabled Wasmtime Disk Caching & CPU Saturation
-In `plugins/host/src/engine.rs:94-98`, `wasmtime::Cache::from_file(None)` failed silently on user machines due to missing default configuration files. Consequently, Wasmtime compilation caching was **100% disabled**, forcing Cranelift to recompile all guest WASM plugins from raw bytecode on every launch, pinning all CPU cores for 600ms–1,800ms during the critical 0–300ms window when V8 is compiling JavaScript.
+In `apps/plugins/host/src/engine.rs:94-98`, `wasmtime::Cache::from_file(None)` failed silently on user machines due to missing default configuration files. Consequently, Wasmtime compilation caching was **100% disabled**, forcing Cranelift to recompile all guest WASM plugins from raw bytecode on every launch, pinning all CPU cores for 600ms–1,800ms during the critical 0–300ms window when V8 is compiling JavaScript.
 ---
 
 ## Decisions
@@ -103,7 +103,7 @@ We evaluate and reject fusing `boot` (JSON) and `get_vault_tree` (binary BTRE) i
 - **Performance:** Cuts initial entry JavaScript evaluated on boot from **2.27 MB down to ~1.0 MB (a 56% reduction)**, saving **60ms–100ms** of V8 bytecode parsing and Ignition compilation on startup.
 
 ### 6. Wasmtime Disk Caching & Post-Paint JIT Compilation Pacing
-In `plugins/host/src/engine.rs` and `crates/basalt-napi/src/commands/boot/perform.rs`:
+In `apps/plugins/host/src/engine.rs` and `crates/basalt-napi/src/commands/boot/perform.rs`:
 - Explicitly enable Wasmtime disk caching using the application cache directory (`app_cache_dir().join("wasm_cache")`). On warm boots, compiled machine code loads in **<2ms**, bypassing Cranelift compilation entirely.
 - Defer initial guest plugin host compilation until **after Frame 1 paints** (in the idle window).
 - **Performance:** Frees 100% of CPU core capacity during the 0–300ms window, saving **100ms–250ms of CPU contention on launch**.

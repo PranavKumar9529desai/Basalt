@@ -1,11 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import {
-  IconChevronRight,
-  IconHash,
-  IconListSearch,
-  IconPin,
-  IconTag,
-} from "@tabler/icons-react";
 import { useRef } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
@@ -127,7 +121,7 @@ export function TagTreeView({
   if (!hasTags) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-8 text-center">
-        <IconTag
+        <Icon name="tag"
           size={22}
           stroke={1.5}
           className="text-[var(--sat-text-faint)]"
@@ -195,7 +189,7 @@ export function TagTreeView({
                     onClick={() => onToggleSection(row.id)}
                     className="size-4 rounded p-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
                   >
-                    <IconChevronRight
+                    <Icon name="chevron-right"
                       size={11}
                       className={cn(
                         "transition-transform duration-100",
@@ -335,7 +329,7 @@ export function TagTreeView({
                         }}
                         className="size-5 rounded p-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)]"
                       >
-                        <IconChevronRight
+                        <Icon name="chevron-right"
                           size={12}
                           className={cn(
                             "transition-transform duration-100",
@@ -344,7 +338,7 @@ export function TagTreeView({
                         />
                       </Button>
                     ) : (
-                      <IconHash
+                      <Icon name="hash"
                         size={12}
                         stroke={2}
                         className={
@@ -378,7 +372,7 @@ export function TagTreeView({
                       }}
                       className="size-5 shrink-0 rounded p-0 text-[var(--sat-text-muted)] opacity-0 transition-opacity duration-75 hover:bg-transparent hover:text-[var(--sat-text-primary)] focus-visible:opacity-100 group-hover:opacity-100"
                     >
-                      <IconListSearch size={12} stroke={1.75} />
+                      <Icon name="list-search" size={12} stroke={1.75} />
                     </Button>
                   )}
 
@@ -397,7 +391,7 @@ export function TagTreeView({
                       "size-5 shrink-0 rounded p-0 text-[var(--sat-text-muted)] opacity-0 transition-opacity duration-75 hover:bg-transparent hover:text-[var(--sat-text-primary)] focus-visible:opacity-100 group-hover:opacity-100",
                     )}
                   >
-                    <IconPin size={11} stroke={1.75} />
+                    <Icon name="pin" size={11} stroke={1.75} />
                   </Button>
 
                   <span

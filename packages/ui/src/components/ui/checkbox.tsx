@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { IconCheck } from "@tabler/icons-react";
 import { cn } from "@workspace/ui/lib/utils";
 
 /**
@@ -35,7 +35,7 @@ function CheckboxIndicator({
       )}
       {...props}
     >
-      {children ?? <IconCheck className="h-3 w-3" />}
+      {children ?? <Icon name="check" className="h-3 w-3" />}
     </CheckboxPrimitive.Indicator>
   );
 }

@@ -3,7 +3,7 @@
 //! options in via props, changes out via callbacks — the modal keeps all
 //! state and submit logic in the index.
 
-import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import type { KeyboardEvent, RefObject } from "react";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -61,7 +61,7 @@ export function LabeledSelect({
           >
             {selected?.label ?? "Select…"}
           </span>
-          <IconChevronDown
+          <Icon name="chevron-down"
             size={12}
             className="shrink-0 text-[var(--sat-text-muted)]"
           />
@@ -74,7 +74,7 @@ export function LabeledSelect({
             >
               <span className="truncate">{o.label}</span>
               {o.value === value && (
-                <IconCheck
+                <Icon name="check"
                   size={12}
                   className="ml-auto shrink-0 text-[var(--sat-accent-primary)]"
                 />
@@ -202,7 +202,7 @@ export function TagField({
                 onClick={() => onRemove(tag)}
                 className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
               >
-                <IconX size={11} />
+                <Icon name="x" size={11} />
               </Button>
             </Badge>
           ))}

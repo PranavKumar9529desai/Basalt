@@ -23,8 +23,8 @@ apps/desktop/.tmp/
 # Throwaway wasmtime plugin-host bench (T5) — still cited in docs/research
 /tmp-bench/
 apps/desktop/dist/
-plugins/**/ui/dist/
-plugins/**/ui/bun.lock
+apps/plugins/**/ui/dist/
+apps/plugins/**/ui/bun.lock
 omp-session-*.html
 .commandcode/
 

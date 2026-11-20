@@ -75,7 +75,7 @@ Two storage rules came out of it:
 
 ### 2.7 Plugin deletion (calendar only; pipeline stays)
 
-`plugins/examples/calendar/` deleted entirely, `plugins/host/tests/calendar_guest.rs` deleted. `leaf-lab`, `PluginIframeLeaf`, `PluginLeafHost`, `ui_dir` plumbing, and `install-plugin.sh` `ui/` support stay — the ADR-050 pipeline is retained byte-identical in behavior for third parties. Old vault `Calendars/*.ics` files become plain assets; users convert explicitly via `import_calendar`.
+`apps/plugins/examples/calendar/` deleted entirely, `apps/plugins/host/tests/calendar_guest.rs` deleted. `leaf-lab`, `PluginIframeLeaf`, `PluginLeafHost`, `ui_dir` plumbing, and `install-plugin.sh` `ui/` support stay — the ADR-050 pipeline is retained byte-identical in behavior for third parties. Old vault `Calendars/*.ics` files become plain assets; users convert explicitly via `import_calendar`.
 
 ## 3. Consequences
 

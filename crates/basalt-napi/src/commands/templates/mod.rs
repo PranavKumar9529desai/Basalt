@@ -67,7 +67,9 @@ pub fn read_template_impl(
 ) -> AppResult<String> {
     let name = name.trim();
     if name.is_empty()
-        || name.split(['/', '\\']).any(|seg| seg.is_empty() || seg == "..")
+        || name
+            .split(['/', '\\'])
+            .any(|seg| seg.is_empty() || seg == "..")
     {
         return Err(AppError::Validation(
             "template name must be a non-empty vault-relative path".to_string(),
@@ -188,13 +190,15 @@ mod tests {
         // Obsidian's daily-notes `template` field is vault-rooted and has no
         // extension; the extensionless name must resolve to the `.md` file.
         let content =
-            read_template_impl(&state, &settings, "Fleeing/Templates/Daily Note Template")
-                .unwrap();
+            read_template_impl(&state, &settings, "Fleeing/Templates/Daily Note Template").unwrap();
         assert_eq!(content, "# Daily {{date}}\n");
         // The same path spelled with the extension also resolves.
-        let with_ext =
-            read_template_impl(&state, &settings, "Fleeing/Templates/Daily Note Template.md")
-                .unwrap();
+        let with_ext = read_template_impl(
+            &state,
+            &settings,
+            "Fleeing/Templates/Daily Note Template.md",
+        )
+        .unwrap();
         assert_eq!(with_ext, "# Daily {{date}}\n");
     }
 

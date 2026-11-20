@@ -1,4 +1,4 @@
-import { IconChevronRight, IconFolder, IconPlus } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import type { FC } from "react";
 import { useState, useEffect, useId } from "react";
@@ -166,7 +166,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[color-mix(in_srgb,var(--sat-accent-fill)_14%,transparent)] text-[var(--sat-accent-fill)]">
-              <IconFolder size={18} stroke={1.75} />
+              <Icon name="folder" size={18} stroke={1.75} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block sat-type-body font-semibold text-[var(--sat-text-primary)]">
@@ -176,7 +176,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                 Choose a folder containing your Markdown files.
               </span>
             </span>
-            <IconChevronRight
+            <Icon name="chevron-right"
               size={16}
               className="shrink-0 text-[var(--sat-text-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--sat-text-secondary)]"
             />
@@ -192,7 +192,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
             className="group flex h-auto w-full items-center gap-3.5 rounded-none px-4 py-3.5 text-left whitespace-normal hover:bg-[color-mix(in_srgb,var(--sat-text-primary)_5%,transparent)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--sat-control-focus-ring)] disabled:opacity-40 disabled:pointer-events-none"
           >
             <span className="grid size-9 shrink-0 place-items-center rounded-[var(--sat-radius-md)] bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]">
-              <IconPlus size={18} stroke={1.75} />
+              <Icon name="plus" size={18} stroke={1.75} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block sat-type-body font-semibold text-[var(--sat-text-primary)]">
@@ -202,7 +202,7 @@ export const VaultSplash: FC<VaultSplashProps> = ({
                 Create a new empty workspace in a new folder.
               </span>
             </span>
-            <IconChevronRight
+            <Icon name="chevron-right"
               size={16}
               className="shrink-0 text-[var(--sat-text-faint)] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-[var(--sat-text-secondary)]"
             />

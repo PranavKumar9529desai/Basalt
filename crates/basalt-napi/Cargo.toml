@@ -63,5 +63,5 @@ basalt-drawing = { path = "../basalt-drawing" }
 basalt-kanban = { path = "../basalt-kanban" }
 basalt-calendar = { path = "../basalt-calendar" }
 basalt-onboarding = { path = "../basalt-onboarding" }
-basalt-plugin-host = { path = "../../plugins/host" }
+basalt-plugin-host = { path = "../../apps/plugins/host" }
 redb = "2"

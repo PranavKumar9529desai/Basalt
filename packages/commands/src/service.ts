@@ -61,7 +61,18 @@ export class CommandService {
     if (this.commands.has(cmd.id)) {
       console.warn(`Command "${cmd.id}" is already registered. Overwriting.`);
     }
-    this.commands.set(cmd.id, cmd);
+    // Resolve metadata icon names when the registrant passes no React node.
+    const meta = this.metadataById.get(cmd.id);
+    const IconComponent = cmd.icon ? undefined : meta?.icon ? resolveIcon(meta.icon) : undefined;
+    const resolved: Command = {
+      ...cmd,
+      icon:
+        cmd.icon ??
+        (IconComponent
+          ? createElement(IconComponent, { size: meta?.iconSize ?? 16 })
+          : undefined),
+    };
+    this.commands.set(cmd.id, resolved);
     if (!this.metadataById.has(cmd.id)) {
       this.metadataById.set(cmd.id, {
         id: cmd.id,

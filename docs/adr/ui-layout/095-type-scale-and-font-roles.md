@@ -66,7 +66,7 @@ globally, and no lint could tell a considered 12px from an accident.
 
 6. **The scale is machine-enforced** by `basalt/no-adhoc-font-size`, which fails
    `bun run lint` on `text-[13px]`, `fontSize: "13px"` and template-literal
-   equivalents; `scripts/check-tokens.mjs` fails on a literal `font-size:` in a
+   equivalents; `scripts/checks/check-tokens.mjs` fails on a literal `font-size:` in a
    source stylesheet. A new size means adding a rung with a stated use case.
 
 ## Consequences

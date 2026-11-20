@@ -1,13 +1,6 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
-import {
-  IconSearch,
-  IconPhoto,
-  IconVideo,
-  IconVolume,
-  IconFileCode,
-  IconX,
-} from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -114,7 +107,7 @@ export function AssetPickerModal({
         className="flex w-full max-h-[70vh] flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-lg"
       >
         <div className="flex items-center px-4 py-3 border-b border-[var(--sat-layout-border)] gap-2">
-          <IconSearch
+          <Icon name="search"
             size={18}
             className="text-[var(--sat-text-muted)] shrink-0"
           />
@@ -136,7 +129,7 @@ export function AssetPickerModal({
             onClick={onClose}
             aria-label="Close"
           >
-            <IconX size={16} />
+            <Icon name="x" size={16} />
           </Button>
         </div>
 
@@ -193,13 +186,13 @@ export function AssetPickerModal({
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="shrink-0 opacity-80">
                       {asset.file_type === "image" ? (
-                        <IconPhoto size={16} />
+                        <Icon name="photo" size={16} />
                       ) : asset.file_type === "video" ? (
-                        <IconVideo size={16} />
+                        <Icon name="video" size={16} />
                       ) : asset.file_type === "audio" ? (
-                        <IconVolume size={16} />
+                        <Icon name="volume" size={16} />
                       ) : (
-                        <IconFileCode size={16} />
+                        <Icon name="file-code" size={16} />
                       )}
                     </span>
                     <div className="flex flex-col min-w-0 flex-1">

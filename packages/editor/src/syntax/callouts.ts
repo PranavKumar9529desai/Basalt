@@ -1,4 +1,5 @@
 import type { MarkdownConfig } from "@lezer/markdown";
+import { CALLOUT_LEAF_RE } from "../preview/callout-data";
 
 /**
  * Callout header paragraph boundary.
@@ -20,7 +21,7 @@ export const calloutHeaderExtension: MarkdownConfig = {
         return (
           cx.parentType().name === "Blockquote" &&
           !leaf.content.includes("\n") &&
-          /^\[![a-zA-Z]+\]/.test(leaf.content.trim())
+          CALLOUT_LEAF_RE.test(leaf.content)
         );
       },
       before: "FencedCode",

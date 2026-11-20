@@ -157,7 +157,7 @@ export default defineConfig(async () => ({
     },
   },
 
-  // Dev-server contract with `scripts/dev-electron.mjs`: fixed port so the
+  // Dev-server contract with `scripts/build/dev-electron.mjs`: fixed port so the
   // harness can wait for readiness and hand the URL to Electron; a taken port
   // is a hard error rather than a silent second port the harness never finds.
   clearScreen: false,

@@ -80,7 +80,7 @@ as correct as the author's patience. Nothing in the build could notice.
 - `node packages/theme/build.ts` fails on any unrecorded sub-floor pair
   (verified by adding a deliberately bad theme: the build aborts before writing
   `globals.css`).
-- `node scripts/check-tokens.mjs` reports 0 undefined `--sat-*` references.
+- `node scripts/checks/check-tokens.mjs` reports 0 undefined `--sat-*` references.
 - **Chromium probe of the generated stylesheet** (not a unit test of the
   generator): with `data-theme="obsidian-things-light"`, the element carrying
   `color: var(--sat-editor-heading1)` paints `rgb(34,34,34)` and the same token

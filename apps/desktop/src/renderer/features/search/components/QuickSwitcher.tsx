@@ -1,12 +1,9 @@
+import { Icon } from "@workspace/ui/components/icons";
 import {
   PaletteShell,
   PaletteShellFooter,
   PaletteShellHeader,
 } from "@workspace/ui/components/palette-shell";
-import {
-  IconArrowDown,
-  IconArrowUp,
-} from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
@@ -345,8 +342,8 @@ export function QuickSwitcher({
           {
             icon: (
               <span className="flex items-center gap-0.5">
-                <IconArrowUp size={10} />
-                <IconArrowDown size={10} />
+                <Icon name="arrow-up" size={10} />
+                <Icon name="arrow-down" size={10} />
               </span>
             ),
             label: "navigate",

@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useState } from "react";
-import { IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   ContextMenu as MenuRoot,
@@ -64,7 +64,7 @@ function PasteWarnings() {
             onClick={() => dismissPasteWarning(warning.id)}
             className="shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
           >
-            <IconX />
+            <Icon name="x" />
           </Button>
         </output>
       ))}

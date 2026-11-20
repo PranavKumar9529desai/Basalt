@@ -172,7 +172,7 @@ Full tables: [`docs/benchmark-stats.md` §12](../../benchmark-stats.md#12-electr
 ## 7. Build constraints learned during conformance
 
 1. **The addon must use `local_dynamic_tls` for mimalloc.** mimalloc's default `initial-exec` TLS model makes a `dlopen`ed library demand its entire TLS image from glibc's static surplus. The measured image is 1776 B; `require()` failed with `ERR_DLOPEN_FAILED: cannot allocate memory in static TLS block`. Fixed with `mimalloc/local_dynamic_tls` + `libmimalloc-sys/local_dynamic_tls`. Verification: `node -e "require('./target/{debug,release}/libbasalt.node')"` must succeed with no `GLIBC_TUNABLES`.
-2. **Deleting the old runtime had two live dependents.** `packages/theme/build.ts` emits generated Rust theme surfaces into `crates/basalt-napi/src/core/`; `scripts/clear-cache.sh` reads `appId` from `apps/desktop/electron-builder.yml`.
+2. **Deleting the old runtime had two live dependents.** `packages/theme/build.ts` emits generated Rust theme surfaces into `crates/basalt-napi/src/core/`; `scripts/platform/clear-cache.sh` reads `appId` from `apps/desktop/electron-builder.yml`.
 3. **Benchmarks must wait on `vault://indexing-complete`, not on tree shape.** The flat-tree snapshot mutates batch-by-batch, so "tree stopped growing" fires mid-index and measures CPU contention instead of search latency.
 4. **`ThreadsafeFunction` cannot be bounded when received as an `#[napi]` parameter.** Bound on our side: a 64-slot `sync_channel` plus one dispatcher thread in `Blocking` mode (`crates/basalt-napi/src/events.rs`).
 

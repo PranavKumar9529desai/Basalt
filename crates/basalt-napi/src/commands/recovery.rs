@@ -22,9 +22,7 @@ pub fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-fn workspace_db(
-    state: &AppState,
-) -> AppResult<crate::core::workspace::WorkspaceDb> {
+fn workspace_db(state: &AppState) -> AppResult<crate::core::workspace::WorkspaceDb> {
     state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))
@@ -102,11 +100,7 @@ pub fn flush_recovery_snapshots(state: &AppState) -> AppResult<usize> {
     Ok(written)
 }
 
-pub fn restore_recovery_version(
-    path: String,
-    timestamp: u64,
-    state: &AppState,
-) -> AppResult<()> {
+pub fn restore_recovery_version(path: String, timestamp: u64, state: &AppState) -> AppResult<()> {
     let db = workspace_db(state)?;
     let content = db
         .get_recovery_version(&path, timestamp)
@@ -204,7 +198,13 @@ mod tests {
         let (root, state) = state_with_db();
         let db = state.current_workspace_db().unwrap();
         let version = db
-            .capture_version("a.md", "restored from history\n", REASON_EDITED, now_ms(), false)
+            .capture_version(
+                "a.md",
+                "restored from history\n",
+                REASON_EDITED,
+                now_ms(),
+                false,
+            )
             .unwrap()
             .unwrap();
         db.capture_version("a.md", "current draft\n", REASON_EDITED, now_ms(), true)
@@ -284,7 +284,13 @@ mod tests {
             .unwrap()
             .unwrap();
         let newer = db
-            .capture_version("a.md", "one\nthree\n", REASON_EDITED, 1_000 + RECOVERY_INTERVAL_MS, false)
+            .capture_version(
+                "a.md",
+                "one\nthree\n",
+                REASON_EDITED,
+                1_000 + RECOVERY_INTERVAL_MS,
+                false,
+            )
             .unwrap()
             .unwrap();
 

@@ -8,7 +8,10 @@ import type {
 import { createFrontmatterIcon } from "./icons";
 import { coerce, displayValue, hasType, inferValue } from "./value-utils";
 import { isNullValue } from "./utils";
-import { internalBlockCapabilities, type BlockUi } from "../block-widgets/registry";
+import {
+  internalBlockCapabilities,
+  type BlockUi,
+} from "../block-widgets/registry";
 
 /** Render `text`, tinting the first query match like the editor completion. */
 function appendMatchedSuggestion(
@@ -28,6 +31,13 @@ function appendMatchedSuggestion(
   el.append(match, document.createTextNode(text.slice(at + query.length)));
 }
 
+interface FrontmatterPanelDeps {
+  edit?: FrontmatterEditFn;
+  fetch?: FrontmatterFetch;
+  isCollapsed?: () => boolean;
+  setCollapsed?: (collapsed: boolean) => void;
+}
+
 /**
  * Inline live frontmatter editor. Replaces the YAML frontmatter block in the
  * editor canvas (a CodeMirror replacement decoration) without altering the
@@ -40,8 +50,7 @@ class FrontmatterPanel {
 
   constructor(
     readonly model: FrontmatterModel,
-    readonly edit: FrontmatterEditFn | undefined,
-    readonly fetch: FrontmatterFetch | undefined,
+    readonly deps: FrontmatterPanelDeps,
     ui: BlockUi<unknown>,
   ) {
     this.capabilities = internalBlockCapabilities(ui);
@@ -53,7 +62,7 @@ class FrontmatterPanel {
     value?: FrontmatterValue,
     newKey?: string,
   ): void {
-    this.edit?.(this.capabilities, key, value, newKey);
+    this.deps.edit?.(this.capabilities, key, value, newKey);
   }
 
   element(): HTMLElement {
@@ -62,6 +71,12 @@ class FrontmatterPanel {
 
     const header = document.createElement("div");
     header.className = "cm-frontmatter-properties-header";
+    header.tabIndex = 0;
+    header.setAttribute("role", "button");
+    header.setAttribute(
+      "aria-expanded",
+      String(!(this.deps.isCollapsed?.() ?? false)),
+    );
 
     const chevron = document.createElement("span");
     chevron.className = "cm-fm-collapse-icon";
@@ -71,9 +86,21 @@ class FrontmatterPanel {
     title.className = "cm-frontmatter-properties-title";
     title.textContent = "Properties";
 
+    const setCollapsed = (collapsed: boolean, persist = true) => {
+      root.classList.toggle("is-collapsed", collapsed);
+      header.setAttribute("aria-expanded", String(!collapsed));
+      if (persist) this.deps.setCollapsed?.(collapsed);
+    };
+    setCollapsed(this.deps.isCollapsed?.() ?? false, false);
+
     header.append(chevron, title);
     header.addEventListener("click", () => {
-      root.classList.toggle("is-collapsed");
+      setCollapsed(!root.classList.contains("is-collapsed"));
+    });
+    header.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      setCollapsed(!root.classList.contains("is-collapsed"));
     });
     root.appendChild(header);
 
@@ -248,10 +275,12 @@ class FrontmatterPanel {
         const mine = ++gen;
         const prefix = add.value.trim().replace(/^#/, "");
         const tags =
-          key === "tags" ? await this.fetch?.onFetchTags?.(prefix) : undefined;
+          key === "tags"
+            ? await this.deps.fetch?.onFetchTags?.(prefix)
+            : undefined;
         const links =
           key === "aliases"
-            ? await this.fetch?.onFetchLinks?.(add.value)
+            ? await this.deps.fetch?.onFetchLinks?.(add.value)
             : undefined;
         if (mine !== gen) return; // superseded by a newer keystroke
         const opts: string[] =
@@ -368,8 +397,8 @@ class FrontmatterPanel {
  *  widget lifecycle; this only produces the element. */
 export function mountFrontmatter(
   model: FrontmatterModel,
-  deps: { edit?: FrontmatterEditFn; fetch?: FrontmatterFetch },
+  deps: FrontmatterPanelDeps,
   ui: BlockUi<unknown>,
 ): HTMLElement {
-  return new FrontmatterPanel(model, deps.edit, deps.fetch, ui).element();
+  return new FrontmatterPanel(model, deps, ui).element();
 }

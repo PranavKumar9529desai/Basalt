@@ -1,12 +1,4 @@
-import {
-  IconFilePlus,
-  IconFileUnknown,
-  IconHeading,
-  IconLayoutList,
-  IconLink,
-  IconLinkPlus,
-  IconChevronRight,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { stemOf } from "@workspace/ui";
 import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -39,7 +31,7 @@ export function OutgoingSectionHeaderRow({ row, onToggle }: SectionRowProps) {
       onClick={onToggle}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
-      <IconChevronRight
+      <Icon name="chevron-right"
         size={11}
         className={cn(
           "shrink-0 transition-transform duration-100",
@@ -61,17 +53,17 @@ export function OutgoingSectionHeaderRow({ row, onToggle }: SectionRowProps) {
 function LinkGlyph({ entry }: { entry: OutgoingLinkEntry }) {
   const className = "shrink-0 text-[var(--sat-text-muted)]";
   if (entry.resolvedPath === null) {
-    return <IconFilePlus size={14} className={className} />;
+    return <Icon name="file-plus" size={14} className={className} />;
   }
   switch (entry.subpathKind) {
     case "heading":
-      return <IconHeading size={14} className={className} />;
+      return <Icon name="heading" size={14} className={className} />;
     case "block":
-      return <IconLayoutList size={14} className={className} />;
+      return <Icon name="layout-list" size={14} className={className} />;
     case "missing":
-      return <IconFileUnknown size={14} className={className} />;
+      return <Icon name="file-unknown" size={14} className={className} />;
     default:
-      return <IconLink size={14} className={className} />;
+      return <Icon name="link" size={14} className={className} />;
   }
 }
 
@@ -187,7 +179,7 @@ export function OutgoingMatchRowView({
                         className="border-[var(--sat-text-muted)] border-t-[var(--sat-accent-primary)]"
                       />
                     ) : (
-                      <IconLinkPlus size={12} />
+                      <Icon name="link-plus" size={12} />
                     )}
                     <span className="truncate">{stemOf(file)}</span>
                   </Button>

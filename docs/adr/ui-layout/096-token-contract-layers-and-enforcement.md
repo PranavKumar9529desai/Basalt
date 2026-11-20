@@ -64,10 +64,10 @@ source file consumes it **or** it is the alias target of another token".
 | --- | --- | --- |
 | derived tokens are aliases, not copies | `packages/theme/build.ts` | only the generator knows which values were refs |
 | contrast floors, surface depth, distinctness | `packages/theme/gates.ts`, run inside `build.ts` **before** any file is written | a palette that breaks a floor must not reach `globals.css` |
-| no undefined `var(--sat-*)` | `scripts/check-tokens.mjs` (in `bun run lint`) | needs the generated stylesheet plus a full source scan |
-| no literal colour in a derived layer | `scripts/check-tokens.mjs` | a property of the token JSON, invisible to a JS linter |
-| no dead token | `scripts/check-tokens.mjs` | requires the token graph |
-| references point at the same or an earlier layer | `scripts/check-tokens.mjs` | the layer of every token is derivable from the three files |
+| no undefined `var(--sat-*)` | `scripts/checks/check-tokens.mjs` (in `bun run lint`) | needs the generated stylesheet plus a full source scan |
+| no literal colour in a derived layer | `scripts/checks/check-tokens.mjs` | a property of the token JSON, invisible to a JS linter |
+| no dead token | `scripts/checks/check-tokens.mjs` | requires the token graph |
+| references point at the same or an earlier layer | `scripts/checks/check-tokens.mjs` | the layer of every token is derivable from the three files |
 | no ad-hoc font size | `oxlint-plugins/basalt-architecture.mjs` (`basalt/no-adhoc-font-size`) | a source-shape rule, no graph needed |
 | shadcn/Tailwind policy, layer imports | `oxlint-plugins/basalt-architecture.mjs` | source shape |
 

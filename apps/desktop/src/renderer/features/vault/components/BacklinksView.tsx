@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { IconSearch } from "@tabler/icons-react";
 import { useMemo, useRef, useState, type FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -200,7 +200,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
       {hasAnyMentions && (
         <div className="shrink-0 px-2 py-1.5">
           <div className="relative flex items-center">
-            <IconSearch
+            <Icon name="search"
               size={12}
               className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
             />

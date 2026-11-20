@@ -1,7 +1,7 @@
+import { Icon } from "@workspace/ui/components/icons";
 import type { Command } from "@workspace/commands";
 import { commandService } from "@workspace/commands";
 import { formatHotkey, useKeybindingService } from "@workspace/keybindings";
-import { IconAlertCircle, IconRotate, IconUnlink } from "@tabler/icons-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
 import { useEventListener } from "@workspace/utils";
@@ -144,7 +144,7 @@ export function HotkeysSection() {
                 : "text-[var(--sat-text-muted)]")
             }
           >
-            {notice.includes("conflicts") && <IconAlertCircle size={12} />}
+            {notice.includes("conflicts") && <Icon name="alert-circle" size={12} />}
             {notice}
           </span>
         )}
@@ -200,7 +200,7 @@ export function HotkeysSection() {
                       )}
                       {row.conflict && (
                         <span className="flex items-center gap-1 sat-type-micro text-[var(--sat-state-warning)]">
-                          <IconAlertCircle size={11} />
+                          <Icon name="alert-circle" size={11} />
                           {commandNameById.get(row.conflict) ?? row.conflict}
                         </span>
                       )}
@@ -233,7 +233,7 @@ export function HotkeysSection() {
                                     );
                                   }}
                                 >
-                                  <IconRotate size={12} />
+                                  <Icon name="rotate" size={12} />
                                 </Button>
                               }
                             />
@@ -255,7 +255,7 @@ export function HotkeysSection() {
                                     setNotice(`Unbound ${row.command.name}.`);
                                   }}
                                 >
-                                  <IconUnlink size={12} />
+                                  <Icon name="unlink" size={12} />
                                 </Button>
                               }
                             />

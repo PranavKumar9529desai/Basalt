@@ -1,6 +1,6 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { IconSearch, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { formatAbsoluteTimestamp, formatSize, label } from "@workspace/ui";
@@ -122,7 +122,7 @@ export function RecoveryColumn({
     <div className="flex min-w-0 flex-col border-r border-[var(--sat-layout-border)]">
       <div className="shrink-0 p-2">
         <div className="relative">
-          <IconSearch
+          <Icon name="search"
             size={14}
             aria-hidden
             className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[var(--sat-text-muted)]"
@@ -147,7 +147,7 @@ export function RecoveryColumn({
                 inputRef.current?.focus();
               }}
             >
-              <IconX size={12} />
+              <Icon name="x" size={12} />
             </Button>
           )}
         </div>

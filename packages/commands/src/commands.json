@@ -255,7 +255,7 @@
     "id": "tabs:goto-last",
     "name": "Go to Last Tab",
     "category": "Tabs",
-    "icon": "tab-9"
+    "icon": "chevron-last"
   },
   {
     "id": "tabs:navigate-back",
@@ -566,77 +566,92 @@
   {
     "id": "editor:h4",
     "name": "Heading 4",
-    "category": "Format"
+    "category": "Format",
+    "icon": "heading-4"
   },
   {
     "id": "editor:h5",
     "name": "Heading 5",
-    "category": "Format"
+    "category": "Format",
+    "icon": "heading-5"
   },
   {
     "id": "editor:h6",
     "name": "Heading 6",
-    "category": "Format"
+    "category": "Format",
+    "icon": "heading-6"
   },
   {
     "id": "editor:body",
     "name": "Body",
-    "category": "Format"
+    "category": "Format",
+    "icon": "typography"
   },
   {
     "id": "editor:bullet-list",
     "name": "Bullet list",
-    "category": "Format"
+    "category": "Format",
+    "icon": "list"
   },
   {
     "id": "editor:numbered-list",
     "name": "Numbered list",
-    "category": "Format"
+    "category": "Format",
+    "icon": "list-ordered"
   },
   {
     "id": "editor:task-list",
     "name": "Task list",
-    "category": "Format"
+    "category": "Format",
+    "icon": "list-todo"
   },
   {
     "id": "editor:quote",
     "name": "Quote",
-    "category": "Format"
+    "category": "Format",
+    "icon": "quote"
   },
   {
     "id": "editor:math",
     "name": "Math",
-    "category": "Format"
+    "category": "Format",
+    "icon": "math"
   },
   {
     "id": "editor:comment",
     "name": "Comment",
-    "category": "Format"
+    "category": "Format",
+    "icon": "note"
   },
   {
     "id": "editor:toggle-line-numbers",
     "name": "Toggle line numbers",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "hash"
   },
   {
     "id": "editor:insert-block-id",
     "name": "Insert block id",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "hash"
   },
   {
     "id": "editor:fold-all",
     "name": "Fold all",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "fold"
   },
   {
     "id": "editor:unfold-all",
     "name": "Unfold all",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "chevrons-up"
   },
   {
     "id": "editor:toggle-source-mode",
     "name": "Toggle source mode",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "code-2"
   },
   {
     "id": "editor:find",
@@ -683,87 +698,104 @@
   {
     "id": "editor:paste-plain",
     "name": "Paste as plain text",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "clipboard"
   },
   {
     "id": "editor:search-selection",
     "name": "Search for selection",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "file-search"
   },
   {
     "id": "editor:delete-line",
     "name": "Delete line",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "minus"
   },
   {
     "id": "editor:duplicate-line-up",
     "name": "Duplicate line up",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "row-insert-top"
   },
   {
     "id": "editor:duplicate-line-down",
     "name": "Duplicate line down",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "row-insert-bottom"
   },
   {
     "id": "editor:insert-line-below",
     "name": "Insert line below",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "corner-down-left"
   },
   {
     "id": "editor:select-parent-syntax",
     "name": "Expand selection",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "brackets"
   },
   {
     "id": "editor:select-next-occurrence",
     "name": "Select next occurrence",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "search"
   },
   {
     "id": "editor:select-all-occurrences",
     "name": "Select all occurrences",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "select-all"
   },
   {
     "id": "editor:toggle-comment",
     "name": "Toggle line comment",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "code"
   },
   {
     "id": "editor:insert-footnote",
     "name": "Footnote",
-    "category": "Insert"
+    "category": "Insert",
+    "icon": "note"
   },
   {
     "id": "editor:insert-table",
     "name": "Table",
-    "category": "Insert"
+    "category": "Insert",
+    "icon": "table"
   },
   {
     "id": "editor:insert-callout",
     "name": "Callout",
-    "category": "Insert"
+    "category": "Insert",
+    "icon": "info"
   },
   {
     "id": "editor:insert-horizontal-rule",
     "name": "Horizontal rule",
-    "category": "Insert"
+    "category": "Insert",
+    "icon": "minus"
   },
   {
     "id": "editor:insert-code-block",
     "name": "Code block",
-    "category": "Insert"
+    "category": "Insert",
+    "icon": "code-2"
   },
   {
     "id": "editor:insert-math-block",
     "name": "Math block",
-    "category": "Insert"
+    "category": "Insert",
+    "icon": "math"
   },
   {
     "id": "editor:insert-task",
     "name": "Insert task with date, priority and repeat",
-    "category": "Editor"
+    "category": "Editor",
+    "icon": "checkbox"
   },
   {
     "id": "export:note",

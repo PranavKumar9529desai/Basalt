@@ -104,6 +104,6 @@ useEffect(() => {
 const tags = useVaultTagsStore((s) => s.counts);
 ```
 
-A view never calls a derived read endpoint directly. `scripts/check-dataflow.mjs`
+A view never calls a derived read endpoint directly. `scripts/checks/check-dataflow.mjs`
 owns the manifest of endpoints and their readers; `basalt/no-direct-vault-reads`
 catches new direct calls in lint.

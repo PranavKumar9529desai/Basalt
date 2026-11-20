@@ -54,6 +54,7 @@ import type { PreviewBuild } from "./collector";
 import type { PreviewWindow } from "./collector";
 import { pointerHoldExtension, pointerHoldField } from "./pointer-hold";
 import { compositionExtension, compositionField } from "./composition";
+import { calloutFoldField } from "./callout-fold";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -417,6 +418,7 @@ export const livePreviewPlugin = [
   focusTracking,
   ...pointerHoldExtension,
   ...compositionExtension,
+  calloutFoldField,
   blockShellClassFacet.of(calloutShellClass),
   calloutRawField,
   calloutChromePlugin,

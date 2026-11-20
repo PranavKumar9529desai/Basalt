@@ -9,6 +9,7 @@ import {
 import type { MarkdownTabViewState } from "../../../tabs/types";
 
 export interface ValidatedMarkdownViewState {
+  version: 2;
   scroll: {
     top: number;
     anchorLine: number;
@@ -19,6 +20,7 @@ export interface ValidatedMarkdownViewState {
     head: number;
   };
   folds?: FoldInfo;
+  propertiesCollapsed: boolean;
   mode?: "edit" | "reading";
   sourceMode?: boolean;
 }
@@ -32,10 +34,13 @@ export class EditorViewStateAdapter {
     view: EditorView,
     mode: "edit" | "reading" = "edit",
     isSource = false,
+    propertiesCollapsed = false,
   ): MarkdownTabViewState {
     const state = view.state;
     const doc = state.doc;
-    const scrollTop = view.scrollDOM ? Math.max(0, view.scrollDOM.scrollTop) : 0;
+    const scrollTop = view.scrollDOM
+      ? Math.max(0, view.scrollDOM.scrollTop)
+      : 0;
 
     let anchorLine = 1;
     let anchorOffset = 0;
@@ -43,7 +48,9 @@ export class EditorViewStateAdapter {
     if (view.scrollDOM && doc.lines > 0) {
       try {
         const topBlock = view.lineBlockAtHeight(scrollTop);
-        const line = doc.lineAt(Math.max(0, Math.min(topBlock.from, doc.length)));
+        const line = doc.lineAt(
+          Math.max(0, Math.min(topBlock.from, doc.length)),
+        );
         anchorLine = line.number;
         anchorOffset = Math.max(0, scrollTop - topBlock.top);
       } catch {
@@ -56,6 +63,7 @@ export class EditorViewStateAdapter {
 
     return {
       type: "markdown",
+      version: 2,
       scroll: {
         top: scrollTop,
         anchorLine,
@@ -66,6 +74,7 @@ export class EditorViewStateAdapter {
         head: sel.head,
       },
       folds: captureFoldInfo(state),
+      propertiesCollapsed,
       mode,
       sourceMode: isSource,
     };
@@ -75,14 +84,13 @@ export class EditorViewStateAdapter {
    * Validates and boundary-clamps all coordinates against document length and line count.
    * Protects against RangeError crashes when files change externally while Basalt was closed.
    */
-  static sanitize(
-    doc: Text,
-    raw: unknown,
-  ): ValidatedMarkdownViewState {
+  static sanitize(doc: Text, raw: unknown): ValidatedMarkdownViewState {
     const docLen = doc.length;
     const numLines = Math.max(1, doc.lines);
 
-    const r = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<MarkdownTabViewState>;
+    const r = (
+      typeof raw === "object" && raw !== null ? raw : {}
+    ) as Partial<MarkdownTabViewState>;
     const rawScroll = r.scroll ?? { top: 0, anchorLine: 1, anchorOffset: 0 };
     // Live preview replaces the frontmatter block with the Properties panel,
     // so offset 0 is invisible there. Source mode shows the YAML and keeps its
@@ -90,20 +98,46 @@ export class EditorViewStateAdapter {
     const start = bodyStart(doc);
     const rawSel = r.selection ?? { anchor: start, head: start };
 
-    let anchor = Math.max(0, Math.min(typeof rawSel.anchor === "number" ? rawSel.anchor : start, docLen));
-    let head = Math.max(0, Math.min(typeof rawSel.head === "number" ? rawSel.head : anchor, docLen));
+    let anchor = Math.max(
+      0,
+      Math.min(
+        typeof rawSel.anchor === "number" ? rawSel.anchor : start,
+        docLen,
+      ),
+    );
+    let head = Math.max(
+      0,
+      Math.min(typeof rawSel.head === "number" ? rawSel.head : anchor, docLen),
+    );
     if (!r.sourceMode && start > 0 && (anchor < start || head < start)) {
       anchor = start;
       head = start;
     }
-    const top = Math.max(0, typeof rawScroll.top === "number" ? rawScroll.top : 0);
-    const anchorLine = Math.max(1, Math.min(typeof rawScroll.anchorLine === "number" ? rawScroll.anchorLine : 1, numLines));
-    const anchorOffset = Math.max(0, typeof rawScroll.anchorOffset === "number" ? rawScroll.anchorOffset : 0);
+    const top = Math.max(
+      0,
+      typeof rawScroll.top === "number" ? rawScroll.top : 0,
+    );
+    const anchorLine = Math.max(
+      1,
+      Math.min(
+        typeof rawScroll.anchorLine === "number" ? rawScroll.anchorLine : 1,
+        numLines,
+      ),
+    );
+    const anchorOffset = Math.max(
+      0,
+      typeof rawScroll.anchorOffset === "number" ? rawScroll.anchorOffset : 0,
+    );
 
     let folds: FoldInfo | undefined;
     if (r.folds && r.folds.lines === numLines && Array.isArray(r.folds.folds)) {
       const validFolds = r.folds.folds.filter(
-        (f) => typeof f.from === "number" && typeof f.to === "number" && f.from >= 1 && f.to <= numLines && f.from <= f.to,
+        (f) =>
+          typeof f.from === "number" &&
+          typeof f.to === "number" &&
+          f.from >= 1 &&
+          f.to <= numLines &&
+          f.from <= f.to,
       );
       if (validFolds.length > 0) {
         folds = { lines: numLines, folds: validFolds };
@@ -111,9 +145,11 @@ export class EditorViewStateAdapter {
     }
 
     return {
+      version: 2,
       scroll: { top, anchorLine, anchorOffset },
       selection: { anchor, head },
       folds,
+      propertiesCollapsed: r.propertiesCollapsed === true,
       mode: r.mode === "reading" ? "reading" : "edit",
       sourceMode: Boolean(r.sourceMode),
     };
@@ -134,7 +170,10 @@ export class EditorViewStateAdapter {
    * Restores scroll position using Dual-Anchor verification.
    * Attempts pixel-exact scrollTop first, and re-anchors to line if height shifts occurred.
    */
-  static restoreScroll(view: EditorView, scroll: ValidatedMarkdownViewState["scroll"]): void {
+  static restoreScroll(
+    view: EditorView,
+    scroll: ValidatedMarkdownViewState["scroll"],
+  ): void {
     if (!view.scrollDOM) return;
 
     // 1. Initial pixel restore
@@ -144,7 +183,10 @@ export class EditorViewStateAdapter {
     requestAnimationFrame(() => {
       if (!view.scrollDOM || view.state.doc.lines === 0) return;
 
-      const targetLineNum = Math.max(1, Math.min(scroll.anchorLine, view.state.doc.lines));
+      const targetLineNum = Math.max(
+        1,
+        Math.min(scroll.anchorLine, view.state.doc.lines),
+      );
       const targetLine = view.state.doc.line(targetLineNum);
 
       try {
@@ -155,7 +197,10 @@ export class EditorViewStateAdapter {
 
         // If drift exceeds 24px (e.g. font difference or image load above viewport), re-align to anchor
         if (drift > 24) {
-          view.scrollDOM.scrollTop = Math.max(0, block.top + scroll.anchorOffset);
+          view.scrollDOM.scrollTop = Math.max(
+            0,
+            block.top + scroll.anchorOffset,
+          );
         }
       } catch {
         // Fallback: keep pixel offset

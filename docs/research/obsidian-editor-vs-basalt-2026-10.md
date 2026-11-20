@@ -341,7 +341,7 @@ into rendered markdown and own its lifecycle (markdown-renderer dossier).
 
 **Basalt.** WIT `editor.register-extension(extension-spec)` (declarative CM6
 specs; block widgets are sanitized templates), `ui.register-leaf` (iframe),
-commands, events (`plugins/sdk/wit/plugin.wit:60-110`). No post-processor or
+commands, events (`apps/plugins/sdk/wit/plugin.wit:60-110`). No post-processor or
 render-child equivalent; plugins cannot contribute arbitrary rendered-markdown
 DOM.
 

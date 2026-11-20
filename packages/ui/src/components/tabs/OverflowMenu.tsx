@@ -1,4 +1,4 @@
-import { IconChevronDown, IconStack2 } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -50,7 +50,7 @@ export function OverflowMenu({
             aria-label="Show all tabs"
             className="flex h-full items-center gap-1 px-1.5 sat-type-compact font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
           >
-            <IconChevronDown size={14} stroke={2} />
+            <Icon name="chevron-down" size={14} stroke={2} />
             {tabs.length > visibleTabCount && (
               <span className="tabular-nums sat-type-label font-semibold text-[var(--sat-accent-primary)]">
                 {tabs.length - visibleTabCount}
@@ -91,7 +91,7 @@ export function OverflowMenu({
                 }}
                 className="w-full justify-start cursor-pointer sat-type-compact"
               >
-                <IconStack2 size={14} stroke={2} />
+                <Icon name="stack2" size={14} stroke={2} />
                 {isStacked ? "Unstack tabs" : "Stack tabs"}
               </Button>
             )}

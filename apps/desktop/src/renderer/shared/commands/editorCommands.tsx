@@ -38,14 +38,6 @@ import {
   TASK_INSERT_FLOW_ID,
   type ContextMenuState,
 } from "@workspace/editor";
-import {
-  IconClipboard,
-  IconCopy,
-  IconReplace,
-  IconScissors,
-  IconSearch,
-  IconSelectAll,
-} from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import {
@@ -167,7 +159,6 @@ const editorCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Search for selection",
     category: "Editor",
-    icon: <IconSearch size={16} />,
     callback: () => {
       const view = getActiveView();
       if (view) void commandService.execute("search:open", searchQueryAt(view));
@@ -185,7 +176,6 @@ const editorCommands: EditorCommandDef[] = [
     allowFindPanel: true,
     name: "Find…",
     category: "Editor",
-    icon: <IconSearch size={16} />,
     callback: () => {
       const view = getActiveView();
       if (view) openFind(view, "find");
@@ -196,7 +186,6 @@ const editorCommands: EditorCommandDef[] = [
     allowFindPanel: true,
     name: "Replace…",
     category: "Editor",
-    icon: <IconReplace size={16} />,
     callback: () => {
       const view = getActiveView();
       if (!view) return;
@@ -272,7 +261,6 @@ const editorCommands: EditorCommandDef[] = [
     id: "editor:cut",
     name: "Cut",
     category: "Editor",
-    icon: <IconScissors size={16} />,
     callback: () => {
       document.execCommand("cut");
     },
@@ -288,7 +276,6 @@ const editorCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Copy",
     category: "Editor",
-    icon: <IconCopy size={16} />,
     callback: () => {
       document.execCommand("copy");
     },
@@ -302,7 +289,6 @@ const editorCommands: EditorCommandDef[] = [
     id: "editor:paste",
     name: "Paste",
     category: "Editor",
-    icon: <IconClipboard size={16} />,
     callback: async () => {
       await routePaste(false);
     },
@@ -316,7 +302,6 @@ const editorCommands: EditorCommandDef[] = [
     id: "editor:paste-formatted",
     name: "Paste as formatted text",
     category: "Editor",
-    icon: <IconClipboard size={16} />,
     callback: async () => {
       await routePaste(true);
     },
@@ -325,7 +310,6 @@ const editorCommands: EditorCommandDef[] = [
     id: "editor:paste-plain",
     name: "Paste as plain text",
     category: "Editor",
-    icon: <IconClipboard size={16} />,
     callback: async () => {
       await pasteAsPlainText();
     },
@@ -340,7 +324,6 @@ const editorCommands: EditorCommandDef[] = [
     allowPreview: true,
     name: "Select all",
     category: "Editor",
-    icon: <IconSelectAll size={16} />,
     callback: () => {
       const view = getActiveView();
       if (view) selectAll(view);

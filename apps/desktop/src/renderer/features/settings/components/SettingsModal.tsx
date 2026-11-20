@@ -1,4 +1,4 @@
-import { IconX } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { commandService } from "@workspace/commands";
 import { useKeybindingService } from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -57,7 +57,7 @@ export function SettingsModal() {
           className="absolute right-3.5 top-3.5 z-10 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
           aria-label="Close settings"
         >
-          <IconX size={16} />
+          <Icon name="x" size={16} />
         </Button>
       </DialogContent>
     </Dialog>

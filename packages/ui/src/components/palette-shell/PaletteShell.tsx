@@ -1,9 +1,6 @@
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconCornerDownLeft,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
+import { InputClearButton } from "@workspace/ui/components/ui/input-clear-button";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
@@ -30,7 +27,7 @@ export function PaletteShell({
       <DialogContent
         data-palette=""
         className={cn(
-          "p-0 overflow-hidden bg-[var(--sat-surface-1)] top-[80px] translate-y-0 border border-[var(--sat-layout-border)] shadow-2xl backdrop-blur-md max-w-[80vw] max-h-[70vh]",
+          "p-0 gap-0 overflow-hidden bg-[var(--sat-surface-1)] top-[80px] translate-y-0 border border-[var(--sat-layout-border)] shadow-2xl backdrop-blur-md max-w-[80vw] max-h-[70vh]",
           maxWidth,
         )}
         showCloseButton={false}
@@ -54,10 +51,12 @@ export interface PaletteShellHeaderProps {
   leadingIcon?: React.ReactNode;
   /** Persistent right-aligned metadata (e.g. hit count), before the spinner. */
   trailing?: React.ReactNode;
-  /** Trailing element after the loading spinner (e.g. PaletteCloseButton). */
-  rightAccessory?: React.ReactNode;
-  /** Border below the field. Disable for a seamless results boundary. */
-  showBorder?: boolean;
+  /** Whether the field currently has text; controls clear vs close. */
+  hasValue?: boolean;
+  /** Clear the field. Rendered as the in-field × when text exists. */
+  onClear?: () => void;
+  /** Close the containing overlay. Rendered as the in-field × when empty. */
+  onClose?: () => void;
 }
 
 export function PaletteShellHeader({
@@ -70,16 +69,19 @@ export function PaletteShellHeader({
   inputProps,
   leadingIcon,
   trailing,
-  rightAccessory,
-  showBorder = true,
+  hasValue,
+  onClear,
+  onClose,
 }: PaletteShellHeaderProps) {
   const controlled =
     value !== undefined && onChange !== undefined ? { value, onChange } : {};
+  const hasText = hasValue ?? (value ? value.length > 0 : false);
+  const showClear = hasText ? onClear !== undefined : onClose !== undefined;
   return (
     <div
       className={cn(
-        "flex items-center w-full pr-4",
-        showBorder && "border-b border-[var(--sat-layout-border)]",
+        "relative flex items-center w-full",
+        showClear ? "pr-12" : "pr-4",
       )}
     >
       {leadingIcon && (
@@ -102,7 +104,17 @@ export function PaletteShellHeader({
       {isLoading && (
         <Spinner size="sm" className="border-muted-foreground border-t-primary" />
       )}
-      {rightAccessory}
+      {showClear && (
+        <InputClearButton
+          size="md"
+          label={hasText ? "Clear search" : "Close"}
+          className="right-4"
+          onClick={() => {
+            if (hasText) onClear?.();
+            else onClose?.();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -120,13 +132,13 @@ const DEFAULT_HINTS: PaletteShellFooterHint[] = [
   {
     icon: (
       <span className="flex items-center gap-0.5">
-        <IconArrowUp size={10} />
-        <IconArrowDown size={10} />
+        <Icon name="arrow-up" size={10} />
+        <Icon name="arrow-down" size={10} />
       </span>
     ),
     label: "to navigate",
   },
-  { icon: <IconCornerDownLeft size={10} />, label: "to open" },
+  { icon: <Icon name="corner-down-left" size={10} />, label: "to open" },
   {
     icon: <span className="px-1 py-0.5 rounded sat-type-micro uppercase">esc</span>,
     label: "to dismiss",
@@ -137,7 +149,7 @@ export function PaletteShellFooter({
   hints = DEFAULT_HINTS,
 }: PaletteShellFooterProps) {
   return (
-    <div className="flex justify-center items-center gap-6 px-4 py-2.5 w-full border-t border-[var(--sat-layout-border)]">
+    <div className="flex justify-center items-center gap-6 px-4 py-2.5 w-full">
       {hints.map((h, index) => (
         <div
           key={h.label || `hint-${index}`}

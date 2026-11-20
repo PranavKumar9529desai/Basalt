@@ -2,15 +2,8 @@
 // Pure React UI; calls into controller callbacks. Anchored at click
 // coordinates via the ContextMenuContent `anchor` trick the editor uses.
 
+import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
-import {
-  IconLayoutGrid,
-  IconNote,
-  IconTrash,
-  IconEdit,
-  IconBorderCornerRounded,
-  IconClipboard,
-} from "@tabler/icons-react";
 import {
   ContextMenu as MenuRoot,
   ContextMenuContent,
@@ -71,7 +64,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconLayoutGrid size={15} stroke={1.5} />
+              <Icon name="layout-grid" size={15} stroke={1.5} />
               Add text card
             </ContextMenuItem>
             <ContextMenuItem
@@ -80,7 +73,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconNote size={15} stroke={1.5} />
+              <Icon name="note" size={15} stroke={1.5} />
               Add note from vault
             </ContextMenuItem>
             <ContextMenuSeparator />
@@ -90,7 +83,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconClipboard size={15} stroke={1.5} />
+              <Icon name="clipboard" size={15} stroke={1.5} />
               Paste
             </ContextMenuItem>
           </>
@@ -104,7 +97,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconBorderCornerRounded size={15} stroke={1.5} />
+              <Icon name="border-corner-rounded" size={15} stroke={1.5} />
               Group
             </ContextMenuItem>
             <ContextMenuSeparator />
@@ -115,7 +108,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconTrash size={15} stroke={1.5} />
+              <Icon name="trash" size={15} stroke={1.5} />
               Delete
             </ContextMenuItem>
           </>
@@ -129,7 +122,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconEdit size={15} stroke={1.5} />
+              <Icon name="edit" size={15} stroke={1.5} />
               Add label
             </ContextMenuItem>
             <ContextMenuSeparator />
@@ -140,7 +133,7 @@ export function CanvasContextMenu({
                 onClose();
               }}
             >
-              <IconTrash size={15} stroke={1.5} />
+              <Icon name="trash" size={15} stroke={1.5} />
               Delete edge
             </ContextMenuItem>
           </>

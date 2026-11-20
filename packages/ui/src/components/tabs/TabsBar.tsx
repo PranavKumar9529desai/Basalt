@@ -1,4 +1,4 @@
-import { IconPlus } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { memo, useCallback, useRef } from "react";
@@ -287,7 +287,7 @@ export function TabsBar({
                 onClick={onCreateTab}
                 className="basalt-no-drag-region ml-2 mr-1 h-7 w-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
               >
-                <IconPlus size={16} stroke={2} />
+                <Icon name="plus" size={16} stroke={2} />
               </Button>
             }
           />

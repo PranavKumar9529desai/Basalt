@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { cn } from "@workspace/ui/lib/utils";
 import * as React from "react";
 
@@ -131,7 +131,7 @@ function DropdownMenuCheckboxItem({
     >
       <span className="pointer-events-none absolute right-2 flex items-center">
         <MenuPrimitive.CheckboxItemIndicator>
-          <IconCheck />
+          <Icon name="check" />
         </MenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}
@@ -164,7 +164,7 @@ function DropdownMenuRadioItem({
     >
       <span className="pointer-events-none absolute right-2 flex items-center">
         <MenuPrimitive.RadioItemIndicator>
-          <IconCheck />
+          <Icon name="check" />
         </MenuPrimitive.RadioItemIndicator>
       </span>
       {children}
@@ -208,7 +208,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <IconChevronRight className="ml-auto" />
+      <Icon name="chevron-right" className="ml-auto" />
     </MenuPrimitive.SubmenuTrigger>
   );
 }

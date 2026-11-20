@@ -81,15 +81,24 @@ export type { NoteOutline } from "./preview/outline";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
 export { bodyStart } from "./frontmatter/body-start";
 export type { FoldInfo } from "./preview/fold-state";
-export { foldAllTargets } from "./preview/folds";
-
+export {
+  foldAllTargets,
+  foldSettingsFacet,
+  toggleFoldTargets,
+} from "./preview/folds";
+export {
+  foldSettingsCompartment,
+  foldSettingsConfig,
+  foldSettingsExtensions,
+  unfoldDisabledFolds,
+} from "./preview/folds";
+export type { FoldSettings } from "./preview/folds";
 
 export { findActiveMarkdownEditor, activeNoteTitle } from "./lib/active-editor";
 
 export { attachScrollHeader } from "./scroll-header";
 
 export { sanitizeHtml } from "./preview/html-sanitize";
-
 
 export { handleTagsInLine } from "./preview/inline-marks";
 

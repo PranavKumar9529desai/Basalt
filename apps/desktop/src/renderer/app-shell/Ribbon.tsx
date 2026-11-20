@@ -1,21 +1,6 @@
-import {
-  IconCalendarEvent,
-  IconLayoutKanban,
-  IconPencil,
-  IconPlug,
-  IconSearch,
-  IconSettings,
-  IconTemplate,
-} from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
-import {
-  BacklinksViewIcon,
-  CalendarViewIcon,
-  CanvasViewIcon,
-  GraphViewIcon,
-  TagsViewIcon,
-} from "@workspace/ui/components/icons";
+import { Icon, BacklinksViewIcon, CalendarViewIcon, CanvasViewIcon, GraphViewIcon, TagsViewIcon } from "@workspace/ui/components/icons";
 import { Ribbon as RibbonUI } from "@workspace/ui/components/ribbon";
 import { usePluginsStore } from "../features/plugins";
 import { useSearchStore } from "../features/search";
@@ -81,7 +66,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "search",
-      icon: <IconSearch size={16} stroke={2} />,
+      icon: <Icon name="search" size={16} stroke={2} />,
       label: "Search",
       onClick: openSearch,
     },
@@ -99,13 +84,13 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "templates",
-      icon: <IconTemplate size={16} stroke={2} />,
+      icon: <Icon name="template" size={16} stroke={2} />,
       label: "Insert template",
       onClick: () => commandService.execute("templates:insert"),
     },
     {
       id: "dailies",
-      icon: <IconCalendarEvent size={16} stroke={2} />,
+      icon: <Icon name="calendar-event" size={16} stroke={2} />,
       label: "Open today's daily note",
       onClick: () => commandService.execute("dailies:open-today"),
     },
@@ -117,13 +102,13 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "drawing",
-      icon: <IconPencil size={16} stroke={2} />,
+      icon: <Icon name="pencil" size={16} stroke={2} />,
       label: "New drawing",
       onClick: () => commandService.execute("app:new-drawing"),
     },
     {
       id: "board",
-      icon: <IconLayoutKanban size={16} stroke={2} />,
+      icon: <Icon name="layout-kanban" size={16} stroke={2} />,
       label: "New board",
       onClick: () => commandService.execute("kanban:create-board"),
     },
@@ -132,7 +117,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
   const pluginRibbonItems = usePluginsStore((s) => s.ribbonItems);
   const pluginItems = pluginRibbonItems.map((item) => ({
     id: `plugin-${item.pluginId}-${item.commandId}`,
-    icon: <IconPlug size={16} stroke={2} />,
+    icon: <Icon name="plug" size={16} stroke={2} />,
     label: item.tooltip || item.commandId,
     onClick: () => {
       commandService.execute(item.commandId);
@@ -166,7 +151,7 @@ export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
     },
     {
       id: "settings",
-      icon: <IconSettings size={16} stroke={2} />,
+      icon: <Icon name="settings" size={16} stroke={2} />,
       label: "Settings",
       onClick: openSettings,
     },

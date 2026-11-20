@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import type { FC } from "react";
-import { IconGripVertical, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Slider } from "@workspace/ui/components/ui/slider";
@@ -123,7 +123,7 @@ function ColorGroupRow({
         className="cursor-grab text-[var(--sat-text-muted)] active:cursor-grabbing"
         aria-label="Drag to reorder"
       >
-        <IconGripVertical className="size-3" />
+        <Icon name="grip-vertical" className="size-3" />
       </span>
       <input
         type="color"
@@ -144,7 +144,7 @@ function ColorGroupRow({
         onClick={onRemove}
         aria-label="Remove group"
       >
-        <IconTrash className="size-3" />
+        <Icon name="trash" className="size-3" />
       </Button>
     </div>
   );
@@ -292,7 +292,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
               }
               className="mt-1 w-full sat-type-compact"
             >
-              <IconPlus className="mr-1 size-3" />
+              <Icon name="plus" className="mr-1 size-3" />
               Add color group
             </Button>
           </AccordionPanel>

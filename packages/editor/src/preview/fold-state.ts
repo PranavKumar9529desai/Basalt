@@ -2,11 +2,12 @@
  * Fold-state serialization for per-tab persistence.
  *
  * Obsidian saves folded ranges per file as line numbers plus a document line
- * count, and discards them when the line count no longer matches. We do the
- * same in memory: folds belong to the open tab, not to the markdown file.
+ * count, and discards them when the line count no longer matches. Basalt
+ * stores the same record in the per-file view-state memento.
  */
 import type { EditorState, StateEffect } from "@codemirror/state";
-import { foldEffect, foldable, foldedRanges } from "@codemirror/language";
+import { foldEffect, foldedRanges } from "@codemirror/language";
+import { foldRangeForLine } from "./folds";
 
 export interface FoldInfo {
   /** Total document lines when captured — the validity check on restore. */
@@ -30,7 +31,7 @@ export function captureFoldInfo(state: EditorState): FoldInfo {
  *  the document changed shape since capture (Obsidian's rule).
  *
  *  Saved line numbers are not trusted: each fold is re-validated through the
- *  provider-aware `foldable`, so a range whose start line stopped being
+ *  provider-aware fold authority, so a range whose start line stopped being
  *  foldable (a heading that lost its `#`, a collapsed callout that became
  *  plain text) is dropped instead of restoring a phantom fold. A still-valid
  *  fold keeps the current provider's `from`/`to` and is extended to the saved
@@ -44,7 +45,7 @@ export function foldEffectsFor(
   for (const fold of info.folds) {
     if (fold.from < 1 || fold.to > info.lines) continue;
     const line = state.doc.line(fold.from);
-    const current = foldable(state, line.from, line.to);
+    const current = foldRangeForLine(state, line.from, line.to);
     if (!current) continue;
     const end = state.doc.line(fold.to).to;
     effects.push(

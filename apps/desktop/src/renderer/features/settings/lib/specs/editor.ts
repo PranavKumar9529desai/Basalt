@@ -45,6 +45,13 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     keywords: ["fold", "collapse", "heading"],
   },
   {
+    key: "foldIndent",
+    name: "Fold indent",
+    description: "Allow collapsing indented blocks and lists.",
+    type: "toggle",
+    keywords: ["fold", "collapse", "indent", "list"],
+  },
+  {
     key: "autoPairBrackets",
     name: "Auto-pair brackets and quotes",
     description: "Automatically close brackets and markdown formatting pairs.",

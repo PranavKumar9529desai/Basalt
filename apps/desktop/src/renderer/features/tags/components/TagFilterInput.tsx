@@ -1,4 +1,4 @@
-import { IconSearch, IconX } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 
@@ -15,7 +15,7 @@ interface TagFilterInputProps {
 export function TagFilterInput({ value, onChange, onClear }: TagFilterInputProps) {
   return (
     <div className="relative flex items-center">
-      <IconSearch
+      <Icon name="search"
         size={12}
         className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
       />
@@ -36,7 +36,7 @@ export function TagFilterInput({ value, onChange, onClear }: TagFilterInputProps
           aria-label="Clear filter"
           className="absolute right-1 size-5 rounded-full text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
         >
-          <IconX size={11} />
+          <Icon name="x" size={11} />
         </Button>
       )}
     </div>

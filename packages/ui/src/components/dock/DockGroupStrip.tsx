@@ -6,6 +6,7 @@
  * dropdown. The active view's header actions are passed through the
  * `actions` slot. Colors are `--sat-*` tokens; layout is Tailwind only.
  */
+import { Icon } from "@workspace/ui/components/icons";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -15,7 +16,6 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "../ui/context-menu";
-import { IconDotsVertical, IconPin } from "@tabler/icons-react";
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
@@ -104,7 +104,7 @@ const DockTabButton = memo(function DockTabButton({
     >
       {item.icon}
       {item.pinned ? (
-        <IconPin
+        <Icon name="pin"
           size={9}
           stroke={2.5}
           aria-hidden="true"
@@ -292,11 +292,11 @@ export const DockGroupStrip = memo(function DockGroupStrip({
                     />
                   }
                 >
-                  <IconDotsVertical size={14} stroke={2} />
+                  <Icon name="dots-vertical" size={14} stroke={2} />
                 </DropdownMenuTrigger>
               }
             >
-              <IconDotsVertical size={14} stroke={2} />
+              <Icon name="dots-vertical" size={14} stroke={2} />
             </TooltipTrigger>
             <TooltipContent side="bottom">
               <span className="sat-type-compact">More dock tabs</span>

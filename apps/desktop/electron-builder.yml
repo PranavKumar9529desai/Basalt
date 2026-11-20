@@ -42,7 +42,7 @@ linux:
   maintainer: Basalt
   # Generated hicolor set (16…1024), one PNG per size so the shell never
   # rescales a single master. Regenerate with:
-  #   python3 scripts/generate-brand-assets.py --icons
+  #   python3 scripts/platform/generate-brand-assets.py --icons
   icon: build/icons
 win:
   # Mark-only multi-size .ico (16…256, including the 125/150/250/300% target

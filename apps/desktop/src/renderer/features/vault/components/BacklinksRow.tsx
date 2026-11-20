@@ -1,4 +1,4 @@
-import { IconChevronRight, IconLinkPlus } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { stemOf } from "@workspace/ui";
 import { cn } from "@workspace/ui/lib/utils";
 import { FileIcon } from "@workspace/ui/components/file-tree";
@@ -32,7 +32,7 @@ export function BacklinkSectionRow({ row, onToggle }: SectionRowProps) {
       onClick={onToggle}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
-      <IconChevronRight
+      <Icon name="chevron-right"
         size={11}
         className={cn(
           "shrink-0 transition-transform duration-100",
@@ -186,7 +186,7 @@ export function BacklinkUnlinkedRow({
                   className="border-[var(--sat-text-muted)] border-t-[var(--sat-accent-primary)]"
                 />
               ) : (
-                <IconLinkPlus size={13} />
+                <Icon name="link-plus" size={13} />
               )}
             </Button>
           }

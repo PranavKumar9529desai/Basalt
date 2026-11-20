@@ -1,11 +1,4 @@
-import {
-  IconArrowsSort,
-  IconFilePlus,
-  IconFocus2,
-  IconFold,
-  IconFoldDown,
-  IconFolderPlus,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
@@ -67,14 +60,14 @@ export function FileExplorerToolbar() {
       <ToolbarIconButton
         className="h-6 w-7"
         label="New note"
-        icon={<IconFilePlus size={16} stroke={2} />}
+        icon={<Icon name="file-plus" size={16} stroke={2} />}
         onClick={controller.createNoteInstant}
       />
 
       <ToolbarIconButton
         className="h-6 w-7"
         label="New folder"
-        icon={<IconFolderPlus size={16} stroke={2} />}
+        icon={<Icon name="folder-plus" size={16} stroke={2} />}
         onClick={controller.startFolderInline}
       />
 
@@ -93,7 +86,7 @@ export function FileExplorerToolbar() {
                   />
                 }
               >
-                <IconArrowsSort size={16} stroke={2} />
+                <Icon name="arrows-sort" size={16} stroke={2} />
               </DropdownMenuTrigger>
             }
           />
@@ -124,7 +117,7 @@ export function FileExplorerToolbar() {
             ? "Auto-reveal active file (on)"
             : "Auto-reveal active file"
         }
-        icon={<IconFocus2 size={16} stroke={2} />}
+        icon={<Icon name="focus2" size={16} stroke={2} />}
         onClick={() => {
           revealActiveFile();
           setSetting("autoRevealActiveFile", !autoReveal);
@@ -137,9 +130,9 @@ export function FileExplorerToolbar() {
         label={isAnyFolderOpen ? "Collapse all" : "Expand all"}
         icon={
           isAnyFolderOpen ? (
-            <IconFold size={16} stroke={2} />
+            <Icon name="fold" size={16} stroke={2} />
           ) : (
-            <IconFoldDown size={16} stroke={2} />
+            <Icon name="fold-down" size={16} stroke={2} />
           )
         }
         onClick={isAnyFolderOpen ? collapseAll : expandAll}

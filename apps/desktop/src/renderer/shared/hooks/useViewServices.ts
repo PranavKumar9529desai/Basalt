@@ -238,6 +238,12 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       setTabViewState: (tabId: string, state: unknown) => {
         useTabsStore.getState().setTabViewState(tabId, state as LeafViewState);
       },
+      persistFileViewState: (path: string, state: unknown) => {
+        if (!path || path.startsWith("view://")) return;
+        void invoke("save_file_memento", { path, memento: state }).catch(
+          () => {},
+        );
+      },
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);
       },
@@ -252,6 +258,8 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         autoPairBrackets: getSetting("autoPairBrackets"),
         showLineNumbers: getSetting("showLineNumbers"),
         readableLineLength: getSetting("readableLineLength"),
+        foldHeading: getSetting("foldHeading"),
+        foldIndent: getSetting("foldIndent"),
         showFloatingToolbar: getSetting("showFloatingToolbar") ?? false,
       }),
       onEditorSettingsChanged: (cb) =>
@@ -261,6 +269,8 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
             autoPairBrackets: state.values.autoPairBrackets as boolean,
             showLineNumbers: state.values.showLineNumbers as boolean,
             readableLineLength: state.values.readableLineLength as boolean,
+            foldHeading: Boolean(state.values.foldHeading),
+            foldIndent: Boolean(state.values.foldIndent),
             showFloatingToolbar: Boolean(state.values.showFloatingToolbar),
           });
         }),

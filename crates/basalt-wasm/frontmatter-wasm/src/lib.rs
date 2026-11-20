@@ -5,7 +5,7 @@
 //! Exposes a C-ABI surface consumed by `frontmatter-wasm.ts` via
 //! vite-plugin-wasm `?init` (same path as `crates/graph-wasm`). Build with
 //! `cargo build --target wasm32-unknown-unknown --release` from this crate's
-//! directory (see scripts/build-frontmatter-wasm.sh).
+//! directory (see scripts/build/build-frontmatter-wasm.sh).
 //!
 //! This is the **synchronous keystroke-path** parser: the editor calls
 //! `fm_parse` synchronously inside the decoration state field, so the per-view

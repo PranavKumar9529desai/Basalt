@@ -58,7 +58,7 @@ worker stops ticking below ~0.03), `graph_reheat()` restarts the layout, and
 cargo build --target wasm32-unknown-unknown --release   # from inside a member crate
 ```
 
-`scripts/build-frontmatter-wasm.sh` and `scripts/build-graph-wasm.sh` drive the
+`scripts/build/build-frontmatter-wasm.sh` and `scripts/build/build-graph-wasm.sh` drive the
 two builds; the graph artifact is copied to
 `apps/desktop/src/renderer/features/graph/components/graph_sim.wasm` to match the
 `?init` import in `graph/lib/graphWorker.ts`. No benches live here — these are thin shims

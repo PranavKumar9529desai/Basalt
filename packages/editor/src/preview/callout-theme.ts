@@ -4,6 +4,28 @@ import {
   CALLOUT_RING_CLASS,
   CALLOUT_SOURCE_CLASS,
 } from "./callout-chrome";
+import { CALLOUTS } from "./callout-data";
+
+/**
+ * One class pair per documented type, derived from `CALLOUTS`: the row paints
+ * the card it belongs to (`--callout-*`) and a nested callout paints its outer
+ * card on the inset pseudo (`--callout-under-*`). A new type is one table row;
+ * no selector is written by hand.
+ */
+function calloutTypeRules(): Record<string, Record<string, string>> {
+  const rules: Record<string, Record<string, string>> = {};
+  for (const [type, def] of Object.entries(CALLOUTS)) {
+    rules[`.cm-callout-${type}`] = {
+      "--callout-color": def.color,
+      "--callout-bg": def.background,
+    };
+    rules[`.cm-callout-under-${type}`] = {
+      "--callout-under-color": def.color,
+      "--callout-under-bg": def.background,
+    };
+  }
+  return rules;
+}
 
 /**
  * Callout presentation: every callout line carries the same card classes, so
@@ -13,13 +35,13 @@ import {
  */
 export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-line.cm-callout": {
-    paddingLeft: "16px",
-    paddingRight: "16px",
+    // Obsidian's `.callout`: no border by default, 12px/12px/12px/24px padding,
+    // and the card inset per line until a widget shell takes over.
+    paddingLeft: "24px",
+    paddingRight: "12px",
     // A row inside a child callout shows the parent's card; the child's own
     // colours live on its inset pseudo element.
-    borderLeft:
-      "4px solid var(--callout-under-color, var(--callout-color, var(--sat-state-info)))",
-    backgroundColor: "var(--callout-under-bg, var(--callout-bg, transparent))",
+    backgroundColor: "var(--callout-under-bg, var(--callout-bg, var(--sat-callout-note-bg)))",
   },
   // Fenced code keeps its own card inside a callout — nested, inset by the
   // container's 16px so it never touches the callout border (Obsidian's
@@ -29,19 +51,19 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-line.cm-callout.cm-live-code": {
     position: "relative",
     zIndex: "0",
-    // 16px container inset + the shared code-card padding on each side.
+    // 24px container inset + the shared code-card padding on each side.
     paddingLeft:
-      "calc(16px + var(--sat-editor-code-padding-inline, 16px))",
+      "calc(24px + var(--sat-editor-code-padding-inline, 16px))",
     paddingRight:
-      "calc(16px + var(--sat-editor-code-padding-inline, 16px))",
+      "calc(12px + var(--sat-editor-code-padding-inline, 16px))",
   },
   ".cm-line.cm-callout.cm-live-code::before": {
     content: '""',
     position: "absolute",
     top: "0",
     bottom: "0",
-    left: "16px",
-    right: "16px",
+    left: "24px",
+    right: "12px",
     zIndex: "-1",
     backgroundColor:
       "var(--code-background, var(--sat-editor-code-bg, var(--sat-surface-2)))",
@@ -52,7 +74,7 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     paddingTop: "8px",
   },
   ".cm-line.cm-callout.cm-live-code-begin::before": {
-    top: "6px",
+    top: "0",
     borderTopLeftRadius:
       "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
     borderTopRightRadius:
@@ -62,7 +84,7 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     paddingBottom: "8px",
   },
   ".cm-line.cm-callout.cm-live-code-end::before": {
-    bottom: "6px",
+    bottom: "0",
     borderBottomLeftRadius:
       "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))",
     borderBottomRightRadius:
@@ -86,11 +108,9 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     boxSizing: "border-box",
   },
   ".cm-block-shell.cm-callout-shell": {
-    borderLeft:
-      "4px solid var(--callout-under-color, var(--callout-color, var(--sat-state-info)))",
-    backgroundColor: "var(--callout-under-bg, var(--callout-bg, transparent))",
-    paddingLeft: "16px",
-    paddingRight: "16px",
+    backgroundColor: "var(--callout-under-bg, var(--callout-bg, var(--sat-callout-note-bg)))",
+    paddingLeft: "24px",
+    paddingRight: "12px",
   },
   // Inside a container the hover ring is the container's: suppress the nested
   // widget's standalone hover box. The element chain is the higher-specificity
@@ -110,17 +130,40 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     borderRadius: "0",
     padding: "0.75rem 0",
   },
+  // Obsidian's display math is plain centered flow; the 1.25rem card padding
+  // it carries standalone (a hover target of its own) becomes a visible gap
+  // between callout paragraphs once the callout owns the hover chrome.
+  ".cm-block-shell.cm-callout-shell .cm-math-block": {
+    padding: "0",
+  },
+  // A block widget is inserted at the end of its source line, and that line
+  // stays in the DOM as hidden source plus cursor buffers — a full empty row
+  // above the shell (measured 26px inside a nested card). Hidden while it
+  // carries no raw text: a caret on the line reveals the source, the shell
+  // disappears, and this rule stops matching.
+  ".cm-line.cm-callout:has(> span[contenteditable=\"false\"]):has(+ .cm-block-shell.cm-callout-shell)":
+    {
+      height: "0",
+      lineHeight: "0",
+      paddingTop: "0",
+      paddingBottom: "0",
+      overflow: "hidden",
+    },
+  ".cm-line.cm-callout:has(> span[contenteditable=\"false\"]):has(+ .cm-block-shell.cm-callout-shell) > .cm-widgetBuffer":
+    {
+      display: "none",
+    },
   // A widget that closes the callout carries the card's bottom edge: the
   // kernel shell replaces the lines, so `cm-callout-last` never lands on them.
   ".cm-block-shell.cm-callout-shell-last": {
-    paddingBottom: "6px",
-    borderBottomLeftRadius: "var(--sat-radius-md, 6px)",
-    borderBottomRightRadius: "var(--sat-radius-md, 6px)",
+    paddingBottom: "12px",
+    borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
   },
   [`.${CALLOUT_RING_CLASS}`]: {
     position: "absolute",
     border: "1px solid var(--sat-layout-border)",
-    borderRadius: "var(--sat-radius-md, 6px)",
+    borderRadius: "var(--sat-radius-sm, 4px)",
     pointerEvents: "none",
     zIndex: "20",
   },
@@ -141,8 +184,8 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-line.cm-callout-nested-card, .cm-block-shell.cm-callout-nested-card": {
     position: "relative",
     zIndex: "0",
-    paddingLeft: "36px",
-    paddingRight: "36px",
+    paddingLeft: "40px",
+    paddingRight: "28px",
   },
   ".cm-callout-nested-card::before": {
     content: '""',
@@ -152,63 +195,39 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
     left: "16px",
     right: "16px",
     zIndex: "-1",
-    backgroundColor: "var(--callout-bg, transparent)",
-    borderLeft: "3px solid var(--callout-color, var(--sat-state-info))",
+    backgroundColor: "var(--callout-bg, var(--sat-callout-note-bg))",
   },
   ".cm-callout-nested-card.cm-callout-nested-first": {
     paddingTop: "6px",
   },
   ".cm-callout-nested-card.cm-callout-nested-first::before": {
-    top: "6px",
-    borderTopLeftRadius: "var(--sat-radius-md, 6px)",
-    borderTopRightRadius: "var(--sat-radius-md, 6px)",
+    top: "0",
+    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
   },
   ".cm-callout-nested-card.cm-callout-nested-last": {
     paddingBottom: "6px",
   },
   ".cm-callout-nested-card.cm-callout-nested-last::before": {
-    bottom: "6px",
-    borderBottomLeftRadius: "var(--sat-radius-md, 6px)",
-    borderBottomRightRadius: "var(--sat-radius-md, 6px)",
+    bottom: "0",
+    borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
   },
   ".cm-callout-nested-card.cm-callout-nested-first.cm-callout-nested-last::before": {
-    borderRadius: "var(--sat-radius-md, 6px)",
+    borderRadius: "var(--sat-radius-sm, 4px)",
   },
   ".cm-line.cm-callout-raw": {
     backgroundColor: "transparent",
   },
   ".cm-line.cm-callout-first": {
-    paddingTop: "6px",
-    borderTopLeftRadius: "var(--sat-radius-md, 6px)",
-    borderTopRightRadius: "var(--sat-radius-md, 6px)",
+    paddingTop: "12px",
+    borderTopLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderTopRightRadius: "var(--sat-radius-sm, 4px)",
   },
   ".cm-line.cm-callout-last": {
-    paddingBottom: "6px",
-    borderBottomLeftRadius: "var(--sat-radius-md, 6px)",
-    borderBottomRightRadius: "var(--sat-radius-md, 6px)",
-  },
-  // Caps belong to the container's rendered edge. A line followed by a widget
-  // shell or a nested callout is not the card's end: rounding it there draws a
-  // false edge across the card (the "divided into parts" look).
-  // Rows are measured at fractional heights, so per-row backgrounds can leave
-  // a hairline of page between two rows. Bleed 1px of the card colour into the
-  // next row of the same card: the neighbour paints the same colour, so the
-  // overlap is invisible and the seam cannot appear at any zoom.
-  ".cm-line.cm-callout:has(+ .cm-line.cm-callout)": {
-    boxShadow:
-      "0 1px 0 0 var(--callout-under-bg, var(--callout-bg, transparent))",
-  },
-  ".cm-line.cm-callout:has(+ .cm-block-shell.cm-callout-shell)": {
-    boxShadow:
-      "0 1px 0 0 var(--callout-under-bg, var(--callout-bg, transparent))",
-  },
-  ".cm-block-shell.cm-callout-shell:has(+ .cm-line.cm-callout)": {
-    boxShadow:
-      "0 1px 0 0 var(--callout-under-bg, var(--callout-bg, transparent))",
-  },
-  ".cm-block-shell.cm-callout-shell:has(+ .cm-block-shell.cm-callout-shell)": {
-    boxShadow:
-      "0 1px 0 0 var(--callout-under-bg, var(--callout-bg, transparent))",
+    paddingBottom: "12px",
+    borderBottomLeftRadius: "var(--sat-radius-sm, 4px)",
+    borderBottomRightRadius: "var(--sat-radius-sm, 4px)",
   },
   ".cm-line.cm-callout-last:has(+ .cm-line.cm-callout)": {
     paddingBottom: "0",
@@ -221,187 +240,48 @@ export const CALLOUTS_THEME = EditorView.baseTheme({
   ".cm-callout-header": {
     display: "flex",
     alignItems: "center",
-    gap: "8px",
+    gap: "4px",
     fontWeight: "600",
     fontSize: "0.9em",
-    color: "var(--callout-color, var(--sat-text-primary))",
+    color: "var(--callout-color, var(--sat-callout-note-border))",
     userSelect: "none",
     cursor: "text",
+  },
+  // The header is an inline replacement of the whole line, so CodeMirror
+  // pads it with cursor buffers on both sides — each one a full line box
+  // (measured: 2 × line-height above and below the 23px title). The header
+  // dispatches its own caret, and the caret on the line reveals the raw
+  // source, so the buffers carry nothing here but 51px of air.
+  ".cm-line.cm-callout:has(> .cm-callout-header) > .cm-widgetBuffer": {
+    display: "none",
   },
   ".cm-callout-icon": {
     display: "inline-flex",
     alignItems: "center",
-    color: "var(--callout-icon, var(--callout-color, var(--sat-text-primary)))",
+    color: "var(--callout-color, var(--sat-callout-note-border))",
   },
   ".cm-callout-header svg": {
     flexShrink: "0",
   },
+  // Obsidian's `.callout-fold`: a 16px chevron immediately after the title
+  // (no `margin-inline-start: auto`), rotated -90deg while collapsed. Only
+  // authored `[!type]+`/`-` callouts render it.
   ".cm-callout-fold": {
     display: "inline-flex",
     alignItems: "center",
-    marginLeft: "auto",
-    opacity: "0.7",
     cursor: "pointer",
-    fontSize: "0.85em",
-    transition: "opacity 120ms ease",
+    transition: "transform 120ms ease-out",
+  },
+  ".cm-callout-fold.is-collapsed": {
+    transform: "rotate(-90deg)",
   },
   ".cm-callout-fold:hover": {
-    opacity: "1",
+    opacity: "0.7",
   },
   ".cm-callout-folded": {
     color: "var(--sat-text-muted)",
     fontStyle: "italic",
     paddingLeft: "16px",
   },
-  ".cm-callout-note": {
-    "--callout-color": "var(--sat-callout-note-border, var(--sat-state-info))",
-    "--callout-icon": "var(--sat-callout-note-icon, var(--sat-callout-note-border))",
-    "--callout-bg":
-      "var(--sat-callout-note-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-abstract": {
-    "--callout-color":
-      "var(--sat-callout-abstract-border, var(--sat-state-info))",
-    "--callout-icon": "var(--sat-callout-abstract-icon, var(--sat-callout-abstract-border))",
-    "--callout-bg":
-      "var(--sat-callout-abstract-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-info": {
-    "--callout-color": "var(--sat-callout-info-border, var(--sat-state-info))",
-    "--callout-icon": "var(--sat-callout-info-icon, var(--sat-callout-info-border))",
-    "--callout-bg":
-      "var(--sat-callout-info-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-todo": {
-    "--callout-color": "var(--sat-callout-todo-border, var(--sat-state-info))",
-    "--callout-icon": "var(--sat-callout-todo-icon, var(--sat-callout-todo-border))",
-    "--callout-bg":
-      "var(--sat-callout-todo-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-tip": {
-    "--callout-color": "var(--sat-callout-tip-border, var(--sat-state-info))",
-    "--callout-icon": "var(--sat-callout-tip-icon, var(--sat-callout-tip-border))",
-    "--callout-bg":
-      "var(--sat-callout-tip-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-success": {
-    "--callout-color":
-      "var(--sat-callout-success-border, var(--sat-state-success))",
-    "--callout-icon": "var(--sat-callout-success-icon, var(--sat-callout-success-border))",
-    "--callout-bg":
-      "var(--sat-callout-success-bg, color-mix(in srgb, var(--sat-state-success) 10%, transparent))",
-  },
-  ".cm-callout-question": {
-    "--callout-color":
-      "var(--sat-callout-question-border, var(--sat-state-warning))",
-    "--callout-icon": "var(--sat-callout-question-icon, var(--sat-callout-question-border))",
-    "--callout-bg":
-      "var(--sat-callout-question-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
-  },
-  ".cm-callout-warning": {
-    "--callout-color":
-      "var(--sat-callout-warning-border, var(--sat-state-warning))",
-    "--callout-icon": "var(--sat-callout-warning-icon, var(--sat-callout-warning-border))",
-    "--callout-bg":
-      "var(--sat-callout-warning-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
-  },
-  ".cm-callout-failure": {
-    "--callout-color":
-      "var(--sat-callout-failure-border, var(--sat-state-danger))",
-    "--callout-icon": "var(--sat-callout-failure-icon, var(--sat-callout-failure-border))",
-    "--callout-bg":
-      "var(--sat-callout-failure-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
-  },
-  ".cm-callout-danger": {
-    "--callout-color":
-      "var(--sat-callout-danger-border, var(--sat-state-danger))",
-    "--callout-icon": "var(--sat-callout-danger-icon, var(--sat-callout-danger-border))",
-    "--callout-bg":
-      "var(--sat-callout-danger-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
-  },
-  ".cm-callout-bug": {
-    "--callout-color": "var(--sat-callout-bug-border, var(--sat-state-danger))",
-    "--callout-icon": "var(--sat-callout-bug-icon, var(--sat-callout-bug-border))",
-    "--callout-bg":
-      "var(--sat-callout-bug-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
-  },
-  ".cm-callout-example": {
-    "--callout-color":
-      "var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
-    "--callout-icon": "var(--sat-callout-example-icon, var(--sat-callout-example-border))",
-    "--callout-bg":
-      "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
-  },
-  ".cm-callout-quote": {
-    "--callout-color":
-      "var(--sat-callout-quote-border, var(--sat-text-muted))",
-    "--callout-icon": "var(--sat-callout-quote-icon, var(--sat-callout-quote-border))",
-    "--callout-bg":
-      "var(--sat-callout-quote-bg, color-mix(in srgb, var(--sat-text-muted) 10%, transparent))",
-  },
-  ".cm-callout-under-note": {
-    "--callout-under-color": "var(--sat-callout-note-border, var(--sat-state-info))",
-    "--callout-under-bg":
-      "var(--sat-callout-note-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-under-abstract": {
-    "--callout-under-color": "var(--sat-callout-abstract-border, var(--sat-state-info))",
-    "--callout-under-bg":
-      "var(--sat-callout-abstract-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-under-info": {
-    "--callout-under-color": "var(--sat-callout-info-border, var(--sat-state-info))",
-    "--callout-under-bg":
-      "var(--sat-callout-info-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-under-todo": {
-    "--callout-under-color": "var(--sat-callout-todo-border, var(--sat-state-info))",
-    "--callout-under-bg":
-      "var(--sat-callout-todo-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-under-tip": {
-    "--callout-under-color": "var(--sat-callout-tip-border, var(--sat-state-info))",
-    "--callout-under-bg":
-      "var(--sat-callout-tip-bg, color-mix(in oklch, var(--sat-state-info) 10%, transparent))",
-  },
-  ".cm-callout-under-success": {
-    "--callout-under-color": "var(--sat-callout-success-border, var(--sat-state-success))",
-    "--callout-under-bg":
-      "var(--sat-callout-success-bg, color-mix(in srgb, var(--sat-state-success) 10%, transparent))",
-  },
-  ".cm-callout-under-question": {
-    "--callout-under-color": "var(--sat-callout-question-border, var(--sat-state-warning))",
-    "--callout-under-bg":
-      "var(--sat-callout-question-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
-  },
-  ".cm-callout-under-warning": {
-    "--callout-under-color": "var(--sat-callout-warning-border, var(--sat-state-warning))",
-    "--callout-under-bg":
-      "var(--sat-callout-warning-bg, color-mix(in srgb, var(--sat-state-warning) 10%, transparent))",
-  },
-  ".cm-callout-under-failure": {
-    "--callout-under-color": "var(--sat-callout-failure-border, var(--sat-state-danger))",
-    "--callout-under-bg":
-      "var(--sat-callout-failure-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
-  },
-  ".cm-callout-under-danger": {
-    "--callout-under-color": "var(--sat-callout-danger-border, var(--sat-state-danger))",
-    "--callout-under-bg":
-      "var(--sat-callout-danger-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
-  },
-  ".cm-callout-under-bug": {
-    "--callout-under-color": "var(--sat-callout-bug-border, var(--sat-state-danger))",
-    "--callout-under-bg":
-      "var(--sat-callout-bug-bg, color-mix(in srgb, var(--sat-state-danger) 10%, transparent))",
-  },
-  ".cm-callout-under-example": {
-    "--callout-under-color": "var(--sat-callout-example-border, var(--sat-accent-strong, var(--sat-accent-primary)))",
-    "--callout-under-bg":
-      "var(--sat-callout-example-bg, color-mix(in srgb, var(--sat-accent-strong, var(--sat-accent-primary)) 10%, transparent))",
-  },
-  ".cm-callout-under-quote": {
-    "--callout-under-color": "var(--sat-callout-quote-border, var(--sat-text-muted))",
-    "--callout-under-bg":
-      "var(--sat-callout-quote-bg, color-mix(in srgb, var(--sat-text-muted) 10%, transparent))",
-  },
+  ...calloutTypeRules(),
 });

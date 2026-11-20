@@ -1,17 +1,4 @@
-import {
-  IconArrowsSort,
-  IconBookmark,
-  IconCheck,
-  IconChevronDown,
-  IconChevronRight,
-  IconCopy,
-  IconFold,
-  IconFoldDown,
-  IconLoader2,
-  IconNotes,
-  IconSearch,
-  IconX,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
@@ -137,7 +124,7 @@ export function DockSearch({
       {/* Top Search Controls */}
       <div className="flex flex-col gap-1.5 p-2 border-b border-[var(--sat-layout-border)]">
         <div className="relative flex items-center">
-          <IconSearch
+          <Icon name="search"
             size={14}
             className="pointer-events-none absolute left-2.5 text-[var(--sat-text-muted)]"
           />
@@ -157,7 +144,7 @@ export function DockSearch({
               aria-label="Clear search query"
               className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
             >
-              <IconX size={13} />
+              <Icon name="x" size={13} />
             </Button>
           )}
         </div>
@@ -172,9 +159,9 @@ export function DockSearch({
               className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
               icon={
                 dockCollapseAll ? (
-                  <IconFoldDown size={14} />
+                  <Icon name="fold-down" size={14} />
                 ) : (
-                  <IconFold size={14} />
+                  <Icon name="fold" size={14} />
                 )
               }
             />
@@ -187,7 +174,7 @@ export function DockSearch({
                 dockShowMoreContext &&
                   "bg-[var(--sat-surface-2)] text-[var(--sat-accent-primary)]",
               )}
-              icon={<IconNotes size={14} />}
+              icon={<Icon name="notes" size={14} />}
             />
             <Separator orientation="vertical" className="mx-0.5 h-4 bg-[var(--sat-layout-border)]" />
             <SearchOptionToggles
@@ -208,7 +195,7 @@ export function DockSearch({
                         className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
                         aria-label="Change sort order"
                       >
-                        <IconArrowsSort size={14} />
+                        <Icon name="arrows-sort" size={14} />
                       </Button>
                     }
                   />
@@ -223,21 +210,21 @@ export function DockSearch({
                   className="flex items-center justify-between sat-type-compact"
                 >
                   <span>Relevance</span>
-                  {dockSortOrder === "relevance" && <IconCheck size={13} />}
+                  {dockSortOrder === "relevance" && <Icon name="check" size={13} />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("name-asc")}
                   className="flex items-center justify-between sat-type-compact"
                 >
                   <span>File name (A to Z)</span>
-                  {dockSortOrder === "name-asc" && <IconCheck size={13} />}
+                  {dockSortOrder === "name-asc" && <Icon name="check" size={13} />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("name-desc")}
                   className="flex items-center justify-between sat-type-compact"
                 >
                   <span>File name (Z to A)</span>
-                  {dockSortOrder === "name-desc" && <IconCheck size={13} />}
+                  {dockSortOrder === "name-desc" && <Icon name="check" size={13} />}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => setDockSortOrder("matches-desc")}
@@ -245,7 +232,7 @@ export function DockSearch({
                 >
                   <span>Most matches</span>
                   {dockSortOrder === "matches-desc" && (
-                    <IconCheck size={13} />
+                    <Icon name="check" size={13} />
                   )}
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -254,7 +241,7 @@ export function DockSearch({
                 >
                   <span>Least matches</span>
                   {dockSortOrder === "matches-asc" && (
-                    <IconCheck size={13} />
+                    <Icon name="check" size={13} />
                   )}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -269,7 +256,7 @@ export function DockSearch({
                 onClick={handleBookmark}
                 disabled={!dockSearchQuery.trim()}
                 className="h-6 w-6 hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
-                icon={<IconBookmark size={14} />}
+                icon={<Icon name="bookmark" size={14} />}
               />
             )}
             <ToolbarIconButton
@@ -280,12 +267,12 @@ export function DockSearch({
               className="h-6 w-6 hover:bg-[var(--sat-surface-2)] disabled:opacity-30"
               icon={
                 copied ? (
-                  <IconCheck
+                  <Icon name="check"
                     size={14}
                     className="text-[var(--sat-accent-primary)]"
                   />
                 ) : (
-                  <IconCopy size={14} />
+                  <Icon name="copy" size={14} />
                 )
               }
             />
@@ -296,7 +283,7 @@ export function DockSearch({
         <div className="flex items-center gap-1.5 px-0.5 sat-type-label text-[var(--sat-text-muted)]">
           {isDockSearchLoading ? (
             <span className="flex items-center gap-1.5">
-              <IconLoader2 size={12} className="animate-spin" />
+              <Icon name="loader2" size={12} className="animate-spin" />
               <span>Searching…</span>
             </span>
           ) : dockSearchError ? (
@@ -372,9 +359,9 @@ function FileResultSection({
           aria-label={collapsed ? "Expand file matches" : "Collapse file matches"}
         >
           {collapsed ? (
-            <IconChevronRight size={13} />
+            <Icon name="chevron-right" size={13} />
           ) : (
-            <IconChevronDown size={13} />
+            <Icon name="chevron-down" size={13} />
           )}
         </Button>
 

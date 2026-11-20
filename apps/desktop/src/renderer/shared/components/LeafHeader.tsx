@@ -1,13 +1,3 @@
-import {
-  IconCopy,
-  IconChevronLeft,
-  IconChevronRight,
-  IconDotsVertical,
-  IconLink,
-  IconPencil,
-  IconPin,
-  IconX,
-} from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { segmentsOf, stemOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -16,7 +6,7 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "@workspace/ui/components/ui/tooltip";
-import { BookOpenIcon, PenLineIcon } from "@workspace/ui/components/icons";
+import { Icon, BookOpenIcon, PenLineIcon } from "@workspace/ui/components/icons";
 import { ViewHeader } from "@workspace/ui/components/view-header";
 import {
   ContextMenu,
@@ -182,7 +172,7 @@ export function LeafHeader({
                     !canGoBack && "opacity-40 pointer-events-none",
                   )}
                 >
-                  <IconChevronLeft size={14} />
+                  <Icon name="chevron-left" size={14} />
                 </Button>
               }
             />
@@ -247,7 +237,7 @@ export function LeafHeader({
                     !canGoForward && "opacity-40 pointer-events-none",
                   )}
                 >
-                  <IconChevronRight size={14} />
+                  <Icon name="chevron-right" size={14} />
                 </Button>
               }
             />
@@ -352,7 +342,7 @@ export function LeafHeader({
             }}
             className="text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:bg-[var(--sat-surface-3)]"
           >
-            <IconDotsVertical size={14} />
+            <Icon name="dots-vertical" size={14} />
           </Button>
           {open && (
             <ContextMenuContent
@@ -369,7 +359,7 @@ export function LeafHeader({
                   }}
                 >
                   <span className="inline-flex min-w-4 items-center justify-center">
-                    <IconPencil size={14} />
+                    <Icon name="pencil" size={14} />
                   </span>
                   Rename note
                 </ContextMenuItem>
@@ -382,7 +372,7 @@ export function LeafHeader({
                 }}
               >
                 <span className="inline-flex min-w-4 items-center justify-center">
-                  <IconPin size={14} />
+                  <Icon name="pin" size={14} />
                 </span>
                 {isPinned ? "Unpin" : "Pin tab"}
               </ContextMenuItem>
@@ -392,7 +382,7 @@ export function LeafHeader({
                   <ContextMenuSeparator />
                   <ContextMenuItem onClick={() => copyText(tab.path)}>
                     <span className="inline-flex min-w-4 items-center justify-center">
-                      <IconCopy size={14} />
+                      <Icon name="copy" size={14} />
                     </span>
                     Copy path
                   </ContextMenuItem>
@@ -402,7 +392,7 @@ export function LeafHeader({
                     }
                   >
                     <span className="inline-flex min-w-4 items-center justify-center">
-                      <IconLink size={14} />
+                      <Icon name="link" size={14} />
                     </span>
                     Copy link
                   </ContextMenuItem>
@@ -417,7 +407,7 @@ export function LeafHeader({
                 }}
               >
                 <span className="inline-flex min-w-4 items-center justify-center">
-                  <IconX size={14} />
+                  <Icon name="x" size={14} />
                 </span>
                 Close tab
               </ContextMenuItem>
@@ -435,7 +425,7 @@ export function LeafHeader({
                   }}
                 >
                   <span className="inline-flex min-w-4 items-center justify-center">
-                    <IconX size={14} />
+                    <Icon name="x" size={14} />
                   </span>
                   Close split pane
                 </ContextMenuItem>

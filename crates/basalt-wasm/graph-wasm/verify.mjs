@@ -18,7 +18,7 @@ const COMMITTED_ARTIFACT = fileURLToPath(
 // The committed artifact MUST be the SIMD128 build: a scalar rebuild silently
 // replacing graph_sim.wasm makes every layout measurement measure the wrong
 // binary. The flag lives in .cargo/config.toml; this is the guard, and
-// scripts/build-graph-wasm.sh runs it on every build.
+// scripts/build/build-graph-wasm.sh runs it on every build.
 const wasmPath = process.argv[2] ?? COMMITTED_ARTIFACT;
 const bytes = readFileSync(wasmPath);
 const { instance } = await WebAssembly.instantiate(bytes, {});

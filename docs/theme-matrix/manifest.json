@@ -1,5 +1,5 @@
 {
- "note": "Screenshots produced by scripts/theme-matrix.mjs. Review a changed image before running with --update.",
+ "note": "Screenshots produced by scripts/platform/theme-matrix.mjs. Review a changed image before running with --update.",
  "viewport": {
   "width": 1100,
   "height": 660

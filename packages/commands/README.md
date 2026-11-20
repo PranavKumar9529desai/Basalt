@@ -8,8 +8,8 @@ A **plain TypeScript service** — no React hooks, no context providers.
 Icons are the one React touchpoint: `registerCommand` builds an icon
 element internally via `createElement`.
 
-Depends on nothing else in the workspace — it is a leaf dependency
-(`service.ts` never imports from features).
+Depends only on `@workspace/ui` (for the shared glyph registry) and
+`@workspace/utils`; `service.ts` never imports from features or the app shell.
 
 ## Architecture
 
@@ -18,7 +18,7 @@ packages/commands/
 ├── commands.json   ← static metadata (id, name, category, icon) — source of truth for ids
 ├── types.ts        ← CommandMetadata + Command types
 ├── service.ts      ← CommandService class + commandService singleton
-├── icons.ts        ← icon name → @tabler React component resolver
+├── icons.ts        ← icon name → shared glyph component resolver (re-exported from @workspace/ui)
 └── index.ts        ← public API barrel
 ```
 
@@ -85,8 +85,10 @@ Semantics:
 - **Duplicate id** — both paths route through `register`, which logs a
   warning and **overwrites** the previous registration.
 - **Icons** — `registerCommand` resolves `metadata.icon` through the
-  `icons.ts` map and builds a React element at size `meta.iconSize ?? 16`;
-  the raw `register(cmd)` path receives `icon: React.ReactNode` directly.
+  shared glyph registry (via `icons.ts`) and builds a React element at
+  size `meta.iconSize ?? 16`; the raw `register(cmd)` path receives
+  `icon: React.ReactNode` directly. Prefer metadata icons over passing
+  JSX in feature command definitions so `commands.json` stays authoritative.
 Commands that depend on runtime hook data are registered by the shell in
 effect cleanup patterns:
 

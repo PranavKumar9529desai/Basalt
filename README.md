@@ -42,7 +42,7 @@ crates/                ← Rust compute — 11 domain crates (see crates/README.
     ├── frontmatter-wasm/  ← C-ABI keystroke-path frontmatter parser (ADR-015)
     └── graph-wasm/        ← C-ABI graph force-layout sim for GraphWorker (ADR-014)
 
-plugins/              ← WASM plugin ecosystem (see plugins/README.md)
+apps/plugins/              ← WASM plugin ecosystem (see apps/plugins/README.md)
 ├── sdk/              ← Guest SDK — canonical WIT + generate_plugin! macro (ADR-046)
 ├── host/             ← wasmtime host — capability-gated runtime, discovery (root workspace member)
 ├── template/         ← Copy-me starter for new plugins
@@ -102,5 +102,4 @@ can't swap-thrash the machine (`BASALT_LIMITS=0` disables; cargo is capped at
 
 - [`AGENTS.md`](./AGENTS.md) — agent rules, architecture, where-code-goes map
 - [`CONVENTIONS.md`](./CONVENTIONS.md) — coding standards
-- [`docs/`](./docs/) — ADRs, benchmarks, current work handoff
-- [`docs/CURRENT_WORK.md`](./docs/CURRENT_WORK.md) — active workstream
+- [`docs/`](./docs/) — ADRs and benchmarks

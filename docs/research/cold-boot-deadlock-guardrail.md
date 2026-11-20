@@ -13,7 +13,7 @@ Basalt maintains extensive test coverage across unit tests (1,600+ Vitest tests,
 1. **Unit tests use in-memory fixtures:** `crates/basalt-search` tests run against `Index::create_in_ram`, bypassing background threadpools and `AppState` session management.
 2. **Frontend tests mock the platform seam:** Vitest tests in `apps/desktop` mock `@workspace/platform` for `invoke("set_vault")` and `invoke("boot")`.
 3. **Daily developer runs use warm cache:** Development sessions operate in **Mode 1 (Warm Boot)**, reading cached notes from `redb` in <20ms and running `start_background_mtime_sync`.
-4. **Mode 2 (Cold Boot) only runs on fresh vaults:** The `start_fused_indexing` pathway is only reached on a brand new vault or immediately after running `./scripts/clear-cache.sh`.
+4. **Mode 2 (Cold Boot) only runs on fresh vaults:** The `start_fused_indexing` pathway is only reached on a brand new vault or immediately after running `./scripts/platform/clear-cache.sh`.
 
 If an un-scoped write lock or lock cycle is introduced into `start_fused_indexing`, the application silently deadlocks on note 0 during cold indexing.
 

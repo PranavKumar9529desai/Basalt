@@ -9,8 +9,8 @@
  * tab-group surface; the edge controls read their own state inside
  * edge control, so only the top-edge bar mounts one.
  */
+import { Icon } from "@workspace/ui/components/icons";
 import { useCallback } from "react";
-import { IconLayoutColumns, IconLayoutRows } from "@tabler/icons-react";
 import { commandService } from "@workspace/commands";
 import { TabsBar } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
@@ -39,13 +39,13 @@ const SPLIT_ACTIONS = [
   {
     id: "split-right",
     label: "Split right",
-    icon: <IconLayoutColumns size={14} stroke={2} />,
+    icon: <Icon name="layout-columns" size={14} stroke={2} />,
     onSelect: () => commandService.execute("pane:split-right"),
   },
   {
     id: "split-down",
     label: "Split down",
-    icon: <IconLayoutRows size={14} stroke={2} />,
+    icon: <Icon name="layout-rows" size={14} stroke={2} />,
     onSelect: () => commandService.execute("pane:split-down"),
   },
 ];

@@ -1,10 +1,4 @@
-import {
-  IconArrowBackUp,
-  IconArrowsSort,
-  IconFold,
-  IconFoldDown,
-  IconListTree,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import {
@@ -47,7 +41,7 @@ export function TagToolbar({
             <DropdownMenuTrigger
               render={
                 <Button type="button" variant="ghost" size="icon" aria-label="Change sort order" className="size-6">
-                  <IconArrowsSort size={14} stroke={1.5} />
+                  <Icon name="arrows-sort" size={14} stroke={1.5} />
                 </Button>
               }
             />
@@ -69,7 +63,7 @@ export function TagToolbar({
         label={showNested ? "Hide nested tags" : "Show nested tags"}
         size="icon"
         className="size-6"
-        icon={<IconListTree size={14} stroke={1.5} />}
+        icon={<Icon name="list-tree" size={14} stroke={1.5} />}
         active={showNested}
         onClick={onToggleNested}
       />
@@ -79,8 +73,8 @@ export function TagToolbar({
         className="size-6"
         icon={
           expandLabel === "Collapse all"
-            ? <IconFold size={14} stroke={1.5} />
-            : <IconFoldDown size={14} stroke={1.5} />
+            ? <Icon name="fold" size={14} stroke={1.5} />
+            : <Icon name="fold-down" size={14} stroke={1.5} />
         }
         onClick={onToggleExpand}
       />
@@ -88,7 +82,7 @@ export function TagToolbar({
         label="Undo last tag operation"
         size="icon"
         className="size-6"
-        icon={<IconArrowBackUp size={14} stroke={1.5} />}
+        icon={<Icon name="arrow-back-up" size={14} stroke={1.5} />}
         onClick={onUndo}
         disabled={!canUndo}
       />

@@ -259,7 +259,7 @@ Plugins contribute to the same registries as first-party features; the shell
 imports no plugin code. Avoid: extension (reserve "extension" strictly for CM6
 editor extensions), addon, add-on.
 
-**plugin host**: The deep Rust module (`PluginHost` in `plugins/host/`)
+**plugin host**: The deep Rust module (`PluginHost` in `apps/plugins/host/`)
 that discovers, hosts, and unloads plugins. Five lifecycle methods (`boot`,
 `shutdown`, `enable`, `disable`, `plugins`) plus two dispatch/read seams
 (`execute_command`, `subscribers_of`). Runs plugin WASM on tokio blocking
@@ -385,6 +385,14 @@ The write side has one choke point (ADR-063); the read side has one ingress.
   widget is not offered; the note shows the raw YAML with an `InvalidYaml`
   diagnostic so the text stays editable and the panel cannot disagree with the
   index.
+
+## Icon model (ADR-115)
+
+**glyph**: One in-repo SVG drawing — `[tag, attributes]` geometry in `packages/ui/src/components/icons/glyphs/` — rendered by the shared icon utility. A glyph has no library dependency.
+
+**glyph registry**: The single table of all glyph geometry plus the semantic-name map. `@workspace/ui/components/icons` is its only public surface; `Icon`, `resolveIcon`, and `glyphSvg` all read from it.
+
+**icon**: A semantic name in the glyph registry (e.g. `close-tab`, `recent`). Command metadata stores icon names; call sites render them through the utility. _Avoid_: third-party icon component, icon library.
 
 ## Layer rules (seams agents must not cross)
 

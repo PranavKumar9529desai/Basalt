@@ -38,6 +38,7 @@
 - **No unwired exports.** Exported means imported; otherwise delete it.
 - **A dead concept is renamed everywhere immediately** — a retired idea must not survive inside a name.
 - **Commands:** `packages/commands/src/commands.json` is the single source of truth for command IDs, titles, categories, and icons. Every user-triggerable action targetable by a keybinding or the palette is declared there; ad-hoc `registerAction` is deprecated (ADR-089).
+- **Icons:** every icon comes from the shared glyph registry at `@workspace/ui/components/icons` (ADR-115). 🚫 No third-party icon library imports in `apps/`, `features/`, `shared/`, `app-shell/`, or other packages. Add geometry under `packages/ui/src/components/icons/glyphs/` and consume it by semantic name through `Icon` / `resolveIcon` / `glyphSvg`.
 - **Keybinding scopes:** modals, overlays, and palettes trap keys (`Escape`) by pushing an isolated scope (`keybindingService.pushScope(undefined, "MyModal", true)`) and popping it on unmount. Never a flat global boolean.
 - **Standard feature layout:** `index.ts · types.ts · lib/ · store/ · hooks/ · components/`. Feature commands live in `lib/commands.ts`; non-UI context definitions in `lib/`; pure logic in `lib/`, never in components or hooks; Zustand stores in `store/` (`store/index.ts` when several).
 
@@ -160,7 +161,7 @@ Chrome type uses one class per role, carrying size and tracking. Prose uses `--s
 - 🚫 No banner/box comments, no ASCII section headers, no file-top essays. Put a short doc comment on the thing itself. Comments explain code, never the conversation (no `ponytail:`, `TEMP`, "as discussed", "per request").
 - A comment answers a question the code raises but cannot answer: why this approach over the obvious alternative, an invariant other code depends on, a non-obvious constraint. If it restates the code, delete it.
 - ADR references are provenance, not explanation. State the reasoning inline, cite the ADR afterwards; the comment must stand alone when the ADR is renamed or superseded.
-- Normative words in comments (`must`, `never`, `always`, `should`, `prefer`, `avoid`, `invariant`) are ratcheted by `scripts/check-comment-norms.mjs`: move the norm into a lint rule or a doc, then tighten the ledger.
+- Normative words in comments (`must`, `never`, `always`, `should`, `prefer`, `avoid`, `invariant`) are ratcheted by `scripts/checks/check-comment-norms.mjs`: move the norm into a lint rule or a doc, then tighten the ledger.
 
 ## 9. File Organization
 
@@ -185,6 +186,6 @@ scope: app-shell | editor | tabs | vault | search | settings | ui | packages | r
 
 These two files are agent context: every line costs tokens on every session.
 
-- Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB, checked by `scripts/check-context-docs.mjs` in `bun run lint`.
+- Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB, checked by `scripts/checks/check-context-docs.mjs` in `bun run lint`.
 - A rule belongs here only if it changes behavior; examples, tables of real code, and long rationale go to `docs/conventions/frontend.md`.
 - Critical rules stay near the top; later sections may be truncated by other harnesses.

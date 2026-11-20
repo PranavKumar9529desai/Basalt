@@ -4,8 +4,8 @@
  * (permanent). Raw lines inside the archive render as separators.
  */
 
+import { Icon } from "@workspace/ui/components/icons";
 import { useState } from "react";
-import { IconArchive, IconChevronDown, IconTrash } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { cardCount, displayTitle } from "../lib/board";
@@ -33,13 +33,13 @@ export function KanbanArchive({
         onClick={() => setOpen((v) => !v)}
         className="flex h-8 w-full justify-start gap-1.5 rounded-none px-3 sat-type-body font-normal text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
       >
-        <IconArchive className="h-3.5 w-3.5" />
+        <Icon name="archive" className="h-3.5 w-3.5" />
         Archive
         <span className="ml-auto flex items-center gap-1">
           <span className="rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 sat-type-label tabular-nums">
             {count}
           </span>
-          <IconChevronDown
+          <Icon name="chevron-down"
             className={cn(
               "h-3.5 w-3.5 transition-transform",
               open && "rotate-180",
@@ -75,7 +75,7 @@ export function KanbanArchive({
                   aria-label="Restore card"
                   onClick={() => onRestore(entryIndex)}
                 >
-                  <IconArchive className="h-3.5 w-3.5" />
+                  <Icon name="archive" className="h-3.5 w-3.5" />
                 </Button>
                 <Button
                   type="button"
@@ -85,7 +85,7 @@ export function KanbanArchive({
                   className="text-[var(--sat-state-danger)]"
                   onClick={() => onDelete(entryIndex)}
                 >
-                  <IconTrash className="h-3.5 w-3.5" />
+                  <Icon name="trash" className="h-3.5 w-3.5" />
                 </Button>
               </div>
             ),

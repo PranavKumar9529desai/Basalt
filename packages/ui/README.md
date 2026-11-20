@@ -50,13 +50,15 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 
 ## Components
 
-### `components/ui/` — primitives (20 files)
+### `components/ui/` — primitives (22 files)
 
 Atomic shadcn/Base UI wrappers generated per [ADR-002](#footnotes). Do not
-hand-edit; regenerate from shadcn when a primitive needs updating.
+hand-edit; regenerate from shadcn when a primitive needs updating. Custom
+atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 
 | File                | Exports                                                                                                                                                                                      |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `accordion.tsx`     | `Accordion` + root/item/header/trigger/panel primitives                                                                                                                                      |
 | `badge.tsx`         | `Badge`, `badgeVariants`                                                                                                                                                                     |
 | `button.tsx`        | `Button`, `buttonVariants`                                                                                                                                                                   |
 | `calendar.tsx`      | `Calendar`, `CalendarDayButton`                                                                                                                                                              |
@@ -65,6 +67,7 @@ hand-edit; regenerate from shadcn when a primitive needs updating.
 | `dialog.tsx`        | `Dialog` + close/content/description/footer/header/overlay/portal/title/trigger                                                                                                              |
 | `dialog-frame.tsx`  | `DialogFrame` (+ `DialogFrameProps`) — styled dialog shell on top of `Dialog`                                                                                                                |
 | `dropdown-menu.tsx` | `DropdownMenu` + trigger/portal/content/group/label/item/checkbox-item/radio-group/radio-item/separator/sub/sub-trigger/sub-content/shortcut                                                 |
+| `input-clear-button.tsx` | `InputClearButton` (+ `InputClearButtonProps`) — custom shared clear/close disc with Obsidian glyph                                                                                      |
 | `input.tsx`         | `Input`                                                                                                                                                                                      |
 | `label.tsx`         | `Label`                                                                                                                                                                                      |
 | `popover.tsx`       | `Popover` + trigger/content/description/header/title                                                                                                                                         |
@@ -72,6 +75,7 @@ hand-edit; regenerate from shadcn when a primitive needs updating.
 | `select.tsx`        | `Select`, `SelectRoot`, `SelectTrigger`, `SelectValue`, `SelectIcon`, `SelectPortal`, `SelectPositioner`, `SelectPopup`, `SelectList`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
 | `separator.tsx`     | `Separator`                                                                                                                                                                                  |
 | `slider.tsx`        | `Slider`, `SliderRoot`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb`                                                                                                     |
+| `spinner.tsx`       | `Spinner` (+ `SpinnerProps`) — custom ring spinner                                                                                                                                           |
 | `switch.tsx`        | `Switch`, `SwitchRoot`, `SwitchThumb`                                                                                                                                                        |
 | `tabs.tsx`          | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants`                                                                                                                         |
 | `textarea.tsx`      | `Textarea`                                                                                                                                                                                   |
@@ -85,10 +89,10 @@ hand-edit; regenerate from shadcn when a primitive needs updating.
 | `file-tree/`       | `FileTree`, `FileTreeNode`, `FileTreeContextMenu` (+ `FileTreeProps`, `FileNode`, `CopyAsFormat`, `FileTreeContextTargetKind`) — virtualized explorer tree; `FileTree` takes a **flat array of visible nodes**                                                                                                                                        |
 | `ribbon/`          | `Ribbon` (+ `RibbonProps`), `RibbonItem` (+ `RibbonItemData`, `RibbonItemProps`) — far-left quick-access bar (Obsidian lexicon; renamed from `ActivityBar`)                                                                                                                                                                                           |
 | `tabs/`            | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support                                                                                                                                  |
-| `icons/`           | `BookOpenIcon`, `PenLineIcon`, `LinkIcon` (+ props types) — tabler-icon derivatives                                                                                                                                                                                                                                                                   |
+| `icons/`           | The shared glyph registry: `Icon`, `resolveIcon`, `glyphSvg`, `GLYPHS`, `GlyphName` — every icon in the app comes from here (ADR-115); also `BookOpenIcon`, `PenLineIcon`, `LinkIcon` and Obsidian view glyphs                                                                                                                                              |
 | `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps`, `CommandItemRow`) — hand-rolled virtualized command palette                                                                                                                                                                                                                            |
 | `confirm-dialog/`  | `ConfirmDialog` (+ `ConfirmDialogProps`)                                                                                                                                                                                                                                                                                                              |
-| `palette-shell/`   | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`), `PaletteVirtualList`, `PaletteCloseButton`, `HighlightedText` — the floating palette frame and virtualized list primitive                                                                                                                                                |
+| `palette-shell/`   | `PaletteShell` + header/footer (`PaletteShellHeader`, `PaletteShellFooter`), `PaletteVirtualList`, `HighlightedText` — the floating palette frame and virtualized list primitive. Clear/close uses the shared `InputClearButton`.                                                                                                                            |
 | `indexing-toast/`  | `IndexingToast` (+ `IndexingToastProps`) — non-blocking vault indexing progress toast                                                                                                                                                                                                                                                                 |
 | `brand/`           | `BasaltMark`, `BasaltWordmark` (+ props/size/variant types)                                                                                                                                                                                                                                                                                           |
 

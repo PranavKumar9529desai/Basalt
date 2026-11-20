@@ -1,11 +1,4 @@
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconEdit,
-  IconFolder,
-  IconFolderPlus,
-  IconTrash,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   ContextMenu,
@@ -94,7 +87,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
         <ContextMenuTrigger className="w-full">
           {isRenaming ? (
             <div className="flex items-center gap-1.5 px-2 py-0.5">
-              <IconFolder
+              <Icon name="folder"
                 size={14}
                 className="shrink-0 text-[var(--sat-text-muted)]"
               />
@@ -118,9 +111,9 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 aria-label={isCollapsed ? "Expand group" : "Collapse group"}
               >
                 {isCollapsed ? (
-                  <IconChevronRight size={13} />
+                  <Icon name="chevron-right" size={13} />
                 ) : (
-                  <IconChevronDown size={13} />
+                  <Icon name="chevron-down" size={13} />
                 )}
               </Button>
               <Button
@@ -129,7 +122,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 onClick={() => toggleGroupCollapse(group.id)}
                 className="flex flex-1 items-center gap-1.5 min-w-0 text-left h-auto py-0.5 px-1 justify-start font-medium text-[var(--sat-text-primary)] hover:bg-transparent"
               >
-                <IconFolder
+                <Icon name="folder"
                   size={14}
                   className="shrink-0 text-[var(--sat-text-muted)]"
                 />
@@ -146,7 +139,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
             onClick={() => void createGroup("New Group", group.id)}
             className="flex items-center gap-2 sat-type-compact"
           >
-            <IconFolderPlus size={13} />
+            <Icon name="folder-plus" size={13} />
             <span>New sub-group</span>
           </ContextMenuItem>
           <ContextMenuSeparator />
@@ -154,14 +147,14 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
             onClick={handleStartRename}
             className="flex items-center gap-2 sat-type-compact"
           >
-            <IconEdit size={13} />
+            <Icon name="edit" size={13} />
             <span>Rename</span>
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => void removeBookmark(group.id)}
             className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)]"
           >
-            <IconTrash size={13} />
+            <Icon name="trash" size={13} />
             <span>Delete group</span>
           </ContextMenuItem>
         </ContextMenuContent>

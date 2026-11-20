@@ -6,8 +6,8 @@
  * attribute). Empty or unchanged titles revert without saving.
  */
 
+import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useRef, useState } from "react";
-import { IconGripVertical, IconTrash } from "@tabler/icons-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -95,7 +95,7 @@ export function ColumnHeader({
               className="opacity-0 transition-opacity group-hover:opacity-100"
               aria-label="Lane actions"
             >
-              <IconGripVertical className="h-4 w-4" />
+              <Icon name="grip-vertical" className="h-4 w-4" />
             </Button>
           }
         />
@@ -109,7 +109,7 @@ export function ColumnHeader({
             }
             disabled={isDefault}
           >
-            <IconTrash className="h-3.5 w-3.5" />
+            <Icon name="trash" className="h-3.5 w-3.5" />
             Delete lane
           </DropdownMenuItem>
         </DropdownMenuContent>

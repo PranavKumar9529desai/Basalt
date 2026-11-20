@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { EditorState, Text } from "@codemirror/state";
 import { codeFolding } from "@codemirror/language";
-import { EditorViewStateAdapter, sanitizeMarkdownViewState } from "./editorViewStateAdapter";
+import {
+  EditorViewStateAdapter,
+  sanitizeMarkdownViewState,
+} from "./editorViewStateAdapter";
 
 describe("EditorViewStateAdapter", () => {
   describe("sanitize", () => {
@@ -101,11 +104,34 @@ describe("EditorViewStateAdapter", () => {
         folds: [{ from: 1, to: 2 }],
       });
     });
+
+    it("restores the per-file Properties collapse state", () => {
+      const sanitized = EditorViewStateAdapter.sanitize(Text.of(["x"]), {
+        version: 2,
+        propertiesCollapsed: true,
+      });
+
+      expect(sanitized.version).toBe(2);
+      expect(sanitized.propertiesCollapsed).toBe(true);
+    });
+
+    it("treats legacy state and non-boolean properties as expanded", () => {
+      const sanitized = EditorViewStateAdapter.sanitize(Text.of(["x"]), {
+        folds: { lines: 1, folds: [] },
+        propertiesCollapsed: "yes",
+      });
+
+      expect(sanitized.version).toBe(2);
+      expect(sanitized.propertiesCollapsed).toBe(false);
+    });
   });
 
   describe("preapplyFolds", () => {
     it("returns unchanged state when no folds provided", () => {
-      const state = EditorState.create({ doc: "test", extensions: [codeFolding()] });
+      const state = EditorState.create({
+        doc: "test",
+        extensions: [codeFolding()],
+      });
       const next = EditorViewStateAdapter.preapplyFolds(state);
       expect(next).toBe(state);
     });
@@ -124,7 +150,9 @@ describe("EditorViewStateAdapter", () => {
   describe("sanitizeMarkdownViewState standalone", () => {
     it("delegates to EditorViewStateAdapter.sanitize", () => {
       const doc = Text.of(["test"]);
-      const res = sanitizeMarkdownViewState(doc, { selection: { anchor: 2, head: 2 } });
+      const res = sanitizeMarkdownViewState(doc, {
+        selection: { anchor: 2, head: 2 },
+      });
       expect(res.selection).toEqual({ anchor: 2, head: 2 });
     });
   });

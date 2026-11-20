@@ -10,7 +10,7 @@ Read this before opening any ADR. Categories below; each has its own index.
 | Foundations | [foundations/index.md](foundations/index.md) |
 | Native Features | [native-features/index.md](native-features/index.md) |
 | Performance | [performance/index.md](performance/index.md) |
-| Plugins | [plugins/index.md](plugins/index.md) |
+| Plugins | [apps/plugins/index.md](apps/plugins/index.md) |
 | Search | [search/index.md](search/index.md) |
 | Spatial Views | [spatial-views/index.md](spatial-views/index.md) |
 | Tags | [tags/index.md](tags/index.md) |

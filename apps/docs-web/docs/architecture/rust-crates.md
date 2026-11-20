@@ -4,7 +4,7 @@ sidebar_position: 4
 
 # Rust Crates
 
-Heavy computational tasks in Basalt are never executed in the JavaScript webview thread. Instead, parsing, indexing, search, physics simulation, query planning, and plugin sandboxing are partitioned into dedicated Rust crates under `crates/` and `plugins/`.
+Heavy computational tasks in Basalt are never executed in the JavaScript webview thread. Instead, parsing, indexing, search, physics simulation, query planning, and plugin sandboxing are partitioned into dedicated Rust crates under `crates/` and `apps/plugins/`.
 
 Each crate follows single-responsibility architecture (ADR-007, ADR-023) with explicit dependency boundaries.
 
@@ -26,7 +26,7 @@ crates/
 ├── basalt-kanban     Kanban board columns and card state serialization
 └── basalt-calendar   Daily note resolution and calendar date math
 
-plugins/
+apps/plugins/
 ├── host              Wasmtime plugin host, sandboxing, capability enforcement
 └── sdk               Guest Rust SDK for compiling WebAssembly plugins
 
@@ -92,7 +92,7 @@ Vault relational graph:
 - Calculates link neighborhood degrees and isolates.
 - Runs 2D velocity Verlet force-directed physics layout.
 
-### 8. `plugins/host` & `plugins/sdk`
+### 8. `apps/plugins/host` & `apps/plugins/sdk`
 
 WASM component model plugin engine (ADR-046):
 

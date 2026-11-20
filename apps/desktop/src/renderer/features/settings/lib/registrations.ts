@@ -1,12 +1,4 @@
-import {
-  IconFileText,
-  IconFolder,
-  IconKeyboard,
-  IconPalette,
-  IconPuzzle,
-  IconSettings,
-  IconUsers,
-} from "@tabler/icons-react";
+import { resolveIcon } from "@workspace/ui/components/icons";
 import { CommunityPluginsSection } from "../components/sections/CommunityPluginsSection";
 import { AppearanceSection } from "../components/sections/AppearanceSection";
 import {
@@ -45,7 +37,7 @@ settingsRegistry.register({
   id: "general",
   label: "General",
   group: "options",
-  icon: IconSettings,
+  icon: resolveIcon("settings")!,
   order: 0,
   description: "App version, updates, language, and help.",
   specs: GENERAL_SPECS,
@@ -55,7 +47,7 @@ settingsRegistry.register({
   id: "appearance",
   label: "Appearance",
   group: "options",
-  icon: IconPalette,
+  icon: resolveIcon("palette")!,
   order: 1,
   description: "Colors, typography, interface scaling, and CSS snippets.",
   component: AppearanceSection,
@@ -65,7 +57,7 @@ settingsRegistry.register({
   id: "editor",
   label: "Editor",
   group: "options",
-  icon: IconFileText,
+  icon: resolveIcon("file-text")!,
   order: 2,
   description: "Editing behavior and default view mode.",
   specs: EDITOR_SPECS,
@@ -75,7 +67,7 @@ settingsRegistry.register({
   id: "files-links",
   label: "Files and links",
   group: "options",
-  icon: IconFolder,
+  icon: resolveIcon("folder")!,
   order: 3,
   description:
     "Where new notes and attachments live, and how links are written.",
@@ -86,7 +78,7 @@ settingsRegistry.register({
   id: "hotkeys",
   label: "Hotkeys",
   group: "options",
-  icon: IconKeyboard,
+  icon: resolveIcon("keyboard")!,
   order: 4,
   description: "Customize the keyboard shortcut for any command.",
   component: HotkeysSection,
@@ -96,7 +88,7 @@ settingsRegistry.register({
   id: "core-plugins",
   label: "Core plugins",
   group: "options",
-  icon: IconPuzzle,
+  icon: resolveIcon("puzzle")!,
   order: 5,
   description: "Enable and configure built-in plugins.",
   component: CorePluginsSection,
@@ -106,7 +98,7 @@ settingsRegistry.register({
   id: "community-plugins",
   label: "Community plugins",
   group: "options",
-  icon: IconUsers,
+  icon: resolveIcon("users")!,
   order: 6,
   description: "Manage third-party plugins.",
   component: CommunityPluginsSection,

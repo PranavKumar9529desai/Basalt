@@ -94,6 +94,20 @@ describe("QuickSwitcher create row", () => {
     expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
   });
 
+  it("renders exactly one circled close affordance", () => {
+    vi.mocked(invoke).mockResolvedValue([]);
+    act(() => {
+      useSearchStore.getState().openSwitcher();
+      useSearchStore.getState().setSwitcherQuery("beta");
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    const affordances = screen.getAllByRole("button", {
+      name: /clear search|close/i,
+    });
+    expect(affordances).toHaveLength(1);
+    expect(affordances[0]).toHaveAttribute("data-slot", "input-clear-button");
+  });
+
   it("highlights result rows with the nucleo-provided indices", async () => {
     vi.useFakeTimers();
     try {

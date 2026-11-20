@@ -1,6 +1,8 @@
 import { EditorState } from "@codemirror/state";
+import { foldEffect, foldedRanges } from "@codemirror/language";
 import {
   DEFAULT_EDITOR_SETTINGS,
+  foldSettingsFacet,
   renderModeFacet,
   type EditorSettings,
 } from "@workspace/editor";
@@ -52,8 +54,10 @@ function makeFakeView(doc = ""): {
   // Boxes so assertions read the CURRENT state/scroll, which setState mutates.
   const lastState = { current: state };
   const scrollTop = { current: 0 };
+  const contentDOM = document.createElement("div");
   const fake = {
     state,
+    contentDOM,
     scrollDOM: {
       get scrollTop() {
         return scrollTop.current;
@@ -143,10 +147,32 @@ const tabA: ViewTabInfo = {
   historyIndex: 0,
 };
 const tabB: ViewTabInfo = { id: "tab-b", path: "/v/b.md", title: "b" };
+const tabC: ViewTabInfo = { id: "tab-c", path: "/v/c.md", title: "c" };
 
 const tick = () => new Promise((r) => setTimeout(r, 1));
 
 describe("EditorController", () => {
+  it("switches a real view to reading mode with one fold-settings compartment", async () => {
+    const { controller } = makeController(tabA);
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    expect(() => controller.setMode("reading")).not.toThrow();
+    expect(view.state.facet(renderModeFacet)).toBe("reading");
+    expect(view.state.facet(foldSettingsFacet).foldHeading).toBe(
+      DEFAULT_EDITOR_SETTINGS.foldHeading,
+    );
+    expect(view.state.facet(foldSettingsFacet).foldIndent).toBe(
+      DEFAULT_EDITOR_SETTINGS.foldIndent,
+    );
+
+    controller.destroy();
+    parent.remove();
+  });
+
   it("reconfigures a real view when settings sync to line numbers on", () => {
     let settings = { ...DEFAULT_EDITOR_SETTINGS, showLineNumbers: false };
     const { controller } = makeController(
@@ -231,6 +257,66 @@ describe("EditorController", () => {
     expect(lastState.current.tabSize).toBe(4);
   });
 
+  it("creates new tab states with the latest fold settings", async () => {
+    let push: ((settings: EditorSettings) => void) | undefined;
+    const { controller } = makeController(
+      tabA,
+      {},
+      {
+        getEditorSettings: () => ({ ...DEFAULT_EDITOR_SETTINGS }),
+        onEditorSettingsChanged: (cb) => {
+          push = cb;
+          return () => {};
+        },
+      },
+    );
+    const { view, lastState } = makeFakeView();
+
+    controller.setView(view);
+    await tick();
+    expect(lastState.current.facet(foldSettingsFacet).foldHeading).toBe(true);
+
+    push?.({ ...DEFAULT_EDITOR_SETTINGS, foldHeading: false });
+    controller.setCurrentTab(tabC);
+    await controller.showTab(tabC);
+
+    // `this.extensions` reflects the pushed settings, not construction-time ones.
+    expect(lastState.current.facet(foldSettingsFacet).foldHeading).toBe(false);
+  });
+
+  it("flushes a pending fold save to the outgoing tab", async () => {
+    const persistFileViewState = vi.fn();
+    const { controller } = makeController(
+      tabA,
+      { readFile: vi.fn().mockResolvedValue("# Heading\n\nbody") },
+      { persistFileViewState },
+    );
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state: controller.initialState, parent });
+    controller.setView(view);
+    await tick();
+
+    view.dispatch({
+      effects: foldEffect.of({
+        from: view.state.doc.line(1).to,
+        to: view.state.doc.line(3).to,
+      }),
+    });
+    expect(persistFileViewState).not.toHaveBeenCalled();
+
+    controller.setCurrentTab(tabB);
+    expect(persistFileViewState).toHaveBeenCalledWith(
+      tabA.path,
+      expect.objectContaining({
+        folds: expect.objectContaining({ folds: expect.any(Array) }),
+      }),
+    );
+
+    view.destroy();
+    parent.remove();
+  });
+
   it("toggles source mode through the mode compartment", async () => {
     const { controller } = makeController(tabA);
     const { view, lastState } = makeFakeView();
@@ -256,6 +342,88 @@ describe("EditorController", () => {
     expect(io.readFile).toHaveBeenCalledWith(tabA.path);
     expect(controller.getView()).toBe(view);
     expect(lastState.current.doc.toString()).toBe("disk content");
+  });
+
+  it("keeps memento folds on the first open of a note", async () => {
+    const text = "# Heading\n\nbody\n\n# Next\n\nmore";
+    const tab: ViewTabInfo = {
+      ...tabA,
+      viewState: {
+        type: "markdown",
+        version: 2,
+        scroll: { top: 0, anchorLine: 1, anchorOffset: 0 },
+        selection: { anchor: 0, head: 0 },
+        folds: { lines: 7, folds: [{ from: 1, to: 3 }] },
+        propertiesCollapsed: false,
+      },
+    };
+    const { controller } = makeController(tab, {
+      readFile: vi.fn().mockResolvedValue(text),
+    });
+    const { view, lastState } = makeFakeView();
+
+    controller.setView(view);
+    await tick();
+
+    expect(foldedRanges(lastState.current).size).toBe(1);
+  });
+
+  it("applies the restored Properties collapse state to the first-open DOM", async () => {
+    const text = "---\ntitle: x\n---\nbody";
+    const tab: ViewTabInfo = {
+      ...tabA,
+      viewState: {
+        type: "markdown",
+        version: 2,
+        scroll: { top: 0, anchorLine: 1, anchorOffset: 0 },
+        selection: { anchor: 0, head: 0 },
+        propertiesCollapsed: true,
+      },
+    };
+    const { controller } = makeController(tab, {
+      readFile: vi.fn().mockResolvedValue(text),
+    });
+    const { view } = makeFakeView();
+    const root = document.createElement("div");
+    root.className = "cm-frontmatter-properties";
+    const header = document.createElement("div");
+    header.className = "cm-frontmatter-properties-header";
+    root.append(header);
+    view.contentDOM.append(root);
+
+    controller.setView(view);
+    await tick();
+    await tick();
+
+    expect(root.classList.contains("is-collapsed")).toBe(true);
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("clears a collapsed Properties block when switching to a tab without view state", async () => {
+    const text = "---\ntitle: x\n---\nbody";
+    const { controller } = makeController(tabA, {
+      readFile: vi.fn().mockResolvedValue(text),
+    });
+    const { view } = makeFakeView();
+    const root = document.createElement("div");
+    root.className = "cm-frontmatter-properties";
+    const header = document.createElement("div");
+    header.className = "cm-frontmatter-properties-header";
+    root.append(header);
+    view.contentDOM.append(root);
+
+    controller.setView(view);
+    await tick();
+    await tick();
+    controller.setFrontmatterCollapsed(true);
+    expect(root.classList.contains("is-collapsed")).toBe(true);
+
+    controller.setCurrentTab(tabB);
+    await controller.showTab(tabB);
+    await tick();
+
+    expect(root.classList.contains("is-collapsed")).toBe(false);
+    expect(header.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("restores the cached state (no second disk read) for a previously-shown tab", async () => {
@@ -734,6 +902,47 @@ describe("EditorController", () => {
 
     expect(io.readFile).not.toHaveBeenCalled();
     expect(view.state.doc.toString()).toBe("EDIT disk content");
+
+    controller.destroy();
+    parent.remove();
+  });
+
+  it("two tabs on one document keep the live folds and Properties state", async () => {
+    // A sibling tab's memento is a snapshot from before the other tab's
+    // action; activating it used to rewind the shared per-document state.
+    const stale = {
+      type: "markdown",
+      version: 2,
+      scroll: 0,
+      selection: { anchor: 0, head: 0 },
+      folds: null,
+      propertiesCollapsed: false,
+    };
+    const clone = {
+      ...tabA,
+      id: "tab:clone-stale",
+      line: 0,
+      viewState: stale,
+    };
+    const { controller, io } = makeController(tabA);
+    io.readFile = vi.fn().mockResolvedValue("# Heading\n\nbody");
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ parent });
+    controller.setView(view);
+    await tick();
+
+    view.dispatch({ effects: foldEffect.of({ from: 9, to: 15 }) });
+    controller.setFrontmatterCollapsed(true);
+    expect(foldedRanges(view.state).size).toBe(1);
+
+    controller.setCurrentTab(clone);
+    await controller.showTab(clone);
+
+    expect(foldedRanges(view.state).size).toBe(1);
+    expect(controller.captureCurrentViewState()?.propertiesCollapsed).toBe(
+      true,
+    );
 
     controller.destroy();
     parent.remove();

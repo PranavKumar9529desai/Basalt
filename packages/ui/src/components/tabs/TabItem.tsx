@@ -1,6 +1,6 @@
+import { Icon } from "@workspace/ui/components/icons";
 import "./tab-chrome.css";
 
-import { IconPin, IconX } from "@tabler/icons-react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -151,7 +151,7 @@ export const TabItem = memo(function TabItem({
                   onPointerDown={(event) => event.stopPropagation()}
                   onMouseDown={(event) => event.stopPropagation()}
                 >
-                  <IconPin size={11} stroke={2.5} aria-hidden="true" />
+                  <Icon name="pin" size={11} stroke={2.5} aria-hidden="true" />
                 </Button>
               ) : null}
               {tab.isDirty ? (
@@ -180,7 +180,7 @@ export const TabItem = memo(function TabItem({
                 onMouseDown={(event) => event.stopPropagation()}
                 aria-label="Close tab"
               >
-                <IconX size={14} />
+                <Icon name="x" size={14} />
               </Button>
             ) : null}
           </div>

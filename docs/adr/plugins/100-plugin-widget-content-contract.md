@@ -8,7 +8,7 @@ Accepted (2026-11-11). Amends ADR-046 (§CM6 extension bridge) and ADR-048 §5.
 
 ## Context
 
-Plugins are WebAssembly guests that cannot touch the DOM; they emit JSON specs that the host reconstructs into CodeMirror extensions (`ceditor::register-extension`, `plugins/sdk/wit/plugin.wit:65-80`). The wiring made three kinds reachable that should not have existed:
+Plugins are WebAssembly guests that cannot touch the DOM; they emit JSON specs that the host reconstructs into CodeMirror extensions (`ceditor::register-extension`, `apps/plugins/sdk/wit/plugin.wit:65-80`). The wiring made three kinds reachable that should not have existed:
 
 1. **`decoration`** built `document.createElement(spec.tag)` and set `el.innerHTML = spec.html` from an unvalidated JSON payload (`plugin-runtime.ts`, pre-change). That is an arbitrary element tag — including `iframe` — plus arbitrary HTML in every note: the WASM sandbox gave its capability back through one door. It was also a **second decoration pipeline**: its own `EditorView.decorations.compute` provider beside the fused window-scoped walk, outside the O(window) gate and invisible to `rebuildStats`.
 2. **`state-field`** ran `for (let i = 1; i <= doc.lines; i++)` inside `EditorView.decorations.compute` on every transaction — O(document) per keystroke, attributable to a plugin, again outside the window gate. Direct ADR-085 violation.

@@ -1,7 +1,7 @@
+import { resolveIcon } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
-import { IconPlug } from "@tabler/icons-react";
 import { listen } from "@workspace/platform";
-import { commandService, resolveIcon } from "@workspace/commands";
+import { commandService } from "@workspace/commands";
 import { viewRegistry, type ViewProps } from "@workspace/views";
 import { createElement, useCallback, useEffect, useRef } from "react";
 
@@ -98,7 +98,7 @@ export function usePluginBridge(): void {
         type: viewId,
         name: title,
         side: "right",
-        icon: IconPlug,
+        icon: resolveIcon("plug")!,
         component: () => (
           <PluginViewHost viewId={viewId} title={title} pluginId={pluginId} />
         ),

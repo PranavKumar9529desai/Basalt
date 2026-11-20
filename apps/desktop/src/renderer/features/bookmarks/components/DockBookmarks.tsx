@@ -1,9 +1,4 @@
-import {
-  IconBookmark,
-  IconFold,
-  IconFoldDown,
-  IconFolderPlus,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useCallback, useEffect, useState } from "react";
 import { useBookmarksStore } from "../store";
@@ -90,14 +85,14 @@ export function DockBookmarks({
             label="New bookmark group"
             onClick={() => void createGroup("New Group")}
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
-            icon={<IconFolderPlus size={14} />}
+            icon={<Icon name="folder-plus" size={14} />}
           />
           <ToolbarIconButton
             size="icon"
             label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
             onClick={handleToggleCollapseAll}
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
-            icon={allCollapsed ? <IconFoldDown size={14} /> : <IconFold size={14} />}
+            icon={allCollapsed ? <Icon name="fold-down" size={14} /> : <Icon name="fold" size={14} />}
           />
         </div>
       </div>
@@ -106,7 +101,7 @@ export function DockBookmarks({
       <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
         {items.length === 0 ? (
           <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
-            <IconBookmark
+            <Icon name="bookmark"
               size={28}
               className="mb-2 opacity-40 text-[var(--sat-text-muted)]"
             />

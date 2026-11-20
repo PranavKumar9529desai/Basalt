@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Extension } from "@codemirror/state";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
@@ -11,9 +12,10 @@ import {
 } from "@codemirror/language";
 import { markdown } from "@codemirror/lang-markdown";
 import { foldIndicatorExtension } from "../../src/preview/fold-indicator";
+import { foldSettingsExtensions } from "../../src/preview/folds";
 import { calloutFoldOwnership } from "../../src/preview/callouts";
 
-function makeView(doc: string) {
+function makeView(doc: string, extra: Extension[] = []) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const view = new EditorView({
@@ -25,6 +27,7 @@ function makeView(doc: string) {
         codeFolding(),
         foldIndicatorExtension,
         calloutFoldOwnership,
+        ...extra,
       ],
     }),
   });
@@ -67,6 +70,21 @@ describe("fold indicator", () => {
     parent.remove();
   });
 
+  it("keeps a fold when a replacement starts before it", () => {
+    const { view, parent } = makeView("# Heading\n\nbody\n\n## Next\n\nmore");
+    const range = foldable(view.state, 0, view.state.doc.line(1).to)!;
+    view.dispatch({ effects: foldEffect.of(range) });
+    expect(foldedRanges(view.state).size).toBe(1);
+
+    // Replace from inside the heading through the fold's first boundary. The
+    // edit starts before the fold; Obsidian keeps it.
+    view.dispatch({ changes: { from: 5, to: 10, insert: "x" } });
+    expect(foldedRanges(view.state).size).toBe(1);
+
+    view.destroy();
+    parent.remove();
+  });
+
   it("keeps folded chevrons visible and unfolds with document unfold-all", () => {
     const { view, parent } = makeView(
       "# One\n\na\n\n# Two\n\nb\n\n# Three\n\nc",
@@ -81,6 +99,15 @@ describe("fold indicator", () => {
     unfoldAll(view);
     expect(foldedRanges(view.state).size).toBe(0);
 
+    view.destroy();
+    parent.remove();
+  });
+
+  it("hides all generic chevrons when both fold providers are off", () => {
+    const { view, parent } = makeView("# Heading\nbody\n\n  indented", [
+      foldSettingsExtensions({ foldHeading: false, foldIndent: false }),
+    ]);
+    expect(view.dom.querySelector(".cm-fold-indicator")).toBeNull();
     view.destroy();
     parent.remove();
   });

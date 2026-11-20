@@ -39,7 +39,7 @@ work.
 
 ## Queue (next, in order)
 
-1. **Screenshot matrix** (`scripts/theme-matrix.mjs`): render the shell per
+1. **Screenshot matrix** (`scripts/platform/theme-matrix.mjs`): render the shell per
    theme at 2 sizes with the isolated-profile launcher used for the in-app pass,
    capture via CDP `Page.captureScreenshot`, write WebP + a markdown index, and
    fail `bun run lint` on drift against committed baselines. This is the visual

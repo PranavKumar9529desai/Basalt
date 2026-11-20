@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronDown } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Select } from "@workspace/ui/components/ui/select";
 import { cn } from "@workspace/ui/lib/utils";
 import type { SettingOption } from "../../types";
@@ -35,7 +35,7 @@ export function SettingDropdown({
       <Select.Trigger className={cn("min-w-[140px]", className)}>
         <Select.Value />
         <Select.Icon>
-          <IconChevronDown size={12} />
+          <Icon name="chevron-down" size={12} />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
@@ -46,7 +46,7 @@ export function SettingDropdown({
                 <Select.Item key={option.value} value={option.value}>
                   <Select.ItemText>{option.label}</Select.ItemText>
                   <Select.ItemIndicator>
-                    <IconCheck size={12} className="shrink-0" />
+                    <Icon name="check" size={12} className="shrink-0" />
                   </Select.ItemIndicator>
                 </Select.Item>
               ))}

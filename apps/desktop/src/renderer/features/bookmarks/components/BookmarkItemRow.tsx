@@ -1,9 +1,4 @@
-import {
-  IconArrowRight,
-  IconEdit,
-  IconExternalLink,
-  IconTrash,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { basename } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -107,14 +102,14 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           onClick={() => onOpen(item)}
           className="flex items-center gap-2 sat-type-compact"
         >
-          <IconExternalLink size={13} />
+          <Icon name="external-link" size={13} />
           <span>Open</span>
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => onOpen(item, { mode: "split" })}
           className="flex items-center gap-2 sat-type-compact"
         >
-          <IconArrowRight size={13} />
+          <Icon name="arrow-right" size={13} />
           <span>Open to the side</span>
         </ContextMenuItem>
         <ContextMenuSeparator />
@@ -122,14 +117,14 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           onClick={handleStartRename}
           className="flex items-center gap-2 sat-type-compact"
         >
-          <IconEdit size={13} />
+          <Icon name="edit" size={13} />
           <span>Rename</span>
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => void removeBookmark(item.id)}
           className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)]"
         >
-          <IconTrash size={13} />
+          <Icon name="trash" size={13} />
           <span>Remove bookmark</span>
         </ContextMenuItem>
       </ContextMenuContent>

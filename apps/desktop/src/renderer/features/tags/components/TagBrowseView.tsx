@@ -1,4 +1,4 @@
-import { IconArrowLeft, IconHash } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { TagNotesList } from "./TagNotesList";
 
@@ -31,13 +31,13 @@ export function TagBrowseView({
           onClick={onBack}
           className="size-6 shrink-0 rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
         >
-          <IconArrowLeft size={14} stroke={1.75} />
+          <Icon name="arrow-left" size={14} stroke={1.75} />
         </Button>
         <nav
           aria-label="Tag path"
           className="flex min-w-0 flex-1 items-center sat-type-title"
         >
-          <IconHash
+          <Icon name="hash"
             size={12}
             stroke={2}
             className="mr-0.5 shrink-0 text-[var(--sat-text-muted)]"

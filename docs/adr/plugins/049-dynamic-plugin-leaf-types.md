@@ -38,7 +38,7 @@ Three key architectural hurdles prevented dynamic custom leaves:
 
 ### 2.2 Canonical WIT Contract (`ui::register-leaf`)
 
-`plugins/sdk/wit/plugin.wit` gains leaf registration:
+`apps/plugins/sdk/wit/plugin.wit` gains leaf registration:
 
 ```wit
 interface ui {
@@ -75,4 +75,4 @@ interface ui {
 - **Positive:** Any plugin can declare custom file extensions and open dedicated full-pane tab leaves.
 - **Positive:** Backward compatible — all built-in leaves (`markdown`, `drawing`, `canvas`, `kanban`) work identically.
 - **Positive:** Sandboxed lifecycle — disabling a plugin cleanly detaches its custom leaves and unregisters extension associations.
-- **Verification:** Tested via unit tests in `basalt-types`, `basalt-plugin-host`, `leaf-registry.test.ts`, and `resolveLeafType.test.ts`. End-to-end guest-side proof landed with Track 2: `basalt-plugin-leaf-lab` (a showcase guest) registers a custom leaf and streams live JSON onto the `<plugin-id>:leaf:<leaf-type>` channel; `plugins/host/tests/leaf_lab_guest.rs` boots it and asserts registration → snapshot → tick-driven re-emit → disable detach. The gap that showcase surfaced — no `ui::open-leaf`, so a plugin could not open its own registered leaf — was closed by the `0.2.0` world bump (ADR-046 §"WIT world bump 0.2.0"): `ui::open-leaf` is now ownership-gated and live.
+- **Verification:** Tested via unit tests in `basalt-types`, `basalt-plugin-host`, `leaf-registry.test.ts`, and `resolveLeafType.test.ts`. End-to-end guest-side proof landed with Track 2: `basalt-plugin-leaf-lab` (a showcase guest) registers a custom leaf and streams live JSON onto the `<plugin-id>:leaf:<leaf-type>` channel; `apps/plugins/host/tests/leaf_lab_guest.rs` boots it and asserts registration → snapshot → tick-driven re-emit → disable detach. The gap that showcase surfaced — no `ui::open-leaf`, so a plugin could not open its own registered leaf — was closed by the `0.2.0` world bump (ADR-046 §"WIT world bump 0.2.0"): `ui::open-leaf` is now ownership-gated and live.

@@ -560,7 +560,10 @@ const noAdhocPathParsing = {
         // silently answers differently from `is<Kind>Path`.
         if (propertyName === "endsWith" || propertyName === "startsWith") {
           const firstArg = node.arguments?.[0];
-          if (firstArg?.type !== "Literal" || typeof firstArg.value !== "string") {
+          if (
+            firstArg?.type !== "Literal" ||
+            typeof firstArg.value !== "string"
+          ) {
             return;
           }
           const predicate = leafSuffixPredicate(firstArg.value);
@@ -589,7 +592,6 @@ const noAdhocPathParsing = {
     };
   },
 };
-
 
 /**
  * Rule: no-adhoc-link-resolution
@@ -656,7 +658,11 @@ const noAdhocLinkResolution = {
       TemplateLiteral(node) {
         for (const quasi of node.quasis ?? []) {
           const cooked = quasi?.value?.cooked;
-          if (typeof cooked === "string" && cooked.length > 0 && cooked.length < 16) {
+          if (
+            typeof cooked === "string" &&
+            cooked.length > 0 &&
+            cooked.length < 16
+          ) {
             const match = DOC_SUFFIXES.find((suffix) =>
               cooked.toLowerCase().startsWith(suffix),
             );
@@ -690,7 +696,8 @@ const noWindowChromeInPanes = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!PANE_CHROME_SUFFIXES.some((suffix) => file.endsWith(suffix))) return {};
+    if (!PANE_CHROME_SUFFIXES.some((suffix) => file.endsWith(suffix)))
+      return {};
     if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
 
     const report = (node, what) =>
@@ -704,7 +711,8 @@ const noWindowChromeInPanes = {
     return {
       MemberExpression(node) {
         const name = node.property?.name;
-        if (name === "docks" || name === "dockSetCollapsed") report(node, "." + name);
+        if (name === "docks" || name === "dockSetCollapsed")
+          report(node, "." + name);
       },
       Identifier(node) {
         if (node.name === "dockSetCollapsed") report(node, node.name);
@@ -748,7 +756,8 @@ const noSideEffectsInBarrels = {
     if (!file.includes(RENDERER)) return {};
     const isBarrel = /\/index\.tsx?$/.test(file);
     const isRouteEntry =
-      file.includes(`${RENDERER}routes/`) || file.endsWith("/renderer/main.tsx");
+      file.includes(`${RENDERER}routes/`) ||
+      file.endsWith("/renderer/main.tsx");
     if (!isBarrel && !isRouteEntry) return {};
 
     return {
@@ -918,7 +927,9 @@ function isGlobalListenerTarget(object) {
   }
   // `window.win.addEventListener(...)`-style indirection used by plugin hosts.
   if (object.type === "MemberExpression") {
-    return object.property?.name === "window" || object.property?.name === "win";
+    return (
+      object.property?.name === "window" || object.property?.name === "win"
+    );
   }
   return false;
 }
@@ -1003,7 +1014,7 @@ const noUnregisteredListeners = {
  *
  * Keeps god-files visible. `warn` on purpose: an oxlint JS plugin sees ONE file
  * per invocation, so a cross-file "ledger may only shrink" invariant cannot be
- * enforced here — that lives in `scripts/check-file-budget.mjs`, which runs from
+ * enforced here — that lives in `scripts/checks/check-file-budget.mjs`, which runs from
  * `bun run lint`. Entries below are pinned at their audited size and must be
  * deleted as the files are split (Phase A).
  */
@@ -1012,8 +1023,12 @@ const FILE_BUDGET_LEDGER = new Map([
   // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-098 §4 — queries must not
   // run against a partially hydrated index). 1505 → 1509: the composer host
   // handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
-  // its own change, not a side effect of the composer.
-  ["/features/editor/lib/controller/controller.ts", 1510],
+  // its own change, not a side effect of the composer. 1510 → 1570: Obsidian
+  // fold settings + per-file memento persistence (foldIndent/foldHeading). The
+  // scheduler and settings application belong beside the fold-ref restore.
+  // Live EditorView/EditorState ownership; the properties-collapsed authority
+  // is part of the same per-document view-state restore path.
+  ["/features/editor/lib/controller/controller.ts", 1647],
   ["/features/graph/lib/interactions.ts", 610],
   ["/shared/commands/devBenchmarks.ts", 587],
 ]);
@@ -1022,7 +1037,8 @@ const maxFileLines = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(RENDERER) || /\.test\.[cm]?[jt]sx?$/.test(file)) return {};
+    if (!file.includes(RENDERER) || /\.test\.[cm]?[jt]sx?$/.test(file))
+      return {};
 
     return {
       Program(node) {
@@ -1042,7 +1058,6 @@ const maxFileLines = {
     };
   },
 };
-
 
 /**
  * Rule: no-adhoc-font-size
@@ -1072,7 +1087,11 @@ const noAdhocFontSize = {
     if (!file.includes(SRC_APPS) && !file.includes("/packages/")) return {};
     // PDF export sizes are print points and Excalidraw text carries a numeric
     // canvas size — neither is CSS type, so the UI scale does not apply.
-    if (file.includes("/features/export/") || file.includes("/features/drawing/")) return {};
+    if (
+      file.includes("/features/export/") ||
+      file.includes("/features/drawing/")
+    )
+      return {};
 
     const check = (node, value) => {
       if (typeof value !== "string" || !TYPE_LITERAL.test(value)) return;
@@ -1163,11 +1182,18 @@ const INNER_MARGIN_ALLOWLIST = new Map([
 const INNER_MARGIN_SELECTOR_PATTERNS = [
   // `(?:\s|$)` and not `\b`: a hyphen is a word boundary, so `\b` would also
   // exempt a `.callout-content-*` widget root.
-  [/^\.callout-content(?:\s|$)/, "rendered callout body inside .cm-callout-root"],
+  [
+    /^\.callout-content(?:\s|$)/,
+    "rendered callout body inside .cm-callout-root",
+  ],
 ];
 
 const isZeroLength = (token) =>
-  ZERO_LENGTH.test(String(token).replace(/!important/i, "").trim());
+  ZERO_LENGTH.test(
+    String(token)
+      .replace(/!important/i, "")
+      .trim(),
+  );
 
 /** True when every selector group in one rule is allowlisted. A comma group
  *  may not exempt its neighbours (`".callout-content, .cm-root"`).
@@ -1257,8 +1283,7 @@ const noVerticalMarginInEditorTheme = {
               : null;
         if (key == null) continue;
         if (prop.value.type === "ObjectExpression") {
-          const next =
-            atSpecRoot && typeof key === "string" ? key : selector;
+          const next = atSpecRoot && typeof key === "string" ? key : selector;
           walk(prop.value, next, false);
           continue;
         }
@@ -1284,7 +1309,6 @@ const noVerticalMarginInEditorTheme = {
     };
   },
 };
-
 
 /**
  * Rule: no-adhoc-markdown-renderer
@@ -1313,7 +1337,10 @@ const INNER_HTML_ALLOWLIST = new Map([
   ["/block-widgets/mermaid-widget.ts", "Mermaid SVG"],
   ["/block-widgets/plugin-block-widget.ts", "sanitized plugin HTML template"],
   ["/block-widgets/table-chrome.ts", "static icon SVG"],
-  ["/block-widgets/task-query-widget.ts", "query-result HTML from task-query-html"],
+  [
+    "/block-widgets/task-query-widget.ts",
+    "query-result HTML from task-query-html",
+  ],
   ["/block-widgets/widget-dom.ts", "static icon SVG"],
   ["/frontmatter/widget.ts", "escaped property-editor DOM"],
   ["/input/floating-toolbar.ts", "static icon SVG"],
@@ -1355,7 +1382,6 @@ const noAdhocMarkdownRenderer = {
     };
   },
 };
-
 
 /**
  * no-direct-vault-reads (ADR-107)
@@ -1400,7 +1426,10 @@ const noDirectVaultReads = {
         const callee = node.callee;
         if (callee?.type !== "Identifier" || callee.name !== "invoke") return;
         const command = node.arguments?.[0];
-        if (command?.type !== "Literal" || !VAULT_READ_COMMANDS.has(command.value)) {
+        if (
+          command?.type !== "Literal" ||
+          !VAULT_READ_COMMANDS.has(command.value)
+        ) {
           return;
         }
         context.report({

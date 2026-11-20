@@ -3,10 +3,12 @@ import type { EditorState, Text } from "@codemirror/state";
 import type { SyntaxNode, SyntaxNodeRef } from "@lezer/common";
 import { WidgetType, type EditorView } from "@codemirror/view";
 import type { DecorationCollector, DecorationContext } from "./types";
-import { CALLOUT_ALIASES, CALLOUT_RE } from "./callout-data";
+import { CALLOUT_RE, calloutTitleFallback, calloutTypeName } from "./callout-data";
+import { calloutFoldOverride, setCalloutFold } from "./callout-fold";
 import { CalloutHeaderWidget } from "./callout-header";
 import { isCalloutRaw } from "./callout-raw";
 import { foldOwnedFacet } from "./folds";
+import { renderModeFacet } from "./render-mode";
 
 /**
  * Callouts are line-decorated live-preview blocks, not a monolithic widget:
@@ -16,12 +18,15 @@ import { foldOwnedFacet } from "./folds";
  */
 
 class CalloutFoldedWidget extends WidgetType {
-  constructor(private readonly from: number) {
+  constructor(
+    private readonly from: number,
+    private readonly headerFrom: number,
+  ) {
     super();
   }
 
   eq(other: CalloutFoldedWidget): boolean {
-    return other.from === this.from;
+    return other.from === this.from && other.headerFrom === this.headerFrom;
   }
 
   get estimatedHeight(): number {
@@ -35,7 +40,15 @@ class CalloutFoldedWidget extends WidgetType {
     el.addEventListener("mousedown", (e) => {
       if (!view) return;
       e.preventDefault();
-      view.dispatch({ selection: { anchor: this.from } });
+      // Expanding is the same view-state toggle the chevron uses: the marker
+      // stays as authored.
+      view.dispatch({
+        effects: setCalloutFold.of({
+          pos: this.headerFrom,
+          collapsed: false,
+        }),
+        selection: { anchor: this.from },
+      });
       view.focus();
     });
     return el;
@@ -71,7 +84,7 @@ function nestedCallouts(
 export interface CalloutInfo {
   from: number;
   to: number;
-  canonical: string;
+  type: string;
 }
 
 function calloutInfoAt(
@@ -86,7 +99,7 @@ function calloutInfoAt(
   return {
     from: node.from,
     to: node.to,
-    canonical: CALLOUT_ALIASES[match[1].toLowerCase()] ?? "note",
+    type: calloutTypeName(match[1]),
   };
 }
 
@@ -105,15 +118,19 @@ export function enclosingCallout(
 }
 
 /**
- * A callout's header line owns its fold: the rendered `±` control is the
- * callout's only fold affordance, so generic fold chrome (chevron, fold-all)
- * skips this line. Body lines are not owned — their folds stay normal.
+ * A callout's header line owns its fold. Obsidian folds a callout only through
+ * the authored `[!type]-` marker: a marker-less callout has no fold at all, so
+ * generic fold chrome (chevron, fold-all) adds none on this line. Body lines
+ * are not owned — their folds stay normal.
  */
 export function calloutHeaderFoldOwned(
   state: EditorState,
   lineStart: number,
   _lineEnd: number,
 ): boolean {
+  // Source mode renders no callout header widget; its fold control comes from
+  // the generic provider/chevron path instead of being suppressed.
+  if (state.facet(renderModeFacet) === "source") return false;
   const line = state.doc.lineAt(lineStart);
   // Cheap reject: only a header carries the `[!type]` marker. A body line that
   // happens to contain it resolves to a callout whose header is another line,
@@ -185,12 +202,12 @@ export function calloutShellClass(
   const endLine = doc.lineAt(Math.max(from, to - 1)).number;
   const closesInner =
     endLine === doc.lineAt(Math.max(inner.from, inner.to - 1)).number;
-  const classes = ["cm-callout-shell", `cm-callout-${inner.canonical}`];
+  const classes = ["cm-callout-shell", `cm-callout-${inner.type}`];
   if (!outer) {
     if (closesInner) classes.push("cm-callout-shell-last");
     return classes.join(" ");
   }
-  classes.push(`cm-callout-under-${outer.canonical}`, "cm-callout-nested-card");
+  classes.push(`cm-callout-under-${outer.type}`, "cm-callout-nested-card");
   if (closesInner) classes.push("cm-callout-nested-last");
   if (endLine === doc.lineAt(Math.max(outer.from, outer.to - 1)).number) {
     classes.push("cm-callout-shell-last");
@@ -220,10 +237,19 @@ export function handleCalloutNode(
   if (!match) return { callout: false, collapsed: false };
 
   const rawType = match[1];
-  const fold = match[2] ?? "";
-  const title = match[3] ?? "";
-  const canonical = CALLOUT_ALIASES[rawType.toLowerCase()] ?? "note";
+  const foldMarker = match[2] ?? "";
+  const type = calloutTypeName(rawType);
+  // Obsidian synthesizes the title from the type when the marker has none.
+  const title = match[3] || calloutTitleFallback(type);
   const endLine = doc.lineAt(nodeRef.to);
+  const bodyFrom =
+    endLine.number > firstLine.number
+      ? doc.line(firstLine.number + 1).from
+      : null;
+  // The marker decides how a callout starts; a chevron click overrides it for
+  // the session, not the note (Obsidian's `is-collapsed` class).
+  const wantsCollapsed =
+    calloutFoldOverride(ctx.state, firstLine.from) ?? foldMarker === "-";
 
   // The container paints every row it spans, nested callouts included: the
   // card must stay continuous, and a nested callout draws its own inset card
@@ -260,7 +286,7 @@ export function handleCalloutNode(
     // own colours through `--callout-*` on the inset pseudo.
     collector.addLineClass(
       pos,
-      insideNested ? `cm-callout-under-${canonical}` : `cm-callout-${canonical}`,
+      insideNested ? `cm-callout-under-${type}` : `cm-callout-${type}`,
     );
     if (parent) {
       // Nested: the inset card owns this callout's edges, the parent owns the
@@ -289,6 +315,14 @@ export function handleCalloutNode(
     return { callout: true, collapsed: true };
   }
 
+  // A replaced range under the caret leaves the caret hidden: the body stays
+  // visible while the caret is inside it, and the chevron reports that state.
+  // Once the caret leaves, the requested fold applies.
+  const collapsed =
+    wantsCollapsed &&
+    bodyFrom !== null &&
+    !(ctx.headPos >= bodyFrom && ctx.headPos <= nodeRef.to);
+
   const caretInHeader =
     ctx.headPos >= firstLine.from && ctx.headPos <= firstLine.to;
   if (
@@ -299,20 +333,15 @@ export function handleCalloutNode(
     collector.addReplace(
       firstLine.from,
       firstLine.to,
-      new CalloutHeaderWidget(rawType, title, fold, nodeRef.from),
+      new CalloutHeaderWidget(rawType, title, foldMarker, collapsed, firstLine.from),
     );
   }
 
-  const collapsed =
-    fold === "-" &&
-    endLine.number > firstLine.number &&
-    !(ctx.headPos >= nodeRef.from && ctx.headPos <= nodeRef.to);
-  if (collapsed) {
-    const bodyFrom = doc.line(firstLine.number + 1).from;
+  if (collapsed && bodyFrom !== null) {
     collector.addReplace(
       bodyFrom,
       endLine.to,
-      new CalloutFoldedWidget(bodyFrom),
+      new CalloutFoldedWidget(bodyFrom, firstLine.from),
       true,
       true,
     );

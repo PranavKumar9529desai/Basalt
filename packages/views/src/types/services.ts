@@ -85,6 +85,8 @@ export interface ViewServices {
   getGraphState: (tabPath: string) => unknown;
   /** Update a tab's persisted view state (scroll, cursor, folds, viewport). */
   setTabViewState?: (tabId: string, state: unknown) => void;
+  /** Persist a per-file editor memento (Obsidian's `save_file_memento`). */
+  persistFileViewState?: (path: string, state: unknown) => void;
   /** Imperative active-note read for editor callbacks. */
   getActiveNote?: () => { path: string; name: string } | null;
   /** Subscribe to active-note changes (graph local root). */

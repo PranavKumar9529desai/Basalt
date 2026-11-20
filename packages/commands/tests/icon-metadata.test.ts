@@ -1,6 +1,9 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import COMMANDS from "../src/commands.json";
 import { resolveIcon } from "../src/icons";
+import { CommandService } from "../src/service";
 
 /**
  * Pins the commands.json ↔ glyph-registry name link. `resolveIcon` now maps
@@ -22,6 +25,16 @@ describe("command icon metadata", () => {
     }
   });
 
+  it("applies metadata icons to commands registered without a React node", () => {
+    const service = new CommandService();
+    const id = "editor:cut";
+    service.register({ id, name: "Cut", category: "Editor", callback: () => {} });
+    const registered = service
+      .getRankedCommands("")
+      .find(({ command }) => command.id === id)?.command;
+    expect(registered?.icon).toBeDefined();
+  });
+
   it("gives the close actions distinct glyphs instead of one repeated X", () => {
     const closeIds = [
       "modal:close",
@@ -35,6 +48,37 @@ describe("command icon metadata", () => {
     );
     expect(icons.every(Boolean)).toBe(true);
     expect(new Set(icons).size).toBe(closeIds.length);
+  });
+
+  it("uses semantic glyph names, never library component names", () => {
+    for (const command of COMMANDS) {
+      expect(
+        typeof command.icon === "string" && command.icon.startsWith("Icon"),
+        `${command.id} still names a library icon: ${command.icon}`,
+      ).toBe(false);
+    }
+  });
+
+  it("keeps third-party icon libraries out of the frontend", () => {
+    const sources: string[] = [];
+    const scan = (dir: string): void => {
+      for (const entry of readdirSync(dir)) {
+        if (["node_modules", ".git", "dist", "target"].includes(entry)) continue;
+        const file = join(dir, entry);
+        if (statSync(file).isDirectory()) scan(file);
+        else if (/\.tsx?$/.test(entry)) sources.push(file);
+      }
+    };
+    scan("apps");
+    scan("packages");
+    const banned = /(?:@tabler\/icons-react|lucide-react|react-icons|@phosphor-icons)/;
+    for (const file of sources) {
+      if (file.endsWith("icon-metadata.test.ts")) continue;
+      expect(
+        banned.test(readFileSync(file, "utf8")),
+        `${file} imports a third-party icon library`,
+      ).toBe(false);
+    }
   });
 
   it("names every command that used to surface as a raw id in the palette", () => {

@@ -1,9 +1,4 @@
-import {
-  IconAlertTriangle,
-  IconFileCode,
-  IconFolder,
-  IconPhoto,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { CanvasCardEditor } from "../components/CanvasCardEditor";
 import type { AssetKind } from "@workspace/ui";
 
@@ -51,13 +46,13 @@ export function FileNodeBody({
       {isVisible ? (
         isFolder ? (
           <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] p-2">
-            <IconFolder size={24} className="mb-1" />
+            <Icon name="folder" size={24} className="mb-1" />
             <span>{fileName}</span>
           </div>
         ) : isMarkdown ? (
           loadError ? (
             <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] p-2">
-              <IconAlertTriangle
+              <Icon name="alert-triangle"
                 size={20}
                 className="text-[var(--sat-accent-yellow)] mb-1"
               />
@@ -117,13 +112,13 @@ export function FileNodeBody({
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full sat-type-compact text-[var(--sat-text-muted)]">
-              <IconFileCode size={24} className="mb-1" />
+              <Icon name="file-code" size={24} className="mb-1" />
               <span>{fileName}</span>
             </div>
           )
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-center sat-type-compact text-[var(--sat-text-muted)] p-2">
-            <IconPhoto size={24} className="mb-1 opacity-50" />
+            <Icon name="photo" size={24} className="mb-1 opacity-50" />
             <span>{fileName}</span>
             <span className="sat-type-micro opacity-70">
               Media preview unavailable

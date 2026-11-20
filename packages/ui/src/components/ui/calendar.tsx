@@ -1,3 +1,4 @@
+import { Icon } from "@workspace/ui/components/icons";
 import * as React from "react";
 import { cn } from "@workspace/ui/lib/utils";
 import {
@@ -8,11 +9,6 @@ import {
 } from "react-day-picker";
 
 import { Button, buttonVariants } from "@workspace/ui/components/ui/button";
-import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconChevronDown,
-} from "@tabler/icons-react";
 
 function Calendar({
   className,
@@ -146,13 +142,13 @@ function Calendar({
         Chevron: ({ className, orientation, ...props }) => {
           if (orientation === "left") {
             return (
-              <IconChevronLeft className={cn("size-4", className)} {...props} />
+              <Icon name="chevron-left" className={cn("size-4", className)} {...props} />
             );
           }
 
           if (orientation === "right") {
             return (
-              <IconChevronRight
+              <Icon name="chevron-right"
                 className={cn("size-4", className)}
                 {...props}
               />
@@ -160,7 +156,7 @@ function Calendar({
           }
 
           return (
-            <IconChevronDown className={cn("size-4", className)} {...props} />
+            <Icon name="chevron-down" className={cn("size-4", className)} {...props} />
           );
         },
         DayButton: ({ ...props }) => (

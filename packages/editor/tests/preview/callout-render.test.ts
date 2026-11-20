@@ -38,6 +38,8 @@ describe("callout rendering", () => {
       "> [!tip] Complex Exponential Form\n> Remember that Euler's formula allows expressing trigonometry in complex exponentials:\n> $$\\cos \\theta = 1$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
     expect(view.dom.querySelector(".cm-callout-header")).not.toBeNull();
+    // Obsidian renders no fold affordance without an authored `+`/`-`.
+    expect(view.dom.querySelector(".cm-callout-fold")).toBeNull();
     expect(view.dom.querySelector(".cm-math-block")).not.toBeNull();
     expect(view.dom.textContent).not.toContain("$$");
     view.destroy();
@@ -136,6 +138,11 @@ describe("callout rendering", () => {
     const doc = "intro\n\n> [!tip]- Folded\n> hidden body";
     const outside = mount(doc, 0);
     expect(outside.dom.querySelector(".cm-callout-folded")).not.toBeNull();
+    expect(
+      outside.dom
+        .querySelector(".cm-callout-fold")
+        ?.classList.contains("is-collapsed"),
+    ).toBe(true);
     outside.destroy();
 
     const bodyStart = doc.indexOf("> hidden body");

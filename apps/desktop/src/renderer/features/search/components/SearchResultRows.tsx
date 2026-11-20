@@ -3,7 +3,6 @@ import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 
 import type { FileMatch, LineMatch } from "../types";
-import { LeafIcon } from "./LeafIcon";
 
 /** Absolute position for a virtualized row inside the list's fixed container. */
 function rowStyle(top: number): CSSProperties {
@@ -44,14 +43,11 @@ function rowAriaProps(index: number) {
  */
 export const FileRow = memo(function FileRow({
   file,
-  matches,
   top,
   index,
   measureRef,
 }: {
   file: FileMatch;
-  /** Rendered match rows for this file (deduplicated). */
-  matches: number;
   top: number;
   index: number;
   measureRef: (node: HTMLDivElement | null) => void;
@@ -64,16 +60,8 @@ export const FileRow = memo(function FileRow({
       style={rowStyle(top)}
       className="flex items-center gap-2 px-4 pb-1 pt-2.5"
     >
-      <LeafIcon
-        path={file.path}
-        leafKind={file.leafKind}
-        className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
-      />
       <span className="min-w-0 flex-1 truncate sat-type-label font-semibold text-[var(--sat-text-primary)]">
         {file.title}
-      </span>
-      <span className="shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
-        {matches}
       </span>
     </div>
   );
@@ -126,10 +114,10 @@ export const MatchRow = memo(function MatchRow({
         }
       }}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-3 border-l-[3px] py-2 pl-4 pr-5 text-left transition-colors duration-100",
+        "flex w-full cursor-pointer items-center gap-3 py-2 pl-4 pr-5 text-left transition-colors duration-100",
         selected
-          ? "border-l-[var(--sat-accent-primary)] bg-[var(--sat-surface-2)]"
-          : "border-l-transparent hover:bg-[var(--sat-surface-2)]",
+          ? "bg-[var(--sat-surface-2)]"
+          : "hover:bg-[var(--sat-surface-2)]",
       )}
     >
       <span className="w-7 shrink-0 text-right sat-type-micro tabular-nums text-[var(--sat-text-muted)]">

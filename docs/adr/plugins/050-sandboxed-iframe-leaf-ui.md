@@ -34,8 +34,8 @@ my-plugin/
     └── src/{main.tsx, App.tsx, bridge.ts, index.css}
 ```
 
-- **Build:** `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets via `vite-plugin-singlefile`). _(The example that served as this pipeline's proof — `plugins/examples/calendar/ui/` — was deleted when the calendar moved to core Markdown features, ADR-051. `plugins/examples/pomodoro/ui/` is the live example; `plugins/template/` is the copy-me starter for the guest side.)_
-- **Install:** `scripts/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`.
+- **Build:** `bun install && bun run build` → single inlined `dist/index.html` (JS + CSS, zero sibling assets via `vite-plugin-singlefile`). _(The example that served as this pipeline's proof — `apps/plugins/examples/calendar/ui/` — was deleted when the calendar moved to core Markdown features, ADR-051. `apps/plugins/examples/pomodoro/ui/` is the live example; `apps/plugins/template/` is the copy-me starter for the guest side.)_
+- **Install:** `scripts/platform/install-plugin.sh` syncs `ui/dist/` to `<vault>/.basalt/plugins/<id>/ui/`.
 - **Rules:** no imports from `apps/` or `packages/`; no remote resources; snapshot JSON is the only data channel — the vault file stays the source of truth. "No remote resources" is a review rule, not a host-enforced CSP; see §2.3 for exactly what the runtime does and does not enforce.
 
 ### 2.2 Discovery: `ui_dir` on the leaf record
@@ -59,7 +59,7 @@ my-plugin/
 
 ### 2.4 First proof: calendar migration (retired — see ADR-051)
 
-The FullCalendar renderer lived briefly in `plugins/examples/calendar/ui/` as the pipeline proof (moved from `shared/CalendarLeafHost`, deleted). The calendar has since migrated to a core Markdown feature (ADR-051). The pipeline itself is unchanged.
+The FullCalendar renderer lived briefly in `apps/plugins/examples/calendar/ui/` as the pipeline proof (moved from `shared/CalendarLeafHost`, deleted). The calendar has since migrated to a core Markdown feature (ADR-051). The pipeline itself is unchanged.
 
 ---
 

@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
-import { IconCalendarMonth, IconCalendarOff } from "@tabler/icons-react";
 import { pickFocus, useParsedPreview } from "@workspace/views";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
@@ -81,7 +81,7 @@ export function CalendarPreview({
   if (error || empty) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconCalendarOff className="size-8 opacity-40" />
+        <Icon name="calendar-off" className="size-8 opacity-40" />
         <span className="sat-type-compact">{error ?? "Empty calendar note."}</span>
       </div>
     );
@@ -90,7 +90,7 @@ export function CalendarPreview({
   if (!model) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
-        <IconCalendarMonth className="size-8 animate-pulse opacity-50" />
+        <Icon name="calendar-month" className="size-8 animate-pulse opacity-50" />
         <span className="sat-type-compact">Loading calendar preview…</span>
       </div>
     );

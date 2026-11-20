@@ -73,7 +73,6 @@ export function CommandPalette() {
           name: command.name,
           icon: command.icon,
           shortcut: rawShortcut ? formatHotkey(rawShortcut) : undefined,
-          category: isPinned ? "Pinned" : (command.category || undefined),
           canPin: true,
           indices,
           isPinned,

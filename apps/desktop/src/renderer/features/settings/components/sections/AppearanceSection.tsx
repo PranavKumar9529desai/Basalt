@@ -1,4 +1,4 @@
-import { IconRefresh } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import {
@@ -50,7 +50,7 @@ export function AppearanceSection() {
                     disabled={loading}
                     className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
                   >
-                    <IconRefresh
+                    <Icon name="refresh"
                       size={14}
                       className={loading ? "animate-spin" : ""}
                     />

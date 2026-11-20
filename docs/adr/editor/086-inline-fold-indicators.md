@@ -4,7 +4,8 @@
 
 ## Status
 
-Accepted (2026-10-24)
+Accepted (2026-10-24); amended 2026-11-19 (fold ownership facet; callout
+header owns its fold)
 
 **Extends:** ADR-012 (decoration pipeline), ADR-016 (editor sizer DOM), ADR-085 (window-scoped presentation).
 
@@ -63,6 +64,13 @@ Line-number gutters render in the interface font at `0.75em` with tabular digits
 ## Consequences
 
 - Editing and reading share one fold model; no second renderer or fold state.
+- **Fold ownership is a facet, not a special case.** `foldOwnedFacet` lets a
+  construct claim a line's fold affordance, and `collectFoldTargets` /
+  `foldAllTargets` skip owned lines. A callout header is owned
+  (`preview/callouts.ts`): the authored `[!type]±` marker is the only fold it
+  offers, rendered as a chevron after the title, so the generic inline chevron
+  and Fold all add nothing there. Body lines keep their stock folds — the body
+  is editable markdown.
 - The fold indicator is mouse-driven; keyboard folding is available through the shared fold keymap and the Fold/Unfold all commands.
 - Indicator rebuild performs `foldable()` per visible line on every document change. This is bounded by the viewport, but it is measurable on a very large viewport; a future optimization can skip unchanged lines.
 - Fold-all remains a blocking document walk; if it becomes a problem on multi-megabyte notes, it needs scheduling rather than a viewport-scoped replacement.

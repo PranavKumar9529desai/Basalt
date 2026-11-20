@@ -18,6 +18,10 @@ export interface EditorSettings {
   autoPairBrackets: boolean;
   showLineNumbers: boolean;
   readableLineLength: boolean;
+  /** Allow heading-section folds (Obsidian `foldHeading`). */
+  foldHeading: boolean;
+  /** Allow indented-block/list folds (Obsidian `foldIndent`). */
+  foldIndent: boolean;
   showFloatingToolbar?: boolean;
 }
 
@@ -26,6 +30,8 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   autoPairBrackets: true,
   showLineNumbers: false,
   readableLineLength: true,
+  foldHeading: true,
+  foldIndent: true,
   showFloatingToolbar: false,
 };
 

@@ -1,3 +1,4 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useCallback, useEffect, useState } from "react";
 import { clipboard } from "@workspace/platform";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
@@ -8,7 +9,6 @@ import {
   DialogContent,
 } from "@workspace/ui/components/ui/dialog";
 import { Switch } from "@workspace/ui/components/ui/switch";
-import { IconX } from "@tabler/icons-react";
 import { label } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
 import { FileRecoveryPreview } from "./FileRecoveryPreview";
@@ -144,7 +144,7 @@ export function FileRecoveryModal({
             <DialogClose
               render={<Button variant="ghost" size="icon-sm" />}
             >
-              <IconX size={14} />
+              <Icon name="x" size={14} />
               <span className="sr-only">Close</span>
             </DialogClose>
           </div>

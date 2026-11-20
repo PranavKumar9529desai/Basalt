@@ -50,7 +50,12 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
     return {
       el: mountFrontmatter(
         model,
-        { edit: frontmatter?.edit, fetch: frontmatter?.fetch },
+        {
+          edit: frontmatter?.edit,
+          fetch: frontmatter?.fetch,
+          isCollapsed: frontmatter?.isCollapsed,
+          setCollapsed: frontmatter?.setCollapsed,
+        },
         ui,
       ),
     };
@@ -69,6 +74,8 @@ export function frontmatterBlockWidgetGroup(config: {
   onFetchLinks?: (
     query: string,
   ) => Promise<Array<{ name: string; path: string }>>;
+  isFrontmatterCollapsed?: () => boolean;
+  setFrontmatterCollapsed?: (collapsed: boolean) => void;
 }): Extension[] {
   const fetch: FrontmatterFetch = {
     onFetchTags: config.onFetchTags,
@@ -84,6 +91,8 @@ export function frontmatterBlockWidgetGroup(config: {
         parse: config.parseFrontmatter,
         edit: config.editFrontmatter,
         fetch,
+        isCollapsed: config.isFrontmatterCollapsed,
+        setCollapsed: config.setFrontmatterCollapsed,
       },
     }),
   ];

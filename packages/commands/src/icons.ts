@@ -7,4 +7,4 @@
  * `LEGACY_COMMAND_ICON_ALIASES` there still maps old Tabler names (e.g. IconX)
  * so plugin-declared icons and any not-yet-migrated metadata keep rendering.
  */
-export { resolveCommandIcon as resolveIcon } from "@workspace/ui/components/icons";
+export { resolveIcon } from "@workspace/ui/components/icons";

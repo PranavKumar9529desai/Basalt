@@ -1,4 +1,4 @@
-import { IconPin, IconPinFilled } from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 import { memo, useEffect, useState } from "react";
 import { Button } from "../ui/button";
 import { cn } from "@workspace/ui/lib/utils";
@@ -135,11 +135,13 @@ export const CommandItemRow = memo(function CommandItemRow({
               onTogglePin();
             }}
           >
-            {isPinned ? (
-              <IconPinFilled size={14} className="size-3.5" aria-hidden="true" />
-            ) : (
-              <IconPin size={14} className="size-3.5" aria-hidden="true" />
-            )}
+            <Icon
+              name="bookmark"
+              size={14}
+              className="size-3.5"
+              fill={isPinned ? "currentColor" : "none"}
+              aria-hidden="true"
+            />
           </Button>
         )}
       </span>

@@ -1,7 +1,7 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
 import type { Suggestion } from "@workspace/platform";
-import { IconSearch, IconFileText, IconX } from "@tabler/icons-react";
 import { basenameWithoutMd, segmentsOf } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
@@ -89,7 +89,7 @@ export function NotePickerModal({
         className="flex w-full flex-col overflow-hidden rounded-xl border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] p-0 shadow-2xl sm:max-w-lg"
       >
         <div className="flex items-center px-4 py-3 border-b border-[var(--sat-layout-border)] gap-2">
-          <IconSearch
+          <Icon name="search"
             size={18}
             className="text-[var(--sat-text-muted)] shrink-0"
           />
@@ -108,7 +108,7 @@ export function NotePickerModal({
             onClick={onClose}
             aria-label="Close"
           >
-            <IconX size={16} />
+            <Icon name="x" size={16} />
           </Button>
         </div>
 
@@ -136,7 +136,7 @@ export function NotePickerModal({
                   }}
                   onMouseEnter={() => setSelectedIndex(index)}
                 >
-                  <IconFileText
+                  <Icon name="file-text"
                     size={16}
                     className="text-[var(--sat-accent-primary)] shrink-0"
                   />

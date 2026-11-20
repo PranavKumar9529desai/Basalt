@@ -1,4 +1,4 @@
-import { IconFileText } from "@tabler/icons-react";
+import { resolveIcon } from "@workspace/ui/components/icons";
 import { memo } from "react";
 import { viewRegistry } from "@workspace/views";
 
@@ -11,6 +11,7 @@ export interface LeafIconProps {
 }
 
 const OFFICE_DOC_RE = /\.(docx|pptx|xlsx|odt)$/i;
+const FILE_TEXT_ICON = resolveIcon("file-text")!;
 
 export function getDocumentBadge(path: string): "PDF" | "DOC" | null {
   if (/\.pdf$/i.test(path)) return "PDF";
@@ -36,7 +37,7 @@ export const LeafIcon = memo(function LeafIcon({
     leafKind ??
     "markdown";
   const descriptor = viewRegistry.get(viewType);
-  const Icon = descriptor?.icon ?? IconFileText;
+  const Icon = descriptor?.icon ?? FILE_TEXT_ICON;
 
   return (
     <Icon

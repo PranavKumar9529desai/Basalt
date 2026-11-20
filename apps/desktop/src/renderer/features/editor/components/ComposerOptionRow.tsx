@@ -1,13 +1,7 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- ADR-099 renders options in
    a non-modal listbox; the rows are plain markup, not focusable widgets. */
-import {
-  IconCheck,
-  IconChevronDown,
-  IconChevronUp,
-  IconChevronsDown,
-  IconChevronsUp,
-  IconMinus,
-} from "@tabler/icons-react";
+import { Icon, resolveIcon, type IconProps } from "@workspace/ui/components/icons";
+import type { ComponentType } from "react";
 import { HIGHLIGHT_COLORS, type ComposerStepRequest } from "@workspace/editor";
 import { cn } from "@workspace/ui/lib/utils";
 import {
@@ -21,12 +15,12 @@ const SWATCH_COLORS: Record<string, string> = Object.fromEntries(
   HIGHLIGHT_COLORS.map((color) => [color.id, color.swatch]),
 );
 
-const OPTION_ICONS: Record<string, typeof IconMinus> = {
-  "chevrons-up": IconChevronsUp,
-  "chevron-up": IconChevronUp,
-  minus: IconMinus,
-  "chevron-down": IconChevronDown,
-  "chevrons-down": IconChevronsDown,
+const OPTION_ICONS: Record<string, ComponentType<IconProps>> = {
+  "chevrons-up": resolveIcon("chevrons-up")!,
+  "chevron-up": resolveIcon("chevron-up")!,
+  minus: resolveIcon("minus")!,
+  "chevron-down": resolveIcon("chevron-down")!,
+  "chevrons-down": resolveIcon("chevrons-down")!,
 };
 
 export function ComposerOptionRow({
@@ -40,7 +34,7 @@ export function ComposerOptionRow({
   active: boolean;
   onPick: () => void;
 }) {
-  const Icon = option.icon ? OPTION_ICONS[option.icon] : null;
+  const OptionIcon = option.icon ? OPTION_ICONS[option.icon] : null;
   return (
     <div
       role="option"
@@ -70,11 +64,11 @@ export function ComposerOptionRow({
           }}
         />
       ) : (
-        Icon && <Icon size={13} stroke={2} className="shrink-0 opacity-70" />
+        OptionIcon && <OptionIcon size={13} stroke={2} className="shrink-0 opacity-70" />
       )}
       <span className="truncate">{option.label}</span>
       {active && (
-        <IconCheck
+        <Icon name="check"
           size={12}
           className="ml-auto shrink-0 text-[var(--sat-accent-fill)]"
         />

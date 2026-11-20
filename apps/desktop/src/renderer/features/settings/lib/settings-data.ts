@@ -151,6 +151,8 @@ const DEFAULTS = {
   showLineNumbers: false as boolean,
   /** Allow collapsing sections underneath Markdown headings (Editor). */
   foldHeading: true as boolean,
+  /** Allow collapsing indented blocks and lists (Editor). */
+  foldIndent: true as boolean,
   /** Auto-close brackets and markdown formatting pairs (Editor). */
   autoPairBrackets: true as boolean,
   /** Show floating formatting toolbar on text selection (Editor). */
@@ -238,6 +240,7 @@ const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
   "strictLineBreaks",
   "showLineNumbers",
   "foldHeading",
+  "foldIndent",
   "autoPairBrackets",
   "showFloatingToolbar",
   "vimMode",

@@ -40,6 +40,8 @@ export interface NavigationHistoryEntry {
 }
 export interface MarkdownTabViewState {
   type: "markdown";
+  /** Persisted schema version. Absent = legacy v1 (1-based folds only). */
+  version?: 2;
   scroll: {
     top: number;
     anchorLine: number;
@@ -50,9 +52,13 @@ export interface MarkdownTabViewState {
     head: number;
   };
   folds?: {
+    /** Line count when the folds were captured; mismatch discards them. */
     lines: number;
+    /** 1-based inclusive line ranges. */
     folds: Array<{ from: number; to: number }>;
   };
+  /** Reading-mode Properties block collapsed state, per file. */
+  propertiesCollapsed?: boolean;
   mode?: NoteViewMode;
   sourceMode?: boolean;
 }
@@ -305,7 +311,9 @@ interface SerializedSplitNodeV2 {
   size?: number;
 }
 
-export type SerializedLayoutNodeV2 = SerializedSplitNodeV2 | SerializedLeafNodeV2;
+export type SerializedLayoutNodeV2 =
+  | SerializedSplitNodeV2
+  | SerializedLeafNodeV2;
 
 export interface TabsWorkspaceSnapshotV2 {
   version: 2;

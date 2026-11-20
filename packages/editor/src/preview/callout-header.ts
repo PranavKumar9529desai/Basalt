@@ -1,5 +1,11 @@
 import { EditorView, WidgetType } from "@codemirror/view";
-import { CALLOUT_ALIASES, CALLOUT_ICONS, CALLOUT_RE } from "./callout-data";
+import { glyphSvg } from "@workspace/ui/components/icons";
+import { renderInlineText } from "../markdown/inline";
+import { calloutTypeName, calloutTypeDef } from "./callout-data";
+import { setCalloutFold } from "./callout-fold";
+
+/** lucide `chevron-down`, the fold glyph Obsidian rotates when collapsed. */
+const CHEVRON_DOWN = glyphSvg("chevron-down");
 
 /**
  * The callout header is the only replaced line of a callout: body lines stay
@@ -10,8 +16,11 @@ export class CalloutHeaderWidget extends WidgetType {
   constructor(
     private readonly type: string,
     private readonly title: string,
+    /** The authored `+`/`-` marker; empty when the callout cannot fold. */
     private readonly fold: string,
-    /** Header line start — click target for entering the callout. */
+    /** Whether the fold is currently applied (marker or chevron choice). */
+    private readonly collapsed: boolean,
+    /** Header line start — click target and fold-state key. */
     private readonly from: number,
   ) {
     super();
@@ -22,61 +31,66 @@ export class CalloutHeaderWidget extends WidgetType {
       other.type === this.type &&
       other.title === this.title &&
       other.fold === this.fold &&
+      other.collapsed === this.collapsed &&
       other.from === this.from
     );
   }
 
   toDOM(view?: EditorView): HTMLElement {
-    const canonical = CALLOUT_ALIASES[this.type.toLowerCase()] ?? "note";
-    const icon = CALLOUT_ICONS[canonical] ?? CALLOUT_ICONS.note;
+    const typeName = calloutTypeName(this.type);
 
     const header = document.createElement("div");
     header.className = "cm-callout-header";
-    header.setAttribute("data-callout", canonical);
+    header.setAttribute("data-callout", typeName);
     header.contentEditable = "false";
 
     const iconWrapper = document.createElement("span");
     iconWrapper.className = "cm-callout-icon";
-    // Icon strings are static constants from callout-data.ts, not user input.
-    iconWrapper.innerHTML = icon;
+    // Static geometry from the shared glyph registry (not user input).
+    iconWrapper.innerHTML = glyphSvg(calloutTypeDef(typeName).glyph);
     header.appendChild(iconWrapper);
 
     const titleSpan = document.createElement("span");
     titleSpan.className = "cm-callout-title";
-    titleSpan.textContent =
-      this.title || canonical.charAt(0).toUpperCase() + canonical.slice(1);
+    // Obsidian parses the title as inline markdown (`**bold**`, `[[Note]]`,
+    // `` `code` ``); the same static renderer as table cells does the work,
+    // and `readingLinkHandler` opens its links.
+    titleSpan.appendChild(renderInlineText(this.title));
     header.appendChild(titleSpan);
 
-    // A callout without a marker behaves as expanded (`+`). The control is the
-    // callout's only fold affordance, so it always exists.
-    const expanded = this.fold !== "-";
-    const foldBtn = document.createElement("span");
-    foldBtn.className = "cm-callout-fold";
-    foldBtn.textContent = expanded ? "▾" : "▸";
-    foldBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!view) return;
-      const line = view.state.doc.lineAt(this.from);
-      const headerText = view.state.doc.sliceString(this.from, line.to);
-      const match = CALLOUT_RE.exec(headerText);
-      if (!match) return;
-      const nextFold = expanded ? "-" : "+";
-      const nextHeader = headerText.replace(
-        CALLOUT_RE,
-        (_m: string, type: string, _fold: string, title?: string) =>
-          `> [!${type}]${nextFold}${title ? ` ${title}` : ""}`,
-      );
-      view.dispatch({
-        changes: { from: this.from, to: line.to, insert: nextHeader },
+    // The marker is the whole story: no `+`/`-` means no fold affordance, as
+    // in Obsidian. An authored fold keeps one chevron right after the title,
+    // with no control parked at the card's far right.
+    if (this.fold) {
+      const foldBtn = document.createElement("span");
+      foldBtn.className = this.collapsed
+        ? "cm-callout-fold is-collapsed"
+        : "cm-callout-fold";
+      foldBtn.setAttribute("role", "button");
+      foldBtn.setAttribute("aria-expanded", String(!this.collapsed));
+      foldBtn.innerHTML = CHEVRON_DOWN;
+      foldBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!view) return;
+        // View state only: the note keeps the authored marker (`is-collapsed`
+        // is class-only in Obsidian).
+        view.dispatch({
+          effects: setCalloutFold.of({
+            pos: this.from,
+            collapsed: !this.collapsed,
+          }),
+        });
       });
-    });
-    header.appendChild(foldBtn);
+      header.appendChild(foldBtn);
+    }
 
     // Clicks outside the fold button drop the caret into the callout: the
-    // header is a replaced line, so the browser cannot place it itself.
+    // header is a replaced line, so the browser cannot place it itself. Links
+    // keep their own click handling.
     header.addEventListener("mousedown", (e) => {
-      if ((e.target as HTMLElement | null)?.closest(".cm-callout-fold")) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".cm-callout-fold, a, .cm-table-link")) return;
       if (!view) return;
       e.preventDefault();
       view.dispatch({ selection: { anchor: this.from } });

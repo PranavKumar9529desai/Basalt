@@ -30,7 +30,7 @@ import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { createBasaltGrammar } from "../../src/syntax/registry";
-import { CALLOUT_ALIASES, CALLOUT_RE } from "../../src/preview/callout-data";
+import { calloutTypeName, CALLOUT_RE } from "../../src/preview/callout-data";
 import { renderInlineText, type InlineRenderHost } from "../../src/markdown";
 import { parseMarkdownTable } from "../../src/tables/model";
 import { buildTableElement, type TableRenderCallbacks } from "../../src/tables/render";
@@ -60,7 +60,7 @@ function parse(text: string): Parsed {
 
 /** Callout marker + optional fold + title, on the projected first line. */
 function calloutHeader(firstLine: string): {
-  canonical: string;
+  type: string;
   title: string;
 } | null {
   // The shared regex includes the container marker; this line is projected
@@ -69,7 +69,7 @@ function calloutHeader(firstLine: string): {
   if (!match) return null;
   const rawType = match[1];
   return {
-    canonical: CALLOUT_ALIASES[rawType.toLowerCase()] ?? "note",
+    type: calloutTypeName(rawType),
     title: match[3] ?? rawType,
   };
 }
@@ -353,7 +353,7 @@ function renderCalloutCard(
   const lines = projected.split("\n");
   const header = calloutHeader(lines[0] ?? "");
   const card = document.createElement("div");
-  card.className = `cm-callout-container cm-callout-${header?.canonical ?? "note"}`;
+  card.className = `cm-callout-container cm-callout-${header?.type ?? "note"}`;
   card.dataset.calloutFrom = String(node.from);
   card.dataset.calloutTo = String(node.to);
 

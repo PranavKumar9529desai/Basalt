@@ -1,15 +1,4 @@
-import {
-  IconArrowsExchange,
-  IconCalendar,
-  IconCheckbox,
-  IconClipboardList,
-  IconGraph,
-  IconHistory,
-  IconLayoutGrid,
-  IconLink,
-  IconSettings,
-  IconTerminal2,
-} from "@tabler/icons-react";
+import { resolveIcon } from "@workspace/ui/components/icons";
 import type { ComponentType } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -37,61 +26,61 @@ export const CORE_PLUGINS: CorePluginMeta[] = [
     id: "backlinks",
     name: "Backlinks",
     description: "Backlinks dock view and note backlinks.",
-    icon: IconLink,
+    icon: resolveIcon("link")!,
   },
   {
     id: "canvas",
     name: "Canvas",
     description: "Infinite spatial note board.",
-    icon: IconLayoutGrid,
+    icon: resolveIcon("layout-grid")!,
   },
   {
     id: "command-palette",
     name: "Command palette",
     description: "Quick command launcher.",
-    icon: IconTerminal2,
+    icon: resolveIcon("terminal2")!,
   },
   {
     id: "dailies",
     name: "Daily notes",
     description: "Daily journal note creation.",
-    icon: IconCalendar,
+    icon: resolveIcon("calendar")!,
   },
   {
     id: "periodic-notes",
     name: "Periodic notes",
     description: "Weekly, monthly, quarterly, and yearly notes.",
-    icon: IconCalendar,
+    icon: resolveIcon("calendar")!,
   },
   {
     id: "file-recovery",
     name: "File recovery",
     description: "Restore deleted notes within seven days.",
-    icon: IconHistory,
+    icon: resolveIcon("history")!,
   },
   {
     id: "graph",
     name: "Graph view",
     description: "Interactive force-directed graph.",
-    icon: IconGraph,
+    icon: resolveIcon("graph")!,
   },
   {
     id: "quick-switcher",
     name: "Quick switcher",
     description: "Fuzzy file search.",
-    icon: IconArrowsExchange,
+    icon: resolveIcon("arrows-exchange")!,
   },
   {
     id: "templates",
     name: "Templates",
     description: "Insertable note boilerplate.",
-    icon: IconClipboardList,
+    icon: resolveIcon("clipboard-list")!,
   },
   {
     id: "tasks",
     name: "Tasks",
     description: "Native task management.",
-    icon: IconCheckbox,
+    icon: resolveIcon("checkbox")!,
   },
 ];
 
@@ -138,7 +127,7 @@ export function CorePluginsSection() {
                       aria-label={`Open ${plugin.name} settings`}
                       className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
                     >
-                      <IconSettings size={14} />
+                      <Icon size={14} />
                     </Button>
                   }
                 />

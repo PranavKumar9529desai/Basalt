@@ -11,7 +11,7 @@
 
 ## Context
 
-ADR-046 established the WASM Component Model plugin host in Rust (`plugins/host`). However, integrating the sandboxed guest components into the desktop app revealed 12 functional gaps across UI presentation, cross-feature orchestration, editor extensions, and host ports:
+ADR-046 established the WASM Component Model plugin host in Rust (`apps/plugins/host`). However, integrating the sandboxed guest components into the desktop app revealed 12 functional gaps across UI presentation, cross-feature orchestration, editor extensions, and host ports:
 
 1. **UI presentation gaps (G1–G5):** Asynchronous dock view registrations landed in `viewRegistry` but never materialized into dock tabs (`SideDock`); ribbon icons, status bar items, and modal triggers had no UI renderers or state bindings; `PluginViewStub` rendered fixed text with no guest data channel.
 2. **Application & layering gaps (A1–A4):** Feature boundaries forbid `features/plugins` importing `features/tabs`; boot-time snapshot loading raced component mounting; `plugin://event` messages had no webview listener; disable/enable cycles left orphan registrations.
@@ -85,11 +85,11 @@ A plugin may claim a **free fence info token** (e.g. ` ```x-name ```` ) and rend
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                       WASM Guest Plugin                     │
-│  (plugins/sdk: commands, events, status, editor specs)      │
+│  (apps/plugins/sdk: commands, events, status, editor specs)      │
 └──────────────────────────────┬──────────────────────────────┘
                                │ WIT Contract (basalt:plugin@0.2.0)
 ┌──────────────────────────────▼──────────────────────────────┐
-│                   plugins/host                 │
+│                   apps/plugins/host                 │
 │  • wasmtime Component Engine & Capability Enforcement       │
 │  • AppVaultPort, AppStoragePort, AppNetPort                 │
 │  • AppMetadataPort, AppSearchPort, AppEventsPort            │

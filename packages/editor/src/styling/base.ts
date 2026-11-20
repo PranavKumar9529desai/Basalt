@@ -66,13 +66,19 @@ const baseTheme = EditorView.theme({
     height: "100%",
     display: "inline-flex",
     alignItems: "center",
-    paddingInlineEnd: "11px",
+    paddingInlineEnd: "5px",
     lineHeight: "1",
-    transform: "rotate(90deg)",
-    transition: "transform 100ms ease-out",
+    transform: "rotate(0deg)",
+    transition: "transform 100ms ease-in-out",
+  },
+  ".cm-fold-indicator .collapse-indicator svg": {
+    display: "block",
+    width: "10px",
+    height: "10px",
+    strokeWidth: "4px",
   },
   ".cm-fold-indicator.is-collapsed .collapse-indicator": {
-    transform: "rotate(0deg)",
+    transform: "rotate(-90deg)",
   },
   ".cm-activeLineGutter": {
     backgroundColor: "transparent",
@@ -154,9 +160,10 @@ const baseTheme = EditorView.theme({
   ".cm-line.HyperMD-table-row, .cm-table-widget, .cm-table-block": {
     maxWidth: "100%",
   },
-  ".cm-table-widget, .cm-table-block, .cm-math-block, .cm-mermaid-container, .cm-callout, .cm-block-shell, .cm-frontmatter-properties, .cm-code-block": {
-    contain: "layout style",
-  },
+  ".cm-table-widget, .cm-table-block, .cm-math-block, .cm-mermaid-container, .cm-callout, .cm-block-shell, .cm-frontmatter-properties, .cm-code-block":
+    {
+      contain: "layout style",
+    },
   ".cm-selectionLayer": {
     zIndex: "1 !important",
     pointerEvents: "none",

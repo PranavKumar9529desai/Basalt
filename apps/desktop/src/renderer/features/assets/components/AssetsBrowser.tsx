@@ -1,6 +1,6 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { IconCopy, IconPhoto, IconSearch, IconTag } from "@tabler/icons-react";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
@@ -139,7 +139,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
 
       <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
         <div className="relative flex min-w-0 flex-1 items-center">
-          <IconSearch
+          <Icon name="search"
             size={12}
             className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
           />
@@ -163,7 +163,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                 aria-pressed={showOrphansOnly}
                 className={toggleClass(showOrphansOnly, "sat-state-warning")}
               >
-                <IconTag size={14} />
+                <Icon name="tag" size={14} />
               </Button>
             }
           />
@@ -181,7 +181,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                 aria-pressed={showDuplicatesOnly}
                 className={toggleClass(showDuplicatesOnly, "sat-state-danger")}
               >
-                <IconCopy size={14} />
+                <Icon name="copy" size={14} />
               </Button>
             }
           />
@@ -196,7 +196,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
           </div>
         ) : filteredAssets.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-            <IconPhoto size={22} stroke={1.5} className="text-[var(--sat-text-faint)]" />
+            <Icon name="photo" size={22} stroke={1.5} className="text-[var(--sat-text-faint)]" />
             <p className="sat-type-compact font-medium text-[var(--sat-text-primary)]">
               No assets
             </p>

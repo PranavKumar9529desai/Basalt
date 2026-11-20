@@ -1,9 +1,4 @@
-import {
-  IconArtboard,
-  IconCalendar,
-  IconLayoutKanban,
-  IconPencil,
-} from "@tabler/icons-react";
+import { Icon } from "@workspace/ui/components/icons";
 
 export function ChevronRight({ className }: { className?: string }) {
   return (
@@ -98,7 +93,7 @@ export function FileIcon() {
 
 export function CanvasIcon({ className }: { className?: string }) {
   return (
-    <IconArtboard
+    <Icon name="artboard"
       size={14}
       stroke={2}
       aria-hidden="true"
@@ -111,7 +106,7 @@ export function CanvasIcon({ className }: { className?: string }) {
 
 export function DrawingIcon({ className }: { className?: string }) {
   return (
-    <IconPencil
+    <Icon name="pencil"
       size={14}
       stroke={2}
       aria-hidden="true"
@@ -124,7 +119,7 @@ export function DrawingIcon({ className }: { className?: string }) {
 
 export function KanbanIcon({ className }: { className?: string }) {
   return (
-    <IconLayoutKanban
+    <Icon name="layout-kanban"
       size={14}
       stroke={2}
       aria-hidden="true"
@@ -137,7 +132,7 @@ export function KanbanIcon({ className }: { className?: string }) {
 
 export function CalendarIcon({ className }: { className?: string }) {
   return (
-    <IconCalendar
+    <Icon name="calendar"
       size={14}
       stroke={2}
       aria-hidden="true"

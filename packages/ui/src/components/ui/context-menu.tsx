@@ -1,5 +1,5 @@
+import { Icon } from "@workspace/ui/components/icons";
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
-import { IconCheck, IconChevronRight } from "@tabler/icons-react";
 
 import { cn } from "@workspace/ui/lib/utils";
 import * as React from "react";
@@ -137,7 +137,7 @@ function ContextMenuSubTrigger({
       {...props}
     >
       {children}
-      <IconChevronRight className="ml-auto" />
+      <Icon name="chevron-right" className="ml-auto" />
     </ContextMenuPrimitive.SubmenuTrigger>
   );
 }
@@ -177,7 +177,7 @@ function ContextMenuCheckboxItem({
     >
       <span className="absolute right-2 pointer-events-none">
         <ContextMenuPrimitive.CheckboxItemIndicator>
-          <IconCheck />
+          <Icon name="check" />
         </ContextMenuPrimitive.CheckboxItemIndicator>
       </span>
       {children}
@@ -216,7 +216,7 @@ function ContextMenuRadioItem({
     >
       <span className="absolute right-2 pointer-events-none">
         <ContextMenuPrimitive.RadioItemIndicator>
-          <IconCheck />
+          <Icon name="check" />
         </ContextMenuPrimitive.RadioItemIndicator>
       </span>
       {children}
