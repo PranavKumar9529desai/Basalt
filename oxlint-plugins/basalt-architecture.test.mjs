@@ -169,6 +169,7 @@ describe("basalt/no-direct-vault-reads", () => {
     command,
     source = "",
     filename = "/home/user/Basalt/apps/desktop/src/renderer/features/vault/components/TagsView.tsx",
+    callee = "invoke",
   ) => {
     const reported = [];
     const context = {
@@ -178,7 +179,7 @@ describe("basalt/no-direct-vault-reads", () => {
     };
     const listeners = rule.create(context);
     listeners.CallExpression?.({
-      callee: { type: "Identifier", name: "invoke" },
+      callee: { type: "Identifier", name: callee },
       arguments: [{ type: "Literal", value: command }],
     });
     return reported;
@@ -205,5 +206,169 @@ describe("basalt/no-direct-vault-reads", () => {
       "// the owner store calls get_tag_counts\ninvoke('get_tag_counts')",
     );
     expect(reported).toHaveLength(1);
+  });
+
+  it("reports a coreBulk derived read in a view", () => {
+    const reported = run("get_graph", "", undefined, "coreBulk");
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a derived read from packages/views", () => {
+    const reported = run(
+      "get_tag_counts",
+      "",
+      "/home/user/Basalt/packages/views/src/Tags.tsx",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("ignores endpoints outside the derived-read map", () => {
+    const reported = run("get_tasks");
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-app-context", () => {
+  const rule = plugin.rules["no-app-context"];
+
+  const run = (
+    filename,
+    callee = { type: "Identifier", name: "createContext" },
+  ) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.CallExpression?.({ callee, arguments: [] });
+    return reported;
+  };
+
+  it("reports an application context in a feature store", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/store/tabs.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("owner stores");
+  });
+
+  it("allows an allowlisted local context", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/app-shell/ThemeProvider.tsx",
+    );
+    expect(reported).toHaveLength(0);
+  });
+
+  it("reports React.createContext too", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/store/tabs.ts",
+      { type: "MemberExpression", property: { name: "createContext" } },
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("ignores files outside renderer and packages/views", () => {
+    const reported = run("/home/user/Basalt/packages/editor/src/x.ts");
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-raw-vault-listeners", () => {
+  const rule = plugin.rules["no-raw-vault-listeners"];
+
+  const run = (filename, topic = "vault://batch-file-changed") => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.CallExpression?.({
+      callee: { type: "Identifier", name: "listen" },
+      arguments: [{ type: "Literal", value: topic }],
+    });
+    return reported;
+  };
+
+  it("reports a raw vault listener outside the bridge", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tags/vaultTagsStore.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("AppEventBridge");
+  });
+
+  it("allows the bridge", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/events/AppEventBridge.ts",
+    );
+    expect(reported).toHaveLength(0);
+  });
+
+  it("ignores non-vault topics", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tags/vaultTagsStore.ts",
+      "window:resize",
+    );
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-mirror-store-fields", () => {
+  const rule = plugin.rules["no-mirror-store-fields"];
+
+  const run = (filename, key = "activeNote", nodeType = "Property") => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.Program?.({
+      type: "Program",
+      body: [
+        {
+          type: nodeType,
+          computed: false,
+          key: { type: "Identifier", name: key },
+        },
+      ],
+    });
+    return reported;
+  };
+
+  it("reports a mirror field in a non-owner store", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/vault/store/index.ts",
+      "activeNote",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("features/tabs");
+  });
+
+  it("allows the owner store", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/store/recents.ts",
+      "activeNote",
+    );
+    expect(reported).toHaveLength(0);
+  });
+
+  it("reports a TS property signature", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/vault/store/index.ts",
+      "sortOrder",
+      "TSPropertySignature",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("ignores fields outside the mirror map", () => {
+    const reported = run(
+      "/home/user/Basalt/apps/desktop/src/renderer/features/vault/store/index.ts",
+      "expandedFolders",
+    );
+    expect(reported).toHaveLength(0);
   });
 });

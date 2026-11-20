@@ -240,6 +240,7 @@ const packagesNoHostImports = {
  * This prevents styling drift (CONVENTIONS §5.3 / ADR-001).
  */
 const SRC_APPS = "/apps/desktop/src/renderer/";
+const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
 const BASE_UI_IMPORT = /^@base-ui\/react/;
 
@@ -1384,61 +1385,229 @@ const noAdhocMarkdownRenderer = {
 };
 
 /**
- * no-direct-vault-reads (ADR-107)
+ * Rule: no-direct-vault-reads (ADR-107)
  *
  * A view that calls a vault-derived read endpoint directly owns a snapshot it
  * has no way to invalidate — the original "tag pane needs a restart" bug.
  * Reads belong to the family's owner store/module, which `AppEventBridge`
  * invalidates; only those owners may call the endpoint.
+ *
+ * This map is the single source of truth for endpoint ownership.
  */
-const VAULT_READ_COMMANDS = new Set([
-  "get_tag_counts",
-  "get_backlinks",
-  "get_graph",
-  "get_vault_tree",
-  "get_assets",
-  "get_asset_audit",
+const DERIVED_READS = new Map([
+  [
+    "get_vault_tree",
+    [
+      "/features/vault/lib/refreshTree.ts",
+      "/routes/index.tsx",
+      "/shared/hooks/usePeriodicNotes.ts",
+    ],
+  ],
+  ["get_graph", ["/features/graph/hooks/use-graph-engine/loader.ts"]],
+  ["get_tag_counts", ["/features/tags/vaultTagsStore.ts"]],
+  ["get_backlinks", ["/features/backlinks/store.ts"]],
+  [
+    "get_assets",
+    [
+      "/features/assets/lib/assetIPC.ts",
+      "/features/canvas/components/AssetPickerModal.tsx",
+    ],
+  ],
+  ["get_asset_audit", ["/features/assets/lib/assetIPC.ts"]],
 ]);
 
-const NO_DIRECT_READ_EXEMPT = [
-  "/apps/desktop/src/renderer/routes/",
-  "/apps/desktop/src/renderer/shared/agent/",
-  "/features/vault/lib/refreshTree.ts",
-  "/features/vault/store/index.ts",
-  "/features/tags/vaultTagsStore.ts",
-  "/features/backlinks/store.ts",
-  "/features/graph/hooks/use-graph-engine/loader.ts",
-  "/features/assets/lib/assetIPC.ts",
-  "/features/canvas/components/AssetPickerModal.tsx",
-  "/shared/hooks/usePeriodicNotes.ts",
-];
+const DATAFLOW_SCOPE = [SRC_APPS, SRC_VIEWS];
+const isDataflowFile = (file) =>
+  DATAFLOW_SCOPE.some((scope) => file.includes(scope)) &&
+  !/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file);
 
 const noDirectVaultReads = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
-    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
-    if (NO_DIRECT_READ_EXEMPT.some((entry) => file.includes(entry))) return {};
+    if (!isDataflowFile(file)) return {};
 
     return {
       CallExpression(node) {
         const callee = node.callee;
-        if (callee?.type !== "Identifier" || callee.name !== "invoke") return;
+        const name = callee?.type === "Identifier" ? callee.name : null;
+        if (name !== "invoke" && name !== "coreBulk") return;
         const command = node.arguments?.[0];
-        if (
-          command?.type !== "Literal" ||
-          !VAULT_READ_COMMANDS.has(command.value)
-        ) {
+        if (command?.type !== "Literal" || typeof command.value !== "string") {
           return;
         }
+        const owners = DERIVED_READS.get(command.value);
+        if (!owners) return;
+        if (owners.some((owner) => file.endsWith(owner))) return;
         context.report({
           node,
           message:
             `Direct vault read "${command.value}" outside its owner. ` +
-            `Derived reads belong to a data family (ADR-107); the owner store ` +
-            `re-derives on AppEventBridge batches instead of keeping a snapshot.`,
+            `Derived reads belong to ${owners.join(", ")}; views consume that ` +
+            `store so AppEventBridge can invalidate it (ADR-107).`,
         });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-app-context
+ *
+ * Application data belongs in owner stores, not React context: the old
+ * `AppContext` broadcast every state change to every consumer (ADR-088).
+ * Only local UI contexts that do not carry vault/workspace data are allowed.
+ */
+const LOCAL_CONTEXT_ALLOWLIST = [
+  "/app-shell/ThemeProvider.tsx",
+  "/features/tabs/lib/dockTabContext.ts",
+  "/features/canvas/lib/CanvasContext.ts",
+  "/features/settings/lib/communityPluginContext.ts",
+];
+
+const noAppContext = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!isDataflowFile(file)) return {};
+    if (LOCAL_CONTEXT_ALLOWLIST.some((allowed) => file.endsWith(allowed))) {
+      return {};
+    }
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        const isCreateContext =
+          (callee?.type === "Identifier" && callee.name === "createContext") ||
+          (callee?.type === "MemberExpression" &&
+            callee.property?.name === "createContext");
+        if (!isCreateContext) return;
+        context.report({
+          node,
+          message:
+            "createContext outside the local-context allowlist. Application " +
+            "data uses owner stores; only local UI contexts are allowlisted " +
+            "(ADR-107).",
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-raw-vault-listeners
+ *
+ * Exactly one host-event ingress: `AppEventBridge`. A second raw
+ * `listen("vault:…")` gets its own generation/revision handling, so vault
+ * switches and dropped batches diverge between panes (ADR-107).
+ */
+const VAULT_EVENT_INGRESS = "/shared/events/AppEventBridge.ts";
+
+const noRawVaultListeners = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!isDataflowFile(file)) return {};
+    if (file.endsWith(VAULT_EVENT_INGRESS)) return {};
+
+    return {
+      CallExpression(node) {
+        if (
+          node.callee?.type !== "Identifier" ||
+          node.callee.name !== "listen"
+        ) {
+          return;
+        }
+        const topic = node.arguments?.[0];
+        if (topic?.type !== "Literal" || typeof topic.value !== "string") {
+          return;
+        }
+        if (!topic.value.startsWith("vault:")) return;
+        context.report({
+          node,
+          message:
+            `Raw vault event listener "${topic.value}". Subscribe through ` +
+            `AppEventBridge (ADR-107) so generation resets and dropped-batch ` +
+            `recovery have one owner.`,
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-mirror-store-fields
+ *
+ * A store must not copy a field owned by another store: the two copies update
+ * on different schedules, so one pane shows the previous note/tag/sort order.
+ * Read the owner store through its selector instead (ADR-107).
+ */
+const MIRROR_FIELD_OWNERS = new Map([
+  ["activeNote", ["/features/tabs/"]],
+  ["activeNoteBacklinks", ["/features/tabs/"]],
+  ["vaultPath", ["/features/tabs/"]],
+  ["sortOrder", ["/features/settings/"]],
+]);
+
+const MIRROR_PROPERTY_NODES = new Set([
+  "Property",
+  "PropertyDefinition",
+  "TSPropertySignature",
+]);
+
+function propertyKeyName(node) {
+  if (!node || node.computed) return null;
+  const key = node.key;
+  if (key?.type === "Identifier") return key.name;
+  if (key?.type === "Literal") return String(key.value);
+  return null;
+}
+
+const noMirrorStoreFields = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!isDataflowFile(file)) return {};
+    if (!/features\/.*(?:store|activeNote)/.test(file)) return {};
+
+    const forbidden = new Set(
+      [...MIRROR_FIELD_OWNERS]
+        .filter(([, owners]) => !owners.some((owner) => file.includes(owner)))
+        .map(([field]) => field),
+    );
+    if (forbidden.size === 0) return {};
+
+    return {
+      Program(node) {
+        const scan = (current) => {
+          if (!current || typeof current !== "object") return;
+          if (Array.isArray(current)) {
+            for (const child of current) scan(child);
+            return;
+          }
+          if (typeof current.type !== "string") return;
+          if (MIRROR_PROPERTY_NODES.has(current.type)) {
+            const field = propertyKeyName(current);
+            if (field && forbidden.has(field)) {
+              const owners = MIRROR_FIELD_OWNERS.get(field) ?? [];
+              const label = owners
+                .map((owner) => owner.replace(/^\/|\/$/g, ""))
+                .join(", ");
+              context.report({
+                node: current,
+                message:
+                  `Store declares mirror field '${field}'; its owner is ` +
+                  `${label}. Read the owner store through a selector instead ` +
+                  `(ADR-107).`,
+              });
+            }
+          }
+          for (const key of Object.keys(current)) {
+            if (key === "parent") continue;
+            scan(current[key]);
+          }
+        };
+        scan(node);
       },
     };
   },
@@ -1468,5 +1637,8 @@ export default {
     "no-adhoc-markdown-renderer": noAdhocMarkdownRenderer,
     "max-file-lines": maxFileLines,
     "no-direct-vault-reads": noDirectVaultReads,
+    "no-app-context": noAppContext,
+    "no-raw-vault-listeners": noRawVaultListeners,
+    "no-mirror-store-fields": noMirrorStoreFields,
   },
 };

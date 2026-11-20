@@ -15,6 +15,7 @@ Vault changes enter through one `ChangePublisher` that coalesces for 16 ms, assi
 - Revisions are absolute and monotonic per session, assigned where the batch is emitted.
 - Events are hints; convergence comes from the generation reset plus the focus pull.
 - `basalt-vault` stays host-free (the session owns transport); no mirror store for `activeNote`, `activeNoteBacklinks`, `vaultPath` or `sortOrder`.
-- Enforced by `check-dataflow.mjs` and `basalt/no-direct-vault-reads` in lint.
+- Enforced in lint by `basalt/no-direct-vault-reads`, `basalt/no-app-context`,
+  `basalt/no-raw-vault-listeners`, and `basalt/no-mirror-store-fields`.
 
 **Non-goals:** no generic query cache, no second event bus, no retries/backoff, no watcher events for self-writes, no whole-block frontmatter re-serialization.
