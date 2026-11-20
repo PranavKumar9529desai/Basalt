@@ -16,7 +16,7 @@
 | file layout / where a module belongs | [`docs/conventions/file-org.md`](./docs/conventions/file-org.md) |
 | path or format helpers | [`docs/conventions/shared-utils.md`](./docs/conventions/shared-utils.md) |
 | tests | [`docs/conventions/testing.md`](./docs/conventions/testing.md) |
-| naming a concept, domain vocabulary | [`CONTEXT.md`](./CONTEXT.md) |
+| naming a concept, domain vocabulary | [`GLOSSARY.md`](./GLOSSARY.md) |
 | orientation, quick start | [`README.md`](./README.md) |
 
 Never read a lazy doc "just in case" — a full read costs more than the task.
@@ -45,37 +45,34 @@ bun run build:wasm             # graph_sim + frontmatter WASM
 bun run agent:doctor           # is the agent tool layer usable?
 ```
 
-Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under `scripts/with-limits.sh`; `BASALT_LIMITS=0` disables. Cargo is capped at 6 jobs in `.cargo/config.toml`. After an implementation step: `bun run lint` plus `bunx tsc --noEmit` in `apps/desktop`.
+Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under `scripts/with-limits.sh`; `BASALT_LIMITS=0` disables. Cargo is capped at 6 jobs in `.cargo/config.toml`. After an implementation step: `bun run lint` plus `bun run typecheck` in `apps/desktop`.
 
 ## 4. Architecture
 
 Dependencies point down only: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`. No cycles.
 
 - **packages/** primitives: props in, DOM out. No host runtime, IPC, business state, stores, or `electron`.
-- **features/** one folder per domain (`apps/desktop/src/renderer/features/<name>/`); its `index.ts` is the only public surface. Never import another feature's internals (type-only `types.ts` is the exception), never import `shared/`, `app-shell/`, or `routes/`.
-- **shared/** cross-feature orchestration. Anything importing 2+ features lives here. Never imports `app-shell/` or `routes/`.
+- **features/** one folder per domain (`apps/desktop/src/renderer/features/<name>/`); its `index.ts` is the only public surface. No cross-feature imports except type-only `types.ts`, never re-exported.
+- **shared/** cross-feature orchestration: anything importing 2+ features lives here. Never imports `app-shell/` or `routes/`.
 - **app-shell/** thin layout and chrome glue; mounts providers and registry entries. No orchestration.
 - Litmus: renders in an empty page with no backend → `packages/ui/`; one domain → `features/`; wires 2+ features → `shared/`; layout → `app-shell/`.
-- Registry-first: dock panels are `viewRegistry` entries, tab content is `leafRegistry` entries (both in `app-shell/registrations.ts`). No `if (leaf.type === …)` switches — capabilities are flags on `LeafDescriptor`.
-- Feature shape: `index.ts · types.ts · lib/ · store/ · hooks/ · components/`; commands in `lib/commands.ts`. Max 4 hooks, 2 store files (`core.ts` + `persistence.ts`), 15 barrel exports.
-- Barrels are pure: no bare `import "./x"` in an `index.ts` or route entry. Registration lives in `app-shell/contributions.ts`, one `register*()` per module, explicit order.
-- Leaf runtimes (`@excalidraw/excalidraw`, `mermaid`, `@codemirror/*`, `@xyflow/*`, `katex`) never statically enter shell/shared/routes — dynamic `import()` only. UI components never export domain constants; keep them in `constants.ts`/`types.ts`.
+- 🚫 Leaf runtimes (`@excalidraw/excalidraw`, `mermaid`, `@codemirror/*`, `@xyflow/*`, `katex`) never statically enter shell/shared/routes — dynamic `import()` only. UI components export no domain constants.
 - Plugins live in `apps/plugins/` (sdk, host, examples), outside `crates/`. A plugin's leaf UI is a self-contained bundled leaf (sandboxed iframe), never `shared/` or `App.css`.
+
+Layer contracts, feature shape, budgets, registry-first and pure barrels: [`CONVENTIONS.md`](./CONVENTIONS.md) §1–§2. Folder map: [`docs/conventions/file-org.md`](./docs/conventions/file-org.md).
 
 ## 5. Frontend hard rules
 
-Detail and examples: [`CONVENTIONS.md`](./CONVENTIONS.md).
+Full rules and examples: [`CONVENTIONS.md`](./CONVENTIONS.md) §5 and [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
-- 🚫 Colors: `--sat-*` tokens only. Tailwind for layout/spacing only — no `bg-blue-600`, no hex, no `bg-[#…]`.
-- 🚫 Typography: `sat-type-*` role classes and `--sat-editor-*` prose roles. No pixel sizes, `text-xs/sm/base`, or raw font numbers.
-- 🚫 shadcn/Radix primitives over raw markup: `Button`, `Dialog`, `ContextMenu`, `Tooltip`. Never import `@base-ui/react/*` from `apps/`; add the missing `packages/ui` wrapper first. Raw elements are allowed only for modal backdrops, the `SplitPane` sash, `InlineTitle`, `<input type="date">`, and editor chrome. No `title=` tooltips.
-- 🚫 State: local UI → `useState`; shared UI → Zustand (one store per feature, selector reads, no mirror stores); server/data → `invoke()` in hooks; vault-derived reads → the owning feature store fed by `AppEventBridge`. No effect that copies one store into another.
-- 🚫 No webview `localStorage`/`sessionStorage`. Vault state (tabs, panes, docks, expansion, pins) → `WorkspaceDb` (`.basalt/workspace.redb`); app state → `app_data_dir()/config.json`; Obsidian-shared files → `.basalt/bookmarks.json` / `.basalt/hotkeys.json`. Reuse the existing Rust writers.
-- 🚫 Lists over ~100 rows virtualize (`@tanstack/react-virtual`); no portal-heavy primitive per row; at most one tooltip per row and only for information the row cannot show.
-- Named exports only, no `export default`. No `any` — narrow `unknown`; `interface` for object shapes.
-- Paths, extensions, link identity: `basename`, `dirname`, `stemOf`, `is<Kind>Path`, `normalizePath` from `@workspace/utils`; link identity is `basalt_types::link_key`, resolved through `VaultTreeIndex.findLinkTarget`. 🚫 Never append/strip `.md`/`.excalidraw` in TS or hand-parse paths.
-- Listeners and teardown: `useKeybindingScope` for shortcuts and Escape-in-a-layer, `useEventListener` for DOM events, `DisposableStore` for imperative cleanup. Escape precedence belongs to the `@workspace/ui` primitive.
-- `packages/ui/` never calls `window.basalt.invoke()`.
+- 🚫 Colors from `--sat-*` tokens only; Tailwind for layout/spacing. 🚫 Typography via `sat-type-*` and `--sat-editor-*` roles — no pixel sizes or Tailwind's named ramp.
+- 🚫 shadcn/Radix primitives over raw markup; never import `@base-ui/react/*` from `apps/`. No `title=` tooltips. Raw elements only for the documented chrome exceptions.
+- 🚫 State: local → `useState`, shared UI → one Zustand store per feature with selector reads, server/data → `invoke()` in hooks, vault-derived → the owning feature store fed by `AppEventBridge`. No mirror stores or sync effects.
+- 🚫 No webview `localStorage`/`sessionStorage` for persisted state — reuse the Rust writers (`WorkspaceDb`, `app_data_dir()/config.json`, `.basalt/*.json`).
+- 🚫 Virtualize lists over ~100 rows; at most one tooltip per row; no portal-heavy primitive per row.
+- Named exports only; no `any` (narrow `unknown`); `interface` for object shapes.
+- Paths and link identity use `@workspace/utils` helpers and `basalt_types::link_key`; 🚫 never append/strip extensions or hand-parse paths in TS.
+- Listeners: `useKeybindingScope`, `useEventListener`, `DisposableStore`; Escape precedence belongs to `@workspace/ui`. `packages/ui/` never calls `invoke()`.
 
 ## 6. Performance
 
@@ -110,12 +107,23 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 ## 11. Git
 
 - 🚫 No `Co-Authored-By` or any auto-generated trailer in commit messages.
-- Commit only the change you made. Review (`code-review`, `ponytail-review`) is on request only.
+- Commit only the change you made. Reviews are on request, except `/implement`, which runs `code-review` as its final step. `ponytail-review` is available on request.
 - Message convention: `type(scope): description` with `feat|fix|refactor|chore|docs|style|perf`.
 
-## 12. Skills, issues, review
+## 12. Local skills
 
 - `basalt-agent-tools` — inspect or drive the running app over the agent tool layer.
-- `dual-review` — "run the code review" means two Beam Free subagents (standards + spec, and the ponytail review), then adjudicate each finding against the code.
-- Issues live in `github.com/PranavKumar9529desai/Basalt` via `gh`; PRs are not a triage surface. Labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
-- Domain vocabulary: [`CONTEXT.md`](./CONTEXT.md). System decisions: [`CONVENTIONS.md`](./CONVENTIONS.md) and [`docs/conventions/`](./docs/conventions/).
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues for `PranavKumar9529desai/Basalt` (via `gh`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical roles use their own names: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.

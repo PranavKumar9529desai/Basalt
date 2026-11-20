@@ -32,8 +32,9 @@
 | Pure helper | `camelCase.ts`, one job | `lib/treeIndex.ts` |
 | Test | beside its subject | `useVaultTree.test.ts` |
 
-- **Vocabulary is reserved.** The full lexicon is [`CONTEXT.md`](./CONTEXT.md). Lint enforces `sidebar` → dock and noun `strip` → dock-group strip; `group`, `panel`, and `session` are likewise not names for tab containers or editor state. One concept, one word: introduce no synonyms.
+- **Vocabulary is reserved.** The full lexicon is [`GLOSSARY.md`](./GLOSSARY.md). Lint enforces `sidebar` → dock and noun `strip` → dock-group strip; `group`, `panel`, and `session` are likewise not names for tab containers or editor state. One concept, one word: introduce no synonyms.
 - **Name states what it owns**, not where it sits: `useActiveNoteStore` ✅, `useFocusedPaneStore` ❌.
+- **Registered dock view components are named `<Thing>View`** (`FileExplorerView`, `BacklinksView`, `TagsView`). The suffix belongs to dock views, not leaves.
 - **Registry-first.** Dock panels are `viewRegistry` entries, tab content is `leafRegistry` entries, both in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags on `LeafDescriptor`.
 - **No unwired exports.** Exported means imported; otherwise delete it.
 - **A dead concept is renamed everywhere immediately** — a retired idea must not survive inside a name.
@@ -184,8 +185,13 @@ scope: app-shell | editor | tabs | vault | search | settings | ui | packages | r
 
 ## 15. Doc Economy
 
-These two files are agent context: every line costs tokens on every session.
+`AGENTS.md` and `CONVENTIONS.md` are agent context: every line costs tokens on
+every session. `GLOSSARY.md` is the third root doc — read on demand by the
+engineering skills rather than on every session — and must stay at the repo
+root because those skills resolve it by that exact path. Everything else is
+lazy detail under `docs/conventions/` and `docs/adr/`.
 
 - Cap: this file ≤ 24 KiB, `AGENTS.md` ≤ 16 KiB, checked by `scripts/checks/check-context-docs.mjs` in `bun run lint`.
 - A rule belongs here only if it changes behavior; examples, tables of real code, and long rationale go to `docs/conventions/frontend.md`.
+- Domain terms belong in `GLOSSARY.md`; implementation detail belongs in `docs/conventions/`, not in the glossary.
 - Critical rules stay near the top; later sections may be truncated by other harnesses.

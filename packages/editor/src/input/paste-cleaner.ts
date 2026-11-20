@@ -3,7 +3,7 @@
  * don't fill with ANSI codes, trailing padding, chrome glyphs, or markdown a
  * terminal renderer flattened (ADR-105).
  *
- * Pure + zero-dependency. Two levels (CONTEXT.md "Paste & clipboard model"):
+ * Pure + zero-dependency. Two levels (GLOSSARY.md "Paste model"):
  * - safe (default, Ctrl/Cmd+V): mechanical artifact stripping only — never
  *   loses meaning, always-on. ANSI codes, trailing padding, UI glyph prefixes,
  *   unicode whitespace, uniform dedent, CR/CRLF normalization.

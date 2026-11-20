@@ -130,8 +130,7 @@ Run with: `cargo bench --bench <name> -p basalt-<crate>`
 ## Coding Rules
 
 Mandatory conventions for all `crates/` code live in
-[`docs/conventions/rust.md`](../docs/conventions/rust.md) (extracted from
-CONVENTIONS §11–§12) · full rationale:
+[`docs/conventions/rust.md`](../docs/conventions/rust.md) · full rationale:
 [ADR-023](../docs/adr/performance/0023-rust-quality.md).
 
 ## Verification (every change)

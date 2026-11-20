@@ -5,8 +5,9 @@ in-process via Node-API (`napi-rs`), React frontend.
 
 ## Architecture
 
-Four layers, dependencies flow downward only. See [`AGENTS.md`](./AGENTS.md) and
-[`CONVENTIONS.md`](./CONVENTIONS.md) for the authoritative standards.
+Four layers, dependencies flow downward only. See [`AGENTS.md`](./AGENTS.md),
+[`CONVENTIONS.md`](./CONVENTIONS.md) and [`GLOSSARY.md`](./GLOSSARY.md) for the
+authoritative standards.
 
 ```
 packages/              ← Primitives (no host runtime, no business state, no IPC)
@@ -74,7 +75,7 @@ bun run lint:fix          # Oxlint autofix
 bun run lint:typed        # Oxlint type-aware
 bun run format            # Oxfmt (format all files)
 bun run check:size        # Bundle-size check
-cd apps/desktop && bunx tsc --noEmit   # TypeScript type-check
+cd apps/desktop && bun run typecheck  # TypeScript type-check (both tsconfigs)
 cd apps/desktop && bun run test        # Vitest unit tests
 cd apps/desktop && bun run build       # Production build (renderer + host bundles)
 bun run build:debug:quick            # Fast native debug binary; no installer
@@ -102,4 +103,7 @@ can't swap-thrash the machine (`BASALT_LIMITS=0` disables; cargo is capped at
 
 - [`AGENTS.md`](./AGENTS.md) — agent rules, architecture, where-code-goes map
 - [`CONVENTIONS.md`](./CONVENTIONS.md) — coding standards
-- [`docs/`](./docs/) — ADRs and benchmarks
+- [`GLOSSARY.md`](./GLOSSARY.md) — canonical domain vocabulary
+- [`docs/adr/`](./docs/adr/) — architecture decision records
+- [`docs/conventions/`](./docs/conventions/) — detailed conventions by area
+- [`docs/agents/`](./docs/agents/) — agent workflow configuration

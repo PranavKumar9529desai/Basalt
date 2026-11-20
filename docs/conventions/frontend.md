@@ -194,3 +194,26 @@ const SettingsPanel = lazy(() => import("./SettingsPanel"));
 
 `AGENTS.md` and `CONVENTIONS.md` load in every session; examples here do not.
 When a rule needs a new example, add it here and leave the rule one line long.
+
+## Vault read model (ADR-107)
+
+The write side has one choke point (ADR-063); the read side has one ingress.
+
+- **data family** — the four vault-derived read groups: tree, tags, links,
+  assets. Each has exactly one owner store; a new surface picks a family
+  instead of inventing a refresh rule.
+- **change batch** — `Vault` emits one `VaultChange` per mutation. The host
+  `ChangePublisher` coalesces app and external changes into one
+  `vault://batch-file-changed` `{ generation, revision, origin, changes,
+  flags, truncated }`. Generation is owned by `vault::stage`; a stale batch
+  is dropped.
+- **owner store** — tags, backlinks, tree, and assets expose `apply(batch)`,
+  `ensure(key)`, `reset()`, and one coalesced refresh. An epoch captured before
+  an await discards a read that started before a vault switch.
+- **derived read** — a view renders the owner store; it does not call
+  `get_tag_counts`, `get_backlinks`, `get_assets`, or `get_vault_tree` itself.
+  `AppEventBridge` is the only `vault://batch-file-changed` listener.
+- **invalid frontmatter** — a block the indexer cannot parse. The properties
+  widget is not offered; the note shows the raw YAML with an `InvalidYaml`
+  diagnostic so the text stays editable and the panel cannot disagree with the
+  index.

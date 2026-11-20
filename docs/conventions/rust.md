@@ -96,6 +96,27 @@ These rules apply to all domain crates under `crates/` (`basalt-*`). They exist
 to keep files readable, errors honest, and hot paths fast. Full rationale in
 [ADR-023](../adr/performance/0023-rust-quality.md).
 
+### 11.7 Vault Change Publisher (ADR-107)
+
+`Vault` reports one `VaultChange` per committed mutation through its injected
+`ChangeSink`. The host `ChangePublisher` coalesces app and external changes
+over a short window and emits a single `vault://batch-file-changed`
+`VaultChangeBatch` carrying `{ generation, revision, origin, changes, flags }`.
+`AppEventBridge` is the only renderer ingress and fans the batch out to the
+derived stores.
+
+- Report the delta where the mutation happens; emit only in the host
+  (`basalt-vault` stays host-free).
+- Bulk loaders and external watcher applies suspend app-origin recording with
+  the RAII `suspend_app()` guard; the guard re-enables it even on panic.
+- The publisher drops a batch when its session token is stale, so a flush from
+  the vault just left can never reach the new session.
+- The revision is assigned where the batch is emitted — never earlier — so two
+  concurrent batches cannot deliver out of order.
+- `vault://batch-file-changed` is the single topic for both origins; the
+  renderer splits `vault:notes-changed` (app) from `vault:files-changed`
+  (external). ADR-063 self-write suppression is untouched.
+
 ### 12.1 File & function budgets
 
 God modules are the #1 maintainability failure we hit. Enforce hard budgets:
@@ -352,24 +373,3 @@ Before writing new utility code in any `crates/` crate:
 5. **After writing:** run `cargo clippy --workspace --all-targets -- -D warnings
 && cargo test --workspace` before committing.
 6. **Error messages:** lowercase, no double-prefix, no trailing period (§12.10).
-
-### 11.7 Vault Change Publisher (ADR-107)
-
-`Vault` reports one `VaultChange` per committed mutation through its injected
-`ChangeSink`. The host `ChangePublisher` coalesces app and external changes
-over a short window and emits a single `vault://batch-file-changed`
-`VaultChangeBatch` carrying `{ generation, revision, origin, changes, flags }`.
-`AppEventBridge` is the only renderer ingress and fans the batch out to the
-derived stores.
-
-- Report the delta where the mutation happens; emit only in the host
-  (`basalt-vault` stays host-free).
-- Bulk loaders and external watcher applies suspend app-origin recording with
-  the RAII `suspend_app()` guard; the guard re-enables it even on panic.
-- The publisher drops a batch when its session token is stale, so a flush from
-  the vault just left can never reach the new session.
-- The revision is assigned where the batch is emitted — never earlier — so two
-  concurrent batches cannot deliver out of order.
-- `vault://batch-file-changed` is the single topic for both origins; the
-  renderer splits `vault:notes-changed` (app) from `vault:files-changed`
-  (external). ADR-063 self-write suppression is untouched.

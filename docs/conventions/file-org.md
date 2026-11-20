@@ -122,6 +122,15 @@ apps/desktop/src/renderer/
 └── main.tsx
 ```
 
+## Layer rules (seams agents must not cross)
+
+- features/ import only their own `index.ts` surfaces; cross-feature wiring
+  lives in shared/ (types-only exception via `types.ts`).
+- packages/ NEVER touch the host runtime (`electron`), IPC, or Zustand (ADR-001/007).
+- crates/ are pure compute — the native command layer
+  (`crates/basalt-napi/src/commands/`) is the only place that binds them to
+  the app.
+
 Direction (view registry, leaf types, pane splits) is defined in
 [ADR-011](../adr/foundations/0011-workbench-registry.md) — update this section
 as phases land.
