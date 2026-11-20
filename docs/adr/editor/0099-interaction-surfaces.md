@@ -1,7 +1,7 @@
 # Interaction surfaces
 
 - Status: accepted
-- Absorbs: ADR-098
+- Absorbs: ADR-098 (block widget host)
 
 A multi-step interaction is two surfaces, not one (ADR-099).
 

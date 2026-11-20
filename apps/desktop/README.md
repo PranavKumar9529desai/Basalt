@@ -234,7 +234,7 @@ The Electron host is the trust boundary; the renderer gets one narrow surface.
   `net.fetch(file://…)`. `bypassCSP` lets pages load `asset://` resources
   despite their own policy; it is not a CSP for the page.
 - **Plugin iframe:** `PluginIframeLeaf` mounts `sandbox="allow-scripts"` over
-  `asset://` and bridges only `postMessage` (ADR-049 §2.3). The opaque origin
+  `asset://` and bridges only `postMessage` (ADR-049 §6). The opaque origin
   blocks host DOM/`window.basalt` access, forms, popups, and top navigation.
   It does **not** block network egress: the host injects no CSP into plugin
   documents, so "no remote resources" is an authoring/review rule, not an

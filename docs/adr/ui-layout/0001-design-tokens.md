@@ -1,7 +1,7 @@
 # Design tokens
 
 - Status: accepted
-- Absorbs: ADR-002, ADR-093, ADR-094, ADR-096, ADR-097, ADR-098, ADR-116
+- Absorbs: ADR-002, ADR-093, ADR-094, ADR-096, ADR-097, ADR-098 (graph visual encoding), ADR-116
 
 Every color comes from a `--sat-*` custom property — no raw hex, `bg-[#…]`, or Tailwind color utilities; Tailwind is for layout and spacing only. Families: `--sat-surface-*`, `--sat-text-*`, `--sat-accent-*`, `--sat-layout-*`, `--sat-state-*`, `--sat-editor-*`. Interactive elements use shadcn/Radix primitives (`Button`, `Dialog`, `ContextMenu`, `Tooltip`, …) over raw markup; raw elements are allowed only where no primitive exists (graph canvas, virtualized list, layout wrapper, modal backdrop, `SplitPane` sash, `InlineTitle`, `<input type="date">`, editor chrome). Never import `@base-ui/react/*` from `apps/`; add a `packages/ui` wrapper first.
 

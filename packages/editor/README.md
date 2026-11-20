@@ -295,7 +295,7 @@ recreating the view. In reading mode `handleEmbedNode`
 (`preview/embeds.ts:124`) returns early — the caret-reveal never applies and
 media rendering is deferred to `embedMediaPlugin` (ADR-084). Task checkboxes
 stay clickable on readOnly states (they dispatch a doc change; Obsidian
-parity, ADR-040 §17.1).
+parity, ADR-040).
 
 Read-only preview panes (search results) use `previewExtensions()`
 (`editor.ts:57`): grammar + highlighting + live preview + **dim-mode

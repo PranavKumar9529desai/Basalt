@@ -19,7 +19,7 @@ bridge.ts, scene/, components/}`) built to a single inlined
 mounts it in a `sandbox="allow-scripts"` iframe over `asset://` and bridges the
 live `--sat-*` theme across `postMessage`. The host does not inject a CSP into
 plugin documents, so remote requests are forbidden by the plugin contract
-(ADR-049 §2.3), not blocked by the runtime.
+(ADR-049 §6), not blocked by the runtime.
 
 ## Build & install
 

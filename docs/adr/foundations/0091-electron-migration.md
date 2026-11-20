@@ -4,6 +4,8 @@
 
 The desktop host is **Electron + an in-process Rust core via Node-API (`napi-rs`)**, replacing the embedded-Chromium host (§1). Renderer (sandboxed Chromium, React 19 + CodeMirror 6 + WebGL2 graph) reaches the core through `window.basalt.invoke(cmd, args)` from `packages/platform`, the sole transport; features never import Electron or Node directly. Electron main owns menu/window chrome, the single-instance lock, the RPC router, and privileged `asset://` handling — the host adapter (§8.1/§8.3) emulates each OS concern in one place: native dialogs, `shell.openPath`/`openExternal`, clipboard and lifecycle. Preload isolates via `contextBridge`. The Rust core (`libbasalt.node`, C-ABI) links all domain crates statically, with a zero-copy binary router for snapshots and Tokio + isolated Rayon pools. The single-instance behavior (a relaunch focuses the running window and exits cleanly) is now `app.requestSingleInstanceLock()` + `second-instance`; the custom TCP loopback relay is deleted.
 
+## 8. Conformance status (verified 2026-11-02)
+
 Seams: `packages/platform` exposes `invoke<T>`/`listen<T>` with a web fallback in tests; `crates/basalt-napi` exports JSON `invoke` and `invoke_binary` for snapshots (`get_vault_tree`, `get_graph`); `apps/desktop/src/main` owns only OS concerns. Conformance is verified for: transport adoption, unified command router, renderer ↔ core port, `utilityProcess.fork` core topology with crash respawn, host adapter, event path, addon outside ASAR, shared snapshot caches, watcher/event bounds, Rayon isolation, panic isolation, single instance and `asset://` media. Still open: graph FPS and webview TTI on the 25k fixture.
 
 **Invariants:**
