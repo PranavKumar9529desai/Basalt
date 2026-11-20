@@ -9,10 +9,10 @@ regroup a file, keep the interface intact and nothing outside `scripts/` changes
 
 | Folder | Owns | Entry points |
 | --- | --- | --- |
-| `build/` | Build and dev plumbing: wasm builds, native addon copy, IPC generation, dev window, local/plugin install, chunk analysis | `build:wasm`, `build:addon`, `gen:ipc`, `dev`, `install:local` |
+| `build/` | Build and dev plumbing: wasm builds, native addon copy, IPC generation, dev window, local/plugin install | `build:wasm`, `build:addon`, `gen:ipc`, `dev`, `install:local` |
 | `checks/` | Contract gates and their ledgers: token graph, file budget, suppressions, comment norms, context-doc caps, dataflow manifest, size review | `lint`, `check:size` |
-| `bench/` | Performance and resource harnesses, compute baseline, process-memory sampling | `test:pbt`, ADR measurements |
-| `parity/` | Obsidian and engine-parity gates | graph/token parity ADRs |
+| `bench/` | Performance and resource harnesses, process-memory sampling | `test:pbt`, ADR measurements |
+| `parity/` | Engine-parity gates | graph/token parity ADRs |
 | `pbt/` | Bombadil property/smoke-test specs and their trace output | `test:pbt`, `test:pbt:calibrate` |
 | `platform/` | Shell/app operations and visual gates: cache clear, brand assets, plugin install, chrome metrics, theme matrix | `clear-cache`, `chrome:metrics`, `theme:matrix` |
 | `agent/` | The agent tool layer: one CDP client, tool runner, probes, scenario scripts | `agent:doctor`, `agent:list`, `agent:call`, `agent:run`, `agent:profile` |
