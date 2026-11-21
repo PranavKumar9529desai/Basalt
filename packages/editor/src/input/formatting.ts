@@ -86,15 +86,15 @@ export type HighlightColorId =
 
 export const HIGHLIGHT_COLORS: readonly HighlightColor[] = [
   { id: "default", label: "Default", marker: "", swatch: "" },
-  // Solid accent dots. The `--sat-highlight-*` mixes are 30% transparent by
-  // design (they are text backgrounds) and read as dull grey-brown dots on a
-  // popover; a swatch must be the color itself.
-  { id: "red", label: "Red", marker: "🔴", swatch: "var(--sat-accent-red)" },
-  { id: "orange", label: "Orange", marker: "🟠", swatch: "var(--sat-accent-orange)" },
-  { id: "yellow", label: "Yellow", marker: "🟡", swatch: "var(--sat-accent-yellow)" },
-  { id: "green", label: "Green", marker: "🟢", swatch: "var(--sat-accent-green)" },
-  { id: "blue", label: "Blue", marker: "🔵", swatch: "var(--sat-accent-blue)" },
-  { id: "purple", label: "Purple", marker: "🟣", swatch: "var(--sat-accent-purple)" },
+  // Opaque swatch roles keep dots readable on any theme: `--sat-accent-*` inks
+  // are contrast-solved dark under light themes, and `--sat-highlight-*` mixes
+  // are 30%-transparent text backgrounds.
+  { id: "red", label: "Red", marker: "🔴", swatch: "var(--sat-swatch-red)" },
+  { id: "orange", label: "Orange", marker: "🟠", swatch: "var(--sat-swatch-orange)" },
+  { id: "yellow", label: "Yellow", marker: "🟡", swatch: "var(--sat-swatch-yellow)" },
+  { id: "green", label: "Green", marker: "🟢", swatch: "var(--sat-swatch-green)" },
+  { id: "blue", label: "Blue", marker: "🔵", swatch: "var(--sat-swatch-blue)" },
+  { id: "purple", label: "Purple", marker: "🟣", swatch: "var(--sat-swatch-purple)" },
 ];
 
 const HIGHLIGHT_COLOR_BY_ID = new Map(

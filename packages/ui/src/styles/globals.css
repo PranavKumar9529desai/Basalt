@@ -255,6 +255,12 @@
   --sat-highlight-purple: color-mix(in srgb, oklch(from var(--sat-accent-purple) 0.86 0.1 h) 30%, transparent);
   --sat-highlight-red: color-mix(in srgb, oklch(from var(--sat-accent-red) 0.86 0.1 h) 30%, transparent);
   --sat-highlight-yellow: color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent);
+  --sat-swatch-blue: var(--sat-palette-accent-blue);
+  --sat-swatch-green: var(--sat-palette-accent-green);
+  --sat-swatch-orange: var(--sat-palette-accent-orange);
+  --sat-swatch-purple: var(--sat-palette-accent-purple);
+  --sat-swatch-red: var(--sat-palette-accent-red);
+  --sat-swatch-yellow: var(--sat-palette-accent-yellow);
   --sat-table-border: var(--sat-layout-border);
   --sat-table-header-color: var(--sat-text-muted);
   --sat-tag-bg: color-mix(in srgb, var(--sat-accent-fill) 14%, transparent);
@@ -431,6 +437,12 @@
   --sat-chrome-tab-font-size: var(--sat-type-body);
   --sat-font-prose: var(--sat-font-sans);
   --sat-highlight-color: var(--sat-text-primary);
+  --sat-swatch-blue: var(--sat-palette-accent-blue);
+  --sat-swatch-green: var(--sat-palette-accent-green);
+  --sat-swatch-orange: var(--sat-palette-accent-orange);
+  --sat-swatch-purple: var(--sat-palette-accent-purple);
+  --sat-swatch-red: var(--sat-palette-accent-red);
+  --sat-swatch-yellow: var(--sat-palette-accent-yellow);
   --sat-table-border: var(--sat-layout-border);
   --sat-table-header-color: var(--sat-text-muted);
   --sat-tag-color: var(--sat-accent-primary);

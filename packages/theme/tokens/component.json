@@ -186,6 +186,14 @@
     "red": "color-mix(in srgb, oklch(from var(--sat-accent-red) 0.86 0.1 h) 30%, transparent)",
     "yellow": "color-mix(in srgb, oklch(from var(--sat-accent-yellow) 0.86 0.1 h) 30%, transparent)"
   },
+  "swatch": {
+    "blue": "{palette.accentBlue}",
+    "green": "{palette.accentGreen}",
+    "orange": "{palette.accentOrange}",
+    "purple": "{palette.accentPurple}",
+    "red": "{palette.accentRed}",
+    "yellow": "{palette.accentYellow}"
+  },
   "table": {
     "border": "{layout.border}",
     "headerColor": "{text.muted}"
