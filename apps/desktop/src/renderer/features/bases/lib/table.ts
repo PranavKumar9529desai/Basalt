@@ -1,4 +1,4 @@
-import { isBasePath, isMarkdownPath } from "@workspace/ui";
+import { isBasePath, isMarkdownPath } from "@workspace/utils";
 import type { BaseResult } from "../types";
 import { formatCell } from "./formatCell";
 

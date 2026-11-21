@@ -255,6 +255,12 @@ export function BasesToolbar({
           onChange={(event) => onSearch(event.target.value)}
           placeholder="Find..."
           aria-label="Find in this view"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              onSearch("");
+            }
+          }}
           className="h-6 rounded-none border-0 bg-transparent px-0 shadow-none sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)] focus-visible:ring-0"
         />
       </div>

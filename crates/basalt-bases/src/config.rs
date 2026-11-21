@@ -650,7 +650,9 @@ fn parse_order(mapping: &Mapping, index: usize) -> Result<Option<Vec<String>>, B
         let property = entry
             .as_str()
             .ok_or_else(|| shape(format!("views[{index}].order entries must be strings")))?;
-        order.push(property.to_string());
+        // Stored files use short ids for note properties; match the same
+        // spelling the frontmatter decoder produces at query time.
+        order.push(de_canonicalize(property));
     }
     Ok(Some(order))
 }

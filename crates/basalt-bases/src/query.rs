@@ -197,8 +197,10 @@ pub fn run_base(
             row.backlinks = sources.clone();
         }
     }
-    if let Some(sources) = backlinks.get(&this.path) {
-        this.backlinks = sources.clone();
+    // `all_backlinks` is keyed by indexed note paths; a `.base` is an asset,
+    // so ask the vault directly using the same key normalization as `file.backlinks`.
+    if !this.path.is_empty() {
+        this.backlinks = vault.backlink_sources(&this.path);
     }
 
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
