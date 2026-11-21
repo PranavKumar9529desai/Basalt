@@ -415,7 +415,7 @@ fn dataview_conformance() {
     let baseline = read_baseline();
     assert_eq!(
         baseline.dataview_commit, DATAVIEW_COMMIT,
-        "baseline was generated from a different DataView commit; re-run tools/dataview-conformance/generate.sh"
+        "baseline was generated from a different DataView commit; re-bless with BASALT_CONFORMANCE_BLESS=1"
     );
 
     let mut regressions = Vec::new();

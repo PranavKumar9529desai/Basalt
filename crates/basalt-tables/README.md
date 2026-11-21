@@ -144,7 +144,8 @@ BASALT_CONFORMANCE_BLESS=1 cargo test -p basalt-tables --test dataview_conforman
   direction, fails the test until the baseline is re-blessed. That keeps the
   scoreboard honest instead of silently drifting.
 
-Regenerate the corpus with `tools/dataview-conformance/generate.sh`.
+The corpus is a frozen snapshot of the pinned upstream commit; it is not
+regenerated. Re-bless the baseline when Basalt's DQL coverage changes.
 
 ## Benchmarks
 

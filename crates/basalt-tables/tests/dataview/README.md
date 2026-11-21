@@ -11,7 +11,7 @@ of DataView's DQL surface Basalt actually implements.
 | Upstream | [`blacksmithgu/obsidian-dataview`](https://github.com/blacksmithgu/obsidian-dataview) |
 | Commit | `5ad0994ff384cbb797de382e7edff2388141b73a` (2025-04-08) |
 | License | MIT — © 2021 Michael Brenan |
-| Harvested by | [`tools/dataview-conformance/generate.sh`](../../../../../tools/dataview-conformance/generate.sh) |
+| Harvest | One-off harvest from the pinned checkout (harvester since removed) |
 
 MIT permits redistribution of the extracted inputs provided the copyright and
 permission notice are retained; the upstream license text is reproduced at the
@@ -60,10 +60,12 @@ compare with a 1e-9 tolerance.
 - **Wall-clock expressions** — `today`/`now` are skipped so the corpus is
   deterministic.
 
-## Regenerate
+## Re-bless
+
+The corpus is a frozen snapshot; it is not regenerated. When Basalt's DQL
+coverage changes, update the ratchet:
 
 ```sh
-tools/dataview-conformance/generate.sh
 BASALT_CONFORMANCE_BLESS=1 cargo test -p basalt-tables --test dataview_conformance
 ```
 
