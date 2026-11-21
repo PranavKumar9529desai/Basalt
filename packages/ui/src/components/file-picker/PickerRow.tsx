@@ -53,11 +53,11 @@ export const PickerRow = memo(function PickerRow({
       {candidate.stacked ? (
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center sat-type-body">
-            <span className="min-w-0 truncate">{title}</span>
+            <span className="min-w-0 break-words">{title}</span>
             {badge}
           </span>
           {candidate.subtitle && (
-            <span className="block min-w-0 truncate sat-type-compact text-[var(--sat-text-muted)]">
+            <span className="block min-w-0 break-all sat-type-compact text-[var(--sat-text-muted)]">
               {candidate.subtitle}
             </span>
           )}

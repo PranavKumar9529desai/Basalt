@@ -32,6 +32,8 @@ export function PaletteVirtualList<T>({
     count: items.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => estimateSize,
+    measureElement: (element) =>
+      Math.max(estimateSize, element.getBoundingClientRect().height),
     overscan: 8,
     paddingStart: 4,
     paddingEnd: 4,
@@ -96,6 +98,8 @@ export function PaletteVirtualList<T>({
           return (
             <div
               key={getItemKey(item)}
+              ref={virtualizer.measureElement}
+              data-index={vItem.index}
               style={{
                 position: "absolute",
                 top: 0,
