@@ -237,154 +237,149 @@ impl BaseConfig {
     /// `serialize`, not by the caller.
     pub fn patch(&self, patch: &BaseConfigPatch) -> Result<String, BaseConfigError> {
         let mut next = self.clone();
-        if let Some(new_view) = &patch.add_view {
-            let mapping = new_view
-                .as_mapping()
-                .ok_or_else(|| shape("addView must be an object"))?;
-            let name = get(mapping, "name")
-                .and_then(Value::as_str)
-                .ok_or_else(|| shape("addView.name must be a string"))?;
-            let view_type = get(mapping, "type")
-                .and_then(Value::as_str)
-                .ok_or_else(|| shape("addView.type must be a string"))?;
-            if next.views.iter().any(|view| view.name == name) {
-                return Err(shape(format!("a view named `{name}` already exists")));
-            }
-            next.views.push(BaseViewConfig {
-                name: name.to_string(),
-                view_type: view_type.to_string(),
-                ..BaseViewConfig::default()
-            });
-        }
-
-        if let Some(rename) = &patch.rename_view {
-            let mapping = rename
-                .as_mapping()
-                .ok_or_else(|| shape("renameView must be an object"))?;
-            let from = get(mapping, "from")
-                .and_then(Value::as_str)
-                .ok_or_else(|| shape("renameView.from must be a string"))?;
-            let to = get(mapping, "to")
-                .and_then(Value::as_str)
-                .ok_or_else(|| shape("renameView.to must be a string"))?;
-            if !next.views.iter().any(|view| view.name == from) {
-                return Err(shape(format!("view not found: {from}")));
-            }
-            if from != to && next.views.iter().any(|view| view.name == to) {
-                return Err(shape(format!("a view named `{to}` already exists")));
-            }
-            next.views
-                .iter_mut()
-                .find(|view| view.name == from)
-                .expect("checked above")
-                .name = to.to_string();
-        }
-
-        if let Some(name) = &patch.delete_view {
-            let index = next
-                .views
-                .iter()
-                .position(|view| &view.name == name)
-                .ok_or_else(|| shape(format!("view not found: {name}")))?;
-            if next.views.len() == 1 {
-                return Err(shape("cannot delete the last view"));
-            }
-            next.views.remove(index);
-        }
-
+        apply_view_lifecycle(&mut next, patch)?;
         let index = match &patch.view {
             Some(name) => next
                 .views
                 .iter()
                 .position(|view| &view.name == name)
-                .ok_or_else(|| shape(format!("view not found: {name}")))?,
+                .or_else(|| patch.delete_view.as_ref().map(|_| 0))
+                .ok_or_else(|| missing_view(name))?,
             None => 0,
         };
-        let view = &mut next.views[index];
-
-        if let Some(filters) = patch.filters.value() {
-            match filters {
-                Value::Null => view.filters = None,
-                other => {
-                    validate_filter(other, "filters")?;
-                    // Validate the expression itself before writing it. Without
-                    // this a typo is stored and only fails on the next query.
-                    crate::filter::lower_filter(other).map_err(|error| {
-                        shape(format!("invalid filter expression: {error}"))
-                    })?;
-                    view.filters = Some(other.clone());
-                }
-            }
-        }
-        if let Some(sort) = patch.sort.value() {
-            view.sort = if sort.is_null() {
-                Vec::new()
-            } else {
-                let mut holder = Mapping::new();
-                holder.insert(key("sort"), sort.clone());
-                parse_sort(&holder, index)?
-            };
-        }
-        if let Some(group) = patch.group_by.value() {
-            view.group_by = if group.is_null() {
-                None
-            } else {
-                let mut holder = Mapping::new();
-                holder.insert(key("groupBy"), group.clone());
-                parse_group_by(&holder, index)?
-            };
-        }
-        if let Some(order) = patch.group_order.value() {
-            view.group_order = match order {
-                Value::Null => None,
-                Value::Sequence(items) => Some(items.clone()),
-                _ => return Err(shape("groupOrder must be an array or null")),
-            };
-        }
-        if let Some(order) = patch.order.value() {
-            view.order = match order {
-                Value::Null => None,
-                Value::Sequence(items) => Some(
-                    items
-                        .iter()
-                        .map(|item| {
-                            item.as_str()
-                                .map(str::to_string)
-                                .ok_or_else(|| shape("order entries must be strings"))
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                ),
-                _ => return Err(shape("order must be an array or null")),
-            };
-        }
-        if let Some(limit) = patch.limit.value() {
-            view.limit = match limit {
-                Value::Null => 0,
-                Value::Number(number) => number
-                    .as_u64()
-                    .ok_or_else(|| shape("limit must be a non-negative integer"))?
-                    as usize,
-                _ => return Err(shape("limit must be a non-negative integer or null")),
-            };
-        }
-        if let Some(summaries) = patch.summaries.value() {
-            view.summaries = match summaries {
-                Value::Null => BTreeMap::new(),
-                Value::Mapping(mapping) => {
-                    let mut parsed = BTreeMap::new();
-                    for (name, value) in mapping {
-                        let (Some(name), Some(value)) = (name.as_str(), value.as_str()) else {
-                            return Err(shape("summaries values must be strings"));
-                        };
-                        parsed.insert(name.to_string(), value.to_string());
-                    }
-                    parsed
-                }
-                _ => return Err(shape("summaries must be an object or null")),
-            };
-        }
+        apply_view_fields(&mut next.views[index], patch, index)?;
         next.to_yaml()
     }
+}
+
+fn missing_view(name: &str) -> BaseConfigError {
+    shape(format!("view not found: {name}"))
+}
+
+fn duplicate_view(name: &str) -> BaseConfigError {
+    shape(format!("a view named `{name}` already exists"))
+}
+
+/// Apply the add/rename/delete part of a config patch. Settings are applied
+/// separately so each function stays within the Rust size budget.
+fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Result<(), BaseConfigError> {
+    if let Some(new_view) = &patch.add_view {
+        let mapping = new_view.as_mapping().ok_or_else(|| shape("addView must be an object"))?;
+        let name = get(mapping, "name").and_then(Value::as_str)
+            .ok_or_else(|| shape("addView.name must be a string"))?;
+        let view_type = get(mapping, "type").and_then(Value::as_str)
+            .ok_or_else(|| shape("addView.type must be a string"))?;
+        if !matches!(view_type.to_ascii_lowercase().as_str(), "table" | "cards" | "list" | "kanban") {
+            return Err(shape(format!("unsupported view type: {view_type}")));
+        }
+        if config.views.iter().any(|view| view.name == name) {
+            return Err(duplicate_view(name));
+        }
+        config.views.push(BaseViewConfig {
+            name: name.to_string(),
+            view_type: view_type.to_string(),
+            ..BaseViewConfig::default()
+        });
+    }
+
+    if let Some(rename) = &patch.rename_view {
+        let mapping = rename.as_mapping().ok_or_else(|| shape("renameView must be an object"))?;
+        let from = get(mapping, "from").and_then(Value::as_str)
+            .ok_or_else(|| shape("renameView.from must be a string"))?;
+        let to = get(mapping, "to").and_then(Value::as_str)
+            .ok_or_else(|| shape("renameView.to must be a string"))?;
+        if !config.views.iter().any(|view| view.name == from) {
+            return Err(missing_view(from));
+        }
+        if from != to && config.views.iter().any(|view| view.name == to) {
+            return Err(duplicate_view(to));
+        }
+        config.views.iter_mut().find(|view| view.name == from).expect("checked above").name = to.to_string();
+    }
+
+    if let Some(name) = &patch.delete_view {
+        let index = config.views.iter().position(|view| &view.name == name).ok_or_else(|| missing_view(name))?;
+        if config.views.len() == 1 {
+            return Err(shape("cannot delete the last view"));
+        }
+        config.views.remove(index);
+    }
+    Ok(())
+}
+
+/// Apply the settings part of a config patch to one view.
+fn apply_view_fields(view: &mut BaseViewConfig, patch: &BaseConfigPatch, index: usize) -> Result<(), BaseConfigError> {
+    if let Some(filters) = patch.filters.value() {
+        match filters {
+            Value::Null => view.filters = None,
+            other => {
+                validate_filter(other, "filters")?;
+                crate::filter::lower_filter(other)
+                    .map_err(|error| shape(format!("invalid filter expression: {error}")))?;
+                view.filters = Some(other.clone());
+            }
+        }
+    }
+    if let Some(sort) = patch.sort.value() {
+        view.sort = if sort.is_null() {
+            Vec::new()
+        } else {
+            let mut holder = Mapping::new();
+            holder.insert(key("sort"), sort.clone());
+            parse_sort(&holder, index)?
+        };
+    }
+    if let Some(group) = patch.group_by.value() {
+        view.group_by = if group.is_null() {
+            None
+        } else {
+            let mut holder = Mapping::new();
+            holder.insert(key("groupBy"), group.clone());
+            parse_group_by(&holder, index)?
+        };
+    }
+    if let Some(order) = patch.group_order.value() {
+        view.group_order = match order {
+            Value::Null => None,
+            Value::Sequence(items) => Some(items.clone()),
+            _ => return Err(shape("groupOrder must be an array or null")),
+        };
+    }
+    if let Some(order) = patch.order.value() {
+        view.order = match order {
+            Value::Null => None,
+            Value::Sequence(items) => Some(items.iter().map(|item| {
+                item.as_str().map(str::to_string)
+                    .ok_or_else(|| shape("order entries must be strings"))
+            }).collect::<Result<Vec<_>, _>>()?),
+            _ => return Err(shape("order must be an array or null")),
+        };
+    }
+    if let Some(limit) = patch.limit.value() {
+        view.limit = match limit {
+            Value::Null => 0,
+            Value::Number(number) => number.as_u64()
+                .ok_or_else(|| shape("limit must be a non-negative integer"))? as usize,
+            _ => return Err(shape("limit must be a non-negative integer or null")),
+        };
+    }
+    if let Some(summaries) = patch.summaries.value() {
+        view.summaries = match summaries {
+            Value::Null => BTreeMap::new(),
+            Value::Mapping(mapping) => {
+                let mut parsed = BTreeMap::new();
+                for (name, value) in mapping {
+                    let (Some(name), Some(value)) = (name.as_str(), value.as_str()) else {
+                        return Err(shape("summaries values must be strings"));
+                    };
+                    parsed.insert(name.to_string(), value.to_string());
+                }
+                parsed
+            }
+            _ => return Err(shape("summaries must be an object or null")),
+        };
+    }
+    Ok(())
 }
 
 /// The document as written. Byte-identical to the input, which is the
@@ -1009,7 +1004,8 @@ properties:
             .collect();
         assert_eq!(names, ["First", "Two"]);
 
-        let delete: BaseConfigPatch = serde_json::from_str(r#"{"deleteView":"Two"}"#).unwrap();
+        let delete: BaseConfigPatch =
+            serde_json::from_str(r#"{"deleteView":"Two","view":"Two"}"#).unwrap();
         let deleted = BaseConfig::parse(&renamed).unwrap().patch(&delete).unwrap();
         assert_eq!(BaseConfig::parse(&deleted).unwrap().views().len(), 1);
 

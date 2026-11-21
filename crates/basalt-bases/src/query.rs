@@ -86,6 +86,8 @@ pub struct BaseResult {
     pub columns: Vec<BaseColumn>,
     /// Every property available in the vault (shown by the Properties menu).
     pub all_properties: Vec<String>,
+    /// Type of every available property, including hidden ones.
+    pub property_kinds: std::collections::BTreeMap<String, crate::columns::ColumnKind>,
     /// Incoming links to the base file, used by the status bar.
     pub base_backlinks: u32,
     pub rows: Vec<BaseRow>,
@@ -237,9 +239,10 @@ pub fn run_base_with_search(
     }
 
     if let Some(tokens) = search_tokens(search) {
-        matched.retain(|(_, row, _)| {
-            let haystack = searchable_text(row);
-            tokens.iter().all(|token| haystack.contains(token))
+        let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
+        matched.retain(|(_, row, scope)| {
+            let values = searchable_values(row, scope, &formula_names);
+            tokens.iter().all(|token| values.iter().any(|value| value.contains(token)))
         });
     }
 
@@ -309,6 +312,15 @@ pub fn run_base_with_search(
     // Formulas were added after the frontmatter columns, so re-apply the view
     // order once every available column exists.
     crate::columns::apply_order(&mut columns, view.order.as_ref());
+    let mut property_kinds = std::collections::BTreeMap::new();
+    property_kinds.insert("file.name".to_string(), crate::columns::ColumnKind::Text);
+    for (_, row, _) in &matched {
+        for property in &row.frontmatter {
+            property_kinds
+                .entry(property.key.clone())
+                .or_insert_with(|| crate::columns::ColumnKind::of(&property.value));
+        }
+    }
     infer_kinds(&mut columns, &matched, &this);
     let summaries = compute_summaries(&config, &view.summaries, &columns, limited, &this)?;
 
@@ -361,6 +373,7 @@ pub fn run_base_with_search(
             .collect(),
         columns,
         all_properties,
+        property_kinds,
         base_backlinks: this.backlinks.len() as u32,
         rows,
         summaries,
@@ -479,12 +492,24 @@ fn search_tokens(search: Option<&str>) -> Option<Vec<String>> {
     }
 }
 
-fn searchable_text(row: &PageRow) -> String {
+fn searchable_values(
+    row: &PageRow,
+    scope: &basalt_tables::Scope,
+    formula_names: &[String],
+) -> Vec<String> {
     let mut parts = vec![row.path.clone(), row.name().to_string()];
     for property in &row.frontmatter {
         parts.push(Value::from_typed(&property.value).to_text());
     }
-    fold_accents(&parts.join(" ")).to_lowercase()
+    for name in formula_names {
+        if let Some(value) = scope.get(name) {
+            parts.push(value.to_text());
+        }
+    }
+    parts
+        .iter()
+        .map(|value| fold_accents(value).to_lowercase())
+        .collect()
 }
 
 /// Empty values always sort last, regardless of direction (Obsidian parity).
@@ -600,6 +625,17 @@ mod tests {
         assert_eq!(result.shown, 1);
         assert_eq!(result.rows[0].path, "notes/beta.md");
         assert!(!result.has_more);
+    }
+
+    #[test]
+    fn search_tokens_cannot_span_property_boundaries() {
+        let vault = vault();
+        let joined = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done5"))
+            .unwrap();
+        assert_eq!(joined.total, 0);
+        let single = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done"))
+            .unwrap();
+        assert_eq!(single.total, 1);
     }
 
     #[test]

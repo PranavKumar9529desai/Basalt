@@ -1,0 +1,16 @@
+import { describe, expect, it } from "vitest";
+import { patchViewField } from "./patch";
+
+describe("patchViewField", () => {
+  it("uses the caller's explicit view for renames", () => {
+    expect(patchViewField({ renameView: { from: "One", to: "Two" }, view: "Two" }, "One")).toBe("Two");
+  });
+
+  it("targets no view when deleting", () => {
+    expect(patchViewField({ deleteView: "One" }, "One")).toBeUndefined();
+  });
+
+  it("falls back to the current view for ordinary edits", () => {
+    expect(patchViewField({ limit: 10 }, "One")).toBe("One");
+  });
+});

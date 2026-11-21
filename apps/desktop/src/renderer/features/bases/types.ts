@@ -77,6 +77,8 @@ export interface BaseResult {
   columns: BaseColumn[];
   /** All properties available in the vault, including hidden ones. */
   allProperties: string[];
+  /** Type of every available property, including hidden ones. */
+  propertyKinds: Record<string, ColumnKind>;
   /** Incoming links to the base file. */
   baseBacklinks: number;
   rows: BaseRow[];

@@ -38,6 +38,7 @@ const FILE_OPERATORS = ["==", "!=", "contains", "hasTag", "hasProperty", "inFold
 const TEXT_OPERATORS = ["==", "!=", "contains"] as const;
 const NUMBER_OPERATORS = ["==", "!=", "<", ">"] as const;
 const BOOL_OPERATORS = ["==", "!="] as const;
+const VIEW_TYPES = ["table", "cards", "list", "kanban"] as const;
 
 interface ToolbarProps {
   result: BaseResult | null;
@@ -88,7 +89,7 @@ export function BasesToolbar({
   };
   const operatorsFor = (id: string): readonly string[] => {
     if (id.startsWith("file.")) return FILE_OPERATORS;
-    const kind = result?.columns.find((column) => column.id === id)?.kind;
+    const kind = result?.propertyKinds[id] ?? result?.columns.find((column) => column.id === id)?.kind;
     if (kind === "number" || kind === "date") return NUMBER_OPERATORS;
     if (kind === "bool") return BOOL_OPERATORS;
     return TEXT_OPERATORS;
@@ -186,13 +187,18 @@ export function BasesToolbar({
                   className="h-6 min-w-0 flex-1"
                 />
                 {viewManager === "new" && (
-                  <Input
-                    aria-label="View type"
-                    value={viewType}
-                    onChange={(event) => setViewType(event.target.value)}
-                    placeholder="type"
-                    className="h-6 w-20"
-                  />
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="h-6 shrink-0 px-2 sat-type-compact">
+                      {viewType}
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {VIEW_TYPES.map((type) => (
+                        <DropdownMenuItem key={type} onSelect={() => setViewType(type)}>
+                          {type}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
                 )}
                 <Button
                   type="button"
