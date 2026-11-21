@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@workspace/platform";
-import type { Suggestion } from "@workspace/platform";
+import { invoke, suggestFiles } from "@workspace/platform";
 import { errorMessage } from "../lib/recovery";
 import type { RecoveryListStatus } from "../types";
 
@@ -10,10 +9,10 @@ const FILE_LIMIT = 10_000;
 /**
  * Every file in the vault, ranked by the same `suggest` mode the quick
  * switcher uses. `searchFiles` lives behind the search feature's boundary, so
- * this calls the command the feature calls, with the same arguments.
+ * this uses the shared suggest transport with the same arguments.
  */
 async function queryVault(query: string): Promise<string[]> {
-  const suggestions = await invoke<Suggestion[]>("suggest", {
+  const suggestions = await suggestFiles({
     query,
     mode: "open",
     limit: FILE_LIMIT,

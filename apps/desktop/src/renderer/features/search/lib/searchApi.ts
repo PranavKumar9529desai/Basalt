@@ -1,6 +1,5 @@
-import { invoke } from "@workspace/platform";
+import { invoke, suggestFiles } from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
-import type { Suggestion } from "@workspace/platform";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
 
@@ -63,11 +62,7 @@ export const searchFiles = async (
   query: string,
   limit: number,
 ): Promise<FileResult[]> => {
-  const suggestions = await invoke<Suggestion[]>("suggest", {
-    query,
-    mode: "open",
-    limit,
-  });
+  const suggestions = await suggestFiles({ query, mode: "open", limit });
   return suggestions.map((s) => ({
     path: s.path,
     title: s.title,

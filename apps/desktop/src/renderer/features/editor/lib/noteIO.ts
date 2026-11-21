@@ -3,6 +3,7 @@ import {
   invoke,
   materializePasteArtifact,
   materializePasteAssets,
+  suggestFiles,
   type MaterializedPasteAsset,
 } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
@@ -15,19 +16,6 @@ import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { editorControllerRegistry } from "./registry";
 import type { NoteIO } from "./controller/types";
-
-/** One row from the unified `suggest` endpoint
- *  (`crates/basalt-search/src/suggest`). */
-interface SuggestSuggestion {
-  path: string;
-  name: string;
-  title: string;
-  folder: string;
-  backlinks: number;
-  ambiguous: boolean;
-  kind: "note" | "folder";
-  score: number;
-}
 
 /**
  * Stateless note I/O service — the invoke wrappers behind `useNoteIO`,
@@ -274,11 +262,7 @@ export function createNoteIO({
         // One suggester for every surface: graph-supplied candidates (link keys,
         // backlinks) scored by the shared matcher. `mode: "link"` ranks by
         // popularity and flags ambiguous titles.
-        const suggestions = await invoke<SuggestSuggestion[]>("suggest", {
-          query,
-          mode: "link",
-          limit: 20,
-        });
+        const suggestions = await suggestFiles({ query, mode: "link", limit: 20 });
         return suggestions.map((s) => ({
           name: s.name,
           path: s.path,

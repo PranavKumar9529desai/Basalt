@@ -15,6 +15,8 @@
  */
 import type { SearchContentArgs } from "./generated/types/SearchContentArgs";
 import type { SearchFilesArgs } from "./generated/types/SearchFilesArgs";
+import type { SuggestArgs } from "./generated/types/SuggestArgs";
+import type { Suggestion } from "./generated/types/Suggestion";
 import type { PathArgs } from "./generated/types/PathArgs";
 import type { PrefixArgs } from "./generated/types/PrefixArgs";
 import type { LineArgs } from "./generated/types/LineArgs";
@@ -26,7 +28,7 @@ import type { TransportEndpoint } from "./generated/endpoints";
 export type UnlistenFn = () => void;
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
-export type { Suggestion } from "./generated/types/Suggestion";
+export type { Suggestion };
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 
 export interface PlatformBridge {
@@ -113,6 +115,10 @@ export function invoke<T = unknown>(
   args: SearchFilesArgs,
 ): Promise<T>;
 export function invoke<T = unknown>(
+  cmd: "suggest",
+  args: SuggestArgs,
+): Promise<T>;
+export function invoke<T = unknown>(
   cmd: "get_backlinks",
   args: PathArgs,
 ): Promise<T>;
@@ -151,6 +157,22 @@ export function invoke<T = unknown>(
   args?: Record<string, unknown>,
 ): Promise<T> {
   return bridge.invoke<T>(cmd, args);
+}
+
+/**
+ * The one transport for the unified suggester (quick switcher, `[[…]]`
+ * completion, canvas pickers). Callers pick their ranking mode and result cap.
+ */
+export function suggestFiles({
+  query,
+  mode,
+  limit,
+}: {
+  query: string;
+  mode: "open" | "link";
+  limit: number;
+}): Promise<Suggestion[]> {
+  return invoke<Suggestion[]>("suggest", { query, mode, limit });
 }
 
 /** One image the paste plan references, before materialization. */

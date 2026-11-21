@@ -6,9 +6,23 @@ import type { FileMatch, FileResult } from "./types";
 
 import { useSearchStore } from "./store";
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", () => {
+  const invoke = vi.fn();
+  return {
+    invoke,
+    // The real wrapper delegates to invoke; keep that boundary observable.
+    suggestFiles: (args: {
+      query: string;
+      mode: "open" | "link";
+      limit: number;
+    }) =>
+      invoke("suggest", {
+        query: args.query,
+        mode: args.mode,
+        limit: args.limit,
+      }),
+  };
+});
 
 const content = (path: string, title: string): FileMatch => ({
   path,

@@ -5,9 +5,23 @@ import { invoke } from "@workspace/platform";
 import { useSearchStore } from "../store";
 import { QuickSwitcher } from "./QuickSwitcher";
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", () => {
+  const invoke = vi.fn();
+  return {
+    invoke,
+    // The real wrapper delegates to invoke; keep that boundary observable.
+    suggestFiles: (args: {
+      query: string;
+      mode: "open" | "link";
+      limit: number;
+    }) =>
+      invoke("suggest", {
+        query: args.query,
+        mode: args.mode,
+        limit: args.limit,
+      }),
+  };
+});
 
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a viewport so rows render.
