@@ -68,3 +68,10 @@ export {
   type FocusCandidate,
   type FocusTarget,
 } from "./lib/preview-focus";
+
+export {
+  bumpVaultRevision,
+  getVaultRevision,
+  subscribeVaultRevision,
+  useVaultRevision,
+} from "./lib/vaultRevision";
