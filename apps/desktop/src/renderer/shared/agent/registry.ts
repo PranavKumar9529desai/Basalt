@@ -154,6 +154,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       view: typeof args.view === "string" ? args.view : undefined,
       page: typeof args.page === "number" ? args.page : undefined,
       pageSize: typeof args.pageSize === "number" ? args.pageSize : undefined,
+      search: typeof args.search === "string" ? args.search : undefined,
     }),
   bases_patch: (args) =>
     basesPatch({

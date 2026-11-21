@@ -34,7 +34,7 @@ export function TableBody({
         style={{ gridTemplateColumns }}
       >
         {columns.map((column) => (
-          <div key={column.id} className="truncate px-3 py-1.5">
+          <div key={column.id} className="truncate px-4 py-2">
             {column.name}
           </div>
         ))}
@@ -76,7 +76,7 @@ export function TableBody({
               }}
             >
               {columns.map((column) => (
-                <div key={column.id} data-cell={column.id} className="truncate px-3 py-1">
+                <div key={column.id} data-cell={column.id} className="truncate px-4 py-1.5">
                   {formatCell(item.row.cells[column.id])}
                 </div>
               ))}

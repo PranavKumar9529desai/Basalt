@@ -86,6 +86,8 @@ pub struct BaseResult {
     pub columns: Vec<BaseColumn>,
     /// Every property available in the vault (shown by the Properties menu).
     pub all_properties: Vec<String>,
+    /// Type of every available property, including hidden ones.
+    pub property_kinds: std::collections::BTreeMap<String, crate::columns::ColumnKind>,
     /// Incoming links to the base file, used by the status bar.
     pub base_backlinks: u32,
     pub rows: Vec<BaseRow>,
@@ -117,6 +119,19 @@ pub fn run_base(
     base_path: Option<&str>,
     page: usize,
     page_size: usize,
+) -> Result<BaseResult, BaseError> {
+    run_base_with_search(vault, source, view_name, base_path, page, page_size, None)
+}
+
+/// Same as [`run_base`], with an in-base search applied before limit and paging.
+pub fn run_base_with_search(
+    vault: &Vault,
+    source: &str,
+    view_name: Option<&str>,
+    base_path: Option<&str>,
+    page: usize,
+    page_size: usize,
+    search: Option<&str>,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
@@ -223,6 +238,14 @@ pub fn run_base(
         matched.push((keys, row, scope));
     }
 
+    if let Some(tokens) = search_tokens(search) {
+        let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
+        matched.retain(|(_, row, scope)| {
+            let values = searchable_values(row, scope, &formula_names);
+            tokens.iter().all(|token| values.iter().any(|value| value.contains(token)))
+        });
+    }
+
     matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
         for (index, (_, asc)) in sort.iter().enumerate() {
             let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
@@ -289,6 +312,15 @@ pub fn run_base(
     // Formulas were added after the frontmatter columns, so re-apply the view
     // order once every available column exists.
     crate::columns::apply_order(&mut columns, view.order.as_ref());
+    let mut property_kinds = std::collections::BTreeMap::new();
+    property_kinds.insert("file.name".to_string(), crate::columns::ColumnKind::Text);
+    for (_, row, _) in &matched {
+        for property in &row.frontmatter {
+            property_kinds
+                .entry(property.key.clone())
+                .or_insert_with(|| crate::columns::ColumnKind::of(&property.value));
+        }
+    }
     infer_kinds(&mut columns, &matched, &this);
     let summaries = compute_summaries(&config, &view.summaries, &columns, limited, &this)?;
 
@@ -341,6 +373,7 @@ pub fn run_base(
             .collect(),
         columns,
         all_properties,
+        property_kinds,
         base_backlinks: this.backlinks.len() as u32,
         rows,
         summaries,
@@ -419,6 +452,64 @@ fn infer_kinds(
             break 'rows;
         }
     }
+}
+
+fn fold_accents(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => 'A',
+            'Ç' => 'C',
+            'È' | 'É' | 'Ê' | 'Ë' => 'E',
+            'Ì' | 'Í' | 'Î' | 'Ï' => 'I',
+            'Ñ' => 'N',
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' => 'O',
+            'Ù' | 'Ú' | 'Û' | 'Ü' => 'U',
+            'Ý' => 'Y',
+            other => other,
+        })
+        .collect()
+}
+
+fn search_tokens(search: Option<&str>) -> Option<Vec<String>> {
+    let tokens: Vec<String> = search
+        .unwrap_or("")
+        .split_whitespace()
+        .map(|token| fold_accents(token).to_lowercase())
+        .filter(|token| !token.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens)
+    }
+}
+
+fn searchable_values(
+    row: &PageRow,
+    scope: &basalt_tables::Scope,
+    formula_names: &[String],
+) -> Vec<String> {
+    let mut parts = vec![row.path.clone(), row.name().to_string()];
+    for property in &row.frontmatter {
+        parts.push(Value::from_typed(&property.value).to_text());
+    }
+    for name in formula_names {
+        if let Some(value) = scope.get(name) {
+            parts.push(value.to_text());
+        }
+    }
+    parts
+        .iter()
+        .map(|value| fold_accents(value).to_lowercase())
+        .collect()
 }
 
 /// Empty values always sort last, regardless of direction (Obsidian parity).
@@ -515,6 +606,45 @@ mod tests {
         let last = run_base(&vault, source, None, None, 1, 1).unwrap();
         assert_eq!(last.shown, 1);
         assert!(!last.has_more);
+    }
+
+    #[test]
+    fn search_finds_rows_outside_the_current_page() {
+        let vault = vault();
+        let result = run_base_with_search(
+            &vault,
+            SOURCE,
+            None,
+            None,
+            0,
+            1,
+            Some("beta"),
+        )
+        .unwrap();
+        assert_eq!(result.total, 1);
+        assert_eq!(result.shown, 1);
+        assert_eq!(result.rows[0].path, "notes/beta.md");
+        assert!(!result.has_more);
+    }
+
+    #[test]
+    fn search_tokens_cannot_span_property_boundaries() {
+        let vault = vault();
+        let joined = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done5"))
+            .unwrap();
+        assert_eq!(joined.total, 0);
+        let single = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done"))
+            .unwrap();
+        assert_eq!(single.total, 1);
+    }
+
+    #[test]
+    fn search_folds_accents() {
+        let mut vault = vault();
+        vault.add_note("notes/cafe.md", "---\ntitle: café\n---\nCafé notes");
+        let result = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("cafe"))
+            .unwrap();
+        assert!(result.rows.iter().any(|row| row.path == "notes/cafe.md"));
     }
 
     #[test]

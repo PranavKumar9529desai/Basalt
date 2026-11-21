@@ -36,6 +36,24 @@ _Avoid_: editor type, content kind
 A side-dock panel, in the VS Code sense, distinct from a leaf.
 _Avoid_: panel, sidebar tab
 
+**base file**:
+A vault file holding named database views and their configuration. It is a vault asset, not a note or a dock view.
+
+**base view**:
+One named configuration inside a base file. A base file may hold several; the first is the default. A base view chooses a presentation such as table, cards, list, or kanban.
+
+**base leaf**:
+The leaf that renders a base file. A base leaf shows one base view at a time.
+
+**base property**:
+A column candidate available to a base view, drawn from the file surface or from properties present in the vault.
+
+**base result**:
+The rows, columns, groups, summaries, and honest counts produced for one base view.
+
+**config patch**:
+A typed, explicit description of a change to one base view. An omitted field leaves the setting unchanged; an explicit null clears it.
+
 **partition tree**:
 The normalized relational representation of splits and panes that describes layout geometry with constant-time lookups.
 

@@ -27,7 +27,7 @@ import { useVaultTagsStore } from "../../features/tags";
 import { useBacklinksStore } from "../../features/backlinks";
 import { useOutgoingLinksStore } from "../../features/outgoing-links";
 import { refreshAssets, useAssetsStore } from "../../features/assets";
-import { useBasesVaultStore } from "../../features/bases";
+import { bumpVaultRevision } from "@workspace/views";
 import { normalizePath } from "@workspace/ui";
 import { flushBeforeQuit } from "../actions/quitFlush";
 
@@ -294,7 +294,7 @@ export class AppEventBridge {
     };
     this.resetPendingFlags();
 
-    useBasesVaultStore.getState().vaultChanged();
+    bumpVaultRevision();
     this.emit("vault:files-changed", batch);
   }
 
@@ -331,7 +331,7 @@ export class AppEventBridge {
     this.lastRevision = Math.max(this.lastRevision ?? 0, batch.revision);
 
     this.applyVaultChanges(batch);
-    useBasesVaultStore.getState().vaultChanged();
+    bumpVaultRevision();
 
     if (batch.origin === "app") {
       this.emit("vault:notes-changed", batch);

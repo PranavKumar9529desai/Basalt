@@ -1742,7 +1742,11 @@ pub fn h_run_base<'a>(
             .get("pageSize")
             .and_then(|v| v.as_u64())
             .map(|n| n as usize);
-        Ok(serde_json::to_value(run_base(path, view, page, page_size, st)?)?)
+        let search = payload
+            .get("search")
+            .and_then(|v| v.as_str())
+            .map(str::to_string);
+        Ok(serde_json::to_value(run_base(path, view, page, page_size, search, st)?)?)
     })
 }
 
