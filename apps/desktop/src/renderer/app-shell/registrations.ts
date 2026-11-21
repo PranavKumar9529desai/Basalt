@@ -232,7 +232,6 @@ viewRegistry.register({
 viewRegistry.register({
   type: "empty",
   name: "New tab",
-  icon: resolveIcon("plus")!,
   placement: "pane",
   component: EmptyTabView,
   canRename: false,
