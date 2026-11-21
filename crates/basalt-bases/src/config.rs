@@ -268,6 +268,11 @@ impl BaseConfig {
                 Value::Null => view.filters = None,
                 other => {
                     validate_filter(other, "filters")?;
+                    // Validate the expression itself before writing it. Without
+                    // this a typo is stored and only fails on the next query.
+                    crate::filter::lower_filter(other).map_err(|error| {
+                        shape(format!("invalid filter expression: {error}"))
+                    })?;
                     view.filters = Some(other.clone());
                 }
             }
@@ -928,6 +933,27 @@ properties:
         let reparsed = BaseConfig::parse(&written).unwrap();
         assert_eq!(reparsed.views()[0].limit, 0);
         assert!(reparsed.views()[0].sort.is_empty());
+    }
+
+    #[test]
+    fn patch_rejects_unparseable_filter_expressions() {
+        let patch: BaseConfigPatch =
+            serde_json::from_str(r#"{"filters":"status =="}"#).unwrap();
+        let source = "views:\n  - name: T\n    type: table\n";
+        let config = BaseConfig::parse(source).unwrap();
+        assert!(config.patch(&patch).is_err());
+        assert_eq!(config.to_string(), source);
+    }
+
+    #[test]
+    fn patch_accepts_valid_filter_expressions() {
+        let patch: BaseConfigPatch =
+            serde_json::from_str(r#"{"filters":"status == \"done\""}"#).unwrap();
+        let written = BaseConfig::parse("views:\n  - name: T\n    type: table\n")
+            .unwrap()
+            .patch(&patch)
+            .unwrap();
+        assert!(written.contains("status == \"done\""));
     }
 
     #[test]
