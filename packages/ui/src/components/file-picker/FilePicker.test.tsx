@@ -36,6 +36,7 @@ describe("FilePicker seam", () => {
       <FilePicker open source={injected} onConfirm={onConfirm} onClose={vi.fn()} />,
     );
     const option = await screen.findByRole("option", { name: /alpha/ });
+    expect(option.className).toContain("justify-start");
     await act(async () => {
       fireEvent.click(option);
     });

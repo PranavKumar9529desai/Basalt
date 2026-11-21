@@ -19,6 +19,21 @@ export const PickerRow = memo(function PickerRow({
   query,
   onSelect,
 }: PickerRowProps) {
+  const badge = candidate.badge && (
+    <span className="ml-1.5 inline-block shrink-0 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 align-baseline sat-type-micro font-medium leading-none text-[var(--sat-text-muted)]">
+      {candidate.badge}
+    </span>
+  );
+  const title = (
+    <span className="font-medium text-[var(--sat-text-primary)]">
+      <HighlightedText
+        text={candidate.title}
+        query={query}
+        indices={candidate.highlights}
+      />
+    </span>
+  );
+
   return (
     <Button
       id={optionId}
@@ -28,32 +43,36 @@ export const PickerRow = memo(function PickerRow({
       variant="ghost"
       tabIndex={-1}
       className={[
-        "suggestion-item flex min-h-[42px] w-full items-center gap-2 rounded-lg border-0 px-3 py-2 text-left transition-colors",
+        "suggestion-item flex min-h-[42px] w-full items-center justify-start gap-2 rounded-lg border-0 px-3 py-2 text-left transition-colors",
         isSelected
           ? "is-selected bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
           : "hover:bg-[var(--sat-surface-2)]",
       ].join(" ")}
       onClick={onSelect}
     >
-      <span className="min-w-0 break-words sat-type-body">
-        {candidate.subtitle && (
-          <span className="text-[var(--sat-text-muted)]">
-            {candidate.subtitle}/
+      {candidate.stacked ? (
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center sat-type-body">
+            <span className="min-w-0 truncate">{title}</span>
+            {badge}
           </span>
-        )}
-        <span className="font-medium text-[var(--sat-text-primary)]">
-          <HighlightedText
-            text={candidate.title}
-            query={query}
-            indices={candidate.highlights}
-          />
+          {candidate.subtitle && (
+            <span className="block min-w-0 truncate sat-type-compact text-[var(--sat-text-muted)]">
+              {candidate.subtitle}
+            </span>
+          )}
         </span>
-        {candidate.badge && (
-          <span className="ml-1.5 inline-block shrink-0 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-0.5 align-baseline sat-type-micro font-medium leading-none text-[var(--sat-text-muted)]">
-            {candidate.badge}
-          </span>
-        )}
-      </span>
+      ) : (
+        <span className="min-w-0 break-words sat-type-body">
+          {candidate.subtitle && (
+            <span className="text-[var(--sat-text-muted)]">
+              {candidate.subtitle}/
+            </span>
+          )}
+          {title}
+          {badge}
+        </span>
+      )}
       {candidate.trailing && (
         <span className="ml-auto shrink-0 sat-type-compact text-[var(--sat-text-muted)]">
           {candidate.trailing}

@@ -11,5 +11,6 @@ export function toPickerCandidate(asset: AssetInfo): PickerCandidate {
     subtitle: asset.path,
     badge: asset.file_type === "other" ? undefined : asset.file_type,
     trailing: formatSize(asset.size_bytes),
+    stacked: true,
   };
 }
