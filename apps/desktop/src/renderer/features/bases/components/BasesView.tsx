@@ -234,7 +234,7 @@ export function BasesView({ tab }: ViewProps) {
                 {body}
               </div>
             </ContextMenuTrigger>
-            <ContextMenuContent className="w-44 sat-type-compact">
+            <ContextMenuContent className="sat-type-compact">
               <ContextMenuItem
                 disabled={selection === null}
                 onClick={() => {

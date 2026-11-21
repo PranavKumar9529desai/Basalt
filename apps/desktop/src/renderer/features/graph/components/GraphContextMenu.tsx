@@ -43,11 +43,10 @@ export const GraphContextMenu: FC<GraphContextMenuProps> = ({
         background: "var(--sat-surface-2)",
         border: "1px solid var(--sat-layout-border)",
         borderRadius: 6,
-        padding: 4,
+        padding: 6,
         display: "flex",
         flexDirection: "column",
         gap: 2,
-        minWidth: 168,
       }}
     >
       {isTag ? (

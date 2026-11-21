@@ -47,7 +47,7 @@ export function TagRowContextMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger className="w-full block">{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-36 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+      <ContextMenuContent className="sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
         {canRename && (
           <ContextMenuItem
             onClick={onRename}
@@ -85,7 +85,7 @@ export function TagRowContextMenu({
             <Icon name="tag" size={13} />
             <span>Tag Color</span>
           </ContextMenuSubTrigger>
-          <ContextMenuSubContent className="w-36 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+          <ContextMenuSubContent className="sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
             {TAG_COLOR_CHOICES.map((choice) => (
               <ContextMenuItem
                 key={choice.value}

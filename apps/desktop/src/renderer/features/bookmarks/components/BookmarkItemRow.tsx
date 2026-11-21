@@ -97,7 +97,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           )}
         </Button>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-40 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+      <ContextMenuContent className="sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
         <ContextMenuItem
           onClick={() => onOpen(item)}
           className="flex items-center gap-2 sat-type-compact"

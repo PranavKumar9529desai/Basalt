@@ -55,7 +55,7 @@ export function CanvasContextMenu({
         if (!open) onClose();
       }}
     >
-      <ContextMenuContent anchor={menuAnchor} className="min-w-[180px]">
+      <ContextMenuContent anchor={menuAnchor}>
         {target.kind === "background" && (
           <>
             <ContextMenuItem

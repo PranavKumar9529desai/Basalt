@@ -111,7 +111,7 @@ export function PasteAsPicker({ showProvenance = true }: { showProvenance?: bool
           for (const warning of warnings) dismissPasteWarning(warning.id);
         }}
       >
-        <ContextMenuContent anchor={anchor} className="min-w-[200px]">
+        <ContextMenuContent anchor={anchor}>
           <PasteWarnings />
         </ContextMenuContent>
       </MenuRoot>
@@ -128,7 +128,7 @@ export function PasteAsPicker({ showProvenance = true }: { showProvenance?: bool
         if (!open) dismissPasteAsPicker();
       }}
     >
-      <ContextMenuContent anchor={anchor} className="min-w-[200px]">
+      <ContextMenuContent anchor={anchor}>
         {provenance && (
           <div
             role="note"

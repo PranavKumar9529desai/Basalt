@@ -134,7 +134,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
             </div>
           )}
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-40 sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
+        <ContextMenuContent className="sat-type-compact bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]">
           <ContextMenuItem
             onClick={() => void createGroup("New Group", group.id)}
             className="flex items-center gap-2 sat-type-compact"

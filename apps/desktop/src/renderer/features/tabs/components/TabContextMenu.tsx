@@ -42,7 +42,7 @@ export function TabContextMenu({
         anchor={anchor}
         side="bottom"
         align="start"
-        className="min-w-44 p-1"
+        className="p-1"
       >
         <ContextMenuItem onClick={run(() => togglePinTab(tabId))}>
           {tab.isPinned ? "Unpin tab" : "Pin tab"}
