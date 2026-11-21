@@ -394,21 +394,27 @@ export function BasesToolbar({
         </div>
       </div>
 
-      <div className="flex h-8 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
-        <IconSearch size={14} className="text-[var(--sat-text-faint)]" />
-        <Input
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
-          placeholder="Find..."
-          aria-label="Find in this view"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              onSearch("");
-            }
-          }}
-          className="h-6 rounded-none border-0 bg-transparent px-0 shadow-none sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)] focus-visible:ring-0"
-        />
+      <div className="flex h-9 items-center border-b border-[var(--sat-layout-border)] px-3">
+        <div className="relative w-full">
+          <IconSearch
+            size={13}
+            aria-hidden
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--sat-text-faint)]"
+          />
+          <Input
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+            placeholder="Find..."
+            aria-label="Find in this view"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                onSearch("");
+              }
+            }}
+            className="h-7 rounded-sm border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] pl-8 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-faint)]"
+          />
+        </div>
       </div>
     </div>
   );

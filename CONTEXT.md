@@ -36,6 +36,18 @@ leaves read it with `useLeafServices()` from @workspace/views). Distinct from
 the **preview deps** bag — `shared/usePreviewDeps.ts` composes the
 reading-mode dependencies for the search preview only.
 
+**base file**: A vault file holding named database views and their configuration. It is a vault asset, not a note or a dock view.
+
+**base view**: One named configuration inside a base file. A base file may hold several; the first is the default. A base view chooses a presentation such as table, cards, list, or kanban.
+
+**base leaf**: The leaf that renders a base file. A base leaf shows one base view at a time.
+
+**base property**: A column candidate available to a base view, drawn from the file surface or from properties present in the vault.
+
+**base result**: The rows, columns, groups, summaries, and honest counts produced for one base view.
+
+**config patch**: A typed, explicit description of a change to one base view. An omitted field leaves the setting unchanged; an explicit null clears it.
+
 **tab**: An open item in the tab strip (`TabModel`, `useTabsStore`).
 **pane**: A tab container in the split-layout tree (`WorkspaceTabs`, ADR-025 / ADR-087).
 _Avoid_: group, panel

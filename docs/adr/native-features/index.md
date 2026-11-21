@@ -9,3 +9,4 @@
 | [040](040-native-task-management-system.md) |  |
 | [042](042-native-kanban-board.md) |  |
 | [051](051-core-calendar-markdown-notes.md) |  |
+| [115](115-rust-owned-base-config-patches.md) | Rust-owned typed config patches for base views |

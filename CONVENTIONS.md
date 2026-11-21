@@ -32,7 +32,7 @@
 | Pure helper | `camelCase.ts`, one job | `lib/treeIndex.ts` |
 | Test | beside its subject | `useVaultTree.test.ts` |
 
-- **Vocabulary is reserved.** The full lexicon is [`CONTEXT.md`](./CONTEXT.md). Lint enforces `sidebar` → dock and noun `strip` → dock-group strip; `group`, `panel`, and `session` are likewise not names for tab containers or editor state. One concept, one word: introduce no synonyms.
+- **Vocabulary is reserved.** The full lexicon is [`CONTEXT.md`](./CONTEXT.md). Lint enforces `sidebar` → dock and noun `strip` → dock-group strip; `group`, `panel`, and `session` are likewise not names for tab containers or editor state. One concept, one word: introduce no synonyms. In Bases, use the qualified terms base file, base view, base leaf, base property, base result, and config patch; **view** alone keeps its side-dock meaning.
 - **Name states what it owns**, not where it sits: `useActiveNoteStore` ✅, `useFocusedPaneStore` ❌.
 - **Registry-first.** Dock panels are `viewRegistry` entries, tab content is `leafRegistry` entries, both in `app-shell/registrations.ts`. No component switches in the shell; chrome capabilities (`canRename`, `canToggleMode`) are flags on `LeafDescriptor`.
 - **No unwired exports.** Exported means imported; otherwise delete it.

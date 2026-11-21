@@ -22,7 +22,7 @@ export function ListBody({ rows, columns }: { rows: BaseRow[]; columns: BaseResu
   const id = columns[0]?.id ?? "file.name";
   return (
     <div ref={parentRef} className="h-full overflow-auto">
-      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 py-1.5 sat-type-label text-[var(--sat-text-muted)]">
+      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-4 py-2 sat-type-label text-[var(--sat-text-muted)]">
         <span aria-hidden>ⓘ</span>
         {columns[0]?.name ?? "file name"}
       </div>
@@ -32,7 +32,7 @@ export function ListBody({ rows, columns }: { rows: BaseRow[]; columns: BaseResu
           return (
             <div
               key={item.key}
-              className="absolute left-0 top-0 flex w-full items-center border-b border-[var(--sat-layout-border)]/60 px-3"
+              className="absolute left-0 top-0 flex w-full items-center border-b border-[var(--sat-layout-border)] px-4"
               style={{ height: item.size, transform: `translateY(${item.start}px)` }}
             >
               <Button
