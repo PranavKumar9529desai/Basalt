@@ -1,13 +1,14 @@
 import { useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { invoke } from "@workspace/platform";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatCell } from "../lib/formatCell";
 import type { BaseRow, BaseResult } from "../types";
+import { useNoteActions } from "../hooks/useNoteActions";
 
 const ROW_HEIGHT = 28;
 
 export function ListBody({ rows, columns }: { rows: BaseRow[]; columns: BaseResult["columns"] }) {
+  const { openNote } = useNoteActions();
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -38,7 +39,7 @@ export function ListBody({ rows, columns }: { rows: BaseRow[]; columns: BaseResu
                 type="button"
                 variant="ghost"
                 className="h-auto justify-start p-0 sat-type-compact text-[var(--sat-text-primary)] underline"
-                onClick={() => void invoke("open_note", { path: row.path })}
+                onClick={() => openNote(row.path)}
               >
                 {formatCell(row.cells[id]) || row.path}
               </Button>

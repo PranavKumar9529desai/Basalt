@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { invoke } from "@workspace/platform";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -10,10 +9,11 @@ import {
 import { useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
-import { isEditableColumn, isNotePath, searchMatches } from "../lib/table";
+import { isEditableColumn, isEditableNotePath, searchMatches } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
+import { useNoteActions } from "../hooks/useNoteActions";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
 import { BasesToolbar } from "./BasesToolbar";
@@ -32,6 +32,7 @@ type GroupedItem =
 export function BasesView({ tab }: ViewProps) {
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab);
   const { patch, newItem } = useBaseConfigActions(tab.path, view, refresh);
+  const { openNote, readNote, saveNote } = useNoteActions();
   const [notice, setNotice] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<number | null>(null);
@@ -60,14 +61,15 @@ export function BasesView({ tab }: ViewProps) {
     setEditing({ row, column, value: formatCell(row.cells[column.id]) });
   };
 
-  const onRowClick = (row: BaseRow) => {
-    const column = columns.find((entry) => isEditableColumn(entry));
-    if (column && isNotePath(row.path)) {
+  const onCellClick = (row: BaseRow, column: BaseResult["columns"][number]) => {
+    if (isEditableColumn(column) && isEditableNotePath(row.path)) {
       startEdit(row, column);
-      return;
+    } else {
+      openNote(row.path);
     }
-    void invoke("open_note", { path: row.path });
   };
+
+  const onRowClick = (row: BaseRow) => openNote(row.path);
 
   const commitEdit = async (text: string) => {
     if (!editing) return;
@@ -83,11 +85,8 @@ export function BasesView({ tab }: ViewProps) {
       cell = { type: "text", value: text };
     }
     try {
-      const content = await invoke<string>("open_note", { path: row.path });
-      await invoke("save_note", {
-        path: row.path,
-        content: upsertFrontmatterProperty(content, column.id, cell),
-      });
+      const content = await readNote(row.path);
+      await saveNote(row.path, upsertFrontmatterProperty(content, column.id, cell));
       setEditing(null);
       await refresh();
     } catch {
@@ -185,6 +184,7 @@ export function BasesView({ tab }: ViewProps) {
         columns={columns}
         gridTemplateColumns={gridTemplateColumns}
         onRowClick={onRowClick}
+        onCellClick={onCellClick}
         selectedIndex={selection}
       />
     );

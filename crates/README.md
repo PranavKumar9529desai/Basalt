@@ -30,8 +30,8 @@ basalt-types ─────────────────── leaf: sha
 
 ### Workspace membership
 
-`crates/` holds the 12 domain crates, all members of the root `[workspace]`
-(which also includes `plugins/host`, `plugins/sdk`, and `crates/basalt-napi`).
+`crates/` holds the domain crates, all members of the root `[workspace]`
+(which also includes the plugin host/sdk crates and `crates/basalt-napi`).
 `crates/basalt-wasm/` is a **standalone directory** containing two bridge
 crates, each with its own `[workspace]` — `cargo build
 --target wasm32-unknown-unknown` inside a bridge does not pull the host

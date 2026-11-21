@@ -102,7 +102,14 @@ pub fn infer_columns<'a>(
     }
 
     let all_properties: Vec<String> = columns.iter().map(|column| column.id.clone()).collect();
-    let displayed = match order {
+    apply_order(&mut columns, order);
+    (columns, all_properties)
+}
+
+/// Put listed columns first in view order, keeping the default `file.name`
+/// anchor when the view has no explicit order.
+pub fn apply_order(columns: &mut Vec<BaseColumn>, order: Option<&Vec<String>>) {
+    match order {
         Some(order) if !order.is_empty() => {
             let mut ordered = Vec::with_capacity(order.len());
             for id in order {
@@ -110,9 +117,10 @@ pub fn infer_columns<'a>(
                     ordered.push(columns.remove(index));
                 }
             }
-            ordered
+            *columns = ordered;
         }
-        _ => columns.into_iter().take(1).collect(),
-    };
-    (displayed, all_properties)
+        _ => {
+            columns.truncate(1);
+        }
+    }
 }

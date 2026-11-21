@@ -161,7 +161,7 @@ pub fn run_base(
             .collect::<Result<_, BaseError>>()?
     };
 
-    let this = this_row(vault, base_path);
+    let mut this = this_row(vault, base_path);
     let mut errors = Vec::new();
     let mut candidates = Vec::new();
 
@@ -196,6 +196,9 @@ pub fn run_base(
         if let Some(sources) = backlinks.get(&row.path) {
             row.backlinks = sources.clone();
         }
+    }
+    if let Some(sources) = backlinks.get(&this.path) {
+        this.backlinks = sources.clone();
     }
 
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
@@ -281,6 +284,9 @@ pub fn run_base(
             });
         }
     }
+    // Formulas were added after the frontmatter columns, so re-apply the view
+    // order once every available column exists.
+    crate::columns::apply_order(&mut columns, view.order.as_ref());
     infer_kinds(&mut columns, &matched, &this);
     let summaries = compute_summaries(&config, &view.summaries, &columns, limited, &this)?;
 
@@ -719,6 +725,8 @@ mod tests {
         let vault = vault();
         let source = "formulas:\n  score: rating * 2\nviews:\n  - name: Table\n    type: table\n    order: [file.name, formula.score]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        let ids: Vec<_> = result.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["file.name", "formula.score"], "view order is authoritative");
         let column = result
             .columns
             .iter()

@@ -1,6 +1,6 @@
-import { invoke } from "@workspace/platform";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { BaseRow, BaseResult } from "../types";
+import { useNoteActions } from "../hooks/useNoteActions";
 import { formatCell } from "../lib/formatCell";
 
 const CARD_MAX_WIDTH = 800;
@@ -39,6 +39,7 @@ export function CardsBody({
   imageProperty?: string;
   imageAspectRatio: number;
 }) {
+  const { openNote } = useNoteActions();
   const width = Math.min(Math.max(cardSize ?? 260, 100), CARD_MAX_WIDTH);
   if (rows.length === 0) {
     return <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No results.</div>;
@@ -56,7 +57,7 @@ export function CardsBody({
             type="button"
             variant="ghost"
             className="flex h-full flex-col justify-stretch gap-1.5 rounded-lg border border-[var(--sat-layout-border)] p-0"
-            onClick={() => void invoke("open_note", { path: row.path })}
+            onClick={() => openNote(row.path)}
           >
             {image && imageAspectRatio > 0 ? (
               <div

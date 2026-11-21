@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { invoke } from "@workspace/platform";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatCell } from "../lib/formatCell";
 import type { BaseRow, BaseResult } from "../types";
+import { useNoteActions } from "../hooks/useNoteActions";
 
 export function KanbanBody({
   result,
@@ -13,6 +13,7 @@ export function KanbanBody({
   visibleRows: BaseRow[];
   columns: BaseResult["columns"];
 }) {
+  const { openNote } = useNoteActions();
   const byId = useMemo(
     () => new Map(result?.groups.map((group) => [group.id, group]) ?? []),
     [result],
@@ -52,7 +53,7 @@ export function KanbanBody({
                   type="button"
                   variant="ghost"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"
-                  onClick={() => void invoke("open_note", { path: row.path })}
+                  onClick={() => openNote(row.path)}
                 >
                   <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">
                     {formatCell(row.cells[columns[0]?.id ?? ""])}

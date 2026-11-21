@@ -1,3 +1,4 @@
+import { isBasePath, isMarkdownPath } from "@workspace/ui";
 import type { BaseResult } from "../types";
 import { formatCell } from "./formatCell";
 
@@ -21,8 +22,8 @@ export function isEditableColumn(column: BaseResult["columns"][number]): boolean
 }
 
 /** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */
-export function isNotePath(path: string): boolean {
-  return /\.md$/i.test(path) && !/\.base$/i.test(path);
+export function isEditableNotePath(path: string): boolean {
+  return isMarkdownPath(path) && !isBasePath(path);
 }
 
 /** Export the current result as CSV: header row, then one row per result row. */

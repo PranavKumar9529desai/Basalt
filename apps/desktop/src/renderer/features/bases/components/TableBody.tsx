@@ -13,6 +13,7 @@ export function TableBody({
   columns,
   gridTemplateColumns,
   onRowClick,
+  onCellClick,
   selectedIndex,
 }: {
   items: DisplayItem[];
@@ -20,6 +21,7 @@ export function TableBody({
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
   onRowClick: (row: BaseRow) => void;
+  onCellClick: (row: BaseRow, column: BaseResult["columns"][number]) => void;
   selectedIndex?: number | null;
 }) {
   if (columns.length === 0) {
@@ -65,10 +67,16 @@ export function TableBody({
               variant="ghost"
               className={`absolute left-0 top-0 grid h-auto w-full justify-start text-left rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] ${selectedIndex === virtualRow.index ? "bg-[var(--sat-accent-fill)]/10" : ""}`}
               style={{ ...style, gridTemplateColumns }}
-              onClick={() => onRowClick(item.row)}
+              onClick={(event) => {
+                const cell = (event.target as HTMLElement).closest("[data-cell]");
+                const id = cell?.getAttribute("data-cell");
+                const column = columns.find((entry) => entry.id === id);
+                if (column) onCellClick(item.row, column);
+                else onRowClick(item.row);
+              }}
             >
               {columns.map((column) => (
-                <div key={column.id} className="truncate px-3 py-1">
+                <div key={column.id} data-cell={column.id} className="truncate px-3 py-1">
                   {formatCell(item.row.cells[column.id])}
                 </div>
               ))}
