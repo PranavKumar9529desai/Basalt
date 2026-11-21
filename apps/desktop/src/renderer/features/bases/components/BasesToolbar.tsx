@@ -23,7 +23,7 @@ import {
 import { Input } from "@workspace/ui/components/ui/input";
 import type { BaseResult } from "../types";
 import type { BasePatch } from "../lib/patch";
-import { compileFilterRule } from "../lib/table";
+import { compileFilterRule, groupKeyScalar } from "../lib/table";
 
 const LIMITS: Array<{ label: string; value: number | null }> = [
   { label: "No limit", value: null },
@@ -172,12 +172,57 @@ export function BasesToolbar({
               {properties.map((id) => (
                 <DropdownMenuItem
                   key={id}
-                  onSelect={() => run({ groupBy: { property: id, direction: "asc" } })}
+                  onSelect={() => run({ groupBy: { property: id, direction: group?.direction ?? "asc" } })}
                 >
                   {id}
                   {group?.property === id ? " ✓" : ""}
                 </DropdownMenuItem>
               ))}
+              {group && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>Direction</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      {(["asc", "desc"] as const).map((direction) => (
+                        <DropdownMenuItem
+                          key={direction}
+                          onSelect={() => run({ groupBy: { ...group, direction } })}
+                        >
+                          {direction}
+                          {group.direction === direction ? " ✓" : ""}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                  {(result?.groups ?? []).length > 1 && (
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>Bucket order</DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        {(result?.groups ?? []).map((bucket, index) => {
+                          const keys = (result?.groups ?? []).map((entry) => groupKeyScalar(entry.key));
+                          return index === 0 ? null : (
+                            <DropdownMenuItem
+                              key={bucket.id}
+                              onSelect={() => {
+                                const next = [...keys];
+                                [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                                run({ groupOrder: next });
+                              }}
+                            >
+                              Move {bucket.label || "(Empty)"} up
+                            </DropdownMenuItem>
+                          );
+                        })}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => run({ groupOrder: null })}>
+                          Clear order
+                        </DropdownMenuItem>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  )}
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 

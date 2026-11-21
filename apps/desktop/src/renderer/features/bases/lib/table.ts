@@ -1,5 +1,5 @@
 import { isBasePath, isMarkdownPath } from "@workspace/utils";
-import type { BaseResult } from "../types";
+import type { BaseCellValue, BaseResult } from "../types";
 import { formatCell } from "./formatCell";
 
 /** Token-AND search over a row's property values, like Obsidian's search. */
@@ -14,6 +14,24 @@ export function searchMatches(
     .join(" ")
     .toLowerCase();
   return tokens.every((token) => haystack.includes(token));
+}
+
+/** Group keys are written as plain YAML scalars, matching the typed key value. */
+export function groupKeyScalar(value: BaseCellValue): unknown {
+  switch (value.type) {
+    case "text":
+    case "date":
+    case "datetime":
+      return value.value;
+    case "number":
+      return value.value;
+    case "checkbox":
+      return value.value;
+    case "null":
+      return null;
+    default:
+      return undefined;
+  }
 }
 
 /** Compile one simple rule to the canonical Bases expression syntax. */
