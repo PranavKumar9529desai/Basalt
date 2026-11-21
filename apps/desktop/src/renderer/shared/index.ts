@@ -13,6 +13,7 @@ export { registerBenchmarkEntries } from "./benchmarks/registrations";
 
 export { CommunityPluginProvider } from "./components/CommunityPluginProvider";
 export { useViewServices } from "./hooks/useViewServices";
+export { usePickerServices } from "./hooks/usePickerServices";
 export { useShellCommands } from "./hooks/useShellCommands";
 export { LeafHeader } from "./components/LeafHeader";
 export { useCalendar } from "./hooks/useCalendar";

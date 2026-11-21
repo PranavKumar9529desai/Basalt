@@ -11,6 +11,9 @@ export interface CanvasCommandHandle {
   selectionCount: () => number;
   /** The live scene — drives palette commands and the benchmark spec. */
   scene: CanvasScene;
+  /** Open the note or asset file picker for this canvas. */
+  openNotePicker: () => void;
+  openAssetPicker: () => void;
 }
 
 let active: CanvasCommandHandle | null = null;
@@ -47,5 +50,17 @@ export function registerCanvasCommands(): void {
       active?.deleteSelection();
     },
     () => active !== null && active.selectionCount() > 0,
+  );
+
+  commandService.registerCommand(
+    "canvas:open-note-picker",
+    () => active?.openNotePicker(),
+    () => active !== null,
+  );
+
+  commandService.registerCommand(
+    "canvas:open-asset-picker",
+    () => active?.openAssetPicker(),
+    () => active !== null,
   );
 }

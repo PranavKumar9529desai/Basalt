@@ -7,7 +7,11 @@ import {
   Suspense,
 } from "react";
 import type { ComponentType } from "react";
-import { installViewServices, viewRegistry } from "@workspace/views";
+import {
+  installPickerServices,
+  installViewServices,
+  viewRegistry,
+} from "@workspace/views";
 import { TagColorStyles } from "../features/tags";
 import type { ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -31,6 +35,7 @@ import {
   useVaultTree,
   useWorkspace,
   useViewServices,
+  usePickerServices,
   useShellCommands,
   useGestures,
   LeafHeader,
@@ -140,10 +145,12 @@ export function WorkspaceLayout({
   useShellCommands(ws);
   useGestures();
   const viewServices = useViewServices(ws);
+  const pickerServices = usePickerServices();
   // Install synchronously while the shell renders: docks and pane bodies mount
   // as children of this component and read the services through the module
   // store, so there is no context boundary left to sit inside.
   installViewServices(viewServices);
+  installPickerServices(pickerServices);
 
   useEffect(() => {
     return startEditorContextSync();

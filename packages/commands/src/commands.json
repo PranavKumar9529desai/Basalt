@@ -852,6 +852,18 @@
     "icon": "layout-grid"
   },
   {
+    "id": "canvas:open-note-picker",
+    "name": "Add Note to Canvas",
+    "category": "Canvas",
+    "icon": "file-text"
+  },
+  {
+    "id": "canvas:open-asset-picker",
+    "name": "Add Media to Canvas",
+    "category": "Canvas",
+    "icon": "photo"
+  },
+  {
     "id": "templates:insert",
     "name": "Insert Template",
     "category": "Templates",

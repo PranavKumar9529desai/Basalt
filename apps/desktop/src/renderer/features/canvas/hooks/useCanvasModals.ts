@@ -23,8 +23,8 @@ export function useCanvasModals({ scene }: UseCanvasModalsOptions) {
     [scene],
   );
   const handleSelectNote = useCallback(
-    (note: { name: string; path: string }) => {
-      addFileNode(note.path);
+    (path: string) => {
+      addFileNode(path);
     },
     [addFileNode],
   );

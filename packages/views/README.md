@@ -8,6 +8,11 @@ The package exports:
 - **viewRegistry** — single authoritative registry for side-dock panels and central editor panes (`placement: "dock" | "pane" | "both"`)
 - **previewRegistry** — registry for search/switcher modal card previews
 - **ViewServices** — `installViewServices` / `useViewServices`, the decoupled seam through which views read workbench state without importing feature stores
+- **PickerServices** — `installPickerServices` / `usePickerServices`, the shell-installed candidate sources for file pickers
+
+A **file picker** is not a view. It is an overlay mounted by the shell; the
+picker services live here only to reuse the service-bag pattern that keeps
+features from importing one another.
 
 Registration happens in the shell's explicit boot-time list
 (`apps/desktop/src/renderer/app-shell/registrations.ts`), making the set of live views

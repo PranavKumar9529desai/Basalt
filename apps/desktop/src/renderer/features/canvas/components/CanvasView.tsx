@@ -61,9 +61,11 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
       deleteSelection: scene.deleteSelection,
       selectionCount: scene.selectionCount,
       scene,
+      openNotePicker: () => setIsNotePickerOpen(true),
+      openAssetPicker: () => setIsAssetPickerOpen(true),
     });
     return () => setActiveCanvas(null);
-  }, [scene]);
+  }, [scene, setIsNotePickerOpen, setIsAssetPickerOpen]);
   useEffect(() => {
     return viewStateRegistry.register(tab.id, {
       getViewState: () => {

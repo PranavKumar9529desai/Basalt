@@ -23,6 +23,7 @@ export type {
   ViewServices,
 } from "./services";
 
+export type { PickerServices } from "./pickerServices";
 export type { PreviewDescriptor, PreviewRenderProps } from "./preview";
 
 export {

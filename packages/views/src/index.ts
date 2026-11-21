@@ -18,6 +18,7 @@ export type {
   ViewProps,
   OpenNoteOptions,
   PastePolicy,
+  PickerServices,
   ViewServices,
   ViewSide,
   ViewTabInfo,
@@ -49,6 +50,10 @@ export {
   installViewServices,
   subscribeViewServices,
   useViewServices,
+  getPickerServices,
+  installPickerServices,
+  subscribePickerServices,
+  usePickerServices,
 } from "./services/index";
 
 export {
