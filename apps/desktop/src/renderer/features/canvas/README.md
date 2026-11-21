@@ -106,8 +106,8 @@ features/canvas/
 │   ├── CanvasContextMenu.tsx   # Right-click context menu (canvas background & node actions)
 │   ├── CanvasCardEditor.tsx    # Single focused card — mounts the live editor + [[ autocomplete
 │   ├── GuidelineLines.tsx      # SVG overlay rendering smart snapping lines
-│   ├── NotePickerModal.tsx     # Fuzzy picker modal for inserting vault notes
-│   └── AssetPickerModal.tsx    # Media/asset picker modal (images, audio, video, pdfs)
+│   ├── NotePickerModal.tsx     # Note instance of the shared file picker
+│   └── AssetPickerModal.tsx    # Asset instance of the shared file picker, with kind chips
 ├── lib/
 │   ├── mapper.ts               # Bidirectional translation: JSON Canvas <-> @xyflow/react
 │   ├── mapper.test.ts          # Unit tests for projection logic & ghost exclusion
