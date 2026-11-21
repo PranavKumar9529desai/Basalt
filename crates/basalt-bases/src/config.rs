@@ -122,6 +122,10 @@ pub struct BaseConfigPatch {
     pub summaries: PatchValue,
     /// Add a view when set. `name`/`type` are required.
     pub add_view: Option<Value>,
+    /// Rename a view. `{ "from": name, "to": name }`.
+    pub rename_view: Option<Value>,
+    /// Delete a named view. The last view cannot be deleted.
+    pub delete_view: Option<String>,
 }
 
 /// Distinguishes an omitted field from an explicit JSON/YAML `null`, which
@@ -251,6 +255,41 @@ impl BaseConfig {
                 view_type: view_type.to_string(),
                 ..BaseViewConfig::default()
             });
+        }
+
+        if let Some(rename) = &patch.rename_view {
+            let mapping = rename
+                .as_mapping()
+                .ok_or_else(|| shape("renameView must be an object"))?;
+            let from = get(mapping, "from")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("renameView.from must be a string"))?;
+            let to = get(mapping, "to")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("renameView.to must be a string"))?;
+            if !next.views.iter().any(|view| view.name == from) {
+                return Err(shape(format!("view not found: {from}")));
+            }
+            if from != to && next.views.iter().any(|view| view.name == to) {
+                return Err(shape(format!("a view named `{to}` already exists")));
+            }
+            next.views
+                .iter_mut()
+                .find(|view| view.name == from)
+                .expect("checked above")
+                .name = to.to_string();
+        }
+
+        if let Some(name) = &patch.delete_view {
+            let index = next
+                .views
+                .iter()
+                .position(|view| &view.name == name)
+                .ok_or_else(|| shape(format!("view not found: {name}")))?;
+            if next.views.len() == 1 {
+                return Err(shape("cannot delete the last view"));
+            }
+            next.views.remove(index);
         }
 
         let index = match &patch.view {
@@ -954,6 +993,28 @@ properties:
             .patch(&patch)
             .unwrap();
         assert!(written.contains("status == \"done\""));
+    }
+
+    #[test]
+    fn patch_renames_and_deletes_views() {
+        let source = "views:\n  - name: One\n    type: table\n  - name: Two\n    type: cards\n";
+        let rename: BaseConfigPatch =
+            serde_json::from_str(r#"{"renameView":{"from":"One","to":"First"}}"#).unwrap();
+        let renamed = BaseConfig::parse(source).unwrap().patch(&rename).unwrap();
+        let names: Vec<_> = BaseConfig::parse(&renamed)
+            .unwrap()
+            .views()
+            .iter()
+            .map(|view| view.name.clone())
+            .collect();
+        assert_eq!(names, ["First", "Two"]);
+
+        let delete: BaseConfigPatch = serde_json::from_str(r#"{"deleteView":"Two"}"#).unwrap();
+        let deleted = BaseConfig::parse(&renamed).unwrap().patch(&delete).unwrap();
+        assert_eq!(BaseConfig::parse(&deleted).unwrap().views().len(), 1);
+
+        let last: BaseConfigPatch = serde_json::from_str(r#"{"deleteView":"First"}"#).unwrap();
+        assert!(BaseConfig::parse(&deleted).unwrap().patch(&last).is_err());
     }
 
     #[test]

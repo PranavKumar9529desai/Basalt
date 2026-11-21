@@ -63,6 +63,9 @@ export function BasesToolbar({
   const [value, setValue] = useState("");
   const [advanced, setAdvanced] = useState(false);
   const [expression, setExpression] = useState("");
+  const [viewManager, setViewManager] = useState<"new" | "rename" | null>(null);
+  const [viewName, setViewName] = useState("");
+  const [viewType, setViewType] = useState("table");
   const state = result?.viewState;
   const sort = state?.sort ?? [];
   const properties = result?.allProperties ?? ["file.name"];
@@ -103,6 +106,28 @@ export function BasesToolbar({
     if (!expression.trim()) return;
     run({ filters: expression.trim() });
   };
+  const currentView = result?.view;
+  const applyNewView = () => {
+    if (!viewName.trim()) return;
+    run({ addView: { name: viewName.trim(), type: viewType }, view: viewName.trim() });
+    onView(viewName.trim());
+    setViewName("");
+    setViewManager(null);
+  };
+  const applyRename = () => {
+    if (!currentView || !viewName.trim()) return;
+    const to = viewName.trim();
+    run({ renameView: { from: currentView, to }, view: to });
+    onView(to);
+    setViewName("");
+    setViewManager(null);
+  };
+  const deleteCurrentView = () => {
+    if (!currentView || (result?.views.length ?? 0) < 2) return;
+    const remaining = (result?.views ?? []).filter((name) => name !== currentView);
+    run({ deleteView: currentView });
+    onView(remaining[0]);
+  };
   const create = () => {
     void newItem()
       .then((created) => {
@@ -129,13 +154,55 @@ export function BasesToolbar({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => {
-                const name = `View ${(result?.views.length ?? 0) + 1}`;
-                run({ addView: { name, type: result?.viewType ?? "table" }, view: name });
-                onView(name);
+                setViewName(`View ${(result?.views.length ?? 0) + 1}`);
+                setViewType(result?.viewType ?? "table");
+                setViewManager("new");
               }}
             >
-              New view
+              New view…
             </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                setViewName("");
+                setViewManager("rename");
+              }}
+              disabled={!currentView}
+            >
+              Rename view…
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={deleteCurrentView}
+              disabled={!currentView || (result?.views.length ?? 0) < 2}
+            >
+              Delete view
+            </DropdownMenuItem>
+            {viewManager && (
+              <div className="flex gap-1 px-2 py-1">
+                <Input
+                  aria-label="View name"
+                  value={viewName}
+                  onChange={(event) => setViewName(event.target.value)}
+                  placeholder="view name"
+                  className="h-6 min-w-0 flex-1"
+                />
+                {viewManager === "new" && (
+                  <Input
+                    aria-label="View type"
+                    value={viewType}
+                    onChange={(event) => setViewType(event.target.value)}
+                    placeholder="type"
+                    className="h-6 w-20"
+                  />
+                )}
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={viewManager === "new" ? applyNewView : applyRename}
+                >
+                  Save
+                </Button>
+              </div>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="sat-type-compact tabular-nums text-[var(--sat-text-muted)]">

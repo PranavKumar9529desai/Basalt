@@ -11,6 +11,8 @@ export interface BasePatch {
   limit?: unknown;
   summaries?: unknown;
   addView?: { name: string; type: string };
+  renameView?: { from: string; to: string };
+  deleteView?: string;
 }
 
 export interface CreatedBaseItem {
