@@ -280,6 +280,7 @@
   "packages/editor/src/perf/watchdog.ts": 1,
   "packages/editor/src/plugin-runtime.ts": 1,
   "packages/editor/src/preview/callout-chrome.ts": 3,
+  "packages/editor/src/preview/callout-header.ts": 1,
   "packages/editor/src/preview/callout-raw.ts": 5,
   "packages/editor/src/preview/callout-theme.ts": 5,
   "packages/editor/src/preview/callouts.ts": 6,

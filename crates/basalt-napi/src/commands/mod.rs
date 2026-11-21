@@ -1,6 +1,7 @@
 pub mod args;
 pub mod assets;
 pub mod bookmarks;
+pub mod bases;
 pub mod boot;
 pub mod calendar;
 pub mod canvas;
@@ -56,6 +57,10 @@ pub use folders::{create_folder, delete_file, delete_paths, move_paths, rename_p
 pub use assets::{
     cleanup_assets, copy_attachment_from_path, get_asset_audit, get_assets, reorganize_assets,
     save_attachment,
+};
+pub use bases::{
+    create_base, create_base_item, open_base, patch_base, run_base, save_base, CreateBaseItemResult,
+    CreateBaseResult, SaveBaseResult,
 };
 pub use calendar::calendar_activity;
 pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};

@@ -27,10 +27,20 @@ pub(super) fn resolve_field(field: &FieldRef, ctx: &EvalCtx, scope: &Scope) -> V
     }
 
     let rest = &field.0[1..];
+    // `this` is the query context document, not the row. Bases installs an
+    // explicit one; DQL keeps resolving it to the row.
+    if first == "this" {
+        if let Some(this) = ctx.this_page() {
+            return walk_path(page_object(this, None), rest);
+        }
+    }
     let base = match ctx.page() {
         Some((page, key_ids)) => {
             // Hot path: `file.name` and friends resolve without building the
             // full file object (which materializes tags/links/frontmatter).
+            if first == "file" && rest.first().is_some_and(|segment| segment == "file") {
+                return walk_path(file_object(page, key_ids), &rest[1..]);
+            }
             if first == "file" && rest.len() == 1 {
                 return file_field_value(page, &rest[0], key_ids);
             }
@@ -168,6 +178,8 @@ fn page_object(page: &PageRow, key_ids: Option<&HashMap<String, u32>>) -> Value 
 
 const FILE_KEYS: &[&str] = &[
     "name",
+    "basename",
+    "fullname",
     "path",
     "folder",
     "ext",
@@ -176,6 +188,8 @@ const FILE_KEYS: &[&str] = &[
     "etags",
     "outlinks",
     "inlinks",
+    "backlinks",
+    "embeds",
     "cday",
     "ctime",
     "mday",
@@ -201,7 +215,8 @@ fn file_object(page: &PageRow, key_ids: Option<&HashMap<String, u32>>) -> Value 
 /// path (`file.name`) and the object form (`file.frontmatter.x`, `this.file`).
 fn file_field_value(page: &PageRow, key: &str, key_ids: Option<&HashMap<String, u32>>) -> Value {
     match key {
-        "name" => Value::Text(page.name().to_string()),
+        "name" | "basename" => Value::Text(page.name().to_string()),
+        "fullname" => Value::Text(page.file_name().to_string()),
         "path" => Value::Text(page.path.clone()),
         "folder" => Value::Text(page.folder().to_string()),
         "ext" => Value::Text(
@@ -226,10 +241,41 @@ fn file_field_value(page: &PageRow, key: &str, key_ids: Option<&HashMap<String, 
                 .map(|property| (property.key.clone(), Value::from_typed(&property.value)))
                 .collect(),
         ),
-        "inlinks" | "cday" | "ctime" | "mday" | "mtime" | "size" | "lists" | "tasks"
-        | "aliases" => Value::Null,
+        "size" => page
+            .size
+            .map(|size| Value::Number(size as f64))
+            .unwrap_or(Value::Null),
+        "mtime" => timestamp_value(page.mtime, true),
+        "ctime" => timestamp_value(page.ctime, true),
+        "mday" => timestamp_value(page.mtime, false),
+        "cday" => timestamp_value(page.ctime, false),
+        "backlinks" => Value::List(
+            page.backlinks
+                .iter()
+                .map(|path| Value::Text(path.clone()))
+                .collect(),
+        ),
+        "embeds" => Value::List(
+            page.embeds
+                .iter()
+                .map(|target| Value::Text(target.clone()))
+                .collect(),
+        ),
+        "inlinks" | "lists" | "tasks" | "aliases" => Value::Null,
         _ => Value::Null,
     }
+}
+
+fn timestamp_value(seconds: Option<u64>, has_time: bool) -> Value {
+    seconds
+        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds as i64, 0))
+        .map(|datetime| {
+            Value::Date(DateValue {
+                datetime: datetime.naive_utc(),
+                has_time,
+            })
+        })
+        .unwrap_or(Value::Null)
 }
 
 fn tags_value(page: &PageRow) -> Value {

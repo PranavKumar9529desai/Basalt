@@ -130,6 +130,7 @@ export const LEAF_EXTENSIONS = {
   drawing: [".excalidraw.md", ".drawing.md", ".excalidraw"],
   kanban: [".kanban.md", ".kanban"],
   calendar: [".calendar.md"],
+  bases: [".base"],
 } as const;
 
 /** A leaf kind that owns file extensions (excludes extensionless kinds like graph). */
@@ -179,6 +180,16 @@ export function isKanbanPath(path: string): boolean {
 /** True when the path is a Calendar document (`.calendar.md`). */
 export function isCalendarPath(path: string): boolean {
   return hasLeafExtension(path, "calendar");
+}
+
+/**
+ * True when the path is an Obsidian Bases file (`.base`).
+ *
+ * A base has a workbench surface but stays a vault asset — it is deliberately
+ * absent from `isNotePath`, so it stays out of the graph and the search index.
+ */
+export function isBasePath(path: string): boolean {
+  return hasLeafExtension(path, "bases");
 }
 
 /** True when the path can be a document surface (mirror of Rust `is_note_path`). */

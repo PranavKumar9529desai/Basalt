@@ -94,6 +94,10 @@ const Drawing = lazy(() =>
 const Kanban = lazy(() =>
   import("../features/kanban").then((m) => ({ default: m.KanbanView })),
 );
+// Bases pulls in the virtualized table leaf — lazy like the other document leaves.
+const Base = lazy(() =>
+  import("../features/bases").then((m) => ({ default: m.BasesView })),
+);
 // Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
 // resolved by the backend document classifier (`classify_entry`).
@@ -288,6 +292,17 @@ viewRegistry.register({
   component: AssetView,
   canRename: false,
   canToggleMode: false,
+});
+
+viewRegistry.register({
+  type: "base",
+  name: "Base",
+  icon: resolveIcon("table")!,
+  placement: "both",
+  extensions: [...LEAF_EXTENSIONS.bases],
+  dataMode: "text",
+  component: Base,
+  canRename: true,
 });
 
 viewRegistry.register({

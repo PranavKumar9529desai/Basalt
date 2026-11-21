@@ -5,11 +5,13 @@ import {
   dirname,
   extensionOf,
   migrateLegacyVaultPath,
+  isBasePath,
   isCalendarPath,
   isCanvasPath,
   isDrawingPath,
   isKanbanPath,
   isMarkdownPath,
+  isNotePath,
   normalizePath,
   segmentsOf,
   stemOf,
@@ -140,6 +142,17 @@ describe("stemOf", () => {
       expect(isCalendarPath("events.CALENDAR.MD")).toBe(true);
       expect(isCalendarPath("events.md")).toBe(false);
       expect(isCalendarPath("")).toBe(false);
+    });
+
+    it("identifies base files case-insensitively", () => {
+      expect(isBasePath("Projects.base")).toBe(true);
+      expect(isBasePath("Projects.BASE")).toBe(true);
+      expect(isBasePath("base.md")).toBe(false);
+      expect(isBasePath("")).toBe(false);
+    });
+
+    it("keeps bases out of the note surface", () => {
+      expect(isNotePath("Projects.base")).toBe(false);
     });
   });
 

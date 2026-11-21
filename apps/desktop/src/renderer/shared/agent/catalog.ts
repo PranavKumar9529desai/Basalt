@@ -5,7 +5,7 @@
  * docs check all read one table (see `scripts/agent/README.md`). Groups with
  * large schemas live in `toolSpecs/` and are composed here.
  */
-
+import { BASES_TOOL_SPECS } from "./toolSpecs/bases";
 import { GRAPH_TOOL_SPECS } from "./toolSpecs/graph";
 import { RECOVERY_TOOL_SPECS } from "./toolSpecs/recovery";
 
@@ -68,6 +68,7 @@ const debugWrite = (): ToolAnnotations => ({
 });
 
 export const AGENT_TOOLS: readonly AgentToolSpec[] = [
+  ...BASES_TOOL_SPECS,
   {
     name: "note_open",
     description:

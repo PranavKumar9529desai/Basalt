@@ -126,6 +126,45 @@ pub fn average(args: Vec<Value>) -> Value {
     )
 }
 
+fn numbers(args: &[Value]) -> Vec<f64> {
+    flatten(args)
+        .into_iter()
+        .filter_map(|value| match value {
+            Value::Number(number) => Some(number),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn median(args: Vec<Value>) -> Value {
+    let mut values = numbers(&args);
+    if values.is_empty() {
+        return Value::Null;
+    }
+    values.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
+    let middle = values.len() / 2;
+    let result = if values.len() % 2 == 1 {
+        values[middle]
+    } else {
+        (values[middle - 1] + values[middle]) / 2.0
+    };
+    Value::Number(result)
+}
+
+pub fn stddev(args: Vec<Value>) -> Value {
+    let values = numbers(&args);
+    if values.is_empty() {
+        return Value::Null;
+    }
+    let mean = values.iter().sum::<f64>() / values.len() as f64;
+    let variance = values
+        .iter()
+        .map(|value| (value - mean).powi(2))
+        .sum::<f64>()
+        / values.len() as f64;
+    Value::Number(variance.sqrt())
+}
+
 pub fn minby(args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Value {
     extremum_by(&args, ctx, scope, false)
 }

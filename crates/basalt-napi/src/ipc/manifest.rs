@@ -83,6 +83,20 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_copy_attachment_from_path,
     },
     EndpointSpec {
+        name: "create_base",
+        id: 99,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_create_base,
+    },
+    EndpointSpec {
+        name: "create_base_item",
+        id: 104,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_create_base_item,
+    },
+    EndpointSpec {
         name: "create_folder",
         id: 10,
         kind: EndpointKind::Query,
@@ -433,6 +447,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_normalize_paste,
     },
     EndpointSpec {
+        name: "open_base",
+        id: 100,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_open_base,
+    },
+    EndpointSpec {
         name: "open_canvas",
         id: 49,
         kind: EndpointKind::Query,
@@ -487,6 +508,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_parse_kanban_content,
+    },
+    EndpointSpec {
+        name: "patch_base",
+        id: 103,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_patch_base,
     },
     EndpointSpec {
         name: "plan_obsidian_import",
@@ -608,6 +636,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_revert_obsidian_import,
     },
     EndpointSpec {
+        name: "run_base",
+        id: 101,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_run_base,
+    },
+    EndpointSpec {
         name: "run_plugin_command",
         id: 73,
         kind: EndpointKind::Query,
@@ -627,6 +662,13 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         kind: EndpointKind::Query,
         args: "Value",
         handler: handlers::h_save_attachment,
+    },
+    EndpointSpec {
+        name: "save_base",
+        id: 102,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_save_base,
     },
     EndpointSpec {
         name: "save_bookmarks",

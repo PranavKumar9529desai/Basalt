@@ -123,7 +123,7 @@ fn rename_note_impl(
             }
         }
         if is_relative_in_vault {
-            new_rel
+            new_rel.clone()
         } else {
             new_path_str.clone()
         }
@@ -143,6 +143,28 @@ fn rename_note_impl(
     if let Err(e) = std::fs::rename(&old_abs, &new_abs) {
         rollback_self_writes(state, &self_write_paths);
         return Err(AppError::Io(format!("failed to rename: {e}")));
+    }
+
+    // A non-note document (`.base`, …) has no link graph and no search entry:
+    // move its asset-index entry and stop. Running the note path would register
+    // the YAML as a note and push it into full-text search.
+    if !basalt_types::is_note_path(&old_abs) {
+        let session = state.session()?;
+        let mut vault = session.vault.write();
+        if let Some(mut info) = vault.asset_index.remove(&old_rel) {
+            info.path = new_rel.clone();
+            info.file_name = new_abs
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(&new_rel)
+                .to_string();
+            vault.asset_index.upsert(info);
+        }
+        return Ok(RenameNoteResult {
+            path: new_rel,
+            name: new_stem,
+            updated_files: Vec::new(),
+        });
     }
 
     // 4. Read + rewrite each candidate's content (no vault lock held).

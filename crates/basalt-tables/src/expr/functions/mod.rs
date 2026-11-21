@@ -21,9 +21,14 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "object" => object(args),
         "list" | "array" => Value::List(args),
         "date" => date::date(args),
+        "escapehtml" => Value::Text(escape_html(&arg_ref(&args, 0).to_text())),
+        "file" => file_value(arg_ref(&args, 0)),
+        "random" => Value::Number(random_fraction()),
         "dur" => date::dur(args),
         "number" => number(args),
+        "duration" => date::dur(args),
         "string" => Value::Text(args.first().unwrap_or(&Value::Null).to_text()),
+        "tofixed" => to_fixed(args),
         "link" => link(args),
         "embed" => embed(args),
         "elink" => elink(args),
@@ -40,12 +45,29 @@ pub fn call(name: &str, args: Vec<Value>, ctx: &EvalCtx, scope: &Scope) -> Optio
         "max" => numeric::max(args),
         "sum" => numeric::sum(args),
         "product" => numeric::product(args),
-        "average" | "avg" => numeric::average(args),
+        "average" | "avg" | "mean" => numeric::average(args),
+        // Any-type: type/emptiness predicates shared by Bases.
+        "istruthy" => is_truthy(args),
+        "istype" => is_type(args),
+        "isempty" => is_empty(args),
+        "median" => numeric::median(args),
+        "stddev" => numeric::stddev(args),
         "minby" => numeric::minby(args, ctx, scope),
         "maxby" => numeric::maxby(args, ctx, scope),
 
         // Objects, arrays, strings
+        // Bases file predicates (lowered from `file.hasTag(...)` and friends).
+        "hastag" => Value::Bool(has_tag(&args, ctx)),
+        "hasproperty" => Value::Bool(has_property(&args, ctx)),
+        "haslink" => Value::Bool(has_link(&args, ctx)),
+        "infolder" => Value::Bool(in_folder(&args, ctx)),
+
         "contains" => Value::Bool(super::ops::contains(&arg(&args, 0), &arg(&args, 1))),
+        // Bases overloads `contains` by value class; Dataview's shared name is
+        // left untouched for DQL callers.
+        "basecontains" => Value::Bool(base_contains(&arg(&args, 0), &arg(&args, 1))),
+        "basecontainsany" => Value::Bool(base_contains_any(&args)),
+        "basecontainsall" => Value::Bool(base_contains_all(&args)),
         "icontains" => Value::Bool(super::ops::icontains(&arg(&args, 0), &arg(&args, 1))),
         "econtains" => Value::Bool(super::ops::econtains(&arg(&args, 0), &arg(&args, 1))),
         "containsword" => text::containsword(args),
@@ -164,6 +186,92 @@ fn default_value(args: &[Value]) -> Value {
     }
 }
 
+fn current_page<'a>(ctx: &'a EvalCtx) -> Option<&'a super::PageRow> {
+    ctx.page().map(|(page, _)| page)
+}
+
+fn tag_matches(pattern: &str, tag: &str) -> bool {
+    let pattern = pattern.trim_start_matches('#').to_lowercase();
+    if pattern.is_empty() {
+        return false;
+    }
+    let tag = tag.trim_start_matches('#').to_lowercase();
+    tag == pattern
+        || tag
+            .strip_prefix(&pattern)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn has_tag(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|pattern| {
+        let pattern = pattern.to_text();
+        page.tags.iter().any(|tag| tag_matches(&pattern, tag))
+    })
+}
+
+fn has_property(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|key| {
+        let key = key.to_text();
+        page.frontmatter
+            .iter()
+            .any(|property| property.key.eq_ignore_ascii_case(&key))
+    })
+}
+
+/// `file.hasLink("x")`: the page links to a file matching `x`. Match on the
+/// resolved link path or its final component, ignoring extension/alias/heading
+/// and case, the way Obsidian resolves link targets.
+fn has_link(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|target| {
+        let target = normalize_link_target(&target.to_text());
+        if target.is_empty() {
+            return false;
+        }
+        page.links.iter().any(|link| {
+            let link = normalize_link_target(link);
+            link == target
+                || link.rsplit('/').next() == Some(target.as_str())
+                || link.ends_with(&format!("/{target}"))
+        })
+    })
+}
+
+fn normalize_link_target(raw: &str) -> String {
+    let raw = raw.trim();
+    let raw = raw.strip_prefix("[[").unwrap_or(raw);
+    let raw = raw.strip_suffix("]]").unwrap_or(raw);
+    let raw = raw.split('|').next().unwrap_or(raw);
+    let raw = raw.split('#').next().unwrap_or(raw);
+    let raw = raw.strip_suffix(".md").unwrap_or(raw);
+    raw.trim_start_matches("./")
+        .trim_matches('/')
+        .to_lowercase()
+}
+
+fn in_folder(args: &[Value], ctx: &EvalCtx) -> bool {
+    let Some(page) = current_page(ctx) else {
+        return false;
+    };
+    args.iter().any(|folder| {
+        let folder = folder.to_text();
+        let folder = folder.trim_matches('/');
+        if folder.is_empty() {
+            // `inFolder("")` is the vault root: only files with no folder.
+            return !page.path.contains('/');
+        }
+        page.path.starts_with(&format!("{folder}/"))
+    })
+}
+
 pub(super) fn arg(args: &[Value], index: usize) -> Value {
     args.get(index).cloned().unwrap_or(Value::Null)
 }
@@ -184,6 +292,134 @@ pub(super) fn apply_arg(func: &Value, args: &[Value], ctx: &EvalCtx, scope: &Sco
 /// Apply a lambda argument to one value.
 pub(super) fn apply_one(func: &Value, value: &Value, ctx: &EvalCtx, scope: &Scope) -> Value {
     apply_arg(func, std::slice::from_ref(value), ctx, scope)
+}
+
+/// Obsidian `contains`: case-insensitive substring on text (empty needle is
+/// false), element equality on lists with hierarchical tag matching, key
+/// lookup on objects, and no overload for numbers.
+fn base_contains(haystack: &Value, needle: &Value) -> bool {
+    match haystack {
+        Value::Text(text) => {
+            let needle = needle.to_text().to_lowercase();
+            !needle.is_empty() && text.to_lowercase().contains(&needle)
+        }
+        Value::List(items) => items.iter().any(|item| base_element_matches(item, needle)),
+        Value::Object(entries) => entries
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case(&needle.to_text())),
+        _ => false,
+    }
+}
+
+fn base_element_matches(item: &Value, needle: &Value) -> bool {
+    if let (Value::Text(item), Value::Text(needle)) = (item, needle) {
+        let item = item.trim_start_matches('#').to_lowercase();
+        let needle = needle.trim_start_matches('#').to_lowercase();
+        return item == needle || item.starts_with(&format!("{needle}/"));
+    }
+    item.compare(needle) == std::cmp::Ordering::Equal
+}
+
+fn base_contains_any(args: &[Value]) -> bool {
+    let Value::List(needles) = arg_ref(args, 1) else {
+        return false;
+    };
+    needles
+        .iter()
+        .any(|needle| base_contains(&arg(args, 0), needle))
+}
+
+fn base_contains_all(args: &[Value]) -> bool {
+    let Value::List(needles) = arg_ref(args, 1) else {
+        return false;
+    };
+    !needles.is_empty()
+        && needles
+            .iter()
+            .all(|needle| base_contains(&arg(args, 0), needle))
+}
+
+/// Obsidian's `isTruthy` — same truthiness as `Value::truthy`.
+fn is_truthy(args: Vec<Value>) -> Value {
+    Value::Bool(arg_ref(&args, 0).truthy())
+}
+
+/// Obsidian's `isType(v, "date"|"string"|"number"|"boolean"|"list"|"link")`.
+fn is_type(args: Vec<Value>) -> Value {
+    let value = arg_ref(&args, 0);
+    let expected = arg_ref(&args, 1).to_text().to_lowercase();
+    let actual = match expected.as_str() {
+        "string" | "text" => "string",
+        "number" => "number",
+        "boolean" | "checkbox" => "boolean",
+        "list" | "array" => "array",
+        "link" => "link",
+        "date" => "date",
+        "duration" => "duration",
+        "object" => "object",
+        other => other,
+    };
+    Value::Bool(value.type_name() == actual)
+}
+
+/// Obsidian's `isEmpty`: null, false, empty text, or an empty list/object.
+fn is_empty(args: Vec<Value>) -> Value {
+    Value::Bool(match arg_ref(&args, 0) {
+        Value::Null => true,
+        Value::Bool(flag) => !flag,
+        Value::Text(text) => text.is_empty(),
+        Value::List(items) => items.is_empty(),
+        Value::Object(entries) => entries.is_empty(),
+        _ => false,
+    })
+}
+
+fn escape_html(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+
+/// Resolve a linkpath/text to a `Link` value, the basis of Obsidian's `File` type.
+fn file_value(value: &Value) -> Value {
+    match value {
+        Value::Link(link) => Value::Link(link.clone()),
+        Value::Text(text) => link_from_text(text),
+        _ => Value::Null,
+    }
+}
+
+fn link_from_text(text: &str) -> Value {
+    let path = text.trim().trim_start_matches("[[").trim_end_matches("]]");
+    Value::Link(LinkValue {
+        path: path.to_string(),
+        display: Some(path.rsplit('/').next().unwrap_or(path).to_string()),
+        subpath: None,
+        embed: false,
+        kind: basalt_parser::query::LinkType::File,
+    })
+}
+
+fn random_fraction() -> f64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.subsec_nanos() as u64 + since.as_secs())
+        .unwrap_or(42);
+    ((nanos % 1000) as f64) / 1000.0
+}
+
+fn to_fixed(args: Vec<Value>) -> Value {
+    let digits = match arg_ref(&args, 1) {
+        Value::Number(number) => (*number).clamp(0.0, 20.0) as usize,
+        _ => 0,
+    };
+    match arg_ref(&args, 0) {
+        Value::Number(number) => Value::Text(format!("{number:.*}", digits)),
+        _ => Value::Null,
+    }
 }
 
 fn object(args: Vec<Value>) -> Value {

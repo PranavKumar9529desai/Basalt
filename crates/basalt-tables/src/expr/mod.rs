@@ -19,12 +19,11 @@ mod scope;
 mod value;
 
 pub use crate::page_row::PageRow;
-use value::{DateValue, LinkValue, Value};
+pub use scope::Scope;
+pub use value::{DateValue, Lambda, LinkValue, Value};
 
 pub(crate) use field::extract_iso_date;
 use field::{index_value, resolve_field};
-use scope::Scope;
-use value::Lambda;
 
 /// The evaluation context for a DQL row: a single page (before GROUP BY) or a
 /// group of pages (after GROUP BY, where the group key plus its members are
@@ -34,6 +33,12 @@ pub enum EvalCtx<'a> {
     PageWithKeyIds {
         page: &'a PageRow,
         key_ids: &'a HashMap<String, u32>,
+    },
+    /// A Bases row with an explicit `this` document in scope. `this` resolves
+    /// to the base file (or the embedding note later), never to the row.
+    PageWithThis {
+        page: &'a PageRow,
+        this: &'a PageRow,
     },
     Group {
         key: &'a TypedValue,
@@ -64,7 +69,17 @@ impl EvalCtx<'_> {
         match self {
             EvalCtx::Page(page) => Some((page, None)),
             EvalCtx::PageWithKeyIds { page, key_ids } => Some((page, Some(*key_ids))),
+            EvalCtx::PageWithThis { page, .. } => Some((page, None)),
             _ => None,
+        }
+    }
+
+    /// The document `this` resolves to: an explicit Bases context when one is
+    /// installed, otherwise the row itself (DQL's historical behavior).
+    fn this_page(&self) -> Option<&PageRow> {
+        match self {
+            EvalCtx::PageWithThis { this, .. } => Some(this),
+            _ => self.page().map(|(page, _)| page),
         }
     }
 
@@ -94,6 +109,18 @@ pub fn eval_expr(expr: &Expr, ctx: &EvalCtx) -> bool {
 /// Evaluate an expression to a `TypedValue` (sorting, column output, aggregates).
 pub fn eval_to_typed(expr: &Expr, ctx: &EvalCtx) -> TypedValue {
     eval_scoped(expr, ctx, &Scope::default()).to_typed()
+}
+
+/// Evaluate an expression to the richer evaluator value, for callers that need
+/// its ordering or emptiness semantics (Bases sorting).
+pub fn eval_to_value(expr: &Expr, ctx: &EvalCtx) -> Value {
+    eval_scoped(expr, ctx, &Scope::default())
+}
+
+/// Evaluate with an explicit lexical scope. Bases uses this to put computed
+/// formula values in scope as `formula.<name>` for columns, filters and sorts.
+pub fn eval_with_scope(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
+    eval_scoped(expr, ctx, scope)
 }
 
 fn eval_scoped(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
@@ -131,6 +158,22 @@ fn eval_scoped(expr: &Expr, ctx: &EvalCtx, scope: &Scope) -> Value {
             }),
             _ => Value::Null,
         },
+        // Bases' `if` is lazy: only the taken branch is evaluated. The registry
+        // is eager, so keep this one in the evaluator.
+        Expr::Func { name, args } if name.eq_ignore_ascii_case("if") => {
+            let condition = args
+                .first()
+                .map(|arg| eval_scoped(arg, ctx, scope))
+                .unwrap_or(Value::Null);
+            let branch = if condition.truthy() {
+                args.get(1)
+            } else {
+                args.get(2)
+            };
+            branch
+                .map(|arg| eval_scoped(arg, ctx, scope))
+                .unwrap_or(Value::Null)
+        }
         Expr::Func { name, args } => {
             let args: Vec<Value> = args
                 .iter()
@@ -379,6 +422,7 @@ mod tests {
             tags: vec!["work".to_string()],
             links: vec!["[[beta]]".to_string()],
             frontmatter: Vec::new(),
+            ..PageRow::default()
         }
     }
 

@@ -118,6 +118,31 @@ pub fn move_paths(
             .map_err(|e| AppError::Io(format!("failed to move '{}': {e}", source.display())))?;
     }
 
+    // Non-note files are vault assets (a `.base` included). The self-write
+    // markers above suppress the watcher, so their index rows must be carried
+    // to the new path here — by path key, never by re-reading the bytes as a
+    // note, which would put an image or a `.base` into the graph.
+    if let Ok(session) = state.session() {
+        let mut vault = session.vault.write();
+        for (source, destination_item) in &source_pairs {
+            if !destination_item.is_file() || basalt_types::is_note_path(source) {
+                continue;
+            }
+            let (Ok(src_rel), Ok(dst_rel)) = (
+                VaultPath::from_fs_path(&vault_root, source),
+                VaultPath::from_fs_path(&vault_root, destination_item),
+            ) else {
+                continue;
+            };
+            let dst_rel = dst_rel.into_inner();
+            if let Some(mut info) = vault.asset_index.remove(&src_rel.into_inner()) {
+                info.file_name = dst_rel.rsplit('/').next().unwrap_or(&dst_rel).to_string();
+                info.path = dst_rel;
+                vault.asset_index.upsert(info);
+            }
+        }
+    }
+
     // Pre-read all file content outside the vault write lock.
     let mut file_ops: Vec<(String, String, Option<String>)> = Vec::new();
     for (src, dst) in &source_pairs {

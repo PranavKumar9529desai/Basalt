@@ -233,3 +233,27 @@ pub fn parse_query(input: &str) -> Result<QueryPlan, ParseError> {
         Err(nom::Err::Incomplete(_)) => Err(ParseError::Syntax("incomplete input".to_string())),
     }
 }
+
+/// Parse a standalone expression, as used by `.base` filter strings.
+///
+/// The grammar is the same one that powers `WHERE` and computed TABLE fields;
+/// this entry point exists because those expressions are normally reached
+/// through the query header, while a Bases filter is just the expression.
+pub fn parse_expression(input: &str) -> Result<Expr, ParseError> {
+    let stripped = strip_comments(input);
+    let input = stripped.trim();
+    match expr(input) {
+        Ok((rest, parsed)) => {
+            let rest = rest.trim();
+            if rest.is_empty() {
+                Ok(parsed)
+            } else {
+                Err(ParseError::Trailing(rest.to_string()))
+            }
+        }
+        Err(nom::Err::Error(e)) | Err(nom::Err::Failure(e)) => {
+            Err(ParseError::Syntax(format!("Parsing Error: {e:?}")))
+        }
+        Err(nom::Err::Incomplete(_)) => Err(ParseError::Syntax("incomplete input".to_string())),
+    }
+}

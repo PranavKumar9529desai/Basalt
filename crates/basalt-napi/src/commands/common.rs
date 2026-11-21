@@ -252,9 +252,9 @@ pub(super) fn resolve_md_path(path: &str, state: &AppState) -> AppResult<PathBuf
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
-    if !matches!(ext.as_deref(), Some("md" | "canvas" | "excalidraw")) {
+    if !matches!(ext.as_deref(), Some("md" | "canvas" | "excalidraw" | "base")) {
         return Err(AppError::Validation(
-            "only .md, .canvas and .excalidraw files are supported".to_string(),
+            "only .md, .canvas, .excalidraw and .base files are supported".to_string(),
         ));
     }
     if !abs.exists() {

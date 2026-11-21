@@ -140,6 +140,11 @@ fn task_row(
             page.links.clone()
         },
         frontmatter,
+        size: page.size,
+        mtime: page.mtime,
+        ctime: page.ctime,
+        embeds: page.embeds.clone(),
+        backlinks: page.backlinks.clone(),
     }
 }
 

@@ -14,22 +14,38 @@ pub struct PageRowError {
     pub source: FrontmatterDecodeError,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct PageRow {
     pub path: String,
     pub tags: Vec<String>,
     pub links: Vec<String>,
+    /// Wikilinks/embeds pointing out of this file (Obsidian `file.embeds`).
+    pub embeds: Vec<String>,
+    /// Files linking to this file (Obsidian `file.backlinks`).
+    pub backlinks: Vec<String>,
     pub frontmatter: Vec<DecodedFrontmatterProperty>,
+    /// File size in bytes when known (assets carry it in the asset index).
+    pub size: Option<u64>,
+    /// Modification / creation times, seconds since the Unix epoch.
+    pub mtime: Option<u64>,
+    pub ctime: Option<u64>,
 }
 
 impl PageRow {
+    /// The last path component, extension included: Obsidian's `file.fullname`.
+    #[inline]
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit('/').next().unwrap_or(&self.path)
+    }
+
+    /// Obsidian's `file.name`: the basename with its final extension removed.
     #[inline]
     pub fn name(&self) -> &str {
-        self.path
-            .rsplit('/')
-            .next()
-            .unwrap_or(&self.path)
-            .trim_end_matches(".md")
+        let base = self.file_name();
+        match base.rfind('.') {
+            Some(dot) if dot > 0 => &base[..dot],
+            _ => base,
+        }
     }
 
     #[inline]
@@ -190,6 +206,65 @@ pub(crate) fn build_page_row(
             Vec::new()
         },
         frontmatter,
+        ..PageRow::default()
+    })
+}
+
+/// Build a complete row for every vault file, with no projection.
+///
+/// Bases rows need the whole `file.*` surface, so this decodes every
+/// frontmatter key and fills the stat fields the DQL fast path leaves out.
+/// `meta` is `None` for assets, which have no parsed markdown metadata.
+pub fn build_page_row_full(
+    vault: &Vault,
+    path: &str,
+    meta: Option<&basalt_types::FileMetadata>,
+) -> Result<PageRow, PageRowError> {
+    let mut frontmatter = Vec::new();
+    let mut tags = Vec::new();
+    let mut links = Vec::new();
+    let mut embeds = Vec::new();
+    if let Some(meta) = meta {
+        if let Some(blob) = &meta.frontmatter {
+            if !blob.as_slice().is_empty() {
+                frontmatter = basalt_types::decode_frontmatter_properties_projected(
+                    blob.as_slice(),
+                    vault.frontmatter_pool(),
+                    None,
+                )
+                .map_err(|source| PageRowError {
+                    path: path.to_string(),
+                    source,
+                })?;
+            }
+        }
+        if !meta.inline_fields.is_empty() {
+            merge_inline_fields(
+                &mut frontmatter,
+                &meta.inline_fields,
+                None,
+                vault.frontmatter_pool(),
+            );
+        }
+        tags = basalt_types::to_string_vec(&meta.tags);
+        links = basalt_types::to_string_vec(&meta.links);
+        embeds = basalt_types::to_string_vec(&meta.embeds);
+    }
+
+    let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
+    let size = vault.asset_index.get(path).map(|info| info.size_bytes);
+
+    Ok(PageRow {
+        path: path.to_string(),
+        tags,
+        links,
+        embeds,
+        // Filled once per query by the caller from `Vault::all_backlinks()`.
+        backlinks: Vec::new(),
+        frontmatter,
+        size,
+        mtime,
+        ctime,
     })
 }
 

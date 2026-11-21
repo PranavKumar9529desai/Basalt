@@ -13,6 +13,8 @@ export type QueryEndpoint =
   | "classify_entry"
   | "cleanup_assets"
   | "copy_attachment_from_path"
+  | "create_base"
+  | "create_base_item"
   | "create_folder"
   | "create_new_vault"
   | "create_note"
@@ -63,6 +65,7 @@ export type QueryEndpoint =
   | "materialize_paste_assets"
   | "move_paths"
   | "normalize_paste"
+  | "open_base"
   | "open_canvas"
   | "open_daily_note"
   | "open_in_system"
@@ -71,6 +74,7 @@ export type QueryEndpoint =
   | "parse_calendar_content"
   | "parse_drawing"
   | "parse_kanban_content"
+  | "patch_base"
   | "plan_obsidian_import"
   | "plan_tag_rename"
   | "plugin_ui_prompt_result"
@@ -88,9 +92,11 @@ export type QueryEndpoint =
   | "reorganize_assets"
   | "restore_recovery_version"
   | "revert_obsidian_import"
+  | "run_base"
   | "run_plugin_command"
   | "run_query"
   | "save_attachment"
+  | "save_base"
   | "save_bookmarks"
   | "save_calendar"
   | "save_canvas"
@@ -150,6 +156,8 @@ export const ENDPOINT_IDS = {
   classify_entry: 7,
   cleanup_assets: 8,
   copy_attachment_from_path: 9,
+  create_base: 99,
+  create_base_item: 104,
   create_folder: 10,
   create_new_vault: 11,
   create_note: 12,
@@ -200,6 +208,7 @@ export const ENDPOINT_IDS = {
   materialize_paste_assets: 1005,
   move_paths: 48,
   normalize_paste: 1004,
+  open_base: 100,
   open_canvas: 49,
   open_daily_note: 50,
   open_in_system: 51,
@@ -208,6 +217,7 @@ export const ENDPOINT_IDS = {
   parse_calendar_content: 54,
   parse_drawing: 55,
   parse_kanban_content: 56,
+  patch_base: 103,
   plan_obsidian_import: 57,
   plan_tag_rename: 1010,
   plugin_ui_prompt_result: 58,
@@ -225,9 +235,11 @@ export const ENDPOINT_IDS = {
   reorganize_assets: 70,
   restore_recovery_version: 71,
   revert_obsidian_import: 72,
+  run_base: 101,
   run_plugin_command: 73,
   run_query: 74,
   save_attachment: 75,
+  save_base: 102,
   save_bookmarks: 76,
   save_calendar: 77,
   save_canvas: 78,

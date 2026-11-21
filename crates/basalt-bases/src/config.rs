@@ -1,0 +1,942 @@
+//! `.base` YAML parsing.
+//!
+//! The raw document is kept intact: `to_string` returns the exact source text,
+//! so parse → save cannot churn unknown keys, ordering, quoting, or comments.
+//! Typed views are a read-only projection for the query engine.
+
+use std::collections::BTreeMap;
+
+use serde_yaml_ng::{Mapping, Value};
+
+/// Schema generation this parser implements. The format had two breaking
+/// rewrites (1.9.1 camelCase, 1.9.2 chained functions); keeping the version
+/// explicit lets a future parser migrate older documents instead of guessing.
+pub const BASE_FORMAT_VERSION: u8 = 1;
+
+const TOP_LEVEL_KEYS: &[&str] = &[
+    "views",
+    "filters",
+    "properties",
+    "formulas",
+    "summaries",
+    "display",
+    "newItemFolder",
+    "newItemTemplate",
+];
+const VIEW_KEYS: &[&str] = &[
+    "type",
+    "name",
+    "filters",
+    "groupBy",
+    "groupOrder",
+    "order",
+    "sort",
+    "limit",
+    "summaries",
+];
+
+/// Errors raised while reading a `.base` document.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum BaseConfigError {
+    #[error("invalid .base YAML: {0}")]
+    Yaml(String),
+    #[error("invalid .base config: {0}")]
+    Shape(String),
+}
+
+fn shape(message: impl Into<String>) -> BaseConfigError {
+    BaseConfigError::Shape(message.into())
+}
+
+/// A parsed `.base` document.
+#[derive(Debug, Clone)]
+pub struct BaseConfig {
+    source: String,
+    raw: Mapping,
+    views: Vec<BaseViewConfig>,
+    global_filters: Option<Value>,
+    display_names: BTreeMap<String, String>,
+    formulas: BTreeMap<String, String>,
+    /// Base-level custom summary formulas over `values`.
+    summaries: BTreeMap<String, String>,
+}
+
+/// One view entry. Only the keys the table engine consumes are typed; every
+/// other key stays in the raw document for round-trip fidelity.
+#[derive(Debug, Clone, Default)]
+pub struct BaseViewConfig {
+    pub name: String,
+    pub view_type: String,
+    pub filters: Option<Value>,
+    pub sort: Vec<BaseSort>,
+    pub order: Option<Vec<String>>,
+    pub limit: usize,
+    pub group_by: Option<BaseGroupBy>,
+    /// Explicit group order/visibility. Values are kept as YAML scalars so a
+    /// group key can be matched by its typed value; `[]` hides all groups.
+    pub group_order: Option<Vec<Value>>,
+    /// Property id → summary name.
+    pub summaries: BTreeMap<String, String>,
+    /// Raw view data-bag: the app's per-view layout options (`cardSize`,
+    /// `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`, …)
+    /// plus any unrecognized keys. Values are preserved verbatim.
+    pub data: Mapping,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseSort {
+    pub property: String,
+    pub direction: SortDirection,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseGroupBy {
+    pub property: String,
+    pub direction: SortDirection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortDirection {
+    Asc,
+    Desc,
+}
+
+/// A toolbar edit to one view of a `.base` document.
+///
+/// Each field is a raw YAML value so the JSON transport can distinguish an
+/// omitted field (no change) from an explicit `null` (clear the setting).
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BaseConfigPatch {
+    /// View name to edit; the first view when omitted.
+    pub view: Option<String>,
+    pub filters: PatchValue,
+    pub sort: PatchValue,
+    pub group_by: PatchValue,
+    pub group_order: PatchValue,
+    pub order: PatchValue,
+    pub limit: PatchValue,
+    pub summaries: PatchValue,
+    /// Add a view when set. `name`/`type` are required.
+    pub add_view: Option<Value>,
+}
+
+/// Distinguishes an omitted field from an explicit JSON/YAML `null`, which
+/// means "clear this setting". `Option<T>` cannot: serde maps null to `None`.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(untagged)]
+pub enum PatchValue {
+    Set(Value),
+    #[default]
+    Missing,
+}
+
+impl PatchValue {
+    fn value(&self) -> Option<&Value> {
+        match self {
+            Self::Missing => None,
+            Self::Set(value) => Some(value),
+        }
+    }
+}
+
+impl BaseConfig {
+    /// Parse a `.base` document. An empty file is the documented default: one
+    /// table view named "Default view".
+    pub fn parse(source: &str) -> Result<Self, BaseConfigError> {
+        if source.trim().is_empty() {
+            return Ok(Self {
+                source: source.to_string(),
+                raw: Mapping::new(),
+                views: vec![default_view()],
+                global_filters: None,
+                display_names: BTreeMap::new(),
+                formulas: BTreeMap::new(),
+                summaries: BTreeMap::new(),
+            });
+        }
+
+        let value: Value = serde_yaml_ng::from_str(source)
+            .map_err(|error| BaseConfigError::Yaml(error.to_string()))?;
+        let raw = match value {
+            Value::Mapping(mapping) => mapping,
+            Value::Null => Mapping::new(),
+            _ => return Err(shape("the document root must be an object")),
+        };
+
+        let views = parse_views(&raw)?;
+        let global_filters = match get(&raw, "filters") {
+            None | Some(Value::Null) => None,
+            Some(value) => {
+                validate_filter(value, "filters")?;
+                Some(value.clone())
+            }
+        };
+        let display_names = parse_display_names(&raw)?;
+        let formulas = parse_formulas(&raw)?;
+        let summaries = parse_string_map(&raw, "summaries")?;
+
+        Ok(Self {
+            source: source.to_string(),
+            raw,
+            views,
+            global_filters,
+            display_names,
+            formulas,
+            summaries,
+        })
+    }
+
+    /// Serialize the config the way Obsidian writes it: unknown keys first,
+    /// then named keys in a fixed order, with property ids de-canonicalized.
+    /// A parse → serialize → parse cycle reaches a fixed point after the first
+    /// write.
+    pub fn to_yaml(&self) -> Result<String, BaseConfigError> {
+        let document = serialize(self)?;
+        serde_yaml_ng::to_string(&document)
+            .map_err(|error| BaseConfigError::Yaml(error.to_string()))
+    }
+
+    pub fn views(&self) -> &[BaseViewConfig] {
+        &self.views
+    }
+
+    pub fn global_filters(&self) -> Option<&Value> {
+        self.global_filters.as_ref()
+    }
+
+    pub fn display_name(&self, property: &str) -> Option<&str> {
+        self.display_names.get(property).map(String::as_str)
+    }
+
+    pub fn formulas(&self) -> &BTreeMap<String, String> {
+        &self.formulas
+    }
+
+    pub fn summaries(&self) -> &BTreeMap<String, String> {
+        &self.summaries
+    }
+
+    pub fn format_version(&self) -> u8 {
+        BASE_FORMAT_VERSION
+    }
+
+    pub fn raw(&self) -> &Mapping {
+        &self.raw
+    }
+
+    /// Apply a toolbar patch and return the serialized document. Unknown keys
+    /// and per-view data-bag options survive because serialization is owned by
+    /// `serialize`, not by the caller.
+    pub fn patch(&self, patch: &BaseConfigPatch) -> Result<String, BaseConfigError> {
+        let mut next = self.clone();
+        if let Some(new_view) = &patch.add_view {
+            let mapping = new_view
+                .as_mapping()
+                .ok_or_else(|| shape("addView must be an object"))?;
+            let name = get(mapping, "name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("addView.name must be a string"))?;
+            let view_type = get(mapping, "type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("addView.type must be a string"))?;
+            if next.views.iter().any(|view| view.name == name) {
+                return Err(shape(format!("a view named `{name}` already exists")));
+            }
+            next.views.push(BaseViewConfig {
+                name: name.to_string(),
+                view_type: view_type.to_string(),
+                ..BaseViewConfig::default()
+            });
+        }
+
+        let index = match &patch.view {
+            Some(name) => next
+                .views
+                .iter()
+                .position(|view| &view.name == name)
+                .ok_or_else(|| shape(format!("view not found: {name}")))?,
+            None => 0,
+        };
+        let view = &mut next.views[index];
+
+        if let Some(filters) = patch.filters.value() {
+            match filters {
+                Value::Null => view.filters = None,
+                other => {
+                    validate_filter(other, "filters")?;
+                    view.filters = Some(other.clone());
+                }
+            }
+        }
+        if let Some(sort) = patch.sort.value() {
+            view.sort = if sort.is_null() {
+                Vec::new()
+            } else {
+                let mut holder = Mapping::new();
+                holder.insert(key("sort"), sort.clone());
+                parse_sort(&holder, index)?
+            };
+        }
+        if let Some(group) = patch.group_by.value() {
+            view.group_by = if group.is_null() {
+                None
+            } else {
+                let mut holder = Mapping::new();
+                holder.insert(key("groupBy"), group.clone());
+                parse_group_by(&holder, index)?
+            };
+        }
+        if let Some(order) = patch.group_order.value() {
+            view.group_order = match order {
+                Value::Null => None,
+                Value::Sequence(items) => Some(items.clone()),
+                _ => return Err(shape("groupOrder must be an array or null")),
+            };
+        }
+        if let Some(order) = patch.order.value() {
+            view.order = match order {
+                Value::Null => None,
+                Value::Sequence(items) => Some(
+                    items
+                        .iter()
+                        .map(|item| {
+                            item.as_str()
+                                .map(str::to_string)
+                                .ok_or_else(|| shape("order entries must be strings"))
+                        })
+                        .collect::<Result<Vec<_>, _>>()?,
+                ),
+                _ => return Err(shape("order must be an array or null")),
+            };
+        }
+        if let Some(limit) = patch.limit.value() {
+            view.limit = match limit {
+                Value::Null => 0,
+                Value::Number(number) => number
+                    .as_u64()
+                    .ok_or_else(|| shape("limit must be a non-negative integer"))?
+                    as usize,
+                _ => return Err(shape("limit must be a non-negative integer or null")),
+            };
+        }
+        if let Some(summaries) = patch.summaries.value() {
+            view.summaries = match summaries {
+                Value::Null => BTreeMap::new(),
+                Value::Mapping(mapping) => {
+                    let mut parsed = BTreeMap::new();
+                    for (name, value) in mapping {
+                        let (Some(name), Some(value)) = (name.as_str(), value.as_str()) else {
+                            return Err(shape("summaries values must be strings"));
+                        };
+                        parsed.insert(name.to_string(), value.to_string());
+                    }
+                    parsed
+                }
+                _ => return Err(shape("summaries must be an object or null")),
+            };
+        }
+        next.to_yaml()
+    }
+}
+
+/// The document as written. Byte-identical to the input, which is the
+/// round-trip contract for unknown keys and key order.
+impl std::fmt::Display for BaseConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.source)
+    }
+}
+
+fn key(name: &str) -> Value {
+    Value::String(name.to_string())
+}
+
+fn text(value: &str) -> Value {
+    Value::String(value.to_string())
+}
+
+fn direction(direction: SortDirection) -> Value {
+    text(match direction {
+        SortDirection::Asc => "ASC",
+        SortDirection::Desc => "DESC",
+    })
+}
+
+fn string_map_into(entries: &BTreeMap<String, String>, de_canonicalize_keys: bool) -> Value {
+    let mut mapping = Mapping::new();
+    for (name, source) in entries {
+        let written = if de_canonicalize_keys {
+            de_canonicalize(name)
+        } else {
+            name.clone()
+        };
+        mapping.insert(key(&written), text(source));
+    }
+    Value::Mapping(mapping)
+}
+
+fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
+    let mut out = Mapping::new();
+    for (name, value) in &config.raw {
+        let Some(name) = name.as_str() else { continue };
+        if !TOP_LEVEL_KEYS.contains(&name) {
+            out.insert(key(name), value.clone());
+        }
+    }
+
+    if let Some(filters) = config.global_filters() {
+        out.insert(key("filters"), filters.clone());
+    }
+    if !config.formulas().is_empty() {
+        out.insert(key("formulas"), string_map_into(config.formulas(), false));
+    }
+    if !config.summaries().is_empty() {
+        out.insert(key("summaries"), string_map_into(config.summaries(), false));
+    }
+
+    let mut properties = Mapping::new();
+    let raw_properties = get(&config.raw, "properties").and_then(Value::as_mapping);
+    let mut names: Vec<String> = config.display_names.keys().cloned().collect();
+    if let Some(raw_properties) = raw_properties {
+        for (name, _) in raw_properties {
+            if let Some(name) = name.as_str() {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    for name in names {
+        let written = de_canonicalize(&name);
+        let mut entry = raw_properties
+            .and_then(|mapping| get(mapping, &name))
+            .and_then(Value::as_mapping)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(display) = config.display_name(&name) {
+            entry.insert(key("displayName"), text(display));
+        }
+        if !entry.is_empty() {
+            properties.insert(key(&written), Value::Mapping(entry));
+        }
+    }
+    if !properties.is_empty() {
+        out.insert(key("properties"), Value::Mapping(properties));
+    }
+
+    let mut views = Vec::with_capacity(config.views().len());
+    for view in config.views() {
+        let mut entry = Mapping::new();
+        entry.insert(key("type"), text(&view.view_type));
+        entry.insert(key("name"), text(&view.name));
+        if let Some(filters) = &view.filters {
+            entry.insert(key("filters"), filters.clone());
+        }
+        if let Some(group) = &view.group_by {
+            let mut group_entry = Mapping::new();
+            group_entry.insert(key("property"), text(&de_canonicalize(&group.property)));
+            group_entry.insert(key("direction"), direction(group.direction));
+            entry.insert(key("groupBy"), Value::Mapping(group_entry));
+        }
+        if let Some(order) = &view.group_order {
+            entry.insert(key("groupOrder"), Value::Sequence(order.to_vec()));
+        }
+        if let Some(order) = &view.order {
+            entry.insert(
+                key("order"),
+                Value::Sequence(order.iter().map(|id| text(&de_canonicalize(id))).collect()),
+            );
+        }
+        if !view.sort.is_empty() {
+            let mut sort = Vec::with_capacity(view.sort.len());
+            for item in &view.sort {
+                let mut sort_entry = Mapping::new();
+                sort_entry.insert(key("property"), text(&de_canonicalize(&item.property)));
+                sort_entry.insert(key("direction"), direction(item.direction));
+                sort.push(Value::Mapping(sort_entry));
+            }
+            entry.insert(key("sort"), Value::Sequence(sort));
+        }
+        if view.limit > 0 {
+            entry.insert(key("limit"), Value::Number((view.limit as u64).into()));
+        }
+        if !view.summaries.is_empty() {
+            entry.insert(key("summaries"), string_map_into(&view.summaries, true));
+        }
+        // Per-view `data`-bag options and any unknown keys survive verbatim.
+        for (name, value) in &view.data {
+            entry.insert(key(name.as_str().unwrap_or_default()), value.clone());
+        }
+        views.push(Value::Mapping(entry));
+    }
+    if !views.is_empty() {
+        out.insert(key("views"), Value::Sequence(views));
+    }
+
+    for name in ["newItemFolder", "newItemTemplate"] {
+        if let Some(value) = get(&config.raw, name) {
+            out.insert(key(name), value.clone());
+        }
+    }
+    Ok(out)
+}
+
+fn default_view() -> BaseViewConfig {
+    BaseViewConfig {
+        name: "Default view".to_string(),
+        view_type: "table".to_string(),
+        ..BaseViewConfig::default()
+    }
+}
+
+fn get<'a>(mapping: &'a Mapping, key: &str) -> Option<&'a Value> {
+    mapping.get(Value::String(key.to_string()))
+}
+
+fn parse_views(raw: &Mapping) -> Result<Vec<BaseViewConfig>, BaseConfigError> {
+    let Some(value) = get(raw, "views") else {
+        return Ok(vec![default_view()]);
+    };
+    if value.is_null() {
+        return Ok(vec![default_view()]);
+    }
+    let sequence = value
+        .as_sequence()
+        .ok_or_else(|| shape("`views` must be an array"))?;
+    if sequence.is_empty() {
+        return Ok(vec![default_view()]);
+    }
+    sequence
+        .iter()
+        .enumerate()
+        .map(|(index, view)| parse_view(view, index))
+        .collect()
+}
+
+fn parse_view(value: &Value, index: usize) -> Result<BaseViewConfig, BaseConfigError> {
+    let mapping = value
+        .as_mapping()
+        .ok_or_else(|| shape(format!("views[{index}] must be an object")))?;
+    let name = required_string(mapping, "name", index)?;
+    let view_type = required_string(mapping, "type", index)?;
+
+    let filters = match get(mapping, "filters") {
+        None | Some(Value::Null) => None,
+        Some(value) => {
+            validate_filter(value, &format!("views[{index}].filters"))?;
+            Some(value.clone())
+        }
+    };
+    let sort = parse_sort(mapping, index)?;
+    let order = parse_order(mapping, index)?;
+    let limit = parse_limit(mapping, index)?;
+    let group_by = parse_group_by(mapping, index)?;
+    let group_order = parse_group_order(mapping, index)?;
+    let summaries = parse_string_map(mapping, "summaries")?;
+    let data = data_bag(mapping);
+
+    Ok(BaseViewConfig {
+        name,
+        view_type,
+        filters,
+        sort,
+        order,
+        limit,
+        group_by,
+        group_order,
+        summaries,
+        data,
+    })
+}
+
+/// The view's data-bag: every key the typed config does not consume, kept
+/// verbatim so serialization round-trips unknown view options.
+fn data_bag(mapping: &Mapping) -> Mapping {
+    let mut out = Mapping::new();
+    for (key, value) in mapping {
+        let Some(key) = key.as_str() else {
+            continue;
+        };
+        if VIEW_KEYS.contains(&key) {
+            continue;
+        }
+        out.insert(Value::String(key.to_string()), value.clone());
+    }
+    out
+}
+
+fn required_string(mapping: &Mapping, key: &str, index: usize) -> Result<String, BaseConfigError> {
+    get(mapping, key)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| shape(format!("views[{index}].{key} must be a string")))
+}
+
+fn parse_sort(mapping: &Mapping, index: usize) -> Result<Vec<BaseSort>, BaseConfigError> {
+    let Some(value) = get(mapping, "sort") else {
+        return Ok(Vec::new());
+    };
+    let sequence = value
+        .as_sequence()
+        .ok_or_else(|| shape(format!("views[{index}].sort must be an array")))?;
+    sequence
+        .iter()
+        .enumerate()
+        .map(|(sort_index, entry)| {
+            let entry = entry.as_mapping().ok_or_else(|| {
+                shape(format!(
+                    "views[{index}].sort[{sort_index}] must be an object"
+                ))
+            })?;
+            let property = get(entry, "property")
+                .and_then(Value::as_str)
+                .ok_or_else(|| {
+                    shape(format!(
+                        "views[{index}].sort[{sort_index}].property must be a string"
+                    ))
+                })?;
+            let direction = parse_direction(entry, index, sort_index)?;
+            Ok(BaseSort {
+                property: property.to_string(),
+                direction,
+            })
+        })
+        .collect()
+}
+
+fn parse_direction(
+    mapping: &Mapping,
+    index: usize,
+    sort_index: usize,
+) -> Result<SortDirection, BaseConfigError> {
+    match get(mapping, "direction") {
+        None | Some(Value::Null) => Ok(SortDirection::Asc),
+        Some(value) => {
+            let raw = value.as_str().ok_or_else(|| {
+                shape(format!(
+                    "views[{index}].sort[{sort_index}].direction must be ASC or DESC"
+                ))
+            })?;
+            direction_from(raw)
+        }
+    }
+}
+
+fn direction_from(raw: &str) -> Result<SortDirection, BaseConfigError> {
+    if raw.eq_ignore_ascii_case("asc") {
+        Ok(SortDirection::Asc)
+    } else if raw.eq_ignore_ascii_case("desc") {
+        Ok(SortDirection::Desc)
+    } else {
+        Err(shape(format!(
+            "sort direction must be ASC or DESC, got {raw}"
+        )))
+    }
+}
+
+fn parse_order(mapping: &Mapping, index: usize) -> Result<Option<Vec<String>>, BaseConfigError> {
+    let Some(value) = get(mapping, "order") else {
+        return Ok(None);
+    };
+    let sequence = value
+        .as_sequence()
+        .ok_or_else(|| shape(format!("views[{index}].order must be an array")))?;
+    let mut order = Vec::with_capacity(sequence.len());
+    for entry in sequence {
+        let property = entry
+            .as_str()
+            .ok_or_else(|| shape(format!("views[{index}].order entries must be strings")))?;
+        // Stored files use short ids for note properties; match the same
+        // spelling the frontmatter decoder produces at query time.
+        order.push(de_canonicalize(property));
+    }
+    Ok(Some(order))
+}
+
+fn parse_limit(mapping: &Mapping, index: usize) -> Result<usize, BaseConfigError> {
+    match get(mapping, "limit") {
+        None | Some(Value::Null) => Ok(0),
+        Some(value) => value.as_u64().map(|limit| limit as usize).ok_or_else(|| {
+            shape(format!(
+                "views[{index}].limit must be a non-negative integer"
+            ))
+        }),
+    }
+}
+
+fn parse_group_by(mapping: &Mapping, index: usize) -> Result<Option<BaseGroupBy>, BaseConfigError> {
+    let Some(value) = get(mapping, "groupBy") else {
+        return Ok(None);
+    };
+    let group = value
+        .as_mapping()
+        .ok_or_else(|| shape(format!("views[{index}].groupBy must be an object")))?;
+    let property = get(group, "property")
+        .and_then(Value::as_str)
+        .ok_or_else(|| shape(format!("views[{index}].groupBy.property must be a string")))?;
+    let direction = match get(group, "direction") {
+        None | Some(Value::Null) => SortDirection::Asc,
+        Some(value) => direction_from(
+            value
+                .as_str()
+                .ok_or_else(|| shape(format!("views[{index}].groupBy.direction is invalid")))?,
+        )?,
+    };
+    Ok(Some(BaseGroupBy {
+        property: property.to_string(),
+        direction,
+    }))
+}
+
+/// `groupOrder` is a list of scalar group values. The raw YAML nodes are kept
+/// so numbers, booleans and the `null` (no-value) marker stay distinguishable.
+fn parse_group_order(
+    mapping: &Mapping,
+    index: usize,
+) -> Result<Option<Vec<Value>>, BaseConfigError> {
+    let Some(value) = get(mapping, "groupOrder") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let sequence = value
+        .as_sequence()
+        .ok_or_else(|| shape(format!("views[{index}].groupOrder must be an array")))?;
+    Ok(Some(sequence.clone()))
+}
+
+fn parse_display_names(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseConfigError> {
+    let mut names = BTreeMap::new();
+    // Legacy `display` map migrates into property display names; an explicit
+    // `properties.<id>.displayName` wins.
+    if let Some(display) = get(raw, "display") {
+        let display = display
+            .as_mapping()
+            .ok_or_else(|| shape("`display` must be an object"))?;
+        for (key, value) in display {
+            let (Some(key), Some(value)) = (key.as_str(), value.as_str()) else {
+                return Err(shape("`display` values must be strings"));
+            };
+            names.insert(key.to_string(), value.to_string());
+        }
+    }
+    if let Some(properties) = get(raw, "properties") {
+        let properties = properties
+            .as_mapping()
+            .ok_or_else(|| shape("`properties` must be an object"))?;
+        for (key, value) in properties {
+            let Some(key) = key.as_str() else {
+                return Err(shape("`properties` keys must be strings"));
+            };
+            if value.is_null() {
+                continue;
+            }
+            let property = value
+                .as_mapping()
+                .ok_or_else(|| shape(format!("properties.{key} must be an object")))?;
+            if let Some(display) = get(property, "displayName") {
+                let display = display.as_str().ok_or_else(|| {
+                    shape(format!("properties.{key}.displayName must be a string"))
+                })?;
+                names.insert(key.to_string(), display.to_string());
+            }
+        }
+    }
+    Ok(names)
+}
+
+fn parse_formulas(raw: &Mapping) -> Result<BTreeMap<String, String>, BaseConfigError> {
+    let mut formulas = BTreeMap::new();
+    let Some(value) = get(raw, "formulas") else {
+        return Ok(formulas);
+    };
+    let mapping = value
+        .as_mapping()
+        .ok_or_else(|| shape("`formulas` must be an object"))?;
+    for (key, value) in mapping {
+        let (Some(key), Some(value)) = (key.as_str(), value.as_str()) else {
+            return Err(shape("`formulas` values must be strings"));
+        };
+        formulas.insert(key.to_string(), value.to_string());
+    }
+    Ok(formulas)
+}
+
+fn parse_string_map(
+    mapping: &Mapping,
+    key: &str,
+) -> Result<BTreeMap<String, String>, BaseConfigError> {
+    let mut result = BTreeMap::new();
+    let Some(value) = get(mapping, key) else {
+        return Ok(result);
+    };
+    let entries = value
+        .as_mapping()
+        .ok_or_else(|| shape(format!("`{key}` must be an object")))?;
+    for (name, source) in entries {
+        let (Some(name), Some(source)) = (name.as_str(), source.as_str()) else {
+            return Err(shape(format!("`{key}` values must be strings")));
+        };
+        result.insert(name.to_string(), source.to_string());
+    }
+    Ok(result)
+}
+
+/// Obsidian's `M3`: stored files use short keys for plain note properties.
+/// Namespaced ids keep their prefix, and `file.file` becomes `file`.
+pub fn de_canonicalize(id: &str) -> String {
+    if id == "file.file" {
+        return "file".to_string();
+    }
+    if let Some(rest) = id.strip_prefix("note.") {
+        let namespace = rest.split('.').next().unwrap_or("");
+        if !matches!(namespace, "file" | "formula" | "note") {
+            return rest.to_string();
+        }
+    }
+    id.to_string()
+}
+
+/// A filter is a string expression or an object with **exactly one** of
+/// `and`/`or`/`not`; the conjunction's value is an array of filters.
+fn validate_filter(value: &Value, path: &str) -> Result<(), BaseConfigError> {
+    match value {
+        Value::String(_) => Ok(()),
+        Value::Mapping(mapping) => {
+            if mapping.len() != 1 {
+                return Err(shape(format!(
+                    "{path} must contain exactly one of `and`, `or`, or `not`"
+                )));
+            }
+            let (key, value) = mapping.iter().next().expect("length checked");
+            let key = key
+                .as_str()
+                .ok_or_else(|| shape(format!("{path} keys must be strings")))?;
+            if !matches!(key, "and" | "or" | "not") {
+                return Err(shape(format!(
+                    "{path} may only use `and`, `or`, or `not`, got `{key}`"
+                )));
+            }
+            let children = value
+                .as_sequence()
+                .ok_or_else(|| shape(format!("{path}.{key} must be an array of filters")))?;
+            for (index, child) in children.iter().enumerate() {
+                validate_filter(child, &format!("{path}.{key}[{index}]"))?;
+            }
+            Ok(())
+        }
+        _ => Err(shape(format!(
+            "{path} must be an expression string or an object"
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = "\
+# a comment that must survive
+futureKey: keep me
+filters:
+  and:
+    - 'file.ext == \"md\"'
+    - or:
+        - 'status == \"done\"'
+        - not:
+            - 'file.hasTag(\"draft\")'
+views:
+  - name: My table
+    type: table
+    futureViewOption: 42
+    order:
+      - status
+    sort:
+      - property: status
+        direction: DESC
+    limit: 25
+properties:
+  status:
+    displayName: State
+    futurePropertyOption: true
+";
+
+    #[test]
+    fn round_trip_preserves_source_bytes() {
+        let config = BaseConfig::parse(SOURCE).expect("parse");
+        assert_eq!(config.to_string(), SOURCE);
+        assert_eq!(config.views().len(), 1);
+        assert_eq!(config.views()[0].name, "My table");
+        assert_eq!(config.views()[0].limit, 25);
+        assert_eq!(config.display_name("status"), Some("State"));
+    }
+
+    #[test]
+    fn empty_document_gets_default_view() {
+        let config = BaseConfig::parse("").expect("parse");
+        assert_eq!(config.views().len(), 1);
+        assert_eq!(config.views()[0].name, "Default view");
+        assert_eq!(config.views()[0].view_type, "table");
+    }
+
+    #[test]
+    fn rejects_filters_with_two_conjunction_keys() {
+        let source = "filters:\n  and: []\n  or: []\n";
+        assert!(BaseConfig::parse(source).is_err());
+    }
+
+    #[test]
+    fn parses_group_order_scalars_without_churning_source() {
+        let source =
+            "views:\n  - name: Board\n    type: kanban\n    groupOrder: [todo, done, null, 3]\n";
+        let config = BaseConfig::parse(source).expect("parse");
+        let order = config.views()[0].group_order.as_ref().expect("groupOrder");
+        assert_eq!(order.len(), 4);
+        assert_eq!(config.to_string(), source);
+    }
+
+    #[test]
+    fn patch_edits_a_view_and_keeps_unknown_keys() {
+        let patch: BaseConfigPatch = serde_json::from_str(
+            r#"{"sort":[{"property":"status","direction":"DESC"}],"limit":5,"order":["status"]}"#,
+        )
+        .expect("patch json");
+        let written = BaseConfig::parse(SOURCE)
+            .expect("parse")
+            .patch(&patch)
+            .expect("patch");
+        assert!(written.contains("futureKey: keep me"));
+        assert!(written.contains("futureViewOption: 42"));
+        assert!(written.contains("direction: DESC"));
+        assert!(written.contains("limit: 5"));
+        let reparsed = BaseConfig::parse(&written).expect("reparse");
+        assert_eq!(reparsed.views()[0].limit, 5);
+        assert_eq!(reparsed.views()[0].sort[0].property, "status");
+    }
+
+    #[test]
+    fn explicit_null_clears_a_setting() {
+        let source = "views:\n  - name: T\n    type: table\n    limit: 9\n    sort:\n      - property: status\n        direction: ASC\n";
+        let patch: BaseConfigPatch =
+            serde_json::from_str(r#"{"limit":null,"sort":null}"#).expect("patch json");
+        let written = BaseConfig::parse(source).unwrap().patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.views()[0].limit, 0);
+        assert!(reparsed.views()[0].sort.is_empty());
+    }
+
+    #[test]
+    fn patch_can_add_a_view() {
+        let patch: BaseConfigPatch =
+            serde_json::from_str(r#"{"addView":{"name":"Gallery","type":"cards"}}"#).unwrap();
+        let written = BaseConfig::parse(SOURCE).unwrap().patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.views().len(), 2);
+        assert_eq!(reparsed.views()[1].view_type, "cards");
+    }
+}
