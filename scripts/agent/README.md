@@ -143,6 +143,7 @@ writes before/mid screenshots.
 | `graph_open` | renderer | yes | open/activate the Graph leaf through the tab store |
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
+| `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
 | `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity |
 | `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
 | `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |
@@ -219,7 +220,7 @@ the browser process. Freeze triage is a different workflow (main-process
 ### Typing-surface probes
 
 `frame_probe`, `paint_probe` and `react_probe` share one surface vocabulary:
-`palette`, `switcher`, `search`, `search-view`, `settings`. Each takes an
+`palette`, `switcher`, `canvas-note-picker`, `canvas-asset-picker`, `search`, `search-view`, `settings`. Each takes an
 `action` — `type`, `type:<text>`, `backspace[:n]`, `arrow[:up]`, `enter`,
 `open`, `escape`, `close`, `idle` — replays it with two frames of settling per step, and reports
 one window. The probes bring the window to the front first: rAF is throttled on

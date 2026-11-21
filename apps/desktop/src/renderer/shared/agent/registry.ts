@@ -35,6 +35,7 @@ import { switchVaultOrchestrated } from "../session/vaultSwitch";
 import { commandService } from "@workspace/commands";
 import { graphBenchHandle } from "../../features/graph";
 import { useTabsStore } from "../../features/tabs";
+import { classifyFileType, getActiveCanvas } from "../../features/canvas";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -66,6 +67,9 @@ declare global {
 }
 
 type ToolImpl = (args: Record<string, unknown>) => unknown | Promise<unknown>;
+
+/** How many file nodes `canvas_state` reports — a sample, not a full dump. */
+const CANVAS_FILE_SAMPLE = 10;
 
 /**
  * Implementations keyed by catalog name. Every entry delegates to an existing
@@ -236,6 +240,26 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
     if (!handle?.refit) throw new Error("graph_refit requires a mounted graph");
     handle.refit();
     return { refit: true };
+  },
+  canvas_state: () => {
+    const handle = getActiveCanvas();
+    if (!handle) return { open: false };
+    const nodes = handle.scene.nodes;
+    const files = nodes
+      .filter((node) => node.type === "canvasFile")
+      .slice(0, CANVAS_FILE_SAMPLE)
+      .map((node) => {
+        const path = typeof node.data.file === "string" ? node.data.file : "";
+        return {
+          id: node.id,
+          path,
+          fileType:
+            typeof node.data.fileType === "string"
+              ? node.data.fileType
+              : classifyFileType(path),
+        };
+      });
+    return { open: true, nodeCount: nodes.length, files };
   },
   recovery_state: (args) =>
     recoveryState({

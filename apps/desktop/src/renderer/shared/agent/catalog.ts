@@ -6,9 +6,9 @@
  * large schemas live in `toolSpecs/` and are composed here.
  */
 import { BASES_TOOL_SPECS } from "./toolSpecs/bases";
+import { CANVAS_TOOL_SPECS } from "./toolSpecs/canvas";
 import { GRAPH_TOOL_SPECS } from "./toolSpecs/graph";
 import { RECOVERY_TOOL_SPECS } from "./toolSpecs/recovery";
-
 /** Where a tool executes: in the renderer, or in the CLI over CDP (metrics/tracing). */
 export type ToolRuntime = "renderer" | "cdp";
 
@@ -45,7 +45,6 @@ export const AGENT_REGISTRY_KEY = "__basaltAgent";
  * install call itself was folded away.
  */
 export const AGENT_TOOL_SENTINEL = "basalt/agent-tool/v1";
-
 const readOnly = (debugging = false): ToolAnnotations => ({
   readOnlyHint: true,
   consequentialHint: false,
@@ -422,7 +421,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
         surface: {
           type: "string",
           description:
-            "palette | switcher | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         action: {
           type: "string",
@@ -448,7 +447,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
         surface: {
           type: "string",
           description:
-            "palette | switcher | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         action: {
           type: "string",
@@ -483,7 +482,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
         surface: {
           type: "string",
           description:
-            "palette | switcher | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
+            "palette | switcher | canvas-note-picker | canvas-asset-picker | search | search-view | settings | inline-title | properties | tag-autocomplete | file-tree | sash | app | theme.",
         },
         ms: { type: "number", description: "Window budget in ms (default 1200)." },
       },
@@ -494,6 +493,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     runtime: "cdp",
     mutating: false,
   },
+  ...CANVAS_TOOL_SPECS,
   ...GRAPH_TOOL_SPECS,
   ...RECOVERY_TOOL_SPECS,
 ];

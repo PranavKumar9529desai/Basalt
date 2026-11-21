@@ -58,6 +58,20 @@ export const SURFACES: Record<string, SurfaceDescriptor> = {
     input: () =>
       document.querySelector<HTMLInputElement>('input[aria-controls="quick-switcher-results"]'),
   },
+  "canvas-note-picker": {
+    open: () => void commandService.execute("canvas:open-note-picker"),
+    input: () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-controls="canvas-note-picker-results"]',
+      ),
+  },
+  "canvas-asset-picker": {
+    open: () => void commandService.execute("canvas:open-asset-picker"),
+    input: () =>
+      document.querySelector<HTMLInputElement>(
+        'input[aria-controls="canvas-asset-picker-results"]',
+      ),
+  },
   search: {
     open: () => void commandService.execute("search:open"),
     input: () =>
