@@ -9,7 +9,7 @@
     "id": "bases:create",
     "name": "Create new base",
     "category": "File",
-    "icon": "IconLayoutGrid"
+    "icon": "layout-grid"
   },
   {
     "id": "editor:save",
