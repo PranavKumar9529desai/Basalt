@@ -215,6 +215,13 @@ impl SuggestIndex {
         MATCHER.with(|matcher_cell| {
             let mut matcher = matcher_cell.borrow_mut();
             for (idx, indexed) in self.entries.iter().enumerate() {
+                // Folders exist for `[[…]]` link completion only. An open surface
+                // (quick switcher, recovery) can only open documents — routing a
+                // folder path through `classify_entry` reads the directory as a
+                // file and fails with EISDIR.
+                if mode == SuggestMode::OpenFile && indexed.entry.kind == SuggestKind::Folder {
+                    continue;
+                }
                 if trimmed.is_empty() {
                     scored.push((false, 0, Vec::new(), indexed));
                     continue;
@@ -468,6 +475,20 @@ mod tests {
     fn folder_suggestions_keep_their_name() {
         let out = notes().suggest("DSA", SuggestMode::InsertLink, 5);
         assert!(titles(&out).contains(&"DSA"));
+    }
+
+    #[test]
+    fn folders_are_not_offered_when_opening_files() {
+        for query in ["", "dsa", "dsa/"] {
+            let out = notes().suggest(query, SuggestMode::OpenFile, 10);
+            assert!(
+                out.iter().all(|s| s.kind == SuggestKind::Note),
+                "open mode offered a folder for {query:?}: {out:?}"
+            );
+        }
+        // Link completion still gets the folder.
+        let out = notes().suggest("dsa", SuggestMode::InsertLink, 10);
+        assert!(out.iter().any(|s| s.kind == SuggestKind::Folder));
     }
 
     #[test]
