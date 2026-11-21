@@ -45,7 +45,7 @@ fn temp_vault_create_open_save_query_flow() {
     assert!(vault.metadata("Untitled.base").is_none());
     drop(vault);
 
-    let result = run_base(created.path.clone(), None, Some(0), Some(10), crate::host::State(&state)).expect("query");
+    let result = run_base(created.path.clone(), None, Some(0), Some(10), None, crate::host::State(&state)).expect("query");
     assert_eq!(result.total, 3, "two notes plus the .base asset are all rows");
     assert_eq!(result.view, "Table");
     assert_eq!(result.shown, 3);

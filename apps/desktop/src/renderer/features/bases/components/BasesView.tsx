@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ContextMenu,
@@ -9,7 +9,7 @@ import {
 import { useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
-import { isEditableColumn, isEditableNotePath, searchMatches } from "../lib/table";
+import { isEditableColumn, isEditableNotePath } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
@@ -30,11 +30,16 @@ type GroupedItem =
   | { kind: "row"; row: BaseRow; key: string };
 
 export function BasesView({ tab }: ViewProps) {
-  const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab);
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 150);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab, debouncedSearch);
   const { patch, newItem } = useBaseConfigActions(tab.path, view, refresh);
   const { openNote, readNote, saveNote } = useNoteActions();
   const [notice, setNotice] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
   const [selection, setSelection] = useState<number | null>(null);
   const [editing, setEditing] = useState<{
     row: BaseRow;
@@ -48,14 +53,7 @@ export function BasesView({ tab }: ViewProps) {
     .map((column) => `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`)
     .join(" ");
 
-  const tokens = useMemo(
-    () => search.trim().toLowerCase().split(/\s+/).filter(Boolean),
-    [search],
-  );
-  const visibleRows = useMemo(
-    () => (result ? result.rows.filter((row) => searchMatches(row, tokens, columns)) : []),
-    [result, tokens, columns],
-  );
+  const visibleRows = useMemo(() => result?.rows ?? [], [result]);
 
   const startEdit = (row: BaseRow, column: BaseResult["columns"][number]) => {
     setEditing({ row, column, value: formatCell(row.cells[column.id]) });

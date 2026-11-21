@@ -8,12 +8,14 @@ export function basesState(args: {
   view?: string;
   page?: number;
   pageSize?: number;
+  search?: string;
 }): Promise<BaseResult> {
   return invoke<BaseResult>("run_base", {
     path: args.path,
     view: args.view ?? null,
     page: args.page ?? 0,
     pageSize: args.pageSize ?? 50,
+    search: args.search ?? null,
   });
 }
 

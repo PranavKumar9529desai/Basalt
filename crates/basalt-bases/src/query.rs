@@ -118,6 +118,19 @@ pub fn run_base(
     page: usize,
     page_size: usize,
 ) -> Result<BaseResult, BaseError> {
+    run_base_with_search(vault, source, view_name, base_path, page, page_size, None)
+}
+
+/// Same as [`run_base`], with an in-base search applied before limit and paging.
+pub fn run_base_with_search(
+    vault: &Vault,
+    source: &str,
+    view_name: Option<&str>,
+    base_path: Option<&str>,
+    page: usize,
+    page_size: usize,
+    search: Option<&str>,
+) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
@@ -221,6 +234,13 @@ pub fn run_base(
             .map(|(expr, _)| eval_with_scope(expr, &ctx, &scope))
             .collect();
         matched.push((keys, row, scope));
+    }
+
+    if let Some(tokens) = search_tokens(search) {
+        matched.retain(|(_, row, _)| {
+            let haystack = searchable_text(row);
+            tokens.iter().all(|token| haystack.contains(token))
+        });
     }
 
     matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
@@ -421,6 +441,52 @@ fn infer_kinds(
     }
 }
 
+fn fold_accents(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+            'ç' => 'c',
+            'è' | 'é' | 'ê' | 'ë' => 'e',
+            'ì' | 'í' | 'î' | 'ï' => 'i',
+            'ñ' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => 'A',
+            'Ç' => 'C',
+            'È' | 'É' | 'Ê' | 'Ë' => 'E',
+            'Ì' | 'Í' | 'Î' | 'Ï' => 'I',
+            'Ñ' => 'N',
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' => 'O',
+            'Ù' | 'Ú' | 'Û' | 'Ü' => 'U',
+            'Ý' => 'Y',
+            other => other,
+        })
+        .collect()
+}
+
+fn search_tokens(search: Option<&str>) -> Option<Vec<String>> {
+    let tokens: Vec<String> = search
+        .unwrap_or("")
+        .split_whitespace()
+        .map(|token| fold_accents(token).to_lowercase())
+        .filter(|token| !token.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens)
+    }
+}
+
+fn searchable_text(row: &PageRow) -> String {
+    let mut parts = vec![row.path.clone(), row.name().to_string()];
+    for property in &row.frontmatter {
+        parts.push(Value::from_typed(&property.value).to_text());
+    }
+    fold_accents(&parts.join(" ")).to_lowercase()
+}
+
 /// Empty values always sort last, regardless of direction (Obsidian parity).
 /// Also used by the grouping module to order group keys.
 pub(crate) fn compare_values(left: &Value, right: &Value, asc: bool) -> Ordering {
@@ -515,6 +581,34 @@ mod tests {
         let last = run_base(&vault, source, None, None, 1, 1).unwrap();
         assert_eq!(last.shown, 1);
         assert!(!last.has_more);
+    }
+
+    #[test]
+    fn search_finds_rows_outside_the_current_page() {
+        let vault = vault();
+        let result = run_base_with_search(
+            &vault,
+            SOURCE,
+            None,
+            None,
+            0,
+            1,
+            Some("beta"),
+        )
+        .unwrap();
+        assert_eq!(result.total, 1);
+        assert_eq!(result.shown, 1);
+        assert_eq!(result.rows[0].path, "notes/beta.md");
+        assert!(!result.has_more);
+    }
+
+    #[test]
+    fn search_folds_accents() {
+        let mut vault = vault();
+        vault.add_note("notes/cafe.md", "---\ntitle: café\n---\nCafé notes");
+        let result = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("cafe"))
+            .unwrap();
+        assert!(result.rows.iter().any(|row| row.path == "notes/cafe.md"));
     }
 
     #[test]

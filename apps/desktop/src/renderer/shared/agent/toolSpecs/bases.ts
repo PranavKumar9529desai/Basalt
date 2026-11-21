@@ -27,6 +27,7 @@ export const BASES_TOOL_SPECS: readonly AgentToolSpec[] = [
         view: { type: "string", description: "View name; first view when omitted." },
         page: { type: "number", description: "Zero-based page (default 0)." },
         pageSize: { type: "number", description: "Rows per page, capped at 500." },
+        search: { type: "string", description: "Whole-result in-base search." },
       },
       required: ["path"],
       additionalProperties: false,

@@ -20,7 +20,7 @@ function initialState(tab: ViewProps["tab"]): BaseViewState {
 }
 
 /** Loads one page of a `.base` query and keeps view/page in leaf view state. */
-export function useBaseTable(tab: ViewProps["tab"]) {
+export function useBaseTable(tab: ViewProps["tab"], search: string) {
   const initialRef = useRef<BaseViewState>(initialState(tab));
   const [view, setView] = useState<string | undefined>(initialRef.current.view);
   const [page, setPage] = useState(initialRef.current.page);
@@ -36,6 +36,7 @@ export function useBaseTable(tab: ViewProps["tab"]) {
         view,
         page,
         pageSize: BASE_PAGE_SIZE,
+        search: search.trim() || null,
       });
       setResult(next);
       setError(null);
@@ -48,7 +49,7 @@ export function useBaseTable(tab: ViewProps["tab"]) {
     } finally {
       setLoading(false);
     }
-  }, [tab.path, view, page]);
+  }, [tab.path, view, page, search]);
 
   const changeView = useCallback((next: string | undefined) => {
     setView(next);
