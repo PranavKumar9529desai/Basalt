@@ -10,5 +10,5 @@
  */
 export { createDocksSlice } from "./slice";
 export type { DocksSlice } from "./types";
-export { baseDockState } from "./baseState";
+export { backfillDockDefaults, baseDockState } from "./baseState";
 export { sanitizeDockState } from "./sanitize";

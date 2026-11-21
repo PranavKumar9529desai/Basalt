@@ -15,7 +15,7 @@ import type {
 } from "../types";
 import type { ViewSide } from "@workspace/views";
 import type { TabsState } from "./types";
-import { baseDockState, sanitizeDockState } from "./core/docks";
+import { backfillDockDefaults, baseDockState, sanitizeDockState } from "./core/docks";
 import {
   serializeNode,
   deserializeNode,
@@ -38,7 +38,9 @@ function resolveDocks(
   const docks: Partial<Record<ViewSide, DockState>> = {};
   for (const side of ["left", "right"] as const) {
     const value = saved?.[side];
-    docks[side] = value ? sanitizeDockState(value) : baseDockState(side);
+    docks[side] = value
+      ? backfillDockDefaults(side, sanitizeDockState(value))
+      : baseDockState(side);
   }
   return docks;
 }
@@ -189,6 +191,7 @@ export const createPersistenceSlice: StateCreator<
           size: group.size,
         })),
         tabs,
+        closedViewTypes: dock.closedViewTypes ?? [],
       };
     }
 

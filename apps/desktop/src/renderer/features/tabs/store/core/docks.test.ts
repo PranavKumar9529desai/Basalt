@@ -87,6 +87,19 @@ function registerView(view: FakeView): void {
   viewMap.set(view.type, view);
 }
 
+function registerRightViews(types: string[]): void {
+  viewMap.clear();
+  for (const type of types) {
+    registerView({
+      type,
+      name: type,
+      icon: () => null,
+      side: "right",
+      component: () => null,
+    });
+  }
+}
+
 function rightDock(store: TestStore) {
   return store.getState().docks.right;
 }
@@ -201,6 +214,17 @@ describe("docks slice", () => {
         "dock-right:assets",
       ]);
       expect(rightDock(store)!.groups[0].activeTabId).toBe("dock-right:assets");
+    });
+
+    it("inserts a newly opened view at its registry position", () => {
+      registerRightViews(["backlinks", "outgoing-links", "tags"]);
+      store.getState().dockBuildDefaults("right");
+      store.getState().dockOpenView("right", "outgoing-links");
+      expect(groupTabs(store, "dock-right")).toEqual([
+        "dock-right:backlinks",
+        "dock-right:outgoing-links",
+        "dock-right:tags",
+      ]);
     });
 
     it("dedupes: activating an already-open view adds no tab", () => {
@@ -423,6 +447,45 @@ describe("docks slice", () => {
       fresh.getState().hydrateFromWorkspaceSnapshot(snapshot);
       expect(rightDock(fresh)!.groups[0].tabIds).toEqual([
         "dock-right:backlinks",
+        "dock-right:tags",
+      ]);
+    });
+
+    it("backfills a view registered after the snapshot, next to its neighbour", () => {
+      store.getState().dockBuildDefaults("right");
+      const snapshot = store.getState().toWorkspaceSnapshot();
+
+      registerRightViews(["backlinks", "outgoing-links", "tags"]);
+
+      const fresh = createTestStore();
+      fresh.getState().hydrateFromWorkspaceSnapshot(snapshot);
+      expect(groupTabs(fresh, "dock-right")).toEqual([
+        "dock-right:backlinks",
+        "dock-right:outgoing-links",
+        "dock-right:tags",
+      ]);
+    });
+
+    it("keeps explicitly closed views closed across hydrate and reopen", () => {
+      registerRightViews(["backlinks", "outgoing-links", "tags"]);
+      store.getState().dockBuildDefaults("right");
+      store.getState().dockCloseTab("right", "dock-right:outgoing-links");
+
+      const closedSnapshot = store.getState().toWorkspaceSnapshot();
+      const fresh = createTestStore();
+      fresh.getState().hydrateFromWorkspaceSnapshot(closedSnapshot);
+      expect(groupTabs(fresh, "dock-right")).toEqual([
+        "dock-right:backlinks",
+        "dock-right:tags",
+      ]);
+
+      fresh.getState().dockOpenView("right", "outgoing-links");
+      const reopenedSnapshot = fresh.getState().toWorkspaceSnapshot();
+      const third = createTestStore();
+      third.getState().hydrateFromWorkspaceSnapshot(reopenedSnapshot);
+      expect(groupTabs(third, "dock-right")).toEqual([
+        "dock-right:backlinks",
+        "dock-right:outgoing-links",
         "dock-right:tags",
       ]);
     });

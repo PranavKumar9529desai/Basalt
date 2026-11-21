@@ -62,5 +62,8 @@ export function sanitizeDockState(state: SerializedDockState): DockState {
     width: typeof state.width === "number" ? state.width : DEFAULT_WIDTH,
     groups,
     tabs,
+    closedViewTypes: Array.isArray(state.closedViewTypes)
+      ? [...state.closedViewTypes]
+      : [],
   };
 }

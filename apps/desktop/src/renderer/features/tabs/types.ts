@@ -249,6 +249,8 @@ export interface DockState {
   width: number;
   groups: DockGroupState[];
   tabs: Record<DockTabId, DockTabState>;
+  /** View types the user closed from this dock; hydrate does not re-add them. */
+  closedViewTypes?: string[];
 }
 
 // Serialized side docks (ADR-043).
@@ -271,6 +273,7 @@ export interface SerializedDockState {
   width: number;
   groups: SerializedDockGroupState[];
   tabs: Record<DockTabId, SerializedDockTabState>;
+  closedViewTypes?: string[];
 }
 
 /** Version 1: single pane (legacy). */

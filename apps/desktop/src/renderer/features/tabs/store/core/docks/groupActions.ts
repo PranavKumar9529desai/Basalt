@@ -2,6 +2,7 @@ import { viewRegistry } from "@workspace/views";
 import type { DockGroupState, DockTabId } from "../../../types";
 import type { DocksSlice, SetState } from "./types";
 import { baseDockState } from "./baseState";
+import { dockInsertIndex } from "./ordering";
 import { bump, normalizeDockGroups } from "./sanitize";
 
 /** Dock group lifecycle: build registry defaults, open/close views, and
@@ -33,6 +34,9 @@ export function createGroupActions(
       let result: DockTabId | null = null;
       set((state) => {
         const dock = state.docks[side] ?? baseDockState(side);
+        const closedViewTypes = (dock.closedViewTypes ?? []).filter(
+          (type) => type !== viewType,
+        );
         // Target: explicit group, else the group already hosting this view
         // (dedupe), else the first group.
         const target = (options?.groupId
@@ -60,6 +64,7 @@ export function createGroupActions(
               ...state.docks,
               [side]: {
                 ...dock,
+                closedViewTypes,
                 collapsed: options?.expand ? false : dock.collapsed,
                 groups: groups.map((g) =>
                   g.id === target.id ? { ...g, activeTabId: existing.id } : g,
@@ -74,17 +79,18 @@ export function createGroupActions(
           id = `${target.id}:${viewType}:${n}` as DockTabId;
         }
         result = id;
+        const tabIds = [...target.tabIds];
+        tabIds.splice(dockInsertIndex(side, viewType, dock.tabs, tabIds), 0, id);
         return bump({
           docks: {
             ...state.docks,
             [side]: {
               ...dock,
+              closedViewTypes,
               collapsed: options?.expand ? false : dock.collapsed,
               groups: normalizeDockGroups(
                 groups.map((g) =>
-                  g.id === target.id
-                    ? { ...g, tabIds: [...g.tabIds, id], activeTabId: id }
-                    : g,
+                  g.id === target.id ? { ...g, tabIds, activeTabId: id } : g,
                 ),
               ),
               tabs: {
@@ -123,11 +129,16 @@ export function createGroupActions(
         }
         const nextTabs = { ...dock.tabs };
         delete nextTabs[tabId];
+        const closed = dock.closedViewTypes ?? [];
+        const closedViewTypes = closed.includes(tab.viewType)
+          ? closed
+          : [...closed, tab.viewType];
         return bump({
           docks: {
             ...state.docks,
             [side]: {
               ...dock,
+              closedViewTypes,
               groups: normalizeDockGroups(nextGroups),
               tabs: nextTabs,
               // An empty dock has no header to host its edge toggle, so it

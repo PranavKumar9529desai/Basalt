@@ -1,11 +1,11 @@
-import { viewRegistry } from "@workspace/views";
-import type { ViewSide } from "@workspace/views";
+import { viewRegistry, type ViewSide } from "@workspace/views";
 import type {
   DockGroupState,
   DockState,
   DockTabId,
   DockTabState,
 } from "../../../types";
+import { dockInsertIndex } from "./ordering";
 
 export const DEFAULT_WIDTH = 300;
 
@@ -31,5 +31,45 @@ export function baseDockState(side: ViewSide): DockState {
     width: DEFAULT_WIDTH,
     groups,
     tabs,
+    closedViewTypes: [],
   };
+}
+
+/** Merge views registered after a snapshot was saved into its dock. Saved
+ * tabs, order, pins and explicit closes win; only genuinely new views are
+ * added, in registry position. */
+export function backfillDockDefaults(side: ViewSide, dock: DockState): DockState {
+  const closed = new Set(dock.closedViewTypes ?? []);
+  const present = new Set(Object.values(dock.tabs).map((tab) => tab.viewType));
+  const missing = viewRegistry
+    .getBySide(side)
+    .filter((view) => view.defaultOpen !== false)
+    .filter((view) => !present.has(view.type) && !closed.has(view.type));
+  if (missing.length === 0) return dock;
+
+  const tabs: Record<DockTabId, DockTabState> = { ...dock.tabs };
+  const groups: DockGroupState[] = dock.groups.map((group) => ({
+    ...group,
+    tabIds: [...group.tabIds],
+  }));
+  if (groups.length === 0) {
+    groups.push({ id: `dock-${side}`, tabIds: [], activeTabId: null, size: 1 });
+  }
+  const target = groups[0];
+  let firstAdded: DockTabId | null = null;
+  for (const view of missing) {
+    let id = `${target.id}:${view.type}` as DockTabId;
+    for (let n = 2; tabs[id]; n++) {
+      id = `${target.id}:${view.type}:${n}` as DockTabId;
+    }
+    tabs[id] = { id, viewType: view.type, pinned: false };
+    target.tabIds.splice(
+      dockInsertIndex(side, view.type, tabs, target.tabIds),
+      0,
+      id,
+    );
+    firstAdded ??= id;
+  }
+  if (target.activeTabId === null) target.activeTabId = firstAdded;
+  return { ...dock, tabs, groups };
 }
