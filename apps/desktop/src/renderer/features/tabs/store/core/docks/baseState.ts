@@ -6,16 +6,21 @@ import type {
   DockTabState,
 } from "../../../types";
 import { dockInsertIndex } from "./ordering";
+import { uniqueTabId } from "./tabIds";
 
 export const DEFAULT_WIDTH = 300;
+
+function defaultViews(side: ViewSide) {
+  return viewRegistry
+    .getBySide(side)
+    .filter((view) => view.defaultOpen !== false);
+}
 
 /** Registry-backed default dock state for a side (no store side effects).
  * Left defaults open (matches the legacy sidebar), right defaults collapsed
  * (matches the legacy rightSidebarOpen = false). */
 export function baseDockState(side: ViewSide): DockState {
-  const views = viewRegistry
-    .getBySide(side)
-    .filter((view) => view.defaultOpen !== false);
+  const views = defaultViews(side);
   const groupId = `dock-${side}`;
   const tabIds = views.map((view) => `${groupId}:${view.type}`);
   const tabs: Record<DockTabId, DockTabState> = {};
@@ -41,10 +46,9 @@ export function baseDockState(side: ViewSide): DockState {
 export function backfillDockDefaults(side: ViewSide, dock: DockState): DockState {
   const closed = new Set(dock.closedViewTypes ?? []);
   const present = new Set(Object.values(dock.tabs).map((tab) => tab.viewType));
-  const missing = viewRegistry
-    .getBySide(side)
-    .filter((view) => view.defaultOpen !== false)
-    .filter((view) => !present.has(view.type) && !closed.has(view.type));
+  const missing = defaultViews(side).filter(
+    (view) => !present.has(view.type) && !closed.has(view.type),
+  );
   if (missing.length === 0) return dock;
 
   const tabs: Record<DockTabId, DockTabState> = { ...dock.tabs };
@@ -58,10 +62,7 @@ export function backfillDockDefaults(side: ViewSide, dock: DockState): DockState
   const target = groups[0];
   let firstAdded: DockTabId | null = null;
   for (const view of missing) {
-    let id = `${target.id}:${view.type}` as DockTabId;
-    for (let n = 2; tabs[id]; n++) {
-      id = `${target.id}:${view.type}:${n}` as DockTabId;
-    }
+    const id = uniqueTabId(target.id, view.type, tabs);
     tabs[id] = { id, viewType: view.type, pinned: false };
     target.tabIds.splice(
       dockInsertIndex(side, view.type, tabs, target.tabIds),

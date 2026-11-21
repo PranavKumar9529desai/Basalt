@@ -4,6 +4,7 @@ import type { DocksSlice, SetState } from "./types";
 import { baseDockState } from "./baseState";
 import { dockInsertIndex } from "./ordering";
 import { bump, normalizeDockGroups } from "./sanitize";
+import { uniqueTabId } from "./tabIds";
 
 /** Dock group lifecycle: build registry defaults, open/close views, and
  * split/merge groups (ADR-043). */
@@ -74,10 +75,7 @@ export function createGroupActions(
             dockPersistVersion: state.dockPersistVersion,
           });
         }
-        let id = `${target.id}:${viewType}` as DockTabId;
-        for (let n = 2; dock.tabs[id]; n++) {
-          id = `${target.id}:${viewType}:${n}` as DockTabId;
-        }
+        const id = uniqueTabId(target.id, viewType, dock.tabs);
         result = id;
         const tabIds = [...target.tabIds];
         tabIds.splice(dockInsertIndex(side, viewType, dock.tabs, tabIds), 0, id);
