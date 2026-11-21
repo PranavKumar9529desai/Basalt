@@ -23,6 +23,7 @@ import {
 import { Input } from "@workspace/ui/components/ui/input";
 import type { BaseResult } from "../types";
 import type { BasePatch } from "../lib/patch";
+import { compileFilterRule } from "../lib/table";
 
 const LIMITS: Array<{ label: string; value: number | null }> = [
   { label: "No limit", value: null },
@@ -33,11 +34,10 @@ const LIMITS: Array<{ label: string; value: number | null }> = [
   { label: "500 rows", value: 500 },
 ];
 
-const OPERATORS = ["==", "!=", ">", "<", "contains", "hasTag", "hasProperty"] as const;
-
-function quote(value: string): string {
-  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
-}
+const FILE_OPERATORS = ["==", "!=", "contains", "hasTag", "hasProperty", "inFolder"] as const;
+const TEXT_OPERATORS = ["==", "!=", "contains"] as const;
+const NUMBER_OPERATORS = ["==", "!=", "<", ">"] as const;
+const BOOL_OPERATORS = ["==", "!="] as const;
 
 interface ToolbarProps {
   result: BaseResult | null;
@@ -59,8 +59,10 @@ export function BasesToolbar({
   newItem,
 }: ToolbarProps) {
   const [property, setProperty] = useState("");
-  const [operator, setOperator] = useState<(typeof OPERATORS)[number]>("==");
+  const [operator, setOperator] = useState<string>("==");
   const [value, setValue] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const [expression, setExpression] = useState("");
   const state = result?.viewState;
   const sort = state?.sort ?? [];
   const properties = result?.allProperties ?? ["file.name"];
@@ -81,16 +83,25 @@ export function BasesToolbar({
     const next = order.includes(id) ? order.filter((entry) => entry !== id) : [...order, id];
     run({ order: next.length ? next : null });
   };
+  const operatorsFor = (id: string): readonly string[] => {
+    if (id.startsWith("file.")) return FILE_OPERATORS;
+    const kind = result?.columns.find((column) => column.id === id)?.kind;
+    if (kind === "number" || kind === "date") return NUMBER_OPERATORS;
+    if (kind === "bool") return BOOL_OPERATORS;
+    return TEXT_OPERATORS;
+  };
+  const chooseProperty = (id: string) => {
+    setProperty(id);
+    const allowed = operatorsFor(id);
+    if (!allowed.includes(operator)) setOperator(allowed[0]);
+  };
   const applyRule = () => {
-    if (!property && operator !== "hasTag" && operator !== "hasProperty") return;
-    const target = operator === "hasTag" || operator === "hasProperty" ? "file" : property;
-    const expression =
-      operator === "contains"
-        ? `contains(${target}, ${quote(value)})`
-        : operator === "hasTag" || operator === "hasProperty"
-          ? `${target}.${operator}(${quote(value)})`
-          : `${target} ${operator} ${quote(value)}`;
-    run({ filters: expression });
+    if (!property) return;
+    run({ filters: compileFilterRule(property, operator, value) });
+  };
+  const applyExpression = () => {
+    if (!expression.trim()) return;
+    run({ filters: expression.trim() });
   };
   const create = () => {
     void newItem()
@@ -177,19 +188,24 @@ export function BasesToolbar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-72 p-2">
               <div className="flex gap-1">
-                <Input
-                  aria-label="Filter property"
-                  value={property}
-                  onChange={(event) => setProperty(event.target.value)}
-                  placeholder="property"
-                  className="h-6 min-w-0 flex-1"
-                />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="h-6 min-w-0 flex-1 shrink px-2 sat-type-compact">
+                    {property || "property"}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {properties.map((id) => (
+                      <DropdownMenuItem key={id} onSelect={() => chooseProperty(id)}>
+                        {id}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger className="h-6 shrink-0 px-2 sat-type-compact">
                     {operator}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
-                    {OPERATORS.map((item) => (
+                    {operatorsFor(property || "file.name").map((item) => (
                       <DropdownMenuItem key={item} onSelect={() => setOperator(item)}>
                         {item}
                       </DropdownMenuItem>
@@ -203,10 +219,28 @@ export function BasesToolbar({
                   placeholder="value"
                   className="h-6 min-w-0 flex-1"
                 />
-                <Button type="button" size="xs" onClick={applyRule}>
+                <Button type="button" size="xs" onClick={applyRule} disabled={!property}>
                   Apply
                 </Button>
               </div>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => setAdvanced((current) => !current)}>
+                {advanced ? "Hide expression" : "Advanced expression"}
+              </DropdownMenuItem>
+              {advanced && (
+                <div className="flex gap-1 pt-1">
+                  <Input
+                    aria-label="Filter expression"
+                    value={expression}
+                    onChange={(event) => setExpression(event.target.value)}
+                    placeholder='status == "done"'
+                    className="h-6 min-w-0 flex-1"
+                  />
+                  <Button type="button" size="xs" onClick={applyExpression}>
+                    Apply
+                  </Button>
+                </div>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => run({ filters: null })}>Clear filter</DropdownMenuItem>
             </DropdownMenuContent>

@@ -16,6 +16,16 @@ export function searchMatches(
   return tokens.every((token) => haystack.includes(token));
 }
 
+/** Compile one simple rule to the canonical Bases expression syntax. */
+export function compileFilterRule(property: string, operator: string, value: string): string {
+  if (["hasTag", "hasProperty", "inFolder"].includes(operator)) {
+    return `file.${operator}("${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`;
+  }
+  const literal = `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  if (operator === "contains") return `contains(${property}, ${literal})`;
+  return `${property} ${operator} ${literal}`;
+}
+
 /** Columns the cell editor can write back; formulas and `file.name` stay read-only. */
 export function isEditableColumn(column: BaseResult["columns"][number]): boolean {
   return column.id !== "file.name" && !column.id.startsWith("formula.");
