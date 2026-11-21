@@ -2,6 +2,10 @@ import { resolveIcon } from "@workspace/ui/components/icons";
 import { memo } from "react";
 import { viewRegistry } from "@workspace/views";
 
+import { getDocumentBadge } from "../lib/documentBadge";
+
+export { getDocumentBadge };
+
 export interface LeafIconProps {
   path: string;
   leafKind?: string | null;
@@ -10,14 +14,7 @@ export interface LeafIconProps {
   stroke?: number;
 }
 
-const OFFICE_DOC_RE = /\.(docx|pptx|xlsx|odt)$/i;
 const FILE_TEXT_ICON = resolveIcon("file-text")!;
-
-export function getDocumentBadge(path: string): "PDF" | "DOC" | null {
-  if (/\.pdf$/i.test(path)) return "PDF";
-  if (OFFICE_DOC_RE.test(path)) return "DOC";
-  return null;
-}
 
 /**
  * Generic leading icon for note and document surfaces in search/switcher.

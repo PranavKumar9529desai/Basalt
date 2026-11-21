@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@workspace/platform";
 
 import { useSearchStore } from "../store";
@@ -8,6 +8,19 @@ import { QuickSwitcher } from "./QuickSwitcher";
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
 }));
+
+// @tanstack/react-virtual measures the scroll element via offsetHeight /
+// offsetWidth, which are 0 in jsdom. Force a viewport so rows render.
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+    configurable: true,
+    get: () => 600,
+  });
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get: () => 300,
+  });
+});
 
 describe("QuickSwitcher create row", () => {
   beforeEach(() => {
