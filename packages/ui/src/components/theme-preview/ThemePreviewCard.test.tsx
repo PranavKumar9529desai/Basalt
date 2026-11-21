@@ -124,11 +124,4 @@ describe("miniature geometry", () => {
     expect(`${MINI_GEOMETRY.ribbon}px`).toBe(chromeTokens.ribbonWidth);
     expect(`${MINI_GEOMETRY.status}px`).toBe(chromeTokens.statusBarHeight);
   });
-
-  it("reserves a top gutter without changing the band's internal alignment", () => {
-    expect(Number.parseInt(chromeTokens.topGutter, 10)).toBeGreaterThanOrEqual(6);
-    expect(Number.parseInt(chromeTokens.headerHeight, 10)).toBe(
-      Number.parseInt(chromeTokens.tabHeight, 10) + 1,
-    );
-  });
 });

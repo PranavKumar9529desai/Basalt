@@ -145,8 +145,7 @@
   },
   "chrome": {
     "headerHeight": "40px",
-    "tabHeight": "39px",
-    "topGutter": "6px",
+    "tabHeight": "35px",
     "tabFontSize": "{type.body}",
     "ribbonWidth": "44px",
     "captionButtonWidth": "42px",
@@ -216,69 +215,62 @@
   "callout": {
     "note": {
       "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
-      "border": "{accent.blue}",
-      "icon": "{accent.blue}"
+      "border": "{accent.blue}"
     },
     "abstract": {
       "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background))",
-      "border": "{accent.cyan}",
-      "icon": "{accent.cyan}"
+      "border": "{accent.cyan}"
     },
     "info": {
       "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
-      "border": "{state.info}",
-      "icon": "{state.info}"
+      "border": "{state.info}"
     },
     "todo": {
       "bg": "color-mix(in srgb, var(--sat-accent-blue) 10%, var(--sat-editor-background))",
-      "border": "{accent.blue}",
-      "icon": "{accent.blue}"
+      "border": "{accent.blue}"
     },
     "tip": {
       "bg": "color-mix(in srgb, var(--sat-accent-cyan) 10%, var(--sat-editor-background))",
-      "border": "{accent.cyan}",
-      "icon": "{accent.cyan}"
+      "border": "{accent.cyan}"
     },
     "success": {
       "bg": "color-mix(in srgb, var(--sat-state-success) 10%, var(--sat-editor-background))",
-      "border": "{state.success}",
-      "icon": "{state.success}"
+      "border": "{state.success}"
     },
     "question": {
       "bg": "color-mix(in srgb, var(--sat-accent-yellow) 10%, var(--sat-editor-background))",
-      "border": "{accent.yellow}",
-      "icon": "{accent.yellow}"
+      "border": "{accent.yellow}"
     },
     "warning": {
       "bg": "color-mix(in srgb, var(--sat-state-warning) 10%, var(--sat-editor-background))",
-      "border": "{state.warning}",
-      "icon": "{state.warning}"
+      "border": "{state.warning}"
     },
     "failure": {
       "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background))",
-      "border": "{state.danger}",
-      "icon": "{state.danger}"
+      "border": "{state.danger}"
     },
     "danger": {
       "bg": "color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background))",
-      "border": "{state.danger}",
-      "icon": "{state.danger}"
+      "border": "{state.danger}"
     },
     "bug": {
       "bg": "color-mix(in srgb, var(--sat-accent-red) 10%, var(--sat-editor-background))",
-      "border": "{accent.red}",
-      "icon": "{accent.red}"
+      "border": "{accent.red}"
     },
     "example": {
       "bg": "color-mix(in srgb, var(--sat-accent-purple) 10%, var(--sat-editor-background))",
-      "border": "{accent.purple}",
-      "icon": "{accent.purple}"
+      "border": "{accent.purple}"
     },
     "quote": {
       "bg": "color-mix(in srgb, var(--sat-text-muted) 8%, var(--sat-editor-background))",
-      "border": "{text.muted}",
-      "icon": "{text.muted}"
+      "border": "{text.muted}"
     }
+  },
+  "diff": {
+    "insertBg": "color-mix(in srgb, var(--sat-state-success) 14%, transparent)",
+    "deleteBg": "color-mix(in srgb, var(--sat-state-danger) 14%, transparent)",
+    "insertToken": "color-mix(in srgb, var(--sat-state-success) 34%, transparent)",
+    "deleteToken": "color-mix(in srgb, var(--sat-state-danger) 34%, transparent)"
   },
   "find": {
     "match": "color-mix(in srgb, var(--sat-accent-fill) 24%, transparent)",

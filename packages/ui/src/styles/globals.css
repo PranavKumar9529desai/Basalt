@@ -229,8 +229,7 @@
   --sat-syntax-inserted: var(--sat-palette-code-string);
   --sat-control-focus-ring: var(--sat-accent-fill);
   --sat-chrome-header-height: 40px;
-  --sat-chrome-tab-height: 39px;
-  --sat-chrome-top-gutter: 6px;
+  --sat-chrome-tab-height: 35px;
   --sat-chrome-tab-font-size: var(--sat-type-body);
   --sat-chrome-ribbon-width: 44px;
   --sat-chrome-caption-button-width: 42px;
@@ -290,10 +289,6 @@
   --sat-callout-warning-border: var(--sat-state-warning);
   --sat-callout-failure-bg: color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background));
   --sat-callout-failure-border: var(--sat-state-danger);
-  --sat-diff-insert-bg: color-mix(in srgb, var(--sat-state-success) 14%, transparent);
-  --sat-diff-delete-bg: color-mix(in srgb, var(--sat-state-danger) 14%, transparent);
-  --sat-diff-insert-token: color-mix(in srgb, var(--sat-state-success) 34%, transparent);
-  --sat-diff-delete-token: color-mix(in srgb, var(--sat-state-danger) 34%, transparent);
   --sat-callout-danger-bg: color-mix(in srgb, var(--sat-state-danger) 10%, var(--sat-editor-background));
   --sat-callout-danger-border: var(--sat-state-danger);
   --sat-callout-bug-bg: color-mix(in srgb, var(--sat-accent-red) 10%, var(--sat-editor-background));
@@ -302,6 +297,10 @@
   --sat-callout-example-border: var(--sat-accent-purple);
   --sat-callout-quote-bg: color-mix(in srgb, var(--sat-text-muted) 8%, var(--sat-editor-background));
   --sat-callout-quote-border: var(--sat-text-muted);
+  --sat-diff-insert-bg: color-mix(in srgb, var(--sat-state-success) 14%, transparent);
+  --sat-diff-delete-bg: color-mix(in srgb, var(--sat-state-danger) 14%, transparent);
+  --sat-diff-insert-token: color-mix(in srgb, var(--sat-state-success) 34%, transparent);
+  --sat-diff-delete-token: color-mix(in srgb, var(--sat-state-danger) 34%, transparent);
   --sat-find-match: color-mix(in srgb, var(--sat-accent-fill) 24%, transparent);
   --sat-find-match-active: color-mix(in srgb, var(--sat-accent-fill) 44%, transparent);
   --sat-find-match-active-border: var(--sat-accent-primary);
