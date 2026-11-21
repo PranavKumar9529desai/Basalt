@@ -2,10 +2,6 @@ import { resolveIcon } from "@workspace/ui/components/icons";
 import { memo } from "react";
 import { viewRegistry } from "@workspace/views";
 
-import { getDocumentBadge } from "../lib/documentBadge";
-
-export { getDocumentBadge };
-
 export interface LeafIconProps {
   path: string;
   leafKind?: string | null;

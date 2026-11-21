@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { viewRegistry } from "@workspace/views";
-import { getDocumentBadge, LeafIcon } from "./LeafIcon";
+import { getDocumentBadge } from "../lib/documentBadge";
+import { LeafIcon } from "./LeafIcon";
 
 describe("LeafIcon", () => {
   beforeAll(() => {

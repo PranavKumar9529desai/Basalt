@@ -96,6 +96,9 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 (`context_menu_open`), assert the rows, capture, then close it again.
 `scenarios/tag-search-shot.ts` does the same for the search modal and asserts it
 rendered rows instead of the error state (`--query "tag:mainframe/jcl"`).
+`scenarios/file-picker-smoke.ts` opens the quick switcher and both canvas file
+pickers, types, navigates, confirms, and asserts the resulting file node through
+`canvas_state`; it also writes screenshots of the two picker surfaces.
 `scenarios/tags-pane-shot.ts` opens the Tags dock view, asserts its controls and
 rows, captures the pane, asserts a group row folds on click, browses that group
 from its action and asserts the scope lists its subtree notes (`get_tag_notes` +

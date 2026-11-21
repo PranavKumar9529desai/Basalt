@@ -15,7 +15,8 @@ import { useCallback, useMemo, useState } from "react";
 import { useSearchStore } from "../store";
 import { countMatchRows } from "../lib/resultRows";
 import type { FileMatch } from "../types";
-import { getDocumentBadge, LeafIcon } from "./LeafIcon";
+import { LeafIcon } from "./LeafIcon";
+import { getDocumentBadge } from "../lib/documentBadge";
 import { SearchOptionToggles } from "./SearchOptionToggles";
 
 interface DockSearchProps {

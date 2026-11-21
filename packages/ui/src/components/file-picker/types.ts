@@ -25,7 +25,8 @@ export interface PickerSource {
   kind?: string;
   onKindChange?: (kind: string) => void;
   recents?: readonly string[];
-  onCreate?: (name: string) => Promise<boolean>;
+  /** Whether the create row is available; the caller owns canonical detection. */
+  canCreate?: boolean;
   footerHints?: PaletteShellFooterHint[];
   leadingIcon?: ReactNode;
 }
@@ -40,7 +41,6 @@ export interface PickerControllerState {
   selectPrev: () => void;
   isLoading: boolean;
   error: string | null;
-  canCreate: boolean;
   create: () => Promise<boolean>;
   isCreating: boolean;
   createError: string | null;

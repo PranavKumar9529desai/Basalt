@@ -8,7 +8,7 @@ export interface AssetPickerModalProps {
   onSelect: (path: string, fileType?: string) => void;
 }
 
-const KINDS = ["all", "image", "video", "audio", "document", "other"] as const;
+const KINDS = ["all", "image", "video", "audio", "document"] as const;
 
 /** The canvas's instance of the shared file picker, scoped to assets. */
 export function AssetPickerModal({

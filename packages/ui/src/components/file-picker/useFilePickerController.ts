@@ -12,11 +12,12 @@ export function useFilePickerController(
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
   const seq = useRef(0);
   const sourceRef = useRef(source);
   sourceRef.current = source;
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const lastKind = useRef(source.kind);
 
   const run = useCallback(async (text: string) => {
     const current = ++seq.current;
@@ -44,11 +45,14 @@ export function useFilePickerController(
       setSelectedIndex(0);
       setIsLoading(false);
       setError(null);
-      setCreateError(null);
-      setIsCreating(false);
+      lastKind.current = source.kind;
       return;
     }
-    void run("");
+    // A filter change re-runs the current query, so typed text keeps its
+    // meaning: "cat" + image chip means images matching "cat", not all images.
+    const kindChanged = lastKind.current !== source.kind;
+    lastKind.current = source.kind;
+    void run(kindChanged ? queryRef.current : "");
   }, [open, source.kind, run]);
 
   const setQuery = useCallback(
@@ -69,18 +73,7 @@ export function useFilePickerController(
     setSelectedIndex((current) => Math.max(current - 1, 0));
   }, []);
 
-  const create = useCallback(async () => {
-    if (isCreating) return false;
-    setCreateError(null);
-    setIsCreating(true);
-    try {
-      const ok = await sourceRef.current.onCreate?.(query.trim());
-      if (!ok) setCreateError("Could not create note");
-      return ok === true;
-    } finally {
-      setIsCreating(false);
-    }
-  }, [isCreating, query]);
+  const create = useCallback(async () => false, []);
 
   return {
     query,
@@ -91,9 +84,8 @@ export function useFilePickerController(
     selectPrev,
     isLoading,
     error,
-    canCreate: false,
     create,
-    isCreating,
-    createError,
+    isCreating: false,
+    createError: null,
   };
 }

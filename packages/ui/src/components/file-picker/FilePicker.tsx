@@ -66,13 +66,13 @@ export function FilePicker({
 
   const canCreate = useMemo(() => {
     const typed = state.query.trim().toLowerCase();
-    if (!source.onCreate || !typed) return false;
+    if (!source.canCreate || !typed) return false;
     return !displayResults.some(
       (candidate) =>
         candidate.title.toLowerCase() === typed ||
         candidate.id.toLowerCase() === typed,
     );
-  }, [displayResults, source.onCreate, state.query]);
+  }, [displayResults, source.canCreate, state.query]);
 
   const total = displayResults.length + (canCreate ? 1 : 0);
   const selectedIndex = Math.min(state.selectedIndex, Math.max(total - 1, 0));

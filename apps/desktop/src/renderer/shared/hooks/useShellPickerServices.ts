@@ -10,7 +10,7 @@ import {
 import { noteToPickerCandidate, searchFiles } from "../../features/search";
 
 /** The shell wires canonical candidate sources once, without feature imports. */
-export function usePickerServices(): PickerServices {
+export function useShellPickerServices(): PickerServices {
   const searchNotes = useCallback(async (query: string) => {
     const results = await searchFiles(query, 20);
     return results.map(noteToPickerCandidate);

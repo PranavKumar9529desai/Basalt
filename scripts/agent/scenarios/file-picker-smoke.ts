@@ -107,6 +107,13 @@ const asset = await findCandidate(assetQueries, (path) =>
 );
 if (!asset) throw new Error("file-picker-smoke: no asset path found for the asset picker");
 
+const fileTypeFor = (path: string): string =>
+  /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(path)
+    ? "image"
+    : /\.(mp3|wav|ogg)$/i.test(path)
+      ? "audio"
+      : "file";
+
 const pickers = [
   {
     name: "note picker",
@@ -114,6 +121,7 @@ const pickers = [
     resultsId: "canvas-note-picker-results",
     shot: "canvas-note-picker.png",
     candidate: note,
+    expectedFileType: "file",
   },
   {
     name: "asset picker",
@@ -121,6 +129,7 @@ const pickers = [
     resultsId: "canvas-asset-picker-results",
     shot: "canvas-asset-picker.png",
     candidate: asset,
+    expectedFileType: fileTypeFor(asset.path),
   },
 ];
 
@@ -137,6 +146,11 @@ for (const picker of pickers) {
   check(`${picker.name}: input holds the query`, (last?.valueLength ?? 0) > 0, JSON.stringify(last));
   check(`${picker.name}: rows render`, (last?.rowCount ?? 0) > 0, JSON.stringify(last));
 
+  // Move the selection and back so navigation is exercised without changing
+  // which row Enter confirms.
+  await probe(picker.surface, "arrow:up");
+  await probe(picker.surface, "arrow:down");
+
   const shot = await captureElement(api.cdp, "[data-palette]", join(outDir, picker.shot), {
     margin: 12,
     scale: 2,
@@ -151,7 +165,11 @@ for (const picker of pickers) {
     (state) =>
       state.open === true &&
       (state.nodeCount ?? 0) > before &&
-      (state.files ?? []).some((file) => picker.candidate.paths.includes(file.path)),
+      (state.files ?? []).some(
+        (file) =>
+          picker.candidate.paths.includes(file.path) &&
+          file.fileType === picker.expectedFileType,
+      ),
     { timeoutMs: 5_000 },
   );
   const landedFile = (landed.files ?? []).find((file) =>

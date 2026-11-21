@@ -5,9 +5,9 @@ import {
   type PickerControllerState,
 } from "@workspace/ui/components/file-picker";
 import { isMacUserAgent, leafModeOrDefault } from "@workspace/utils";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { searchFiles } from "../lib/searchApi";
+import { canCreateSwitcher } from "../lib/searchApi";
 import { toPickerCandidate } from "../lib/toPickerCandidate";
 import { useSearchStore } from "../store";
 import type { QuickSwitcherOpenOptions } from "../types";
@@ -44,6 +44,12 @@ export function QuickSwitcher({
   const modKey = isMacUserAgent() ? "⌘" : "Ctrl";
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [recents, setRecents] = useState<string[]>(recentPaths ?? []);
+
+  useEffect(() => {
+    if (!isSwitcherOpen) return;
+    setRecents(getRecentPaths ? getRecentPaths() : (recentPaths ?? []));
+  }, [isSwitcherOpen, getRecentPaths, recentPaths]);
 
   const create = useCallback(async () => {
     if (isCreating) return false;
@@ -70,20 +76,18 @@ export function QuickSwitcher({
     selectPrev: switcherSelectPrev,
     isLoading: isSwitcherLoading,
     error: switcherError,
-    canCreate: false,
     create,
     isCreating,
     createError,
   };
 
   const source = {
-    query: async (text: string): Promise<PickerCandidate[]> =>
-      (await searchFiles(text, 20)).map(toPickerCandidate),
+    query: async (): Promise<PickerCandidate[]> => [],
     placeholder: "Open file…",
     emptyLabel: "No files found",
     idPrefix: "quick-switcher",
-    recents: isSwitcherOpen && getRecentPaths ? getRecentPaths() : recentPaths,
-    onCreate: onCreate ? async () => true : undefined,
+    recents,
+    canCreate: Boolean(onCreate) && canCreateSwitcher(switcherQuery, switcherResults),
     footerHints: [
       {
         icon: (

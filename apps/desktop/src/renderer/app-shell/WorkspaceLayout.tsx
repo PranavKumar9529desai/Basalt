@@ -35,7 +35,7 @@ import {
   useVaultTree,
   useWorkspace,
   useViewServices,
-  usePickerServices,
+  useShellPickerServices,
   useShellCommands,
   useGestures,
   LeafHeader,
@@ -145,7 +145,7 @@ export function WorkspaceLayout({
   useShellCommands(ws);
   useGestures();
   const viewServices = useViewServices(ws);
-  const pickerServices = usePickerServices();
+  const pickerServices = useShellPickerServices();
   // Install synchronously while the shell renders: docks and pane bodies mount
   // as children of this component and read the services through the module
   // store, so there is no context boundary left to sit inside.
