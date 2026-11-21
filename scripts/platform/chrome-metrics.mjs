@@ -115,6 +115,7 @@ const PROBE = String.raw`(() => {
   return {
     tokens: {
       headerHeight: token('--sat-chrome-header-height'),
+      topGutter: token('--sat-chrome-top-gutter'),
       tabHeight: token('--sat-chrome-tab-height'),
       tabFontSize: token('--sat-chrome-tab-font-size'),
       ribbonWidth: token('--sat-chrome-ribbon-width'),

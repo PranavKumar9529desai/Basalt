@@ -230,6 +230,7 @@
   --sat-control-focus-ring: var(--sat-accent-fill);
   --sat-chrome-header-height: 40px;
   --sat-chrome-tab-height: 39px;
+  --sat-chrome-top-gutter: 6px;
   --sat-chrome-tab-font-size: var(--sat-type-body);
   --sat-chrome-ribbon-width: 44px;
   --sat-chrome-caption-button-width: 42px;

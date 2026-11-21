@@ -1,6 +1,7 @@
 {
   "tokens": {
     "headerHeight": "40px",
+    "topGutter": "6px",
     "tabHeight": "35px",
     "tabFontSize": "13px",
     "ribbonWidth": "44px",
@@ -13,7 +14,7 @@
   },
   "band": {
     "height": 1,
-    "bottom": 40
+    "bottom": 46
   },
   "ribbon": {
     "width": 44,

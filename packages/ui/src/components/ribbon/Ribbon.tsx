@@ -3,7 +3,7 @@ import type { RibbonItemData } from "./RibbonItem";
 import { RibbonItem } from "./RibbonItem";
 
 export interface RibbonProps {
-  /** Optional control in the ribbon's 40px band cell (the dock toggle). */
+  /** Optional control in the ribbon's header band cell (the dock toggle). */
   bandItem?: RibbonItemData;
   topItems: RibbonItemData[];
   bottomItems: RibbonItemData[];
@@ -22,7 +22,7 @@ export const Ribbon: FC<RibbonProps> = ({
     <div
       className={`sat-ribbon flex flex-col w-[var(--sat-chrome-ribbon-width)] shrink-0 h-full bg-[var(--sat-surface-2)]${className ? ` ${className}` : ""}`}
     >
-      {/* Corner cell: the toggle shares the 40px band with the dock's icon row.
+      {/* Corner cell: the toggle shares the header band with the dock's icon row.
           No vertical seam here — the ribbon/dock divider starts below it. */}
       <div className="basalt-drag-region flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))]">
         {bandItem ? (

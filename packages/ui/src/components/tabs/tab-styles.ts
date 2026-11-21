@@ -6,8 +6,8 @@
  * generated chrome tokens (`--sat-chrome-*`, see packages/theme/tokens/
  * component.json → chrome):
  *
- *   container   header height (40px), bottom-aligned, own 1px bottom rule
- *   tab         tab height (35px), 10px top radius
+ *   container   fills the header band, bottom-aligned, own 1px bottom rule
+ *   tab         tab height, 10px top radius
  *   active tab  pane background (`--tab-background-active`), primary text
  *   idle tab    muted text, hover surface 3
  *

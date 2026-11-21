@@ -101,14 +101,18 @@ export function WorkspaceShell({ boot: propBoot }: WorkspaceShellProps = {}) {
     return (
       <div className="relative flex h-screen w-full flex-col">
         {/* Every platform is frameless, so the first screen needs the chrome
-            WorkspaceFrame usually owns: a drag strip and the caption buttons.
-            Without them a Windows user cannot move, minimise or close the app
-            before a vault is open. macOS keeps its native traffic lights. */}
+            WorkspaceFrame usually owns: a gutter, drag strip and caption
+            buttons. Without them a Windows user cannot move, minimise or close
+            the app before a vault is open. macOS keeps its native lights. */}
         <div
           aria-hidden="true"
-          className="basalt-drag-region absolute inset-x-0 top-0 z-30 h-[var(--sat-chrome-header-height)]"
+          className="basalt-drag-region h-[var(--sat-chrome-top-gutter)] w-full shrink-0 bg-[var(--sat-surface-2)]"
         />
-        <div className="absolute right-0 top-0 z-40 flex h-[var(--sat-chrome-header-height)] items-center">
+        <div
+          aria-hidden="true"
+          className="basalt-drag-region absolute inset-x-0 top-[var(--sat-chrome-top-gutter)] z-30 h-[var(--sat-chrome-header-height)]"
+        />
+        <div className="absolute right-0 top-[var(--sat-chrome-top-gutter)] z-40 flex h-[var(--sat-chrome-header-height)] items-center">
           <WindowControls />
         </div>
         <VaultSplash

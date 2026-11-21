@@ -146,6 +146,7 @@
   "chrome": {
     "headerHeight": "40px",
     "tabHeight": "39px",
+    "topGutter": "6px",
     "tabFontSize": "{type.body}",
     "ribbonWidth": "44px",
     "captionButtonWidth": "42px",
