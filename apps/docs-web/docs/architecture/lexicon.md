@@ -14,11 +14,11 @@ Basalt enforces a strict **one concept, one word** vocabulary rule (CONVENTIONS 
 | :-------------- | :------------------------------------------------------------------ | :-------------------------------------------------- |
 | **view**        | A side-dock panel hosted in the left or right dock.                 | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
 | **leaf**        | The visual content type rendered inside an active tab.              | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
-| **tab**         | A single open document item in a pane's tab strip.                  | `TabModel`, `useTabsStore`, `WorkspaceTabsBar`      |
+| **tab**         | A single open document item in a pane's tab strip.                  | `TabModel`, `useTabsStore`, `WorkspaceTabStrip`      |
 | **pane**        | A container node in the split-layout tree hosting one or more tabs. | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
 | **ribbon**      | The narrow, far-left quick-access action icon bar.                  | `Ribbon`, `RibbonItem`                              |
 | **dock**        | The collapsible side panel container (left or right).               | `SideDock`, `dockCommands`                          |
-| **header band** | The top 40px row of one region, which paints its own bottom rule.    | `TabsBar`, `DockGroupStrip`                         |
+| **header band** | The top 40px row of one region, which paints its own bottom rule.    | `TabStrip`, `DockGroupStrip`                         |
 | **active note** | The note currently open in the focused tab and pane.                | `useActiveNoteStore`                                |
 
 ---

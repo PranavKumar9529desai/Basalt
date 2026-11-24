@@ -9,6 +9,7 @@ import { BASES_TOOL_SPECS } from "./toolSpecs/bases";
 import { CANVAS_TOOL_SPECS } from "./toolSpecs/canvas";
 import { GRAPH_TOOL_SPECS } from "./toolSpecs/graph";
 import { RECOVERY_TOOL_SPECS } from "./toolSpecs/recovery";
+import { TAB_MOTION_TOOL_SPECS } from "./toolSpecs/tabMotion";
 /** Where a tool executes: in the renderer, or in the CLI over CDP (metrics/tracing). */
 export type ToolRuntime = "renderer" | "cdp";
 
@@ -101,10 +102,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     inputSchema: {
       type: "object",
       properties: {
-        path: {
-          type: "string",
-          description: "Vault-relative note path (from list_tabs or search).",
-        },
+        path: { type: "string", description: "Vault-relative note path (from list_tabs or search)." },
       },
       required: ["path"],
       additionalProperties: false,
@@ -120,10 +118,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     inputSchema: {
       type: "object",
       properties: {
-        path: {
-          type: "string",
-          description: "Vault-relative note path (from list_tabs or search).",
-        },
+        path: { type: "string", description: "Vault-relative note path (from list_tabs or search)." },
         force: {
           type: "boolean",
           description: "Close even when the tab is dirty, discarding the buffer.",
@@ -472,6 +467,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     runtime: "renderer",
     mutating: false,
   },
+  ...TAB_MOTION_TOOL_SPECS,
   {
     name: "react_probe",
     description:

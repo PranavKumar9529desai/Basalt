@@ -80,7 +80,7 @@ export function useTabDnD(): UseTabDnDReturn {
   /** Arm a pointer-drag from a tab pill. A real drag starts only after the
    * pointer travels beyond DRAG_THRESHOLD_PX (plain clicks stay clicks). The
    * window-level move/up listeners outlive the pill, so the drag survives
-   * leaving the tab bar and landing on any pane/zone anywhere. */
+   * leaving the tab strip and landing on any pane/zone anywhere. */
   const handleTabPointerDown = useCallback(
     (tabId: string, event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0) return;

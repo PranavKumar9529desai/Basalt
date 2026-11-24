@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-export interface TabItemData {
+export interface TabData {
   id: string;
   title: string;
   icon?: ReactNode;

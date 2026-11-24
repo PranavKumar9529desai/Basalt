@@ -33,7 +33,7 @@ export interface PaneRendererProps {
  *
  * `useTabDnD` is hoisted here: the drag payload and "is dragging" flag must be
  * shared by every leaf (source pane, drop panes, edge-drop zones), so a single
- * instance arms the whole tree. Drag starts in `TabsBar`, drops elsewhere.
+ * instance arms the whole tree. Drag starts in `TabStrip`, drops elsewhere.
  */
 export const PaneRenderer = memo(function PaneRenderer({
   nodeId,
@@ -114,7 +114,7 @@ const LeafPane = memo(function LeafPane({
       className="relative flex flex-1 min-h-0 min-w-0 flex-col"
       data-basalt-pane-body=""
       data-pane-id={node.id}
-      // Focus anywhere inside a leaf (its tab bar, header, or editor) — or a
+      // Focus anywhere inside a leaf (its tab strip, header, or editor) — or a
       // plain mousedown on blank pane space — focuses that pane, the only way
       // `activePaneId` tracks user intent.
       onFocusCapture={() => activatePane(node.id)}

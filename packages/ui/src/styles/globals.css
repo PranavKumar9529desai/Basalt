@@ -236,7 +236,9 @@
   --sat-chrome-caption-gutter: 126px;
   --sat-chrome-status-bar-height: 18px;
   --sat-motion-fast: 140ms;
+  --sat-motion-reflow: 140ms;
   --sat-motion-swing: cubic-bezier(0, 0.55, 0.45, 1);
+  --sat-motion-ease-out: cubic-bezier(0.2, 0, 0, 1);
   --sat-motion-ease-smooth: cubic-bezier(0.45, 0.05, 0.55, 0.95);
   --sat-focus-width: 1px;
   --sat-drag-ghost-background: color-mix(in srgb, #000000 85%, transparent);

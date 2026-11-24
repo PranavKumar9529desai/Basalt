@@ -1,4 +1,4 @@
-export { TabsBar } from "./components/TabsBar";
+export { TabStrip } from "./components/TabStrip";
 export { PaneRenderer } from "./components/PaneRenderer";
 export { SplitPane } from "./components/SplitPane";
 export type { ViewRenderContext } from "./components/PaneRenderer";

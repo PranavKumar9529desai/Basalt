@@ -88,7 +88,7 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | `dock/`            | `DockPanel` (collapsible side panel, `side: "left" \| "right"`), `DockGroupStrip` (icon-only tab strip for a dock group), `ResizeHandle` (+ `ResizeHandleProps` with `side`) — the collapsible side-panel host, per ADR-043. **The `sidebar` folder was renamed `dock`; there is no `sidebar/`.** |
 | `file-tree/`       | `FileTree`, `FileTreeNode`, `FileTreeContextMenu` (+ `FileTreeProps`, `FileNode`, `CopyAsFormat`, `FileTreeContextTargetKind`) — virtualized explorer tree; `FileTree` takes a **flat array of visible nodes**                                                                                                                                        |
 | `ribbon/`          | `Ribbon` (+ `RibbonProps`), `RibbonItem` (+ `RibbonItemData`, `RibbonItemProps`) — far-left quick-access bar (Obsidian lexicon; renamed from `ActivityBar`)                                                                                                                                                                                           |
-| `tabs/`            | `TabsBar` (+ `TabsBarProps`), `TabItem` (+ `TabItemProps`), `TabItemData` (from `types.ts`), `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab bar with overflow menu, drag-drop and pin support                                                                                                                                  |
+| `tabs/`            | `TabStrip` (+ `TabStripProps`), `Tab` (+ `TabProps`), `TabData` (from `types.ts`), `useTabOverflow`, `useTabDragDrop` — Chrome-strip tab strip with overflow menu, drag-drop and pin support                                                                                                                                  |
 | `icons/`           | The shared glyph registry: `Icon`, `resolveIcon`, `glyphSvg`, `GLYPHS`, `GlyphName` — every icon in the app comes from here (ADR-115); also `BookOpenIcon`, `PenLineIcon`, `LinkIcon` and Obsidian view glyphs                                                                                                                                              |
 | `command-palette/` | `CommandPalette` (+ `CommandPaletteProps`, `CommandItemProps`, `CommandItemRow`) — hand-rolled virtualized command palette                                                                                                                                                                                                                            |
 | `confirm-dialog/`  | `ConfirmDialog` (+ `ConfirmDialogProps`)                                                                                                                                                                                                                                                                                                              |
@@ -147,7 +147,7 @@ import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 
 // Import feature-group components from their barrel:
 import { FileTree } from "@workspace/ui/components/file-tree";
-import { TabsBar } from "@workspace/ui/components/tabs";
+import { TabStrip } from "@workspace/ui/components/tabs";
 import { DockPanel } from "@workspace/ui/components/dock";
 
 import { cn, basename, classifyMediaExtension } from "@workspace/ui";
@@ -177,7 +177,7 @@ the folder barrels).
 | --------------- | --------------------------------------------------------------------------------------------- |
 | **view**        | A side-dock panel hosted by the shell (`viewRegistry`) — `DockPanel` is the generic container |
 | **leaf**        | The content type a tab renders — belongs to shell registrations, never to this package        |
-| **tab**         | An open item in the tab strip — `TabItemData`, `TabsBar`                                      |
+| **tab**         | An open item in the tab strip — `TabData`, `TabStrip`                                      |
 | **pane**        | A tab container — only leaks in as `dataPaneId` on tab pills                                  |
 | **dock**        | The collapsible side panel host — `components/dock/`, **not** `sidebar/`                      |
 | **ribbon**      | Far-left quick-access bar — `Ribbon`, `RibbonItem`                                            |

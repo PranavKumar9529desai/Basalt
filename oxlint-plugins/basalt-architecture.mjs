@@ -308,7 +308,8 @@ const noRawButtonInApps = {
  *    (CONVENTIONS §1.6 one-concept-one-word). "sidebar" and noun-"Strip"
  *    are banned synonyms for dock/view primitives. Written to catch NEW
  *    violations; existing identifiers were renamed during the v0.1.1
- *    refactor. ADR-043's canonical `DockGroupStrip` is exempt.
+ *    refactor. ADR-043's canonical `DockGroupStrip` is exempt, as is
+ *    `TabStrip`: the glossary's canonical name for a pane's tab container.
  */
 function reportBannedIdentifiers(context, patterns, exempt) {
   const file = toPosix(context.filename);
@@ -387,7 +388,7 @@ const noStripVocabulary = {
     return reportBannedIdentifiers(
       context,
       [/^[A-Z][A-Za-z]*Strip$/],
-      [/^DockGroupStrip$/],
+      [/^DockGroupStrip$/, /^TabStrip$/],
     );
   },
 };
@@ -688,7 +689,7 @@ const noAdhocLinkResolution = {
  */
 const PANE_CHROME_SUFFIXES = [
   "/app-shell/PaneTopBar.tsx",
-  "/features/tabs/components/TabsBar.tsx",
+  "/features/tabs/components/TabStrip.tsx",
   "/features/tabs/components/PaneRenderer.tsx",
   "/shared/LeafHeader.tsx",
 ];

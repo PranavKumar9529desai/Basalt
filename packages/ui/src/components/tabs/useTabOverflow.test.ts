@@ -2,7 +2,7 @@
 import { describe, expect, it, beforeAll } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useTabOverflow } from "./useTabOverflow";
-import type { TabItemData } from "./types";
+import type { TabData } from "./types";
 
 beforeAll(() => {
   global.ResizeObserver = class {
@@ -13,7 +13,7 @@ beforeAll(() => {
 });
 
 describe("useTabOverflow", () => {
-  const createMockTabs = (count: number, activeIndex = 0): TabItemData[] =>
+  const createMockTabs = (count: number, activeIndex = 0): TabData[] =>
     Array.from({ length: count }, (_, i) => ({
       id: `tab-${i}`,
       title: `Tab ${i}`,

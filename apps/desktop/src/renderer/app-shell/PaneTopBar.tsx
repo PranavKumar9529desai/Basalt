@@ -12,7 +12,7 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useCallback } from "react";
 import { commandService } from "@workspace/commands";
-import { TabsBar } from "../features/tabs";
+import { TabStrip } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
@@ -65,7 +65,7 @@ export function PaneTopBar({
   }, []);
 
   return (
-    <TabsBar
+    <TabStrip
       paneId={paneId as PaneId}
       onSelectTab={onSelectTab}
       onCloseTab={onCloseTab}

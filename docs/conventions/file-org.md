@@ -47,7 +47,7 @@ apps/desktop/src/renderer/
 │   │   ├── store/                 # activeNote, renameSignal, tableCursor (index barrel)
 │   │   ├── types.ts, index.ts
 │   ├── tabs/
-│   │   ├── components/            # TabsBar, TabDragGhost, EdgeDropZones, SplitPane, PaneRenderer
+│   │   ├── components/            # TabStrip, TabDragGhost, EdgeDropZones, SplitPane, PaneRenderer
 │   │   ├── hooks/                 # useTabDnD, useDockDnd, useTabPersistence
 │   │   ├── lib/                   # layoutTree, dockTabContext, dnd/, ids, constants
 │   │   ├── store/                 # core.ts + persistence.ts (+ selectors, types, index barrel;

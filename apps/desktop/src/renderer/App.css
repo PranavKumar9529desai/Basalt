@@ -48,7 +48,7 @@
    keyboard — including containers that are not controls at all: CodeMirror's
    `.cm-scroller` (tabindex=-1, its box IS the pane body) and the tab strip
    (`[role="tablist"]`, tabIndex=-1). Coming back to the window after Alt-Tab
-   therefore paints a stray accent border around the pane, the tab bar, or any
+   therefore paints a stray accent border around the pane, the tab strip, or any
    other focused container.
    Deliberately in `@layer base`: every intentional focus indicator in the app
    is either a Tailwind utility (`focus-visible:ring-*`, `focus-visible:outline-1`,

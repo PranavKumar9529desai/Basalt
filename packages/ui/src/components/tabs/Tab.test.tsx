@@ -5,20 +5,20 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { TabItem } from "./TabItem";
-import type { TabItemData } from "./types";
+import { Tab } from "./Tab";
+import type { TabData } from "./types";
 
-function tabData(overrides: Partial<TabItemData> = {}): TabItemData {
+function tabData(overrides: Partial<TabData> = {}): TabData {
   return { id: "t1", title: "a.md", isActive: true, ...overrides };
 }
 
-describe("TabItem", () => {
+describe("Tab", () => {
   afterEach(cleanup);
 
   it("unpins from the pinned status glyph", () => {
     const onPinToggle = vi.fn();
     render(
-      <TabItem
+      <Tab
         tab={tabData({ isPinned: true })}
         onPinToggle={onPinToggle}
       />,
@@ -29,7 +29,7 @@ describe("TabItem", () => {
 
   it("closes on middle-click", () => {
     const onClose = vi.fn();
-    render(<TabItem tab={tabData()} onClose={onClose} />);
+    render(<Tab tab={tabData()} onClose={onClose} />);
     fireEvent(
       screen.getByRole("tab"),
       new MouseEvent("auxclick", { bubbles: true, button: 1 }),

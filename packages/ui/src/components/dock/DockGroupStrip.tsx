@@ -27,7 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { TAB_BAR_CLASS, TAB_IDLE_CLASS } from "../tabs/tab-styles";
+import { TAB_STRIP_CLASS, TAB_IDLE_CLASS } from "../tabs/tab-styles";
 
 export interface DockTabMenuItem {
   id: string;
@@ -252,7 +252,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
       ref={rootRef}
       data-dock-group-id={groupId}
       className={cn(
-        TAB_BAR_CLASS,
+        TAB_STRIP_CLASS,
         "basalt-drag-region justify-start gap-0.5 px-2",
         className,
       )}

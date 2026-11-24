@@ -14,7 +14,7 @@
  * Behavior stays per-region (pane tabs have drag/drop + overflow, dock tabs
  * have context menus + pin); only the visual grammar is shared.
  */
-export const TAB_BAR_CLASS =
+export const TAB_STRIP_CLASS =
   "flex h-[var(--sat-chrome-header-height)] shrink-0 items-end gap-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]";
 
 export const TAB_SHELL_CLASS =

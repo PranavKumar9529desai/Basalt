@@ -46,7 +46,7 @@ export interface PointerDragState {
 }
 
 // The drag payload is SHARED across every `useTabDnD()` instance. Drag starts
-// in the source pane's TabsBar; the drop happens on a DIFFERENT pane's element
+// in the source pane's TabStrip; the drop happens on a DIFFERENT pane's element
 // tree (mid-drag we also query every leaf for hover targets). A per-instance
 // ref would be empty on every pane but the drag source — the original design
 // worked only because drops fell back to reading `dataTransfer`. Being

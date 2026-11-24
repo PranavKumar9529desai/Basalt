@@ -4,16 +4,17 @@ import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { memo, useCallback, useRef } from "react";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { TabItem } from "./TabItem";
-import { TAB_BAR_CLASS } from "./tab-styles";
-import type { TabItemData } from "./types";
+import { Tab } from "./Tab";
+import { TAB_STRIP_CLASS } from "./tab-styles";
+import type { TabData } from "./types";
 import { useTabDragDrop } from "./useTabDragDrop";
 import { useTabOverflow } from "./useTabOverflow";
-import { OverflowMenu } from "./OverflowMenu";
-import type { OverflowMenuAction } from "./OverflowMenu";
+import { TabOverflowMenu } from "./TabOverflowMenu";
+import type { TabOverflowMenuAction } from "./TabOverflowMenu";
+import { ClosingTab, useTabReflow } from "./reflow";
 
-export interface TabsBarProps {
-  tabs: TabItemData[];
+export interface TabStripProps {
+  tabs: TabData[];
   onSelectTab?: (tabId: string) => void;
   onCloseTab?: (tabId: string) => void;
   onPinToggle?: (tabId: string) => void;
@@ -39,14 +40,14 @@ export interface TabsBarProps {
   isStacked?: boolean;
   onToggleStacked?: () => void;
   /** Pane-scoped actions surfaced in the overflow menu (split right/down). */
-  actions?: OverflowMenuAction[];
+  actions?: TabOverflowMenuAction[];
 }
 
-// TabItemCell wraps TabItem with a stable elementRef callback so that
-// React.memo on TabItem is not defeated by a new inline function every
+// TabCell wraps Tab with a stable elementRef callback so that
+// React.memo on Tab is not defeated by a new inline function every
 // render. All other event handlers pass through as stable references.
-interface TabItemCellProps {
-  tab: TabItemData;
+interface TabCellProps {
+  tab: TabData;
   setTabRef: (id: string, el: HTMLDivElement | null) => void;
   onSelect?: (tabId: string) => void;
   onClose?: (tabId: string) => void;
@@ -62,7 +63,7 @@ interface TabItemCellProps {
   hidden?: boolean;
 }
 
-const TabItemCell = memo(function TabItemCell({
+const TabCell = memo(function TabCell({
   tab,
   setTabRef,
   onSelect,
@@ -77,14 +78,14 @@ const TabItemCell = memo(function TabItemCell({
   onDragEnd,
   showDropIndicator,
   hidden,
-}: TabItemCellProps) {
+}: TabCellProps) {
   const elementRef = useCallback(
     (el: HTMLDivElement | null) => setTabRef(tab.id, el),
     [tab.id, setTabRef],
   );
 
   return (
-    <TabItem
+    <Tab
       tab={tab}
       elementRef={elementRef}
       onSelect={onSelect}
@@ -103,7 +104,7 @@ const TabItemCell = memo(function TabItemCell({
   );
 });
 
-export function TabsBar({
+export function TabStrip({
   tabs,
   onSelectTab,
   onCloseTab,
@@ -122,11 +123,45 @@ export function TabsBar({
   isStacked,
   onToggleStacked,
   actions,
-}: TabsBarProps) {
+}: TabStripProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
 
-  const { containerRef, tabRefs, setTabRef, visibleTabCount, visibleTabStart } =
-    useTabOverflow(tabs, dropdownWrapperRef);
+  const {
+    containerRef,
+    tabRefs,
+    setTabRef: overflowSetTabRef,
+    visibleTabCount,
+    visibleTabStart,
+  } = useTabOverflow(tabs, dropdownWrapperRef);
+
+  const {
+    registerTab,
+    closingTabs,
+    onStripPointerEnter,
+    onStripPointerLeave,
+    onStripClickCapture,
+  } = useTabReflow({
+    stripRef: containerRef,
+    tabs,
+    onRepeatClose: onCloseTab,
+    tabIds: tabs.map((tab) => tab.id),
+    visibleTabIds: tabs
+      .slice(visibleTabStart, visibleTabStart + visibleTabCount)
+      .map((tab) => tab.id),
+    activeTabId: tabs.find((tab) => tab.isActive)?.id,
+  });
+
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+
+  const setTabRef = useCallback(
+    (id: string, el: HTMLDivElement | null) => {
+      const tab = tabsRef.current.find((entry) => entry.id === id);
+      if (tab) registerTab(id, el, tab);
+      overflowSetTabRef(id, el);
+    },
+    [registerTab, overflowSetTabRef],
+  );
 
   const {
     dropIndicator,
@@ -143,7 +178,7 @@ export function TabsBar({
       aria-label="Open tabs"
       tabIndex={-1}
       className={cn(
-        TAB_BAR_CLASS,
+        TAB_STRIP_CLASS,
         "basalt-drag-region relative px-2",
         className,
       )}
@@ -208,12 +243,15 @@ export function TabsBar({
         ref={containerRef}
         data-header-slot="strip"
         className="relative flex h-[calc(100%+1px)] -mb-px min-w-0 flex-[0_1_auto] overflow-clip [overflow-clip-margin:20px]"
+        onPointerEnter={onStripPointerEnter}
+        onPointerLeave={onStripPointerLeave}
+        onClickCapture={onStripClickCapture}
       >
         {!isStacked && (
           <>
             <div className="relative flex h-full min-w-0 flex-1 items-end gap-0 px-[6px]">
               {tabs.map((tab, index) => (
-                <TabItemCell
+                <TabCell
                   key={tab.id}
                   tab={tab}
                   setTabRef={setTabRef}
@@ -272,6 +310,9 @@ export function TabsBar({
             </div>
           </>
         )}
+        {closingTabs.map(({ id, tab, rect }) => (
+          <ClosingTab key={id} tab={tab} rect={rect} />
+        ))}
       </div>
 
       {onCreateTab && tabs.length > 0 ? (
@@ -310,7 +351,7 @@ export function TabsBar({
         data-header-slot="tab-list"
         className="basalt-no-drag-region flex shrink-0 items-center self-stretch"
       >
-        <OverflowMenu
+        <TabOverflowMenu
           tabs={tabs}
           visibleTabCount={visibleTabCount}
           onSelectTab={onSelectTab}

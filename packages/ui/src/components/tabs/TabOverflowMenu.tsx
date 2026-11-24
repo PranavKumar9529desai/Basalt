@@ -9,34 +9,34 @@ import {
 } from "@workspace/ui/components/ui/popover";
 import { FileIcon } from "@workspace/ui/components/file-tree";
 import { cn } from "@workspace/ui/lib/utils";
-import type { TabItemData } from "./types";
+import type { TabData } from "./types";
 
-export interface OverflowMenuAction {
+export interface TabOverflowMenuAction {
   id: string;
   label: string;
   icon?: ReactNode;
   onSelect: () => void;
 }
 
-export interface OverflowMenuProps {
-  tabs: TabItemData[];
+export interface TabOverflowMenuProps {
+  tabs: TabData[];
   /** How many tabs are visible in the strip; the rest live in this menu. */
   visibleTabCount: number;
   onSelectTab?: (tabId: string) => void;
   isStacked?: boolean;
   onToggleStacked?: () => void;
   /** Pane-scoped actions (split, …) shown above the tab list. */
-  actions?: OverflowMenuAction[];
+  actions?: TabOverflowMenuAction[];
 }
 
-export function OverflowMenu({
+export function TabOverflowMenu({
   tabs,
   visibleTabCount,
   onSelectTab,
   isStacked,
   onToggleStacked,
   actions,
-}: OverflowMenuProps) {
+}: TabOverflowMenuProps) {
   const [open, setOpen] = useState(false);
   const hasActions = Boolean(actions?.length) || Boolean(onToggleStacked);
 

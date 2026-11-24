@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TabItemData } from "./types";
+import type { TabData } from "./types";
 
 /**
  * useTabOverflow — owns the strip's container/tab refs and computes which tabs
@@ -10,7 +10,7 @@ import type { TabItemData } from "./types";
 const MIN_TAB_WIDTH = 70;
 
 export function useTabOverflow(
-  tabs: TabItemData[],
+  tabs: TabData[],
   reserveWidthRef?: React.RefObject<HTMLElement | null>,
 ) {
   const containerRef = useRef<HTMLDivElement>(null);

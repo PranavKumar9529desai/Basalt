@@ -30,6 +30,7 @@ import {
 import { contextMenuOpen } from "./tools/ui";
 import { recoveryState } from "./tools/recovery";
 import { workspaceChrome } from "./tools/workspaceChrome";
+import { tabReflowProbe } from "./tools/tabReflow";
 import { install as installProbe } from "./tools/probe";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
 import { commandService } from "@workspace/commands";
@@ -79,6 +80,13 @@ const CANVAS_FILE_SAMPLE = 10;
 const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   app_state: () => appState(),
   workspace_chrome: () => workspaceChrome(),
+  tab_reflow_probe: (args) =>
+    tabReflowProbe({
+      action: args.action === "open" || args.action === "reorder" ? args.action : "close",
+      path: typeof args.path === "string" ? args.path : undefined,
+      tabId: typeof args.tabId === "string" ? args.tabId : undefined,
+      ms: typeof args.ms === "number" ? args.ms : undefined,
+    }),
   list_tabs: (args) => listTabs({ limit: numberArg(args, "limit") }),
   tab_close: (args) => {
     if (!stringArg(args, "path")) throw new Error("tab_close requires a `path`");

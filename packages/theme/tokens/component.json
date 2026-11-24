@@ -154,7 +154,9 @@
   },
   "motion": {
     "fast": "140ms",
+    "reflow": "140ms",
     "swing": "cubic-bezier(0, 0.55, 0.45, 1)",
+    "easeOut": "cubic-bezier(0.2, 0, 0, 1)",
     "easeSmooth": "cubic-bezier(0.45, 0.05, 0.55, 0.95)"
   },
   "focus": {

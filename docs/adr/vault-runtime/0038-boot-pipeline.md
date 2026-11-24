@@ -20,7 +20,7 @@ The entry graph stays editor-free via `@workspace/editor/pure`; `boot` and tree 
 - Editor chunk prefetch fires on `boot_resolved` only when a markdown tab will be opened.
 - Workspace state is owned by `WorkspaceDb`, not `AppState` (ADR-056).
 - Opening a note reads from disk; it never awaits `AppState.vault`. Keystrokes dispatch no React state, no Zustand notifications, no IPC.
-- No skeleton placeholders or pulsing gray cards for the workspace window, ribbon, tab bar, leaf header or editor pane. The only exception is the `FileTree` in the left dock during a cold 25k-note walk; warm boots render real tree nodes on frame 1.
+- No skeleton placeholders or pulsing gray cards for the workspace window, ribbon, tab strip, leaf header or editor pane. The only exception is the `FileTree` in the left dock during a cold 25k-note walk; warm boots render real tree nodes on frame 1.
 
 **Rejected — do not reintroduce:**
 - `madvise` / `posix_fadvise` on `VaultDb`: `redb` uses `pread(2)` / `ReadFile` with its own userspace LRU, not mmap; `posix_fadvise` does not exist on macOS or Windows.

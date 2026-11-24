@@ -9,7 +9,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
-import { TabsBar } from "@workspace/ui/components/tabs";
+import { TabStrip } from "@workspace/ui/components/tabs";
 import { useTabsStore } from "../features/tabs";
 import { CaptionInset, RightDockControl } from "./DockControl";
 import { PaneTopBar } from "./PaneTopBar";
@@ -124,7 +124,7 @@ describe("workspace edge chrome ownership", () => {
   it("orders + before the chevron, the toggle, then the caption inset", () => {
     setDock(true);
     render(
-      <TabsBar
+      <TabStrip
         tabs={[
           {
             id: "tab-1",
@@ -156,7 +156,7 @@ describe("workspace edge chrome ownership", () => {
   });
 
   it("hides the new-tab button while the pane has no tabs", () => {
-    const { queryByRole } = render(<TabsBar tabs={[]} onCreateTab={noop} />);
+    const { queryByRole } = render(<TabStrip tabs={[]} onCreateTab={noop} />);
     expect(queryByRole("button", { name: "New tab" })).toBeNull();
   });
 });
