@@ -88,10 +88,9 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
         containerSize: containerSize(),
         policy: PANE_RESIZE_POLICY,
       });
-      // Displayed fractions carry the documented constraint (sum one, minimum
-      // honored); requested fractions are for surfaces a narrow frame clamps,
-      // which does not apply to a pane split.
-      pending = result.display;
+      // The frame shows the clamped share, but the saved split keeps the size
+      // the user asked for so a narrow window cannot overwrite it.
+      pending = result.requested;
       applyFractions(result.display);
     },
     onEnd: () => {

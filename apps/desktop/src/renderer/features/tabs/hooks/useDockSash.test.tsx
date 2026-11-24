@@ -144,12 +144,15 @@ describe("useDockSash", () => {
     expect(onWidthChange).toHaveBeenCalledWith(200);
   });
 
-  it("holds the frame share when a narrow frame leaves no room beside the dock", () => {
+  it("commits the requested width while a narrow frame holds the clamped share", () => {
     Object.defineProperty(document.documentElement, "clientWidth", {
       configurable: true,
       value: 240,
     });
-    const { container } = render(<Harness side="left" width={200} />);
+    const onWidthChange = vi.fn();
+    const { container } = render(
+      <Harness side="left" width={200} onWidthChange={onWidthChange} />,
+    );
     const panel = container.querySelector<HTMLElement>("[data-dock-panel]")!;
     const sash = container.querySelector<HTMLElement>("[data-dock-sash]")!;
 
@@ -158,6 +161,9 @@ describe("useDockSash", () => {
     flush();
     expect(panel.style.width).toBe("200px");
     fireEvent(window, pointer("pointerup", { clientX: 100 }));
+    // The dock asks for 300px even though this frame can only show 200px.
+    expect(onWidthChange).toHaveBeenCalledTimes(1);
+    expect(onWidthChange).toHaveBeenCalledWith(300);
   });
 
   it("commits a collapse when the drag ends below the threshold", () => {
