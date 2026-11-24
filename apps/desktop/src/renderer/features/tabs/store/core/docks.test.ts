@@ -377,7 +377,7 @@ describe("docks slice", () => {
       expect(groups[0].size).toBe(1);
     });
 
-    it("normalizes committed group sizes with the shared layout helper and bumps persistence", () => {
+    it("persists requested group sizes after ratio normalization and bumps persistence", () => {
       store.getState().dockBuildDefaults("right");
       store.getState().dockSplitGroup("right", "dock-right:tags", "after");
       const version = store.getState().dockPersistVersion;
@@ -387,7 +387,7 @@ describe("docks slice", () => {
       store.getState().dockResizeGroups("right", [0.05, 0.95]);
 
       const dock = rightDock(store)!;
-      expect(dock.groups.map((group) => group.size)).toEqual([0.1, 0.9]);
+      expect(dock.groups.map((group) => group.size)).toEqual([0.05, 0.95]);
       expect(dock.width).toBe(width);
       expect(store.getState().root).toBe(root);
       expect(store.getState().dockPersistVersion).toBe(version + 1);

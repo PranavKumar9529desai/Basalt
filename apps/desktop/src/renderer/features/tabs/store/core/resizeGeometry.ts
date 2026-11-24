@@ -1,5 +1,13 @@
 import { MIN_PANE_FRACTION, normalizeSplitSizes } from "../../lib/layoutTree";
 
+/** Smallest fraction the store accepts, so an overdragged request still lands. */
+const POSITIVE_EPSILON = Number.EPSILON;
+
+const persistable = (fractions: number[]): number[] =>
+  fractions.map((fraction) =>
+    Number.isFinite(fraction) && fraction > 0 ? fraction : POSITIVE_EPSILON,
+  );
+
 /** The unit a resize policy's sizes and bounds are expressed in. */
 export type ResizeMode = "relative" | "pixel";
 
@@ -94,7 +102,7 @@ export function resizeFractions({
       display: requested.map((fraction, index) =>
         index === collapseIndex ? 0 : fraction / survivorTotal,
       ),
-      requested,
+      requested: persistable(requested),
     };
   }
 
@@ -119,5 +127,8 @@ export function resizeFractions({
   bounded[sashIndex] += boundedDelta;
   bounded[sashIndex + 1] -= boundedDelta;
 
-  return { display: normalizeSplitSizes(bounded), requested };
+  return {
+    display: normalizeSplitSizes(bounded),
+    requested: persistable(requested),
+  };
 }

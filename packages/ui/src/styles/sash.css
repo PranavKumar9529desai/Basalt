@@ -96,3 +96,11 @@
   --sash-line-color: var(--sat-sash-active);
   --sash-line-size: var(--sat-sash-grab-width);
 }
+
+/* Dark themes solve accent.primary and accent.strong lighter than the base
+   accent, which inverts the pressed contrast. Both states take the full-chroma
+   base accent there; light themes keep the lighter hover and darker active. */
+[data-theme-mode="dark"] .sat-sash {
+  --sat-sash-hover: var(--sat-accent-fill);
+  --sat-sash-active: var(--sat-accent-fill);
+}

@@ -1,5 +1,6 @@
 import { type ReactNode, Fragment, useCallback, useRef } from "react";
 import type { SashOrientation } from "@workspace/ui/lib/sashInteraction";
+import { normalizeSplitSizes } from "../lib/layoutTree";
 import { PaneSash } from "./PaneSash";
 
 export interface SplitPaneProps {
@@ -43,7 +44,12 @@ export function SplitPane({
     },
     [sizes, count],
   );
+  // Stored fractions keep the requested size; the painted shares go through
+  // the same normalizer as the rest of the layout tree so a sub-minimum
+  // request cannot snap a child into a sliver.
   const current = Array.from({ length: count }, (_, i) => sizeAt(i));
+  const display = normalizeSplitSizes(current);
+  const displayTotal = display.reduce((sum, share) => sum + share, 0);
 
   // "horizontal" splits put children side by side, i.e. a vertical divider.
   const isVertical = orientation === "horizontal";
@@ -58,8 +64,7 @@ export function SplitPane({
       style={{ flexDirection: isVertical ? "row" : "column" }}
     >
       {items.map((child, i) => {
-        const raw = sizeAt(i);
-        const share = (raw / current.reduce((s, n) => s + n, 0)) * 100;
+        const share = (display[i] / displayTotal) * 100;
         return (
           <Fragment key={`split-${i}`}>
             <div
