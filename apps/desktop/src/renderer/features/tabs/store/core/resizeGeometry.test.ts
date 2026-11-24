@@ -152,6 +152,23 @@ describe("store-core: resize policy geometry", () => {
     expectFractions(drag(600).display, [0.8, 0.2]);
   });
 
+  it("resizes only the adjacent pair of a three-group dock stack", () => {
+    const result = resizeFractions({
+      fractions: [1 / 3, 1 / 3, 1 / 3],
+      sashIndex: 1,
+      delta: 80,
+      containerSize: 800,
+      policy: relativePane,
+    });
+
+    expectFractions(result.display, [1 / 3, 0.4333333333, 0.2333333333]);
+    expectFractions(result.requested, result.display);
+    expect(result.display.reduce((sum, value) => sum + value, 0)).toBeCloseTo(
+      1,
+      10,
+    );
+  });
+
   it("returns the healed current fractions on unusable input", () => {
     const fractions = [Number.NaN, 1];
 
