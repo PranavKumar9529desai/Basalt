@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DockPanel } from "@workspace/ui/components/dock";
-import { useDockSash } from "./useDockSash";
+import { dockDeltaSign, useDockSash } from "./useDockSash";
 
 const FRAME = 1000;
 
@@ -240,5 +240,34 @@ describe("useDockSash", () => {
     fireEvent(sash, new MouseEvent("dblclick", { bubbles: true }));
     expect(onWidthChange).toHaveBeenCalledWith(300);
     expect(onCollapse).toHaveBeenCalledWith(false);
+  });
+
+  it("resizes the right dock toward the mirrored edge in RTL", () => {
+    document.documentElement.dir = "rtl";
+    try {
+      const onWidthChange = vi.fn();
+      const { container } = render(
+        <Harness side="right" width={300} onWidthChange={onWidthChange} />,
+      );
+      const sash = container.querySelector<HTMLElement>("[data-dock-sash]")!;
+
+      fireEvent(sash, pointer("pointerdown", { clientX: 0 }));
+      fireEvent(window, pointer("pointermove", { clientX: 100 }));
+      flush();
+      fireEvent(window, pointer("pointerup", { clientX: 100 }));
+
+      expect(onWidthChange).toHaveBeenCalledWith(400);
+    } finally {
+      document.documentElement.removeAttribute("dir");
+    }
+  });
+});
+
+describe("dockDeltaSign", () => {
+  it("keeps LTR deltas physical and mirrors them in RTL", () => {
+    expect(dockDeltaSign("left", "ltr")).toBe(1);
+    expect(dockDeltaSign("right", "ltr")).toBe(-1);
+    expect(dockDeltaSign("left", "rtl")).toBe(-1);
+    expect(dockDeltaSign("right", "rtl")).toBe(1);
   });
 });

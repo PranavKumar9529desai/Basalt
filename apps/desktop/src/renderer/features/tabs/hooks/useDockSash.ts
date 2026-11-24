@@ -13,6 +13,17 @@ import {
   type ResizePolicy,
 } from "../store/core/resizeGeometry";
 
+/**
+ * Pointer direction to dock-width delta. Side is a layout role, so RTL flips
+ * which physical edge each dock grows toward.
+ */
+export function dockDeltaSign(
+  side: "left" | "right",
+  direction: string,
+): number {
+  return (side === "right") !== (direction === "rtl") ? -1 : 1;
+}
+
 export interface UseDockSashOptions {
   side: "left" | "right";
   panelRef: RefObject<HTMLDivElement | null>;
@@ -55,6 +66,7 @@ export function useDockSash({
       collapsible: true,
     };
     let delta = 0;
+    let directionSign = 1;
     let result: ResizeFractionsResult | null = null;
     let previousCursor = "";
 
@@ -65,7 +77,7 @@ export function useDockSash({
     const committedWidth = () =>
       clampDockWidth(latest.current.width, currentFrameWidth(), minWidth);
     const apply = (movement: number) => {
-      delta += side === "right" ? -movement : movement;
+      delta += movement * directionSign;
       result = resizeFractions({
         fractions: base,
         sashIndex: 0,
@@ -84,6 +96,10 @@ export function useDockSash({
       orientation: "vertical",
       label: `Resize ${side} dock`,
       onStart: () => {
+        const direction =
+          document.documentElement.dir ||
+          getComputedStyle(document.documentElement).direction;
+        directionSign = dockDeltaSign(side, direction);
         frameWidth = currentFrameWidth();
         const startWidth = clampDockWidth(
           latest.current.width,
