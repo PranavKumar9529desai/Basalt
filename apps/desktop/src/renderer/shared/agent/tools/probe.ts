@@ -43,6 +43,8 @@ export interface ProbeStep {
   rowKeys: string[];
   /** Number of rows currently in the scroll container. */
   rowCount: number | null;
+  /** Present while a pointer drag holds the one shared drag shield. */
+  dragShield: boolean;
   /** Commits already visible one frame after the mutation (the sync re-render). */
   syncCommits: number | null;
   /** Row tops one frame after the mutation; async work shows up later. */
@@ -200,6 +202,7 @@ function toStep(
     syncListClientWidth: first.listClientWidth,
     syncInputId: first.inputId,
     syncMs: Math.round((firstFrameMs - startedMs) * 10) / 10,
+    dragShield: document.querySelector("[data-drag-shield]") !== null,
   };
 }
 
@@ -320,33 +323,29 @@ export async function action(spec: string, budgetMs: number): Promise<{ steps: n
     const rect = anchor.getBoundingClientRect();
     const startX = rect.left + rect.width / 2;
     const startY = rect.top + rect.height / 2;
-    anchor.dispatchEvent(
-      new MouseEvent("mousedown", {
-        bubbles: true,
-        cancelable: true,
-        clientX: startX,
-        clientY: startY,
-        buttons: 1,
-      }),
-    );
-    for (let i = 0; i < moveCount; i += 1) {
-      await frameStep("drag", () => {
-        window.dispatchEvent(
-          new MouseEvent("mousemove", {
-            bubbles: true,
-            clientX: startX + delta * (i + 1),
-            clientY: startY,
-          }),
+    // The sash owns the pointer lifecycle; a synthetic MouseEvent cannot drive
+    // it. Capture is stubbed because a dispatched event has no active pointer.
+    const pointer: PointerEventInit = {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse",
+      isPrimary: true, button: 0, buttons: 1, clientX: startX, clientY: startY,
+    };
+    const setCapture = anchor.setPointerCapture;
+    anchor.setPointerCapture = () => {};
+    try {
+      anchor.dispatchEvent(new PointerEvent("pointerdown", pointer));
+      for (let i = 0; i < moveCount; i += 1) {
+        await frameStep("drag", () =>
+          window.dispatchEvent(new PointerEvent("pointermove", {
+            ...pointer, clientX: startX + delta * (i + 1),
+          })),
         );
-      });
+      }
+      window.dispatchEvent(new PointerEvent("pointerup", {
+        ...pointer, clientX: startX + delta * moveCount,
+      }));
+    } finally {
+      anchor.setPointerCapture = setCapture;
     }
-    window.dispatchEvent(
-      new MouseEvent("mouseup", {
-        bubbles: true,
-        clientX: startX + delta * moveCount,
-        clientY: startY,
-      }),
-    );
     return { steps: steps.length };
   }
 

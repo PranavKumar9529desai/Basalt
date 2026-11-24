@@ -28,6 +28,8 @@ interface ProbeStep {
   rowTops: number[];
   rowKeys: string[];
   rowCount: number | null;
+  /** Shared drag shield was up when this step was sampled. */
+  dragShield: boolean;
   syncCommits: number | null;
   syncRowTops: number[];
   syncListClientWidth: number | null;
