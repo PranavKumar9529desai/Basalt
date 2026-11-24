@@ -74,7 +74,7 @@ function fixture(
     commit,
     frameScheduler: frames.scheduler,
   });
-  return { handle, commit, frames, dispose };
+  return { handle, container, commit, frames, dispose };
 }
 
 function expectFractions(actual: number[], expected: number[]): void {
@@ -141,6 +141,56 @@ describe("pane sash adapter", () => {
 
     expect(f.commit).toHaveBeenCalledTimes(1);
     expectFractions(f.commit.mock.calls[0][0], [0.6, 0.4]);
+    f.dispose();
+  });
+
+  it("restores a sub-minimum split to its display share on Escape without a write", () => {
+    const f = fixture([0.02, 0.98]);
+    const children = f.container.querySelectorAll<HTMLElement>(
+      "[data-split-child]",
+    );
+    const shares = () =>
+      Array.from(children, (child) =>
+        Number.parseFloat(child.style.flex.split(" ")[0] ?? ""),
+      );
+
+    f.handle.dispatchEvent(pointer("pointerdown", { clientX: 100 }));
+    window.dispatchEvent(pointer("pointermove", { clientX: 300 }));
+    f.frames.flush();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    window.dispatchEvent(pointer("pointerup", { clientX: 300 }));
+
+    expect(f.commit).not.toHaveBeenCalled();
+    expect(shares()[0]).toBeCloseTo(10, 5);
+    expect(shares()[1]).toBeCloseTo(90, 5);
+    f.dispose();
+  });
+
+  it("marks the handle active on start and clears it on end, cancel and reset", () => {
+    const f = fixture();
+    const active = () => f.handle.getAttribute("data-sash-active");
+
+    expect(active()).toBeNull();
+
+    f.handle.dispatchEvent(pointer("pointerdown", { clientX: 100 }));
+    expect(active()).toBe("true");
+    window.dispatchEvent(pointer("pointerup", { clientX: 110 }));
+    expect(active()).toBeNull();
+
+    f.handle.dispatchEvent(pointer("pointerdown", { clientX: 100 }));
+    expect(active()).toBe("true");
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    expect(active()).toBeNull();
+    window.dispatchEvent(pointer("pointerup", { clientX: 100 }));
+
+    f.handle.dispatchEvent(pointer("pointerdown", { clientX: 100 }));
+    expect(active()).toBe("true");
+    f.handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(active()).toBeNull();
     f.dispose();
   });
 

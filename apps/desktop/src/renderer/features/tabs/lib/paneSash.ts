@@ -3,7 +3,7 @@ import {
   type SashFrameScheduler,
   type SashOrientation,
 } from "@workspace/ui/lib/sashInteraction";
-import { MIN_PANE_FRACTION } from "./layoutTree";
+import { MIN_PANE_FRACTION, normalizeSplitSizes } from "./layoutTree";
 import {
   resizeFractions,
   type ResizePolicy,
@@ -51,18 +51,26 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
   let travelled = 0;
 
   const applyFractions = (fractions: number[]) => {
-    const total = fractions.reduce((sum, value) => sum + value, 0);
+    // Painted shares go through the same normalizer as SplitPane, so a saved
+    // sub-minimum request shows at its display size rather than as a sliver.
+    const display = normalizeSplitSizes(fractions);
+    const total = display.reduce((sum, value) => sum + value, 0);
     if (!(total > 0)) return;
     const children = Array.from(container.children).filter(
       (child): child is HTMLElement =>
         child instanceof HTMLElement && child.hasAttribute("data-split-child"),
     );
     children.forEach((child, index) => {
-      const share = fractions[index];
+      const share = display[index];
       if (typeof share === "number" && Number.isFinite(share)) {
         child.style.flex = `${(share / total) * 100} 1 0%`;
       }
     });
+  };
+
+  const setActive = (active: boolean) => {
+    if (active) handle.setAttribute("data-sash-active", "true");
+    else handle.removeAttribute("data-sash-active");
   };
 
   const containerSize = () => {
@@ -75,6 +83,7 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
     label,
     frameScheduler,
     onStart: () => {
+      setActive(true);
       startFractions = [...getFractions()];
       pending = null;
       travelled = 0;
@@ -94,16 +103,19 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
       applyFractions(result.display);
     },
     onEnd: () => {
+      setActive(false);
       if (pending) commit(pending);
       pending = null;
       startFractions = null;
     },
     onCancel: () => {
+      setActive(false);
       applyFractions(startFractions ?? getFractions());
       pending = null;
       startFractions = null;
     },
     onReset: () => {
+      setActive(false);
       const fractions = [...getFractions()];
       const pair = fractions[sashIndex] + fractions[sashIndex + 1];
       if (!Number.isFinite(pair) || pair <= 0) return;
@@ -114,5 +126,8 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
     },
   });
 
-  return () => sash.dispose();
+  return () => {
+    sash.dispose();
+    setActive(false);
+  };
 }

@@ -171,6 +171,13 @@ export function createSashInteraction(
   };
 
   const cancel = (reason: SashCancelReason = "escape") => {
+    if (touchPending) {
+      // A pending touch press has no active interaction to report as
+      // cancelled; dropping its timer and listeners keeps the deferred start
+      // from acquiring a shield after the pointer is already gone.
+      teardown();
+      return;
+    }
     if (!active) return;
     teardown();
     options.onCancel?.({ reason });
