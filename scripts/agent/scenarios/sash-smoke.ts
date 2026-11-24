@@ -3,6 +3,9 @@ import { session } from "../session";
 
 const started = Date.now();
 const api = await session();
+// frame_probe waits on real animation frames; a backgrounded window throttles
+// them and the evaluation times out.
+await api.cdp.send("Page.bringToFront");
 
 // The probe's sash anchor only exists once a split is present.
 await api.call("frame_probe", {
