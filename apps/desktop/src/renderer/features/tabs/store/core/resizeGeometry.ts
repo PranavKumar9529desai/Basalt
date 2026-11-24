@@ -52,7 +52,10 @@ export function resizeFractions({
     containerSize > 0 &&
     fractions.every((fraction) => Number.isFinite(fraction) && fraction > 0);
   if (!usable) {
-    return { display: normalizeSplitSizes(fractions), requested: [...fractions] };
+    return {
+      display: normalizeSplitSizes(fractions),
+      requested: [...fractions],
+    };
   }
 
   const toFraction = (size: number): number =>
@@ -63,17 +66,23 @@ export function resizeFractions({
   requested[sashIndex] += deltaFraction;
   requested[sashIndex + 1] -= deltaFraction;
 
+  // A non-collapsible surface keeps its minimum fraction even when an
+  // overdrag makes the requested fraction negative; only a real threshold
+  // can put a surface into the collapsed branch.
+  const collapseThreshold = policy.collapsible
+    ? policy.collapseThreshold
+    : undefined;
   const collapseFraction =
-    policy.collapsible && policy.collapseThreshold !== undefined
-      ? toFraction(policy.collapseThreshold)
-      : 0;
-  const firstBelow = requested[sashIndex] < collapseFraction;
-  const secondBelow = requested[sashIndex + 1] < collapseFraction;
+    collapseThreshold !== undefined ? toFraction(collapseThreshold) : 0;
+  const firstBelow =
+    collapseThreshold !== undefined && requested[sashIndex] < collapseFraction;
+  const secondBelow =
+    collapseThreshold !== undefined &&
+    requested[sashIndex + 1] < collapseFraction;
   if (firstBelow || secondBelow) {
     const collapseIndex =
       firstBelow &&
-      (!secondBelow ||
-        requested[sashIndex] <= requested[sashIndex + 1])
+      (!secondBelow || requested[sashIndex] <= requested[sashIndex + 1])
         ? sashIndex
         : sashIndex + 1;
     const survivorTotal = requested.reduce(

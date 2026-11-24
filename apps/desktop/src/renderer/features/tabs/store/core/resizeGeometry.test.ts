@@ -1,9 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import {
-  MIN_PANE_FRACTION,
-  normalizeSplitSizes,
-} from "../../lib/layoutTree";
+import { MIN_PANE_FRACTION, normalizeSplitSizes } from "../../lib/layoutTree";
 import { resizeFractions, type ResizePolicy } from "./resizeGeometry";
 
 function expectFractions(actual: number[], expected: number[]): void {
@@ -39,6 +36,34 @@ describe("store-core: resize policy geometry", () => {
 
     expectFractions(result.display, [0.25, 0.35, 0.4]);
     expectFractions(result.requested, [0.25, 0.35, 0.4]);
+  });
+
+  it("applies a relative pane drag to one fraction pair and honors the minimum", () => {
+    const dragged = resizeFractions({
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: 100,
+      containerSize: 1000,
+      policy: relativePane,
+    });
+    expectFractions(dragged.display, [0.6, 0.4]);
+    expectFractions(dragged.requested, [0.6, 0.4]);
+    expect(dragged.display.reduce((sum, value) => sum + value, 0)).toBeCloseTo(
+      1,
+      10,
+    );
+
+    const overdragged = resizeFractions({
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: -600,
+      containerSize: 1000,
+      policy: relativePane,
+    });
+    expectFractions(overdragged.display, [
+      MIN_PANE_FRACTION,
+      1 - MIN_PANE_FRACTION,
+    ]);
   });
 
   it("keeps the requested fraction when a narrow frame clamps the displayed fraction", () => {
