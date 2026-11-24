@@ -19,7 +19,7 @@ export function ClosingTab({ tab, rect }: ClosingTabProps) {
     const animation = element.animate(
       [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
       {
-        duration: Math.round(reflowDuration() * 0.7),
+        duration: reflowDuration(),
         easing: "linear",
         fill: "forwards",
       },
@@ -40,7 +40,7 @@ export function ClosingTab({ tab, rect }: ClosingTabProps) {
         height: rect.height,
       }}
     >
-      <Tab tab={tab} presentational />
+      <Tab tab={tab} presentational className="h-full w-full" />
     </div>
   );
 }

@@ -31,7 +31,7 @@ export interface ClosingTabData {
 }
 
 export interface TabReflowResult {
-  registerTab: (id: string, el: HTMLDivElement | null, tab: TabData) => void;
+  registerTab: (id: string, el: HTMLDivElement | null, tab?: TabData) => void;
   closingTabs: ClosingTabData[];
   onStripPointerEnter: () => void;
   onStripPointerLeave: () => void;
@@ -68,35 +68,6 @@ function measure(
   return { rects, edgeX: stripRect.width };
 }
 
-function settleFrozenElement(
-  element: HTMLElement,
-  fromWidth: number,
-  duration: number,
-  easing: string,
-): void {
-  element.style.flex = "";
-  element.style.width = "";
-  const toWidth = element.getBoundingClientRect().width;
-  element.style.flex = "0 0 auto";
-  element.style.width = `${fromWidth}px`;
-  if (typeof element.animate !== "function") {
-    element.style.flex = "";
-    element.style.width = "";
-    return;
-  }
-  const animation = element.animate(
-    [{ width: `${fromWidth}px` }, { width: `${toWidth}px` }],
-    { duration, easing, fill: "forwards" },
-  );
-  void animation.finished
-    .catch(() => {})
-    .then(() => {
-      element.style.flex = "";
-      element.style.width = "";
-      animation.cancel();
-    });
-}
-
 /**
  * One measured-FLIP pipeline for the three structural changes of a tab strip.
  * Callers pass refs and ids only; the store and feature layers learn nothing.
@@ -123,16 +94,17 @@ export function useTabReflow({
   const exitTimer = useRef<number | null>(null);
   const pointerInside = useRef(false);
   const closingUntil = useRef(0);
+  const vacatedSlots = useRef<readonly TabRect[]>([]);
   const repeatClose = useRef(onRepeatClose);
   repeatClose.current = onRepeatClose;
 
   const [closingTabs, setClosingTabs] = useState<ClosingTabData[]>([]);
 
   const registerTab = useCallback(
-    (id: string, el: HTMLDivElement | null, tab: TabData) => {
+    (id: string, el: HTMLDivElement | null, tab?: TabData) => {
       if (el) {
         elements.current.set(id, el);
-        tabData.current.set(id, tab);
+        if (tab) tabData.current.set(id, tab);
       } else {
         elements.current.delete(id);
       }
@@ -229,12 +201,14 @@ export function useTabReflow({
       if (plan.exits.length === 0) {
         if (!followUp) {
           if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
+          vacatedSlots.current = [];
           setClosingTabs([]);
         }
         return;
       }
 
       closingUntil.current = Date.now() + duration;
+      vacatedSlots.current = plan.exits.map((exit) => exit.rect);
       const closing = plan.exits.flatMap((exit) => {
         const tab = tabData.current.get(exit.id);
         return tab ? [{ id: exit.id, tab, rect: exit.rect }] : [];
@@ -275,8 +249,15 @@ export function useTabReflow({
 
     const ids = tabIdsRef.current;
     const visIds = visibleIdsRef.current ?? ids;
-    const { rects, edgeX } = measure(strip, elements.current, ids);
     const sequenceChanged = !sameIds(previousIds.current, ids);
+
+    let sourceRects = previousRects.current;
+    if (sequenceChanged && animations.current.length > 0) {
+      sourceRects = measure(strip, elements.current, ids).rects;
+      for (const animation of animations.current) animation.cancel();
+      animations.current = [];
+    }
+    const { rects, edgeX } = measure(strip, elements.current, ids);
     const activeChanged = previousActive.current !== activeTabId;
     const visibilityChanged = !sameIds(previousVisible.current, visIds);
 
@@ -285,7 +266,7 @@ export function useTabReflow({
     const followUp =
       visibilityChanged && pendingReveal.current && !sequenceChanged;
     if (sequenceChanged || followUp) {
-      const plan = computeReflow(previousRects.current, rects, {
+      const plan = computeReflow(sourceRects, rects, {
         currentIds: ids,
         edgeX,
         reducedMotion,
@@ -311,14 +292,44 @@ export function useTabReflow({
   }, [sequenceKey, visibleKey, activeTabId, reducedMotion, stripRef, playPlan]);
 
   const settleWidths = useCallback(() => {
-    const frozen = frozenWidths.current;
-    if (frozen.size === 0) return;
+    const frozen = [...frozenWidths.current.entries()];
+    if (frozen.length === 0) return;
+    for (const [element] of frozen) {
+      element.style.flex = "";
+      element.style.width = "";
+    }
+    const targets = frozen.map(([element, fromWidth]) => ({
+      element,
+      fromWidth,
+      toWidth: element.getBoundingClientRect().width,
+    }));
+    frozenWidths.current.clear();
+
     const duration = reflowDuration();
     const easing = reflowEasing();
-    for (const [element, fromWidth] of frozen) {
-      settleFrozenElement(element, fromWidth, duration, easing);
+    for (const { element, fromWidth, toWidth } of targets) {
+      element.style.flex = "0 0 auto";
+      element.style.width = `${fromWidth}px`;
+      if (typeof element.animate !== "function") {
+        element.style.flex = "";
+        element.style.width = "";
+        continue;
+      }
+      const animation = element.animate(
+        [{ width: `${fromWidth}px` }, { width: `${toWidth}px` }],
+        { duration, easing, fill: "forwards" },
+      );
+      animations.current.push(animation);
+      void animation.finished
+        .catch(() => {})
+        .then(() => {
+          const index = animations.current.indexOf(animation);
+          if (index >= 0) animations.current.splice(index, 1);
+          element.style.flex = "";
+          element.style.width = "";
+          animation.cancel();
+        });
     }
-    frozen.clear();
   }, []);
 
   const onStripPointerEnter = useCallback(() => {
@@ -332,7 +343,13 @@ export function useTabReflow({
   }, [settleWidths]);
 
   const onStripClickCapture = useCallback((event: ReactMouseEvent) => {
-    if (!pointerInside.current || Date.now() >= closingUntil.current) return;
+    const strip = stripRef.current;
+    if (!strip || !pointerInside.current || Date.now() >= closingUntil.current) return;
+    const localX = event.clientX - strip.getBoundingClientRect().left;
+    const inVacatedSlot = vacatedSlots.current.some(
+      (rect) => localX >= rect.x && localX <= rect.x + rect.width,
+    );
+    if (!inVacatedSlot) return;
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
     if (target.closest('[aria-label="Close tab"]')) return;
@@ -342,7 +359,7 @@ export function useTabReflow({
     event.stopPropagation();
     repeatClose.current?.(id);
     closingUntil.current = 0;
-  }, []);
+  }, [stripRef]);
 
   useLayoutEffect(
     () => () => {

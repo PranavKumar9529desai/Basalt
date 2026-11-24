@@ -157,7 +157,7 @@ export function TabStrip({
   const setTabRef = useCallback(
     (id: string, el: HTMLDivElement | null) => {
       const tab = tabsRef.current.find((entry) => entry.id === id);
-      if (tab) registerTab(id, el, tab);
+      registerTab(id, el, tab);
       overflowSetTabRef(id, el);
     },
     [registerTab, overflowSetTabRef],

@@ -406,9 +406,42 @@ describe("TabStrip reflow", () => {
 
     setLayout(["a", "c"]);
     rerender(<TabStrip tabs={tabData(["a", "c"])} onCloseTab={onCloseTab} />);
-    fireEvent.click(document.querySelector('[data-tab-id="c"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-tab-id="c"]') as HTMLElement, {
+      clientX: 150,
+    });
 
     expect(onCloseTab).toHaveBeenCalledWith("c");
+  });
+
+  it("selects tabs outside the vacated slot instead of closing them", () => {
+    setLayout(["a", "b", "c"]);
+    const onCloseTab = vi.fn();
+    const onSelectTab = vi.fn();
+    const { rerender, container } = render(
+      <TabStrip
+        tabs={tabData(["a", "b", "c"])}
+        onCloseTab={onCloseTab}
+        onSelectTab={onSelectTab}
+      />,
+    );
+    const strip = container.querySelector('[data-header-slot="strip"]') as HTMLElement;
+    fireEvent.pointerOver(strip, { relatedTarget: null });
+    onCloseTab.mockClear();
+
+    setLayout(["a", "c"]);
+    rerender(
+      <TabStrip
+        tabs={tabData(["a", "c"])}
+        onCloseTab={onCloseTab}
+        onSelectTab={onSelectTab}
+      />,
+    );
+    fireEvent.click(document.querySelector('[data-tab-id="a"]') as HTMLElement, {
+      clientX: 50,
+    });
+
+    expect(onCloseTab).not.toHaveBeenCalled();
+    expect(onSelectTab).toHaveBeenCalledWith("a");
   });
 
   it("does not forward a click on the close button itself", () => {
@@ -425,6 +458,7 @@ describe("TabStrip reflow", () => {
     rerender(<TabStrip tabs={tabData(["a", "c"])} onCloseTab={onCloseTab} />);
     fireEvent.click(
       document.querySelector('[data-tab-id="c"] [aria-label="Close tab"]') as HTMLElement,
+      { clientX: 150 },
     );
 
     expect(onCloseTab).toHaveBeenCalledWith("c");

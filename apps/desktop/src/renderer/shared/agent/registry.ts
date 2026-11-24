@@ -85,6 +85,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       action: args.action === "open" || args.action === "reorder" ? args.action : "close",
       path: typeof args.path === "string" ? args.path : undefined,
       tabId: typeof args.tabId === "string" ? args.tabId : undefined,
+      paneId: typeof args.paneId === "string" ? args.paneId : undefined,
       ms: typeof args.ms === "number" ? args.ms : undefined,
     }),
   list_tabs: (args) => listTabs({ limit: numberArg(args, "limit") }),

@@ -87,22 +87,26 @@ export const Tab = memo(function Tab({
           {tab.title}
         </span>
         {tab.isPinned ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            draggable={false}
-            aria-label="Unpin tab"
-            className="h-4 w-4 min-w-4 shrink-0 rounded-sm p-0 text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
-            onClick={(event) => {
-              event.stopPropagation();
-              onPinToggle?.(tab.id);
-            }}
-            onPointerDown={(event) => event.stopPropagation()}
-            onMouseDown={(event) => event.stopPropagation()}
-          >
+          presentational ? (
             <Icon name="pin" size={11} stroke={2.5} aria-hidden="true" />
-          </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              draggable={false}
+              aria-label="Unpin tab"
+              className="h-4 w-4 min-w-4 shrink-0 rounded-sm p-0 text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
+              onClick={(event) => {
+                event.stopPropagation();
+                onPinToggle?.(tab.id);
+              }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <Icon name="pin" size={11} stroke={2.5} aria-hidden="true" />
+            </Button>
+          )
         ) : null}
         {tab.isDirty ? (
           <span

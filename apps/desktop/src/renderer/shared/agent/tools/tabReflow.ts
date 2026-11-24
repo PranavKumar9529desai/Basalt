@@ -13,6 +13,7 @@ export interface TabReflowProbeArgs {
   action: "close" | "open" | "reorder";
   path?: string;
   tabId?: string;
+  paneId?: string;
   ms?: number;
 }
 
@@ -35,9 +36,14 @@ function snapshot(strip: HTMLElement): Rects {
 }
 
 export async function tabReflowProbe(args: TabReflowProbeArgs): Promise<unknown> {
-  const strip = document.querySelector<HTMLElement>(
-    '[role="tablist"] [data-header-slot="strip"]',
-  );
+  const strip =
+    (args.paneId
+      ? document
+          .querySelector(`[data-tab-pane-id="${args.paneId}"]`)
+          ?.closest('[role="tablist"]')
+          ?.querySelector<HTMLElement>('[data-header-slot="strip"]')
+      : null) ??
+    document.querySelector<HTMLElement>('[role="tablist"] [data-header-slot="strip"]');
   if (!strip) return { ok: false, error: "no pane tab strip is mounted" };
 
   const reducedMotion =
@@ -93,7 +99,10 @@ export async function tabReflowProbe(args: TabReflowProbeArgs): Promise<unknown>
     actionResult = await noteOpen({ path: args.path, mode: "tab" });
   } else {
     const state = useTabsStore.getState();
-    const leaf = collectLeaves(state.root)[0];
+    const leaves = collectLeaves(state.root);
+    const leaf = args.paneId
+      ? leaves.find((candidate) => candidate.id === args.paneId)
+      : leaves[0];
     const visibleIds = Object.keys(before);
     if (!leaf || visibleIds.length < 2) {
       throw new Error("tab_reflow_probe: reorder needs two visible pane tabs");

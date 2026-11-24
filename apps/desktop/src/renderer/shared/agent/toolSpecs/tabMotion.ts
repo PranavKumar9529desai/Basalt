@@ -11,6 +11,7 @@ export const TAB_MOTION_TOOL_SPECS: readonly AgentToolSpec[] = [
         action: { type: "string", description: "close | open | reorder (default close)." },
         path: { type: "string", description: "Vault-relative path for close and open." },
         tabId: { type: "string", description: "Exact tab id to close, instead of a path." },
+        paneId: { type: "string", description: "Pane to measure in a split workspace (default first)." },
         ms: { type: "number", description: "Sampling budget in ms (default 320)." },
       },
       required: ["action"],
