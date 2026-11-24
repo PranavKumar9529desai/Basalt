@@ -105,17 +105,19 @@ describe("pane sash adapter", () => {
     f.dispose();
   });
 
-  it("commits minimum-honored fractions when the drag overdrags past the minimum", () => {
+  it("commits the requested fractions when the drag crosses the minimum", () => {
     const f = fixture();
 
     f.handle.dispatchEvent(pointer("pointerdown", { clientX: 500 }));
-    window.dispatchEvent(pointer("pointermove", { clientX: -100 }));
+    window.dispatchEvent(pointer("pointermove", { clientX: 50 }));
     f.frames.flush();
-    window.dispatchEvent(pointer("pointerup", { clientX: -100 }));
+    window.dispatchEvent(pointer("pointerup", { clientX: 50 }));
 
     expect(f.commit).toHaveBeenCalledTimes(1);
     const committed = f.commit.mock.calls[0][0];
-    expectFractions(committed, [0.1, 0.9]);
+    // The display is clamped to the 0.10 minimum, but the saved split keeps
+    // the size the user asked for so the clamp cannot overwrite the request.
+    expectFractions(committed, [0.05, 0.95]);
     expect(committed.reduce((sum, value) => sum + value, 0)).toBeCloseTo(1, 10);
     f.dispose();
   });
