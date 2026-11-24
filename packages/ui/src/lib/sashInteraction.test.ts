@@ -327,6 +327,33 @@ describe("createSashInteraction", () => {
     sash.dispose();
   });
 
+  it("drops a touch press cancelled before the long press without a late start or shield", () => {
+    vi.useFakeTimers();
+    const frames = fakeFrames();
+    const events: string[] = [];
+    const { element, sash } = attach({
+      orientation: "vertical",
+      frameScheduler: frames.scheduler,
+      onStart: () => events.push("start"),
+      onChange: () => events.push("change"),
+      onCancel: (event) => events.push(`cancel:${event.reason}`),
+    });
+
+    element.dispatchEvent(
+      pointer("pointerdown", { pointerType: "touch", clientX: 0, clientY: 0 }),
+    );
+    window.dispatchEvent(pointer("pointercancel", { pointerType: "touch" }));
+    vi.advanceTimersByTime(1000);
+    window.dispatchEvent(
+      pointer("pointermove", { pointerType: "touch", clientX: 40 }),
+    );
+    frames.flush();
+
+    expect(events).toEqual([]);
+    expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(0);
+    sash.dispose();
+  });
+
   it("emits reset on a touch double-tap", () => {
     vi.useFakeTimers();
     const events: string[] = [];
