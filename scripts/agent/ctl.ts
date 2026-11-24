@@ -185,8 +185,14 @@ async function witness(): Promise<number> {
       maxWidth,
       keepFrames: flag("keep-frames"),
     });
-    // Ctrl-C ends the recording early but still encodes what was captured.
-    const onInterrupt = () => void recording.stop();
+    // Ctrl-C ends the recording early but still encodes what was captured;
+    // a second Ctrl-C is an escape hatch if the encoder itself hangs.
+    let interrupted = false;
+    const onInterrupt = () => {
+      if (interrupted) process.exit(130);
+      interrupted = true;
+      void recording.stop();
+    };
     process.on("SIGINT", onInterrupt);
     console.log(`[witness] recording ${seconds}s to ${out} (Ctrl-C to finish early)`);
     const result = await recording.done;

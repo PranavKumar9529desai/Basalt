@@ -4,6 +4,7 @@ import {
   concatList,
   ffmpegMissingMessage,
   findFfmpeg,
+  findFfprobe,
   frameDurations,
   frameGaps,
   gapStats,
@@ -24,14 +25,14 @@ describe("frameGaps", () => {
 });
 
 describe("frameDurations", () => {
-  it("gives the first frame a nominal duration and keeps real pacing", () => {
+  it("shows each frame until the next one arrives", () => {
     expect(frameDurations([])).toEqual([]);
     expect(frameDurations([1])).toEqual([1 / 30]);
     const durations = frameDurations([1, 1.1, 1.25]);
     expect(durations).toHaveLength(3);
-    expect(durations[0]).toBeCloseTo(1 / 30);
-    expect(durations[1]).toBeCloseTo(0.1);
-    expect(durations[2]).toBeCloseTo(0.15);
+    expect(durations[0]).toBeCloseTo(0.1);
+    expect(durations[1]).toBeCloseTo(0.15);
+    expect(durations[2]).toBeCloseTo(1 / 30);
   });
 
   it("clamps non-finite and non-positive gaps instead of emitting zero", () => {
@@ -74,6 +75,21 @@ describe("failure messages", () => {
     } finally {
       if (original === undefined) delete process.env.BASALT_FFMPEG;
       else process.env.BASALT_FFMPEG = original;
+    }
+  });
+
+  it("derives ffprobe from the ffmpeg override", () => {
+    const ffmpeg = process.env.BASALT_FFMPEG;
+    const probe = process.env.BASALT_FFPROBE;
+    try {
+      delete process.env.BASALT_FFPROBE;
+      process.env.BASALT_FFMPEG = "/opt/tools/bin/ffmpeg";
+      expect(findFfprobe()).toBe("/opt/tools/bin/ffprobe");
+    } finally {
+      if (ffmpeg === undefined) delete process.env.BASALT_FFMPEG;
+      else process.env.BASALT_FFMPEG = ffmpeg;
+      if (probe === undefined) delete process.env.BASALT_FFPROBE;
+      else process.env.BASALT_FFPROBE = probe;
     }
   });
 });

@@ -10,7 +10,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { Cdp } from "./cdp";
 
 /** Default bound on frame width; taller frames scale to keep their aspect. */
@@ -29,6 +29,12 @@ export interface Marker {
   label: string;
   /** Milliseconds since the first captured frame. */
   atMs: number;
+}
+
+/** A marker before the report is built, kept on one clock with the frames. */
+interface PendingMarker {
+  label: string;
+  wallMs: number;
 }
 
 export interface WitnessReport {
@@ -81,6 +87,16 @@ export function findFfmpeg(): string | null {
   return candidate;
 }
 
+/** ffprobe usually ships beside ffmpeg; allow both overrides for odd PATHs. */
+export function findFfprobe(): string {
+  if (process.env.BASALT_FFPROBE) return process.env.BASALT_FFPROBE;
+  const ffmpeg = process.env.BASALT_FFMPEG;
+  if (ffmpeg && /(^|[\\/])ffmpeg(\.exe)?$/i.test(ffmpeg)) {
+    return ffmpeg.replace(/(ffmpeg)(\.exe)?$/i, "ffprobe$2");
+  }
+  return "ffprobe";
+}
+
 /** The fix, not just the diagnosis — each platform's usual install command. */
 export function ffmpegMissingMessage(): string {
   const install =
@@ -105,16 +121,18 @@ export function frameGaps(timestamps: number[]): number[] {
 }
 
 /**
- * Per-frame playback durations, one per captured frame. The first frame gets a
- * nominal duration; later ones get their real gap, clamped only against zero so
- * the encode preserves the run's actual pacing instead of inventing a rate.
+ * Per-frame playback durations, one per captured frame. A frame is on screen
+ * until the next one arrives, so its duration is the following gap; the final
+ * frame gets a nominal duration. Clamped only against zero to keep real pacing.
  */
 export function frameDurations(timestamps: number[]): number[] {
   if (timestamps.length === 0) return [];
-  const durations = [MIN_FRAME_DURATION_S];
-  for (const gap of frameGaps(timestamps)) {
+  const durations: number[] = [];
+  for (let index = 0; index < timestamps.length - 1; index += 1) {
+    const gap = timestamps[index + 1]! - timestamps[index]!;
     durations.push(Number.isFinite(gap) && gap > 0 ? gap : MIN_FRAME_DURATION_S);
   }
+  durations.push(MIN_FRAME_DURATION_S);
   return durations;
 }
 
@@ -169,7 +187,8 @@ interface ScreencastFrame {
  * the session and must keep it open until the returned `done` resolves.
  */
 export function record(cdp: Cdp, options: RecordingOptions): Recording {
-  const outDir = options.outDir;
+  // ffmpeg runs with the frame spool as its cwd, so every path must be absolute.
+  const outDir = resolve(options.outDir);
   const maxWidth = options.maxWidth ?? DEFAULT_MAX_WIDTH;
   const maxDurationMs = options.maxDurationMs ?? DEFAULT_MAX_DURATION_MS;
   const quality = options.quality ?? DEFAULT_QUALITY;
@@ -185,7 +204,7 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
 
   const frames: string[] = [];
   const timestamps: number[] = [];
-  const markers: Marker[] = [];
+  const markers: PendingMarker[] = [];
   const startedWallMs = Date.now();
   let firstFrameWallMs: number | undefined;
   let lastFrameWallMs = startedWallMs;
@@ -207,6 +226,7 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
   };
 
   const writeFrame = (data: string): void => {
+    if (stopping) return;
     const name = `frame-${String(frames.length + 1).padStart(6, "0")}.jpg`;
     writeFileSync(join(framesDir, name), Buffer.from(data, "base64"));
     pushFrame(name);
@@ -216,7 +236,7 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
     const frame = params as ScreencastFrame;
     // Screencast stalls without an ack per frame; failure to ack is not fatal
     // to the frames already written, so do not let it reject the recording.
-    if (typeof frame.sessionId === "string") {
+    if (typeof frame.sessionId === "number" || typeof frame.sessionId === "string") {
       void cdp
         .send("Page.screencastFrameAck", { sessionId: frame.sessionId })
         .catch(() => undefined);
@@ -225,12 +245,14 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
   });
 
   let capturing = false;
-  let captureInFlight: Promise<void> | undefined;
+  let captureInFlight: Promise<void> = Promise.resolve();
+  // Serialize every screenshot, including forced marker checkpoints: two
+  // concurrent captures can resolve out of order and invert the frame timeline.
   const captureNow = (force = false): Promise<void> => {
-    if (stopping) return Promise.resolve();
-    if (capturing && !force) return captureInFlight ?? Promise.resolve();
-    capturing = true;
-    const job = (async () => {
+    if (stopping || (capturing && !force)) return captureInFlight;
+    const job = captureInFlight.catch(() => undefined).then(async () => {
+      if (stopping) return;
+      capturing = true;
       try {
         const shot = await cdp.send<{ data: string }>("Page.captureScreenshot", {
           format: "jpeg",
@@ -244,7 +266,7 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
       } finally {
         capturing = false;
       }
-    })();
+    });
     captureInFlight = job;
     return job;
   };
@@ -294,6 +316,8 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
           "0",
           "-i",
           "frames.txt",
+          "-vf",
+          "pad=ceil(iw/2)*2:ceil(ih/2)*2",
           "-fps_mode",
           "vfr",
           "-c:v",
@@ -322,6 +346,8 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
 
       const stats = gapStats(timestamps);
       const durationMs = ((timestamps.at(-1) ?? 0) - (timestamps[0] ?? 0)) * 1_000;
+      // One origin for every marker, chosen once when the report is built.
+      const markerOrigin = firstFrameWallMs ?? startedWallMs;
       const report: WitnessReport = {
         video: videoPath,
         poster: posterPath,
@@ -336,7 +362,10 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
         frameTimestampsMs: timestamps.map((ts) =>
           Math.max(0, Math.round((ts - (timestamps[0] ?? ts)) * 1_000)),
         ),
-        markers,
+        markers: markers.map((marker) => ({
+          label: marker.label,
+          atMs: Math.max(0, marker.wallMs - markerOrigin),
+        })),
       };
       writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
       if (!keepFrames) rmSync(framesDir, { recursive: true, force: true });
@@ -373,6 +402,9 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
   })().catch((error: unknown) => {
     if (!stopping) {
       stopping = true;
+      if (capTimer !== undefined) clearTimeout(capTimer);
+      if (pollTimer !== undefined) clearInterval(pollTimer);
+      unsubscribe();
       finish.reject(error instanceof Error ? error : new Error(String(error)));
     }
   });
@@ -400,9 +432,8 @@ export function record(cdp: Cdp, options: RecordingOptions): Recording {
       if (stopping) return;
       // A marker is also a capture checkpoint: without a frame at that moment
       // the video would not actually cover the moment the marker names.
-      captureInFlight = captureNow(true);
-      const anchor = firstFrameWallMs ?? startedWallMs;
-      markers.push({ label, atMs: Math.max(0, Date.now() - anchor) });
+      void captureNow(true);
+      markers.push({ label, wallMs: Date.now() });
     },
     stop(): Promise<WitnessReport> {
       void stopInternal();

@@ -15,7 +15,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
 import { retryingCall, session } from "../session";
-import { record } from "../witness";
+import { findFfprobe, record } from "../witness";
 
 interface GraphState {
   open: boolean;
@@ -108,7 +108,7 @@ check("poster is non-blank", existsSync(video.poster) && statSync(video.poster).
 check("report exists", existsSync(video.report));
 
 const probe = spawnSync(
-  "ffprobe",
+  findFfprobe(),
   [
     "-v",
     "error",
