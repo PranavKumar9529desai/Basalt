@@ -1,0 +1,118 @@
+import { describe, it, expect } from "vitest";
+
+import {
+  MIN_PANE_FRACTION,
+  normalizeSplitSizes,
+} from "../../lib/layoutTree";
+import { resizeFractions, type ResizePolicy } from "./resizeGeometry";
+
+function expectFractions(actual: number[], expected: number[]): void {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((fraction, index) => {
+    expect(fraction).toBeCloseTo(expected[index], 10);
+  });
+}
+
+const relativePane: ResizePolicy = {
+  mode: "relative",
+  minSize: MIN_PANE_FRACTION,
+  collapsible: false,
+};
+
+const pixelDock: ResizePolicy = {
+  mode: "pixel",
+  minSize: 200,
+  maxSize: 800,
+  collapsible: true,
+  collapseThreshold: 50,
+};
+
+describe("store-core: resize policy geometry", () => {
+  it("moves only the two children beside the sash and keeps display equal to request when unconstrained", () => {
+    const result = resizeFractions({
+      fractions: [0.25, 0.25, 0.5],
+      sashIndex: 1,
+      delta: 100,
+      containerSize: 1000,
+      policy: relativePane,
+    });
+
+    expectFractions(result.display, [0.25, 0.35, 0.4]);
+    expectFractions(result.requested, [0.25, 0.35, 0.4]);
+  });
+
+  it("keeps the requested fraction when a narrow frame clamps the displayed fraction", () => {
+    const result = resizeFractions({
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: -400,
+      containerSize: 1000,
+      policy: pixelDock,
+    });
+
+    expectFractions(result.requested, [0.1, 0.9]);
+    expectFractions(result.display, [0.2, 0.8]);
+  });
+
+  it("caps the displayed fraction at the policy maximum without changing the request", () => {
+    const result = resizeFractions({
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: 400,
+      containerSize: 1000,
+      policy: pixelDock,
+    });
+
+    expectFractions(result.requested, [0.9, 0.1]);
+    expectFractions(result.display, [0.8, 0.2]);
+  });
+
+  it("resolves ADR-043's minimum to the 0.10 tree invariant, not the stale 0.15 clamp", () => {
+    expect(MIN_PANE_FRACTION).toBe(0.1);
+    expect(
+      normalizeSplitSizes([
+        MIN_PANE_FRACTION * 0.5,
+        1 - MIN_PANE_FRACTION * 0.5,
+      ])[0],
+    ).toBe(0.1);
+
+    const result = resizeFractions({
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: -450,
+      containerSize: 1000,
+      policy: { ...relativePane, minSize: 0.02 },
+    });
+
+    expectFractions(result.requested, [0.05, 0.95]);
+    expectFractions(result.display, [0.1, 0.9]);
+  });
+
+  it("reports a collapsed display fraction while keeping the requested size", () => {
+    const result = resizeFractions({
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: -460,
+      containerSize: 1000,
+      policy: pixelDock,
+    });
+
+    expectFractions(result.requested, [0.04, 0.96]);
+    expectFractions(result.display, [0, 1]);
+  });
+
+  it("returns the healed current fractions on unusable input", () => {
+    const fractions = [Number.NaN, 1];
+
+    const result = resizeFractions({
+      fractions,
+      sashIndex: 0,
+      delta: 100,
+      containerSize: 0,
+      policy: pixelDock,
+    });
+
+    expect(result.display).toEqual(normalizeSplitSizes(fractions));
+    expect(result.requested).toEqual(fractions);
+  });
+});
