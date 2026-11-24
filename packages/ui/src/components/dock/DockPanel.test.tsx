@@ -105,7 +105,7 @@ describe("DockPanel", () => {
     );
     const sash = container.querySelector<HTMLElement>("[data-dock-sash]");
     expect(sash).not.toBeNull();
-    expect(sash?.className).toContain("left-0");
+    expect(sash?.getAttribute("data-sash-edge")).toBe("start");
 
     rerender(
       <DockPanel width={240} side="right" collapsed>
