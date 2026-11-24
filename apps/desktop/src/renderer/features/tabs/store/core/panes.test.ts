@@ -266,6 +266,23 @@ describe("panes slice", () => {
       }
     });
 
+    it("resizeSplit commits a tiny positive requested fraction from an overdrag", () => {
+      store.getState().openTab({ path: "a.md" });
+      store.getState().splitActivePane("vertical");
+      const root = store.getState().root;
+      if (root.type !== "split") return;
+      const splitId = root.id;
+
+      store.getState().resizeSplit(splitId, [Number.EPSILON, 1.4]);
+
+      const after = store.getState().root;
+      expect(after.type).toBe("split");
+      if (after.type === "split") {
+        expect(after.children[0].size).toBeGreaterThan(0);
+        expect(after.children[1].size).toBeCloseTo(1, 10);
+      }
+    });
+
     it("resizeSplit is a no-op for an unknown split or wrong child count", () => {
       store.getState().openTab({ path: "a.md" });
       store.getState().splitActivePane("vertical");

@@ -31,7 +31,8 @@
     "./styles/globals.css": "./src/styles/globals.css",
     "./styles/typography.css": "./src/styles/typography.css",
     "./styles/editor.css": "./src/styles/editor.css",
-    "./styles/obsidian-bridge.css": "./src/styles/obsidian-bridge.css"
+    "./styles/obsidian-bridge.css": "./src/styles/obsidian-bridge.css",
+    "./styles/sash.css": "./src/styles/sash.css"
   },
   "scripts": {
     "test": "vitest run",

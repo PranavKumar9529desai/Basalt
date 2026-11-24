@@ -147,6 +147,143 @@ describe("tabs persistence", () => {
     expect(s.root.type).toBe("leaf");
   });
 
+  it("round-trips pane fractions, dock width and dock group sizes", () => {
+    store.getState().openTab({ path: "a.md" });
+    store.getState().openTab({ path: "b.md" });
+    store.getState().splitActivePane("vertical");
+    const split = store.getState().root;
+    if (split.type !== "split") throw new Error("Expected a split root");
+    store.getState().resizeSplit(split.id, [0.35, 0.65]);
+
+    store.setState({
+      docks: {
+        left: {
+          collapsed: false,
+          width: 420,
+          groups: [
+            { id: "g1", tabIds: ["dt1"], activeTabId: "dt1", size: 0.3 },
+            { id: "g2", tabIds: ["dt2"], activeTabId: "dt2", size: 0.7 },
+          ],
+          tabs: {
+            dt1: { id: "dt1", viewType: "file-tree", pinned: false },
+            dt2: { id: "dt2", viewType: "backlinks", pinned: false },
+          },
+          closedViewTypes: [],
+        },
+      },
+    });
+
+    const snapshot = store.getState().toWorkspaceSnapshot();
+    if (snapshot.version !== 3) throw new Error("Expected a v3 snapshot");
+    const savedSplit = snapshot.root;
+    if (savedSplit.type !== "split") throw new Error("Expected a split root");
+    expect(savedSplit.children.map((child) => child.size)).toEqual([
+      0.35, 0.65,
+    ]);
+    expect(snapshot.docks?.left?.width).toBe(420);
+    expect(snapshot.docks?.left?.groups.map((group) => group.size)).toEqual([
+      0.3, 0.7,
+    ]);
+
+    store.getState().reset();
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    const restored = store.getState();
+    // Pane sizes stay fractions and the dock keeps its pixel width: neither
+    // depends on how large the window was when the snapshot was written.
+    expect(restored.root.type).toBe("split");
+    if (restored.root.type === "split") {
+      expect(restored.root.children.map((child) => child.size)).toEqual([
+        0.35, 0.65,
+      ]);
+    }
+    expect(restored.docks.left?.width).toBe(420);
+    expect(restored.docks.left?.groups.map((group) => group.size)).toEqual([
+      0.3, 0.7,
+    ]);
+  });
+
+  it("migrates pane fractions, dock width and dock group sizes from a v2 snapshot", () => {
+    const snapshot = {
+      version: 2,
+      activePaneId: "pane-1",
+      root: {
+        id: "split-1",
+        type: "split",
+        orientation: "horizontal",
+        children: [
+          {
+            id: "pane-1",
+            type: "leaf",
+            tabGroup: {
+              id: "group-1",
+              tabIds: ["tab:a"],
+              activeTabId: "tab:a",
+              previewTabId: null,
+            },
+            size: 0.35,
+          },
+          {
+            id: "pane-2",
+            type: "leaf",
+            tabGroup: {
+              id: "group-2",
+              tabIds: ["tab:b"],
+              activeTabId: "tab:b",
+              previewTabId: null,
+            },
+            size: 0.65,
+          },
+        ],
+      },
+      tabs: [
+        {
+          id: "tab:a",
+          path: "a.md",
+          title: "a",
+          viewType: "markdown",
+          isPinned: false,
+          isPreview: true,
+          createdAt: 0,
+        },
+        {
+          id: "tab:b",
+          path: "b.md",
+          title: "b",
+          viewType: "markdown",
+          isPinned: false,
+          createdAt: 0,
+        },
+      ],
+      docks: {
+        left: {
+          collapsed: false,
+          width: 420,
+          groups: [
+            { id: "g1", tabIds: ["dt1"], activeTabId: "dt1", size: 0.3 },
+            { id: "g2", tabIds: ["dt2"], activeTabId: "dt2", size: 0.7 },
+          ],
+          tabs: {
+            dt1: { id: "dt1", viewType: "file-tree", pinned: false },
+            dt2: { id: "dt2", viewType: "backlinks", pinned: false },
+          },
+        },
+      },
+    } as never;
+
+    store.getState().hydrateFromWorkspaceSnapshot(snapshot);
+    const restored = store.getState();
+    expect(restored.root.type).toBe("split");
+    if (restored.root.type === "split") {
+      expect(restored.root.children.map((child) => child.size)).toEqual([
+        0.35, 0.65,
+      ]);
+    }
+    expect(restored.docks.left?.width).toBe(420);
+    expect(restored.docks.left?.groups.map((group) => group.size)).toEqual([
+      0.3, 0.7,
+    ]);
+  });
+
   it("restores a tab that was dirty in an old snapshot as clean", () => {
     const snapshot = {
       version: 1,

@@ -377,6 +377,38 @@ describe("docks slice", () => {
       expect(groups[0].size).toBe(1);
     });
 
+    it("persists requested group sizes after ratio normalization and bumps persistence", () => {
+      store.getState().dockBuildDefaults("right");
+      store.getState().dockSplitGroup("right", "dock-right:tags", "after");
+      const version = store.getState().dockPersistVersion;
+      const root = store.getState().root;
+      const width = rightDock(store)!.width;
+
+      store.getState().dockResizeGroups("right", [0.05, 0.95]);
+
+      const dock = rightDock(store)!;
+      expect(dock.groups.map((group) => group.size)).toEqual([0.05, 0.95]);
+      expect(dock.width).toBe(width);
+      expect(store.getState().root).toBe(root);
+      expect(store.getState().dockPersistVersion).toBe(version + 1);
+    });
+
+    it("rejects invalid group sizes without touching the dock or its persistence version", () => {
+      store.getState().dockBuildDefaults("right");
+      store.getState().dockSplitGroup("right", "dock-right:tags", "after");
+      const before = rightDock(store)!.groups.map((group) => group.size);
+      const version = store.getState().dockPersistVersion;
+
+      store.getState().dockResizeGroups("right", [0.6]);
+      store.getState().dockResizeGroups("right", [0.6, Number.NaN]);
+      store.getState().dockResizeGroups("right", [0.6, 0]);
+
+      expect(rightDock(store)!.groups.map((group) => group.size)).toEqual(
+        before,
+      );
+      expect(store.getState().dockPersistVersion).toBe(version);
+    });
+
     it("reopens an emptied, auto-collapsed dock into a fresh group", () => {
       store.getState().dockBuildDefaults("right");
       store.getState().dockCloseTab("right", "dock-right:backlinks");

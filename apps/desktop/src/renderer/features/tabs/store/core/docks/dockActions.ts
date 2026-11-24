@@ -47,6 +47,9 @@ export function createDockActions(
           return state;
         }
         const total = sizes.reduce((sum, size) => sum + size, 0);
+        // Ratio normalization preserves the requested group sizes; the split
+        // renderer applies display constraints from the layout normalizer.
+        const normalized = sizes.map((size) => size / total);
         return bump({
           docks: {
             ...state.docks,
@@ -54,7 +57,7 @@ export function createDockActions(
               ...dock,
               groups: dock.groups.map((group, index) => ({
                 ...group,
-                size: sizes[index] / total,
+                size: normalized[index],
               })),
             },
           },

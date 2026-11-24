@@ -1,4 +1,7 @@
-import { type ReactNode, Fragment, useCallback, useEffect, useRef } from "react";
+import { type ReactNode, Fragment, useCallback, useRef } from "react";
+import type { SashOrientation } from "@workspace/ui/lib/sashInteraction";
+import { normalizeSplitSizes } from "../lib/layoutTree";
+import { PaneSash } from "./PaneSash";
 
 export interface SplitPaneProps {
   orientation: "horizontal" | "vertical";
@@ -10,19 +13,14 @@ export interface SplitPaneProps {
   sashLabel?: string;
 }
 
-/** Grabbable divider strip; it overlays the child instead of taking layout width. */
-const SASH_HIT_PX = 3;
-/** Obsidian's minimum pane extent during a drag. */
-const MIN_PANE_PX = 200;
-
 /**
  * Controlled split pane (ADR-043 Phase 6). Sizes live in the layout tree and
- * are persisted with the workspace snapshot; dragging a sash normalizes to
- * fractions that sum to 1 and writes them back via `onResize`.
+ * are persisted with the workspace snapshot. Divider behavior lives in the
+ * shared sash interaction; this component only supplies fractions and the
+ * single commit on release.
  *
- * The divider is an absolute 3px handle on the child's trailing edge, so
- * sibling panes share one boundary and no pixels are spent on a gutter
- * (Obsidian's `.workspace-leaf-resize-handle`).
+ * The divider is an absolute handle on the child's trailing edge, so sibling
+ * panes share one boundary and no pixels are spent on a gutter.
  */
 export function SplitPane({
   orientation,
@@ -32,12 +30,6 @@ export function SplitPane({
   sashLabel = "Resize pane",
 }: SplitPaneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  /** Teardown for the in-flight sash drag, if any. A pane can unmount while
-   *  the mouse is still down (tab closed, layout replaced); the window
-   *  listeners and the pending frame must die with it, not outlive it. */
-  const dragSessionRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => () => dragSessionRef.current?.(), []);
 
   const items = Array.isArray(children) ? children : [children];
   const count = items.length;
@@ -52,82 +44,18 @@ export function SplitPane({
     },
     [sizes, count],
   );
+  // Stored fractions keep the requested size; the painted shares go through
+  // the same normalizer as the rest of the layout tree so a sub-minimum
+  // request cannot snap a child into a sliver.
   const current = Array.from({ length: count }, (_, i) => sizeAt(i));
+  const display = normalizeSplitSizes(current);
+  const displayTotal = display.reduce((sum, share) => sum + share, 0);
 
-  const isVertical = orientation === "horizontal"; // "horizontal" = columns = flex-row
-
-  const handleSashMouseDown = useCallback(
-    (sashIndex: number, e: React.MouseEvent) => {
-      e.preventDefault();
-      const container = containerRef.current;
-      if (!container) return;
-
-      const rect = container.getBoundingClientRect();
-      const axisSize = isVertical ? rect.width : rect.height;
-      const startSizes = [...current];
-      let pendingSizes = [...startSizes];
-      let rafId: number | null = null;
-
-      const onMove = (ev: MouseEvent) => {
-        const pos = isVertical ? ev.clientX - rect.left : ev.clientY - rect.top;
-        const posFrac = axisSize > 0 ? pos / axisSize : 0;
-
-        // Sash position = cumulative width before the sash + diff. Both sides
-        // keep Obsidian's 200px minimum so a pane never collapses mid-drag.
-        let prevEnd = 0;
-        for (let i = 0; i <= sashIndex; i++) prevEnd += startSizes[i];
-        const minFrac =
-          axisSize > 0 ? Math.min(0.45, MIN_PANE_PX / axisSize) : 0;
-        const lo = prevEnd - startSizes[sashIndex] + minFrac;
-        const hi = prevEnd + startSizes[sashIndex + 1] - minFrac;
-        const sashPos = Math.max(lo, Math.min(hi, posFrac));
-
-        const diff = sashPos - prevEnd;
-        pendingSizes = [...startSizes];
-        pendingSizes[sashIndex] += diff;
-        pendingSizes[sashIndex + 1] -= diff;
-
-        // Two-phase direct-DOM update (ADR-043):
-        // Mutate flex styles directly on the split children via rAF at compositor speed
-        if (rafId === null) {
-          rafId = requestAnimationFrame(() => {
-            rafId = null;
-            if (!containerRef.current) return;
-            const childElements =
-              containerRef.current.querySelectorAll<HTMLElement>(":scope > [data-split-child]");
-            const total = pendingSizes.reduce((sum, n) => sum + n, 0);
-            childElements.forEach((el, idx) => {
-              if (pendingSizes[idx] !== undefined) {
-                const pct = (pendingSizes[idx] / total) * 100;
-                el.style.flex = `${pct} 1 0%`;
-              }
-            });
-          });
-        }
-      };
-
-      const endSession = () => {
-        if (rafId !== null) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
-        dragSessionRef.current = null;
-      };
-
-      const onUp = () => {
-        endSession();
-        // Commit final normalized sizes once on pointer release (ADR-043)
-        onResize(pendingSizes);
-      };
-
-      dragSessionRef.current = endSession;
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
-    },
-    [isVertical, onResize, current],
-  );
+  // "horizontal" splits put children side by side, i.e. a vertical divider.
+  const isVertical = orientation === "horizontal";
+  const sashOrientation: SashOrientation = isVertical
+    ? "vertical"
+    : "horizontal";
 
   return (
     <div
@@ -136,9 +64,7 @@ export function SplitPane({
       style={{ flexDirection: isVertical ? "row" : "column" }}
     >
       {items.map((child, i) => {
-        const raw = sizeAt(i);
-        const share = (raw / current.reduce((s, n) => s + n, 0)) * 100;
-        const hasSash = i < items.length - 1;
+        const share = (display[i] / displayTotal) * 100;
         return (
           <Fragment key={`split-${i}`}>
             <div
@@ -147,53 +73,15 @@ export function SplitPane({
               style={{ flex: `${share} 1 0%` }}
             >
               {child}
-              {hasSash && (
-                // eslint-disable-next-line basalt/no-raw-button-in-apps -- SplitPane sash (exempt: per-axis hit area + pointer handlers)
-                <button
-                  type="button"
-                  aria-label={sashLabel}
-                  className="group absolute z-10 border-0 bg-transparent p-0 touch-none"
-                  style={
-                    isVertical
-                      ? {
-                          top: 0,
-                          bottom: 0,
-                          right: 0,
-                          width: SASH_HIT_PX,
-                          cursor: "col-resize",
-                        }
-                      : {
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          height: SASH_HIT_PX,
-                          cursor: "row-resize",
-                        }
-                  }
-                  onMouseDown={(e) => handleSashMouseDown(i, e)}
-                >
-                  {/* 1px divider on the shared boundary; hover thickens it to
-                      the accent colour without moving either pane. */}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bg-[var(--sat-layout-divider,var(--sat-layout-border))] transition-colors group-hover:bg-[var(--sat-accent-primary)]"
-                    style={
-                      isVertical
-                        ? {
-                            right: 0,
-                            top: 0,
-                            width: 1,
-                            height: "100%",
-                          }
-                        : {
-                            bottom: 0,
-                            left: 0,
-                            height: 1,
-                            width: "100%",
-                          }
-                    }
-                  />
-                </button>
+              {i < items.length - 1 && (
+                <PaneSash
+                  containerRef={containerRef}
+                  orientation={sashOrientation}
+                  sashIndex={i}
+                  fractions={current}
+                  label={sashLabel}
+                  onResize={onResize}
+                />
               )}
             </div>
           </Fragment>
