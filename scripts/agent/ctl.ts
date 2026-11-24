@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * `agent:doctor | list | call` — the CLI door onto the renderer tool registry.
+ * `agent:doctor | list | call | witness` — the one agent CLI door.
  * Agents use this instead of writing CDP: exit 0 usable, 1 tool failure, 2 env not ready.
  */
 import { connect, type Cdp } from "./cdp";
@@ -12,6 +12,12 @@ import {
   waitForRegistry,
 } from "./session";
 import type { AgentToolSpec } from "../../apps/desktop/src/renderer/shared/agent/catalog";
+import {
+  capStopMessage,
+  ffmpegMissingMessage,
+  findFfmpeg,
+  record,
+} from "./witness";
 
 function port(): number {
   return resolveAgentPort(Number(arg("port")) || undefined);
@@ -23,6 +29,11 @@ async function doctor(): Promise<number> {
   const red: string[] = [];
 
   lines.push(`port          ${cdpPort}`);
+  // ffmpeg is optional, so this is a warning line and not part of `red`.
+  const ffmpeg = findFfmpeg();
+  lines.push(
+    `ffmpeg        ${ffmpeg ? `available (${ffmpeg})` : `missing — ${ffmpegMissingMessage()}`}`,
+  );
 
   let cdp: Cdp | null = null;
   try {
@@ -148,11 +159,59 @@ async function call(): Promise<number> {
   }
 }
 
+async function witness(): Promise<number> {
+  const out = arg("out") || "/tmp/basalt-witness";
+  const seconds = Number(arg("seconds", "5"));
+  const maxWidth = Number(arg("max-width", "1280"));
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    console.error("agent:witness: --seconds must be a positive number");
+    return 1;
+  }
+  if (!Number.isFinite(maxWidth) || maxWidth <= 0) {
+    console.error("agent:witness: --max-width must be a positive number");
+    return 1;
+  }
+
+  const session = await openSession({ port: port() }).catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    return null;
+  });
+  if (!session) return 2;
+
+  try {
+    const recording = record(session.cdp, {
+      outDir: out,
+      maxDurationMs: seconds * 1_000,
+      maxWidth,
+      keepFrames: flag("keep-frames"),
+    });
+    // Ctrl-C ends the recording early but still encodes what was captured.
+    const onInterrupt = () => void recording.stop();
+    process.on("SIGINT", onInterrupt);
+    console.log(`[witness] recording ${seconds}s to ${out} (Ctrl-C to finish early)`);
+    const result = await recording.done;
+    process.off("SIGINT", onInterrupt);
+    console.log(
+      `wrote ${result.video} (${result.bytes} B, ${result.frameCount} frames, ` +
+        `${result.captureRate.toFixed(1)} fps, gap ${result.largestGapMs}ms, ${result.stopReason})`,
+    );
+    console.log(`poster ${result.poster}`);
+    console.log(`report ${result.report}`);
+    if (result.stopReason === "duration-cap") console.log(capStopMessage(seconds));
+    return 0;
+  } catch (error) {
+    console.error(`agent:witness: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  } finally {
+    session.close();
+  }
+}
+
 const command = process.argv[2];
-const runners: Record<string, () => Promise<number>> = { doctor, list, call };
+const runners: Record<string, () => Promise<number>> = { doctor, list, call, witness };
 const runner = command === undefined ? undefined : runners[command];
 if (!runner) {
-  console.error("usage: bun scripts/agent/ctl.ts <doctor|list|call> [args]");
+  console.error("usage: bun scripts/agent/ctl.ts <doctor|list|call|witness> [args]");
   process.exit(1);
 }
 process.exit(await runner());

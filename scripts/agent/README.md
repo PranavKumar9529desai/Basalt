@@ -38,6 +38,7 @@ bun run agent:doctor      # can I use the tools? exits 2 with the fix when it ca
 bun run agent:list        # what can I call, with schemas (`--json` for machines)
 bun run agent:call app_state '{}'
 bun run agent:run scripts/agent/scenarios/editor-reveal.ts   # many probes, one verdict
+bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for a human to review
 ```
 
 `doctor` is the source of truth for environment state. If it says `usable`, the tools
@@ -85,7 +86,7 @@ the `basalt-agent-tools` skill, as one command.
 ### Screenshots
 
 A picture is script-side protocol work — tools run inside the renderer and cannot
-capture their own frame. `./screenshot.ts` owns the one `Page.captureScreenshot` call:
+capture their own frame. `./screenshot.ts` is the still-capture helper:
 
 ```ts
 import { captureElement } from "../screenshot";
@@ -114,6 +115,68 @@ with `--mode radial`) on a 1k vault and asserts the camera stays fixed, sampled
 nodes keep their screen positions, and the reveal advances; radial mode also
 asserts the wavefront is monotone with nothing visible beyond the front. It
 writes before/mid screenshots.
+`scenarios/graph-witness.ts` probes that animation first, then records it with
+Witness and asserts the video, poster and report in its verdict.
+
+### Videos
+
+Witness is a named dev instrument — like Lens (editor recorder) and Watchdog
+(performance guard) — that captures the running app's viewport as a video for
+human review. It is script-side, not an agent tool: `scripts/agent/witness.ts`
+owns the capture path — `Page.startScreencast` with a screenshot-poll fallback
+for idle windows — borrowing `scripts/agent/cdp.ts`, the same protocol client
+every script uses. No catalog row, no `agent:call`.
+
+**Probes for truth, video for review. Probe first, record second.** A video
+shows what happened; a probe establishes it. Never quote a video run's numbers
+as performance results — capture perturbs timing; use a bench build for
+benchmarks (`build:debug:quick:bench`, `VITE_BENCH=1`).
+
+Record when motion is the question: a graph timelapse, typing feel, a palette or
+theme transition, a drag, a scroll. Do **not** record a static layout (take a
+screenshot), a broken state (assert the store or probe the fault), or a
+performance number (probe it, then bench it).
+
+With the app running under `bun run dev` (CDP on `127.0.0.1:9222`):
+
+```bash
+bun run agent:witness --out /tmp/basalt-witness --seconds 5 \
+  [--max-width 1280] [--keep-frames]
+```
+
+Ctrl-C ends the capture early and still encodes. ffmpeg must be on `PATH`
+(`brew install ffmpeg`, `winget install Gyan.FFmpeg`, `sudo apt install ffmpeg`
+or `sudo pacman -S ffmpeg`); `BASALT_FFMPEG` overrides the binary.
+
+From a script, `record(cdp, { outDir, maxWidth?, maxDurationMs?, quality?, keepFrames? })`
+returns a handle with `mark(label)`, `stop()` and `done`:
+
+```ts
+import { record } from "../witness";
+
+const witness = record(api.cdp, { outDir: "/tmp/basalt-witness" });
+witness.mark("palette open");
+// ...drive the app through tools...
+const report = await witness.stop();
+```
+
+Frames stream to disk rather than into context. Defaults are `maxWidth` 1280,
+`maxDurationMs` 15000 and `quality` 78; the duration cap stops and encodes on
+its own (`stopReason: "duration-cap"`). Numbered JPEG frames are deleted after
+a successful encode unless `keepFrames` is set.
+
+The run writes `<outDir>/video.mp4`, `<outDir>/poster.jpg` (the middle frame)
+and `<outDir>/report.json` — duration, frameCount, captureRate, largestGapMs,
+bytes, maxWidth, stopReason and markers with timestamps. To inspect a moment
+more closely, pull a still out of the video with ffmpeg:
+
+```bash
+ffmpeg -ss 00:00:02 -i /tmp/basalt-witness/video.mp4 -frames:v 1 /tmp/frame.png
+```
+
+The deliverable is the path: end your reply with a link to the absolute
+`/tmp/basalt-witness/video.mp4` so the user can review the video inline. Never
+paste frame bytes or base64 into context.
 
 ## Tools
 
@@ -125,6 +188,7 @@ writes before/mid screenshots.
 | `note_open` | renderer | yes | open a note by path with `mode` (`current`/`tab`/`split`), optional line |
 | `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |
 | `tab_close` | renderer | yes | close a tab by path; refuses a dirty tab unless `force` |
+| `tab_reflow_probe` | renderer | yes | sample pill rectangles per frame around a tab close, open or reorder; survivor displacement and settle times |
 | `editor_state` | renderer | no | active editor: cursor, doc size, selection, dirty |
 | `read_note` | renderer | no | note bytes as lines, with `sha256` and `untrusted: true` |
 | `search` | renderer | no | find a note path by filename (Rust index) |

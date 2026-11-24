@@ -2,7 +2,8 @@
 
 Basalt is an Obsidian-class desktop Markdown workspace. This glossary is the
 canonical vocabulary for its domain — the concepts humans and agents use to
-describe vaults, notes, workspaces and plugins. One concept, one word: the terms
+describe vaults, notes, workspaces, plugins and the dev instruments agents use
+to verify them. One concept, one word: the terms
 below are reserved, and new synonyms are not introduced.
 
 Definitions here describe concepts, not code. Reserved-vocabulary rules live in
@@ -291,3 +292,45 @@ The single table of glyph geometry and semantic names.
 **icon**:
 A semantic name in the glyph registry.
 _Avoid_: third-party icon component, icon library
+
+## Agent tooling
+
+Named dev instruments are proper nouns, not domain terms: `Lens` (editor
+recorder), `Watchdog` (performance guard) and `Witness` (video recorder) are
+documented in `scripts/agent/README.md`.
+
+**agent tool**:
+A named, schema-described capability the running app exposes to a coding agent; it reads or drives the app's own stores, commands and IPC endpoints, never the DOM.
+_Avoid_: debug hook, dev command, CDP script
+
+**tool registry**:
+The dev-only handle that installs the agent tool catalog and dispatches tool calls from inside the app.
+_Avoid_: agent runtime, dev bridge
+
+**agent tool catalog**:
+The single descriptor table — name, description, schema, annotations, runtime tag and mutating flag — that the registry, CLI and docs check all read.
+_Avoid_: tool list, tool manifest
+
+**runtime tag**:
+Where an agent tool executes: in the renderer, or in the CLI over CDP.
+_Avoid_: execution mode, tool kind
+
+**scenario**:
+A scripted sequence of agent-tool calls that ends in one verdict.
+_Avoid_: test, suite, flow
+
+**probe**:
+An agent tool that measures the cost or timing of one action — frame gaps, paint, commits, widget lifecycle — rather than reading state.
+_Avoid_: benchmark, profiler, metric
+
+**verdict**:
+The pass/fail summary a scenario reports after its checks.
+_Avoid_: report, result, output
+
+**screenshot**:
+A still image an agent captures from the running app's viewport or one element, used for visual sign-off.
+_Avoid_: shot, snap, capture (as a noun)
+
+**video**:
+A motion artifact an agent records from the running app for human review; it shows what happened but never establishes a claim.
+_Avoid_: clip, recording (as the artifact), film, screencast

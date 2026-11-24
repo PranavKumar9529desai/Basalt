@@ -1,6 +1,6 @@
 ---
 name: basalt-agent-tools
-description: "Inspect the running Basalt app from a terminal: agent:doctor, agent:list, agent:call, agent:profile. Use for app state, editor structure, and CPU/DOM cost instead of writing CDP scripts or dumping the DOM."
+description: "Inspect the running Basalt app from a terminal: agent:doctor, agent:list, agent:call, agent:profile, agent:witness. Use for app state, editor structure, CPU/DOM cost, and video for human review instead of writing CDP scripts or dumping the DOM."
 ---
 
 # Driving the running app with agent tools
@@ -27,6 +27,7 @@ bun run agent:list     # catalog + schemas (--json for machines)
 bun run agent:call <tool> '<json-args>'
 bun run agent:run <script.ts>   # several probes, one connection, one verdict
 bun run agent:profile --tool cpu|dom|layout --ms 2000   # CDP cost capture
+bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for review
 ```
 
 `doctor` exit codes: `0` usable, `1` tool/registry failure, `2` environment not
@@ -62,7 +63,9 @@ command — run it before hand-rolling that loop again.
 `app_state`, `list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`
 (workspace shape and the active editor), `workspace_chrome` (measured region
 boxes, header slot order, dock-toggle host, tab width limits, leaf-title
-alignment), `read_note` (the app's cached copy +
+alignment), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
+or reorder: survivor displacement, settle times and closing-overlay lifetime),
+`read_note` (the app's cached copy +
 `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
 `search_content` (full-text and `tag:` queries with per-file match counts),
 `palette_search` (command ids), `recovery_state` (open File recovery for a
@@ -117,6 +120,51 @@ it with a protocol Escape. Copy its shape for any other menu, popover or panel.
 For editor bugs, structure comes from `lens_*` and cost comes from
 `bun run agent:profile`. Do not reach for raw `Runtime.evaluate` or a DOM dump;
 see the `editor-debugging` skill for the decision tree.
+
+### Seeing motion
+
+Witness is a named dev instrument — like Lens (editor recorder) and Watchdog
+(performance guard) — that captures the viewport as a video for human review.
+It is script-side (`scripts/agent/witness.ts`), not a catalog tool.
+
+**Probes for truth, video for review. Probe first, record second.** A video
+shows what happened; a probe establishes it. Never quote a video run's numbers
+as performance results — capture perturbs timing; bench builds are for numbers.
+
+Record when motion is the question: a graph timelapse, typing feel, a palette or
+theme transition, a drag, a scroll. Do **not** record a static layout (take a
+screenshot), a broken state (assert the store or probe the fault), or a
+performance number (probe it, then bench it).
+
+With the app running under `bun run dev` (CDP on `127.0.0.1:9222`):
+
+```bash
+bun run agent:witness --out /tmp/basalt-witness --seconds 5 \
+  [--max-width 1280] [--keep-frames]
+```
+
+Ctrl-C ends the capture early and still encodes. ffmpeg must be on `PATH`
+(`brew install ffmpeg`, `winget install Gyan.FFmpeg`, `sudo apt install ffmpeg`
+or `sudo pacman -S ffmpeg`); `BASALT_FFMPEG` overrides the binary.
+
+From a script, `record(cdp, { outDir, maxWidth?, maxDurationMs?, quality?, keepFrames? })`
+returns a handle with `mark(label)`, `stop()` and `done`. Defaults are `maxWidth`
+1280, `maxDurationMs` 15000 and `quality` 78; the duration cap stops and encodes
+on its own. Frames stream to disk, not context, and are deleted after a
+successful encode unless `keepFrames` is set.
+
+The run writes `<outDir>/video.mp4`, `<outDir>/poster.jpg` (the middle frame) and
+`<outDir>/report.json` (duration, frameCount, captureRate, largestGapMs, bytes,
+maxWidth, stopReason, markers with timestamps). Pull a closer still from the
+video with ffmpeg:
+
+```bash
+ffmpeg -ss 00:00:02 -i /tmp/basalt-witness/video.mp4 -frames:v 1 /tmp/frame.png
+```
+
+End your reply with a link to the absolute video path —
+`/tmp/basalt-witness/video.mp4` — so the user can review the video inline.
+Never paste frame bytes or base64 into context.
 
 ### Typing jank, in order
 

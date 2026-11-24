@@ -38,6 +38,14 @@ export default defineConfig({
           include: ["oxlint-plugins/**/*.test.mjs"],
         },
       },
+      {
+        // Agent script tests must run under `bun run test` too; otherwise a
+        // helper used only by dev tooling can regress unseen.
+        test: {
+          name: "@workspace/agent-tools",
+          include: ["scripts/agent/**/*.test.ts"],
+        },
+      },
     ],
   },
 });
