@@ -4,6 +4,14 @@
     "divider": "color-mix(in srgb, var(--sat-text-muted) 48%, var(--sat-layout-border))",
     "borderLight": "color-mix(in srgb, var(--sat-layout-border) 60%, transparent)"
   },
+  "sash": {
+    "lineWidth": "1px",
+    "grabWidth": "3px",
+    "idle": "{layout.divider}",
+    "hover": "{accent.primary}",
+    "active": "{accent.strong}",
+    "translucentIdle": "color-mix(in srgb, #000000 15%, transparent)"
+  },
   "editor": {
     "background": "{surface.1}",
     "fontSize": "16px",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { SashOrientation } from "@workspace/ui/lib/sashInteraction";
+import "@workspace/ui/styles/sash.css";
 import { attachPaneSash } from "../lib/paneSash";
 
 export interface PaneSashProps {
@@ -49,24 +50,11 @@ export function PaneSash({
       ref={handleRef}
       type="button"
       aria-label={label}
-      className="group absolute z-10 border-0 bg-transparent p-0"
-      style={
-        vertical
-          ? { top: 0, bottom: 0, right: 0 }
-          : { left: 0, right: 0, bottom: 0 }
-      }
+      className="sat-sash"
+      data-sash-orientation={orientation}
+      data-sash-edge={vertical ? "end" : undefined}
     >
-      {/* The 1px line sits on the shared boundary; hover thickens it with the
-          accent token without moving either pane. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute bg-[var(--sat-layout-divider,var(--sat-layout-border))] transition-colors group-hover:bg-[var(--sat-accent-primary)]"
-        style={
-          vertical
-            ? { right: 0, top: 0, width: 1, height: "100%" }
-            : { bottom: 0, left: 0, height: 1, width: "100%" }
-        }
-      />
+      <span aria-hidden="true" className="sat-sash-line" />
     </button>
   );
 }

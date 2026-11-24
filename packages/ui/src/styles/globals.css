@@ -101,6 +101,12 @@
   --sat-layout-border: var(--sat-palette-border);
   --sat-layout-divider: color-mix(in srgb, var(--sat-text-muted) 48%, var(--sat-layout-border));
   --sat-layout-border-light: color-mix(in srgb, var(--sat-layout-border) 60%, transparent);
+  --sat-sash-line-width: 1px;
+  --sat-sash-grab-width: 3px;
+  --sat-sash-idle: var(--sat-layout-divider);
+  --sat-sash-hover: var(--sat-accent-primary);
+  --sat-sash-active: var(--sat-accent-strong);
+  --sat-sash-translucent-idle: color-mix(in srgb, #000000 15%, transparent);
   --sat-editor-background: var(--sat-surface-1);
   --sat-editor-font-size: 16px;
   --sat-editor-line-height: var(--sat-type-leading-prose);
@@ -360,6 +366,9 @@
   --sat-state-info: var(--sat-palette-info);
   --sat-overlay-scrim: var(--sat-palette-overlay-scrim);
   --sat-layout-border: var(--sat-palette-border);
+  --sat-sash-idle: var(--sat-layout-divider);
+  --sat-sash-hover: var(--sat-accent-primary);
+  --sat-sash-active: var(--sat-accent-strong);
   --sat-editor-background: var(--sat-surface-1);
   --sat-editor-line-height: var(--sat-type-leading-prose);
   --sat-editor-heading1: var(--sat-text-primary);
