@@ -4,13 +4,23 @@
  * width 0, hidden and non-interactive, so the column can slide shut without a
  * remount. This package has no RTL setup file, so cleanup is explicit.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { DockPanel } from "./DockPanel";
 
+const FRAME = 1200;
+
 describe("DockPanel", () => {
+  beforeEach(() => {
+    Object.defineProperty(document.documentElement, "clientWidth", {
+      configurable: true,
+      value: FRAME,
+    });
+  });
+
   afterEach(() => {
     cleanup();
+    Reflect.deleteProperty(document.documentElement, "clientWidth");
   });
 
   it("collapses in place: stays mounted at width 0, hidden, non-interactive", () => {
@@ -67,5 +77,41 @@ describe("DockPanel", () => {
     );
     expect(panel.style.width).toBe("240px");
     expect(panel.style.visibility).toBe("visible");
+  });
+
+  it("shows the frame-clamped width while keeping a saved wide preference", () => {
+    const { container } = render(
+      <DockPanel width={1800} side="left">
+        <span>content</span>
+      </DockPanel>,
+    );
+    expect((container.firstChild as HTMLElement).style.width).toBe("960px");
+  });
+
+  it("keeps the 200px floor for a saved narrow preference", () => {
+    const { container } = render(
+      <DockPanel width={40} side="left">
+        <span>content</span>
+      </DockPanel>,
+    );
+    expect((container.firstChild as HTMLElement).style.width).toBe("200px");
+  });
+
+  it("renders the sash slot on the child-facing edge while expanded", () => {
+    const { container, rerender } = render(
+      <DockPanel width={240} side="right">
+        <span>content</span>
+      </DockPanel>,
+    );
+    const sash = container.querySelector<HTMLElement>("[data-dock-sash]");
+    expect(sash).not.toBeNull();
+    expect(sash?.className).toContain("left-0");
+
+    rerender(
+      <DockPanel width={240} side="right" collapsed>
+        <span>content</span>
+      </DockPanel>,
+    );
+    expect(container.querySelector("[data-dock-sash]")).toBeNull();
   });
 });

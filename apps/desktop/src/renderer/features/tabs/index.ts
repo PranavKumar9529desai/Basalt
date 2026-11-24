@@ -10,6 +10,7 @@ export {
 } from "./lib/dockTabContext";
 export type { DockTabContextValue } from "./lib/dockTabContext";
 export { useDockDnd } from "./hooks/useDockDnd";
+export { useDockSash } from "./hooks/useDockSash";
 export { getTabByPath, selectActiveTab } from "./store/selectors";
 export { useTabsStore } from "./store";
 export type { TabsState } from "./store";

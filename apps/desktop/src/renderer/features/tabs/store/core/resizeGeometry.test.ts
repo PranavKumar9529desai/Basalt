@@ -101,6 +101,32 @@ describe("store-core: resize policy geometry", () => {
     expectFractions(result.display, [0, 1]);
   });
 
+  it("applies dock pixel bounds and the collapse gesture to one delta sequence", () => {
+    const frame = 1000;
+    const dock: ResizePolicy = {
+      mode: "pixel",
+      minSize: 200,
+      maxSize: 800,
+      collapsible: true,
+      collapseThreshold: 50,
+    };
+    const base = [0.3, 0.7];
+    const drag = (delta: number) =>
+      resizeFractions({
+        fractions: base,
+        sashIndex: 0,
+        delta,
+        containerSize: frame,
+        policy: dock,
+      });
+
+    expectFractions(drag(100).requested, [0.4, 0.6]);
+    expectFractions(drag(-350).display, [0, 1]);
+    expectFractions(drag(-50).display, [0.25, 0.75]);
+    expectFractions(drag(600).requested, [0.9, 0.1]);
+    expectFractions(drag(600).display, [0.8, 0.2]);
+  });
+
   it("returns the healed current fractions on unusable input", () => {
     const fractions = [Number.NaN, 1];
 
