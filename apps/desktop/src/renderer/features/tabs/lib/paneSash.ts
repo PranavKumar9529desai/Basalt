@@ -45,6 +45,10 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
   } = options;
   let startFractions: number[] | null = null;
   let pending: number[] | null = null;
+  // The interaction emits deltas per frame, while the geometry rule measures
+  // each drag from its start snapshot; accumulating here keeps a slow drag
+  // (several frames) equivalent to one fast drag.
+  let travelled = 0;
 
   const applyFractions = (fractions: number[]) => {
     const total = fractions.reduce((sum, value) => sum + value, 0);
@@ -73,12 +77,14 @@ export function attachPaneSash(options: PaneSashOptions): () => void {
     onStart: () => {
       startFractions = [...getFractions()];
       pending = null;
+      travelled = 0;
     },
     onChange: (delta) => {
+      travelled += orientation === "vertical" ? delta.dx : delta.dy;
       const result = resizeFractions({
         fractions: startFractions ?? getFractions(),
         sashIndex,
-        delta: orientation === "vertical" ? delta.dx : delta.dy,
+        delta: travelled,
         containerSize: containerSize(),
         policy: PANE_RESIZE_POLICY,
       });

@@ -1,4 +1,5 @@
 import { viewRegistry } from "@workspace/views";
+import { normalizeSplitSizes } from "../../../lib/layoutTree";
 import type { DocksSlice, GetState, SetState } from "./types";
 import { bump } from "./sanitize";
 
@@ -47,6 +48,9 @@ export function createDockActions(
           return state;
         }
         const total = sizes.reduce((sum, size) => sum + size, 0);
+        const normalized = normalizeSplitSizes(
+          sizes.map((size) => size / total),
+        );
         return bump({
           docks: {
             ...state.docks,
@@ -54,7 +58,7 @@ export function createDockActions(
               ...dock,
               groups: dock.groups.map((group, index) => ({
                 ...group,
-                size: sizes[index] / total,
+                size: normalized[index],
               })),
             },
           },

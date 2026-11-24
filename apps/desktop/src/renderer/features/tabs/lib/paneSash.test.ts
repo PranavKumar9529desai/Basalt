@@ -34,6 +34,7 @@ function pointer(type: string, init: PointerEventInit = {}): PointerEvent {
 function fixture(
   fractions = [0.5, 0.5],
   orientation: SashOrientation = "vertical",
+  sashIndex = 0,
 ) {
   const container = document.createElement("div");
   fractions.forEach(() => {
@@ -67,7 +68,7 @@ function fixture(
     handle,
     container,
     orientation,
-    sashIndex: 0,
+    sashIndex,
     label: "Resize pane",
     getFractions: () => current,
     commit,
@@ -185,6 +186,52 @@ describe("pane sash adapter", () => {
 
     expect(f.commit).toHaveBeenCalledTimes(1);
     expectFractions(f.commit.mock.calls[0][0], [0.5, 0.5]);
+    f.dispose();
+  });
+
+  it("accumulates a stacked dock-group drag across frames without touching the other group", () => {
+    const f = fixture([1 / 3, 1 / 3, 1 / 3], "horizontal");
+
+    f.handle.dispatchEvent(pointer("pointerdown", { clientY: 0 }));
+    window.dispatchEvent(pointer("pointermove", { clientY: 40 }));
+    f.frames.flush();
+    window.dispatchEvent(pointer("pointermove", { clientY: 100 }));
+    f.frames.flush();
+    expect(f.commit).not.toHaveBeenCalled();
+
+    window.dispatchEvent(pointer("pointerup", { clientY: 100 }));
+    expect(f.commit).toHaveBeenCalledTimes(1);
+    expectFractions(f.commit.mock.calls[0][0], [
+      1 / 3 + 0.1,
+      1 / 3 - 0.1,
+      1 / 3,
+    ]);
+    f.dispose();
+  });
+
+  it("steps, cancels and resets a stacked dock-group sash on its own axis", () => {
+    const f = fixture([0.2, 0.5, 0.3], "horizontal", 1);
+    const press = (key: string) =>
+      f.handle.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+
+    press("ArrowDown");
+    expect(f.commit).toHaveBeenCalledTimes(1);
+    expectFractions(f.commit.mock.calls[0][0], [0.2, 0.51, 0.29]);
+
+    f.handle.dispatchEvent(pointer("pointerdown", { clientY: 0 }));
+    window.dispatchEvent(pointer("pointermove", { clientY: 80 }));
+    f.frames.flush();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    window.dispatchEvent(pointer("pointerup", { clientY: 80 }));
+    expect(f.commit).toHaveBeenCalledTimes(1);
+
+    f.handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(f.commit).toHaveBeenCalledTimes(2);
+    expectFractions(f.commit.mock.calls[1][0], [0.2, 0.4, 0.4]);
     f.dispose();
   });
 });
