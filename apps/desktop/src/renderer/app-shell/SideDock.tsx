@@ -11,7 +11,12 @@ import { viewRegistry } from "@workspace/views";
 import type { ViewSide } from "@workspace/views";
 import { DockPanel } from "@workspace/ui/components/dock";
 import { cn } from "@workspace/ui/lib/utils";
-import { useDockDnd, useTabsStore, SplitPane } from "../features/tabs";
+import {
+  useDockDnd,
+  useDockSash,
+  useTabsStore,
+  SplitPane,
+} from "../features/tabs";
 import { DockGroup } from "./DockGroup";
 import { VaultProfile } from "./VaultProfile";
 
@@ -28,10 +33,22 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
   const dockResizeGroups = useTabsStore((s) => s.dockResizeGroups);
 
   const dockRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const sashRef = useRef<HTMLDivElement>(null);
   const { caretByGroup, edgeZone, draggingTabId, state, overlayRef } = useDockDnd(
     side,
     dockRef,
   );
+  const { isResizing } = useDockSash({
+    side,
+    panelRef,
+    handleRef: sashRef,
+    width: dock?.width ?? 0,
+    collapsed: dock?.collapsed ?? true,
+    minWidth: 200,
+    onWidthChange: (nextWidth) => dockSetWidth(side, nextWidth),
+    onCollapse: (collapsed) => dockSetCollapsed(side, collapsed),
+  });
 
   // Overlay shows the dragged tab's registry label.
   const draggedLabel = useMemo(() => {
@@ -72,8 +89,9 @@ export const SideDock = memo(function SideDock({ side, className }: SideDockProp
         width={dock.width}
         minWidth={200}
         collapsed={dock.collapsed}
-        onWidthChange={(width) => dockSetWidth(side, width)}
-        onCollapseRequest={() => dockSetCollapsed(side, true)}
+        panelRef={panelRef}
+        sashRef={sashRef}
+        isResizing={isResizing}
       >
         <SplitPane
           orientation="vertical"
