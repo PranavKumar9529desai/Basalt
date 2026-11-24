@@ -66,6 +66,32 @@ describe("store-core: resize policy geometry", () => {
     ]);
   });
 
+  it("commits a positive requested fraction after an overdrag, clamped or collapsed", () => {
+    const overdrag = {
+      fractions: [0.5, 0.5],
+      sashIndex: 0,
+      delta: -900,
+      containerSize: 1000,
+    };
+
+    const clamped = resizeFractions({ ...overdrag, policy: relativePane });
+    expectFractions(clamped.display, [MIN_PANE_FRACTION, 1 - MIN_PANE_FRACTION]);
+    expect(
+      clamped.requested.every(
+        (fraction) => Number.isFinite(fraction) && fraction > 0,
+      ),
+    ).toBe(true);
+    expect(clamped.requested[1]).toBeCloseTo(1.4, 10);
+
+    const collapsed = resizeFractions({ ...overdrag, policy: pixelDock });
+    expectFractions(collapsed.display, [0, 1]);
+    expect(
+      collapsed.requested.every(
+        (fraction) => Number.isFinite(fraction) && fraction > 0,
+      ),
+    ).toBe(true);
+  });
+
   it("keeps the requested fraction when a narrow frame clamps the displayed fraction", () => {
     const result = resizeFractions({
       fractions: [0.5, 0.5],

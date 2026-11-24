@@ -37,7 +37,6 @@ export interface SashHandlers {
   onEnd?: (event: SashLifecycleEvent) => void;
   onCancel?: (event: SashCancelEvent) => void;
   onReset?: (event: SashResetEvent) => void;
-  onHoverChange?: (hovered: boolean) => void;
 }
 
 export interface SashFrameScheduler {
@@ -53,7 +52,6 @@ export interface SashOptions extends SashHandlers {
   step?: number;
   shiftStep?: number;
   longPressDelay?: number;
-  hoverDelay?: number;
 }
 
 export interface SashInteraction {
@@ -73,7 +71,6 @@ export const SASH_SHIFT_STEP_PX = 50;
 export const SASH_TOUCH_LONG_PRESS_MS = 300;
 export const SASH_TOUCH_SLOP_PX = 8;
 export const SASH_DOUBLE_TAP_MS = 300;
-export const SASH_HOVER_DELAY_MS = 120;
 export const SASH_HAPTIC_MS = 10;
 
 const browserFrames: SashFrameScheduler = {
@@ -94,7 +91,6 @@ export function createSashInteraction(
   const step = options.step ?? SASH_KEYBOARD_STEP_PX;
   const shiftStep = options.shiftStep ?? SASH_SHIFT_STEP_PX;
   const longPressDelay = options.longPressDelay ?? SASH_TOUCH_LONG_PRESS_MS;
-  const hoverDelay = options.hoverDelay ?? SASH_HOVER_DELAY_MS;
   let state: SashInteractionState = "enabled";
   let active = false;
   let activeSource: SashSource = "pointer";
@@ -106,8 +102,6 @@ export function createSashInteraction(
   let touchPending = false;
   let touchTimer: ReturnType<typeof setTimeout> | null = null;
   let lastTapAt: number | null = null;
-  let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-  let hovered = false;
   let frame: number | null = null;
   let releaseShield: (() => void) | null = null;
   let pending: SashDelta = { dx: 0, dy: 0 };
@@ -161,19 +155,11 @@ export function createSashInteraction(
     active = false;
   };
 
-  const clearHover = () => {
-    if (hoverTimer !== null) clearTimeout(hoverTimer);
-    hoverTimer = null;
-    if (hovered) {
-      hovered = false;
-      options.onHoverChange?.(false);
-    }
-  };
-
   const start = (source: SashSource = "pointer") => {
     if (active || state === "disabled") return;
     active = true;
     activeSource = source;
+    if (releaseShield === null) releaseShield = acquireDragShield();
     options.onStart?.({ source });
   };
 
@@ -256,13 +242,11 @@ export function createSashInteraction(
         if (!touchPending) return;
         touchPending = false;
         haptics(SASH_HAPTIC_MS);
-        releaseShield = acquireDragShield();
         start("pointer");
       }, longPressDelay);
       return;
     }
 
-    releaseShield = acquireDragShield();
     start("pointer");
   };
 
@@ -287,21 +271,9 @@ export function createSashInteraction(
 
   const onDoubleClick = () => reset("double-click");
 
-  const onPointerEnter = () => {
-    if (state === "disabled" || hovered || hoverTimer !== null) return;
-    hoverTimer = setTimeout(() => {
-      hoverTimer = null;
-      if (state === "disabled") return;
-      hovered = true;
-      options.onHoverChange?.(true);
-    }, hoverDelay);
-  };
-
   element.addEventListener("pointerdown", onDown);
   element.addEventListener("keydown", onKeyDown);
   element.addEventListener("dblclick", onDoubleClick);
-  element.addEventListener("pointerenter", onPointerEnter);
-  element.addEventListener("pointerleave", clearHover);
 
   return {
     start,
@@ -313,19 +285,13 @@ export function createSashInteraction(
       return state;
     },
     setState(next) {
-      if (next === "disabled") {
-        if (active) teardown();
-        clearHover();
-      }
+      if (next === "disabled" && active) teardown();
       state = next;
     },
     dispose() {
       element.removeEventListener("pointerdown", onDown);
       element.removeEventListener("keydown", onKeyDown);
       element.removeEventListener("dblclick", onDoubleClick);
-      element.removeEventListener("pointerenter", onPointerEnter);
-      element.removeEventListener("pointerleave", clearHover);
-      clearHover();
       teardown();
     },
   };

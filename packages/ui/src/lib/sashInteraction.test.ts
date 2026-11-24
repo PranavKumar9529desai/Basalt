@@ -114,6 +114,23 @@ describe("createSashInteraction", () => {
     expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(0);
   });
 
+  it("acquires the drag shield on programmatic start and releases it on end or cancel", () => {
+    const { sash } = attach({ orientation: "vertical" });
+    expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(0);
+
+    sash.start("keyboard");
+    expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(1);
+    sash.change({ dx: 4, dy: 0 });
+    sash.end("keyboard");
+    expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(0);
+
+    sash.start("pointer");
+    expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(1);
+    sash.cancel("escape");
+    expect(document.querySelectorAll("[data-drag-shield]")).toHaveLength(0);
+    sash.dispose();
+  });
+
   it("cancels on Escape or pointercancel without emitting an end", () => {
     const frames = fakeFrames();
     const events: string[] = [];
@@ -326,24 +343,6 @@ describe("createSashInteraction", () => {
     vi.advanceTimersByTime(100);
     tap();
     expect(events).toEqual(["double-tap"]);
-    sash.dispose();
-  });
-
-  it("reports hover only after the hover delay", () => {
-    vi.useFakeTimers();
-    const hover: boolean[] = [];
-    const { element, sash } = attach({
-      orientation: "vertical",
-      onHoverChange: (active) => hover.push(active),
-    });
-
-    element.dispatchEvent(new PointerEvent("pointerenter"));
-    vi.advanceTimersByTime(119);
-    expect(hover).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(hover).toEqual([true]);
-    element.dispatchEvent(new PointerEvent("pointerleave"));
-    expect(hover).toEqual([true, false]);
     sash.dispose();
   });
 

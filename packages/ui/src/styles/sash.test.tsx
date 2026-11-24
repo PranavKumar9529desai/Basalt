@@ -62,6 +62,22 @@ describe("sash state contrast", () => {
     expect(css).toContain("--sash-line-color: var(--sat-sash-hover)");
     expect(css).toContain("--sash-line-color: var(--sat-sash-active)");
   });
+
+  it("resolves dark hover and active to the base accent, not the inverted ladder", () => {
+    const dark = themeBlock("dark");
+    const primary = /--sat-accent-primary: (#[0-9a-f]{6})/i.exec(dark)?.[1];
+    const strong = /--sat-accent-strong: (#[0-9a-f]{6})/i.exec(dark)?.[1];
+    const fill = /--sat-accent-fill: (#[0-9a-f]{6})/i.exec(dark)?.[1];
+    expect(primary).toBeTruthy();
+    expect(strong).toBeTruthy();
+    expect(fill).toBeTruthy();
+
+    expect(luminance(strong ?? "")).toBeGreaterThan(luminance(primary ?? ""));
+    expect(luminance(fill ?? "")).toBeLessThan(luminance(primary ?? ""));
+    expect(css).toContain('[data-theme-mode="dark"] .sat-sash');
+    expect(css).toContain("--sat-sash-hover: var(--sat-accent-fill)");
+    expect(css).toContain("--sat-sash-active: var(--sat-accent-fill)");
+  });
 });
 
 describe("sash geometry and chrome ownership", () => {
