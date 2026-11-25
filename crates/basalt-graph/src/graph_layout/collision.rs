@@ -110,8 +110,8 @@ impl CollisionGrid {
                     let c = gy * cols + gx;
                     let start = self.cell_start[c] as usize;
                     let end = self.cell_start[c + 1] as usize;
-                    for slot in start..end {
-                        let j = self.cell_items[slot] as usize;
+                    for &item in &self.cell_items[start..end] {
+                        let j = item as usize;
                         if j <= i {
                             continue;
                         }

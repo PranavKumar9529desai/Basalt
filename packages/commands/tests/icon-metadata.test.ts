@@ -65,6 +65,8 @@ describe("command icon metadata", () => {
       for (const entry of readdirSync(dir)) {
         if (["node_modules", ".git", "dist", "target"].includes(entry)) continue;
         const file = join(dir, entry);
+        // Sandboxed example plugin UIs bundle their own dependencies.
+        if (file === "apps/plugins/examples" || file === "apps\\plugins\\examples") continue;
         if (statSync(file).isDirectory()) scan(file);
         else if (/\.tsx?$/.test(entry)) sources.push(file);
       }
