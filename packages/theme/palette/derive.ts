@@ -182,6 +182,14 @@ export function deriveOverrides(
     "state.info": state(ROLE_HUE.info),
     "layout.border": border,
     "layout.divider": divider,
+    // Subtle Obsidian-style hairline: sits just past `border` with restrained
+    // surface tint so chrome seams read cleanly without overpowering content.
+    "layout.sashDivider": surface(
+      mode,
+      mode === "light" ? ladder.border - 0.01 : ladder.border + 0.015,
+      hue,
+      tint * 1.6,
+    ),
     "graph.edge": graphEdge,
     ...graphSeries,
     "editor.codeBg": codeBg,

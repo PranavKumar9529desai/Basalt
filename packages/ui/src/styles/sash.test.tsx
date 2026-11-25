@@ -71,12 +71,14 @@ describe("sash state contrast", () => {
     expect(css).toContain("--sash-line-color: var(--sat-sash-active)");
   });
 
-  it("keeps the idle line legible against the dock in the reproduced theme", () => {
+  it("keeps the idle line subtle against the dock in the reproduced theme", () => {
     const theme = themeBlock("wallhaven-gwmg23");
     const idle = /--sat-layout-sash-divider: (#[0-9a-f]{6})/i.exec(theme)?.[1];
     const chrome = /--sat-surface-2: (#[0-9a-f]{6})/i.exec(theme)?.[1];
     if (!idle || !chrome) throw new Error("wallhaven sash tokens missing");
-    expect(contrast(idle, chrome)).toBeGreaterThanOrEqual(3);
+    const ratio = contrast(idle, chrome);
+    expect(ratio).toBeGreaterThan(1.3);
+    expect(ratio).toBeLessThan(2.2);
   });
 
   it("resolves dark hover and active to the base accent, not the inverted ladder", () => {
