@@ -41,7 +41,7 @@ bun run lint:rust              # cargo clippy -D warnings + cargo test
 cd apps/desktop && bun run typecheck
 bun run build:debug:quick      # fast debug build
 bun run build:debug:quick:bench  # same, with benchmark commands (VITE_BENCH=1)
-bun run build:app              # production build (release Rust, no bundle)
+bun run build:app              # production build (release Rust + Linux package)
 bun run build:wasm             # graph_sim + frontmatter WASM
 bun run agent:doctor           # is the agent tool layer usable?
 bun run agent:dev              # launch isolated dev instance (detached, auto-discovered)
