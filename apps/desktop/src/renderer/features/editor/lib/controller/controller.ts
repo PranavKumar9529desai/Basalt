@@ -1,4 +1,5 @@
 import { RunOnceScheduler } from "@workspace/ui";
+import { spellcheck } from "@workspace/platform";
 import {
   Compartment,
   EditorSelection,
@@ -370,6 +371,8 @@ export class EditorController {
       },
       onOpenLink: this.handleOpenLink,
       onOpenTag: this.handleOpenTag,
+      openExternalLink: this.openExternalLink,
+      spellcheckLookup: spellcheck,
       onPasteImage: this.io.onPasteImage,
       // Rich-paste policy (Files & links settings) applied at paste time via
       // the shell-provided seam — the feature never imports settings. The
@@ -1575,7 +1578,8 @@ export class EditorController {
       prev.autoPairBrackets !== settings.autoPairBrackets ||
       prev.showLineNumbers !== settings.showLineNumbers ||
       prev.readableLineLength !== settings.readableLineLength ||
-      prev.showFloatingToolbar !== settings.showFloatingToolbar;
+      prev.showFloatingToolbar !== settings.showFloatingToolbar ||
+      prev.spellcheck !== settings.spellcheck;
     const foldChanged =
       prev.foldHeading !== settings.foldHeading ||
       prev.foldIndent !== settings.foldIndent;

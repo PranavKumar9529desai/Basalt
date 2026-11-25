@@ -19,8 +19,16 @@ export type {
 } from "./block-widgets/task-query-widget";
 import type { LinkHoverTarget } from "./syntax/link-hover-plugin";
 export type { LinkHoverTarget };
-import type { LinkTargetKind, OpenImageLightboxFn } from "./facets";
-export type { LinkTargetKind, OpenImageLightboxFn } from "./facets";
+import type {
+  LinkTargetKind,
+  OpenImageLightboxFn,
+  SpellcheckLookup,
+} from "./facets";
+export type {
+  LinkTargetKind,
+  OpenImageLightboxFn,
+  SpellcheckLookup,
+} from "./facets";
 export type FetchLinksFn = (
   query: string,
 ) => Promise<Array<{ name: string; path: string; type?: "note" | "folder" }>>;
@@ -217,6 +225,8 @@ export interface EditorConfig {
   /** Open an external http(s) link in the system browser (warehouse of the
    * reading-mode link handler). Default: links are not opened (no-op). */
   openExternalLink?: OpenExternalLinkFn;
+  /** Synchronous spellcheck lookup injected by the host (Electron `webFrame`). */
+  spellcheckLookup?: SpellcheckLookup;
   /** Save a pasted image and return its vault-relative path for `![[…]]`. */
   onPasteImage?: OnPasteImageFn;
   /** Convert pasted HTML to Markdown insert text (rich paste pipeline). */

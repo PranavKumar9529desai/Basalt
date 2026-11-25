@@ -17,7 +17,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { clipboard } from "@workspace/platform";
+import { clipboard, spellcheck } from "@workspace/platform";
 import { useLightboxStore } from "../store";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EditorView } from "@codemirror/view";
@@ -69,11 +69,31 @@ export function ContextMenu({
     };
   }, [menuState]);
 
+  const spelling = menuState?.spelling ?? null;
   const embed = menuState?.embed ?? null;
   const isImageMenu =
     Boolean(menuState?.media) && (embed?.kind ?? "image") === "image";
   const canEditEmbed = Boolean(embed) && !menuState?.isReadOnly;
   const showEmbedMenu = isImageMenu || canEditEmbed;
+
+  const applySpellingSuggestion = useCallback(
+    (suggestion: string) => {
+      if (!view || !spelling) return;
+      if (!view.hasFocus) view.focus();
+      view.dispatch({
+        changes: { from: spelling.from, to: spelling.to, insert: suggestion },
+        selection: { anchor: spelling.from + suggestion.length },
+      });
+      onMenuStateChange(null);
+    },
+    [onMenuStateChange, spelling, view],
+  );
+
+  const addWordToDictionary = useCallback(() => {
+    if (!spelling) return;
+    void spellcheck.addWord(spelling.word);
+    onMenuStateChange(null);
+  }, [onMenuStateChange, spelling]);
 
   const removeEmbed = useCallback(() => {
     if (!view || !embed) return;
@@ -164,6 +184,35 @@ export function ContextMenu({
     >
       {menuState && (
         <ContextMenuContent anchor={menuAnchor}>
+          {spelling && (
+            <>
+              {spelling.suggestions.length > 0 ? (
+                spelling.suggestions.slice(0, 5).map((suggestion) => (
+                  <ContextMenuItem
+                    key={suggestion}
+                    onClick={() => applySpellingSuggestion(suggestion)}
+                    className="gap-2"
+                  >
+                    <span className={ICON_SLOT}>
+                      <Icon name="replace" size={16} />
+                    </span>
+                    <span>{suggestion}</span>
+                  </ContextMenuItem>
+                ))
+              ) : (
+                <ContextMenuItem disabled className="gap-2">
+                  <span>No suggestion</span>
+                </ContextMenuItem>
+              )}
+              <ContextMenuItem onClick={addWordToDictionary} className="gap-2">
+                <span className={ICON_SLOT}>
+                  <Icon name="book" size={16} />
+                </span>
+                <span>Add to dictionary</span>
+              </ContextMenuItem>
+              {(showEmbedMenu || tree.length > 0) && <ContextMenuSeparator />}
+            </>
+          )}
           {showEmbedMenu && (
             <>
               {isImageMenu && menuState.media && (

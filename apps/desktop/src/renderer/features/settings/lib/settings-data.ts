@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { invoke, spellcheck } from "@workspace/platform";
 import { create } from "zustand";
 
 /**
@@ -157,6 +157,10 @@ const DEFAULTS = {
   autoPairBrackets: true as boolean,
   /** Show floating formatting toolbar on text selection (Editor). */
   showFloatingToolbar: false as boolean,
+  /** Enable native Chromium spellcheck in the editor and note title (Editor). */
+  spellcheck: true as boolean,
+  /** Active Chromium spellcheck languages on Windows/Linux (empty = OS locale). */
+  spellcheckLanguages: [] as string[],
   /** Indentation unit: 2 spaces, 4 spaces, or a tab (Editor). */
   tabSize: "2" as "2" | "4" | "tab",
   /** Vim modal editing keybindings (Editor). */
@@ -348,6 +352,15 @@ export function initSettings(
   // `DEFAULTS ⊕ app ⊕ vault` (ADR-030 §6): the vault tier wins per key.
   const merged = { ...DEFAULTS, ...global, ...vault };
   useSettingsStore.setState({ values: merged });
+  const platform = spellcheck.platform();
+  if (platform === "win32" || platform === "linux") {
+    const langs = Array.isArray(merged.spellcheckLanguages)
+      ? merged.spellcheckLanguages.filter(
+          (l): l is string => typeof l === "string",
+        )
+      : [];
+    void spellcheck.setLanguages(langs);
+  }
 }
 /** Merge settings committed by a backend import into the live UI store. */
 export function mergeSettings(values: Record<string, unknown>) {

@@ -47,6 +47,11 @@ import {
  * used by every `markdown({ extensions })` call in `editor.ts` and the test
  * helper — no more hand-listed extension arrays.
  */
+export interface SyntaxPolicies {
+  /** Whether native spellcheck runs inside this syntax node. `false` opts out. */
+  spellcheck?: boolean;
+}
+
 export interface SyntaxManifest {
   /** Stable id, e.g. "wikilink", "frontmatter", "highlight", "table",
    *  "html-block", "dql". */
@@ -60,6 +65,8 @@ export interface SyntaxManifest {
   /** Delimiter nodes live-preview hides ("WikiLinkMark", "EmbedMark", …).
    *  Derived into the shared `HIDE_MARKS` set by preview/mark-hiding.ts. */
   hiddenMarks?: string[];
+  /** Node-level editor policies (e.g. `{ spellcheck: false }`). */
+  policies?: SyntaxPolicies;
   /** Real document samples; the registry test parses each and asserts every
    *  `nodeNames` entry appears. The mandatory coverage contract. */
   fixtures: string[];
@@ -77,6 +84,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     nodeNames: ["WikiLink", "WikiLinkMark", EMBED_MARK],
     grammar: [wikiLinkExtension],
     hiddenMarks: ["WikiLinkMark", EMBED_MARK],
+    policies: { spellcheck: false },
     fixtures: [
       "See [[My Note]] and [[folder/Other|alias]] here.",
       "![[attachments/photo.png]]",
@@ -90,6 +98,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     nodeNames: ["FootnoteRef", "FootnoteMark"],
     grammar: [footnoteExtension],
     hiddenMarks: ["FootnoteMark"],
+    policies: { spellcheck: false },
     fixtures: ["A claim.[^1]\n\n[^1]: The source."],
   },
   {
@@ -98,6 +107,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "Trailing `^id` block identifiers used by `[[note#^id]]` links.",
     nodeNames: ["BlockId"],
     grammar: [blockIdExtension],
+    policies: { spellcheck: false },
     fixtures: ["A referenced paragraph. ^block-1"],
   },
   {
@@ -106,6 +116,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "YAML frontmatter — custom block node because the base parser reads the opening --- as an HR.",
     nodeNames: ["YAMLFrontMatter"],
     grammar: [yamlFrontmatterExtension],
+    policies: { spellcheck: false },
     documentOnly: true,
     fixtures: ["---\ntitle: Hello\ntags: [a, b]\n---\n\nBody text"],
   },
@@ -154,6 +165,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     description:
       "```dql / ```dataview query blocks — typed DqlQuery node via the tagged-fenced parser (other fence tags ride FencedCode).",
     nodeNames: ["DqlQuery"],
+    policies: { spellcheck: false },
     fixtures: ['```dql\nTABLE FROM "docs"\n```'],
   },
   {
@@ -172,6 +184,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     grammar: [mathMarkdownExtension],
     // InlineMathMark/BlockMathMark = the $ delimiter tokens; live-preview hides them
     hiddenMarks: ["InlineMathMark", "BlockMathMark"],
+    policies: { spellcheck: false },
     fixtures: [
       "$E = mc^2$ is inline math",
       "$$\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}$$",
@@ -182,6 +195,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     description:
       "```tasks / ```task query blocks — typed TasksQuery node via the tagged-fenced parser.",
     nodeNames: ["TasksQuery"],
+    policies: { spellcheck: false },
     fixtures: [
       "```tasks\nnot done\ndue before: tomorrow\n```",
       "```task\ndone\nsort by due\n```",
@@ -192,6 +206,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     description:
       "```mermaid diagram blocks — typed Mermaid node via the tagged-fenced parser.",
     nodeNames: ["Mermaid"],
+    policies: { spellcheck: false },
     fixtures: ["```mermaid\ngraph TD\n  A-->B\n```"],
   },
 ];
@@ -276,4 +291,32 @@ export function isSyntaxHiddenMark(name: string): boolean {
     if (manifest.hiddenMarks?.includes(name)) return true;
   }
   return false;
+}
+
+/** Built-in CommonMark / GFM node types excluded from native spellcheck. */
+const BUILTIN_SPELLCHECK_EXCLUDED_NODES = new Set([
+  "FencedCode",
+  "CodeBlock",
+  "InlineCode",
+  "URL",
+  "Autolink",
+  "HTMLBlock",
+  "HTMLTag",
+  "BasaltTaggedFencedBlock",
+]);
+
+/**
+ * Resolve whether `nodeName` is opted out of native spellchecking by either
+ * the built-in CommonMark exclusion set or any `SyntaxManifest.policies`.
+ */
+export function isSpellcheckExcludedNode(nodeName: string): boolean {
+  for (const manifest of syntaxManifests()) {
+    if (
+      manifest.policies?.spellcheck !== undefined &&
+      manifest.nodeNames.includes(nodeName)
+    ) {
+      return !manifest.policies.spellcheck;
+    }
+  }
+  return BUILTIN_SPELLCHECK_EXCLUDED_NODES.has(nodeName);
 }

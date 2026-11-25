@@ -22,6 +22,7 @@ type SettingControlType =
   | "slider" // Range slider
   | "color" // Accent color swatch picker
   | "font" // Installed system font picker
+  | "spellcheck-languages" // Multi-select Chromium spellcheck language picker
   | "action"; // Button that runs a command (no stored value)
 
 export interface SettingOption {
@@ -57,6 +58,8 @@ export interface SettingItemSpec {
   keywords?: string[];
   /** Disabled state or predicate. */
   disabled?: boolean | (() => boolean);
+  /** Hidden state or predicate (omits the row completely when true). */
+  hidden?: boolean | (() => boolean);
   /** Custom change handler if intercepting or transforming values. */
   onChange?: (value: unknown) => void;
 }

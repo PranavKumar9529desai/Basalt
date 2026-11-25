@@ -296,6 +296,42 @@ export function handleInlineNode(
 
 const MAX_TAG_ITERATIONS = 1000;
 
+export interface LineTagRange {
+  from: number;
+  to: number;
+  tag: string;
+}
+
+/** Find `#tag` ranges on a single line (shared by live-preview & spellcheck). */
+export function findTagRangesInLine(
+  lineFrom: number,
+  lineText: string,
+): LineTagRange[] {
+  if (!lineText.includes("#")) return [];
+
+  const ranges: LineTagRange[] = [];
+  const matches = lineText.matchAll(TAG_RE);
+  let iterations = 0;
+
+  for (const match of matches) {
+    if (++iterations > MAX_TAG_ITERATIONS) {
+      console.warn(
+        `[WATCHDOG] findTagRangesInLine exceeded ${MAX_TAG_ITERATIONS} iterations on line: "${lineText.slice(0, 80)}"`,
+      );
+      break;
+    }
+
+    // Must be preceded by whitespace or start of line
+    if (match.index > 0 && !/\s/.test(lineText[match.index - 1])) continue;
+
+    const from = lineFrom + match.index;
+    const to = from + match[0].length;
+    ranges.push({ from, to, tag: match[0].slice(1).toLowerCase() });
+  }
+
+  return ranges;
+}
+
 /**
  * Scans a single line for #tags and adds cm-live-tag marks.
  * Skips matches inside code blocks. Call from the ViewPlugin pass.
@@ -306,30 +342,12 @@ export function handleTagsInLine(
   codeBlockRanges: { from: number; to: number }[],
   collector: DecorationCollector,
 ): void {
-  if (!lineText.includes("#")) return;
-
-  const matches = lineText.matchAll(TAG_RE);
-  let iterations = 0;
-
-  for (const match of matches) {
-    if (++iterations > MAX_TAG_ITERATIONS) {
-      console.warn(
-        `[WATCHDOG] handleTagsInLine exceeded ${MAX_TAG_ITERATIONS} iterations on line: "${lineText.slice(0, 80)}"`,
-      );
-      break;
-    }
-
-    const from = lineFrom + match.index;
-    const to = from + match[0].length;
-
+  for (const range of findTagRangesInLine(lineFrom, lineText)) {
     // Use binary-search-based isInCodeBlock (assumes ranges are sorted)
-    if (isInCodeBlock(from, codeBlockRanges)) continue;
+    if (isInCodeBlock(range.from, codeBlockRanges)) continue;
 
-    // Must be preceded by whitespace or start of line
-    if (match.index > 0 && !/\s/.test(lineText[match.index - 1])) continue;
-
-    collector.addMark(from, to, "cm-live-tag", {
-      "data-tag-key": match[0].slice(1).toLowerCase(),
+    collector.addMark(range.from, range.to, "cm-live-tag", {
+      "data-tag-key": range.tag,
     });
   }
 }

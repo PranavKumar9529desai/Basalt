@@ -71,4 +71,24 @@ describe("editor settings extensions", () => {
     expect(view.dom.querySelector(".cm-lineNumbers")).toBeNull();
     view.destroy();
   });
+
+  it("defaults spellcheck to true and reconfigures contentDOM attribute live", () => {
+    expect(DEFAULT_EDITOR_SETTINGS.spellcheck).toBe(true);
+    const view = new EditorView({
+      state: stateWith(DEFAULT_EDITOR_SETTINGS),
+      parent: document.body,
+    });
+    expect(view.contentDOM.getAttribute("spellcheck")).toBe("true");
+
+    view.dispatch({
+      effects: editorSettingsCompartment.reconfigure(
+        editorSettingsExtensions({
+          ...DEFAULT_EDITOR_SETTINGS,
+          spellcheck: false,
+        }),
+      ),
+    });
+    expect(view.contentDOM.getAttribute("spellcheck")).toBe("false");
+    view.destroy();
+  });
 });

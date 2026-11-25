@@ -261,6 +261,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         foldHeading: getSetting("foldHeading"),
         foldIndent: getSetting("foldIndent"),
         showFloatingToolbar: getSetting("showFloatingToolbar") ?? false,
+        spellcheck: getSetting("spellcheck") ?? true,
       }),
       onEditorSettingsChanged: (cb) =>
         useSettingsStore.subscribe((state) => {
@@ -272,6 +273,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
             foldHeading: Boolean(state.values.foldHeading),
             foldIndent: Boolean(state.values.foldIndent),
             showFloatingToolbar: Boolean(state.values.showFloatingToolbar),
+            spellcheck: state.values.spellcheck !== false,
           });
         }),
       renameNote: ws.renameNote,

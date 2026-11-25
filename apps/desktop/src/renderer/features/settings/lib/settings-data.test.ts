@@ -49,6 +49,7 @@ describe("settings scope (ADR-030 §6 Tier 2)", () => {
       "language",
       "autoUpdates",
       "earlyAccess",
+      "spellcheck",
       "misspelledKey",
     ]) {
       expect(settingScope(key)).toBe("app");

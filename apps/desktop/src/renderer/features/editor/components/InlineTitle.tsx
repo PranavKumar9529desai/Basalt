@@ -43,6 +43,16 @@ export function InlineTitle({
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [spellcheck, setSpellcheck] = useState(
+    () => services.getEditorSettings?.()?.spellcheck ?? true,
+  );
+
+  useEffect(() => {
+    setSpellcheck(services.getEditorSettings?.()?.spellcheck ?? true);
+    return services.onEditorSettingsChanged?.((next) => {
+      setSpellcheck(next.spellcheck);
+    });
+  }, [services]);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelledRef = useRef(false);
@@ -232,7 +242,7 @@ export function InlineTitle({
         onMouseDown={(e) => e.stopPropagation()}
         data-basalt-inline-title="true"
         disabled={pending}
-        spellCheck={false}
+        spellCheck={spellcheck}
         aria-label="Note title"
         className="block w-full bg-transparent py-0 outline-hidden"
       />

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
 /**
  * The only renderer-facing host surface: `window.basalt`.
@@ -26,6 +26,8 @@ const bridge = {
     };
   },
   platform: process.platform,
+  isWordMisspelled: (word: string): boolean => Boolean(word && webFrame.isWordMisspelled(word)),
+  getWordSuggestions: (word: string): string[] => (word ? webFrame.getWordSuggestions(word) : []),
 };
 
 contextBridge.exposeInMainWorld('basalt', bridge);

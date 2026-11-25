@@ -12,6 +12,7 @@ import {
   SettingDropdown,
   SettingInput,
   SettingSlider,
+  SettingSpellcheckLanguages,
   SettingToggle,
 } from "../controls";
 import { SettingGroup } from "./SettingGroup";
@@ -34,7 +35,10 @@ export interface SettingsFieldsProps {
  */
 export function SettingsFields({ specs, query = "" }: SettingsFieldsProps) {
   const q = query.trim().toLowerCase();
-  const base = q ? specs.filter((s) => itemMatches(s, q)) : specs;
+  const visible = specs.filter((s) =>
+    typeof s.hidden === "function" ? !s.hidden() : !s.hidden,
+  );
+  const base = q ? visible.filter((s) => itemMatches(s, q)) : visible;
   const groups = useMemo(() => groupSpecs(base), [base]);
 
   return (
@@ -192,6 +196,15 @@ function SettingRow({ spec, query }: { spec: SettingItemSpec; query: string }) {
           value={String(value ?? "")}
           onValueChange={(v) => commit(v)}
           options={spec.options ?? []}
+          disabled={disabled}
+        />
+      );
+      break;
+    case "spellcheck-languages":
+      control = (
+        <SettingSpellcheckLanguages
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onValueChange={(next) => commit(next)}
           disabled={disabled}
         />
       );

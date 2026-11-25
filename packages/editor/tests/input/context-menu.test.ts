@@ -11,6 +11,10 @@ import {
 } from "../../src/input/context-menu";
 import { basaltMarkdownExtensions } from "../_helpers/parse-markdown";
 import { renderModeReading } from "../../src/preview/render-mode";
+import {
+  spellcheckEnabledFacet,
+  spellcheckLookupFacet,
+} from "../../src/facets";
 
 function createTestView(
   doc: string,
@@ -226,5 +230,55 @@ describe("context-menu state extraction", () => {
   it("contextMenuExtension returns an extension", () => {
     const ext = contextMenuExtension(() => {});
     expect(ext).toBeDefined();
+  });
+
+  it("extracts spelling suggestions for misspelled prose words and skips excluded nodes and reading mode", () => {
+    const lookup = {
+      isWordMisspelled: (word: string) =>
+        word === "speling" || word === "codexx" || word === "customtag",
+      getWordSuggestions: (word: string) =>
+        word === "speling"
+          ? ["spelling", "spewing", "selling", "spleen", "spring", "extra"]
+          : ["other"],
+    };
+    const doc = "This speling and `codexx` and #customtag here.";
+    const prosePos = doc.indexOf("speling") + 2;
+    const codePos = doc.indexOf("codexx") + 2;
+    const tagPos = doc.indexOf("customtag") + 2;
+
+    const { view, destroy } = createTestView(doc, { anchor: prosePos }, [
+      spellcheckEnabledFacet.of(true),
+      spellcheckLookupFacet.of(lookup),
+    ]);
+    try {
+      view.posAtCoords = () => prosePos;
+      const proseMenu = extractContextMenuState(view, 10, 10);
+      expect(proseMenu.spelling).toEqual({
+        word: "speling",
+        from: doc.indexOf("speling"),
+        to: doc.indexOf("speling") + "speling".length,
+        suggestions: ["spelling", "spewing", "selling", "spleen", "spring"],
+      });
+
+      view.posAtCoords = () => codePos;
+      expect(extractContextMenuState(view, 10, 10).spelling).toBeNull();
+
+      view.posAtCoords = () => tagPos;
+      expect(extractContextMenuState(view, 10, 10).spelling).toBeNull();
+    } finally {
+      destroy();
+    }
+
+    const reading = createTestView(doc, { anchor: prosePos }, [
+      spellcheckEnabledFacet.of(true),
+      spellcheckLookupFacet.of(lookup),
+      renderModeReading,
+    ]);
+    try {
+      reading.view.posAtCoords = () => prosePos;
+      expect(extractContextMenuState(reading.view, 10, 10).spelling).toBeNull();
+    } finally {
+      reading.destroy();
+    }
   });
 });

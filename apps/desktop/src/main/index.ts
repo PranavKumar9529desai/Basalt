@@ -14,6 +14,7 @@ import {
 import { applyDevCsp, devServerUrl } from './csp';
 import { guardWidgetNavigation, setupWidgetProtocol } from './widgetScheme';
 import { applyGpuPreference, armGpuFallback, reportGpuState } from './gpuPreference';
+import { applySessionSpellcheckLanguages } from './spellcheck';
 import {
   type AppMode,
   readRuntimeMarker,
@@ -149,6 +150,12 @@ async function loadRendererBundle(win: BrowserWindow, indexPath: string): Promis
 
 async function bootApplication() {
   void reportGpuState(gpuPreference.mode);
+  applySessionSpellcheckLanguages(
+    session.defaultSession,
+    process.platform,
+    undefined,
+    app.getLocale(),
+  );
   coreHost.start();
   mainWindow = createApplicationWindow();
   coreHost.setWindow(mainWindow);

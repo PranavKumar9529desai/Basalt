@@ -73,4 +73,61 @@ describe("<ContextMenu />", () => {
     fireEvent.click(await screen.findByText("Highlight"));
     expect(await screen.findByText("Red")).toBeInTheDocument();
   });
+
+  it("renders spelling suggestions, dispatches replacement transaction, and invokes Add to dictionary", async () => {
+    const dispatch = vi.fn();
+    const focus = vi.fn();
+    const fakeView = { hasFocus: false, focus, dispatch } as unknown as import("@codemirror/view").EditorView;
+    const onMenuStateChange = vi.fn();
+
+    render(
+      <ContextMenu
+        menuState={{
+          ...menuState,
+          spelling: {
+            word: "speling",
+            from: 0,
+            to: 7,
+            suggestions: ["spelling", "spewing", "selling"],
+          },
+        }}
+        onMenuStateChange={onMenuStateChange}
+        view={fakeView}
+      />,
+    );
+
+    const suggestion = await screen.findByText("spelling");
+    expect(screen.getByText("Add to dictionary")).toBeInTheDocument();
+    fireEvent.click(suggestion);
+
+    expect(focus).toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith({
+      changes: { from: 0, to: 7, insert: "spelling" },
+      selection: { anchor: 8 },
+    });
+    expect(onMenuStateChange).toHaveBeenCalledWith(null);
+  });
+
+  it("renders disabled No suggestion row when suggestions array is empty", async () => {
+    render(
+      <ContextMenu
+        menuState={{
+          ...menuState,
+          spelling: {
+            word: "xyzzyplugh",
+            from: 0,
+            to: 10,
+            suggestions: [],
+          },
+        }}
+        onMenuStateChange={vi.fn()}
+      />,
+    );
+
+    const noSuggestion = (await screen.findByText("No suggestion")).closest(
+      '[role="menuitem"]',
+    );
+    expect(noSuggestion).toHaveAttribute("data-disabled");
+    expect(screen.getByText("Add to dictionary")).toBeInTheDocument();
+  });
 });

@@ -62,6 +62,23 @@ export const openImageLightboxFacet = Facet.define<
   OpenImageLightboxFn | undefined
 >({ combine: (values) => values[0] });
 
+export interface SpellcheckLookup {
+  isWordMisspelled: (word: string) => boolean;
+  getWordSuggestions: (word: string) => string[];
+}
+
+/** Synchronous spellcheck lookup injected by the host so `packages/editor`
+ *  stays decoupled from Electron. */
+export const spellcheckLookupFacet = Facet.define<
+  SpellcheckLookup | undefined,
+  SpellcheckLookup | undefined
+>({ combine: (values) => values[0] });
+
+/** Whether spellcheck is currently enabled in EditorSettings. */
+export const spellcheckEnabledFacet = Facet.define<boolean, boolean>({
+  combine: (values) => values[values.length - 1] ?? false,
+});
+
 /** Save a remote image a note references into the vault, on an explicit user
  *  gesture from the embed chip. The renderer never loads remote media in
  *  place (production `img-src` has no `https:`), so this is the only way a

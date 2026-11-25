@@ -52,6 +52,8 @@ declare global {
         handler: (payload: unknown) => void,
       ): () => void;
       platform?: string;
+      isWordMisspelled?: (word: string) => boolean;
+      getWordSuggestions?: (word: string) => string[];
     };
   }
 }
@@ -501,6 +503,44 @@ export function getCurrentWindow(): PlatformWindow {
     },
   };
 }
+
+export interface SpellcheckLanguagesInfo {
+  available: string[];
+  active: string[];
+  platform: string;
+}
+
+export const spellcheck = {
+  platform(): string {
+    return window.basalt?.platform ?? "web";
+  },
+  isWordMisspelled(word: string): boolean {
+    if (!word) return false;
+    return window.basalt?.isWordMisspelled?.(word) ?? false;
+  },
+  getWordSuggestions(word: string): string[] {
+    if (!word) return [];
+    return window.basalt?.getWordSuggestions?.(word) ?? [];
+  },
+  async addWord(word: string): Promise<boolean> {
+    if (bridge.runtime !== "electron" || !word.trim()) return false;
+    return bridge.invoke<boolean>("host_spellcheck_add_word", { word });
+  },
+  async getLanguages(): Promise<SpellcheckLanguagesInfo> {
+    if (bridge.runtime !== "electron") {
+      return { available: [], active: [], platform: "web" };
+    }
+    return bridge.invoke<SpellcheckLanguagesInfo>(
+      "host_spellcheck_get_languages",
+    );
+  },
+  async setLanguages(languages: string[]): Promise<string[]> {
+    if (bridge.runtime !== "electron") return [];
+    return bridge.invoke<string[]>("host_spellcheck_set_languages", {
+      languages,
+    });
+  },
+};
 
 export type { VaultChange } from "./generated/types/VaultChange";
 export type { VaultChangeBatch } from "./generated/types/VaultChangeBatch";

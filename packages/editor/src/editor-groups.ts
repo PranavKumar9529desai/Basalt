@@ -110,6 +110,7 @@ import {
   materializeRemoteImageFacet,
   openLinkFacet,
   resolveAssetFacet,
+  spellcheckLookupFacet,
 } from "./facets";
 
 /** The ONE grammar list for the editor (ADR-026) — base snapshot, folded from
@@ -290,6 +291,9 @@ export function createEditorExtensionGroups(
       // anchors). In `base` because every editor surface that can host an
       // overlay needs it, in both render modes.
       editorCapabilitiesExtension,
+      ...(config.spellcheckLookup
+        ? [spellcheckLookupFacet.of(config.spellcheckLookup)]
+        : []),
     ],
     syntax: [codeSyntaxHighlightingExtension()],
     input: [

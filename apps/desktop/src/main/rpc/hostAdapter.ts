@@ -1,6 +1,7 @@
 import { handleFlushAndClose } from '../lifecycle';
-import { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
 import { coreHost } from '../coreHost';
+import { applySessionSpellcheckLanguages } from '../spellcheck';
 import { mintWidget, widgetUrl } from '../widgetScheme';
 
 /**
@@ -22,6 +23,9 @@ const HOST_COMMANDS: Record<string, true> = {
   host_clipboard_write_image: true,
   host_widget_mint: true,
   host_window: true,
+  host_spellcheck_get_languages: true,
+  host_spellcheck_set_languages: true,
+  host_spellcheck_add_word: true,
   open_vault_dialog: true,
   open_in_system: true,
   flush_and_close: true,
@@ -259,6 +263,31 @@ export async function handleHostCommand(
         default:
           return;
       }
+    }
+
+    case 'host_spellcheck_get_languages':
+      return {
+        available: session.defaultSession.availableSpellCheckerLanguages,
+        active: session.defaultSession.getSpellCheckerLanguages(),
+        platform: process.platform,
+      };
+
+    case 'host_spellcheck_set_languages': {
+      const requested = Array.isArray(args.languages)
+        ? args.languages.filter((item): item is string => typeof item === 'string')
+        : [];
+      return applySessionSpellcheckLanguages(
+        session.defaultSession,
+        process.platform,
+        requested,
+        app.getLocale(),
+      );
+    }
+
+    case 'host_spellcheck_add_word': {
+      const word = typeof args.word === 'string' ? args.word.trim() : '';
+      if (!word) return false;
+      return session.defaultSession.addWordToSpellCheckerDictionary(word);
     }
 
     default:

@@ -46,6 +46,7 @@ export function createApplicationWindow(): BrowserWindow {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      spellcheck: true,
     },
   });
 

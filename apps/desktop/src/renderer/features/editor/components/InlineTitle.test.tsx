@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from "@workspace/editor";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { InlineTitle } from "./InlineTitle";
 
@@ -249,5 +250,32 @@ describe("InlineTitle", () => {
     // Only a strictly newer epoch triggers the edit.
     rerender(<InlineTitle tab={tab} services={services} renameEpoch={4} />);
     expect(screen.getByRole("textbox")).toBeDefined();
+  });
+
+  it("binds spellcheck to EditorSettings and updates live on change", () => {
+    let listener: ((next: EditorSettings) => void) | null = null;
+    const services = makeServices({
+      getTabInfo: () => ({ path: tab.path, title: "Note" }),
+      getEditorSettings: () => ({
+        ...DEFAULT_EDITOR_SETTINGS,
+        spellcheck: false,
+      }),
+      onEditorSettingsChanged: (cb) => {
+        listener = cb;
+        return () => {
+          listener = null;
+        };
+      },
+    });
+    render(<InlineTitle tab={tab} services={services} />);
+    fireEvent.click(screen.getByRole("button"));
+
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    expect(input.getAttribute("spellcheck")).toBe("false");
+
+    act(() => {
+      listener?.({ ...DEFAULT_EDITOR_SETTINGS, spellcheck: true });
+    });
+    expect(input.getAttribute("spellcheck")).toBe("true");
   });
 });

@@ -10,12 +10,15 @@ import { closeBrackets } from "@codemirror/autocomplete";
 import { indentUnit } from "@codemirror/language";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
+import { spellcheckEnabledFacet } from "./facets";
 import { floatingToolbarExtension } from "./input/floating-toolbar";
+import { spellcheckExclusionsPlugin } from "./syntax/spellcheck-exclusions";
 
 export interface EditorSettings {
   /** "2" / "4" spaces, or "tab" (literal tabs, size 4). */
   tabSize: "2" | "4" | "tab";
   autoPairBrackets: boolean;
+  spellcheck: boolean;
   showLineNumbers: boolean;
   readableLineLength: boolean;
   /** Allow heading-section folds (Obsidian `foldHeading`). */
@@ -28,6 +31,7 @@ export interface EditorSettings {
 export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
   tabSize: "2",
   autoPairBrackets: true,
+  spellcheck: true,
   showLineNumbers: false,
   readableLineLength: true,
   foldHeading: true,
@@ -47,6 +51,11 @@ export function editorSettingsExtensions(
   const size = useTab ? 4 : Number(settings.tabSize);
   return [
     EditorState.tabSize.of(size),
+    EditorView.contentAttributes.of({
+      spellcheck: settings.spellcheck ? "true" : "false",
+    }),
+    spellcheckEnabledFacet.of(settings.spellcheck),
+    ...(settings.spellcheck ? [spellcheckExclusionsPlugin] : []),
     indentUnit.of(useTab ? "\t" : " ".repeat(size)),
     ...(settings.autoPairBrackets ? [closeBrackets()] : []),
     ...(settings.showLineNumbers ? [lineNumbers()] : []),

@@ -1,5 +1,7 @@
 import { tableNodeAt } from "../tables/navigation";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
+import { isPositionSpellcheckExcluded } from "../syntax/spellcheck-exclusions";
+import { spellcheckEnabledFacet, spellcheckLookupFacet } from "../facets";
 import { renderModeFacet } from "../preview/render-mode";
 import { findHighlightNode, highlightColorAt, type HighlightColorId } from "./formatting";
 import { blockTypeAt, type BlockType } from "./formatting-block";
@@ -31,6 +33,13 @@ export interface ContextMenuEmbedTarget {
   resetText?: string;
 }
 
+export interface ContextMenuSpellingTarget {
+  word: string;
+  from: number;
+  to: number;
+  suggestions: string[];
+}
+
 /**
  * Data needed to render and position the custom context menu.
  */
@@ -60,6 +69,8 @@ export interface ContextMenuState {
   highlightColor: HighlightColorId | null;
   /** True when the editor is read-only or in reading mode. */
   isReadOnly: boolean;
+  /** Spelling suggestions when right-clicking a misspelled prose word. */
+  spelling?: ContextMenuSpellingTarget | null;
 }
 
 /**
@@ -274,6 +285,32 @@ export function extractContextMenuState(
     !view.state.facet(EditorView.editable) ||
     view.state.facet(renderModeFacet) === "reading";
 
+  let spelling: ContextMenuSpellingTarget | null = null;
+  const spellcheckEnabled = view.state.facet(spellcheckEnabledFacet);
+  const spellcheckLookup = view.state.facet(spellcheckLookupFacet);
+  if (!isReadOnly && spellcheckEnabled && spellcheckLookup) {
+    const wordRange =
+      hasSelection && !/\s/.test(selectedText)
+        ? { from, to }
+        : view.state.wordAt(activePos);
+    if (wordRange && wordRange.from < wordRange.to) {
+      const word = view.state.sliceDoc(wordRange.from, wordRange.to);
+      if (
+        /\p{L}/u.test(word) &&
+        !isPositionSpellcheckExcluded(view.state, wordRange.from) &&
+        !isPositionSpellcheckExcluded(view.state, wordRange.to - 1) &&
+        spellcheckLookup.isWordMisspelled(word)
+      ) {
+        spelling = {
+          word,
+          from: wordRange.from,
+          to: wordRange.to,
+          suggestions: spellcheckLookup.getWordSuggestions(word).slice(0, 5),
+        };
+      }
+    }
+  }
+
   return {
     x: clientX,
     y: clientY,
@@ -296,6 +333,7 @@ export function extractContextMenuState(
       ? highlightColorAt(view.state, activePos)
       : null,
     isReadOnly,
+    spelling,
   };
 }
 

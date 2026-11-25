@@ -1,3 +1,4 @@
+import { spellcheck } from "@workspace/platform";
 import type { SettingItemSpec } from "../../types";
 
 /**
@@ -64,6 +65,22 @@ export const EDITOR_SPECS: SettingItemSpec[] = [
     description: "Display floating toolbar when selecting text with mouse.",
     type: "toggle",
     keywords: ["toolbar", "formatting", "selection"],
+  },
+  {
+    key: "spellcheck",
+    name: "Spellcheck",
+    description: "Highlight misspelled words in the editor and note title.",
+    type: "toggle",
+    keywords: ["spell", "spelling", "dictionary"],
+  },
+  {
+    key: "spellcheckLanguages",
+    name: "Spellcheck languages",
+    description:
+      "Languages checked by the built-in spellchecker (defaults to OS locale).",
+    type: "spellcheck-languages",
+    hidden: () => spellcheck.platform() === "darwin",
+    keywords: ["spell", "language", "locale", "dictionary"],
   },
   {
     key: "tabSize",

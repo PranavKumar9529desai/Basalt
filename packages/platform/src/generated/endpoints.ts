@@ -142,7 +142,10 @@ export type HostEndpoint =
   | "host_clipboard_read_payload"
   | "host_clipboard_write_image"
   | "host_widget_mint"
-  | "host_window";
+  | "host_window"
+  | "host_spellcheck_get_languages"
+  | "host_spellcheck_set_languages"
+  | "host_spellcheck_add_word";
 
 export type TransportEndpoint = QueryEndpoint | BulkEndpoint | HostEndpoint;
 
