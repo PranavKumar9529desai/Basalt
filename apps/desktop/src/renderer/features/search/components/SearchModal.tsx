@@ -100,7 +100,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const virtualizer = useVirtualizer({
     count: listRows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => (listRows[index]?.kind === "file" ? 34 : 52),
+    estimateSize: (index) => (listRows[index]?.kind === "file" ? 34 : 34),
     overscan: 10,
   });
 

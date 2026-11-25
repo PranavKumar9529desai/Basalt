@@ -58,7 +58,7 @@ export const FileRow = memo(function FileRow({
       {...rowAriaProps(index)}
       ref={measureRef}
       style={rowStyle(top)}
-      className="flex items-center gap-2 px-4 pb-1 pt-2.5"
+      className="flex items-center gap-2 px-4 pb-1 pt-3"
     >
       <span className="min-w-0 flex-1 truncate sat-type-label font-semibold text-[var(--sat-text-primary)]">
         {file.title}
@@ -113,29 +113,39 @@ export const MatchRow = memo(function MatchRow({
           onOpen(file.path, match.lineNumber);
         }
       }}
-      className={cn(
-        "flex w-full cursor-pointer items-center gap-3 py-2 pl-4 pr-5 text-left transition-colors duration-100",
-        selected
-          ? "bg-[var(--sat-surface-2)]"
-          : "hover:bg-[var(--sat-surface-2)]",
-      )}
+      className="group w-full cursor-pointer px-2 text-left"
     >
-      <span className="w-7 shrink-0 text-right sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
-        {propertyOnly ? "•" : match.lineNumber}
-      </span>
-      <span
+      <div
         className={cn(
-          "min-w-0 flex-1 truncate sat-type-compact leading-relaxed",
+          "flex w-full items-center gap-3 rounded-md py-1.5 pl-4 pr-3 transition-colors duration-100",
           selected
-            ? "text-[var(--sat-text-secondary)]"
-            : "text-[var(--sat-text-muted)]",
+            ? "bg-[var(--sat-surface-2)]"
+            : "group-hover:bg-[var(--sat-surface-2)]/55",
         )}
       >
-        <HighlightedText
-          text={propertyOnly ? "Matched by tag or property" : cleaned || match.text}
-          query={query}
-        />
-      </span>
+        <span
+          className={cn(
+            "w-5 shrink-0 text-right font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)] transition-opacity duration-100",
+            selected ? "opacity-80" : "opacity-50",
+          )}
+        >
+          {propertyOnly ? "•" : match.lineNumber}
+        </span>
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate sat-type-compact leading-relaxed",
+            selected
+              ? "text-[var(--sat-text-secondary)]"
+              : "text-[var(--sat-text-muted)]",
+          )}
+        >
+          <HighlightedText
+            text={propertyOnly ? "Matched by tag or property" : cleaned || match.text}
+            query={query}
+            markClassName="text-[var(--sat-text-primary)] font-semibold"
+          />
+        </span>
+      </div>
     </div>
   );
 });
